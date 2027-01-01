@@ -2927,7 +2927,7 @@ can test.
 | `atomos-bus-policy` | The D-Bus bus's policy, one library its two sides share: dbus-daemon's configuration language read by one reader, compiled by one compiler into one typed policy per bus of its kind, and its wire form -- which the bus judges every name owned and every message sent and received by, and the image's build and the modules compile what they ship and write with (decision 0228) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
 | `atomos-document-store` | atomos's own document store (decision 0334): org.freedesktop.portal.Documents on the person's session bus, each file a confined app was given seen in a FUSE file system of that app's alone, mounted by the store in a user namespace of its own with no setuid fusermount3 |
-| `atomos-portal-interface` | What the portal front end tells every app of a window and what the apps' tests hold it to: the window's controls, the close button alone at the top right in a language written either way, and the way a session's language is written |
+| `atomos-portal-interface` | What the portal front end and every program that calls it share: the desktop portal's protocol -- its name and object, a request's and a session's path made from the caller's name and token and read back, Response and its codes, Closed and a session's signals, the Settings' and the Trash's answers read --, the one portal client on atomos-dbus's event-loop connection, and the window's controls every app is told |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter; the channel of records a program and its helper speak over, with the sealed memory files that carry what a record cannot; and the one start of a desktop program's helper above the launcher (decision 0350): the parent's side -- one map of descriptors, one wait, one failure, the helper ended as its value is dropped, kept per origin and ended on idle -- and the helper's side |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
@@ -3571,27 +3571,33 @@ inherited from the workspace, each by the crate it is:
   sockets, the buffers and the deadlines of the servers and proxies that
   serve on it, and knows no protocol: the pooler, the HTTP server and the
   edge are its services (roadmap M5.139, M4.204).
-- `atomos-portal` depends on `atomos-dbus`, the session's bus it serves
-  on and asks who a caller is, on `atomos-peer`, which reads the unit a
-  caller's pidfd runs in, on `atomos-syscall` and `atomos-syscall-process`,
-  whose descriptors, opened one name at a time through no link, judge a
-  file handed over and whose error number they fail with, on
-  `atomos-trash`, the desktop's one trash, which the file is put in and
-  whose record it writes by `atomos-desktop-entry`, the one writer of a
-  key file (decision 0342), and `atomos-mounts`, which names the mount
-  table it finds the other file systems' trashes by, on `atomos-error`,
-  which says an error whole, on `atomos-palette`, whose libadwaita accent
-  colours it tells apps the person's accent in, on `atomos-journal` and
-  `atomos-version`, as every program of atomos does, and on
-  `atomos-namespace`, whose typed name the name it asks the bus for is
-  (decision 0319), and on `atomos-portal-interface`, the window's controls
-  it tells every app, which the desktop's harness holds drawn by the same
-  definition; of the libraries, on `jiff`, the local time a trashed file's
-  record says (decision 0227). `atomos-portal-interface` depends on
-  nothing: a pure leaf (§5d rule 4). It runs on the target, a user
-  service of the person's in `session.slice`, and links no GLib: it reads
-  dconf's databases and the compiled schemas itself. None of the atomos
-  Desktop's GTK crates is its, and it starts no program.
+- `atomos-portal` depends on `atomos-dbus`, the session's bus it serves on
+  and asks who a caller is, on `atomos-peer`, which reads the unit a
+  caller's pidfd runs in, on `atomos-syscall` and
+  `atomos-syscall-process`, whose descriptors, opened one name at a time
+  through no link, judge a file handed over and whose error number they
+  fail with, on `atomos-trash`, the desktop's one trash, which the file is
+  put in and whose record it writes by `atomos-desktop-entry`, the one
+  writer of a key file (decision 0342), and `atomos-mounts`, which names
+  the mount table it finds the other file systems' trashes by, on
+  `atomos-error`, which says an error whole, on `atomos-palette`, whose
+  libadwaita accent colours it tells apps the person's accent in, on
+  `atomos-journal` and `atomos-version`, as every program of atomos does,
+  and on `atomos-namespace`, whose typed name the name it asks the bus for
+  is (decision 0319), and on `atomos-portal-interface`, the portal's
+  protocol written once for it and its one client, and the window's
+  controls it tells every app, which the desktop's harness holds drawn by
+  the same definition; of the libraries, on `jiff`, the local time a
+  trashed file's record says (decision 0227). `atomos-portal-interface`
+  depends on `atomos-dbus`, whose event-loop connection its client calls
+  on, on `atomos-event-loop`, which times a request's deadline, and on
+  `atomos-namespace`, whose standard's names the portal's are; of the
+  libraries, on `thiserror` alone: no program's library, so that every
+  library program reaches the portal through it and none links the portal
+  (§5d rule 4). The portal runs on the target, a user service of the
+  person's in `session.slice`, and links no GLib: it reads dconf's
+  databases and the compiled schemas itself. None of the atomos Desktop's
+  GTK crates is its, and it starts no program.
 - `atomos-instance-channel` depends on `atomos-varlink`, whose messages
   the issuer's interface is written and read in, on `atomos-namespace`,
   which names it, on `atomos-cryptography`, whose base64 carries the

@@ -13,57 +13,23 @@ mod common;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
-use atomos_dbus::owner;
 use atomos_dbus::specified::{
     ACCESS_DENIED, BUS, BUS_PATH, INTROSPECTABLE, INVALID_ARGS, PROPERTIES, UNKNOWN_OBJECT,
 };
 use atomos_dbus::value::{Array, Value};
-use atomos_portal::call::EXISTS;
 use atomos_portal::caller::{App, Caller};
-use atomos_portal::handle::{self, Ended, Objects, TOKEN_LENGTH};
-use atomos_portal::request::Response;
-use atomos_portal::{request, session};
-use atomos_testkit::timeout::Timeout;
+use atomos_portal::handle::{self, Ended, Objects};
+use atomos_portal_interface::desktop::{EXISTS, NAME, PATH};
+use atomos_portal_interface::handle::TOKEN_LENGTH;
+use atomos_portal_interface::request::Response;
+use atomos_portal_interface::{request, session};
 
-use common::asking::{ASKING, Telling, ask, asking, call_at, handle_of, options, path_of};
+use common::asking::{
+    ASKING, ask, call_at, departure_of, ended_by_callers, handle_of, options, path_of, received,
+    started, stopped, values_of,
+};
 use common::bus::{Bus, PATIENCE, refusal};
-use common::portal::{HOST, directory, running_in};
-
-/// A portal that asks, on a bus of the test's own, its callers the host:
-/// the bus, the home the callers' placement is written in, and the
-/// portal's thread.
-fn started() -> (Bus, tempfile::TempDir, std::thread::JoinHandle<()>) {
-    let bus = Bus::start("handles");
-    let home = directory();
-    let telling = Telling {
-        uid: atomos_syscall::process::getuid().as_raw(),
-        processes: running_in(home.path(), HOST),
-    };
-    let portal = asking(&bus, telling);
-    (bus, home, portal)
-}
-
-/// The bus stopped, and the portal's end waited for.
-fn stopped(mut bus: Bus, portal: std::thread::JoinHandle<()>) {
-    bus.stop();
-    portal.join().expect("the portal ended");
-}
-
-/// The values of the answer to `call`.
-fn values_of(connection: &mut Connection, call: &Message) -> Vec<Value> {
-    let answer = connection
-        .call(call, PATIENCE)
-        .unwrap_or_else(|error| panic!("answered: {}", atomos_error::said(&error)));
-    answer.body().expect("a body").to_vec()
-}
-
-/// The next message `connection` receives, within [`Timeout::Answer`].
-fn received(connection: &mut Connection) -> Message {
-    connection
-        .receive(Timeout::Answer.duration())
-        .expect("received")
-        .expect("a message in time")
-}
+use common::portal::{HOST, running_in};
 
 /// The next message `connection` receives from another connection than
 /// the bus: the bus tells each connection the name it acquired, at its
@@ -93,7 +59,7 @@ fn signals(interface: &str, member: &str, path: &str) -> MatchRule {
 
 /// The rule for the test portal's mark.
 fn marks() -> MatchRule {
-    signals(ASKING.word(), "Marked", atomos_portal::call::PATH)
+    signals(ASKING.word(), "Marked", PATH)
 }
 
 /// The member of `message`.
@@ -103,35 +69,9 @@ fn member(message: &Message) -> String {
         .map_or_else(String::new, ToString::to_string)
 }
 
-/// The texts of the one array `values` holds.
-fn texts(values: &[Value]) -> Vec<String> {
-    match values {
-        [Value::Array(items)] => items
-            .items()
-            .iter()
-            .filter_map(Value::string)
-            .map(str::to_owned)
-            .collect(),
-        other => panic!("texts, not {other:?}"),
-    }
-}
-
-/// What the portal says ended by a caller's `Close` or departure since it
-/// was last asked.
-fn ended_by_callers(person: &mut Connection) -> Vec<String> {
-    texts(&values_of(person, &ask("Ended", Vec::new())))
-}
-
-/// `connection`, which followed departures, waits for the bus to say that
-/// `name` left: the portal, which follows them too, was told before.
-fn departure_of(connection: &mut Connection, name: &str) {
-    while owner::left(&received(connection))
-        .as_ref()
-        .map(AsRef::as_ref)
-        != Some(name)
-    {}
-}
-
+/// Verifies: REQ-PERM-174, REQ-PERM-177. Technique: scenario, fault
+/// injection (a stranger following the caller's path). Oracle:
+/// specification -- `Response` to the caller alone.
 #[test]
 fn a_request_s_response_reaches_its_caller_alone_at_the_path_its_token_named() {
     let (bus, _home, portal) = started();
@@ -198,6 +138,9 @@ fn a_request_s_response_reaches_its_caller_alone_at_the_path_its_token_named() {
     stopped(bus, portal);
 }
 
+/// Verifies: REQ-PERM-176, REQ-PERM-178. Technique: state transition,
+/// decision table (the caller, a stranger). Oracle: specification --
+/// `Request.Close`, and `UnknownObject` for any other connection.
 #[test]
 fn a_caller_closes_its_request_and_no_response_follows_and_another_cannot_close_it() {
     let (bus, _home, portal) = started();
@@ -239,7 +182,7 @@ fn a_caller_closes_its_request_and_no_response_follows_and_another_cannot_close_
             &mut caller,
             &call_at(&path, INTROSPECTABLE, "Introspect", Vec::new())
         ),
-        [Value::from(request::INTROSPECTION)]
+        [Value::from(atomos_portal::request::INTROSPECTION)]
     );
     assert_eq!(
         values_of(
@@ -273,6 +216,8 @@ fn a_caller_closes_its_request_and_no_response_follows_and_another_cannot_close_
     stopped(bus, portal);
 }
 
+/// Verifies: REQ-PERM-175. Technique: boundary (255 and 256 bytes),
+/// partition (another type, a live token). Oracle: specification.
 #[test]
 fn a_token_is_held_to_its_grammar_and_a_live_one_is_not_taken_twice() {
     let (bus, _home, portal) = started();
@@ -323,6 +268,8 @@ fn a_token_is_held_to_its_grammar_and_a_live_one_is_not_taken_twice() {
     stopped(bus, portal);
 }
 
+/// Verifies: REQ-PERM-179. Technique: state transition, fault injection
+/// (a forged `NameOwnerChanged`). Oracle: specification.
 #[test]
 fn a_caller_that_leaves_the_bus_ends_its_requests_and_sessions_and_a_forged_word_ends_none() {
     let (bus, _home, portal) = started();
@@ -340,7 +287,7 @@ fn a_caller_that_leaves_the_bus_ends_its_requests_and_sessions_and_a_forged_word
     );
     // A client says the bus's word, to the portal: passed over.
     let forged = Message::signal(BUS_PATH, BUS, "NameOwnerChanged")
-        .and_then(|signal| signal.with_destination(atomos_portal::service::NAME.word()))
+        .and_then(|signal| signal.with_destination(NAME.word()))
         .and_then(|signal| {
             signal.with_body(vec![name.as_str().into(), name.as_str().into(), "".into()])
         })
@@ -372,6 +319,8 @@ fn a_caller_that_leaves_the_bus_ends_its_requests_and_sessions_and_a_forged_word
     stopped(bus, portal);
 }
 
+/// Verifies: REQ-PERM-176, REQ-PERM-178. Technique: state transition.
+/// Oracle: specification -- `Session.Close`, its `version`.
 #[test]
 fn a_session_is_used_and_closed_by_its_caller_alone() {
     let (bus, _home, portal) = started();
@@ -411,7 +360,7 @@ fn a_session_is_used_and_closed_by_its_caller_alone() {
             &mut caller,
             &call_at(&session, INTROSPECTABLE, "Introspect", Vec::new())
         ),
-        [Value::from(session::INTROSPECTION)]
+        [Value::from(atomos_portal::session::INTROSPECTION)]
     );
     assert_eq!(ended_by_callers(&mut person), Vec::<String>::new());
     caller
@@ -434,6 +383,8 @@ fn a_session_is_used_and_closed_by_its_caller_alone() {
     stopped(bus, portal);
 }
 
+/// Verifies: REQ-PERM-177. Technique: scenario. Oracle: specification --
+/// `Closed` to the caller alone.
 #[test]
 fn the_portal_s_end_of_a_session_says_closed_to_its_caller_alone() {
     let (bus, _home, portal) = started();
@@ -476,6 +427,8 @@ fn the_portal_s_end_of_a_session_says_closed_to_its_caller_alone() {
     stopped(bus, portal);
 }
 
+/// Verifies: REQ-PERM-176. Technique: fault injection (the connection
+/// told as another app). Oracle: specification -- `AccessDenied`.
 #[test]
 fn a_session_is_refused_to_its_own_connection_once_told_as_another_app() {
     let (bus, home, portal) = started();
@@ -494,6 +447,8 @@ fn a_session_is_refused_to_its_own_connection_once_told_as_another_app() {
     stopped(bus, portal);
 }
 
+/// Verifies: REQ-PERM-179. Technique: state transition (reconnected).
+/// Oracle: specification.
 #[test]
 fn a_session_survives_no_reconnection_of_its_caller() {
     let (bus, _home, portal) = started();
@@ -527,6 +482,8 @@ fn a_session_survives_no_reconnection_of_its_caller() {
     stopped(bus, portal);
 }
 
+/// Verifies: REQ-PERM-179. Technique: fault injection (a departure let
+/// go). Oracle: specification -- the bus's `GetNameOwner`.
 #[test]
 fn the_bus_names_which_owners_left_where_their_departure_may_have_been_missed() {
     let bus = Bus::start("handles");

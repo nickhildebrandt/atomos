@@ -4828,7 +4828,9 @@ dependencies = [
  "atomos-dbus",
  "atomos-directories",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-output",
@@ -4849,6 +4851,14 @@ dependencies = [
 [[package]]
 name = "atomos-portal-interface"
 version = "0.1.0"
+dependencies = [
+ "atomos-dbus",
+ "atomos-event-loop",
+ "atomos-namespace",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
 
 [[package]]
 name = "atomos-power"

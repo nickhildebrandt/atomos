@@ -6,18 +6,16 @@
 //! its caller leaves the bus.
 //!
 //! **The path** (the XDG Desktop Portal specification, `Request` and
-//! `Session`): `<root>/<caller>/<token>`, the caller's unique name without
-//! its colon and with each dot an underscore (`:1.42` is `1_42`), and the
-//! token the caller named in its options (`handle_token`,
-//! `session_handle_token`), so that a caller knows the path before its call
-//! returns and follows the object's signals from the start. A token is an
-//! element of an object path, `[A-Za-z0-9_]`, at least one character and at
-//! most [`TOKEN_LENGTH`] bytes; one that is not is refused as an argument
-//! that does not fit. Where a caller names none, the portal issues one,
-//! `t<n>`, counted for that caller alone -- no caller learns from its
-//! tokens how many others asked --: never a live path, nor a token issued
-//! to that caller before. A token the caller named itself and ended may be
-//! issued later; its object is gone, and nothing of it follows.
+//! `Session`) is the protocol's, written once for the portal and its
+//! client in `atomos_portal_interface::handle`: `<root>/<caller>/<token>`,
+//! the token the caller named in its options (`handle_token`,
+//! `session_handle_token`), read here ([`token`]), one that breaks a
+//! token's grammar refused as an argument that does not fit. Where a caller
+//! names none, the portal issues one, `t<n>` (`HandleToken::numbered`),
+//! counted for that caller alone -- no caller learns from its tokens how
+//! many others asked --: never a live path, nor a token issued to that
+//! caller before. A token the caller named itself and ended may be issued
+//! later; its object is gone, and nothing of it follows.
 //!
 //! **Whose.** A handle is its caller's alone: the connection that made it,
 //! and the app that connection was told as ([`Caller`]). Every other
@@ -57,21 +55,18 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{self, Message};
-use atomos_dbus::names::{self, ObjectPath};
+use atomos_dbus::names::ObjectPath;
 use atomos_dbus::owner;
 use atomos_dbus::specified::{ACCESS_DENIED, INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_OBJECT};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
+use atomos_portal_interface::desktop::{EXISTS, FAILED};
+use atomos_portal_interface::handle::{self, HandleToken, Kind};
 
-use crate::call::{Call, EXISTS, FAILED, absent};
+use crate::call::{Call, absent};
 use crate::caller::Caller;
 use crate::request::Requests;
 use crate::session::Sessions;
-
-/// The longest token, in bytes: the longest name the D-Bus specification
-/// allows any of its names, which a token, the name a caller gives its
-/// request, is held to too.
-pub const TOKEN_LENGTH: usize = 255;
 
 /// How many requests, and how many sessions, one caller holds at most.
 /// A portal's request lives while a person answers it, a session while a
@@ -81,18 +76,10 @@ pub const LIVE: usize = 64;
 /// Why a handle was not made, or is not the caller's.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// The token is empty.
-    #[error("the token is empty")]
-    Empty,
-    /// The token is longer than [`TOKEN_LENGTH`].
-    #[error("the token is {length} bytes long, longer than {TOKEN_LENGTH}")]
-    Long {
-        /// Its length.
-        length: usize,
-    },
-    /// The token holds a character no element of an object path may.
-    #[error("the token holds {0:?}, which is no letter, digit or underscore")]
-    Character(char),
+    /// The token, the caller's name or the path they make breaks the
+    /// protocol's grammar (`atomos_portal_interface::handle`).
+    #[error("the token or the caller's name breaks the protocol's grammar")]
+    Handle(#[from] handle::Error),
     /// The option is no string.
     #[error("the option {key} is of the type {found}, not a string")]
     Kind {
@@ -101,9 +88,6 @@ pub enum Error {
         /// Its value's type.
         found: String,
     },
-    /// The caller's unique name makes no element of an object path.
-    #[error("the caller's name {0} makes no element of an object path")]
-    Unnamed(String),
     /// The path the caller's token makes is that of a live handle.
     #[error("{0} is live already")]
     Live(String),
@@ -113,10 +97,6 @@ pub enum Error {
     /// The caller holds no handle at the path.
     #[error("the caller holds nothing at {0}")]
     Unheld(String),
-    /// The path made is none: the token's and the name's elements are
-    /// checked before, so this names a fault of the portal's own.
-    #[error("the handle's path is none")]
-    Path(#[source] names::Error),
 }
 
 impl Error {
@@ -124,49 +104,15 @@ impl Error {
     #[must_use]
     pub const fn refusal(&self) -> ReverseDomainName {
         match self {
-            Self::Empty | Self::Long { .. } | Self::Character(_) | Self::Kind { .. } => {
-                INVALID_ARGS
-            }
-            Self::Unnamed(_) | Self::Path(_) => FAILED,
+            Self::Handle(
+                handle::Error::Empty | handle::Error::Long { .. } | handle::Error::Character(_),
+            )
+            | Self::Kind { .. } => INVALID_ARGS,
+            Self::Handle(_) => FAILED,
             Self::Live(_) => EXISTS,
             Self::Limit(_) => LIMITS_EXCEEDED,
             Self::Unheld(_) => ACCESS_DENIED,
         }
-    }
-}
-
-/// A token: an element of an object path that names a caller's handle.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct HandleToken(String);
-
-impl HandleToken {
-    /// The token `text` is.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Empty`], [`Error::Long`] past [`TOKEN_LENGTH`], and
-    /// [`Error::Character`] for a character outside `[A-Za-z0-9_]`.
-    pub fn read(text: &str) -> Result<Self, Error> {
-        if text.is_empty() {
-            return Err(Error::Empty);
-        }
-        if text.len() > TOKEN_LENGTH {
-            return Err(Error::Long { length: text.len() });
-        }
-        match text
-            .chars()
-            .find(|character| !(character.is_ascii_alphanumeric() || *character == '_'))
-        {
-            Some(character) => Err(Error::Character(character)),
-            None => Ok(Self(text.to_owned())),
-        }
-    }
-}
-
-impl std::fmt::Display for HandleToken {
-    /// The token as written.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.write_str(&self.0)
     }
 }
 
@@ -176,39 +122,17 @@ impl std::fmt::Display for HandleToken {
 /// # Errors
 ///
 /// [`Error::Kind`] where its value is no string in a variant, and
-/// [`HandleToken::read`]'s.
+/// `HandleToken::read`'s.
 pub fn token(options: &Array, key: &str) -> Result<Option<HandleToken>, Error> {
     let Some(value) = options.entry(key) else {
         return Ok(None);
     };
     match value.variant() {
-        Some(Value::String(text)) => HandleToken::read(text).map(Some),
+        Some(Value::String(text)) => Ok(Some(HandleToken::read(text)?)),
         _ => Err(Error::Kind {
             key: key.to_owned(),
             found: value.variant().unwrap_or(value).type_of().to_string(),
         }),
-    }
-}
-
-/// The element of a handle's path that names the caller of the unique
-/// name `name`: without its colon, each dot an underscore.
-///
-/// # Errors
-///
-/// [`Error::Unnamed`] where it is no unique name, or holds a character
-/// but letters, digits and dots: a `-` no element may hold, and an `_`
-/// would make the element of another's name, whose dot it stands for.
-pub fn element(name: &str) -> Result<String, Error> {
-    match name.strip_prefix(':') {
-        Some(rest)
-            if !rest.is_empty()
-                && rest
-                    .chars()
-                    .all(|character| character.is_ascii_alphanumeric() || character == '.') =>
-        {
-            Ok(rest.replace('.', "_"))
-        }
-        _ => Err(Error::Unnamed(name.to_owned())),
     }
 }
 
@@ -399,8 +323,8 @@ impl<P, S> Objects<P, S> {
 /// portal's own value for it.
 #[derive(Debug)]
 pub(crate) struct Handles<T> {
-    /// The path the handles lie below.
-    root: &'static str,
+    /// The kind, whose root the handles lie below.
+    kind: Kind,
     /// The live handles.
     live: BTreeMap<String, Held<T>>,
     /// How many tokens each connection was issued, where it named none:
@@ -416,10 +340,10 @@ struct Held<T> {
 }
 
 impl<T> Handles<T> {
-    /// No handles, below `root`.
-    pub(crate) const fn new(root: &'static str) -> Self {
+    /// No handles of `kind`.
+    pub(crate) const fn new(kind: Kind) -> Self {
         Self {
-            root,
+            kind,
             live: BTreeMap::new(),
             issued: BTreeMap::new(),
         }
@@ -431,7 +355,7 @@ impl<T> Handles<T> {
     ///
     /// # Errors
     ///
-    /// [`Error::Unnamed`] for an owner's name that makes no path,
+    /// [`Error::Handle`] for an owner's name that makes no path,
     /// [`Error::Limit`] where it holds [`LIVE`] already, and
     /// [`Error::Live`] where its token's path is live.
     pub(crate) fn open(
@@ -440,28 +364,27 @@ impl<T> Handles<T> {
         token: Option<HandleToken>,
         value: T,
     ) -> Result<ObjectPath, Error> {
-        let element = element(&owner.name)?;
+        handle::element(&owner.name)?;
         if self.owned_by(&owner.name).count() >= LIVE {
             return Err(Error::Limit(owner.name));
         }
         let path = if let Some(token) = token {
-            format!("{}/{element}/{token}", self.root)
+            handle::path(self.kind, &owner.name, &token)?
         } else {
             let issued = self.issued.entry(owner.name.clone()).or_default();
             loop {
                 *issued += 1;
-                let path = format!("{}/{element}/t{issued}", self.root);
-                if !self.live.contains_key(&path) {
+                let path = handle::path(self.kind, &owner.name, &HandleToken::numbered(*issued))?;
+                if !self.live.contains_key(&*path) {
                     break path;
                 }
             }
         };
-        if self.live.contains_key(&path) {
-            return Err(Error::Live(path));
+        if self.live.contains_key(&*path) {
+            return Err(Error::Live(path.to_string()));
         }
-        let made = ObjectPath::read(&path).map_err(Error::Path)?;
-        self.live.insert(path, Held { owner, value });
-        Ok(made)
+        self.live.insert(path.to_string(), Held { owner, value });
+        Ok(path)
     }
 
     /// The paths of the handles the connection `name` holds.
@@ -526,10 +449,10 @@ mod tests {
     use atomos_dbus::message::Message;
     use atomos_dbus::specified::{self, ACCESS_DENIED, BUS_PATH, INVALID_ARGS, LIMITS_EXCEEDED};
     use atomos_dbus::value::{Array, Value};
-    use proptest::prelude::*;
+    use atomos_portal_interface::desktop::{EXISTS, FAILED};
+    use atomos_portal_interface::handle::{self, HandleToken, Kind};
 
-    use super::{Error, HandleToken, Handles, LIVE, TOKEN_LENGTH, element, token};
-    use crate::call::{EXISTS, FAILED};
+    use super::{Error, Handles, LIVE, token};
     use crate::caller::{App, Caller};
 
     /// The bus's name, as a sender's is said.
@@ -569,40 +492,12 @@ mod tests {
     }
 
     mod tokens {
-        use super::{Array, Error, HandleToken, TOKEN_LENGTH, Value, options, token};
+        use super::{Array, Error, HandleToken, Value, handle, options, token};
 
-        #[test]
-        fn a_token_is_one_to_the_longest_name_s_length_of_letters_digits_and_underscores() {
-            for text in ["t", "gtk1", "portal_4711", "A_z0"] {
-                assert_eq!(
-                    HandleToken::read(text).map(|read| read.to_string()),
-                    Ok(text.to_owned())
-                );
-            }
-            let longest = "x".repeat(TOKEN_LENGTH);
-            assert!(HandleToken::read(&longest).is_ok());
-            assert_eq!(
-                HandleToken::read(&format!("{longest}x")),
-                Err(Error::Long {
-                    length: TOKEN_LENGTH + 1
-                })
-            );
-            assert_eq!(HandleToken::read(""), Err(Error::Empty));
-            for (text, character) in [
-                ("a-b", '-'),
-                ("a.b", '.'),
-                ("a/b", '/'),
-                ("a b", ' '),
-                ("\u{e4}", '\u{e4}'),
-            ] {
-                assert_eq!(
-                    HandleToken::read(text),
-                    Err(Error::Character(character)),
-                    "{text}"
-                );
-            }
-        }
-
+        /// Verifies: REQ-PERM-175. Technique: partition (no token, the
+        /// option's token, another option's, one of another type, one that
+        /// breaks the grammar, options that are no `a{sv}`). Oracle:
+        /// specification -- `handle_token`, a string in a variant.
         #[test]
         fn a_token_is_read_from_its_option_and_one_of_another_type_refused() {
             assert_eq!(token(&options(Vec::new()), "handle_token"), Ok(None));
@@ -611,7 +506,7 @@ mod tests {
                     &options(vec![("handle_token", "gtk1".into())]),
                     "handle_token"
                 ),
-                Ok(Some(HandleToken("gtk1".to_owned())))
+                Ok(Some(HandleToken::read("gtk1").expect("a token")))
             );
             // Another option's token is not this one's.
             assert_eq!(
@@ -633,7 +528,7 @@ mod tests {
             );
             assert_eq!(
                 token(&options(vec![("handle_token", "".into())]), "handle_token"),
-                Err(Error::Empty)
+                Err(Error::Handle(handle::Error::Empty))
             );
             // A string outside a variant: the options are no `a{sv}`.
             let strings =
@@ -648,33 +543,18 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_caller_s_element_is_its_unique_name_without_the_colon_its_dots_underscores() {
-        assert_eq!(element(":1.42"), Ok("1_42".to_owned()));
-        assert_eq!(element(":1.2.3"), Ok("1_2_3".to_owned()));
-        // A dash no element holds; an underscore, whose element would be
-        // that of the name with a dot in its place.
-        for name in [
-            "org.freedesktop.portal.Desktop",
-            ":",
-            "",
-            ":1-2.3",
-            ":1_2.3",
-        ] {
-            assert_eq!(
-                element(name),
-                Err(Error::Unnamed(name.to_owned())),
-                "{name}"
-            );
-        }
-    }
-
+    /// Verifies: REQ-PERM-175, REQ-PERM-180. Technique: decision table
+    /// (each cause and its error). Oracle: specification -- the D-Bus
+    /// specification's errors and the portal's `Exists`.
     #[test]
     fn each_refusal_is_answered_by_the_error_its_cause_names() {
         for (error, name) in [
-            (Error::Empty, INVALID_ARGS),
-            (Error::Long { length: 256 }, INVALID_ARGS),
-            (Error::Character('-'), INVALID_ARGS),
+            (Error::Handle(handle::Error::Empty), INVALID_ARGS),
+            (
+                Error::Handle(handle::Error::Long { length: 256 }),
+                INVALID_ARGS,
+            ),
+            (Error::Handle(handle::Error::Character('-')), INVALID_ARGS),
             (
                 Error::Kind {
                     key: "k".to_owned(),
@@ -682,12 +562,17 @@ mod tests {
                 },
                 INVALID_ARGS,
             ),
-            (Error::Unnamed(":".to_owned()), FAILED),
+            (
+                Error::Handle(handle::Error::Unnamed(":".to_owned())),
+                FAILED,
+            ),
             (Error::Live("/p".to_owned()), EXISTS),
             (Error::Limit(":1.7".to_owned()), LIMITS_EXCEEDED),
             (Error::Unheld("/p".to_owned()), ACCESS_DENIED),
             (
-                Error::Path(atomos_dbus::names::ObjectPath::read("").expect_err("no path")),
+                Error::Handle(handle::Error::Path(
+                    atomos_dbus::names::ObjectPath::read("").expect_err("no path"),
+                )),
                 FAILED,
             ),
         ] {
@@ -695,9 +580,12 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-PERM-174, REQ-PERM-175. Technique: state transition
+    /// (opened, a live path asked again), partition (another caller, a
+    /// well-known name). Oracle: specification -- `<root>/<caller>/<token>`.
     #[test]
     fn a_handle_lives_at_the_path_its_caller_s_token_makes_and_a_live_path_is_refused() {
-        let mut handles = Handles::new(ROOT);
+        let mut handles = Handles::new(Kind::Request);
         let token = |text: &str| Some(HandleToken::read(text).expect("a token"));
         let path = handles
             .open(host(":1.7"), token("gtk1"), "first")
@@ -715,13 +603,16 @@ mod tests {
         assert_eq!(&*other, "/org/freedesktop/portal/desktop/request/1_8/gtk1");
         assert_eq!(
             handles.open(host("org.x"), None, "named"),
-            Err(Error::Unnamed("org.x".to_owned()))
+            Err(Error::Handle(handle::Error::Unnamed("org.x".to_owned())))
         );
     }
 
+    /// Verifies: REQ-PERM-174. Technique: state transition (named, issued,
+    /// ended, issued again, departed). Oracle: specification -- `t<n>`,
+    /// counted for its caller alone.
     #[test]
     fn a_caller_that_names_no_token_is_issued_its_own_next_never_live_nor_issued_to_it_before() {
-        let mut handles = Handles::new(ROOT);
+        let mut handles = Handles::new(Kind::Request);
         let token = |text: &str| Some(HandleToken::read(text).expect("a token"));
         let path = |name: &str| format!("{ROOT}/1_7/{name}");
         // The caller names t1 and t3 itself; t3 ends at once.
@@ -758,11 +649,12 @@ mod tests {
 
         use atomos_dbus::message::Message;
         use atomos_dbus::value::Array;
+        use atomos_portal_interface::desktop::EXISTS;
+        use atomos_portal_interface::{request, session};
 
         use super::{BUS, from, host, owner_changed};
-        use crate::call::{self, Call, EXISTS};
+        use crate::call::{self, Call};
         use crate::handle::{Ended, Error, Objects};
-        use crate::{request, session};
 
         /// Two asking portals' values, as one program's one type of them.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -787,6 +679,9 @@ mod tests {
             (call, read)
         }
 
+        /// Verifies: REQ-PERM-174, REQ-PERM-175. Technique: state transition
+        /// (two portals' handles in one registry). Oracle: specification --
+        /// `org.freedesktop.portal.Error.Exists`.
         #[test]
         fn two_portals_issue_one_caller_two_paths_and_refuse_its_token_twice() {
             let mut objects = Objects::<Portal, Portal>::new();
@@ -832,6 +727,9 @@ mod tests {
             ));
         }
 
+        /// Verifies: REQ-PERM-179. Technique: fault injection (a forged
+        /// departure), state transition. Oracle: specification --
+        /// `NameOwnerChanged` from the bus alone.
         #[test]
         fn a_departure_ends_both_kinds_and_any_other_message_ends_nothing() {
             let mut objects = Objects::<&str, &str>::default();
@@ -862,6 +760,9 @@ mod tests {
             );
         }
 
+        /// Verifies: REQ-PERM-173, REQ-PERM-178. Technique: partition (a
+        /// request's, a session's, the portal's object, no object). Oracle:
+        /// specification -- `Close` ends the object.
         #[test]
         fn a_call_of_a_handle_s_object_is_answered_and_one_of_the_portal_s_is_left_to_it() {
             let mut objects = Objects::<&str, &str>::new();
@@ -886,16 +787,18 @@ mod tests {
                 assert!(answered.reply.error_name().is_none());
                 assert_eq!(answered.ended, Some(ended));
             }
-            for path in [call::PATH, "/elsewhere"] {
+            for path in [atomos_portal_interface::desktop::PATH, "/elsewhere"] {
                 let (message, read) = asked(":1.7", path, "Introspect");
                 assert!(objects.answer(&message, &read).expect("read").is_none());
             }
         }
     }
 
+    /// Verifies: REQ-PERM-180. Technique: boundary (64 and 65, one ended).
+    /// Oracle: specification -- `LimitsExceeded`, counted per caller.
     #[test]
     fn a_caller_holds_at_most_its_limit_and_another_caller_is_not_counted() {
-        let mut handles = Handles::new(ROOT);
+        let mut handles = Handles::new(Kind::Request);
         for _ in 0..LIVE {
             handles.open(host(":1.7"), None, ()).expect("opened");
         }
@@ -910,9 +813,12 @@ mod tests {
         assert!(handles.open(host(":1.7"), None, ()).is_ok());
     }
 
+    /// Verifies: REQ-PERM-176. Technique: decision table (its connection and
+    /// app, another connection, the same told as another app, no handle).
+    /// Oracle: specification -- a handle is its caller's alone.
     #[test]
     fn a_handle_is_held_only_by_its_own_connection_told_as_its_own_app() {
-        let mut handles = Handles::new(ROOT);
+        let mut handles = Handles::new(Kind::Request);
         let path = handles.open(host(":1.7"), None, 5).expect("opened");
         assert_eq!(handles.held(&path, &host(":1.7")), Some(&mut 5));
         assert!(!handles.is_held_by(&path, ":1.8"));
@@ -926,9 +832,11 @@ mod tests {
         assert_eq!(handles.held("/nothing", &host(":1.7")), None);
     }
 
+    /// Verifies: REQ-PERM-179. Technique: state transition (two callers, one
+    /// departed twice). Oracle: specification.
     #[test]
     fn a_departure_ends_every_handle_of_its_connection_and_no_other() {
-        let mut handles = Handles::new(ROOT);
+        let mut handles = Handles::new(Kind::Request);
         for (name, value) in [(":1.7", 1), (":1.8", 2), (":1.7", 3)] {
             handles.open(host(name), None, value).expect("opened");
         }
@@ -948,24 +856,5 @@ mod tests {
         assert_eq!(handles.owners().into_iter().collect::<Vec<_>>(), [":1.8"]);
         assert_eq!(handles.depart(":1.8"), Vec::<i32>::new());
         assert!(handles.owners().is_empty());
-    }
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn a_token_read_makes_an_element_of_a_path_and_reads_back_as_itself(
-            text in prop_oneof!["[A-Za-z0-9_]{0,300}", "[A-Za-z0-9_.-]{1,20}", "\\PC{0,300}"]
-        ) {
-            if let Ok(token) = HandleToken::read(&text) {
-                let path = format!("/{token}");
-                prop_assert!(atomos_dbus::names::ObjectPath::read(&path).is_ok());
-                prop_assert_eq!(token.to_string(), text);
-            } else {
-                let fits = !text.is_empty()
-                    && text.len() <= TOKEN_LENGTH
-                    && text.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_');
-                prop_assert!(!fits);
-            }
-        }
     }
 }
