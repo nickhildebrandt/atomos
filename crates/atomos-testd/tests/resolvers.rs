@@ -99,8 +99,12 @@ fn the_machine() -> (String, Reaches) {
         .into_iter()
         .find(|claim| claim.id == "dns:reaches/9.9.9.9")
         .expect("the claim that the machine reaches Quad9");
-    let Check::CommandOutputContains { argv, needle } = reaches.check else {
-        panic!("a command: {:?}", reaches.check);
+    // Asked once the waiter for the clock is over: the command inside.
+    let Check::OnceStarted { claim, .. } = reaches.check else {
+        panic!("asked once the clock is waited for: {:?}", reaches.check);
+    };
+    let Check::CommandOutputContains { argv, needle } = *claim else {
+        panic!("a command: {claim:?}");
     };
     let Breaker::Commands {
         breaks,

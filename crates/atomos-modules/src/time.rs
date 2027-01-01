@@ -101,7 +101,8 @@ use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
     ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, SAVED_TIME, SERVER_ACCOUNT, SERVER_UNIT, STEERER_ACCOUNT,
-    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_UNIT, server_table,
+    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_AT_MOST, WAITER_UNIT,
+    server_table,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -209,10 +210,6 @@ const NAMES_OVER_TLS: &str = "names_over_tls";
 /// `time-sync.target` -- the timers that run on the calendar -- starts
 /// with the clock as it is rather than waiting on.
 const WAITED: &str = "180";
-
-/// The unit's own bound past the program's, as every run is bounded
-/// (decision 0051): the program's three minutes and the time to start it.
-const WAITED_AT_MOST: &str = "200s";
 
 /// The step's input that says the machine is a virtual one, and which
 /// hypervisor's clock it is made to read: a virtual machine's step is not
@@ -728,7 +725,7 @@ fn waiter() -> Service {
         clock: ClockAccess::Read,
         private_devices: true,
         limits: Limits {
-            time: Some(WAITED_AT_MOST.to_owned()),
+            time: Some(format!("{WAITER_AT_MOST}s")),
             ..Limits::default()
         },
         ..ProgramManifest::new(

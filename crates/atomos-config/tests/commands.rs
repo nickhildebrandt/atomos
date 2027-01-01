@@ -88,10 +88,16 @@ fn every_command_a_claim_asks_names_a_program_the_machine_has() {
     let mut strangers = BTreeSet::new();
     for (from, config) in configurations() {
         for claim in derive(&config) {
+            // The claim a wait for a unit's start holds back is asked all
+            // the same, once the wait is over.
+            let mut check = &claim.check;
+            while let Check::OnceStarted { claim: inside, .. } = check {
+                check = inside;
+            }
             let (Check::CommandOutputContains { argv, .. }
             | Check::CommandOutputExcludes { argv, .. }
             | Check::CommandSucceeds { argv }
-            | Check::CommandRefused { argv, .. }) = &claim.check
+            | Check::CommandRefused { argv, .. }) = check
             else {
                 continue;
             };

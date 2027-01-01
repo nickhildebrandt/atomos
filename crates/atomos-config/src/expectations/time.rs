@@ -34,7 +34,7 @@ use crate::schema::Config;
 use crate::schema::networks::{Fixed, Served};
 use crate::schema::time::{
     PROGRAM, SERVER_SOCKET, SERVER_UNIT, STATUS, STEERER_UNIT, SYNCHRONISED_TARGET,
-    SYNCHRONISER_UNIT, WAITER_UNIT, server_table,
+    SYNCHRONISER_UNIT, WAITER_AT_MOST, WAITER_UNIT, server_table,
 };
 
 /// That the clock is kept, and answers where it is served.
@@ -262,8 +262,10 @@ const SYNCHRONISER_AGAIN: &str = "systemctl restart atomos-time.service";
 /// The claims of every machine, whose clock the time service keeps
 /// (decision 0207): what it says, its two processes' privileges, and --
 /// where anything can set the clock -- the clock synchronised and
-/// `time-sync.target` reached by the waiter; a router of its networks asked
-/// first and answering, and a virtual machine's hypervisor clock read.
+/// `time-sync.target` reached by the waiter, each asked once the boot's
+/// wait for the clock is over ([`after_the_clock`]); a router of its
+/// networks asked first and answering, and a virtual machine's hypervisor
+/// clock read.
 fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
@@ -310,6 +312,27 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// `claim`, asked once the boot's wait for the clock ([`WAITER_UNIT`]) is
+/// over, as its manager says it, [`WAITER_AT_MOST`] seconds at most: a
+/// machine whose uplink is leased after its claims are first asked sets its
+/// clock only then, and what the clock holds back -- a certificate checked
+/// by it, a timer on the calendar -- is judged once, on the event it needs,
+/// never held only as the settling asked it again (QA's protection matrix
+/// on 1e482aeb1c7). Where nothing can set the clock ([`settable`]) there
+/// is no wait, and no waiter: `claim` alone, asked at once.
+///
+/// [`settable`]: crate::schema::time::settable
+pub(super) fn after_the_clock(config: &Config, claim: Check) -> Check {
+    if !crate::schema::time::settable(config) {
+        return claim;
+    }
+    Check::OnceStarted {
+        unit: WAITER_UNIT.to_owned(),
+        within: WAITER_AT_MOST,
+        claim: Box::new(claim),
+    }
+}
+
 /// A script `sh -c` runs.
 fn sh(script: String) -> Check {
     Check::CommandSucceeds {
@@ -341,11 +364,14 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
         id: "time:synchronised".to_owned(),
         level: Level::Four,
         origin: source(config),
-        check: sh(format!(
-            "{}printf '%s\\n' \"$said\" | grep -qx 'synchronised yes' || \
+        check: after_the_clock(
+            config,
+            sh(format!(
+                "{}printf '%s\\n' \"$said\" | grep -qx 'synchronised yes' || \
              {{ printf '%s\\n' \"$said\"; exit 1; }}",
-            status()
-        )),
+                status()
+            )),
+        ),
     });
     out.push(Expectation {
         breaker: dropped_in_sections(
@@ -359,16 +385,19 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
         id: "time:sync_target".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),
-        check: sh(format!(
-            "for property in 'ActiveState time-sync.target active' \
+        check: after_the_clock(
+            config,
+            sh(format!(
+                "for property in 'ActiveState time-sync.target active' \
              'ActiveState {WAITER_UNIT} active' 'Result {WAITER_UNIT} success'; do \
              set -- $property; said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
              {{ echo \"$1 of $2 is $said\"; exit 1; }}; done; systemctl show -P Before \
              {WAITER_UNIT} | tr ' ' '\\n' | grep -qx time-sync.target || \
              {{ echo '{WAITER_UNIT} is not before time-sync.target'; exit 1; }}"
-        )),
+            )),
+        ),
     });
-    out.push(synchronised_target());
+    out.push(synchronised_target(config));
     out
 }
 
@@ -414,8 +443,9 @@ fn settled() -> String {
 /// the raise of the minimum, which stays active once it ran, but a raise
 /// its condition skipped, which then reads the TPM. The mend waits until
 /// what it started settled ([`settled`]), so that a breaker after it that
-/// touches the TPM never races it.
-fn synchronised_target() -> Expectation {
+/// touches the TPM never races it. Asked once the boot's wait for the clock
+/// is over, and the target's own start where the mark queued it.
+fn synchronised_target(config: &Config) -> Expectation {
     let restarted =
         format!("systemctl stop {SYNCHRONISED_TARGET} && systemctl restart {SYNCHRONISED_PATH}");
     Expectation {
@@ -436,12 +466,21 @@ fn synchronised_target() -> Expectation {
         id: "time:synchronised_target".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("time"),
-        check: sh(format!(
-            "for property in 'ActiveState {SYNCHRONISED_TARGET} active' \
-             'SubState {SYNCHRONISED_PATH} running'; do set -- $property; \
-             said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
-             {{ echo \"$1 of $2 is $said\"; exit 1; }}; done"
-        )),
+        // The target asked once its own start, where the mark queued it,
+        // is over too.
+        check: after_the_clock(
+            config,
+            Check::OnceStarted {
+                unit: SYNCHRONISED_TARGET.to_owned(),
+                within: WAITER_AT_MOST,
+                claim: Box::new(sh(format!(
+                    "for property in 'ActiveState {SYNCHRONISED_TARGET} active' \
+                 'SubState {SYNCHRONISED_PATH} running'; do set -- $property; \
+                 said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
+                 {{ echo \"$1 of $2 is $said\"; exit 1; }}; done"
+                ))),
+            },
+        ),
     }
 }
 

@@ -618,6 +618,19 @@ fn check(check: &Check) -> Vec<String> {
             fields.extend(self::check(claim));
             fields
         }
+        Check::OnceStarted {
+            unit,
+            within,
+            claim,
+        } => {
+            let mut fields = vec![
+                atomos_test_world::patience::ONCE_STARTED.to_owned(),
+                unit.clone(),
+                within.to_string(),
+            ];
+            fields.extend(self::check(claim));
+            fields
+        }
         Check::NoLogFiles { root, excused } => listed("no-log-files", Some(root), excused),
         Check::WritesDeclared { declared } => listed("writes-declared", None, declared),
         Check::TimeZoneIs { zone } => vec!["timezone".to_owned(), zone.clone()],
