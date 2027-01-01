@@ -578,6 +578,15 @@ pub(crate) fn nothing_failed_in_its_stops(machine: &Machine) {
                     .join(", ")
             );
         }
+        if !stop.said_again.is_empty() {
+            println!(
+                "the stop of boot {} into {}: {} said again what failed before it: {}",
+                stop.boot,
+                stop.target,
+                atomos_testkit::stops::BOOT_CHECK,
+                stop.said_again.join(", ")
+            );
+        }
         assert!(
             stop.read_whole,
             "the stop of boot {} into {} is not in the journal whole: its hand-over \
