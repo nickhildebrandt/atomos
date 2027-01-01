@@ -257,7 +257,21 @@ impl World {
     /// The table of standing at `moment` holding `subjects`, renamed into
     /// place.
     fn table(&self, moment: Moment, subjects: &[Digest]) {
-        let table = Table::new(moment, subjects).expect("a table");
+        self.locking(moment, subjects, &[]);
+    }
+
+    /// The table of standing at `moment` holding `subjects` and locking
+    /// `keys`, renamed into place: a key locked withdraws a leaf that
+    /// would stand by its issuer (K21), as a row lacking does not.
+    fn locking(&self, moment: Moment, subjects: &[Digest], keys: &[Digest]) {
+        let locked: Vec<crate::standing::Locked> = keys
+            .iter()
+            .map(|digest| crate::standing::Locked {
+                digest: *digest,
+                act: [0x10; 32],
+            })
+            .collect();
+        let table = Table::new(moment, &rows(subjects), &locked).expect("a table");
         replaced(&self.place().project(), &table.write());
     }
 
@@ -384,10 +398,11 @@ fn a_handshake_asking_the_machine_s_source_refuses_a_chain_onecrl_lists() {
 /// End to end, by decision 0415 item 6 and 0379 item 6: a chain to the
 /// project's root stands while the register's table holds every key of it.
 /// A certificate revoked while a connection stands -- a table carried in by
-/// hand withdraws the leaf -- is found revoked when the open connection is
-/// judged again, at once, though the carried table grants nothing; and one
-/// revoked while the program runs is refused at its next handshake, the
-/// parts renewed on the source's own thread at the table's event.
+/// hand locks the leaf's key -- is found revoked when the open connection
+/// is judged again, at once, though the carried table grants nothing; and
+/// one revoked while the program runs -- its key locked, as a leaf lacking
+/// its row stands by its issuer (K21) -- is refused at its next handshake,
+/// the parts renewed on the source's own thread at the table's event.
 #[test]
 fn a_certificate_revoked_while_a_connection_stands_and_while_the_program_runs() {
     let world = World::new();
@@ -416,10 +431,10 @@ fn a_certificate_revoked_while_a_connection_stands_and_while_the_program_runs() 
             as_of: LISTED
         })
     );
-    // Carried in by hand, of the same moment: the leaf withdrawn, a key
+    // Carried in by hand, of the same moment: the leaf's key locked, a key
     // granted that no table held.
     let mut seen = machine.renewals();
-    world.table(LISTED, &[root, intermediate, other, [9; 32]]);
+    world.locking(LISTED, &[root, intermediate, other, [9; 32]], &[leaf]);
     while machine.standing_of(&leaf, listed_now()).verdict
         == (Verdict::NotRevoked {
             source: Source::Register,
@@ -441,7 +456,7 @@ fn a_certificate_revoked_while_a_connection_stands_and_while_the_program_runs() 
     ));
     // Connected, later: the other server withdrawn while the program runs.
     let later = Moment(LISTED.0 + 1);
-    world.table(later, &[root, intermediate, [9; 32]]);
+    world.locking(later, &[root, intermediate, [9; 32]], &[other]);
     while machine.standing_of(&[9; 32], listed_now()).verdict
         != (Verdict::NotRevoked {
             source: Source::Register,
@@ -1242,7 +1257,11 @@ fn a_project_root_given_after_the_start_is_taken_at_its_event() {
         root: Some(root.clone()),
         ..world.place()
     };
-    world.table(LISTED, &[world.root.key(), world.intermediate.key()]);
+    world.locking(
+        LISTED,
+        &[world.root.key(), world.intermediate.key()],
+        &[world.standing.key()],
+    );
     let mut source = Tested::at(place);
     let chain = world.chain(&world.standing);
     let unknown = Verdict::Unknown {
@@ -1366,7 +1385,9 @@ fn a_directory_that_is_not_there_is_said_and_holds_nothing() {
     std::fs::create_dir(&place.standing).expect("the directory");
     replaced(
         &place.project(),
-        &Table::new(LISTED, &[[1; 32]]).expect("a table").write(),
+        &Table::new(LISTED, &rows(&[[1; 32]]), &[])
+            .expect("a table")
+            .write(),
     );
     assert_eq!(
         source.standing_of(&[1; 32]),
@@ -1404,7 +1425,9 @@ fn a_part_in_the_other_part_s_directory_is_not_read() {
     let world = World::new();
     let place = world.place();
     let now = listed_now();
-    let planted = Table::new(LISTED, &[[1; 32]]).expect("a table").write();
+    let planted = Table::new(LISTED, &rows(&[[1; 32]]), &[])
+        .expect("a table")
+        .write();
     replaced(&place.lists.join("project"), &planted);
     write_list(&place.standing.join("list"), LISTED, &[]);
     let mut source = world.source(false);
@@ -1466,11 +1489,13 @@ proptest! {
     /// Verifies: REQ-REVOCATION-23. Technique: property. Oracle: invariant.
     ///
     /// Its inputs are drawn sequences of tables, each connected or carried,
-    /// each holding a drawn part of the chain's keys. By decision 0415 item
-    /// 6 as the coordinator ruled on 2026-12-28 (D3, D4): the form outside a
-    /// handshake answers each key as the verification callback answers the
-    /// chain -- a chain stands exactly where each of its keys does, as of
-    /// the same moment -- whatever the tables before.
+    /// each holding a drawn part of the chain's keys and locking the rest.
+    /// By decision 0415 item 6 as the coordinator ruled on 2026-12-28 (D3,
+    /// D4): the form outside a handshake answers each key as the
+    /// verification callback answers the chain -- a chain stands exactly
+    /// where each of its keys does, as of the same moment, the leaf's lock
+    /// withdrawing it as an issuer's missing row does (K21) -- whatever the
+    /// tables before.
     #[test]
     fn the_form_outside_a_handshake_answers_as_the_callback(
         tables in prop::collection::vec((any::<bool>(), prop::collection::vec(any::<bool>(), 3)), 1..5)
@@ -1501,14 +1526,16 @@ fn agrees_with_the_callback(
         if *connected {
             moment += 1;
         }
-        let mut subjects: Vec<Digest> = keys
-            .iter()
-            .zip(held)
-            .filter(|(_, held)| **held)
-            .map(|(key, _)| *key)
-            .collect();
+        let drawn = |wanted: bool| -> Vec<Digest> {
+            keys.iter()
+                .zip(held)
+                .filter(|(_, held)| **held == wanted)
+                .map(|(key, _)| *key)
+                .collect()
+        };
+        let mut subjects = drawn(true);
         subjects.push([0xee; 32]);
-        world.table(Moment(moment), &subjects);
+        world.locking(Moment(moment), &subjects, &drawn(false));
         let machine = Arc::clone(source.renewed());
         let outside: Vec<Verdict> = keys
             .iter()
@@ -1610,4 +1637,18 @@ fn the_renewing_thread_ends_where_it_has_nothing_to_wait_on_and_says_why() {
             atomos_error::said(&Errno::BADF)
         ))
     );
+}
+
+/// A row of a device at an endpoint for each of `subjects`, the register
+/// naming no key beside it.
+fn rows(subjects: &[Digest]) -> Vec<crate::standing::Row> {
+    subjects
+        .iter()
+        .map(|subject| crate::standing::Row {
+            subject: *subject,
+            kind: crate::standing::Kind::Device,
+            role: crate::standing::Role::Endpoint,
+            public: crate::standing::Public::Unnamed,
+        })
+        .collect()
 }

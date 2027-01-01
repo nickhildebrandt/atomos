@@ -22,6 +22,8 @@
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output -- the version written and not yet run among it, and its deadline, as its reason says them ([`Machine::waiting`]), and whether the restart's wait marked that it waits ([`Machine::waited_for`]) or, where it did not, its last words in the machine's journal since ([`crate::waited`]) --, 0 -- also where its reader ended the connection first, said at debug (CONTRIBUTING §6) --; 1 where it could not be read or its connection failed on its own side, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
+//! | `atomos-update standing` | `atomos-update-standing.service`, at every start, on a machine with a pool whose image carries a table of standing -- a project without a plane, whose command line compiles it from the register as it builds (decisions 0379 and 0415, amended 2026-12-31) -- the table's own place a dataset of the pool | installs the image's table as the machine's, whole ([`crate::standing`]), said with what it holds; where it does not read, is of an earlier moment than the table installed or cannot be written, the last good table kept and why said as a warning with that table's age, or that its age is not known where no clock read; 0 either way: a table not installed is said, never enforced |
+//! | `atomos-update standing esp` | the same unit, on such a machine without a pool | as `standing`, the image's table restricted by the later one the ESP keeps (`EFI/ATOMOS/standing`) -- the rows both hold and the keys either locks, at the image's moment, so that a fallback keeps what a later version locked and a table planted on the ESP lifts nothing --, and the image's table kept on the ESP once it is installed and the later; one the ESP cannot keep said as a warning |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0 -- also where the connection carried what is no call, said at debug (CONTRIBUTING §6) --; 1 where its stream failed on its own side |
@@ -60,6 +62,7 @@ use crate::kept::{Kept, Unkept};
 use crate::machine::{Machine, Restart, Sensing, SlotName};
 use crate::push::{Pushed, Verdict};
 use crate::source;
+use crate::standing::Keeping;
 use crate::written;
 
 /// What `take` exits with where it took nothing and nothing is wrong with
@@ -487,6 +490,22 @@ pub const MODES: &[Mode] = &[
         reads_clocks: true,
         says_its_act_done: false,
         run: |machine, context, given, _, _| brake_keep(machine, context, given[0], false),
+    },
+    Mode {
+        words: &["standing"],
+        starter: Starter::Unit,
+        says_held: true,
+        reads_clocks: true,
+        says_its_act_done: false,
+        run: |machine, context, _, _, _| standing(machine, context, Keeping::Place, &mut Process),
+    },
+    Mode {
+        words: &["standing", "esp"],
+        starter: Starter::Unit,
+        says_held: true,
+        reads_clocks: true,
+        says_its_act_done: false,
+        run: |machine, context, _, _, _| standing(machine, context, Keeping::Esp, &mut Process),
     },
     Mode {
         words: &["slot-of", "<device>"],
@@ -1481,6 +1500,111 @@ fn provided(
             status
         }
     }
+}
+
+/// `standing`: the table of standing the image carries installed as the
+/// machine's ([`crate::standing::carried`]), kept as `keeping` says -- in
+/// its own place on the machine's pool, or on the ESP of a machine without
+/// one, whose later table only restricts the image's --, said with what it holds; where it is not, the
+/// last good table kept and why said with its age -- never a failure of
+/// the unit, as a table of standing that is not installed is said, never
+/// enforced (decision 0379 item 8). A table the ESP cannot keep is said
+/// too: a later start holds the image's table to the one it still holds;
+/// and a later table on the ESP that restricts the image's is said with
+/// its moment, as one planted there withholds rows until it is taken away
+/// -- each onto `journal`.
+fn standing(
+    machine: &Machine,
+    context: &Context,
+    keeping: Keeping,
+    journal: &mut dyn Journal,
+) -> u8 {
+    let now = (context.clocks)()
+        .ok()
+        .and_then(|clocks| u64::try_from(clocks.wall).ok());
+    let started = crate::standing::carried(machine, keeping, now);
+    match started.answered {
+        None => {}
+        Some(atomos_register::answer::Answered::Installed(table)) => journal.say(
+            Priority::Info,
+            &update::STANDING_INSTALLED,
+            format_args!(
+                "the table of standing holds {} keys admitted and unlocked and {} keys locked, \
+                 as of {} ms since the epoch, the time the register's last entry was logged",
+                table.rows().len(),
+                table.locked().len(),
+                table.moment().0
+            ),
+        ),
+        Some(atomos_register::answer::Answered::Kept { reason, kept }) => {
+            say_kept(&reason, kept.as_ref(), journal);
+        }
+    }
+    if let Some(how) = started.restricted {
+        journal.say(
+            Priority::Warning,
+            &update::STANDING_RESTRICTED,
+            format_args!("{}", restriction_said(&how)),
+        );
+    }
+    if let Some(unkept) = started.unkept {
+        journal.say(
+            Priority::Warning,
+            &update::STANDING_UNKEPT,
+            format_args!(
+                "the table of standing that answers is not kept on the ESP, as {unkept}: a \
+                 start after this one answers with the one the ESP holds"
+            ),
+        );
+    }
+    0
+}
+
+/// What a start says of the later table the ESP keeps that restricted the
+/// image's, as `how` gives it: both moments, the rows withheld, the locks
+/// left out where the two lock more keys than a table holds, and that a
+/// table planted there withholds rows until it is taken away by hand.
+fn restriction_said(how: &crate::standing::Restriction) -> String {
+    let unheld = if how.unheld == 0 {
+        String::new()
+    } else {
+        format!(
+            ", {} of its locks left out, as the two together lock more keys than a table holds",
+            how.unheld
+        )
+    };
+    format!(
+        "the table of standing the ESP keeps, of {} ms since the epoch, is later than the \
+         image's, of {} ms, and restricts it: {} of the image's rows withheld, as the ESP's \
+         table holds them not, and its locks held{unheld}; a table planted on the ESP withholds \
+         rows until it is taken away by hand ({})",
+        how.kept.0,
+        how.image.0,
+        how.withheld,
+        crate::esp::STANDING
+    )
+}
+
+/// That no table of standing was installed, for `reason`: the last good
+/// table, `kept`, answers, said with its age where a clock read -- or none
+/// does.
+fn say_kept(reason: &str, kept: Option<&atomos_register::answer::Kept>, journal: &mut dyn Journal) {
+    let answers = kept.map_or_else(
+        || "no table answers".to_owned(),
+        |kept| match kept.age {
+            Some(age) => format!("the last good table answers, {} s old", age / 1_000),
+            None => format!(
+                "the last good table answers, of {} ms since the epoch: its age is not known, \
+                 as no clock read",
+                kept.table.moment().0
+            ),
+        },
+    );
+    journal.say(
+        Priority::Warning,
+        &update::STANDING_KEPT,
+        format_args!("no table of standing was installed, as {reason}: {answers}"),
+    );
 }
 
 /// `brake`: what the velocity brake counts on this machine, onto `output`
@@ -2651,6 +2775,7 @@ fn refusal(error: &written::Error) -> Option<&'static Message> {
         written::Error::RankedBehind { .. } | written::Error::Unentered { .. } => {
             &update::UPDATE_RANKED_BEHIND
         }
+        written::Error::Braked(crate::braked::Error::SignerLocked { .. }) => &update::SIGNER_LOCKED,
         written::Error::Refused(Refusal::Twin { .. })
         | written::Error::Asked { .. }
         | written::Error::Cut { .. }

@@ -300,6 +300,7 @@ fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_versio
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     let anchored = derive(&updated);
     let said = all_about(&anchored, "state");

@@ -125,8 +125,15 @@ impl Pin {
     /// what a person compares, and what the journal says.
     #[must_use]
     pub fn fingerprint(&self) -> String {
-        let digest = crate::digest::standard(crate::digest::Standard::SpkiPin, &self.spki);
-        format!("SHA256:{}", crate::base64::encode_unpadded(&digest))
+        format!("SHA256:{}", crate::base64::encode_unpadded(&self.digest()))
+    }
+
+    /// The SHA-256 of its `SubjectPublicKeyInfo`: what a row of the table
+    /// of standing names the machine's receiver by (decision 0415 item 6),
+    /// and what its fingerprint writes.
+    #[must_use]
+    pub fn digest(&self) -> [u8; 32] {
+        crate::digest::standard(crate::digest::Standard::SpkiPin, &self.spki)
     }
 }
 
@@ -546,6 +553,13 @@ pub(super) mod tests {
         let (receiver, _, public) = receiver();
         let pin = Pin::read(&public).expect("the pin");
         assert_eq!(receiver.pin(), &pin);
+        // Its digest, the SHA-256 of the key's SubjectPublicKeyInfo, is
+        // what its fingerprint writes.
+        assert_eq!(
+            pin.fingerprint(),
+            format!("SHA256:{}", crate::base64::encode_unpadded(&pin.digest()))
+        );
+        assert_ne!(pin.digest(), [0; 32]);
         let (port, serving) = serving(receiver);
         assert_eq!(
             asked(&pin, &credential(1, "update:gw"), port),

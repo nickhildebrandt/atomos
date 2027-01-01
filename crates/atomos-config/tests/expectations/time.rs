@@ -281,6 +281,7 @@ fn a_pushed_machine_whose_clock_nothing_sets_is_told_its_brake_s_evidence_is_kep
                 administrators: Vec::new(),
                 brake: atomos_brake::limits::Limits::default(),
                 entries: atomos_brake::kept::Kept::default(),
+                standing: None,
             });
             config.updates = atomos_config::project::image(
                 "gw.atomos.yaml",

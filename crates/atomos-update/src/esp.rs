@@ -71,6 +71,14 @@ fn named(file: &str) -> &std::ffi::OsStr {
 /// of it is written.
 pub const PREFIX: &str = "EFI/ATOMOS/update-prefix";
 
+/// Where a machine without a pool keeps its table of standing on the ESP
+/// (`crate::standing::Keeping::Esp`; the coordinator's ruling 1 (a) on
+/// 47-registeranswer's review, 2026-12-31), so that a fallback to an older
+/// version keeps what the later table locked: its locks held over the
+/// image's table at every start, never laid back as it is, as nothing
+/// signs it (`crate::standing::restricted`).
+pub const STANDING: &str = "EFI/ATOMOS/standing";
+
 /// What a version's UKI is renamed to, after its version, where it shares
 /// its clusters with its staged copy and its slot is to be written over: a
 /// name systemd-boot takes for no entry ([`Esp::tidied`]).
@@ -776,7 +784,7 @@ impl Esp {
         let from = refused.len().saturating_sub(REFUSED_KEPT);
         let mut text = refused[from..].join("\n");
         text.push('\n');
-        self.noted(REFUSED, &text)
+        self.noted(REFUSED, text.as_bytes())
     }
 
     /// The beginning of a system a push cut short, as [`Self::keep_prefix`]
@@ -799,7 +807,7 @@ impl Esp {
     ///
     /// [`Error::Io`].
     pub fn keep_prefix(&self, prefix: &Prefix) -> Result<(), Error> {
-        self.noted(PREFIX, &prefix.text())
+        self.noted(PREFIX, prefix.text().as_bytes())
     }
 
     /// The note of a system's beginning taken away, where there is one, and
@@ -816,6 +824,23 @@ impl Esp {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(source) => Err(io("taking away", &self.at.join(PREFIX))(source)),
         }
+    }
+
+    /// Where the table of standing is kept on this ESP ([`STANDING`]).
+    #[must_use]
+    pub fn standing(&self) -> PathBuf {
+        self.at.join(STANDING)
+    }
+
+    /// The table of standing `bytes` kept on this ESP ([`STANDING`]),
+    /// written whole and synced, the directory with it: the table a later
+    /// start holds the image's table to.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`].
+    pub fn keep_standing(&self, bytes: &[u8]) -> Result<(), Error> {
+        self.noted(STANDING, bytes)
     }
 
     /// atomos's own directory on this ESP ([`REFUSED_IN`]), as its kept
@@ -852,20 +877,20 @@ impl Esp {
         ))
     }
 
-    /// `text` written whole at `file` under the ESP over what is there, by
+    /// `text`'s bytes written whole at `file` under the ESP over what is there, by
     /// the one replacement (CONTRIBUTING.md §5d rule 52), synced with its
     /// directory: a cut power leaves the list before or the list after,
     /// never one emptied, by which a refused version would be taken again.
     /// Written under [`atomos_init::esp::STAGING_PREFIX`] until it is named,
     /// as a FAT volume writes every replacement, and with the mode the
     /// volume's mount gives every file, as FAT keeps none of its own.
-    fn noted(&self, file: &str, text: &str) -> Result<(), Error> {
+    fn noted(&self, file: &str, text: &[u8]) -> Result<(), Error> {
         self.kept()?
             .replace(
                 named(file),
                 (Attributes::masked(0o600), Existing::Replaced),
                 atomos_init::esp::STAGING_PREFIX,
-                |content| content.write_all(text.as_bytes()),
+                |content| content.write_all(text),
             )
             .map_err(io("writing", &self.at.join(file)))
     }
