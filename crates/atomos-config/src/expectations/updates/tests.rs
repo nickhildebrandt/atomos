@@ -330,6 +330,7 @@ pub(super) fn receiving() -> crate::schema::Config {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     assert!(crate::schema::time::settable(&config));
     config
@@ -1586,6 +1587,7 @@ fn a_machine_that_takes_updates_claims_its_writer_confined() {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     assert_eq!(
         ids(&config),

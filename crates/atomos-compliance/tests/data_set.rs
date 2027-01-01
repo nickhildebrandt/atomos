@@ -216,6 +216,7 @@ static ASKED: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
                 administrators: Vec::new(),
                 brake: atomos_brake::limits::Limits::default(),
                 entries: atomos_brake::kept::Kept::default(),
+                standing: None,
             });
             asked.extend(
                 atomos_config::expectations::derive(&config)
@@ -313,6 +314,7 @@ fn fixtures() -> Vec<atomos_config::schema::Config> {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     published.recovery = Some(atomos_config::schema::update::RecoveryKey {
         key: key(AUTHORITY),

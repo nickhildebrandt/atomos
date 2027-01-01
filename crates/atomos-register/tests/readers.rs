@@ -86,6 +86,21 @@ fn rights() -> Rights {
     .into()
 }
 
+/// A foreign device's admission, its fields the fewest there are.
+fn foreign() -> Admission {
+    Admission {
+        identity: vec![9; 32],
+        name: None,
+        site: None,
+        class: None,
+        owner: None,
+        role: Role::Infrastructure,
+        checkpoint: None,
+        device: None,
+        keys: Vec::new(),
+    }
+}
+
 /// An act of every field there is, for each kind.
 fn every_kind() -> Vec<Act> {
     let admission = admission();
@@ -105,21 +120,7 @@ fn every_kind() -> Vec<Act> {
             Subject::Device,
             Body::Admission(admission.clone()),
         ),
-        make(
-            Kind::Admit,
-            Subject::Foreign,
-            Body::Admission(Admission {
-                identity: vec![9; 32],
-                name: None,
-                site: None,
-                class: None,
-                owner: None,
-                role: Role::Infrastructure,
-                checkpoint: None,
-                device: None,
-                keys: Vec::new(),
-            }),
-        ),
+        make(Kind::Admit, Subject::Foreign, Body::Admission(foreign())),
         make(
             Kind::Supersede,
             Subject::Guest,
@@ -169,6 +170,9 @@ fn every_kind() -> Vec<Act> {
         Kind::Removal,
     ] {
         acts.push(make(kind, Subject::Plane, Body::Bare));
+    }
+    for kind in [Kind::Lock, Kind::Unlock] {
+        acts.push(make(kind, Subject::Key, Body::Digest([0x70; 32])));
     }
     acts.push(make(
         Kind::Renewal,
@@ -1735,4 +1739,38 @@ fn the_fuzzer_s_seeds_read_back_as_written_and_say_what_they_were_made_for() {
         checkpoint::read(&other),
         Err(checkpoint::Error::Origin { .. })
     ));
+}
+
+/// Verifies: REQ-REVOCATION-34. Technique: partition. Oracle:
+/// specification (L2 of acts-r10 r29: a key locked by its digest, the
+/// module's table of the act's lines).
+///
+/// A key's lock is written with its digest after its subject, and a
+/// digest cut short, or none, is refused at its line.
+#[test]
+fn a_key_s_lock_carries_its_digest_in_its_one_writing() {
+    let lock = Act {
+        project: PROJECT.to_owned(),
+        kind: Kind::Lock,
+        id: ActId([0xab; 32]),
+        subject: Subject::Key,
+        about: Id([0xcd; 32]),
+        body: Body::Digest([0x70; 32]),
+    };
+    assert_eq!(
+        lock.statement().expect("a statement").text(),
+        format!(
+            "atomos-statement\nnamespace atomos-register/lock\nproject office\nid {}\nsubject \
+             key {}\ndigest {}\n",
+            "ab".repeat(32),
+            "cd".repeat(32),
+            "70".repeat(32)
+        )
+    );
+    let text = signed(lock, &[&key()]).text();
+    let expected = "line 6 of the act is not the key's SHA-256, `digest <64 hexadecimal digits>`";
+    for line in [&format!("digest {}", "70".repeat(31))[..], ""] {
+        let refused = act::read(with_line(&text, 6, line).as_bytes()).expect_err(expected);
+        assert_eq!(atomos_error::said(&refused), expected, "{line}");
+    }
 }
