@@ -416,7 +416,9 @@ impl ShellState {
             if let Some(client) = emptied {
                 self.counts.remove(&client);
             }
-            self.changed(Changed::Window(window));
+            for component in &mut self.components {
+                component.outbox.closed(window);
+            }
             // A place is free: the first window refused that fits it now is
             // told.
             let fits = self
