@@ -187,7 +187,10 @@ with `ATOMOS_BLESS=1` (decision 0108).
 
 Names are shown in the user's language through libgweather's own
 catalogue domain, `libgweather-4.0-locations`, by the same context and
-identifier libgweather looks them up with (decision 0108).
+identifier libgweather looks them up with (decision 0108). *(Amended
+2026-12-31, decision 0459 point 2: their translations are taken into an
+atomos domain at build by the build's messages step and looked up there, none
+read at run time; built by roadmap M22.820.)*
 
 ## 3. Windows and dialogs
 
@@ -300,7 +303,8 @@ Upstream has none. The port's:
 - The duration's unit phrases ("%s day", "%s hour", "%s minute") come back
   from upstream 49's catalogues (§2.5); the list patterns are new.
 - Location names are not this domain's: libgweather's catalogue
-  translates them (§2.6).
+  translates them (§2.6), taken into an atomos domain at build *(amended
+  2026-12-31, decision 0459 point 2; roadmap M22.820)*.
 - The kit's messages -- its menu items, the about dialog's notices and
   licence names, the help's toasts -- are this domain's too (R9.4).
   `_Keyboard Shortcuts`, `_Help` and `translator-credits` keep upstream's
