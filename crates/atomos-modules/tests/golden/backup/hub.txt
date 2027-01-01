@@ -119,6 +119,9 @@ profile "atomos-backup-pull-files" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/pull-a-backup mr,
+  # RuntimeDirectory=atomos-backup-pull-files
+  /run/atomos-backup-pull-files/ rwkl,
+  /run/atomos-backup-pull-files/** rwkl,
   # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
   /run/credentials/atomos-backup-pull-files.service/ r,
   /run/credentials/atomos-backup-pull-files.service/* r,
@@ -509,6 +512,8 @@ Restart=no
 User=atomos-receive-1
 Group=atomos-receive-1
 LoadCredential=key:/run/atomos-keyring/give
+RuntimeDirectory=atomos-backup-pull-files
+RuntimeDirectoryMode=0700
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
@@ -796,14 +801,22 @@ esac
 set -euf
 pool=$1 asked=$2
 . /etc/atomos/backup/settings
-reach() {
+client() {
     ssh -n -T -F /dev/null -p 2022 -i "$CREDENTIALS_DIRECTORY/key" -o IdentitiesOnly=yes \
         -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts \
         -o GlobalKnownHostsFile=/dev/null -o ForwardAgent=no -o ForwardX11=no \
         -o ClearAllForwardings=yes -o ServerAliveInterval=30 -o KexAlgorithms=mlkem768x25519-sha256 \
         -o Ciphers=aes256-gcm@openssh.com -o MACs=hmac-sha2-512-etm@openssh.com -o HostKeyAlgorithms=ssh-ed25519 \
-        "atomos-backup@$1" "$2"
+        -S ./connection "$@"
 }
+connected() { client -O check "atomos-backup@$1" 2>/dev/null; }
+connect() {
+    cd "$RUNTIME_DIRECTORY"
+    reached=$1
+    trap 'client -O exit "atomos-backup@$reached" 2>/dev/null || true' EXIT
+    client -M -N -f "atomos-backup@$1" && connected "$1"
+}
+reach() { client -o ProxyCommand=false "atomos-backup@$1" "$2"; }
 grammar() {
     lines=$(printf '%s\n' "$2" | grep -c . || true)
     [ "$(printf '%s\n' "$2" | grep -cE '^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(@atomos-[0-9]{8}T[0-9]{6}Z [0-9]+ (-|[A-Za-z0-9+/=]+)|#atomos-[0-9]{8}T[0-9]{6}Z [0-9]+)$' || true)" = "$lines" ] ||
@@ -870,9 +883,12 @@ if [ "$asked" = ordered ]; then
         already=" $* "
     fi
 fi
-/usr/lib/atomos/release-a-restore "$pool"
+connect "$hub" ||
+    { echo "<3>the hub is not reached at $hub: nothing of $pool is fetched, and what an earlier fetch left stays as it is"; exit 1; }
 listed=$(reach "$hub" list)
 grammar "the hub" "$listed"
+# What an earlier fetch left goes once the hub answered, never before.
+/usr/lib/atomos/release-a-restore "$pool"
 names=$(for name in $(restored "$pool"); do
     case $already in *" $name "*) ;; *) echo "$name" ;; esac
 done | tr '\n' ' ')
@@ -968,8 +984,15 @@ for name in $names; do
         got=$((got + 1))
         continue
     fi
+    if zfs list -H -o name "$fetched" >/dev/null 2>&1; then
+        refused "$fetched, kept from an earlier fetch, is not the snapshot the hub listed as of ${moment#atomos-}"
+    fi
+    # A receive that failed left nothing, and nothing is taken away for it:
+    # the connection may have ended, which says nothing of any data.
     if ! reach "$hub" "send $pool/$name $moment" | zfs receive -u "$fetched"; then
-        refused "the hub sent $pool/$name as of ${moment#atomos-} as nothing that could be received"
+        connected "$hub" ||
+            { echo "<3>the connection to the hub ended before $pool/$name was fetched whole: the fetch ends, and what was fetched stays as it is"; exit 1; }
+        echo "<3>the hub sent $pool/$name as of ${moment#atomos-} as nothing that could be received"
         continue
     fi
     if ! whole "$fetched"; then
@@ -997,14 +1020,22 @@ set -euf
 . /etc/atomos/backup/settings
 machine=$1
 . "/etc/atomos/backup/sources/$machine"
-reach() {
+client() {
     ssh -n -T -F /dev/null -p 2022 -i "$CREDENTIALS_DIRECTORY/key" -o IdentitiesOnly=yes \
         -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/atomos/backup/known_hosts \
         -o GlobalKnownHostsFile=/dev/null -o ForwardAgent=no -o ForwardX11=no \
         -o ClearAllForwardings=yes -o ServerAliveInterval=30 -o KexAlgorithms=mlkem768x25519-sha256 \
         -o Ciphers=aes256-gcm@openssh.com -o MACs=hmac-sha2-512-etm@openssh.com -o HostKeyAlgorithms=ssh-ed25519 \
-        "atomos-backup@$1" "$2"
+        -S ./connection "$@"
 }
+connected() { client -O check "atomos-backup@$1" 2>/dev/null; }
+connect() {
+    cd "$RUNTIME_DIRECTORY"
+    reached=$1
+    trap 'client -O exit "atomos-backup@$reached" 2>/dev/null || true' EXIT
+    client -M -N -f "atomos-backup@$1" && connected "$1"
+}
+reach() { client -o ProxyCommand=false "atomos-backup@$1" "$2"; }
 grammar() {
     lines=$(printf '%s\n' "$2" | grep -c . || true)
     [ "$(printf '%s\n' "$2" | grep -cE '^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(@atomos-[0-9]{8}T[0-9]{6}Z [0-9]+ (-|[A-Za-z0-9+/=]+)|#atomos-[0-9]{8}T[0-9]{6}Z [0-9]+)$' || true)" = "$lines" ] ||
@@ -1051,6 +1082,8 @@ if [ "${2:-}" = undecided ]; then
     done
     exit 1
 fi
+connect "$address" ||
+    { echo "<3>$machine is not reached at $address: nothing is pulled, and what this hub holds of it stays as it is"; exit 1; }
 listed=$(reach "$address" list)
 grammar "$machine" "$listed"
 # A machine that has taken no snapshot yet has nothing to pull: said, and no
