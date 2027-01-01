@@ -66,6 +66,7 @@ mod first_frames;
 mod first_presentation;
 mod heads;
 mod keys_counted;
+mod lock_heard;
 mod locking;
 mod observation;
 mod questions;
@@ -487,6 +488,8 @@ pub struct Session<S> {
     /// What the session knows of its lock beyond its policy: the tests'
     /// grant of the role, and whether it said it has none.
     lock_standing: locking::Standing,
+    /// Who is woken at each change of the lock (`session::lock_heard`).
+    lock_heard: lock_heard::LockHeard,
     /// What the session shows, told to the test agent, where the machine's
     /// test fitting declares the road ([`crate::observation`]).
     observation: Option<Observation>,
@@ -572,6 +575,7 @@ impl<S: Screen> Session<S> {
             keeper: None,
             locking: None,
             lock_standing: locking::Standing::default(),
+            lock_heard: lock_heard::LockHeard::default(),
             observation: None,
         };
         session.take_seat(session.now_us()?)?;
@@ -1993,7 +1997,9 @@ impl<S: Screen> Session<S> {
     /// left the bus.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
         self.desktop.expire_pings(now_us);
-        self.step(now_us)
+        let stepped = self.step(now_us);
+        self.tell_lock_heard();
+        stepped
     }
 
     /// Does what is due at `now_us` but the pings' bound: commits the

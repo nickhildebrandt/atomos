@@ -16,7 +16,8 @@ use atomos_journal::Priority;
 use atomos_journal::message::settingsd::{
     SETTINGSD_BLUETOOTH_CALLER_UNPLACED, SETTINGSD_BLUETOOTH_NOT_SERVED,
     SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
-    SETTINGSD_BLUETOOTH_ROUND_FAILED, SETTINGSD_BLUETOOTH_SERVED,
+    SETTINGSD_BLUETOOTH_ROUND_FAILED, SETTINGSD_BLUETOOTH_SERVED, SETTINGSD_INHIBITORS_CHANGED,
+    SETTINGSD_LOCK_UNKNOWN,
 };
 use atomos_json::{Value, json};
 use atomos_settingsd::bluetooth::SOCKET;
@@ -26,7 +27,7 @@ use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
 
 use common::logind::session_changed;
-use common::machine::{BLUETOOTH, Machine, PROCESSES, Setup};
+use common::machine::{BLUETOOTH, Holder, Machine, PROCESSES, Setup};
 
 /// The longest message the test's client reads.
 const LIMIT: usize = 1 << 20;
@@ -34,8 +35,14 @@ const LIMIT: usize = 1 << 20;
 /// The laptop, Bluetooth served, the test's process said to run in
 /// Settings' unit of the person's manager.
 fn served() -> Machine {
+    served_with(Holder::Leader)
+}
+
+/// [`served`], the compositor's name held as `lock` says.
+fn served_with(lock: Holder) -> Machine {
     let machine = Machine::serving(Setup {
         bluetooth: true,
+        lock,
         ..Setup::laptop()
     });
     let person = geteuid().as_raw();
@@ -127,22 +134,18 @@ fn bluetooth_is_served_in_the_daemon_s_loop_and_says_bluez_is_not_there() {
 #[test]
 fn nothing_pairs_while_the_session_is_locked_or_not_the_seat_s_active_one() {
     // Requirement (Q-594): nothing pairs while locked or unoccupied.
-    // Technique: state transitions of logind's session -- unlocked,
-    // locked, unlocked, inactive, active. Oracle: the interface's answer
+    // Technique: state transitions of the session -- unlocked, locked,
+    // unlocked, as the compositor says; inactive, active, as logind does. Oracle: the interface's answer
     // to making the machine visible, asked once the daemon said it took
     // each change.
     let machine = served();
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
-    machine
-        .logind
-        .send(session_changed("LockedHint", true.into()));
+    machine.lock_said(true);
     machine
         .journal
         .heard(&SETTINGSD_BLUETOOTH_PAIRING_WITHHELD, "", 1);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
-    machine
-        .logind
-        .send(session_changed("LockedHint", false.into()));
+    machine.lock_said(false);
     machine
         .journal
         .heard(&SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, "", 1);
@@ -157,6 +160,56 @@ fn nothing_pairs_while_the_session_is_locked_or_not_the_seat_s_active_one() {
         .journal
         .heard(&SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, "", 2);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
+}
+
+/// Verifies: REQ-LOGIN-191. Technique: state-transition (locked, the
+/// hint said false). Oracle: D-20261230-1224-2 -- logind's `LockedHint` is
+/// an output only, which the session's owner sets without polkit.
+///
+/// Breaker: the hint read as the lock, which pairs.
+#[test]
+fn a_hint_set_false_at_a_locked_session_pairs_nothing() {
+    let machine = served();
+    machine.lock_said(true);
+    machine
+        .journal
+        .heard(&SETTINGSD_BLUETOOTH_PAIRING_WITHHELD, "", 1);
+    // A process of the person's says unlocked through logind; the
+    // inhibitors' change after it shows the daemon read past it.
+    machine
+        .logind
+        .send(session_changed("LockedHint", false.into()));
+    machine.inhibit(&[("sleep", 0)]);
+    machine
+        .journal
+        .awaited(&SETTINGSD_INHIBITORS_CHANGED, "idle false, sleep true");
+    visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
+}
+
+/// Verifies: REQ-LOGIN-191. Technique: partition of the compositor's
+/// name's holder (a member of the session's scope; a unit of the person's
+/// own manager; nobody). Oracle: archreview-r145 R145-1 (3) -- the reader
+/// judges by the session's leader alone.
+///
+/// Breaker: the holder judged by `Role::Member`, or by `PersonUnit`, which
+/// admits it and pairs.
+#[test]
+fn a_lock_said_by_anybody_but_the_session_s_leader_holds_bluetooth_locked() {
+    for (holder, why) in [
+        (
+            Holder::Member,
+            "its holder is a process of the session, not its leader",
+        ),
+        (
+            Holder::PersonUnit,
+            "its holder is no process of the person's desktop session",
+        ),
+        (Holder::Absent, "nobody holds de.ts13.atomos.Compositor"),
+    ] {
+        let machine = served_with(holder);
+        machine.journal.awaited(&SETTINGSD_LOCK_UNKNOWN, why);
+        visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
+    }
 }
 
 #[test]

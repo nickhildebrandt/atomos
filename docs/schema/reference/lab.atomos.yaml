@@ -43,6 +43,9 @@ acknowledge:
   - warning: state-in-memory
     digest: 33ebb21c690e4dcbcfd4a82a09a740f37515f6e0caadfc74fc2a71b6054b1900
     because: a lab machine starts clean at every start, for whoever works at it next
+  - warning: session-opens-unasked
+    digest: ab520b28cbec01eb922683254212ef76297ba5653e6f1447087f4353a4d44692
+    because: the lab machines stand in the locked lab, which only lea enters
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot

@@ -8,7 +8,7 @@
 use std::convert::Infallible;
 use std::os::unix::net::UnixListener;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -19,10 +19,14 @@ use atomos_journal::message::settingsd::SETTINGSD_SERVING;
 use atomos_journal::notify::Told;
 use atomos_namespace::ReverseDomainName;
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
+use atomos_settingsd::lock::{
+    CHANGED, COMPOSITOR, INTERFACE as LOCK, LOCKED, PATH as COMPOSITOR_PATH,
+};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::bus::{Call, Service, answer};
 use atomos_testkit::logind::{Inhibitor, Logind};
+use atomos_testkit::peers::{listed, own_uid, session, written};
 use atomos_testkit::timeout::Timeout;
 
 use super::bus::{self, Bus};
@@ -91,6 +95,25 @@ pub(crate) struct Setup {
     pub(crate) bluetooth: bool,
     /// The sound server.
     pub(crate) sound: Sounding,
+    /// Who holds the compositor's name and says the lock.
+    pub(crate) lock: Holder,
+}
+
+/// Who holds the compositor's name on the session bus, saying the lock:
+/// the test's own process each time, which the files under the machine's
+/// roots place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holder {
+    /// The leader of the person's desktop session: the compositor.
+    Leader,
+    /// A process of the session's scope that is not its leader: one the
+    /// compositor started.
+    Member,
+    /// A process of a unit of the person's own service manager, outside
+    /// the session.
+    PersonUnit,
+    /// Nobody.
+    Absent,
 }
 
 /// The sound server of a machine.
@@ -136,6 +159,7 @@ impl Setup {
             watchdog: None,
             bluetooth: false,
             sound: Sounding::Unnamed,
+            lock: Holder::Leader,
         }
     }
 }
@@ -175,6 +199,9 @@ pub(crate) struct Machine {
     pub(crate) sound: Option<Sound>,
     /// How many rounds the daemon's loop has gone: one a wake.
     pub(crate) rounds: Arc<AtomicUsize>,
+    /// The compositor's lock as its stand-in answers it, and the stand-in,
+    /// where somebody holds its name.
+    pub(crate) lock: (Arc<AtomicBool>, Option<Service>),
 }
 
 impl Socket {
@@ -256,6 +283,10 @@ impl Machine {
             ),
         };
         let (compositor, stream) = Compositor::start(setup.offered);
+        let peers = peers(directory.path(), setup.lock);
+        let locked = Arc::new(AtomicBool::new(false));
+        let lock_holder =
+            (setup.lock != Holder::Absent).then(|| compositor_lock(&session, &locked));
         if setup.compositor_gone {
             compositor.order(Order::End);
         }
@@ -283,6 +314,7 @@ impl Machine {
             sound: sound_named,
             uid: UID,
             users: people(directory.path(), &setup.said),
+            peers,
         };
         let journal = Journal::default();
         let told = setup.watchdog.map_or_else(Told::default, Told::watched);
@@ -321,6 +353,7 @@ impl Machine {
             told,
             sound,
             rounds,
+            lock: (locked, lock_holder),
         }
     }
 
@@ -496,4 +529,83 @@ fn notification_server(bus: &Bus) -> Service {
 /// The members of `calls`, in order.
 fn members(calls: &[Call]) -> Vec<String> {
     calls.iter().map(|call| call.member.clone()).collect()
+}
+
+/// The control groups and logind's records of the sessions under
+/// `directory`, placing the test's own process as `holder` says: the
+/// person's display session `c1` of the test's user, of the desktop's
+/// kind, open, led by the test's process or by another.
+fn peers(directory: &std::path::Path, holder: Holder) -> atomos_peer::Roots {
+    let uid = own_uid();
+    let pid = std::process::id();
+    let written = written(&directory.join("peers"), (uid, 0), &[], Some("active"));
+    let (leader, members) = match holder {
+        Holder::Leader | Holder::Absent => (pid, vec![pid]),
+        // Another process leads it: the first.
+        Holder::Member => (1, vec![1, pid]),
+        Holder::PersonUnit => (1, vec![1]),
+    };
+    session(
+        &written,
+        "c1",
+        uid,
+        &format!("CLASS=user\nSERVICE=atomos-desktop\nLEADER={leader}\nSTATE=active\n"),
+        &members,
+    );
+    if holder == Holder::PersonUnit {
+        listed(
+            &written,
+            &atomos_peer::group_of(
+                uid,
+                &atomos_peer::UserUnit {
+                    slice: "app.slice",
+                    name: "atomos-impostor.service",
+                },
+            ),
+            &[pid],
+        );
+    }
+    atomos_peer::Roots {
+        groups: written.groups,
+        users: written.users,
+        sessions: written.sessions,
+    }
+}
+
+/// The compositor's lock played on `bus`: its name held, `Locked`
+/// answered as `locked` is.
+fn compositor_lock(bus: &Bus, locked: &Arc<AtomicBool>) -> Service {
+    let locked = Arc::clone(locked);
+    Service::start(bus, &[COMPOSITOR], move |call| {
+        let body = match call.member().map(AsRef::as_ref) {
+            // Ordering: Relaxed -- the flag alone is read, and it publishes no
+            // other data: the bus orders the call after the store that set it.
+            Some(LOCKED) => vec![locked.load(Ordering::Relaxed).into()],
+            _ => Vec::new(),
+        };
+        vec![answer(call, body)]
+    })
+}
+
+impl Machine {
+    /// The compositor's name taken on the session's bus, where nobody held
+    /// it, its lock as last said.
+    pub(crate) fn compositor_appears(&mut self) {
+        self.lock.1 = Some(compositor_lock(&self.session, &self.lock.0));
+    }
+
+    /// The compositor's lock `locked` from now on, its change signalled.
+    pub(crate) fn lock_said(&self, locked: bool) {
+        // Ordering: Relaxed -- the flag alone is written, and it publishes no
+        // other data: the signal sent after it orders what the daemon asks.
+        self.lock.0.store(locked, Ordering::Relaxed);
+        let signal = Message::signal(COMPOSITOR_PATH, LOCK, CHANGED)
+            .and_then(|signal| signal.with_body(vec![locked.into()]))
+            .expect("a signal");
+        self.lock
+            .1
+            .as_ref()
+            .expect("the compositor's lock")
+            .send(signal);
+    }
 }

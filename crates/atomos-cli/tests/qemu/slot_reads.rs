@@ -213,6 +213,7 @@ impl Reference {
                 });
                 looked_up_as_recommended(at);
                 crate::acceptance::desktop::starting_clean(at, &file);
+                crate::common::fixtures::session_acknowledged(at, "bounded.atomos.yaml");
                 file
             }
         };

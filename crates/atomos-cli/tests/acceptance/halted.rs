@@ -32,7 +32,7 @@ use super::building::{
 use super::desktop::{SLACK, a_desktop_built, first_screen_that, its_hardware};
 use super::kept::{kept_in_its_project, with_ssh_forwarded};
 use super::vaulted::PASSPHRASE;
-use crate::common::fixtures::kept_encrypted;
+use crate::common::fixtures::{kept_encrypted, session_acknowledged};
 
 /// How a test watches the machine it halts beside the halt: what it
 /// provokes ([`Machine::provoking`]).
@@ -156,6 +156,7 @@ pub(crate) fn a_desktop_on_an_encrypted_pool(at: &Path) -> PathBuf {
     let configuration = kept_in_its_project(at, |fixture| {
         format!("{}desktop:\n  users: [ada]\n", kept_encrypted(&fixture))
     });
+    session_acknowledged(at, "kept.atomos.yaml");
     signing_keys(&at.join("keys"));
     built_answering(
         at,
