@@ -11,14 +11,18 @@
 //! never a machine's a test joins to the network later:
 //! `TESTD leases <network> <held> <kept|forgotten>`
 //! (docs/boot/testd.md, "What it says"), no claim and no verdict of its
-//! own. The judge reads the rounds of a run in the order they came --
-//! each begins `TESTD round ` -- and compares every round after the second
-//! with the second, the first that follows what the machine's own clients
-//! took as it came up: a network that holds more leases in a later round
-//! is red, by its name, the round and both counts. A start whose record is
-//! memory (`forgotten`, a machine without storage) begins the count anew,
-//! its second round the one compared with; where the record is kept, the
-//! run's second round stands.
+//! own. The judge reads the rounds of a run in the order they came, start
+//! by start of the daemon's (its transcript's records numbered from 1 at
+//! each): a start's own round first, which no line begins -- or, where the
+//! start's round waited to be asked, `TESTD round 1` -- then each asked on
+//! its line, each begun by `TESTD round <n>`. It compares every round after
+//! the second with the second, the first that follows what the machine's
+//! own clients took as it came up: a network that holds more leases in a
+//! later round is red, by its name, the round and both counts. A start
+//! whose record is memory (`forgotten`, a machine without storage) begins
+//! the count anew, its second round the one compared with; where the
+//! record is kept, the run's second round stands. A round that said no
+//! leases -- a machine without Kea, a start whose round waited -- is none.
 
 /// What begins each of the daemon's lines of leases.
 const MARK: &str = "TESTD leases ";
@@ -53,7 +57,7 @@ impl std::fmt::Display for Grown {
 /// round's forgets them.
 #[derive(Debug, Default)]
 struct Round {
-    /// The round begins a start of the daemon's: `TESTD round 1`.
+    /// The round is a start's first.
     starts: bool,
     /// The leases each network held, in the order said.
     held: Vec<(String, u64)>,
@@ -61,37 +65,47 @@ struct Round {
     forgotten: bool,
 }
 
-/// The rounds of `transcript`, the daemon's lines, in order.
-fn rounds(transcript: &str) -> Vec<Round> {
+/// The rounds of `starts`, each start's lines of the daemon's, in order:
+/// those that said leases.
+fn rounds(starts: &[&str]) -> Vec<Round> {
     let mut out: Vec<Round> = Vec::new();
-    for line in transcript.lines() {
-        if let Some(number) = line.strip_prefix(ROUND) {
-            out.push(Round {
-                starts: number.trim() == "1",
-                ..Round::default()
-            });
-        } else if let (Some(words), Some(round)) = (line.strip_prefix(MARK), out.last_mut())
-            && let [network, held, kept] = words.split(' ').collect::<Vec<_>>()[..]
-            && let Ok(held) = held.parse::<u64>()
-        {
-            round.held.push((network.to_owned(), held));
-            round.forgotten |= kept == "forgotten";
+    for start in starts {
+        let mut round = Round {
+            starts: true,
+            ..Round::default()
+        };
+        for line in start.lines() {
+            if line.starts_with(ROUND) {
+                // A start's round that waited to be asked is begun by its
+                // line; any other line begins a round of its own.
+                if !round.held.is_empty() {
+                    out.push(std::mem::take(&mut round));
+                }
+            } else if let Some(words) = line.strip_prefix(MARK)
+                && let [network, held, kept] = words.split(' ').collect::<Vec<_>>()[..]
+                && let Ok(held) = held.parse::<u64>()
+            {
+                round.held.push((network.to_owned(), held));
+                round.forgotten |= kept == "forgotten";
+            }
         }
+        out.push(round);
     }
+    out.retain(|round| !round.held.is_empty());
     out
 }
 
-/// Every network of `transcript` that held more leases in a round than in
-/// the round it is compared with ([`Grown`]), in the order of the rounds:
-/// none where nothing grew, or a run had fewer than three rounds.
+/// Every network of `starts` that held more leases in a round than in the
+/// round it is compared with ([`Grown`]), in the order of the rounds: none
+/// where nothing grew, or a run had fewer than three rounds.
 #[must_use]
-pub(crate) fn grown(transcript: &str) -> Vec<Grown> {
+pub(crate) fn grown(starts: &[&str]) -> Vec<Grown> {
     let mut out = Vec::new();
     // The round compared with, by its place, and how many of the count's
     // rounds came so far.
     let mut compared: Option<usize> = None;
     let mut counted = 0_usize;
-    let rounds = rounds(transcript);
+    let rounds = rounds(starts);
     for (index, round) in rounds.iter().enumerate() {
         if index > 0 && round.starts && round.forgotten {
             compared = None;
@@ -122,14 +136,14 @@ pub(crate) fn grown(transcript: &str) -> Vec<Grown> {
     out
 }
 
-/// `transcript` judged: every network that grew ([`grown`]), said a line
-/// each, or nothing where none did.
+/// `starts`, each start's lines of the daemon's, judged: every network
+/// that grew ([`grown`]), said a line each, or nothing where none did.
 ///
 /// # Errors
 ///
 /// [`Filling`], naming each.
-pub(crate) fn judged(transcript: &str) -> Result<(), Filling> {
-    let grown = grown(transcript);
+pub(crate) fn judged(starts: &[&str]) -> Result<(), Filling> {
+    let grown = grown(starts);
     if grown.is_empty() {
         Ok(())
     } else {
@@ -155,16 +169,19 @@ mod tests {
 
     use super::{Grown, grown, judged};
 
-    /// The daemon's lines of `rounds`, each the leases of `voice` and of
-    /// `private` and whether they are kept, each round begun by its
-    /// number, a start's at 1.
-    fn said(rounds: &[(u32, u64, u64, &str)]) -> String {
-        let mut out = String::new();
-        for (number, voice, private, kept) in rounds {
+    /// A start of the daemon's whose rounds held `rounds` -- the leases of
+    /// `voice` and of `private` -- each said `kept`: its own round first,
+    /// begun by no line, then each asked on its line.
+    fn start(rounds: &[(u64, u64)], kept: &str) -> String {
+        let mut out = String::from("TESTD early-tasks journal=1\n");
+        for (number, (voice, private)) in (1..).zip(rounds) {
+            if number > 1 {
+                let _ = writeln!(out, "TESTD round {number}");
+            }
             let _ = write!(
                 out,
-                "TESTD round {number}\nTESTD ok a:b [x]\nTESTD leases private {private} \
-                 {kept}\nTESTD leases voice {voice} {kept}\nTESTD summary 1 answered, 0 failed\n"
+                "TESTD ok a:b [x]\nTESTD leases private {private} {kept}\nTESTD leases voice \
+                 {voice} {kept}\nTESTD summary 1 answered, 0 failed\n"
             );
         }
         out
@@ -173,27 +190,17 @@ mod tests {
     /// Verifies: one lease taken and not given back in round 3 is red in
     /// round 3, by the network's name and both counts; rounds that hold
     /// what the second held, or fewer, pass. Technique: the breaker the
-    /// coordinator set (row 602c3cf618) -- one lease more from round 3 on.
+    /// coordinator set (row c41c4f966d) -- one lease more from round 3 on.
     /// Oracle: the release tier's protection run of 2027-01-01, whose
     /// voice pool grew 19, 22, 24 ... to full.
     #[test]
     fn one_lease_not_given_back_in_round_three_is_red_there_by_its_network() {
-        let steady = said(&[
-            (1, 3, 1, "kept"),
-            (2, 5, 2, "kept"),
-            (3, 5, 2, "kept"),
-            (4, 4, 2, "kept"),
-        ]);
-        assert_eq!(grown(&steady), []);
-        assert!(judged(&steady).is_ok());
-        let kept_one = said(&[
-            (1, 3, 1, "kept"),
-            (2, 5, 2, "kept"),
-            (3, 6, 2, "kept"),
-            (4, 6, 2, "kept"),
-        ]);
+        let steady = start(&[(3, 1), (5, 2), (5, 2), (4, 2)], "kept");
+        assert_eq!(grown(&[&steady]), []);
+        assert!(judged(&[&steady]).is_ok());
+        let kept_one = start(&[(3, 1), (5, 2), (6, 2), (6, 2)], "kept");
         assert_eq!(
-            grown(&kept_one),
+            grown(&[&kept_one]),
             [
                 Grown {
                     network: "voice".to_owned(),
@@ -207,7 +214,7 @@ mod tests {
                 },
             ]
         );
-        let error = judged(&kept_one).expect_err("red");
+        let error = judged(&[&kept_one]).expect_err("red");
         assert_eq!(
             atomos_error::said(&error),
             "a network's DHCP pool filled from round to round, a lease taken and not given \
@@ -218,47 +225,53 @@ mod tests {
 
     /// Verifies: a start whose record is memory begins the count anew, its
     /// second round the one compared with; a start whose record is kept
-    /// goes on comparing with the run's second round; a network said only
-    /// later is compared with none held; fewer than three rounds, or none
-    /// of leases, judge nothing. Technique: state-transition over starts.
-    /// Oracle: the coordinator's rule for (b), row 602c3cf618.
+    /// goes on comparing with the run's second round; a start whose round
+    /// waited is begun by `TESTD round 1`; a network said only later is
+    /// compared with none held; fewer than three rounds, or none of
+    /// leases, judge nothing. Technique: state-transition over starts.
+    /// Oracle: the coordinator's rule for (b), row c41c4f966d.
     #[test]
     fn a_start_without_storage_counts_anew_and_one_with_storage_does_not() {
-        let mut forgetting = said(&[(1, 3, 1, "kept"), (2, 5, 2, "kept")]);
-        forgetting.push_str(&said(&[
-            (1, 0, 0, "forgotten"),
-            (2, 7, 3, "forgotten"),
-            (3, 7, 3, "forgotten"),
-        ]));
-        assert_eq!(grown(&forgetting), []);
-        let mut keeping = said(&[(1, 3, 1, "kept"), (2, 5, 2, "kept")]);
-        keeping.push_str(&said(&[(1, 5, 2, "kept"), (2, 7, 2, "kept")]));
+        let first = start(&[(3, 1), (5, 2)], "kept");
+        let forgetting = start(&[(0, 0), (7, 3), (7, 3)], "forgotten");
+        assert_eq!(grown(&[&first, &forgetting]), []);
+        let keeping = start(&[(5, 2), (7, 2)], "kept");
         assert_eq!(
-            grown(&keeping),
+            grown(&[&first, &keeping]),
             [Grown {
                 network: "voice".to_owned(),
                 from: (2, 5),
                 to: (4, 7),
             }]
         );
-        let later = format!(
-            "{}TESTD round 3\nTESTD leases guests 1 kept\n",
-            said(&[(1, 3, 1, "kept"), (2, 5, 2, "kept")])
+        // A start whose round waited to be asked: its line begins it.
+        let waited = format!(
+            "TESTD early-tasks journal=1\nTESTD round 1\n{}",
+            &first[28..]
         );
+        assert_eq!(waited.matches("TESTD leases voice").count(), 2);
         assert_eq!(
-            grown(&later),
+            grown(&[&waited, &start(&[(6, 2)], "kept")]),
+            [Grown {
+                network: "voice".to_owned(),
+                from: (2, 5),
+                to: (3, 6),
+            }]
+        );
+        let later = format!("{first}TESTD round 3\nTESTD leases guests 1 kept\n");
+        assert_eq!(
+            grown(&[&later]),
             [Grown {
                 network: "guests".to_owned(),
                 from: (2, 0),
                 to: (3, 1),
             }]
         );
-        assert_eq!(grown(&said(&[(1, 3, 1, "kept"), (2, 9, 9, "kept")])), []);
+        assert_eq!(grown(&[&start(&[(3, 1), (9, 9)], "kept")]), []);
         assert_eq!(
-            grown("TESTD round 1\nTESTD round 2\nTESTD round 3\nTESTD leases voice x kept\n"),
+            grown(&["TESTD round 2\nTESTD round 3\nTESTD leases voice x kept\n"]),
             []
         );
-        // A line of leases before any round belongs to none.
-        assert_eq!(grown("TESTD leases voice 9 kept\n"), []);
+        assert_eq!(grown(&[]), []);
     }
 }

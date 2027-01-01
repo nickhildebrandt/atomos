@@ -572,7 +572,10 @@ struct Flooded {
 }
 
 /// The mark of [`Card::Checker`]'s transactions, in their first byte; the
-/// other three are the lease's index among the flood's.
+/// next two are the lease's index among the flood's, or the last two bytes
+/// of the hardware address of the client that gave it back -- so that two
+/// checkers asking beside each other, whose offers are broadcast, never
+/// take each other's -- and the last the try.
 const CHECKED: u32 = 0xa9 << 24;
 
 /// Each lease in `taken` given back by its made-up client -- a release
@@ -601,7 +604,7 @@ fn given_back(
         );
         atomos_syscall::net::sendto(socket, &frame, card)?;
         let offered = offered_again((socket, card), lease.address, index, (asks, waited))?;
-        freed += u64::from(offered == Some(lease.address));
+        freed += u64::from(offered.last() == Some(&lease.address));
     }
     Ok(freed)
 }
@@ -609,7 +612,15 @@ fn given_back(
 /// What the server offers [`Card::Checker`] asking, with a discovery alone,
 /// for the address `wanted` on `socket`, sent to `card` -- `tries` times at
 /// most, each offer waited for `patience`, its transactions marked with
-/// [`CHECKED`] and `index` --: the address offered, or none.
+/// [`CHECKED`], `index` and the try --: every address offered, in order,
+/// none where nothing was. An offer of another address is asked again,
+/// until the tries are spent, only while it can be the race: a
+/// server that handles messages beside each other may answer the discovery
+/// before the release sent just before it (Kea 2.6.3 with its threads, in
+/// the release tier's gateway run of 2027-01-01, at 02:53:49: the offer of
+/// another address a millisecond before the release's record). It held
+/// where the last offer is the address; every other address offered is
+/// said, so that a server that keeps the lease is seen at once.
 #[expect(
     clippy::disallowed_methods,
     reason = "a discovery on the packet socket asks whether an address given back is free again (ci/raw-datagram-senders.tsv)"
@@ -619,23 +630,24 @@ fn offered_again(
     wanted: Ipv4Addr,
     index: u32,
     (tries, patience): (u8, Duration),
-) -> Result<Option<Ipv4Addr>, std::io::Error> {
+) -> Result<Vec<Ipv4Addr>, std::io::Error> {
     let checker = Card::Checker.address();
-    let transaction = CHECKED | (index & 0x00ff_ffff);
-    let mut offered = None;
-    for _ in 0..tries {
+    let mut offered = Vec::new();
+    for asked in 0..tries {
+        let transaction = CHECKED | ((index & 0xffff) << 8) | u32::from(asked);
         atomos_syscall::net::sendto(socket, &asking_for(checker, transaction, wanted), card)?;
         handed_until(socket, Instant::now() + patience, |frame| {
-            offered = answered(frame)
-                .filter(|answer| {
-                    answer.xid == transaction
-                        && answer.hardware == checker
-                        && answer.kind == Kind::Offer
-                })
-                .map(|answer| answer.address);
-            offered.is_some()
+            let answer = answered(frame).filter(|answer| {
+                answer.xid == transaction
+                    && answer.hardware == checker
+                    && answer.kind == Kind::Offer
+            });
+            if let Some(answer) = answer {
+                offered.push(answer.address);
+            }
+            answer.is_some()
         })?;
-        if offered.is_some() {
+        if offered.last() == Some(&wanted) {
             break;
         }
     }
@@ -647,7 +659,7 @@ fn offered_again(
 /// namespace, to the server `server` -- a release from the address by
 /// unicast, as a client in BOUND sends it ([`released`]) -- then asked for
 /// by [`Card::Checker`] on the card [`super::alone::on_the_wire`] opens.
-/// Said as `offered <address>` or `unoffered`.
+/// Said as `offered` and every address offered, in order, or `unoffered`.
 pub(crate) fn give_back(arguments: &[String]) -> ExitCode {
     give_back_by(
         arguments,
@@ -691,14 +703,16 @@ fn give_back_by<Link: SocketAddress>(
     let to = SocketAddrV4::new(server, server_port);
     let offered = released(hardware, from, to).and_then(|()| {
         let (socket, card) = open()?;
-        offered_again((&socket, &card), address, 0, asked)
+        let index = u32::from_be_bytes([0, 0, hardware[4], hardware[5]]);
+        offered_again((&socket, &card), address, index, asked)
     });
     match offered {
-        Ok(Some(offered)) => {
-            println!("offered {offered}");
+        Ok(offered) if !offered.is_empty() => {
+            let offered: Vec<String> = offered.iter().map(ToString::to_string).collect();
+            println!("offered {}", offered.join(" "));
             ExitCode::SUCCESS
         }
-        Ok(None) => {
+        Ok(_) => {
             println!("unoffered");
             ExitCode::SUCCESS
         }
@@ -819,7 +833,7 @@ mod tests {
     use super::{
         Flood, Flooding as _, INTO_THE_FLOOD, MARK, STARVATION, Seen, Starvation, Starved, Taken,
         bound, card_of_a_client, flood_discoveries, flooded, flooded_by, given_back, heard,
-        new_client, offered, packet_socket, starved, withstood,
+        new_client, offered, offered_again, packet_socket, starved, withstood,
     };
     use crate::answer::Answer;
     use crate::ingress::frames::{Answered, discovery, sent_from, tagged};
@@ -1823,6 +1837,80 @@ mod tests {
                 .expect("nothing to give back"),
             0
         );
+    }
+
+    /// Verifies: an offer of another address is asked again until the
+    /// tries are spent, each try a transaction of its own that carries the
+    /// index; the last offer is what it comes to. Technique: a stand-in
+    /// server that offers another address first and the one asked for
+    /// after, asked with one try and with two. Oracle: the gateway run of
+    /// 2027-01-01, 02:53:49 -- Kea's threads answered the discovery before
+    /// the release sent just before it.
+    #[test]
+    fn an_offer_of_another_address_is_asked_again_until_the_tries_are_spent() {
+        let wanted = Ipv4Addr::new(10, 30, 0, 141);
+        let another = Ipv4Addr::new(10, 30, 0, 119);
+        for (tries, expected, transactions) in [
+            (1_u8, vec![another], vec![0xa9a9_0200_u32]),
+            (2, vec![another, wanted], vec![0xa9a9_0200, 0xa9a9_0201]),
+        ] {
+            let socket = loopback();
+            let server = loopback();
+            socket
+                .connect(server.local_addr().expect("the server's address"))
+                .expect("connected");
+            server
+                .connect(socket.local_addr().expect("the card's address"))
+                .expect("connected");
+            let socket = OwnedFd::from(socket);
+            server
+                .send(&discovery([0x02; 6], 1))
+                .expect("the client's discovery");
+            let card = card_of_a_client(&socket, Instant::now() + Timeout::Answer.duration())
+                .expect("the card");
+            let serving = std::thread::spawn(move || {
+                let mut seen = Vec::new();
+                for _ in 0..tries {
+                    let mut frame = [0_u8; 1_500];
+                    let length = server.recv(&mut frame).expect("a discovery");
+                    let asked = atomos_dhcp::datagram::read(&frame[14..length], Checksum::Ready)
+                        .ok()
+                        .and_then(|datagram| message::read(datagram.payload.bytes()).ok())
+                        .expect("the checker's discovery");
+                    seen.push(asked.transaction);
+                    let mut reply = Message::new(Kind::Offer, asked.transaction, asked.hardware);
+                    // Another address first, as a server that had not yet
+                    // handled the release offers.
+                    reply.your_address = if seen.len() == 1 {
+                        Ipv4Addr::new(10, 30, 0, 119)
+                    } else {
+                        wanted
+                    };
+                    let written = reply.bytes();
+                    let mut out = frame[..14].to_vec();
+                    out.extend_from_slice(
+                        &atomos_dhcp::datagram::Datagram {
+                            source: SocketAddrV4::new(Ipv4Addr::new(10, 30, 0, 1), 67),
+                            destination: SocketAddrV4::new(Ipv4Addr::BROADCAST, 68),
+                            payload: atomos_dhcp::datagram::Payload::new(&written)
+                                .expect("a message fits"),
+                        }
+                        .bytes(),
+                    );
+                    server.send(&out).expect("the offer");
+                }
+                seen
+            });
+            let offered = offered_again(
+                (&socket, &card),
+                wanted,
+                0xa902,
+                (tries, Timeout::Answer.duration()),
+            )
+            .expect("asked");
+            assert_eq!(offered, expected);
+            assert_eq!(serving.join().expect("the server"), transactions);
+        }
     }
 
     /// A socket standing in for the card the checker asks on, connected to

@@ -646,9 +646,10 @@ pub(super) fn given_back(
     left_nothing(namespace, client, runner);
     let said = gave.map_err(|why| format!("{hardware} could not give {address} back: {why}"))?;
     match said.split_whitespace().collect::<Vec<_>>()[..] {
-        ["offered", offered] if offered == address => Ok(()),
-        ["offered", offered] => Err(format!(
-            "{hardware} gave {address} back to {server}, which offered {offered} in its place"
+        ["offered", .., last] if last == address => Ok(()),
+        ["offered", ref offered @ ..] if !offered.is_empty() => Err(format!(
+            "{hardware} gave {address} back to {server}, which offered {} in its place",
+            offered.join(", ")
         )),
         _ => Err(format!(
             "{hardware} gave {address} back to {server}, which offered nothing for it"

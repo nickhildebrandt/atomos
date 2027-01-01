@@ -240,6 +240,20 @@ pub(super) fn read(appended: &Appended, ended: bool) -> Transcript {
     )
 }
 
+/// The lines of each start of the daemon's in `appended`, whole records
+/// alone, in order ([`atomos_test_world::transcript::Transcript::starts`]):
+/// what a judge of the daemon's rounds reads start by start.
+///
+/// # Panics
+///
+/// Where the transcript is torn, as [`read`] does.
+pub(super) fn starts(appended: &Appended) -> Vec<String> {
+    match transcript::read(&appended.own()) {
+        Ok(read) => read.starts().into_iter().map(str::to_owned).collect(),
+        Err(torn) => panic!("{}", torn_in(appended, &torn)),
+    }
+}
+
 /// What a judge that met `torn` in the transcript `appended` fails saying.
 fn torn_in(appended: &Appended, torn: &Torn) -> String {
     format!(
@@ -252,7 +266,7 @@ fn torn_in(appended: &Appended, torn: &Torn) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Said, Transcript, read};
+    use super::{Said, Transcript, read, starts};
     use crate::qemu::appended::Appended;
 
     /// The summary of the red of 2026-12-29, whole.
@@ -349,6 +363,33 @@ mod tests {
             read(&Appended::from_now(Some(at.path().join("none"))), true),
             Transcript::default(),
             "a machine whose daemon never wrote"
+        );
+    }
+
+    /// Verifies: the daemon's lines are read start by start, a start where
+    /// a record numbered 1 begins, whole records alone; a torn transcript
+    /// fails as it does for every judge. Technique: two starts and a record
+    /// begun; records lost. Oracle: docs/boot/testd.md, "Its transcript".
+    #[test]
+    fn the_daemon_s_lines_are_read_start_by_start() {
+        let at = tempfile::tempdir().expect("a directory");
+        let file = at.path().join(super::TRANSCRIPT);
+        let written: String = [(1, "a"), (2, "b"), (1, "c")]
+            .into_iter()
+            .map(|(number, line)| atomos_test_world::transcript::record(number, line))
+            .collect();
+        std::fs::write(&file, format!("{written}1 2")).expect("written");
+        let appended = Appended {
+            file: Some(file.clone()),
+            from: 0,
+        };
+        assert_eq!(starts(&appended), ["a\nb\n", "c\n"]);
+        std::fs::write(&file, "1 1 a\n3 1 b\n").expect("written");
+        let torn = std::panic::catch_unwind(|| starts(&appended)).expect_err("torn");
+        let said = torn.downcast_ref::<String>().expect("a message");
+        assert!(
+            said.contains("follows record 1: the records between them are lost"),
+            "{said}"
         );
     }
 

@@ -273,6 +273,11 @@ mod tests {
                  192.0.2.160 in its place",
             ),
             (
+                "offered 192.0.2.160 192.0.2.161 192.0.2.162\n",
+                "02:00:00:00:a9:02 gave 192.0.2.151 back to 192.0.2.1, which offered \
+                 192.0.2.160, 192.0.2.161, 192.0.2.162 in its place",
+            ),
+            (
                 "unoffered\n",
                 "02:00:00:00:a9:02 gave 192.0.2.151 back to 192.0.2.1, which offered nothing \
                  for it",
@@ -282,6 +287,16 @@ mod tests {
             world.giving_back = Some(said);
             assert_eq!(asked(&world), Answer::Failed(why.to_owned()));
         }
+        // Another address first, then the one given back: the race of a
+        // server that answered before it handled the release, asked again.
+        let mut world = World::new(Vec::new());
+        world.giving_back = Some("offered 192.0.2.160 192.0.2.151\n");
+        assert_eq!(
+            asked(&world),
+            Answer::Ok(value(
+                "192.0.2.151, given back to 192.0.2.1, is offered again"
+            ))
+        );
         // Handed no address: not asked, and the client taken away.
         let mut world = World::new(Vec::new());
         world.refusing = Some("udhcpc -i wire");

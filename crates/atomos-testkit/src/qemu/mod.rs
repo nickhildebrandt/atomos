@@ -1545,7 +1545,9 @@ impl Drop for Machine {
         }
         // And the leases each network's Kea held, round by round: a pool
         // that grows fills ([`leases`]).
-        if let Err(filling) = leases::judged(transcript.as_str()) {
+        let starts = said::starts(&self.transcript);
+        let starts: Vec<&str> = starts.iter().map(String::as_str).collect();
+        if let Err(filling) = leases::judged(&starts) {
             panic!("{}", atomos_error::said(&filling));
         }
     }
