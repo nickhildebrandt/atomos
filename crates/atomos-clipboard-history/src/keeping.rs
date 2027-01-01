@@ -341,7 +341,7 @@ impl<O: Clone + PartialEq, S: Clone + PartialEq> Keeping<O, S> {
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: D-20261224-1413-13 (copied text stays after its
+    //! D-20261224-1413-13 (copied text stays after its
     //! program is closed), bounded and never a secret (decision 0303,
     //! item 7). Technique: equivalence partitioning of the offers' types,
     //! boundary values of the bound, state transitions of a copy's
@@ -463,7 +463,7 @@ mod tests {
         }
     }
 
-    /// Requirement: D-20261224-1413-13 -- what is read is what the copy
+    /// D-20261224-1413-13 -- what is read is what the copy
     /// offered. Technique: equivalence classes, a type told of an offer
     /// never announced. Oracle: ext-data-control-v1.xml (an offer's types
     /// follow its `data_offer`): the type belongs to no offer.

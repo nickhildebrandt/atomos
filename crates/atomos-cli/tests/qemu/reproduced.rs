@@ -103,7 +103,7 @@ fn warned_dirty(at: &std::path::Path) -> bool {
         .is_some_and(|warnings| warnings.iter().any(|warning| warning["id"] == DIRTY))
 }
 
-/// Verifies: REQ-BUILD-710, REQ-BUILD-709. Technique: scenario -- a build,
+/// Verifies: REQ-BUILD-710, REQ-BUILD-709, C-REPRODUCIBILITY-1. Technique: scenario -- a build,
 /// a build from its record into a cache of its own, and a build from the
 /// record changed in one package's SHA-256. Oracle: Q-328 -- the same
 /// inputs give the same result, byte for byte; a record changed after it

@@ -235,7 +235,7 @@ mod tests {
 
     #[test]
     fn a_record_an_asking_before_left_does_not_hold_the_claim_of_a_frame_judged_elsewhere() {
-        // Requirement: the claim fails while the VLAN is judged as another
+        // The claim fails while the VLAN is judged as another
         // network's, whatever the tables kept of an asking before (Q-230).
         // Technique: state transition -- held, then the program judging the
         // VLAN's frames as network 1's. Oracle: the gateway's breaking test

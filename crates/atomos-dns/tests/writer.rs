@@ -59,9 +59,9 @@ fn data_on_the_wire(bytes: &[u8], owner: usize) -> &[u8] {
     &bytes[start..start + length]
 }
 
+/// Verifies: REQ-FORMAT-288; RFC 1035 section 4.1.4's example -- F.ISI.ARPA whole,
 #[test]
 fn rfc_1035_s_example_is_written_with_its_pointers() {
-    // Verifies: REQ-FORMAT-288; RFC 1035 section 4.1.4's example -- F.ISI.ARPA whole,
     // FOO.F.ISI.ARPA as FOO and a pointer to it, ARPA a pointer alone, the
     // root its one byte -- here from byte 12, the first a name may take.
     let questions = ["F.ISI.ARPA", "FOO.F.ISI.ARPA", "ARPA"].map(asking);
@@ -96,7 +96,7 @@ fn rfc_1035_s_example_is_written_with_its_pointers() {
 
 #[test]
 fn a_name_equal_but_for_case_is_written_as_it_is() {
-    // Verifies: RFC 4343 -- names compare without regard to case, but a
+    // RFC 4343 -- names compare without regard to case, but a
     // pointer would give the later name the earlier's bytes: only a suffix
     // of the same bytes is pointed to, and each name reads back as it was.
     let answers = [
@@ -124,7 +124,7 @@ fn a_name_equal_but_for_case_is_written_as_it_is() {
 
 #[test]
 fn an_srv_s_target_and_an_nsec_s_next_name_are_compressed_in_multicast_dns_alone() {
-    // Verifies: RFC 2782 ("name compression is not to be used for this
+    // RFC 2782 ("name compression is not to be used for this
     // field") and RFC 4034 section 4.1.1 for unicast DNS; RFC 6762 section
     // 18.14, which lists SRV and NSEC, for multicast DNS. Technique:
     // equivalence classes (unicast, multicast) over the two types.
@@ -175,9 +175,9 @@ fn an_srv_s_target_and_an_nsec_s_next_name_are_compressed_in_multicast_dns_alone
     }
 }
 
+/// Verifies: REQ-FORMAT-288; RFC 1035 section 3.3 and RFC 3597 section 4 (unicast: the
 #[test]
 fn rfc_1035_s_types_are_compressed_as_each_standard_lets_them_be() {
-    // Verifies: REQ-FORMAT-288; RFC 1035 section 3.3 and RFC 3597 section 4 (unicast: the
     // names of RFC 1035's types, MD to MINFO and MX among them); RFC 6762
     // section 18.14 (multicast: MX, but none of MD, MF, MB, MG, MR and
     // MINFO). Technique: decision table over type and rules. Oracle: the
@@ -239,7 +239,7 @@ fn rfc_1035_s_types_are_compressed_as_each_standard_lets_them_be() {
 
 #[test]
 fn names_within_other_data_are_written_as_their_bytes() {
-    // Verifies: RFC 3597 section 4 ("MUST NOT compress domain names
+    // RFC 3597 section 4 ("MUST NOT compress domain names
     // embedded in the RDATA of types that are ... not well-known") and RFC
     // 8945 section 4.2 (a signature's algorithm "MUST NOT be compressed").
     // Boundary: a type the reader keeps as bytes holding a name, an MX
@@ -298,7 +298,7 @@ fn names_within_other_data_are_written_as_their_bytes() {
 
 #[test]
 fn no_pointer_is_made_to_a_name_a_pointer_cannot_reach() {
-    // Verifies: RFC 1035 section 4.1.4 -- a pointer's offset is fourteen
+    // RFC 1035 section 4.1.4 -- a pointer's offset is fourteen
     // bits. Boundary: a name first written past byte 16,383 is written
     // whole again; one written before it is pointed to from anywhere.
     let early = saying("early.local", Data::Address4([10, 0, 0, 1].into()));
@@ -333,7 +333,7 @@ fn no_pointer_is_made_to_a_name_a_pointer_cannot_reach() {
 
 #[test]
 fn what_would_pass_a_limit_is_not_written_and_leaves_the_writer_as_it_was() {
-    // Verifies: Writer::record_within and Writer::question_within -- a
+    // Writer::record_within and Writer::question_within -- a
     // record or a question that makes the message longer than the limit
     // is taken back whole: its bytes, its count and the suffixes a later
     // name may point to. Boundary: a limit of exactly the length written,
@@ -373,7 +373,7 @@ fn what_would_pass_a_limit_is_not_written_and_leaves_the_writer_as_it_was() {
 
 #[test]
 fn a_message_s_parts_are_written_in_their_order() {
-    // Verifies: RFC 1035 section 4.1 -- the questions, then the answers,
+    // RFC 1035 section 4.1 -- the questions, then the answers,
     // the authority and the additional records. Boundary: one part after a
     // later one, refused and nothing of it written; a record whose data no
     // message carries leaves nothing behind.
@@ -407,7 +407,7 @@ fn a_message_s_parts_are_written_in_their_order() {
 
 #[test]
 fn a_message_s_records_written_compressed_read_back_as_they_were() {
-    // Verifies: the multicast DNS responses a reflector passes -- a
+    // The multicast DNS responses a reflector passes -- a
     // service's pointer, SRV, TXT, address and NSEC, each name shared --
     // shrink by the names they share and read back as written. Oracle: the
     // reader, and the same message written whole by its parts' lengths.

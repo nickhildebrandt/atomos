@@ -95,9 +95,9 @@ fn cells_of(
         .collect()
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn every_cell_of_a_built_topology_is_held_by_its_claims_or_says_why_not() {
-    // Verifies: STD-SEC-50
     // Class: T.
     // Every protection layer correct in
     // every topology (Q-494). Technique: test-registry property over the matrix
@@ -151,9 +151,9 @@ fn roadmap() -> String {
     .expect("the roadmap")
 }
 
+/// Verifies: STD-SEC-52, C-HARDENING-9
 #[test]
 fn the_scan_from_outside_is_made_from_the_list_of_what_the_internet_reaches() {
-    // Verifies: STD-SEC-52
     // Class: C.
     // Exactly the listed exposure, by construction: the scan of a network
     // the internet reaches into is made from the build's summary's list
@@ -208,9 +208,9 @@ fn the_scan_from_outside_is_made_from_the_list_of_what_the_internet_reaches() {
     );
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn every_claim_a_layer_names_is_derived_by_some_configuration() {
-    // Verifies: STD-SEC-50
     // Class: T.
     // A layer's list names no claim nothing derives: a renamed claim would
     // empty a cell unseen. Technique: coverage of the classification table
@@ -239,9 +239,9 @@ fn every_claim_a_layer_names_is_derived_by_some_configuration() {
     assert_eq!(Layer::of("firewall:answers/uplink"), Some(Layer::Firewall));
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn a_layer_no_claim_holds_yet_names_the_row_that_builds_it() {
-    // Verifies: STD-SEC-50
     // Class: T.
     // Technique: partition of the layers into held and planned (oracle:
     // the roadmap).
@@ -370,9 +370,9 @@ fn in_the_clear() -> String {
     out
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn the_manual_s_page_is_the_matrix_the_claims_make() {
-    // Verifies: STD-SEC-50
     // Class: C.
     // "the docs explain the matrix". Technique:
     // golden comparison (oracle: the matrix generated above).
@@ -440,9 +440,9 @@ fn matrix_of(name: &str, config: &Config) -> Matrix {
         .unwrap_or_else(|contradiction| panic!("{name}: {}", atomos_error::said(&contradiction)))
 }
 
+/// Verifies: REQ-FIREWALL-72. Technique: exhaustive over the layers.
 #[test]
 fn every_layer_is_written_by_its_own_abbreviation_as_research_writes_it() {
-    // Verifies: REQ-FIREWALL-72. Technique: exhaustive over the layers.
     // Oracle: research network-isolation §7.1's column heads for the nine
     // a flow passes, and the four the machine holds whole by their usual
     // short names -- each its own, so that a column says one layer.
@@ -459,9 +459,9 @@ fn every_layer_is_written_by_its_own_abbreviation_as_research_writes_it() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-72
 #[test]
 fn every_class_requires_a_layer_and_names_each_once_in_the_order_of_a_flow_s_layers() {
-    // Verifies: REQ-FIREWALL-72
     // Class: C.
     // Research network-isolation §7.1's fixed table: no class without a
     // required layer, every layer one that acts on a flow, each once and in
@@ -491,9 +491,9 @@ fn every_class_requires_a_layer_and_names_each_once_in_the_order_of_a_flow_s_lay
     }
 }
 
+/// Verifies: REQ-FIREWALL-72
 #[test]
 fn the_fixed_table_is_research_s_table_cell_for_cell() {
-    // Verifies: REQ-FIREWALL-72
     // Class: T.
     // §7.1's table, transcribed here independently of the code as the
     // oracle: `R` required, `o` absent by design, `.` not asked. Technique:
@@ -530,9 +530,9 @@ fn the_fixed_table_is_research_s_table_cell_for_cell() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-72, STD-SEC-50
 #[test]
 fn every_configuration_s_matrix_is_whole_held_by_breakable_claims_and_its_gaps_are_its_findings() {
-    // Verifies: REQ-FIREWALL-72, STD-SEC-50
     // Class: T.
     // Q-494: every layer configured correctly for every project -- no cell
     // a class requires is left unaccounted for (§7.2's error: atomos's own
@@ -591,9 +591,9 @@ fn every_configuration_s_matrix_is_whole_held_by_breakable_claims_and_its_gaps_a
     assert!(contradictions.is_empty(), "{}", contradictions.join("\n"));
 }
 
+/// Verifies: REQ-FIREWALL-72
 #[test]
 fn a_vlan_s_flow_to_the_network_untagged_on_its_port_is_held_by_that_network_s_server_deaf_to_it() {
-    // Verifies: REQ-FIREWALL-72
     // Class: T.
     // M5.270: the kernel hands the port's packet sockets a VLAN's frame
     // before the VLAN's interface, so that nothing of the stack's stands
@@ -638,9 +638,9 @@ fn a_vlan_s_flow_to_the_network_untagged_on_its_port_is_held_by_that_network_s_s
     );
 }
 
+/// Verifies: REQ-FIREWALL-72, REQ-NET-56
 #[test]
 fn a_built_topology_s_machine_has_no_gap_but_the_wiring_s() {
-    // Verifies: REQ-FIREWALL-72, REQ-NET-56
     // Class: T.
     // Q-494: the matrix of every topology built is whole and without a
     // gap the configuration writes; the one gap the wiring opens -- C11's
@@ -662,9 +662,9 @@ fn a_built_topology_s_machine_has_no_gap_but_the_wiring_s() {
     }
 }
 
+/// Verifies: REQ-NET-56, REQ-FIREWALL-72
 #[test]
 fn the_link_s_control_plane_is_a_gap_at_the_switch_whatever_one_socket_carries_a_served_network() {
-    // Verifies: REQ-NET-56, REQ-FIREWALL-72
     // Class: T.
     // C11 by topology. A network the router serves through one socket --
     // a card untagged, a VLAN tagged on it, a bond of two, or a socket the
@@ -765,9 +765,9 @@ fn the_link_s_control_plane_is_a_gap_at_the_switch_whatever_one_socket_carries_a
     }
 }
 
+/// Verifies: REQ-FIREWALL-72
 #[test]
 fn the_matrix_of_every_configuration_is_its_golden_copy() {
-    // Verifies: REQ-FIREWALL-72
     // Class: T.
     // The matrix each project's machine makes, printed as `atomos doc
     // protection` prints it, one golden copy for each project. Technique:
@@ -1598,9 +1598,9 @@ fn chapter() -> String {
     out
 }
 
+/// Verifies: REQ-FIREWALL-72
 #[test]
 fn the_manual_s_chapter_is_the_one_the_matrix_s_code_makes() {
-    // Verifies: REQ-FIREWALL-72
     // Class: C.
     // Research network-isolation §7.5: the chapter "How atomos protects each
     // network", its table and what each weakening opens generated from the

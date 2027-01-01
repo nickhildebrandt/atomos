@@ -955,7 +955,7 @@ mod tests {
         assert_eq!(journal.entries[2].priority, Priority::Error);
     }
 
-    /// Requirement: M12.22, `EditorConfig` in full: every `end_of_line` and
+    /// M12.22, `EditorConfig` in full: every `end_of_line` and
     /// `charset` the specification names is written as it says, a byte
     /// order mark with `utf-8-bom` alone. Technique: equivalence
     /// partitioning over the specification's values, one row each. Oracle:

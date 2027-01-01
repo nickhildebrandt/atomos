@@ -556,7 +556,7 @@ fn what_is_kept_for_each_survivor_is_a_measured_working_set_with_room_to_spare()
 
 #[test]
 fn the_network_that_must_survive_is_the_service_that_owns_the_links() {
-    // Requirement: the review's finding 1 on decision 0338 -- a preview
+    // The review's finding 1 on decision 0338 -- a preview
     // image keeps the atomos Network Manager, which owns its links, and
     // asks the kernel what is kept for it, never for NetworkManager, which
     // it does not carry. Technique: partition by the subsystem, one

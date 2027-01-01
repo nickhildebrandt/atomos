@@ -1603,7 +1603,7 @@ mod tests {
 
     #[test]
     fn a_probe_is_a_test_s_key_of_the_algorithm_it_names_kept_nowhere() {
-        // Verifies: M4.62 (a key is made by its kind) and the review's
+        // M4.62 (a key is made by its kind) and the review's
         // finding 3: a test's key of an algorithm it names is made by
         // `KeyKind::probe`, of that algorithm, and lives nowhere at rest.
         // Class: P.

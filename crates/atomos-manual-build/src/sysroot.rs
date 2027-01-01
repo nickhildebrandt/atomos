@@ -1035,7 +1035,7 @@ mod tests {
 
     #[test]
     fn a_sysroot_is_pinned_from_the_facility_and_laid_again_from_its_pins() {
-        // Requirement: the sysroot is laid by the one setup step from the
+        // The sysroot is laid by the one setup step from the
         // facility's own results, by content key, verified (zfssysroot, item
         // 1); further libraries are further components (item 4). Technique:
         // two components pinned, then laid from nothing, then found laid,
@@ -1093,7 +1093,7 @@ mod tests {
 
     #[test]
     fn a_component_laid_as_its_pin_is_carried_over_and_only_the_others_are_built() {
-        // Requirement: a further component builds nothing already laid
+        // A further component builds nothing already laid
         // (zfssysroot, item 4), and only a component to build needs a
         // store; a result other than the pin is refused for its cause
         // (roadmap M24.8). Technique: one byte of OpenZFS changed, and the
@@ -1192,7 +1192,7 @@ mod tests {
 
     #[test]
     fn a_changed_recipe_is_built_under_its_own_key_and_never_served_the_pin_s_bytes() {
-        // Requirement: the bytes decide and the key only explains: a laying
+        // The bytes decide and the key only explains: a laying
         // compares the bytes built under the step key of the tree at hand,
         // and never takes the pin's bytes from the store under the pin's key
         // (roadmap M24.8). Technique: the pin's result kept in the step
@@ -1273,7 +1273,7 @@ mod tests {
 
     #[test]
     fn what_cannot_be_had_is_refused_by_what_it_is() {
-        // Requirement: every failure says where. Technique: one fault each.
+        // Every failure says where. Technique: one fault each.
         // Oracle: the error's kind and its path.
         let directory = tempfile::tempdir().expect("a directory");
         let (workspace, root) = (
@@ -1382,7 +1382,7 @@ mod tests {
 
     #[test]
     fn every_pin_is_of_the_release_its_recipe_builds() {
-        // Requirement: what is linked against is the release an image ships
+        // What is linked against is the release an image ships
         // (zfssysroot, item 2). Technique: the shipped pins read. Oracle:
         // the recipe's own pin of its release, `atomos_modules::zfs`.
         let pins = atomos_sysroot::components().expect("the pins read");
@@ -1410,7 +1410,7 @@ mod tests {
 
     #[test]
     fn the_sysroot_takes_of_a_result_its_headers_libraries_and_pkg_config_files() {
-        // Requirement: headers, `.so` and pkg-config files (zfssysroot,
+        // Headers, `.so` and pkg-config files (zfssysroot,
         // item 1). Technique: a result of every kind of path. Oracle:
         // `atomos_sysroot::is_development`, and the facility's own modes.
         let mut tree = Rootfs::new();
@@ -1497,7 +1497,7 @@ mod tests {
 
     #[test]
     fn a_component_of_the_line_is_built_in_its_environment_and_its_releases_fetched() {
-        // Requirement: a component of the line's recipes is built in the
+        // A component of the line's recipes is built in the
         // environment the facility lays for it, each recipe's releases
         // fetched as the sysroot fetches (roadmap M24.8). Technique: the
         // whole pinning, its environment a stand-in with an LLVM, its
@@ -1571,7 +1571,7 @@ mod tests {
 
     #[test]
     fn a_build_answers_its_component_or_why_it_is_none() {
-        // Requirement: what the facility's build of a component of the line
+        // What the facility's build of a component of the line
         // hands back keeps its lock list and warnings beside the component
         // (`flattened`). Technique: one of each answer. Oracle: the fields
         // given.
@@ -1656,7 +1656,7 @@ mod tests {
 
     #[test]
     fn a_component_of_the_line_s_recipes_is_every_recipe_s_destination_in_one_tree() {
-        // Requirement: FFmpeg's component is FFmpeg and every library it
+        // FFmpeg's component is FFmpeg and every library it
         // links, built by the base line's own recipes, each after what it
         // reads, and kept: a second laying builds nothing (roadmap M24.8,
         // the coordinator's order of 2026-12-30). Technique: the line's
@@ -1764,7 +1764,7 @@ mod tests {
 
     #[test]
     fn the_environment_s_llvm_is_its_one_release_s_directory_as_a_tree() {
-        // Requirement: the line's runner finds Clang and LLVM's tools at
+        // The line's runner finds Clang and LLVM's tools at
         // /opt/llvm/bin, where the environment's own release is laid
         // (`line::Alone`). Technique: environments of one release, of two,
         // of none, and one whose LLVM links a file outside it. Oracle: the
@@ -1878,7 +1878,7 @@ mod tests {
 
     #[test]
     fn a_component_s_recipes_are_joined_under_every_key_and_a_path_laid_twice_is_refused() {
-        // Requirement: the component's tree is every recipe's destination,
+        // The component's tree is every recipe's destination,
         // its address every recipe's key, so that another recipe's build
         // is another pin; one recipe never hides another's file. Technique:
         // two results sharing a directory, then a file. Oracle: the framed
@@ -1946,7 +1946,7 @@ mod tests {
 
     #[test]
     fn ffmpeg_s_component_is_the_line_s_recipe_built_in_its_own_environment() {
-        // Requirement: the sysroot's FFmpeg is the base line's recipe
+        // The sysroot's FFmpeg is the base line's recipe
         // `ffmpeg` of the release atomos-media-codec binds, its environment
         // naming every build system its closure runs and Clang's LLVM
         // (decision 0399 point 5; the coordinator's order of 2026-12-30).

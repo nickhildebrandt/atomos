@@ -323,7 +323,7 @@ mod tests {
         assert_eq!(across.to_string(), "22:00-02:00");
     }
 
-    /// Requirement: a time of day is read as it is written, its minutes as
+    /// A time of day is read as it is written, its minutes as
     /// its hours (`HH:MM` on 24 hours). Technique: one case, minutes other
     /// than nought. Oracle: specification (docs/schema/rules -- a time of
     /// day).

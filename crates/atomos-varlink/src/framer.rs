@@ -686,7 +686,7 @@ mod tests {
             }
         }
 
-        /// Requirement: a stream that announces more than the bound without
+        /// A stream that announces more than the bound without
         /// a NUL is refused once the bound is reached, with no byte past it
         /// read (the coordinator's test of 2026-12-27, 02-loginframes item
         /// 4b). Technique: a peer that would send without end, in reads of
@@ -714,7 +714,7 @@ mod tests {
             }
         }
 
-        /// Requirement: the framer itself holds its room to the one it was
+        /// The framer itself holds its room to the one it was
         /// made with, so that no later change to the room it offers, or to
         /// how secret memory grows, lets it grow unseen (02-loginframes,
         /// "asserted unchanged after every push, so the framer enforces

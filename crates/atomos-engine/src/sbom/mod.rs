@@ -822,7 +822,7 @@ mod tests {
 
     #[test]
     fn the_serial_number_covers_the_documents_the_bill_refers_to() {
-        // Requirement: the same image and the same referenced documents are
+        // The same image and the same referenced documents are
         // the same document, and another document referred to is another
         // (decision 0046 as decision 0281 amends it, R9). Technique:
         // examples, one image with no, one and two documents referred to.

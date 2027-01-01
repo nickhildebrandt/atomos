@@ -34,6 +34,7 @@ use crate::acceptance::vaulted::PASSPHRASE;
 /// mebibytes: what the test declares it at.
 const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
 
+/// Verifies: C-MATERIAL-3.
 #[test]
 fn a_machine_keeps_the_host_key_its_first_boot_made() {
     // Started twice, the first let go of before the second starts.

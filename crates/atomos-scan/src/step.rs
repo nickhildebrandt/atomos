@@ -559,7 +559,7 @@ mod tests {
 
     #[test]
     fn each_level_is_raised_as_its_entry_and_the_hints_said_once() {
-        // Requirement: each finding of the step is an entry of the one
+        // Each finding of the step is an entry of the one
         // catalogue at its level (decision 0162, Q-479; 0154): a warning
         // held with its subject and severity, an error refused, the hints
         // said once. Technique: equivalence partitioning, one finding of
@@ -649,7 +649,7 @@ mod tests {
 
     #[test]
     fn an_acknowledgement_s_facts_change_with_what_mends_a_vulnerability_alone() {
-        // Requirement: an acknowledgement answers the facts it was given
+        // An acknowledgement answers the facts it was given
         // for and lapses the day they change (evening item 3.4 (a)) -- a
         // version that mends what had no mend, another version held --
         // never with a feed's scores or wording. Technique: metamorphic --
@@ -699,7 +699,7 @@ mod tests {
 
     #[test]
     fn a_hand_list_s_package_and_an_unmaintained_crate_are_said_as_theirs() {
-        // Requirement: the hand list "against atomos's principles" raises a
+        // The hand list "against atomos's principles" raises a
         // warning held until acknowledged, its subject the package (decision
         // 0162, 0300 point 12); an advisory of maintenance is a hint
         // (decision 0287). Technique: one of each. Oracle: the catalogue.
@@ -764,7 +764,7 @@ mod tests {
 
     #[test]
     fn a_warning_says_what_mends_its_vulnerability_or_that_nothing_does_yet() {
-        // Requirement: a warning says the version held, its rating and what
+        // A warning says the version held, its rating and what
         // mends it -- or that nothing does yet, or that its publisher has
         // not said -- of a package, an upstream release atomos built, or a
         // crate (decision 0162). Technique: equivalence partitioning over
@@ -798,7 +798,7 @@ mod tests {
 
     #[test]
     fn one_hint_a_package_of_no_version_and_a_crate_beyond_no_version_are_said_alike() {
-        // Requirement: the hints are said once for the image, in the number
+        // The hints are said once for the image, in the number
         // there is (Q-479's info); a hand list's package is said whether or
         // not the bill names its version; an advisory of maintenance with
         // no version beyond it says none. Technique: boundary -- one hint;
@@ -863,7 +863,7 @@ mod tests {
 
     #[test]
     fn the_warnings_of_one_package_at_one_version_are_one_finding_and_the_urgent_their_own() {
-        // Requirement: one finding for one root cause (Q-617; the
+        // One finding for one root cause (Q-617; the
         // coordinator's ruling 1 on the review of 2026-12-25): the warnings
         // not urgent of one package at one version are one
         // `vulnerable-package`, its subject the package and the version, its
@@ -962,7 +962,7 @@ mod tests {
         ))
     }
 
-    /// Requirement: a warning says a finding's rating as a person reads
+    /// A warning says a finding's rating as a person reads
     /// it -- `rated high`, and `not rated` where nobody has rated it, never
     /// `rated unknown` (clarity round 6, T6). Technique: exhaustive over
     /// the ratings. Oracle: `Rating`'s `Display`, the standard's table.
@@ -1071,7 +1071,7 @@ mod tests {
 
     #[test]
     fn a_supplier_s_document_that_holds_part_of_the_image_is_its_own_finding() {
-        // Requirement: a document a copy's supplier attached that declares
+        // A document a copy's supplier attached that declares
         // what no feed can be held to, or that the step could not read, is a
         // finding of its own, held until acknowledged -- its subject the
         // copy and the document, its facts the document's digest and what

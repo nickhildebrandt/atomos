@@ -183,6 +183,7 @@ fn a_step_inside_what_it_declares_runs() {
     assert_eq!(report.ran.len(), 1);
 }
 
+/// Verifies: C-ORDER-2.
 #[test]
 fn a_step_that_takes_the_record_it_is_held_to_or_replaces_its_tree_is_refused() {
     // The record of what a step did is the build's, taken once a step: a
@@ -225,6 +226,7 @@ fn a_step_that_writes_more_than_it_says_is_refused_with_the_path() {
     assert!(said.contains("Q-106"), "{said}");
 }
 
+/// Verifies: C-ORDER-2.
 #[test]
 fn a_step_that_reads_more_than_it_says_is_refused_with_the_path() {
     let said = refused(Does::ReadsMore, false);

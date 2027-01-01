@@ -470,7 +470,7 @@ mod tests {
         )
     }
 
-    /// Requirement: a release's commit is a signed tag's own, a branch's
+    /// A release's commit is a signed tag's own, a branch's
     /// commit's, or the one an archive carries where its recipe names it as
     /// its revision, and none where neither is said; a revision beside a
     /// kind that names its commit is refused. Technique: equivalence
@@ -514,7 +514,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a source is authenticated in exactly one way, and an
+    /// A source is authenticated in exactly one way, and an
     /// unsigned one says why (decision 0282, S3; brief: "a checksum of our own
     /// ... named as such") and cites where its release is announced, its
     /// moment's one source (the review of block baseindex, finding 3); a
@@ -522,7 +522,7 @@ mod tests {
     /// bytes, every other kind by its file's (the coordinator's ruling on
     /// block gnupart, 2026-12-24). Technique: equivalence partitioning.
     /// Oracle: the shapes' rules.
-    /// Requirement: a source hands on the file its address names, as it was
+    /// A source hands on the file its address names, as it was
     /// read -- the last part of its path -- so that no reader of it asks
     /// again and has a case of none to answer (roadmap M24.4). Technique:
     /// example-based, a file below directories. Oracle: the address's last

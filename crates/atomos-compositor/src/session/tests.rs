@@ -140,7 +140,7 @@ fn a_head_whose_text_holds_a_nul_is_drawn_told_of_to_no_client_and_said() {
     );
 }
 
-/// Requirement: a disconnected client's entry names its bound as a
+/// A disconnected client's entry names its bound as a
 /// field, and its process where the kernel said it, and no process
 /// where it did not (decision 0256 §2). Technique: the two cases of a
 /// process. Oracle: the fields written out.

@@ -660,7 +660,7 @@ mod tests {
 
     #[test]
     fn where_it_reads_and_lays_out_is_where_atomos_init_and_its_service_put_them() {
-        // Requirement: M8.29, the program reads the ESP `atomos-init`
+        // M8.29, the program reads the ESP `atomos-init`
         // mounted and lays disks out in the directory its service hands it.
         // Technique: example. Oracle: `atomos-init`'s mount point, the
         // service's `RuntimeDirectory=`, the `setup` module's.
@@ -676,7 +676,7 @@ mod tests {
 
     #[test]
     fn a_machine_without_what_the_image_declares_is_refused_before_anything() {
-        // Requirement: a file that does not read installs nothing (§7), and
+        // A file that does not read installs nothing (§7), and
         // an image whose vault opens at boot is refused before anything
         // else (roadmap M8.30, D-20261224-0120). Technique: partition -- the declaration
         // absent, refused; present and not as written, refused at its line;
@@ -795,7 +795,7 @@ mod tests {
 
     #[test]
     fn the_image_the_machine_started_is_installed_onto_the_disk_its_settings_name() {
-        // Requirement: M8.29, Setup installs the image it started -- its UKI
+        // M8.29, Setup installs the image it started -- its UKI
         // beside the settings and the machine's ID on the disk's ESP -- onto
         // the disks the settings on its ESP name, by the installer's one
         // installation. Technique: example, end to end, of a class's device
@@ -837,7 +837,7 @@ mod tests {
 
     #[test]
     fn the_uki_written_is_the_one_admitted_whatever_the_esp_holds_by_then() {
-        // Requirement: roadmap M8.51 -- what Setup writes is the UKI it
+        // Roadmap M8.51 -- what Setup writes is the UKI it
         // admitted, the bytes it read once: a file swapped on the ESP
         // between the check and the write is never what a disk starts.
         // Technique: fault injection between the two steps, the program's
@@ -883,7 +883,7 @@ mod tests {
 
     #[test]
     fn from_the_medium_the_machine_whose_entry_started_it_is_installed_by_its_own_settings() {
-        // Requirement: decision 0133 as amended 2026-12-26 -- the project's
+        // Decision 0133 as amended 2026-12-26 -- the project's
         // medium starts Setup by a machine's entry, and Setup installs that
         // machine onto the disks its settings, beside its UKI on the
         // medium, name; an installed disk's settings are no medium's.
@@ -960,7 +960,7 @@ mod tests {
 
     #[test]
     fn nothing_a_disk_holds_is_written_over_until_its_word_is_typed_out() {
-        // Requirement: realuse-r4-1 (the coordinator's rulings 1-3) -- a
+        // Realuse-r4-1 (the coordinator's rulings 1-3) -- a
         // disk that holds anything, another machine's installation or the
         // machine's own, is written over only once the machine's name is
         // typed out at the console; nobody there, another word or Enter
@@ -1105,7 +1105,7 @@ mod tests {
 
     #[test]
     fn a_machine_installed_already_is_offered_the_update_that_keeps_its_data_first() {
-        // Requirement: realuse-r4-1, the coordinator's ruling 2 (Q-471) --
+        // Realuse-r4-1, the coordinator's ruling 2 (Q-471) --
         // on a machine installed already Setup says what it found, the
         // machine, the version installed and its pools; offers first the
         // update that keeps the data, says it is not made yet and what to
@@ -1176,7 +1176,7 @@ mod tests {
 
     #[test]
     fn anything_else_a_disk_holds_is_named_and_erased_only_by_the_name_found_or_its_serial() {
-        // Requirement: realuse-r4-1, the coordinator's ruling 3 and his
+        // Realuse-r4-1, the coordinator's ruling 3 and his
         // ruling of the evening -- another machine's installation, one
         // whose settings name no machine, and another system's partitions
         // are each said with what they hold, and erased only by the name of
@@ -1253,7 +1253,7 @@ mod tests {
 
     #[test]
     fn a_question_says_how_long_it_waits_and_until_when_and_unanswered_writes_nothing() {
-        // Requirement: the coordinator's ruling of 2026-12-30 on the
+        // The coordinator's ruling of 2026-12-30 on the
         // independent review of realuse-r4-1, decision 2 -- the question
         // says at once, on the console and in the journal, what it waits
         // for and until when, and ends unanswered after its time with
@@ -1311,7 +1311,7 @@ mod tests {
 
     #[test]
     fn what_stops_setup_is_said_with_the_way_out_last() {
-        // Requirement: the brief's item 5 -- after Setup stops short, its
+        // The brief's item 5 -- after Setup stops short, its
         // last line is the step a person at the machine can take to leave
         // it. Technique: example. Oracle: the lines written out.
         let said = super::stopped(&Error::NotFirst(atomos_installer::install::Unwritten(
@@ -1327,7 +1327,7 @@ mod tests {
 
     #[test]
     fn a_stop_before_the_first_write_says_nothing_was_written_and_one_after_how_far_it_came() {
-        // Requirement: roadmap M8.50 (the setupconsent review, finding 2) --
+        // Roadmap M8.50 (the setupconsent review, finding 2) --
         // stopped before its first write, Setup says nothing was written;
         // from its first write on, that it ended as a power cut would, the
         // disks it was writing over, and that the machine is not taken as
@@ -1365,7 +1365,7 @@ mod tests {
 
     #[test]
     fn a_disk_a_stop_cut_short_is_not_taken_as_installed_and_its_next_start_asks_to_erase_it() {
-        // Requirement: roadmap M8.50 (the setupconsent review, finding 2)
+        // Roadmap M8.50 (the setupconsent review, finding 2)
         // and realuse-r4-1 -- a stop while Setup writes leaves a disk as a
         // power cut would and the machine not marked installed; its next
         // start treats the disk by the rule it has for every disk: its
@@ -1550,7 +1550,7 @@ mod tests {
 
     #[test]
     fn setup_holds_the_next_start_while_it_waits_and_lets_it_go_once_its_disks_are_found() {
-        // Requirement: the one-shot entry is spent only once the disks were
+        // The one-shot entry is spent only once the disks were
         // found (setupinstall review, finding 4). Technique: the front
         // end's moments in order on a directory standing for efivarfs --
         // found with no wait, a wait then found, a wait where the variables
@@ -1632,7 +1632,7 @@ mod tests {
 
     #[test]
     fn a_machine_is_started_again_only_where_its_own_disks_have_a_boot_entry() {
-        // Requirement: the firmware would start the medium again where no
+        // The firmware would start the medium again where no
         // boot entry was written (setupinstall review, finding 2): Setup
         // ends 1, saying why, and succeeds -- its restart following on its
         // mark -- only with an entry written. Technique: partition -- an

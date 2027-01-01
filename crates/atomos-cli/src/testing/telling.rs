@@ -463,7 +463,7 @@ mod tests {
         );
     }
 
-    /// Requirement: Q-186 -- the operator's tests the image leaves to the
+    /// Q-186 -- the operator's tests the image leaves to the
     /// prober are a step of their own, where a prober runs and the image
     /// carries any. Technique: partition over the two conditions. Oracle:
     /// the step planned, or none.
@@ -488,7 +488,7 @@ mod tests {
         assert_eq!(super::operators_step(&route, &without, Some(&prober)), None);
     }
 
-    /// Requirement: Q-186 -- each of the operator's tests the image's daemon
+    /// Q-186 -- each of the operator's tests the image's daemon
     /// left to the prober is asked on the prober's line once, in the order
     /// the image said them, and its answer told, counted and heard by the
     /// run's record as it comes. Technique: scenario against a scripted
@@ -569,7 +569,7 @@ mod tests {
         assert_eq!(prober.done, ["ask tests:page", "ask tests:scan"]);
     }
 
-    /// Requirement: a machine's daemon is waited for until it says what the
+    /// A machine's daemon is waited for until it says what the
     /// step waits for, or that it can ask nothing (docs/boot/testd.md,
     /// `TESTD nothing` and `TESTD probed nothing`), which ends the wait as
     /// an error naming the machine. Technique: partition over the daemon's
@@ -615,7 +615,7 @@ mod tests {
         );
     }
 
-    /// Requirement: round 14's telling -- what is built and asked is told,
+    /// Round 14's telling -- what is built and asked is told,
     /// a claim left to another is told by whoever asks it, not here, and a
     /// line that is no answer tells nothing. Technique: partition of a line's verdicts,
     /// and of the breaking run's outcomes. Oracle: docs/boot/testd.md's

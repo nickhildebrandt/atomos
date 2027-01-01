@@ -241,7 +241,7 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
     }
 }
 
-/// Requirement: a category's free parts and its video decoding, and no
+/// A category's free parts and its video decoding, and no
 /// package of Debian's firmware (D-20261229-1147-10; roadmap M24.15).
 /// Technique: one case of every category but Bluetooth. Oracle: the
 /// decision's words and the packages' names.
@@ -747,7 +747,7 @@ fn bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin() {
     assert!(!audio.iter().any(|word| word == "libspa-0.2-bluetooth"));
 }
 
-/// Requirement: a Bluetooth controller's firmware is no package of
+/// A Bluetooth controller's firmware is no package of
 /// Debian's (decision 0300; roadmap M24.15). Technique: the category
 /// alone. Oracle: the category's one package.
 #[test]
@@ -763,7 +763,7 @@ fn bluetooth_takes_bluez_and_no_firmware_package() {
     assert_eq!(taken, ["bluez"]);
 }
 
-/// Requirement: every enforcer's refusal fails a test, and none is
+/// Every enforcer's refusal fails a test, and none is
 /// excused (row 68876fc1be): bluetoothd asks for no family its unit is not
 /// given. Technique: partition -- a machine with Bluetooth, one without.
 /// Oracle: systemd.service(5), an empty `ExecStart=` clearing the

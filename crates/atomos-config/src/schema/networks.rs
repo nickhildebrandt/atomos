@@ -1765,7 +1765,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a fixed address's network, its ends and what it holds
+    /// A fixed address's network, its ends and what it holds
     /// are the one vocabulary's (decision 0364), every check of the
     /// configuration asking them of it rather than of a mask. Technique:
     /// boundary values -- a /24, a /31 and a /32, which have no network or

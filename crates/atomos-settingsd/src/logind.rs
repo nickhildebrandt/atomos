@@ -368,7 +368,7 @@ mod tests {
         assert!(lock("no path").is_err());
     }
 
-    // Requirement: the daemon's session object is the one logind serves
+    // The daemon's session object is the one logind serves
     // for the person's display session (roadmap M22.71; archreview-r17
     // R17-21). Technique: equivalence classes of an ID's bytes; oracle:
     // sd-bus's `bus_label_escape()` (systemd 263, src/basic/bus-label.c)

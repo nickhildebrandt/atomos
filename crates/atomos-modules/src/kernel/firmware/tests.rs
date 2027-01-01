@@ -71,7 +71,7 @@ fn file(kept: &Kept, sha256: &[u8; 32], size: u64) -> Option<Vec<u8>> {
         .cloned()
 }
 
-/// Requirement: every real machine takes the network's and the
+/// Every real machine takes the network's and the
 /// storage's families, and each hardware category's own, each once
 /// (Q-466). Technique: equivalence partitioning -- no category, and
 /// two named. Oracle: Q-466's words.
@@ -323,7 +323,7 @@ impl Facility for Releases {
     }
 }
 
-/// Requirement: what the drivers ask for is laid with its licence's
+/// What the drivers ask for is laid with its licence's
 /// text, every file in the record and nothing else; a vendor's terms
 /// only with the consent, the microcode and SOF with it alone, SOF's
 /// community firmware and its dictionaries never (M24.15; Q-521;
@@ -417,7 +417,7 @@ fn laid_for_e1000e(admitted: Admitted, microcode: bool) -> Rootfs {
     laid(&Releases::default(), &releases_of_the_line(), &wanted).expect("laid")
 }
 
-/// Requirement: each release's licence table names the files of it the
+/// Each release's licence table names the files of it the
 /// image holds, each with its licence -- not the release's every file,
 /// as its `WHENCE` does -- and says what the consent took: under
 /// `proprietary: false`, that the archive was fetched whole and only
@@ -470,7 +470,7 @@ fn each_release_s_table_names_the_files_laid_with_their_licences() {
     );
 }
 
-/// Requirement: a project that writes `proprietary: false` takes no
+/// A project that writes `proprietary: false` takes no
 /// file whose licence is not free, whatever its drivers ask for: every
 /// file laid, by the licence `WHENCE` says it is under, is free, and its
 /// tables say so (decision 0118 amended; the coordinator's ruling of
@@ -523,7 +523,7 @@ fn a_free_build_takes_no_file_that_is_not_free() {
     }
 }
 
-/// Requirement: a machine whose driver asks for NVIDIA's files is laid
+/// A machine whose driver asks for NVIDIA's files is laid
 /// under either consent with none of them, no link that reaches one
 /// and no text of their licence, and its table says so; they are not
 /// judged under `proprietary: false` either (D-20261227-1051; review
@@ -578,7 +578,7 @@ fn nvidia_s_files_are_never_taken_and_never_refuse_a_build() {
     }
 }
 
-/// Requirement: the step takes from the build's store only what its
+/// The step takes from the build's store only what its
 /// machine's selection names; where the store has lost a file the
 /// kept manifest names, it unpacks the releases again, keeps their
 /// files again and lays the same; a store that keeps nothing it is
@@ -639,7 +639,7 @@ fn a_file_the_store_lost_is_unpacked_again_and_the_same_laid() {
     );
 }
 
-/// Requirement: under a manifest kept, each fault of what the store and
+/// Under a manifest kept, each fault of what the store and
 /// the manifest give -- linux-firmware's catalogue, a file it selects,
 /// a text of its licence lost; the catalogue or a selected file not
 /// noted; an entry in no form the manifest writes; a catalogue the
@@ -724,7 +724,7 @@ fn each_fault_of_a_kept_manifest_is_a_file_lost_or_said() {
     }
 }
 
-/// Requirement: a store that keeps no file by its hash refuses the
+/// A store that keeps no file by its hash refuses the
 /// unpacking, said -- linux-firmware's, whose files its keepers keep
 /// while the archive is read on, as each directory release's -- and no
 /// manifest is made that names a file kept nowhere (the coordinator's
@@ -759,7 +759,7 @@ fn a_store_that_keeps_no_file_refuses_the_unpacking_said() {
     }
 }
 
-/// Requirement: what two releases lay at one place -- a file where the
+/// What two releases lay at one place -- a file where the
 /// other laid a directory, a link where the other laid one -- refuses
 /// the build, the place named; nothing is laid over another's (M24.15;
 /// detect and warn, never repair). Technique: fault injection, a
@@ -912,7 +912,7 @@ fn laid_from(releases: &Releases) -> Result<Rootfs, String> {
     laid(releases, &releases_of_the_line(), &wanted).map_err(|error| atomos_error::said(&error))
 }
 
-/// Requirement: under a consent that takes nothing proprietary, a file
+/// Under a consent that takes nothing proprietary, a file
 /// a driver asks for whose licence is not known to be free refuses the
 /// build, the release and the path named, where a vendor's own terms
 /// are withheld (decision 0118; the coordinator's ruling (c) on
@@ -955,7 +955,7 @@ fn releases_of_the_line() -> Vec<Finished> {
     releases().expect("the line")
 }
 
-/// Requirement: under a consent that takes nothing proprietary, a
+/// Under a consent that takes nothing proprietary, a
 /// finished release is taken by its one licence where it is free, left
 /// out, said, where it is its vendor's own terms, and refuses the build,
 /// named, where its licence is not known to be free or does not read
@@ -1044,7 +1044,7 @@ fn whole(more: &[(&'static str, &'static [u8])]) -> Members {
     members
 }
 
-/// Requirement: a release that is not what its project says -- not
+/// A release that is not what its project says -- not
 /// fetched, its tar broken, its catalogue missing or unreadable, a file
 /// or a text the catalogue names not in it, a member of a kind it does
 /// not lay, a link to what it leaves out, a directory it lays not in it
@@ -1150,7 +1150,7 @@ fn a_release_that_is_not_what_its_project_says_refuses_the_build() {
     }
 }
 
-/// Requirement: a member that climbs or is absolute, or a link that is
+/// A member that climbs or is absolute, or a link that is
 /// absolute or leaves the release's directory, resolved from its own
 /// place, refuses the release whole, the member named -- whether the
 /// step would lay it or not (the coordinator's ruling (b) on
@@ -1239,7 +1239,7 @@ fn lay_into(
     .map_err(|error| atomos_error::said(&error))
 }
 
-/// Requirement: the step lays what it builds into the image, leaves a
+/// The step lays what it builds into the image, leaves a
 /// directory the image has as it is, and refuses a family the planner
 /// makes none of, a build without a facility to fetch by, and an image
 /// whose firmware directory is a link (M24.15). Technique: equivalence
@@ -1394,7 +1394,7 @@ fn asked_by(inputs: &[(&str, &str)]) -> [u8; 32] {
     keys.first().copied().expect("one key")
 }
 
-/// Requirement: whatever a machine's step says -- its families, the
+/// Whatever a machine's step says -- its families, the
 /// consent, the microcode -- it asks for the one firmware recipe, kept
 /// under the base line's releases and the module's epoch alone, never a
 /// machine's device mix: so that the warming of the recipes, from the
@@ -1439,7 +1439,7 @@ fn every_input_of_the_step_asks_for_the_one_recipe() {
     assert_eq!(asked.len(), 1);
 }
 
-/// Requirement: a base line whose finished releases cannot be read
+/// A base line whose finished releases cannot be read
 /// refuses the build, saying why. Technique: error guessing. Oracle:
 /// the recipe reader's refusal, said whole.
 #[test]
@@ -1556,7 +1556,7 @@ fn given(variable: &str) -> std::path::PathBuf {
     )
 }
 
-/// Requirement: the step lays the base line's pinned releases whole for
+/// The step lays the base line's pinned releases whole for
 /// every family a real machine can take, with every licence text their
 /// catalogue names and a record that names every file it laid with its
 /// bytes, every line of it laid -- under either consent (M24.15; review
@@ -1664,7 +1664,7 @@ fn the_pinned_releases_lay_every_family_whole() {
     );
 }
 
-/// Requirement: the step lays each finished release it knows by its
+/// The step lays each finished release it knows by its
 /// name, and refuses one it does not, so that a fourth release on the
 /// base line is never laid with the audio unasked (review finding 8).
 /// Technique: error guessing -- sof-bin's release under another name.
@@ -1725,7 +1725,7 @@ fn xz(bytes: &[u8]) -> Vec<u8> {
     encoder.finish().expect("compressed")
 }
 
-/// Requirement: the firmware asked for is each carried module's own,
+/// The firmware asked for is each carried module's own,
 /// read from its `.modinfo`, compressed or not, by `modules.dep`'s
 /// closure; a module tree without `modules.dep`, or a module that
 /// cannot be read, refuses the build (M24.15; the one modules.dep
@@ -1791,7 +1791,7 @@ fn the_firmware_asked_is_each_carried_module_s_own() {
     );
 }
 
-/// Requirement: the coordinator's ruling on kernelfirmware2 -- the licence
+/// The coordinator's ruling on kernelfirmware2 -- the licence
 /// table is written by its one form (`finished::FILES`), and a row it
 /// cannot hold refuses the build, named by the release and the row, and is
 /// never written changed. Technique: error guessing -- a tab in a licence,

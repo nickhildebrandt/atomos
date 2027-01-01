@@ -1530,7 +1530,7 @@ mod tests {
     /// Verifies: REQ-TEST-851. Technique: scenario. Oracle: specification (the image asked on its own line only while lent, each ask answered before the run has its line back, none after).
     #[test]
     fn the_machine_under_test_is_asked_on_its_own_line_while_the_run_lends_it() {
-        // Requirement: where the machine under test is the hub, its pulls
+        // Where the machine under test is the hub, its pulls
         // are asked on its own line -- one line, shared with the run -- an
         // ask at a time, from the run's lending it to the run's taking it
         // back. Technique: a stand-in daemon on a real socket that answers

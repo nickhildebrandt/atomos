@@ -11,7 +11,7 @@ use atomos_modulekit::rootfs::Entry;
 
 use super::{SHIPPED, WRITTEN, unit_files};
 
-/// Requirement: no unit takes a credential by its name but the keyring's
+/// No unit takes a credential by its name but the keyring's
 /// `atomos.vault` (decision 0337, roadmap M5.244): systemd looks a name
 /// up first in what the machine was handed at its start, so a credential
 /// of that name from outside the image would stand in for the image's
@@ -67,7 +67,7 @@ fn a_unit_that_loads_each_credential_by_its_path_or_imports_the_vault_is_let_thr
     }
 }
 
-/// Requirement: as the test above, each way a credential is taken by its
+/// As the test above, each way a credential is taken by its
 /// name refused. Technique: partition, as above. Oracle: systemd.exec(5)
 /// as above, and the refusal naming the unit, the setting and the
 /// credential.
@@ -201,7 +201,7 @@ fn a_build_refuses_a_unit_that_takes_a_credential_by_its_name_and_says_what_it_t
     assert!(audit::no_credential_by_name_but_the_vault(&by_path).is_ok());
 }
 
-/// Requirement: the copy of the renewal that `updates:quorum_uncredentialed`
+/// The copy of the renewal that `updates:quorum_uncredentialed`
 /// reads the etcd credentials in, by the test daemon's `read-credentials`,
 /// exists on a test image alone, for the length of the check (the
 /// coordinator, 2026-12-27): no release image carries it. Technique: the

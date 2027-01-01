@@ -56,7 +56,7 @@ fn a_service_started_by_its_socket_says_its_result_where_it_is_told_to_and_only_
     );
 }
 
-/// Requirement: a service its socket starts is handed that socket, which
+/// A service its socket starts is handed that socket, which
 /// listens framed as the service's protocol is spoken. Technique:
 /// equivalence partitioning over the framings, records and a stream.
 /// Oracle: systemd.socket(5) -- `ListenSequentialPacket=` makes a
@@ -261,7 +261,7 @@ fn a_socket_that_cannot_be_written_or_enabled_says_which() {
     );
 }
 
-/// Requirement: decision 0148, amended 2026-12-27 (the review of block
+/// Decision 0148, amended 2026-12-27 (the review of block
 /// k3sordered, finding 6) -- a service is ordered for one of two reasons
 /// without systemd's default dependencies, each said by its own name: one
 /// that starts early -- waited for by its targets or not -- has its socket

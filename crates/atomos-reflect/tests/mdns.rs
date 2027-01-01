@@ -1368,9 +1368,9 @@ fn a_qm_answer_within_a_network_with_no_room_left_is_withheld_and_counted() {
     assert_eq!(answered.withheld, 4, "each record counted as withheld");
 }
 
+/// Verifies: REQ-NET-865. Technique: boundary -- a question asked within
 #[test]
 fn a_question_past_the_budget_of_bytes_goes_nowhere_and_is_counted_for_each_place() {
-    // Verifies: REQ-NET-865. Technique: boundary -- a question asked within
     // office, which goes to printers' group and to office's server, with
     // no byte of the budget left. Oracle: the budget's rule -- what it
     // does not hold is not sent, and is counted for each place it would
@@ -1396,9 +1396,9 @@ fn a_question_past_the_budget_of_bytes_goes_nowhere_and_is_counted_for_each_plac
     );
 }
 
+/// Verifies: REQ-NET-865. Technique: boundary -- a host's answer within
 #[test]
 fn a_unicast_answer_past_the_budget_of_bytes_is_counted_and_not_sent() {
-    // Verifies: REQ-NET-865. Technique: boundary -- a host's answer within
     // office to a question asking for a unicast answer (RFC 6762 section
     // 5.4), with 20 bytes of the budget left: a header's twelve, and no
     // record. Oracle: the budget's rule -- an answer that would hold no

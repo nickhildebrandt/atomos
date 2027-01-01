@@ -599,7 +599,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a secret call's frame is made at its length and the
+    /// A secret call's frame is made at its length and the
     /// NUL's, and never moves. Technique: partition -- bytes written as
     /// themselves, the two-byte escapes, the six-byte ones, and every byte
     /// below 0x80. Oracle: `atomos-json`'s own writing of the same string.

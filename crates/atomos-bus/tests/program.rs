@@ -804,7 +804,7 @@ fn ends(pidfd: &OwnedFd) -> bool {
 // The tests.
 // ---------------------------------------------------------------------------
 
-/// Requirement: the program answers real clients as the broker's core
+/// The program answers real clients as the broker's core
 /// answered them, which `dbus-daemon` answered alike (decision 0228).
 /// Technique: replay. Oracle: the clients' recorded conversations
 /// (`tests/golden/transcripts/`), the instance's own values -- the user the
@@ -866,7 +866,7 @@ fn replaced(bytes: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
     out
 }
 
-/// Requirement: one life -- the launcher's end ends the broker (roadmap
+/// One life -- the launcher's end ends the broker (roadmap
 /// M22.37). Technique: state transition. Oracle: the kernel's word on the
 /// broker's process (its pidfd readable once it ended).
 fn the_launcher_s_end_ends_the_broker() -> Result<(), Failed> {
@@ -884,7 +884,7 @@ fn the_launcher_s_end_ends_the_broker() -> Result<(), Failed> {
     }
 }
 
-/// Requirement: one life -- the broker's end ends the launcher, which says
+/// One life -- the broker's end ends the launcher, which says
 /// so and ends for its unit to start the bus again. Technique: state
 /// transition. Oracle: the launcher's status, sysexits(3)'s `EX_SOFTWARE`.
 fn the_broker_s_end_ends_the_launcher_and_is_said() -> Result<(), Failed> {
@@ -905,7 +905,7 @@ fn the_broker_s_end_ends_the_launcher_and_is_said() -> Result<(), Failed> {
     Ok(())
 }
 
-/// Requirement: `SIGHUP` and `ReloadConfig` make the launcher compile the
+/// `SIGHUP` and `ReloadConfig` make the launcher compile the
 /// policy again and hand it over, as `dbus-daemon(1)` reloads on both.
 /// Technique: state transition. Oracle: dbus-daemon(1), "SIGHUP" and
 /// `ReloadConfig`; the call answered once the broker has the policy.
@@ -1081,7 +1081,7 @@ fn a_launcher_whose_policy_does_not_compile_refuses_to_start_and_names_the_line(
     Ok(())
 }
 
-/// Requirement: a connection whose process ends between its connect and
+/// A connection whose process ends between its connect and
 /// its `Hello` is refused alone, and the bus serves the next (decision
 /// 0228, CVE-2026-16730's rule). Technique: breaker -- the client is gone
 /// before the bus could judge it. Oracle: the bus's journal names the
@@ -1127,7 +1127,7 @@ fn a_client_whose_process_ends_before_hello_is_refused_alone() -> Result<(), Fai
     Ok(())
 }
 
-/// Requirement: the broker confines itself -- its seccomp filter, no new
+/// The broker confines itself -- its seccomp filter, no new
 /// privileges, no capability (roadmap M22.37, research §3). Technique:
 /// inspection of the running process. Oracle: the kernel's
 /// `/proc/<pid>/status` (proc(5): `Seccomp: 2` is filter mode).
@@ -1155,7 +1155,7 @@ fn the_launched_broker_runs_confined() -> Result<(), Failed> {
     Ok(())
 }
 
-/// Requirement: the broker's filter lets `fcntl` run only to read a
+/// The broker's filter lets `fcntl` run only to read a
 /// descriptor's own flags (`F_GETFD`, the standard library's check), and
 /// ends the process at any other command: every socket it reads comes to
 /// it not blocking, made so by its launcher (decision 0139). Technique:
@@ -1207,7 +1207,7 @@ fn the_broker_s_filter_lets_it_map_no_memory_it_can_run_and_without_it_the_kerne
     Ok(())
 }
 
-/// Requirement: the broker's Landlock layer grants no path. Technique:
+/// The broker's Landlock layer grants no path. Technique:
 /// breaker with its control. Oracle: landlock(7) -- a domain that handles
 /// every right of the file system and grants none refuses `open(2)` with
 /// `EACCES`.
@@ -1415,7 +1415,7 @@ fn refusing() -> Configuration {
     }
 }
 
-/// Requirement: the broker's list of system calls is its work's trace
+/// The broker's list of system calls is its work's trace
 /// (decision 0139). Technique: trace. Oracle: the kernel's seccomp
 /// listener, every call the confined broker made while it served a client
 /// -- greeted, a name owned, a broadcast, a process's descriptor passed,
@@ -1867,7 +1867,7 @@ fn journal_text(journal: &Journal, holds: impl Fn(&str) -> bool) -> String {
     text
 }
 
-/// Requirement: a connection the launcher judges to have no identity, or
+/// A connection the launcher judges to have no identity, or
 /// judges too late, is refused alone, and said in the journal; the bus goes
 /// on. Technique: partition over the verdicts. Oracle: research §4.1
 /// (`Hello`'s reply waits for identity); decision 0228 (refused alone).
@@ -1938,7 +1938,7 @@ fn a_connection_judged_unidentified_or_late_is_refused_and_said() -> Result<(), 
     Ok(())
 }
 
-/// Requirement: a connection of a user that holds as many connections as
+/// A connection of a user that holds as many connections as
 /// one user may is refused as it is accepted, and said in the journal
 /// naming its user; the bus goes on (decision 0240, amended 2026-12-26).
 /// Technique: boundary -- a cap of one, at its second. Oracle: the cap,
@@ -2119,7 +2119,7 @@ fn still_open(client: &mut UnixStream) -> Result<(), Failed> {
     }
 }
 
-/// Requirement: a broker started without its controller, not told its
+/// A broker started without its controller, not told its
 /// bus first, or told a message of no part of the set ends, saying why;
 /// its launcher's end ends it with nought. Technique: partition over the
 /// controller's faults. Oracle: sysexits(3) -- `EX_USAGE`, `EX_PROTOCOL`.
@@ -2291,7 +2291,7 @@ fn ended_saying(
     Ok(())
 }
 
-/// Requirement: a broker handed a socket that does not listen, one whose
+/// A broker handed a socket that does not listen, one whose
 /// listening socket another holder shut, one whose launcher reads no
 /// more, or one sent bytes of no message ends and says why (roadmap
 /// M22.37, one life; REQ-BUS-170, REQ-SERVING-10). Technique: fault
@@ -2376,7 +2376,7 @@ fn a_broker_whose_controller_or_socket_fails_ends_and_says_why() -> Result<(), F
     )
 }
 
-/// Requirement: a connection whose process has ended and been reaped
+/// A connection whose process has ended and been reaped
 /// before the bus accepts it is refused alone, and said (CVE-2026-16730's
 /// rule; decision 0228). Technique: breaker -- the broker stopped while
 /// the client comes and goes. Oracle: the kernel's `SO_PEERPIDFD`, which
@@ -2408,7 +2408,7 @@ fn a_connection_whose_process_is_gone_when_accepted_is_refused_and_said() -> Res
     Ok(())
 }
 
-/// Requirement: a launcher from whom the machine's processes are hidden --
+/// A launcher from whom the machine's processes are hidden --
 /// a unit's `ProtectProc=invisible`, `/proc` mounted `hidepid=` -- refuses
 /// to start, saying why, rather than refuse every other user's connection
 /// (the review of buslauncher1, finding 2; decision 0228). Technique:
@@ -2465,7 +2465,7 @@ fn a_launcher_from_whom_the_machine_s_processes_are_hidden_refuses_to_start() ->
     Ok(())
 }
 
-/// Requirement: the broker drops every capability it was started with,
+/// The broker drops every capability it was started with,
 /// its bounding set's among them (roadmap M22.37, research §3; the review
 /// of buslauncher1, finding 1). Technique: breaker -- the broker started
 /// as the root of a user namespace, every capability held, as a launcher
@@ -2796,7 +2796,7 @@ fn failed_starts_answer_why(
     Ok(())
 }
 
-/// Requirement: a person's bus starts a name its image's service files make
+/// A person's bus starts a name its image's service files make
 /// activatable as the person's instance of the unit the file names, a unit
 /// of the system's manager, once for everything that waits for it; hands
 /// the name's owner what waited; and answers what waited with the error

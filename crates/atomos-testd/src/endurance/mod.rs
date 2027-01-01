@@ -1298,7 +1298,7 @@ mod tests {
 
     #[test]
     fn a_sampling_begun_and_ended_judges_the_machine_and_says_too_few_samples_of_it() {
-        // Requirement: told `sample` and `endured`, the daemon judges what it
+        // Told `sample` and `endured`, the daemon judges what it
         // sampled. Technique: state transition through the thread. Oracle:
         // one sample is fewer than a slope is judged from, which fails the
         // machine's own.

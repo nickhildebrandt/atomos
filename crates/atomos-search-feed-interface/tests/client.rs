@@ -336,7 +336,7 @@ fn a_frame_longer_than_a_batch_or_a_feed_ended_is_said() {
     assert_eq!(pending, Vec::<u8>::new());
 }
 
-// Requirement: what the feed's service causes is its side, what the
+// What the feed's service causes is its side, what the
 // person's service meets of its own is its own (CONTRIBUTING §6, the
 // person's side of decision 0205's amendment of 2026-12-27). Technique:
 // every error the client says, each with the side it is. Oracle: the

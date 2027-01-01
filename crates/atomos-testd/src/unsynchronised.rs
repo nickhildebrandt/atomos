@@ -126,7 +126,7 @@ mod tests {
         (came, calls, now)
     }
 
-    /// Requirement: the claim leaves the clock as it found it (clockclaimstep,
+    /// The claim leaves the clock as it found it (clockclaimstep,
     /// 2026-12-26), marked unsynchronised as the time service's steerer
     /// marks it (fix round 1) -- the status word alone written, `STA_UNSYNC`
     /// in place of the word's marks, so that a leap second announced does
@@ -168,7 +168,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a mark not taken is a failure that says which step the
+    /// A mark not taken is a failure that says which step the
     /// kernel refused, and a status it would not say is never written.
     #[test]
     fn a_refused_read_writes_nothing_and_a_refused_mark_is_said() {
@@ -194,7 +194,7 @@ mod tests {
         assert_eq!(now, TimexStatus::PLL);
     }
 
-    /// Requirement: the verb takes no argument; one given is refused
+    /// The verb takes no argument; one given is refused
     /// before the kernel is asked anything.
     #[test]
     fn an_argument_is_refused_before_the_kernel_is_asked() {

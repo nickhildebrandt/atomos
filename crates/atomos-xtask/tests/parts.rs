@@ -36,7 +36,7 @@ fn parts(arguments: &[&str], input: &[u8], division: Option<&Path>) -> Said {
     Said::from(run.output().expect("the driver ran"))
 }
 
-// Requirement: M0.306, CLI-001: `build part-times`, `run verify` and `__parts
+// M0.306, CLI-001: `build part-times`, `run verify` and `__parts
 // select|ran` take their words and nothing else. Technique: partition over
 // the misused command lines, the former spellings among them. Oracle: the
 // usage error's status, 3, GNU's words for each refusal, and the pointer
@@ -122,7 +122,7 @@ fn a_misused_command_of_the_parts_ends_in_three_and_says_why() {
     }
 }
 
-// Requirement: M0.306, a part answers its tests and writes the whole
+// M0.306, a part answers its tests and writes the whole
 // division where the run named; outside a run, or given what is no
 // target, file of times or listing, it refuses with why (a word that is
 // no part the tree refuses, above). Technique:
@@ -229,7 +229,7 @@ fn a_part_s_tests_are_selected_and_its_division_written_for_the_run() {
     );
 }
 
-// Requirement: M0.306 (review effectparts, 3), a part says the tests it
+// M0.306 (review effectparts, 3), a part says the tests it
 // ran of a target, beside its division, for the verdict to hold to its
 // share; outside a run, or of what is no target, it refuses. Technique:
 // partition over the inputs, the passing case first. Oracle: the line as
@@ -349,7 +349,7 @@ fn written_tree(root: &Path, commands: &[&[&str]]) -> String {
         .to_owned()
 }
 
-// Requirement: M0.306 and decision 0424 point 4, one command reads the
+// M0.306 and decision 0424 point 4, one command reads the
 // evidence of every part and gives one exit code, as one run of the whole
 // stage would: 0 all passed, 2 every failure classified, 4 with skips, 1
 // otherwise, a missing part or unreadable evidence among it. Technique:
@@ -432,7 +432,7 @@ fn the_verdict_over_the_parts_is_one_exit_code() {
     );
 }
 
-// Requirement: M0.306, the times' file is written from a machine's
+// M0.306, the times' file is written from a machine's
 // history of the targets named, the median of each test's last passed
 // runs in the tier. Technique: state, a history of two targets, one
 // missing; misuse. Oracle: the file's form and the median by hand.

@@ -1268,7 +1268,7 @@ mod tests {
         copied, each_snapshot, ffi, history_answered, never_received, packed, refreshed, taken,
     };
 
-    /// Requirement: §3, what C answers judged before it is used. Technique:
+    /// §3, what C answers judged before it is used. Technique:
     /// decision table of what `zpool_refresh_stats()` answers: success,
     /// success with the pool missing, an error with it or without.
     /// Oracle: specification (`<libzfs.h>`: a pool exported meanwhile is
@@ -1314,7 +1314,7 @@ mod tests {
         (bytes, list)
     }
 
-    /// Requirement: §3, a handle is the library's own, made by its open call
+    /// §3, a handle is the library's own, made by its open call
     /// and freed once. Technique: equivalence partitioning of the machine,
     /// with ZFS's device and without, and a compile-time check that no
     /// handle is copied -- the test does not compile where one is `Clone`.
@@ -1331,7 +1331,7 @@ mod tests {
         <List as OneIfNotClone<_>>::named();
     }
 
-    /// Requirement: §3, a list the library answers is packed before it is
+    /// §3, a list the library answers is packed before it is
     /// let go -- borrowed, or handed over and freed once, after. Technique:
     /// the two paths over a list libnvpair made. Oracle: the model's packing
     /// of the same list.
@@ -1355,7 +1355,7 @@ mod tests {
     /// and says any free of what it did not allocate.
     const SANITISER: &str = "/usr/lib/x86_64-linux-gnu/libasan.so.8";
 
-    /// Requirement: ZF-6, the buffer `nvlist_pack` allocates when handed
+    /// ZF-6, the buffer `nvlist_pack` allocates when handed
     /// none is `malloc`'s, so that `free` frees it -- a foreign buffer this
     /// crate frees, held to the allocator by a sanitiser rather than by a
     /// reading of OpenZFS's source alone, so that a raise of the pin checks
@@ -1396,7 +1396,7 @@ mod tests {
         );
     }
 
-    /// Requirement: §3, a list the library hands over is freed once, also
+    /// §3, a list the library hands over is freed once, also
     /// where its call failed. Technique: equivalence partitioning of what
     /// `zpool_get_history()` answers: a list and no error, a list and an
     /// error, no list and an error. Oracle: specification (the list is the
@@ -1415,7 +1415,7 @@ mod tests {
         assert_eq!(history_answered(None, 5), Err(5));
     }
 
-    /// Requirement: §3, a list a call hands over -- `zfs_get_fsacl()`'s --
+    /// §3, a list a call hands over -- `zfs_get_fsacl()`'s --
     /// is freed once, also where the call failed. Technique: equivalence
     /// partitioning of its answers: a list and no error, a list and an
     /// error, no list and no error, no list and an error. Oracle:
@@ -1433,7 +1433,7 @@ mod tests {
         assert_eq!(answer(5, std::ptr::null_mut()), Err(5));
     }
 
-    /// Requirement: §3, what C answers judged before it is used: a dataset's
+    /// §3, what C answers judged before it is used: a dataset's
     /// received properties the library answers as null are none where the
     /// kernel said `ENOTSUP` -- it never received one -- and the kernel's
     /// reason for any other. Technique: partition. Oracle: specification
@@ -1449,7 +1449,7 @@ mod tests {
         }
     }
 
-    /// Requirement: §3, nothing is read through a pointer the library
+    /// §3, nothing is read through a pointer the library
     /// answers as null, and a list libnvpair cannot size is said by its
     /// error, never packed. Technique: boundary value, the null pointer.
     /// Oracle: specification (`nvlist_pack` refuses a null list with
@@ -1504,7 +1504,7 @@ mod tests {
         <Cleanup as OneIfNotClone<_>>::named();
     }
 
-    /// Requirement: §3, the features' table is never read while an init
+    /// §3, the features' table is never read while an init
     /// writes it. Technique: the lock held while an init is asked on
     /// another thread, which waits for it. Oracle: specification (every
     /// `libzfs_init` holds [`FEATURES`]).

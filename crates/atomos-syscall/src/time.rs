@@ -617,7 +617,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0207 -- the clock counts as set where the
+    /// Decision 0207 -- the clock counts as set where the
     /// kernel does not mark it unsynchronised and its maximum error is a
     /// second at most. Technique: boundary values of the error, and each
     /// status. Oracle: the decision's rule.
@@ -639,7 +639,7 @@ mod tests {
         assert!(!read(TimexStatus::empty(), MOST_ERROR + 1).synchronised());
     }
 
-    /// Requirement: one way the clock is marked (§5d rule 28) -- the
+    /// One way the clock is marked (§5d rule 28) -- the
     /// status word alone written, its mark replaced and every other bit
     /// kept; a clock marked unsynchronised announces no leap second.
     /// Technique: equivalence partitioning over the marks and the words

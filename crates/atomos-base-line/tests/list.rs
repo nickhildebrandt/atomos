@@ -108,7 +108,7 @@ const CHROMIUM_NEEDED: [(&str, Option<&str>); 21] = [
     ("ld-linux-x86-64.so.2", Some("glibc")),
 ];
 
-/// Requirement: `chrome` needs exactly the libraries measured, among them
+/// `chrome` needs exactly the libraries measured, among them
 /// the system's libffi (`use_system_libffi`, D-20261223-2358) whose
 /// `ffi_call` it calls rather than a copy of its own, each library the
 /// source the line names or a gap named here, and it is linked to bind
@@ -146,7 +146,7 @@ fn chrome_needs_the_measured_libraries_and_calls_the_system_s_libffi() {
     );
 }
 
-/// Requirement: Chromium's own Vulkan loader, in Chromium's directory,
+/// Chromium's own Vulkan loader, in Chromium's directory,
 /// provides nothing to the loader's search, so the line's vulkan-loader
 /// stays the one source of `libvulkan.so.1`; the same file laid in the
 /// line's library directory is refused as a library two sources provide
@@ -193,7 +193,7 @@ fn chromium_s_own_vulkan_loader_provides_nothing_to_the_loader_s_search() {
     );
 }
 
-/// Requirement: a library is planned, and a source left out by a row, by
+/// A library is planned, and a source left out by a row, by
 /// a row of the roadmap that is not done, so that each is someone's work
 /// still to do; a replacement names the row that builds it, and while that
 /// row is below 100 the entry is not settled -- once the row is done, the
@@ -270,7 +270,7 @@ fn replacements_judged(
     judged
 }
 
-/// Requirement: a replacement whose row is open is unsettled and judged
+/// A replacement whose row is open is unsettled and judged
 /// only by the crate it names; one whose row is done names its crate and no
 /// library (C-RECIPES-3; the coordinator's ruling of 2026-12-29).
 /// Technique: one entry of each case, a row open and one done, a crate the
@@ -310,7 +310,7 @@ fn crate_stands(name: &str) -> bool {
         .is_file()
 }
 
-/// Requirement: a crate stands where its directory holds its manifest, and
+/// A crate stands where its directory holds its manifest, and
 /// not where none does (C-RECIPES-3, a replacement's crate). Technique:
 /// this crate, another, and a name no crate has. Oracle: the workspace's
 /// layout.
@@ -321,7 +321,7 @@ fn a_replacement_s_crate_stands_where_the_workspace_has_it() {
     assert!(!crate_stands("atomos-no-such-crate"));
 }
 
-/// Requirement: every entry's disposition is verified against what is
+/// Every entry's disposition is verified against what is
 /// written: a recipe by the line (the reader), a row by the roadmap
 /// (C-RECIPES-3), every decision an entry names -- a replacement's, a
 /// finished release's, a host's, a source's left out -- by its record: a
@@ -407,7 +407,7 @@ fn names_whole(text: &str, id: &str) -> bool {
     })
 }
 
-/// Requirement: a register entry is written down only where its whole
+/// A register entry is written down only where its whole
 /// identifier is, never as the head of a longer one (the r43 addendum's
 /// "verified disposition"). Technique: boundary values -- the id at the
 /// end, before a word, before a further part, before a digit. Oracle: the
@@ -426,7 +426,7 @@ fn a_register_entry_is_named_only_by_its_whole_identifier() {
     assert!(!names_whole("nothing", "D-20261223-0556"));
 }
 
-/// Requirement: a row whose Done column says 100 is no open row, nor is a
+/// A row whose Done column says 100 is no open row, nor is a
 /// line that is no row; a row below 100 is (C-RECIPES-3). Technique: one
 /// table of each case, the Item cell holding the separator once. Oracle:
 /// the roadmap's columns, ID, Item, Days, Done, Source.
@@ -470,7 +470,7 @@ fn planned_rows(list: &RecipeList) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// Requirement: a program linked against a library with no recipe fails
+/// A program linked against a library with no recipe fails
 /// the check (the brief's breaker; archreview-r23 §7, Giac). Technique:
 /// a program made with the testkit's ELF builder, read by the one ELF
 /// reader. Oracle: its dynamic section, as written.
@@ -507,7 +507,7 @@ fn a_program_that_needs_a_library_no_source_provides_is_named_with_it() {
     assert_eq!(list.unbuilt(["libgtk-4.so.1"]), ["libgtk-4.so.1"]);
 }
 
-/// Requirement: OpenZFS's libraries, which atomos-pools links, are
+/// OpenZFS's libraries, which atomos-pools links, are
 /// provided only on an image that carries the `zfs` module, which lays
 /// them: an image with atomos-pools and without that module lacks each,
 /// whatever other module it carries -- the image the check judges by, not
@@ -541,7 +541,7 @@ fn atomos_pools_on_an_image_without_the_zfs_module_lacks_openzfs_s_libraries() {
     assert_eq!(list.laid_by("libnorecipe.so.1"), None);
 }
 
-/// Requirement: a module entry's libraries are not written a second time
+/// A module entry's libraries are not written a second time
 /// by hand: they are what the module's recipe ships, and a change to
 /// either fails here (the coordinator's ruling of 2026-12-28 on
 /// C-RECIPES-1). Technique: the repository's data. Oracle: the sysroot's
@@ -593,7 +593,7 @@ fn a_module_entry_names_what_its_recipe_ships_as_the_pin_records_it() {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: every library a program of atomos's was measured to
+    /// Every library a program of atomos's was measured to
     /// need is the list's, by the source the machine says it is, and the
     /// base lacks none of them, while a name no source ships is unprovided,
     /// in the order asked (M24.8: "so no library is missed again").
@@ -621,7 +621,7 @@ proptest! {
     }
 }
 
-/// Requirement: the fuzz target that reads the list starts from the line's
+/// The fuzz target that reads the list starts from the line's
 /// own (CONTRIBUTING.md 7). Technique: golden file. Oracle: the line's
 /// list, blessed with `ATOMOS_BLESS=1`.
 #[test]

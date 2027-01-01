@@ -1438,7 +1438,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_certificate_valid_by_an_unset_clock_is_taken_only_within_its_window() {
-        // Requirement: decision 0207 -- a clock not set judges a chain at a
+        // Decision 0207 -- a clock not set judges a chain at a
         // moment that may not be the time: at the image's date, a
         // certificate that ended since -- whose key may have been retired
         // and come into other hands -- is valid. Technique: boundary values
@@ -1915,7 +1915,7 @@ pub(crate) mod tests {
         assert_eq!(heard(&listening).expect("handshaken"), ours.expose_secret());
     }
 
-    /// Requirement: `atomos-time serve` serves the devices of a network as
+    /// `atomos-time serve` serves the devices of a network as
     /// every server to the outside does (D-20261227-1555-8): the highest
     /// post-quantum exchange to a client that asks for it, the middle one
     /// to a client that sent its share alone -- never asked again for
@@ -2015,7 +2015,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: the clock of a machine of the project is asked as
+    /// The clock of a machine of the project is asked as
     /// atomos's machines ask each other -- the highest post-quantum exchange
     /// alone -- and one that offers less is refused, while a server of the
     /// world's is asked with the middle level's share (D-20261227-1555-8).
@@ -2067,7 +2067,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a server of the world's is asked at its category's
+    /// A server of the world's is asked at its category's
     /// minimum -- the post-quantum groups first, the classical after --
     /// with no declared exception: a server of X25519 alone, as every
     /// public time server atomos recommends was measured, agrees it, and
@@ -2140,7 +2140,7 @@ pub(crate) mod tests {
         })
     }
 
-    /// Requirement: a server whose certificate is for the sites of several
+    /// A server whose certificate is for the sites of several
     /// networks serves each visitor as the declared exception for the site
     /// it asks for allows, and a refusal names that site -- never the
     /// certificate's first alone (review of 2026-12-28, finding 3;
@@ -2191,7 +2191,7 @@ pub(crate) mod tests {
         assert_eq!(client.as_deref(), Ok("X25519MLKEM768"));
     }
 
-    /// Requirement: the site a visitor is a visitor of is the name of the
+    /// The site a visitor is a visitor of is the name of the
     /// certificate's its hello asks for, in any case; else -- none asked,
     /// or a name the certificate is not for -- the certificate's first;
     /// and what it is served is that site's exception, within TLS 1.3.

@@ -182,7 +182,7 @@ mod browsing {
         rendered(&step).expect("rendered")
     }
 
-    /// Requirement: the answers to the scan service's browse reach it,
+    /// The answers to the scan service's browse reach it,
     /// and nothing else of multicast DNS does (decision 0224): the
     /// address and port a question of the service's account went to a
     /// group from, kept for the browse's window, and only what comes to
@@ -228,7 +228,7 @@ mod browsing {
         );
     }
 
-    /// Requirement: a set of the browse never refuses a browse for want
+    /// A set of the browse never refuses a browse for want
     /// of room. Technique: boundary value -- every address and port a
     /// process's browses can ask from, at their most, before the kernel
     /// collects what expired, twice over -- for both sets, IPv4's and
@@ -297,7 +297,7 @@ mod browsing {
         total
     }
 
-    /// Requirement: a responder's unicast answer to the scan service's
+    /// A responder's unicast answer to the scan service's
     /// browse reaches the port the browse asked from, and nothing else
     /// from port 5353 does (decision 0224, RFC 6762 section 6.7), over
     /// IPv4 and over IPv6. Technique: partition -- each family, and the
@@ -653,7 +653,7 @@ mod reserved {
         rendered(&step).expect("rendered")
     }
 
-    /// Requirement: where the machine serves DNS over TLS, every account's
+    /// Where the machine serves DNS over TLS, every account's
     /// connection to Unbound's port of the front is reset and its datagram
     /// dropped but the front's account's, and what leaves the port is
     /// Unbound's account's alone, each by its name, over IPv4 and IPv6
@@ -707,7 +707,7 @@ mod reserved {
         assert!(!alone.contains("8853"), "{alone}");
     }
 
-    /// Requirement: each wall of Unbound's port of the front stands by its
+    /// Each wall of Unbound's port of the front stands by its
     /// own rule -- with it, another account, `nobody`, is refused what the
     /// wall keeps from it; with its line or lines taken out of the router's
     /// ruleset, as a breaker takes them away on the machine, `nobody` is let
@@ -826,7 +826,7 @@ mod reserved {
             .expect("of its space")
     }
 
-    /// Requirement: what the machine sends to the port on a connection it
+    /// What the machine sends to the port on a connection it
     /// did not open passes -- an administrator whose own port is 8853 has
     /// sshd's answers leave, established, which the proof follows out by
     /// the loopback (decision 0309, V2: the case that refused a reset of
@@ -934,7 +934,7 @@ mod reserved {
         assert!(each_dropped_is(&answer, false), "{answer:?}\n{text}");
     }
 
-    /// Requirement: what leaves Unbound's port of the front is Unbound's
+    /// What leaves Unbound's port of the front is Unbound's
     /// alone (the coordinator's ruling of 2026-12-29) -- Unbound's answers,
     /// a handshake's and the rest, over TCP and UDP, pass; another
     /// account's, root's and the front's among them, are dropped; and what

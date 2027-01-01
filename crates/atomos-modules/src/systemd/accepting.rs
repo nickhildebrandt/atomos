@@ -505,7 +505,7 @@ mod tests {
         text.splitn(3, '\n').nth(2).expect("a body").to_owned()
     }
 
-    /// Requirement: a socket unit says what it was given or nothing at all
+    /// A socket unit says what it was given or nothing at all
     /// (section 12). Technique: equivalence partitioning of each part, with
     /// boundary values at nought, at the limit per source -- an address's,
     /// an account's -- equal to the whole and one past it, and a path that
@@ -608,7 +608,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a socket every account may connect to says what it was
+    /// A socket every account may connect to says what it was
     /// given or nothing at all (section 12). Technique: equivalence
     /// partitioning, with boundary values at nought, at the limit per
     /// account equal to the whole and one past it, and a path that climbs
@@ -659,7 +659,7 @@ mod tests {
         }
     }
 
-    /// Requirement: an instance reads its connection and says its answer
+    /// An instance reads its connection and says its answer
     /// where the service was described to. Technique: equivalence
     /// partitioning over where it answers and whether its errors go to the
     /// console already. Oracle: systemd.exec(5) -- `StandardInput=socket`
@@ -683,7 +683,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a socket that accepts connections at a port is a socket
+    /// A socket that accepts connections at a port is a socket
     /// unit of its own on each interface named, bound to it, and one at a
     /// path a socket unit `sockets.target` wants, each description
     /// escaped (section 12; roadmap M9.61); one every account may connect
@@ -773,7 +773,7 @@ mod tests {
         places
     }
 
-    /// Requirement: a service that accepts connections is a template, an
+    /// A service that accepts connections is a template, an
     /// instance per connection, beside its sockets -- at a path one
     /// `sockets.target` wants, at a port one on each interface named,
     /// upheld by its interface's device beside what else the device
@@ -898,7 +898,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the bound on all of a template's instances is on a
+    /// The bound on all of a template's instances is on a
     /// slice of their own below the one the service would run in (roadmap
     /// M9.61, decision 0098's total; its layer's, decision 0152). Technique:
     /// equivalence partitioning of a name's bytes -- kept as they are, `-`
@@ -933,7 +933,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the independent review of realuse-r4-1, finding 8 --
+    /// The independent review of realuse-r4-1, finding 8 --
     /// one standard input: a service that reads the console a person
     /// answers on is never handed a socket as its standard input, which
     /// systemd would take in its place without a word. Technique: error
@@ -974,7 +974,7 @@ mod tests {
         }
     }
 
-    /// Requirement: one socket, one way (section 12). Technique: error
+    /// One socket, one way (section 12). Technique: error
     /// guessing at the pair of fields that both give a service a socket, a
     /// refused address passed through, and a target wanting the template.
     /// Oracle: systemd.socket(5) -- `Accept=yes` and `Accept=no` are one
@@ -1023,7 +1023,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a word for the console is not lost to the socket.
+    /// A word for the console is not lost to the socket.
     /// Technique: the one partition where errors already go to the console.
     /// Oracle: systemd.exec(5) -- a second `StandardError=` replaces the
     /// first.

@@ -118,7 +118,7 @@ fn feed_said(load: &str, active: &str, result: &str, deactivated: u32) -> String
 
 #[test]
 fn an_instance_serving_or_ended_successfully_holds() {
-    // Verifies: M22.627. Technique: partition, systemd's states of a
+    // M22.627. Technique: partition, systemd's states of a
     // unit an instance of the feed can be in after the marking.
     // Oracle: specification, `systemd.service(5)` and
     // `org.freedesktop.systemd1(5)` (`Result=success` until a run

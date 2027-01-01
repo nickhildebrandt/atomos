@@ -1058,6 +1058,7 @@ mod tests {
         );
     }
 
+    /// Verifies: R21.1, R22.4.
     #[test]
     fn a_changed_zone_file_has_the_zone_read_again_and_told() {
         // A context of the test's own: the tests run side by side, and the
@@ -1153,6 +1154,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     }
 
+    /// Verifies: R12.2.
     #[test]
     fn a_zone_is_read_three_ways_and_an_unwatched_file_is_told() {
         let (listener, told) = listener();

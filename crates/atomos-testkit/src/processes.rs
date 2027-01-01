@@ -256,6 +256,7 @@ mod tests {
     /// State transition of a child, oracle `pidfd_open(2)`'s contract: running
     /// (the bound passes, not ended), ended but not reaped (ended at once,
     /// woken by the end, not the bound), reaped (ended, its ID no process's).
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_process_is_waited_for_until_it_ends_and_its_end_wakes_the_wait() {
@@ -308,6 +309,7 @@ mod tests {
 
     /// Boundary values of the ID, oracle `pidfd_open(2)`'s range: nought and
     /// one past `i32` are no process's.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn an_id_no_process_has_has_ended() {
@@ -347,6 +349,7 @@ mod tests {
         }
     }
 
+    /// Verifies: C-TESTCODE-17.
     #[test]
     fn descendants_are_followed_down_by_each_process_s_parent() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -451,6 +454,7 @@ mod tests {
     /// Scenario, oracle the shell's own word: a process that started one
     /// and waits for it lists it, its parent as its `stat` names it, and the
     /// process it started lists none.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_held_process_lists_what_it_started() {
@@ -497,6 +501,7 @@ mod tests {
     /// only from the look after its parent was stopped, as one forked while
     /// the earlier look read does: each is found, and theirs, each stopped
     /// once. One look alone finds 31 only.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn each_process_found_is_stopped_and_looked_for_again_until_nothing_new() {

@@ -191,7 +191,7 @@ fn connected(runtime: &Path, journal: &mut Journal) -> Connection {
 
 #[test]
 fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
-    // Requirement: M22.12, the volume through PipeWire (decision 0241,
+    // M22.12, the volume through PipeWire (decision 0241,
     // amended 2026-12-29); the state read through atomos-pipewire.
     // Technique: state transition against the real daemon. Oracle: the
     // daemon's own nodes and defaults, and its answer to each write the
@@ -280,7 +280,7 @@ fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
 
 #[test]
 fn a_device_the_server_does_not_have_is_refused_before_it_is_asked() {
-    // Requirement: M22.12, the submenu offers only the server's devices.
+    // M22.12, the submenu offers only the server's devices.
     // Technique: partition. Oracle: the server's own list.
     let daemon = Daemon::started();
     let mut journal = Journal::default();

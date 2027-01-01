@@ -759,7 +759,7 @@ pub(crate) mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: D-20261224-0220 (no false alarm, by construction), and
+        /// D-20261224-0220 (no false alarm, by construction), and
         /// the review of 2026-12-25 (the microcode a flaw lacks is judged where
         /// the image runs). Technique: property over generated machines -- the
         /// flaws in each of their four states, any flaws known, each lacking
@@ -838,7 +838,7 @@ pub(crate) mod tests {
         ..super::PROCESSOR_VULNERABLE
     };
 
-    /// Requirement: decision 0154's kinds -- a rule that does not apply is
+    /// Decision 0154's kinds -- a rule that does not apply is
     /// not asked, a silent rule says nothing, and each kind is written as
     /// the catalogue writes it. Technique: decision table over applies and
     /// kind. Oracle: decision 0154's table of kinds.
@@ -921,7 +921,7 @@ pub(crate) mod tests {
         assert!(!unknown(&Reading::Host) && !unknown(&Reading::NotReported("none".into())));
     }
 
-    /// Requirement: decision 0154 (one finding per root cause), the brief
+    /// Decision 0154 (one finding per root cause), the brief
     /// fitnessengine item 4, and the review of 2026-12-25 -- a flaw the
     /// kernel says lacks microcode is the configuration's own where the
     /// image takes none; where it takes it and runs, its early microcode is
@@ -1440,7 +1440,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: D-20261224-0220 item 3 -- every rule cites its source
+    /// D-20261224-0220 item 3 -- every rule cites its source
     /// and the documentation is generated from the table. Technique: golden
     /// file (`ATOMOS_BLESS=1` writes it again). Oracle: the table itself, and
     /// the kernel's ABI's words, held by their text.

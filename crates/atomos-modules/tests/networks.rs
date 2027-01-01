@@ -304,7 +304,7 @@ fn the_pool_the_configuration_wrote_is_the_pool_that_is_handed_out() {
 
 #[test]
 fn the_bound_the_state_warning_gives_a_held_address_is_the_one_kea_is_configured_to() {
-    // Requirement: decision 0094's warning `state-in-memory` says what a
+    // Decision 0094's warning `state-in-memory` says what a
     // router without a pool risks, bounded by what its server does
     // (archreview-r25 R25-2). Technique: partition -- a lone router, which
     // the warning is raised for; a pair's members load the failover's
@@ -874,7 +874,7 @@ fn no_question_goes_upstream_in_the_clear_unless_the_file_says_so() {
     );
 }
 
-/// Requirement: the front of DNS over TLS starts with glibc's arenas
+/// The front of DNS over TLS starts with glibc's arenas
 /// bounded (`atomos_modules::unbound::FRONT_ARENAS`) and its zone UTC
 /// (`FRONT_ZONE`), so that glibc never counts the processors, nor reads the
 /// machine's zone, by a file its profile refuses. Technique: example-based.

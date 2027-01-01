@@ -10,7 +10,7 @@
 /// answer of these tests was asked on but where a host's take is the point.
 const OWN: crate::taken::Hosted = crate::taken::Hosted::OwnHardware;
 
-/// Requirement: REQ-TEST-894 -- what the host took is said first in every
+/// REQ-TEST-894 -- what the host took is said first in every
 /// failed or unjudged answer of a virtual machine's, outside any cut, and
 /// of no answer that passed. Technique: partition by verdict -- failed, a
 /// comparison that does not hold, not judged, held, measured, elsewhere --
@@ -136,7 +136,7 @@ fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended(
     );
 }
 
-/// Requirement: roadmap M4.283 -- what a claim's answer has the daemon say
+/// Roadmap M4.283 -- what a claim's answer has the daemon say
 /// on its line besides the answer, a provoking claim's `TESTD excused`
 /// line, reaches whoever holds the line's transcript, once and in the
 /// order it was told, from the asking it was told in. Technique: scenario
@@ -606,7 +606,7 @@ fn a_disc_claim_is_answered_by_the_disc_s_mount() {
     assert!(why.contains("disc.iso could not be written"), "{why}");
 }
 
-/// Requirement: STD-STRUCT-27 -- what a start wrote is asked as every
+/// STD-STRUCT-27 -- what a start wrote is asked as every
 /// claim is, by its own answer, never a kind this daemon does not know.
 /// Technique: one representative, held to the kind's own answer of
 /// the same host. Oracle: docs/boot/testd.md (`writes-declared`).
@@ -972,7 +972,7 @@ fn a_command_that_failed_says_nothing_about_what_it_did_not_print() {
     );
 }
 
-/// Requirement: REQ-TEST-894 -- a command's output is said to 8 KiB, its
+/// REQ-TEST-894 -- a command's output is said to 8 KiB, its
 /// first half and its last, the bytes left out between them counted.
 /// Technique: boundary -- at the bound, one past it, a character of
 /// several bytes across either cut -- and a command's flood. Oracle: the
@@ -1029,7 +1029,7 @@ fn a_flood_of_output_is_said_by_its_ends_and_the_bytes_left_out() {
     );
 }
 
-/// Requirement: REQ-BOOT-244 -- a claim's command is told by the daemon
+/// REQ-BOOT-244 -- a claim's command is told by the daemon
 /// whether its machine is a virtual one, the daemon's one judgement of it.
 /// Technique: scenario. Oracle: the daemon's own judgement.
 #[test]
@@ -1058,7 +1058,7 @@ fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         panic!("it did not succeed");
     };
     assert!(why.contains("exited with") && why.contains("no"), "{why}");
-    // Requirement: REQ-TEST-894. A long script and its own words at
+    // REQ-TEST-894. A long script and its own words at
     // length: the words first and whole -- the reason it gives, what tells
     // one failure from another -- and the script after them, cut.
     let script = format!(
@@ -1458,7 +1458,7 @@ fn key_under(root: &std::path::Path, own: &[&str]) -> Result<Option<String>, Ans
     super::private_key_under(root, own).map(|looked| looked.key)
 }
 
-/// Requirement: a machine's own SSH host key lies under `/run`, which
+/// A machine's own SSH host key lies under `/run`, which
 /// the walk passes over as no part of the image, and a key in `/etc/ssh`
 /// is found as any other (STD-STRUCT-27: a start writes nothing of the image's).
 /// Technique: equivalence partitioning -- a key where the host key was
@@ -2612,7 +2612,7 @@ fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
 
 #[test]
 fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
-    // Requirement: a claim of the kind is asked of the running kernel,
+    // A claim of the kind is asked of the running kernel,
     // under /proc/sys. Technique: a setting every Linux kernel shows the
     // same, read by the claim's own dispatch. Oracle: uname(2)'s system
     // name, which `kernel.ostype` is.
@@ -2659,7 +2659,7 @@ fn what_came_before_an_answer_is_said_after_its_reason() {
 
 #[test]
 fn a_clock_that_hears_and_never_answers_is_no_answer() {
-    // Requirement: M3.226 -- a question nothing answers within
+    // M3.226 -- a question nothing answers within
     // its patience meets no answer. Technique: error guessing, a port
     // bound and never read. Oracle: the variant, and what it says it
     // asked.
@@ -2690,7 +2690,7 @@ fn a_command_with_no_program_is_not_started() {
     );
 }
 
-/// Requirement: M3.226 -- what a caller says of a failure keeps
+/// M3.226 -- what a caller says of a failure keeps
 /// how it failed. Technique: equivalence partitioning over the
 /// answers. Oracle: the same variant, its words said again; an answer
 /// with no words of its own left as it is.
@@ -2741,7 +2741,7 @@ fn a_failure_said_again_keeps_how_it_failed() {
     }
 }
 
-/// Requirement: M3.226 -- a path a claim could not read is not
+/// M3.226 -- a path a claim could not read is not
 /// there where it is not, refused where the system denied it.
 /// Technique: equivalence partitioning over the errors a read meets.
 /// Oracle: the outcome rules, and the words of a missing file.
@@ -2773,7 +2773,7 @@ fn a_path_that_cannot_be_read_is_missing_or_refused_as_the_system_says() {
     assert!(why.starts_with("/srv could not be looked at: "), "{why}");
 }
 
-/// Requirement: M3.226 -- a path that is not there fails every kind
+/// M3.226 -- a path that is not there fails every kind
 /// that reads one, as another answer that names it; a clock nobody keeps
 /// fails its claim. Technique: equivalence partitioning over the kinds
 /// that read a path. Oracle: docs/boot/testd.md's kinds.
@@ -2799,7 +2799,7 @@ fn a_path_that_is_not_there_fails_every_kind_that_reads_one() {
     assert!(unkept.fails(), "{unkept:?}");
 }
 
-/// Requirement: M3.226 -- an error of the system is the failure
+/// M3.226 -- an error of the system is the failure
 /// it says: a refusal where the system or the one asked turned the
 /// asker away, no answer where nothing came in time, another answer
 /// else. Technique: equivalence partitioning over the kinds of

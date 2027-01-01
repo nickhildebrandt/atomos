@@ -717,7 +717,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the person's manager is the connection whose
+    /// The person's manager is the connection whose
     /// bus-handed process is the main process PID 1 runs as
     /// `user@<uid>.service` (attack-r19-1; decisions 0216 and 0219;
     /// REQ-PERM-98; R22.35). Technique: decision table -- the name's holder
@@ -725,6 +725,7 @@ mod tests {
     /// nobody) by the manager's state (running, executed anew, `MainPID`
     /// 0, no unit, its process ended and its number reused). Oracle: the
     /// brief's verdicts, a word each.
+    ///
     /// Verifies: REQ-PERM-98. Technique: error guessing -- a main
     /// process's number that names a thread of a process, not the process.
     /// Oracle: specification -- `pidfd_open(2)`: a thread's ID other than its
@@ -845,7 +846,7 @@ mod tests {
         assert_eq!(gone.judged(|| {}), Err("manager-changed"));
     }
 
-    /// Requirement: anything but a holder anchored is refused, a word each
+    /// Anything but a holder anchored is refused, a word each
     /// (the brief, item 1). Technique: one case of each further refusal --
     /// a bus that names no process or answers in another shape, a process
     /// no pidfs file names, a system's manager that refuses or answers in
@@ -930,7 +931,7 @@ mod tests {
         Gone,
     }
 
-    /// Requirement: each question goes on its bus, is answered by its
+    /// Each question goes on its bus, is answered by its
     /// asked alone, and is said by what it waits for (decision 0219 point
     /// 4). Technique: state transition over the five steps. Oracle: the
     /// D-Bus Specification's bus driver, and the steps' order in the
@@ -1001,7 +1002,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a refusal says why as a word of its own, read apart
+    /// A refusal says why as a word of its own, read apart
     /// from its words (decision 0256 §2). Technique: one case of each
     /// reason, each word once. Oracle: the words written out.
     #[test]
@@ -1112,7 +1113,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: no answer of a connection other than the one asked
+        /// No answer of a connection other than the one asked
         /// changes a verdict (the brief's property; decision 0219 point 3).
         /// Technique: property over generated interleavings of forged
         /// answers and the bus's own, for the session's two questions, the

@@ -556,7 +556,7 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
 
 #[test]
 fn every_setting_is_read_back_by_the_test_daemon_and_the_module_installs_no_program_for_it() {
-    // Requirement: the claims read every kernel setting back under
+    // The claims read every kernel setting back under
     // /proc/sys themselves (the claim kind `kernel-setting`), never with
     // `sysctl`, so that procps leaves every image nothing else needs it on
     // (M4.133): the module hands dpkg nothing for its settings -- AppArmor's
@@ -1694,7 +1694,7 @@ fn without_debian_s_text(units: &BTreeSet<String>, fixtures: &std::path::Path) -
         .collect()
 }
 
-/// Requirement: every service of a package's that an image of the
+/// Every service of a package's that an image of the
 /// examples lays its hardening drop-in over has its package's own text among the
 /// fixtures, so that `hardened.rs`'s oracle can score it as the machine
 /// reads it: the images here are built on a stand-in whose packages' units
@@ -1832,7 +1832,7 @@ fn procps_commands(own: &str, emptied: &BTreeSet<String>) -> Vec<String> {
         .collect()
 }
 
-/// Requirement: no package's service an image enables, or one it requires,
+/// No package's service an image enables, or one it requires,
 /// runs a program of procps's, which leaves the images (M4.133), but where
 /// its package depends on procps. Technique: every example's every machine,
 /// against Debian's own texts of the units (trixie's, read 2026-12-31) and
@@ -2130,7 +2130,9 @@ fn differing(texts: &[&str], checks: &BTreeMap<String, Option<u64>>) -> String {
         })
 }
 
-/// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: the derivation the
+/// Verifies: REQ-SEC-152, STD-SEC-32.
+///
+/// The derivation the
 /// ceiling a unit says is taken from scores the unit's walls as the systemd
 /// every image ships does, so that the running machine holds each unit to
 /// exactly what it was built with. Technique: equivalence partitioning over
@@ -2311,7 +2313,9 @@ const SYNTHETIC: &[&str] = &[
      RestrictRealtime=yes\nRestrictSUIDSGID=yes\n",
 ];
 
-/// Verifies: STD-SEC-32. Requirement: the derivation reads every class of
+/// Verifies: STD-SEC-32.
+///
+/// The derivation reads every class of
 /// setting a check of systemd's tells apart as systemd does, beyond what
 /// the examples' units say. Technique: equivalence partitioning, a unit of
 /// each class ([`SYNTHETIC`]). Oracle: `systemd-analyze security
@@ -2399,7 +2403,9 @@ fn a_measured_image_of_every_example_machine_keeps_each_unit_s_mount_namespace_a
     assert!(namespaced > 0 && opened > 0, "{namespaced} {opened}");
 }
 
-/// Verifies: STD-SEC-77. Requirement: no unit that loads a credential from
+/// Verifies: STD-SEC-77.
+///
+/// No unit that loads a credential from
 /// a keyring starts before the keyring answers. Technique: every
 /// example's every machine, as above. Oracle: the image audit's twelfth
 /// rule, `audit::every_credential_after_its_giver`, which every build
@@ -2414,7 +2420,7 @@ fn every_unit_an_example_s_modules_write_is_ordered_after_what_gives_it_a_creden
     }
 }
 
-/// Requirement: no unit takes a credential by its name but the keyring's
+/// No unit takes a credential by its name but the keyring's
 /// `atomos.vault` (decision 0337, roadmap M5.244), and no machine's image
 /// carries the unit the claim `updates:quorum_uncredentialed` reads the
 /// etcd credentials in, which a test image's check lays under `/run` for

@@ -48,7 +48,7 @@ fn agreed(client: &NtsClient, host: &str) -> Result<String, String> {
     Ok(group)
 }
 
-/// Requirement: no public time server atomos recommends agrees a
+/// No public time server atomos recommends agrees a
 /// post-quantum exchange yet, or the category's minimum is to rise.
 /// Technique: each server asked by the machine's client, which offers the
 /// post-quantum groups first. Oracle: the group agreed.

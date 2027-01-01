@@ -387,7 +387,7 @@ mod tests {
         assert_eq!(recorded(&esp, "data").expect("read"), Some(1234));
     }
 
-    /// Requirement: a record refused as on a read-only file system says
+    /// A record refused as on a read-only file system says
     /// why where the kernel names its directory otherwise than the unit's
     /// place, and asks the mounts only then. Technique: decision table --
     /// read-only or another refusal, the directory named otherwise, as

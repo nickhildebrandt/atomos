@@ -999,7 +999,7 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
 
 /// Verifies: REQ-UPDATE-250. Technique: partition, fault-injection. Oracle: specification.
 ///
-/// Requirement: roadmap M8.51 -- the writer writes no UKI the running
+/// Roadmap M8.51 -- the writer writes no UKI the running
 /// image does not admit, however an administrator signed its manifest:
 /// none another project's key signed, none unsigned, none damaged after it
 /// was signed -- refused before a byte is written, the slot and the ESP as
@@ -1125,7 +1125,7 @@ fn rooted(root_hash: &[u8; 32]) -> String {
     format!("roothash={}", atomos_hexadecimal::encode(root_hash))
 }
 
-/// Requirement: decision 0078 -- an update's UKI starts the system its
+/// Decision 0078 -- an update's UKI starts the system its
 /// manifest names: the root hash of its signed command line is the
 /// manifest's; another, or none, refuses it. Technique: a breaker each way,
 /// and the image as the build makes it. Oracle: decision 0078.
@@ -1162,7 +1162,7 @@ fn a_uki_is_held_to_its_manifest_by_its_root_hash() {
     }
 }
 
-/// Requirement: decision 0078, amended 2026-12-23 -- an update's UKI is
+/// Decision 0078, amended 2026-12-23 -- an update's UKI is
 /// the version its manifest is signed for, as its signed `.osrel` says it;
 /// another version, one not written as a version is, or none refuses it.
 /// Technique: a breaker each way, and the version agreeing. Oracle:
@@ -1210,7 +1210,7 @@ fn a_uki_is_held_to_its_manifest_by_the_version_its_image_says() {
     );
 }
 
-/// Requirement: decision 0097, amended 2026-12-23 -- an update's UKI
+/// Decision 0097, amended 2026-12-23 -- an update's UKI
 /// carries in its signed `.osrel` the digest of what its image declares of
 /// whom its machine trusts and how it brakes, and its manifest declares the
 /// same, which the velocity brake counted: an image that declares more or
@@ -1284,7 +1284,7 @@ fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
     );
 }
 
-/// Requirement: decision 0097, amended 2026-12-23 -- a manifest that
+/// Decision 0097, amended 2026-12-23 -- a manifest that
 /// understates the image it brings, whose UKI carries an administrator the
 /// manifest does not declare and the velocity brake did not count, is
 /// refused before a byte of it is written (roadmap M8.51): nothing starts
@@ -1956,7 +1956,7 @@ fn a_staged_uki_under_an_alias_keeps_anything_from_being_taken_away_or_written()
 
 #[test]
 fn a_version_written_and_never_started_is_taken_again_and_one_passed_over_is_not() {
-    // Requirement: roadmap M5.244 -- a restart not admitted leaves the
+    // Roadmap M5.244 -- a restart not admitted leaves the
     // version laid, beside the running one counting no boots, and the next
     // push of it takes it: nothing written again, the machine started into
     // it -- only as the very image signed for now. Technique: state

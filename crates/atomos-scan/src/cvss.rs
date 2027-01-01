@@ -891,7 +891,7 @@ mod tests {
 
     #[test]
     fn every_vector_scores_as_the_reference_scores_it() {
-        // Requirement: a vector's score is CVSS's (decision 0287).
+        // A vector's score is CVSS's (decision 0287).
         // Technique: differential testing against an independent
         // implementation, of every vector OSV's archive of crates.io holds
         // and of vectors drawn at random of every metric. Oracle: Red Hat's
@@ -920,7 +920,7 @@ mod tests {
 
     #[test]
     fn the_specification_s_examples_score_as_it_says() {
-        // Requirement: as above. Technique: worked examples. Oracle: the
+        // As above. Technique: worked examples. Oracle: the
         // specifications' own (CVSS 3.1's examples document, CVSS 4.0's
         // MacroVectors worked by hand), and their edges: no impact at all
         // scores nought, and the least severe MacroVector, of no less
@@ -969,7 +969,7 @@ mod tests {
 
     #[test]
     fn a_vector_of_another_version_or_of_metrics_none_of_its_own_scores_nothing() {
-        // Requirement: a vector that is not one of its version's scores
+        // A vector that is not one of its version's scores
         // nothing, rather than something wrong. Technique: equivalence
         // classes of malformed vectors, one each. Oracle: the
         // specifications' metrics and values.
@@ -1028,7 +1028,7 @@ mod tests {
 
     #[test]
     fn the_macro_vectors_are_every_class_s_once_in_order() {
-        // Requirement: every MacroVector has its score, and the table is
+        // Every MacroVector has its score, and the table is
         // searched as it is ordered. Technique: the table's invariants.
         // Oracle: the classes' ranges -- EQ1, EQ3, EQ4 and EQ5 0 to 2, EQ2
         // and EQ6 0 to 1, and EQ3's class 2 of EQ6's class 1 alone.
@@ -1059,7 +1059,7 @@ mod tests {
 
     #[test]
     fn every_vector_is_no_more_severe_than_one_of_its_classes_most_severe_vectors() {
-        // Requirement: a vector's distances are measured from a most severe
+        // A vector's distances are measured from a most severe
         // vector of its classes it is in no metric more severe than, so the
         // reference's fallback to the last one is never needed. Technique:
         // exhaustive, class by class -- the classes' metrics are disjoint,
@@ -1162,7 +1162,7 @@ mod tests {
             rotation in 1usize..40,
             four in any::<bool>(),
         ) {
-            // Requirement: every vector of a version's metrics scores, and
+            // Every vector of a version's metrics scores, and
             // its score is of its metrics, not of their order. Technique:
             // vectors drawn of every metric, scored as written and with
             // their metrics rotated. Oracle: the specifications' range, and

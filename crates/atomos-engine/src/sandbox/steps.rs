@@ -217,7 +217,7 @@ pub(super) fn refusing_namespaces() -> String {
 
 #[cfg(test)]
 mod tests {
-    /// Requirement: a set-up step that fails keeps its step and the kernel's
+    /// A set-up step that fails keeps its step and the kernel's
     /// answer, from a system call's error and from an I/O error alike, and
     /// every error of a run is located at a step (M15.54, B2). Technique:
     /// partition over the error's kinds. Oracle: the steps' definitions.
@@ -287,7 +287,7 @@ mod tests {
         assert!(Step::Timestamps < Step::Mapping && Step::Started < Step::Mapping);
     }
 
-    /// Requirement: the attributes the upper layer needs are proven on its
+    /// The attributes the upper layer needs are proven on its
     /// file system and on the sandbox's own tmpfs, and a place that cannot
     /// carry them fails its own step (M15.54 B2, Q-308). Technique:
     /// partition -- a place that is not there. Oracle: setxattr(2)'s
@@ -310,7 +310,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the probe's last step fails on change times too coarse
+    /// The probe's last step fails on change times too coarse
     /// for the guard, or not measured, and passes otherwise (build-host
     /// #14). Technique: boundary at the guard's half settling time, and the
     /// error. Oracle: [`super::super::Fingerprint::SETTLE`].
@@ -337,7 +337,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a mount refused inside the namespace says what on this
+    /// A mount refused inside the namespace says what on this
     /// machine may refuse it, and nothing for any other answer.
     /// Technique: partition over the answers. Oracle: mount(2).
     #[test]

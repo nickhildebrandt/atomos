@@ -1005,7 +1005,7 @@ mod tests {
             probability: 43_180,
             percentile: 97_411,
         });
-        // Requirement: each row says the finding's level and its severity
+        // Each row says the finding's level and its severity
         // on the machine, the rating its sources give beside (decision
         // 0162, Q-479). Technique: an urgent finding on a household's
         // machine, an unfixed one there and on the most exposed. Oracle:
@@ -1040,7 +1040,7 @@ mod tests {
 
     #[test]
     fn a_kev_entry_debian_holds_unimportant_is_a_row_of_why_it_is_not_urgent() {
-        // Requirement: a KEV entry Debian holds unimportant for its build
+        // A KEV entry Debian holds unimportant for its build
         // is still shown, with that reason (the coordinator's ruling of
         // 2026-12-23 on review finding 2). Technique: the entry, and one
         // of another urgency of Debian's. Oracle: the reason written by
@@ -1220,7 +1220,7 @@ mod tests {
 
     #[test]
     fn a_supplier_s_word_is_said_beside_its_finding_with_whose_it_is() {
-        // Requirement: a statement is shown beside its finding, attributed
+        // A statement is shown beside its finding, attributed
         // and scoped; a supplier's document that holds part of the image is
         // said with what it leaves unassessed or why it was not read
         // (decision 0281, R4, R5 and R7). Technique: partitions -- a
@@ -1337,7 +1337,7 @@ mod tests {
 
     #[test]
     fn a_document_is_found_by_its_digest_where_the_machine_s_file_names_it() {
-        // Requirement: the step reads a document the image's bill refers
+        // The step reads a document the image's bill refers
         // to where the machine's file names it, by its digest; one it
         // cannot find is said unread, with every named document that could
         // not be read -- never as one the file does not name; without a

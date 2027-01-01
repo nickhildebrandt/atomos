@@ -148,7 +148,7 @@ pub(super) fn one_machine_s_answer_to_a_place_s_finding_is_no_other_s() {
 }
 
 pub(super) fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it() {
-    // Requirement: one finding per root cause (Q-617), said once per run
+    // One finding per root cause (Q-617), said once per run
     // (the review's finding 1): a large project of one owner -- 300 people
     // -- raises its one owner on every machine, at the project's line, with
     // one digest; `atomos validate` of the whole project says it once.

@@ -389,7 +389,7 @@ fn page_with(page: &str, table: &str) -> String {
     format!("{before}{MARK}\n\n{table}\n{rest}")
 }
 
-/// Requirement: STD-PERF-13 -- every service atomos writes says how it
+/// STD-PERF-13 -- every service atomos writes says how it
 /// starts, and one that starts without being asked -- at every boot, with
 /// every session of a person's, with another unit, or by a timer a span
 /// into every boot -- says why, once for each such way. Technique: a
@@ -417,7 +417,7 @@ fn every_service_started_without_being_asked_says_why() {
     }
 }
 
-/// Requirement: STD-PERF-13 -- the table of how each service starts, in
+/// STD-PERF-13 -- the table of how each service starts, in
 /// the module's page, is what the modules write. Technique: a golden
 /// comparison of the page's generated part. Oracle: the goldens, held to
 /// the modules by `tests/golden.rs`.
@@ -454,7 +454,7 @@ fn units_beside() -> BTreeMap<String, Option<String>> {
     .collect()
 }
 
-/// Requirement: the table reads each way a service starts as systemd does.
+/// The table reads each way a service starts as systemd does.
 /// Technique: equivalence partitioning -- a target, a service, a target of
 /// the boot and one of atomos's own in one list, a socket, a
 /// template's socket, a template's sockets one for each network and a
@@ -541,7 +541,7 @@ fn each_way_a_service_starts_is_read_as_systemd_reads_it() {
     );
 }
 
-/// Requirement: the table reads a timer's text where a link of its name
+/// The table reads a timer's text where a link of its name
 /// enables it. Technique: equivalence partitioning of the order -- the
 /// unit's file before the link of its name, and after it. Oracle: a golden
 /// copy's grammar (`tests/golden.rs`): a link has no text.
@@ -561,7 +561,7 @@ fn a_unit_s_file_is_read_beside_the_link_of_its_name() {
     }
 }
 
-/// Requirement: the table's part of the page is replaced, and nothing
+/// The table's part of the page is replaced, and nothing
 /// else. Technique: one representative, the page's sections around it.
 /// Oracle: the mark's definition (`ci/generated.tsv`, rule C-GENERATED-1).
 #[test]
@@ -574,7 +574,7 @@ fn the_table_s_part_of_the_page_is_replaced_alone() {
     );
 }
 
-/// Requirement: STD-PERF-13 -- the table says each unit that wants a
+/// STD-PERF-13 -- the table says each unit that wants a
 /// service with its reason, and a deadline's timer with its own, and
 /// counts a way short of its reason. Technique: equivalence partitioning
 /// -- two services in one list, each with a reason; a deadline; a service
@@ -620,7 +620,7 @@ fn each_unit_that_wants_a_service_and_a_deadline_say_their_reasons() {
     );
 }
 
-/// Requirement: STD-PERF-13 -- a unit a package ships that a module runs
+/// STD-PERF-13 -- a unit a package ships that a module runs
 /// through the image's preset is in the table with the reason its line
 /// says; a unit of the machine's own, whose line says none, is read from
 /// its own file instead. Technique: equivalence partitioning -- a unit

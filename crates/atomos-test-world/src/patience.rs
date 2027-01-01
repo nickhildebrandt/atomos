@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn a_claim_asked_once_a_unit_s_start_is_over_is_given_its_waits_besides() {
-        // Requirement: a claim's line whose daemon waits for a unit's start
+        // A claim's line whose daemon waits for a unit's start
         // before it asks the claim inside is waited for that long besides,
         // each wait of the ones around it counted, whatever the claim
         // inside is given. Partitions: one wait, two around each other, a

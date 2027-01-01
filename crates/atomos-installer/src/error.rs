@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn an_error_says_its_sentence_once_and_keeps_what_the_system_said_beneath_it() {
-        // Requirement: §6, an error says its cause once -- the sentence as
+        // §6, an error says its cause once -- the sentence as
         // its message, the system's error as its source. Technique: one
         // example of each constructor. Oracle: atomos_error::said, which
         // says an error and every cause beneath it.

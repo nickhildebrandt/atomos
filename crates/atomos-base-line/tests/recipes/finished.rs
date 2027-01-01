@@ -7,7 +7,7 @@
 use atomos_recipe::finished::{Lays, Licensing};
 use atomos_recipe::source::{Authentication, Signed};
 
-/// Requirement: linux-firmware comes from its signed release, the tar its
+/// Linux-firmware comes from its signed release, the tar its
 /// maintainer signs; Intel's microcode and SOF, which nobody signs, are
 /// pinned by atomos's checksum, said so; SOF lays Intel's signed firmware
 /// alone, and the microcode Intel's one directory for every processor

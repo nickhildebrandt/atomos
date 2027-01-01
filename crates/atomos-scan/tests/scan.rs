@@ -359,7 +359,7 @@ fn a_finding_carries_what_every_feed_says_of_it() {
 
 #[test]
 fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() {
-    // Requirement: a crate's vulnerability is reported as one finding of
+    // A crate's vulnerability is reported as one finding of
     // the programs built from it (M4.117). Technique: the fixtures' image,
     // whose two programs are built from cggmp21 0.3.0. Oracle: RustSec's
     // and GitHub's records of RUSTSEC-2024-0393, read by hand.
@@ -517,7 +517,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
 
 #[test]
 fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_registry() {
-    // Requirement: an image of crates scans to a verdict (M4.117), what
+    // An image of crates scans to a verdict (M4.117), what
     // no feed covers still none (decision 0075). Technique: two bills of
     // crates alone, one with a crate of another registry. Oracle: OSV's
     // fixtures name neither crate.
@@ -599,7 +599,7 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
 
 #[test]
 fn a_crate_a_supplier_declares_and_the_image_holds_is_one_with_both_origins() {
-    // Requirement: a supplier's crate of `crates.io` enters the inventory
+    // A supplier's crate of `crates.io` enters the inventory
     // declared by its copy's document, carried by nothing atomos measured;
     // one the image's own programs are built from already is the same
     // crate, scanned once, with both origins named apart -- what atomos
@@ -770,7 +770,7 @@ fn debian_sources(bill: &[u8]) -> std::collections::BTreeMap<String, String> {
 #[test]
 #[ignore = "an oracle: needs the pinned dpkg, and unshare, and the mechanism stage runs it"]
 fn the_step_holds_back_what_debian_itself_says_a_released_version_mends() {
-    // Requirement: the step's warning "a released version mends it" stands
+    // The step's warning "a released version mends it" stands
     // on Debian's own word (decision 0162, roadmap M4.82; the brief's
     // oracle, decision 0077): for the pinned package set -- the fixture
     // bill's source packages at the versions it holds -- each vulnerability
@@ -842,7 +842,7 @@ fn the_step_holds_back_what_debian_itself_says_a_released_version_mends() {
 
 #[test]
 fn a_document_lacking_a_member_cyclonedx_requires_is_refused_aloud() {
-    // Requirement: a document lacking a member the form names and
+    // A document lacking a member the form names and
     // CycloneDX's schema requires is refused, and never silently: the scan
     // names the file, the member, and that none of its statements counted
     // (decision 0281, R2 as amended 2026-12-27, the coordinator's ruling).

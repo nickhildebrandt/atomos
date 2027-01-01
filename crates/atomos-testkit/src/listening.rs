@@ -1251,7 +1251,7 @@ mod tests {
 
     #[test]
     fn two_listeners_side_by_side_are_at_a_port_and_the_next_outside_the_kernel_s_range() {
-        // Requirement: a stand-in's two channels at a port and the next,
+        // A stand-in's two channels at a port and the next,
         // neither a port the kernel hands a socket bound to port 0 or an
         // outgoing connection, so that no connection made meanwhile holds
         // the second. Technique: partition, the ports against the range.

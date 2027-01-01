@@ -808,7 +808,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: open-reds bc1cd99fdb -- what a breaker's stop took with
+    /// Open-reds bc1cd99fdb -- what a breaker's stop took with
     /// its units, active before, is started again with them: the journal's
     /// flush, taken with the barrier before the pools, left journald off
     /// the pool for the rest of the round. Technique: partition -- a unit

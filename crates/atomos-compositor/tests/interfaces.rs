@@ -1475,7 +1475,7 @@ fn with_no_manager_on_the_bus_every_privileged_call_is_denied() {
     );
 }
 
-/// Requirement: the unit is asked only of the holder of systemd's name
+/// The unit is asked only of the holder of systemd's name
 /// that the system's manager names the person's manager, every other
 /// holder refused with its word (attack-r19-1; decisions 0216 and 0219;
 /// REQ-PERM-98; R22.35). Technique: decision table at the compositor's
@@ -1537,7 +1537,7 @@ fn the_unit_is_asked_only_of_the_holder_the_system_s_manager_names_hers() {
     other.wait().expect("reaped");
 }
 
-/// Requirement: a manager executed anew -- the same process, under another
+/// A manager executed anew -- the same process, under another
 /// unique name -- is anchored anew and asked by its new name: nothing of an
 /// earlier anchoring is kept (attack-r19-1; decision 0216). Technique: the
 /// decision table's row of a re-executed manager at the compositor's seam.

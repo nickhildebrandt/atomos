@@ -838,7 +838,7 @@ mod tests {
         assert_eq!(judged(&[(0, None), (1, None), (2, None)]), None);
     }
 
-    // Requirement: the losers are let go -- a candidate that never answers
+    // The losers are let go -- a candidate that never answers
     // costs the race nothing past its winner -- and where the network
     // refuses, what held is taken, held to nothing but its own checks.
     // Technique: boundary (candidates that hang until the test ends); oracle:
@@ -889,7 +889,7 @@ mod tests {
         drop(hold);
     }
 
-    // Requirement: a build machine names its mirror of Debian's archive,
+    // A build machine names its mirror of Debian's archive,
     // with no credentials in what the log shows, and never one of the
     // security archive (D-20261221-0750). Technique: equivalence classes of
     // each refusal, boundary of the address's grammar; oracle: decision
@@ -962,7 +962,7 @@ mod tests {
         assert_eq!(withheld("plain", "plain"), "plain");
     }
 
-    // Requirement: the candidates are Debian's network and the official
+    // The candidates are Debian's network and the official
     // mirrors of the country the machine's zone is kept by. Technique:
     // partition of zone spellings; oracle: tzdata's zone1970.tab and
     // Debian's naming of country mirrors (`uk` for GB).
@@ -1380,7 +1380,7 @@ mod tests {
         }
     }
 
-    // Requirement: what the build says of its mirror names how it was
+    // What the build says of its mirror names how it was
     // chosen. Technique: one case per `How`; oracle: decision 0357's words.
     #[test]
     fn a_choice_is_said_with_how_it_was_made() {

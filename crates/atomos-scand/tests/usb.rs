@@ -289,7 +289,7 @@ fn claims_of(plugged: &Plugged, id: &str) -> usize {
         .count()
 }
 
-// Requirement: SC-1 and decision 0305 -- a scanner on USB is listed within
+// SC-1 and decision 0305 -- a scanner on USB is listed within
 // a second of the announcement that it was plugged, by the make and model
 // its capabilities say, as secure and needing no key, beside a device that
 // does not answer whether it scans: that one is named as being asked for
@@ -421,7 +421,7 @@ impl usb::Following for Told {
     }
 }
 
-// Requirement: SC-1 -- the machine's USB is followed while the service
+// SC-1 -- the machine's USB is followed while the service
 // runs: an announcement of a device on USB has each new plug asked at
 // once, before any list, within SC-1's second; one that names no device
 // on USB has nothing read; where the announcements cannot be listened to,
@@ -526,7 +526,7 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
     assert!(Announcements::open().is_ok());
 }
 
-// Requirement: decision 0305 -- the LiDE 400 scans over IPP over USB, JPEG
+// Decision 0305 -- the LiDE 400 scans over IPP over USB, JPEG
 // its format, each page a descriptor. Technique: specification; oracle:
 // the simulator's pages and the settings it was posted.
 #[test]
@@ -592,7 +592,7 @@ fn a_scan_over_usb_hands_over_each_page_as_a_descriptor() {
     assert_eq!(claims, [2, 2]);
 }
 
-// Requirement: SC-7 -- a scanner unplugged in the middle of a page is said
+// SC-7 -- a scanner unplugged in the middle of a page is said
 // as gone within a second, never as a time run out, and the service goes
 // on. Technique: fault injection (unplug); oracle: the error and its time.
 #[test]
@@ -655,7 +655,7 @@ fn a_scanner_unplugged_in_the_middle_of_a_page_is_said_disconnected_at_once() {
     );
 }
 
-// Requirement: SC-8 -- an app that goes cancels its scan: the job is told
+// SC-8 -- an app that goes cancels its scan: the job is told
 // to stop over the other interface, and the scanner is usable again within
 // two seconds without a new plug. Technique: state transition; oracle:
 // the simulator's cancel and the next call answered in time.
@@ -727,7 +727,7 @@ fn an_app_that_goes_cancels_over_the_other_interface_and_the_scanner_is_usable_a
     );
 }
 
-// Requirement: the tests' own gate on the service's journal, by which the
+// The tests' own gate on the service's journal, by which the
 // SC-8 test meets its line last -- the line held holds back that line
 // alone: another line is written as it is said, and the held one once let
 // go. Technique: state transition,
@@ -754,7 +754,7 @@ fn a_journal_held_at_a_line_holds_that_line_alone() {
     );
 }
 
-// Requirement: SC-19 and ipp-usb's mapping of each request to a free
+// SC-19 and ipp-usb's mapping of each request to a free
 // interface -- while a scan holds a page on one interface, another app's
 // question goes over the other, the device claimed once for both.
 // Technique: scenario. Oracle: observation, the answer and the claims the
@@ -823,7 +823,7 @@ fn another_app_s_question_during_a_scan_goes_over_the_scan_s_other_interface() {
     );
 }
 
-// Requirement: a scanner's id names the device wherever it is plugged (SC-7:
+// A scanner's id names the device wherever it is plugged (SC-7:
 // a device gone and back is reached again) -- plugged again on a new
 // number, it is reached at its new plug by the id the app knows, and asked
 // anew whether it scans. Technique: state transition, listed, unplugged,
@@ -892,7 +892,7 @@ fn a_scanner_plugged_again_is_reached_at_its_new_plug_by_the_same_id() {
     );
 }
 
-// Requirement: SC-1 -- a list never waits for a device: one that asks to
+// SC-1 -- a list never waits for a device: one that asks to
 // be asked later (`503`) is named as being asked, and asked again at the
 // next list until it answers, and is then listed. Technique: state
 // transition of the device's answers. Oracle: observation, the lists, what
@@ -946,7 +946,7 @@ fn a_device_busy_now_is_asked_again_at_the_next_list_until_it_answers() {
     assert!(said.contains("on USB 4-2 could not be asked"), "{said}");
 }
 
-// Requirement: a scanner on USB shows no key, and none is confirmed for
+// A scanner on USB shows no key, and none is confirmed for
 // it. Technique: partition of ConfirmKey's scanners.
 #[test]
 fn no_key_is_confirmed_for_a_scanner_on_usb() {
@@ -980,7 +980,7 @@ fn no_key_is_confirmed_for_a_scanner_on_usb() {
 /// a device not reset hands the next request.
 const LEFT_WAITING: &[u8] = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nstale";
 
-// Requirement: SC-23, ipp-usb's `init-reset = soft` -- the HP OfficeJet
+// SC-23, ipp-usb's `init-reset = soft` -- the HP OfficeJet
 // Pro 8710's interfaces are soft-reset before its first request.
 // Technique: a scenario that fails without the quirk: the LiDE 400, not
 // reset, hands the answer left waiting to the first request and is no
@@ -1033,7 +1033,7 @@ fn a_device_whose_quirk_says_so_is_soft_reset_before_its_first_request() {
     );
 }
 
-// Requirement: SC-23, ipp-usb's `init-reset = hard` -- the Xerox B205 is
+// SC-23, ipp-usb's `init-reset = hard` -- the Xerox B205 is
 // reset on its port before its interfaces are first claimed, once a plug.
 // Technique: a scenario that fails without the quirk (as above), and its
 // calls after. Oracle: observation, the simulator's resets.
@@ -1066,7 +1066,7 @@ fn a_device_whose_quirk_says_so_is_reset_on_its_port_before_it_is_claimed() {
     assert_eq!(bus.hard_resets(), 1);
 }
 
-// Requirement: SC-23, ipp-usb's `usb-max-interfaces` and `http-connection`
+// SC-23, ipp-usb's `usb-max-interfaces` and `http-connection`
 // -- the HP ScanJet Pro 4500 fn1 uses one interface, whose second never
 // answers; the OfficeJet Pro 8730's requests say `Connection: close`.
 // Technique: scenarios of each quirk; oracle: the claims made, and what
@@ -1143,7 +1143,7 @@ fn a_device_s_quirks_bound_its_interfaces_and_write_its_connection_field() {
     assert_eq!(officejet.connection_fields().len(), 2);
 }
 
-// Requirement: a device that cannot be opened or claimed is not listed:
+// A device that cannot be opened or claimed is not listed:
 // one gone silently, one kept by anything else said on the journal with
 // why. Technique: partition of usbfs's answers.
 #[test]
@@ -1197,7 +1197,7 @@ fn a_device_that_cannot_be_claimed_is_not_listed_and_what_kept_it_is_said() {
     }
 }
 
-// Requirement: SC-1 -- the machine's USB is found as sysfs lists it; a
+// SC-1 -- the machine's USB is found as sysfs lists it; a
 // node that is not there, or no device's, refuses its claim. Technique:
 // specification over a sysfs and a /dev/bus/usb of the test's own.
 #[test]
@@ -1273,7 +1273,7 @@ fn the_machine_s_usb_is_listed_from_sysfs_and_a_node_that_is_no_device_refuses_a
     assert!(Path::new(usb::SYSFS).is_absolute());
 }
 
-// Requirement: a scanner's id names the device wherever it is plugged --
+// A scanner's id names the device wherever it is plugged --
 // by its serial number, or its port where it gives none -- and its name is
 // its make and model. Technique: equivalence partitions.
 #[test]
@@ -1332,7 +1332,7 @@ fn a_scanner_s_id_and_name_are_made_of_what_names_the_device() {
     assert_eq!(usb::scanners(&[unconfigured, other, vendor_only]), []);
 }
 
-// Requirement: a claim or a reset that fails fails the links, said as its
+// A claim or a reset that fails fails the links, said as its
 // error number. Technique: partition of linked's steps.
 #[test]
 fn a_claim_or_a_reset_that_fails_fails_the_links() {

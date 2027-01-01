@@ -1121,7 +1121,7 @@ fn without_a_sandbox<T: Send>(then: impl FnOnce() -> T + Send) -> T {
 }
 
 fn from_the_cache_without_a_sandbox(work: &Path) {
-    // Requirement: decision 0055, M15.54 -- a machine whose build sandbox
+    // Decision 0055, M15.54 -- a machine whose build sandbox
     // cannot be made builds what the cache holds, and says why it can do no
     // more. Technique: state transition, an empty cache, then warm, then a
     // build on it under no_new_privs, whose sandbox cannot map its ids.
@@ -1153,7 +1153,7 @@ fn from_the_cache_without_a_sandbox(work: &Path) {
 }
 
 fn refused_without_a_sandbox(work: &Path) {
-    // Requirement: decision 0055, M15.54 -- a machine whose build sandbox
+    // Decision 0055, M15.54 -- a machine whose build sandbox
     // cannot be made is refused at the first step the cache does not hold
     // that installs packages, before a package of it is fetched. Technique:
     // error guessing, an empty cache under no_new_privs. Oracle: the step
@@ -1221,7 +1221,7 @@ fn refused_without_a_sandbox(work: &Path) {
 const RELEASE_FILE: &str = "dists/trixie/InRelease";
 
 fn fresh_from_the_cache(work: &Path) {
-    // Requirement: Q-307 -- `--fresh` runs every step again and nothing
+    // Q-307 -- `--fresh` runs every step again and nothing
     // more; verified downloads come from the one cache. Technique: state
     // transition, an empty cache, then warm, then a fresh build on it.
     // Oracle: the owner's answer -- every step ran, no download was
@@ -1281,7 +1281,7 @@ fn fresh_from_the_cache(work: &Path) {
 }
 
 fn damaged_in_the_cache(work: &Path) {
-    // Requirement: Q-307 -- each download checked against its signed
+    // Q-307 -- each download checked against its signed
     // checksum on every read, a broken one thrown away and fetched again.
     // Technique: fault injection -- a byte changed in the kept package the
     // step installs and in each kept index -- then a fresh build, which reads every one of them. Oracle:

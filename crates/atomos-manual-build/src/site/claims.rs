@@ -277,7 +277,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-6096. Technique: decision-table. Oracle:
+    /// Verifies: REQ-CI-6096, C-SITE-6. Technique: decision-table. Oracle:
     /// specification -- CONTRIBUTING §8b, what the build fails and what it
     /// notes.
     ///

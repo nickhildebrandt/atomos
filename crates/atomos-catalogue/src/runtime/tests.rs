@@ -701,7 +701,7 @@ fn held_to<'word>(
     );
 }
 
-/// Requirement: a unit's state is said in what it means, systemd's word
+/// A unit's state is said in what it means, systemd's word
 /// beside it -- `stopped with an error: ... (systemd: failed)` (brief
 /// outcomewords, Do 2; clarity round 12, X5). Technique: exhaustive over
 /// the states. Oracle: systemd 257's table of unit active states,
@@ -771,7 +771,7 @@ fn a_unit_s_state_is_said_as_systemd_documents_it() {
     );
 }
 
-/// Requirement: a pool's health is said in what it means, ZFS's word
+/// A pool's health is said in what it means, ZFS's word
 /// beside it -- `running without its full redundancy: a device of it is
 /// missing or failing ... (ZFS: DEGRADED)` (brief outcomewords, Do 2).
 /// Technique: exhaustive over the states. Oracle: OpenZFS 2.3's
@@ -839,7 +839,7 @@ fn a_pool_s_health_is_said_as_zfs_documents_it() {
     assert_eq!(states.source, "ZFS");
 }
 
-/// Requirement: how a service's run ended is said in what it means,
+/// How a service's run ended is said in what it means,
 /// systemd's word beside it -- `its process exited with an error ...
 /// (systemd: exit-code)`. Technique: exhaustive over the results. Oracle:
 /// systemd 257's `systemd.exec(5)`, "Defined `$SERVICE_RESULT` values",

@@ -249,7 +249,7 @@ fn a_program_that_can_have_no_secret_memory_ends_saying_why() {
     );
 }
 
-/// Requirement: an array of a plain integer wider than a byte -- a
+/// An array of a plain integer wider than a byte -- a
 /// recovery code's word indices -- is kept in secret memory and lent as
 /// its own type, so that no copy of it is made to count in it (the review
 /// of 2026-12-27, finding 1). Technique: the boundary values of a 16-bit
@@ -272,7 +272,7 @@ fn an_array_of_wider_integers_is_kept_and_lent_as_itself() {
     assert_eq!(made.expose_secret(), &[0, 9]);
 }
 
-/// Requirement: a program that holds no secret makes no secret memory, so
+/// A program that holds no secret makes no secret memory, so
 /// that the call every unit's baseline allows is made by the programs that
 /// hold one alone (decision 0156's amendment of 2026-12-27, item 6).
 /// Technique: a child of this test program, which links the secret types,
@@ -399,7 +399,7 @@ fn a_whole_is_handed_out_a_chunk_at_a_time() {
     assert_eq!(reader.widest, super::CHUNK);
 }
 
-/// Requirement: what [`super::whole`] reads lands in secret memory alone,
+/// What [`super::whole`] reads lands in secret memory alone,
 /// and a buffer taken of it is where it was read (the coordinator's ruling
 /// of 2026-12-28 on `atomos vault set`, which reads its secret so).
 /// Technique: a reader that checks every slice it is handed, across the
@@ -438,7 +438,7 @@ fn a_whole_is_read_into_secret_memory_alone_and_kept_where_it_lies() {
     assert!(buffer.expose_secret().iter().all(|byte| *byte == 9));
 }
 
-/// Requirement: a secret given on standard input is read through its own
+/// A secret given on standard input is read through its own
 /// descriptor, with no buffer in ordinary memory: [`super::standard_input`]
 /// reads no byte before it is asked for it, as a buffered reader reads
 /// ahead into its buffer (the coordinator's ruling of 2026-12-28 on
@@ -482,7 +482,7 @@ fn standard_input_is_read_through_its_descriptor_and_never_ahead() {
     assert!(said.contains("1 passed"), "{said}");
 }
 
-/// Requirement: a whole input costs secret memory of its own length rounded
+/// A whole input costs secret memory of its own length rounded
 /// up to a power of two from the shared region's longest cut, never the
 /// bound's (the review of 2026-12-27, finding 2). Technique: boundary --
 /// an input that fits the first room, one byte more, and one past a

@@ -869,7 +869,7 @@ mod tests {
 
     use super::{REACHED, endpoint_host, joined, narrowest, reached_by_atomos};
 
-    /// Requirement: a site link's endpoint is a host and a port, an IPv6
+    /// A site link's endpoint is a host and a port, an IPv6
     /// address in brackets read as one, never split at its colons.
     /// Technique: partition, each kind of host, a port and none. Oracle:
     /// RFC 3986 section 3.2.2, WireGuard's `Endpoint`.

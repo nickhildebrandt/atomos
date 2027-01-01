@@ -274,6 +274,7 @@ fn answer(root: &str, manifest: &str, targets: &str) -> String {
     )
 }
 
+/// Verifies: C-CACHE-2.
 #[test]
 fn what_cargo_resolves_is_written_per_root_and_the_check_holds_the_file_to_it() {
     // Technique: scenario on a model workspace, the review's (finding 2);
@@ -620,7 +621,7 @@ fn a_program_whose_own_build_holds_no_epoch_is_no_root() {
 /// unification per invocation.
 #[test]
 fn a_release_program_s_feature_moves_the_release_root_alone_where_the_workspace_has_it_already() {
-    // Requirement: the release set is a build root of its own (decision
+    // The release set is a build root of its own (decision
     // 0159, archreview-r9 R9-3 (a)): a feature a release program turns on
     // beneath a cache epoch reaches the file the epochs read, though the
     // workspace's root already holds it and no program root builds the
@@ -690,7 +691,7 @@ fn a_release_program_s_feature_moves_the_release_root_alone_where_the_workspace_
 /// the fixture's declarations.
 #[test]
 fn the_release_s_shell_steps_read_exactly_the_set_the_driver_writes() {
-    // Requirement: one definition of the release set (archreview-r37
+    // One definition of the release set (archreview-r37
     // R37-7; the coordinator's ruling, 2026-12-25): ci/release-flags.sh
     // computes nothing, and reads the set the driver derived and wrote --
     // each program with its package, profile, kind and directory.
@@ -725,7 +726,7 @@ fn the_release_s_shell_steps_read_exactly_the_set_the_driver_writes() {
 /// the effect stage's own sources.
 #[test]
 fn the_release_s_steps_build_its_programs_by_the_one_entry_point_alone() {
-    // Requirement: one way of building what a release builds (decision
+    // One way of building what a release builds (decision
     // 0318; the coordinator's ruling, 2026-12-25): the release step and the
     // effect stage build the programs by `cargo xtask build programs`,
     // which builds the set the driver derives a cargo build a profile, and

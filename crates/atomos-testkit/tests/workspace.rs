@@ -9,7 +9,7 @@ use atomos_testkit::workspace::program;
 
 #[test]
 fn a_program_of_another_package_is_built_and_runs_where_it_is_said_to_be() {
-    // Requirement: a test runs a program of a package it does not belong to
+    // A test runs a program of a package it does not belong to
     // as built from the checkout alone. Technique: a program of few crates,
     // the wake broker's, built twice -- the second time cargo finds it
     // built, at the same place. Oracle: the program's own `--version`

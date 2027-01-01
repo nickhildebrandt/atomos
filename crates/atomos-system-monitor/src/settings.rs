@@ -109,7 +109,7 @@ mod tests {
 
     use super::kept;
 
-    /// Requirement: a setting the backend refuses is said, a written one
+    /// A setting the backend refuses is said, a written one
     /// is not. Technique: partition of the write's outcome. Oracle: the
     /// journal's entries by their message.
     #[test]

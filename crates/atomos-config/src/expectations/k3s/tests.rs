@@ -272,7 +272,7 @@ fn takes_k3s_away(commands: &str) -> bool {
 
 #[test]
 fn every_claim_and_breaker_that_takes_k3s_away_says_it_takes_the_voter() {
-    // Requirement: decision 0148, amended 2026-12-26 -- a claim or a
+    // Decision 0148, amended 2026-12-26 -- a claim or a
     // breaker that stops, starts again or kills k3s says it takes this
     // server's voter, and nothing else says so. Technique: partition of
     // a member's claims by what their breaker's own commands do to
@@ -345,7 +345,7 @@ fn every_claim_and_breaker_that_takes_k3s_away_says_it_takes_the_voter() {
 
 #[test]
 fn an_attack_takes_the_voter_on_a_member_of_a_cluster_and_the_workload_elsewhere() {
-    // Requirement: decision 0148, amended 2026-12-26, and decision
+    // Decision 0148, amended 2026-12-26, and decision
     // 0152 -- k3s runs in the workload every attack freezes, kills or
     // starves. Technique: equivalence partitioning over the machine: a
     // member of a cluster, a machine of none. Oracle: the decisions.
@@ -385,7 +385,7 @@ fn an_attack_takes_the_voter_on_a_member_of_a_cluster_and_the_workload_elsewhere
 
 #[test]
 fn the_kubelet_s_controllers_are_asked_of_systemd_after_a_reload_and_broken_by_a_drop_in() {
-    // Requirement: decision 0148, amended 2026-12-27 -- the claim looks
+    // Decision 0148, amended 2026-12-27 -- the claim looks
     // and takes nothing, and is asked after each start of k3s the round
     // makes. Technique: the claim's command read step by step, and its
     // place among a member's claims. Oracle: systemctl(1),
@@ -602,7 +602,7 @@ fn takes_k3s_unsaid(claim: &crate::expectations::Expectation) -> bool {
 
 #[test]
 fn no_plain_check_or_breaker_takes_k3s_away_unsaid() {
-    // Requirement: decision 0148, amended 2026-12-26 and 2026-12-27 --
+    // Decision 0148, amended 2026-12-26 and 2026-12-27 --
     // a check or a breaker that stops, starts again, freezes or kills
     // k3s says it takes this server's voter; a plain one never does.
     // Technique: every claim of a member read command by command, its
@@ -1002,7 +1002,7 @@ fn breaker_of(claims: &[crate::expectations::Expectation], id: &str) -> Breaker 
     claim.breaker.clone()
 }
 
-/// Requirement: decision 0148 as amended 2026-12-27 (D-20261226-1701,
+/// Decision 0148 as amended 2026-12-27 (D-20261226-1701,
 /// Q-623; the review of block k3sordered, finding 4) -- k3s starts with
 /// its authorities, laid once the vault was open, or not at all, and
 /// a failed start of theirs names the credential it was not handed.
@@ -1079,7 +1079,7 @@ fn k3s_is_claimed_started_with_its_authorities_or_not_at_all() {
     );
 }
 
-/// Requirement: decision 0148 as amended 2026-12-27 (Q-623; the review
+/// Decision 0148 as amended 2026-12-27 (Q-623; the review
 /// of block k3sordered, finding 5) -- the boot's own targets are
 /// ordered after no k3s, and a start that wants k3s ends before k3s
 /// answers. Technique: the claim's script and its breaker, each by the

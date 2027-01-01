@@ -1460,7 +1460,7 @@ mod tests {
         roots
     }
 
-    /// Requirement: the daemon answers root, the login screen by its unit
+    /// The daemon answers root, the login screen by its unit
     /// and the greeter's account, a lock screen as its desktop session's
     /// leader, and nobody else (block greeterunit; decision 0216).
     /// Technique: equivalence partitioning of who connects and where it

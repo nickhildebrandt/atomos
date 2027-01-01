@@ -308,7 +308,7 @@ fn a_record_whose_data_does_not_fit_its_type_is_refused() {
 
 #[test]
 fn a_message_s_prefix_is_read_up_to_the_first_question_or_record_it_ends_within() {
-    // Verifies: decision 0271; the traffic classification's reading of a
+    // Decision 0271; the traffic classification's reading of a
     // datagram its capture cut (STD-SEC-59).
     // Technique: boundary values -- the cut at every byte of a response to
     // one question with two answers: within the header, at the end of it,
@@ -348,7 +348,7 @@ fn a_message_s_prefix_is_read_up_to_the_first_question_or_record_it_ends_within(
 
 #[test]
 fn a_prefix_cut_where_a_name_of_a_record_s_data_leads_after_its_pointer_is_read_so_far() {
-    // Verifies: decision 0271.
+    // Decision 0271.
     // Technique: error guessing, the self-review's case -- a PTR whose
     // data is a pointer back to a TTL's first byte, from which the labels
     // run on past the record into the next and end at the message's last
@@ -386,7 +386,7 @@ fn a_prefix_cut_where_a_name_of_a_record_s_data_leads_after_its_pointer_is_read_
 
 #[test]
 fn a_message_s_prefix_breaks_no_rule_before_its_bytes_end() {
-    // Verifies: decision 0271.
+    // Decision 0271.
     // Technique: equivalence partitioning of what a prefix holds before it
     // ends -- a record whose data, whole within it, does not fit its type;
     // a transaction signature read before it ends, which another record

@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn a_file_is_made_once_opened_written_flagged_and_removed() {
-        // Requirement: each of efivarfs's calls is one call of the kernel's,
+        // Each of efivarfs's calls is one call of the kernel's,
         // whatever the file system. Technique: example on the test's own
         // file system, which takes the same calls -- every outcome but the
         // kernel's own rules of efivarfs, which the stand-in holds.

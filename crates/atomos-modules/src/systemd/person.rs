@@ -777,7 +777,7 @@ mod tests {
                          RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
                          UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n";
 
-    /// Requirement: each unit of a person's says what it is for and nothing
+    /// Each unit of a person's says what it is for and nothing
     /// else (decisions 0138, 0205, 0239; rulebook R22.46, R22.63).
     /// Technique: one case per kind, a service of the session's
     /// infrastructure with no words after its program (one with words is
@@ -916,7 +916,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the session's target binds the graphical session and
+    /// The session's target binds the graphical session and
     /// wants no unit of its own (decisions 0138, 0239). Technique: one
     /// case. Oracle: systemd.special(7)'s `graphical-session.target`.
     #[test]
@@ -1084,7 +1084,7 @@ mod tests {
         );
     }
 
-    /// Requirement: STD-PERF-13 -- a service started with every graphical
+    /// STD-PERF-13 -- a service started with every graphical
     /// session says why, and one that says no reason, or none a unit says
     /// as it stands, is never written. Technique: equivalence partitioning
     /// -- no lines, lines of blanks alone, a control character, a `%` and a

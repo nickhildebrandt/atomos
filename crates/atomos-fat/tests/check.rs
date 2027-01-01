@@ -208,7 +208,7 @@ type Damaging = (&'static str, fn(&mut Image));
 /// Verifies: REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243. Technique: partition. Oracle: relation.
 #[test]
 fn every_volume_the_writer_writes_is_clean_and_reads_back_as_written() {
-    // Requirement: what the writer writes, the check finds clean and the
+    // What the writer writes, the check finds clean and the
     // reader reads back (D-20261223-0355: one implementation, every part
     // of it holding the others to fatgen103). Oracle: fatgen103's rules,
     // which the check states, and the tree as it was given.

@@ -1884,7 +1884,7 @@ mod tests {
         calls
     }
 
-    /// Requirement: CONTRIBUTING §6, a peer's fault never fails the
+    /// CONTRIBUTING §6, a peer's fault never fails the
     /// instance of its connection. Technique: the provider over a real
     /// connection whose reader asked and hung up before the answer, and
     /// one whose reader hung up in the middle of a call, each as the kernel

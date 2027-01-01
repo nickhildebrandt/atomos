@@ -1026,7 +1026,7 @@ pub(super) mod tests {
         assert!(!by_ed.made_by(&PublicKey::Unchecked, &[data]));
     }
 
-    /// Requirement: what a signature is over is fed in its parts where they
+    /// What a signature is over is fed in its parts where they
     /// lie, then the signature's hashed part and trailer (roadmap M4.158):
     /// it holds over the parts as over their whole, and a byte changed in
     /// the first, a middle or the last part, or in the hashed part or the

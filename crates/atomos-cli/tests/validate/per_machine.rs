@@ -62,7 +62,7 @@ fn ran_in(at: &std::path::Path, words: &[&str]) -> (bool, String) {
 
 /// Verifies: REQ-CONFIG-716. Technique: scenario. Oracle: specification.
 pub(super) fn each_machine_of_a_project_is_bound_by_the_settings_file_that_names_it() {
-    // Requirement: roadmap M3.198 -- `--settings` given once for each
+    // Roadmap M3.198 -- `--settings` given once for each
     // machine, each file to the machine its `hostname` names. Technique:
     // scenario over a project of two stateless machines, each refused
     // unbound ([`per_machine`]): no file, both (in another order than the
@@ -137,7 +137,7 @@ pub(super) fn each_machine_of_a_project_is_bound_by_the_settings_file_that_names
 /// Verifies: REQ-CONFIG-716. Technique: scenario. Oracle: specification.
 pub(super) fn a_settings_file_of_no_machine_or_of_one_bound_already_is_refused_before_anything_is_built()
  {
-    // Requirement: roadmap M3.198 -- the match happens before anything is
+    // Roadmap M3.198 -- the match happens before anything is
     // built or bound, in `validate`, `build` and `test` alike, and refuses
     // a file naming no machine of the command's, two for one machine, and
     // one naming none where several are built. Technique: scenario over

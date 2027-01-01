@@ -325,7 +325,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Giac computes with one thread, as this crate states,
+    /// Giac computes with one thread, as this crate states,
     /// and nothing a caller can write changes it -- what keeps Giac
     /// 2.1.0-7's Groebner bases from their memory budget and their NUMA
     /// placement, and with them from every read of `/proc` and `/sys`

@@ -244,7 +244,7 @@ fn a_gpu_slower_than_two_refreshes_makes_the_rate_fall_said_once_with_its_cause(
     assert_eq!(fallen(&mut session), ["gpu-reset"]);
 }
 
-/// Requirement: M7.83 -- the session's frame record asks the hardware the
+/// M7.83 -- the session's frame record asks the hardware the
 /// screen draws on, under the root it names, as the rate falls, and the
 /// `frame-rate-fell` entry names what holds it back; the headless screen
 /// draws with Mesa's software rasteriser, which the table names first, so

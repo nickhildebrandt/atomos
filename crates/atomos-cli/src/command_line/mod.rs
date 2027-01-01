@@ -84,7 +84,7 @@ mod tests {
 
     #[test]
     fn every_command_the_register_of_keys_names_is_a_command_of_atomos() {
-        // Verifies: M4.62 ("a row whose rotation command does not exist"),
+        // M4.62 ("a row whose rotation command does not exist"),
         // said positively: each command the register names -- a rotation's,
         // and those its rotations, revocations and losses quote, with their
         // flags -- is a command of the grammar.

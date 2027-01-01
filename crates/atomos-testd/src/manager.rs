@@ -639,7 +639,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
 
     #[test]
     fn the_manager_s_sockets_are_pid_one_s_less_its_socket_units_and_its_notify_socket() {
-        // Requirement: decision 0327, the manager's sockets as PID 1 holds
+        // Decision 0327, the manager's sockets as PID 1 holds
         // them, those a later systemd adds among them. Technique:
         // equivalence partitioning -- held and a socket unit's, held and
         // the notify socket, held and the manager's own, held without a
@@ -719,7 +719,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
     #[test]
     fn the_claim_asks_each_running_unit_of_root_s_written_for_the_machine_that_may_open_a_local_socket()
      {
-        // Requirement: decision 0327, the units the claim holds. Technique:
+        // Decision 0327, the units the claim holds. Technique:
         // equivalence partitioning, one property changed at a time.
         // Oracle: systemd.exec(5) -- no User= is root -- and §12b: the
         // units atomos writes are under /etc/systemd/system alone.
@@ -769,7 +769,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
 
     #[test]
     fn what_a_unit_reached_of_the_manager_fails_it_and_the_bus_only_unsaid() {
-        // Requirement: decision 0327's table, the bus judged beside the
+        // Decision 0327's table, the bus judged beside the
         // private socket. Technique: decision table -- the manager's socket
         // reached, the bus reached with and without a reason. Oracle: the
         // decision's rows.
@@ -1003,7 +1003,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
 
     #[test]
     fn the_claim_asks_each_unit_from_inside_and_holds_where_none_reaches_the_manager() {
-        // Requirement: decision 0327, point 5. Technique: scenario on a
+        // Decision 0327, point 5. Technique: scenario on a
         // stand-in machine -- the keyring, root's with a local socket,
         // asked; a user's service passed over -- held, then broken by a
         // keyring that reaches the private socket. Oracle: the decision's
@@ -1040,7 +1040,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
 
     #[test]
     fn only_the_unit_its_grant_names_and_its_file_says_is_not_judged() {
-        // Requirement: decision 0327's table, the container host's line
+        // Decision 0327's table, the container host's line
         // (CONTRIBUTING §15.17, Q-550). Technique: partition -- the unit
         // named with its grant in its file; named without it; another unit
         // named while this one, granted, reaches; an argument without its
@@ -1240,7 +1240,7 @@ Num       RefCount Protocol Flags    Type St Inode Path
 
     #[test]
     fn what_is_reached_inside_is_said_a_line_each() {
-        // Requirement: decision 0327 -- a socket under another process's
+        // Decision 0327 -- a socket under another process's
         // root counts as reached. Technique: scenario -- a stand-in /proc
         // of one process whose root holds a socket. Oracle: proc(5) and
         // unix(7).

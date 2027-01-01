@@ -279,7 +279,7 @@ fn keys(text: &str) -> Vec<(&str, &str)> {
 
 #[test]
 fn each_machine_s_entry_starts_atomos_setup_from_its_uki_as_the_specification_writes_one() {
-    // Requirement: the medium starts atomos Setup for the machine chosen,
+    // The medium starts atomos Setup for the machine chosen,
     // which installs it (decision 0133 as amended 2026-12-26, M8.29), and
     // never its system. Technique: partition by the number of machines,
     // one and several. Oracle: the Boot Loader Specification's entries of
@@ -457,7 +457,7 @@ fn a_medium_of_no_machine_or_one_too_large_or_on_a_smaller_disk_is_refused() {
 
 #[test]
 fn a_small_medium_is_a_seed_of_the_fuzz_target_read_image() {
-    // Requirement: the reader of a medium's menu (`loader/loader.conf`, the
+    // The reader of a medium's menu (`loader/loader.conf`, the
     // entry it names, the UKI that entry starts) is reached by the fuzz
     // target `read_image` from its corpus, not only through a FAT the
     // fuzzer would have to build from nothing (the review of mediumsetup,

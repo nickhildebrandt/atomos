@@ -145,7 +145,7 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     assert!(matches!(updater.root_hash(), Err(Error::Read { .. })));
 }
 
-/// Requirement: decision 0078, amended 2026-12-23 -- the version a machine
+/// Decision 0078, amended 2026-12-23 -- the version a machine
 /// runs is the one its image says in `/usr/lib/os-release`, on the root
 /// dm-verity verifies, and never a name anything else gives it: not
 /// `/etc/os-release`, not the name of a UKI on the ESP. Technique: the
@@ -394,7 +394,7 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
     assert!(why.contains("does not hold two slots"), "{why}");
 }
 
-/// Requirement: decision 0078 (check 5, amended 2026-12-23) -- the root
+/// Decision 0078 (check 5, amended 2026-12-23) -- the root
 /// hash the running system was verified against is the one the identifier
 /// of the verified root's device names, as the kernel shows it; one that
 /// names none is said with where it was read and why.
@@ -462,7 +462,7 @@ fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said() {
 
 #[test]
 fn a_version_s_reason_is_left_whole_readable_by_all_and_alone_of_its_two_kinds() {
-    // Requirement: M9.63 -- the restart's wait, an account of its own
+    // M9.63 -- the restart's wait, an account of its own
     // (`atomos-restart`), reads the version and the deadline the writer
     // leaves in its reason; a version pushed again with the quorum kept
     // leaves no `risked` of a push that risked it. Technique: state
@@ -506,7 +506,7 @@ fn a_version_s_reason_is_left_whole_readable_by_all_and_alone_of_its_two_kinds()
 
 #[test]
 fn a_version_no_line_holds_is_no_reason_and_a_reason_that_does_not_read_is_said() {
-    // Requirement: M9.63 -- the writer leaves no reason a line would split,
+    // M9.63 -- the writer leaves no reason a line would split,
     // and the wait says a reason it cannot read rather than take it for
     // none. Technique: error guessing -- a version with a line's end, a
     // reason that is a directory. Oracle: decision 0067 as amended

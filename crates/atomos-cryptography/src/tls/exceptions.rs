@@ -262,7 +262,7 @@ mod tests {
         DeclaredException { named, allows }
     }
 
-    /// Requirement: the file a machine keeps its exceptions in is read back
+    /// The file a machine keeps its exceptions in is read back
     /// as written, each name in lower case, servers and sites apart, and
     /// nothing else is allowed. Technique: equivalence partitions of the
     /// two kinds and the two allowances. Oracle: the exceptions declared.
@@ -309,7 +309,7 @@ mod tests {
         assert_eq!(Exceptions::none().written(), "");
     }
 
-    /// Requirement: a line that is not one exception is refused, by its
+    /// A line that is not one exception is refused, by its
     /// number, rather than guessed at -- no wildcard, no network, no IPv6
     /// address, no name twice; a server's IPv4 address is a name. Technique:
     /// one fault each, among good lines. Oracle: the form's rules.
@@ -385,7 +385,7 @@ mod tests {
         );
     }
 
-    /// Requirement: an exception names one host and nothing wider. Technique:
+    /// An exception names one host and nothing wider. Technique:
     /// boundary values of RFC 1123's lengths, and the forms that are not
     /// one host. Oracle: RFC 1123 section 2.1.
     #[test]
@@ -429,7 +429,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a machine with no file applies none, one with a file
+    /// A machine with no file applies none, one with a file
     /// applies what it holds, and a file it cannot take makes no client
     /// rather than one that guesses. Technique: the file absent, good,
     /// refused, too long, and a directory in its place. Oracle: what was
@@ -475,7 +475,7 @@ mod tests {
         assert!(Exceptions::machine().is_ok());
     }
 
-    /// Requirement: a client fetching for a need asks each server atomos
+    /// A client fetching for a need asks each server atomos
     /// approves for it as approved, and a server a declared exception
     /// names as that allows where it allows less; the servers of another
     /// need, and the sites served, are not touched. Technique: equivalence
@@ -534,7 +534,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: whatever a project declares is read back as
+        /// Whatever a project declares is read back as
         /// written. Technique: property over generated names and
         /// allowances. Oracle: the exceptions declared.
         #[test]
@@ -555,7 +555,7 @@ mod tests {
             prop_assert_eq!(Exceptions::read(&exceptions.written()), Ok(exceptions));
         }
 
-        /// Requirement: the reader answers or refuses, and never panics.
+        /// The reader answers or refuses, and never panics.
         /// Technique: property over arbitrary text. Oracle: the reader
         /// returns.
         #[test]

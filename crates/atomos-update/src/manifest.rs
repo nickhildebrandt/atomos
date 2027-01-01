@@ -966,7 +966,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_version_of_no_deadline_is_signed_none_and_read_back() {
-        // Requirement: M9.63, D-20261229-2152-4 -- a version not marked
+        // M9.63, D-20261229-2152-4 -- a version not marked
         // security-critical waits for the machine's next restart: its
         // manifest signs no deadline. Technique: round trip. Oracle: the
         // line `deadline none`, and the manifest read back.

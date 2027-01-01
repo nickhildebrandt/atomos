@@ -422,7 +422,7 @@ fn a_machine_that_dials_has_its_tracker_count_and_stamp_each_connection() {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: measurement 0097 -- the thresholds the build writes for
+    /// Measurement 0097 -- the thresholds the build writes for
     /// the least table, and the claim `firewall:handshake_thresholds` asks,
     /// are the ones `atomos-connection-table` writes for the table it sizes:
     /// the twins of `atomos_config::filtering` and the program's crate one

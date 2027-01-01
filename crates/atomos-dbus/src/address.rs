@@ -650,7 +650,7 @@ mod tests {
 
         #[test]
         fn a_socket_s_address_names_its_path_whatever_bytes_it_holds(path in proptest::collection::vec(1_u8..=255, 1..40)) {
-            // Requirement: the address of a socket at any path names that
+            // The address of a socket at any path names that
             // path, written so that no byte of it ends the value or the
             // address. Technique: property over every path without NUL.
             // Oracle: the grammar's reading of what is written.
@@ -662,6 +662,7 @@ mod tests {
             prop_assert_eq!(read_back[0].place(), Ok(Place::Path(path)));
         }
 
+        /// Verifies: REQ-BUS-166. Technique: property over every
         #[test]
         fn every_address_the_writer_writes_is_read_back(
             transport in "[a-z]{1,8}",
@@ -670,7 +671,6 @@ mod tests {
                 0..4,
             ),
         ) {
-            // Verifies: REQ-BUS-166. Technique: property over every
             // transport's name, any number of keys and any bytes of their
             // values, none among them. Oracle: the grammar's reading of
             // what is written, which refuses a byte left unescaped.
@@ -686,13 +686,13 @@ mod tests {
             prop_assert_eq!(read_back, Ok(vec![address]));
         }
 
+        /// Verifies: REQ-BUS-166. Technique: property over every
         #[test]
         fn a_value_holding_a_byte_outside_the_plain_set_unescaped_is_refused(
             before in r"[-0-9A-Za-z_/.\\*]{0,12}",
             outside in r"[^-0-9A-Za-z_/.\\*%,;]",
             after in "[^,;]{0,8}",
         ) {
-            // Verifies: REQ-BUS-166. Technique: property over every
             // character outside the plain set that ends no value -- ASCII
             // or not, `=` and `:` among them -- after any plain bytes and
             // before anything. Oracle: specification -- "Server

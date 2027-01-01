@@ -721,7 +721,7 @@ fn where_no_log_is_nothing_is_read_and_a_reopening_begins_none() {
 
 #[test]
 fn an_admission_made_against_a_checkpoint_the_register_never_certified_is_refused() {
-    // Requirement: an admission atomos Setup makes names the register's
+    // An admission atomos Setup makes names the register's
     // checkpoint its bundle carried, and the writer logs it only where its
     // own log certified that checkpoint (decision 0379 item 16: the state
     // Setup acted on is bound into the `enrol`-signed act). Technique:
@@ -819,7 +819,7 @@ fn an_admission_made_against_a_checkpoint_the_register_never_certified_is_refuse
 
 #[test]
 fn an_admission_names_the_list_entry_of_the_key_that_signed_it() {
-    // Requirement: the device part of an admission made in Setup names the
+    // The device part of an admission made in Setup names the
     // administrator list's entry of the key that made it (roadmap M8.14),
     // and the writer holds it to the act's first signature. Technique: the
     // signer's entry, another listed key's, and an act without a device

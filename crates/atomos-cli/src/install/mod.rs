@@ -718,7 +718,7 @@ mod tests {
 
     #[test]
     fn atomos_install_asks_the_one_erasure_s_questions_and_its_old_question_is_gone() {
-        // Requirement: the coordinator's ruling of 2026-12-30 on the
+        // The coordinator's ruling of 2026-12-30 on the
         // independent review of realuse-r4-1, decision 5 -- `atomos install`
         // asks the same questions through the same code as atomos Setup, one
         // act with one confirmation: a blank disk is asked nothing; a disk
@@ -812,7 +812,7 @@ mod tests {
 
     #[test]
     fn the_project_s_certificates_are_read_from_its_keys_or_there_are_none() {
-        // Requirement: the independent review of realuse-r4-1, finding 1 --
+        // The independent review of realuse-r4-1, finding 1 --
         // `atomos install` tells this project's installations by the
         // project's db certificate; none where it is not there or does not
         // read. Technique: partition -- the certificate, none, no
@@ -828,7 +828,7 @@ mod tests {
 
     #[test]
     fn a_device_is_asked_for_where_a_serial_is_not_named_or_names_a_block_device() {
-        // Requirement: §6b, a run that would stop to ask is refused before
+        // §6b, a run that would stop to ask is refused before
         // the build where nobody is there to answer. Technique: partition
         // -- every disk a named file, one serial not named, one named a
         // device of characters. Oracle: the file's kind.
@@ -856,7 +856,7 @@ mod tests {
 
     #[test]
     fn a_cache_that_cannot_be_made_stops_the_installation_before_a_disk_is_laid_out() {
-        // Requirement: `atomos install` lays each disk out in the cache,
+        // `atomos install` lays each disk out in the cache,
         // made its own; one that cannot be made is said (§6). Technique:
         // example, the cache under a file. Oracle: what is said.
         use atomos_installer::installation::FrontEnd as _;
@@ -898,7 +898,7 @@ mod tests {
 
     #[test]
     fn a_disk_that_is_a_file_is_given_the_record_of_what_was_written_beside_it() {
-        // Requirement: REQ-TESTIMAGE-11, an installed disk image held to what
+        // REQ-TESTIMAGE-11, an installed disk image held to what
         // its version keeps as a build's image is. Technique: equivalence
         // partitions -- disks named by any ending, a record that is not
         // there. Oracle: the files beside them, and the refusal's words.

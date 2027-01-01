@@ -1391,7 +1391,7 @@ mod tests {
 
     #[test]
     fn a_reading_whose_pieces_are_refused_by_an_error_of_their_own_ends_with_it() {
-        // Requirement: a stream read in pieces and bounded, or written, in
+        // A stream read in pieces and bounded, or written, in
         // `each` ends with `each`'s own error, and a failed read with the
         // same type, made from what reading said. Technique: a bound of
         // three bytes over a stream of five read a byte at a time, between

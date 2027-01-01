@@ -288,7 +288,7 @@ fn the_serial_line_s_agent_never_tried_fails_the_claim() {
     );
 }
 
-/// Requirement: decision 0152 §7 with decision 0078 -- a vault that does
+/// Decision 0152 §7 with decision 0078 -- a vault that does
 /// not open starts the updater's fallback on a machine an administrator
 /// signs versions for, whose updater keeps one, and is claimed to there.
 /// Technique: equivalence partitioning over the ways a vault opens at
@@ -464,7 +464,7 @@ fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     assert_eq!(given, ["networks:secret_from_vault/wan"]);
 }
 
-/// Requirement: decision 0152 §7 as amended 2026-12-26 (Q-499, roadmap
+/// Decision 0152 §7 as amended 2026-12-26 (Q-499, roadmap
 /// M7.34) -- a vault that does not open never takes the machine down: the
 /// keyring's unit asks systemd for nothing as it fails, nothing of the
 /// network's waits for it, and the vault's gate starts the fallback on a
@@ -573,7 +573,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
     }
 }
 
-/// Requirement: Q-499 and roadmap M7.34 -- what needs no secret runs
+/// Q-499 and roadmap M7.34 -- what needs no secret runs
 /// whether the vault opened or not: the network's backend and the firewall
 /// where there are networks, the resolver where the machine serves one,
 /// each claimed to be behind no gate and broken by a drop-in that puts it
@@ -650,7 +650,7 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
     );
 }
 
-/// Requirement: decision 0338 item 2 with Q-499 and decision 0152 -- on an
+/// Decision 0338 item 2 with Q-499 and decision 0152 -- on an
 /// image of the preview the atomos Network Manager owns the links and
 /// NetworkManager is not in it, so the network's half of the vault's claims
 /// names the atomos Network Manager's unit: it serves without the vault, and
@@ -707,7 +707,7 @@ fn on_two_pools(unlock: &str) -> atomos_config::schema::Config {
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
-/// Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- where the
+/// REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- where the
 /// machine keeps its device vault on a pool, the barrier before the pools
 /// is claimed taken as written: `atomos-pools` measured into PCR 11, the
 /// machine halted where it fails, every pool's creation and import ordered

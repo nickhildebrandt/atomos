@@ -44,7 +44,7 @@ const SCOPES: [Scope; 12] = [
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: a prefix holds exactly the addresses of its range
+    /// A prefix holds exactly the addresses of its range
     /// (M3.237; RFC 4632 section 3.1). Technique: property over any
     /// address, length and probe of both families. Oracle: integer range
     /// arithmetic.
@@ -71,7 +71,7 @@ proptest! {
         prop_assert_eq!(Prefix::of_mask(address, prefix.mask()), Some(prefix));
     }
 
-    /// Requirement: one prefix covers another exactly where its range
+    /// One prefix covers another exactly where its range
     /// holds the other's (M3.237). Technique: property over two prefixes
     /// of one address space. Oracle: integer range arithmetic.
     #[test]
@@ -101,7 +101,7 @@ proptest! {
         );
     }
 
-    /// Requirement: a cover holds every address of its ranges and no
+    /// A cover holds every address of its ranges and no
     /// other, each network once (M3.237). Technique: property over up to
     /// four ranges of IPv4 and a probe. Oracle: integer range membership.
     #[test]
@@ -125,7 +125,7 @@ proptest! {
         }
     }
 
-    /// Requirement: the networks of a scope are exactly the addresses whose
+    /// The networks of a scope are exactly the addresses whose
     /// most specific block is of it (M3.237; RFC 6890's longest match).
     /// Technique: property over any address. Oracle: the lookup of the
     /// one most specific block.

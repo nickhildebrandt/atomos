@@ -303,6 +303,7 @@ mod tests {
         assert_eq!(modules(&nodes, &placed), ["zzz-install", "aaa-copy"]);
     }
 
+    /// Verifies: C-ORDER-1.
     #[test]
     fn a_step_comes_after_what_it_reads_and_a_cheap_step_a_program_needs_comes_first() {
         // The program reads what the cheap step writes, and so waits for it --

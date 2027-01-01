@@ -274,7 +274,7 @@ fn starts_before(
     ordered && (requires || !needed)
 }
 
-/// Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- the start's
+/// REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- the start's
 /// order where the TPM opens the vault: the early unit opens the unlock key
 /// from the seal on the ESP; the barrier measures `atomos-pools`, which
 /// closes the seal; only then is a pool created or imported, by the identity

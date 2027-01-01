@@ -898,7 +898,7 @@ mod tests {
 
     #[test]
     fn a_pair_is_made_of_a_kind_of_its_own_algorithm_alone() {
-        // Verifies: the build's material is made by its register kinds
+        // The build's material is made by its register kinds
         // (M4.62): an OpenSSH pair of an Ed25519 kind, a WireGuard pair of
         // an X25519 kind, and neither of another.
         // Technique: partition of the kinds by algorithm (oracle: the

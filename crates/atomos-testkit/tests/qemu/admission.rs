@@ -574,7 +574,7 @@ $B poweroff -f
 /// Verifies: M8.64. Technique: breaker. Oracle: observation.
 #[test]
 fn atomos_install_says_a_disk_under_a_mounted_btrfs_over_luks_in_use_beside_the_free_one() {
-    // Requirement: a refusal for serials no disk attached has names every
+    // A refusal for serials no disk attached has names every
     // disk attached that could be meant, as the admission's exclusive open
     // finds it -- a disk whose partition is a LUKS volume with a btrfs
     // mounted in it in use, never offered to be written over, though no

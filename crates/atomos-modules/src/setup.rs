@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn setup_s_limit_is_its_writing_s_two_hours_after_its_longest_waits() {
-        // Requirement: the coordinator's ruling of 2026-12-30 on the
+        // The coordinator's ruling of 2026-12-30 on the
         // independent review of realuse-r4-1, decision 2 -- the write gets
         // its whole two hours whenever the answer comes. Technique: example.
         // Oracle: the installer's own bounds of its two waits.
@@ -408,7 +408,7 @@ mod tests {
 
     #[test]
     fn setup_s_unit_is_the_one_the_signer_admits_to_make_keys() {
-        // Requirement: REQ-TPM-33, a key made at the installation alone.
+        // REQ-TPM-33, a key made at the installation alone.
         // Technique: example. Oracle: the signer's one name of Setup's
         // installation unit, the one unit an operation that makes a key is
         // admitted to (`atomos_signer::admission::INSTALLATION`).
@@ -420,7 +420,7 @@ mod tests {
 
     #[test]
     fn a_unit_is_kept_out_of_setup_by_the_parameter_atomos_init_admits() {
-        // Requirement: M8.29, nothing of a pool's and not the SSH host key's
+        // M8.29, nothing of a pool's and not the SSH host key's
         // opener starts in Setup. Technique: example. Oracle: the parameter
         // `atomos-init` lets the kernel's line end in (decision 0260), as
         // systemd.unit(5)'s ConditionKernelCommandLine= reads an assignment
@@ -438,7 +438,7 @@ mod tests {
 
     #[test]
     fn a_member_is_named_as_the_claim_of_its_partition_finds_it() {
-        // Requirement: M8.29, the disks Setup lays out and the claims of
+        // M8.29, the disks Setup lays out and the claims of
         // the configuration name a pool's member alike. The installer names a member through the image crate,
         // `atomos-pools` finds it by its own as the machine starts, and the
         // claim of its partition finds it on the machine by the

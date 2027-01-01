@@ -171,7 +171,7 @@ fn a_format_asserts_on_a_string_and_on_nothing_else() {
     assert!(holds(&of, &json!(20_261_220)));
 }
 
-/// Requirement: a document of others is not refused for a host atomos
+/// A document of others is not refused for a host atomos
 /// would not ask; the string is taken as text and named as not judged (the
 /// coordinator, 2026-12-29). Technique: partition, a format alone and one
 /// inside a combination, a host only atomos-uri refuses and one RFC 3986

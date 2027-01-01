@@ -362,7 +362,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-BOOT-247, REQ-BOOT-251. Requirement: decision 0304 §3
+    /// Verifies: REQ-BOOT-247, REQ-BOOT-251.
+    ///
+    /// Decision 0304 §3
     /// -- a writer writes a copy only on an ESP whose volume leaves the
     /// room, as atomos-fat reads its boot sector; an ESP laid before keeps
     /// its file system. Technique: partition (a volume that leaves the

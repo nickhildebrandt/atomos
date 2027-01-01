@@ -372,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_write_gives_its_attributes_first_and_the_firmware_s_rules_hold() {
-        // Requirement: the stand-in refuses what a machine refuses.
+        // The stand-in refuses what a machine refuses.
         // Technique: one case of each refusal. Oracle: Linux 6.12's
         // efivarfs_file_write and validate_boot_order; UEFI 2.10 section
         // 8.2.1's SetVariable; EDK II's bounds.

@@ -237,7 +237,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the greeter is answered by the unit the image runs the
+    /// The greeter is answered by the unit the image runs the
     /// login screen in (block greeterunit). Technique: reference. Oracle:
     /// the login screen's program's name, `atomos-greeter`, and the unit
     /// named after it.

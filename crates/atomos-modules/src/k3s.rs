@@ -1168,7 +1168,7 @@ mod tests {
         SIZE, VERSION, authorities, pods_ask, pods_resolver, server, settings,
     };
 
-    /// Requirement: decision 0148 as amended 2026-12-27 (D-20261226-1701,
+    /// Decision 0148 as amended 2026-12-27 (D-20261226-1701,
     /// Q-623) -- k3s starts with its authorities laid down or not at all,
     /// they are laid down once the vault is open and once, k3s alone is
     /// started again (its crash, a member not answering yet), and nothing
@@ -1218,7 +1218,9 @@ mod tests {
         }
     }
 
-    /// Verifies: STD-SEC-32 (CONTRIBUTING §15.17). Requirement: the one unit
+    /// Verifies: STD-SEC-32 (CONTRIBUTING §15, STD-SEC-32.17).
+    ///
+    /// The one unit
     /// the unit builder writes with the container host's exception, which
     /// lifts its baseline whole, is the unit the grant names where the
     /// running machine's claim lets it through
@@ -1322,7 +1324,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-BOOT-223. Requirement: the kubelet, and the kube-proxy
+    /// Verifies: REQ-BOOT-223.
+    ///
+    /// The kubelet, and the kube-proxy
     /// in the same process, give k3s's own process a weight to the kernel's
     /// killer above the base's and below every pod's, not their default
     /// -999, which a guest showed tied it with the base (the coordinator's
