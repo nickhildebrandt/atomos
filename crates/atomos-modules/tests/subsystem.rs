@@ -16,7 +16,9 @@ use atomos_engine::plan::Auxiliary;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::hardening::APPARMOR;
 use atomos_modules::subsystem;
+use atomos_network_manager::command_line::{COMMAND_LINE, ENGINE, RECONCILE};
 use atomos_programs::NETWORK_MANAGER;
+use atomos_testkit::command_line::{started, unit_commands};
 
 use common::files::text;
 use common::oracle::{laid_out, scratch};
@@ -426,8 +428,8 @@ fn the_preview_s_image_carries_the_atomos_network_manager_s_account_unit_and_res
         &format!("/etc/systemd/system/{NETWORK_MANAGER_UNIT}"),
     );
     assert_eq!(
-        directives(&unit).get("ExecStart").map(String::as_str),
-        Some(NETWORK_MANAGER.path)
+        directives(&unit).get("ExecStart"),
+        Some(&format!("{} reconcile", NETWORK_MANAGER.path))
     );
     let bonding = text(&image, "/etc/modprobe.d/90-atomos-bonding.conf");
     assert!(
@@ -563,6 +565,8 @@ fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
     // decision's list, and systemd.exec(5)/systemd.service(5)'s spelling.
     let unit = unit_of(&subsystem::unit());
     let said = directives(&unit);
+    // The reconciler, by its command's word (its tree's `reconcile`).
+    let start = format!("{} reconcile", NETWORK_MANAGER.path);
     for (directive, value) in [
         ("Type", "notify"),
         ("WatchdogSec", "30s"),
@@ -573,7 +577,7 @@ fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
         ("RuntimeDirectory", "atomos-network-manager"),
         ("FileDescriptorStoreMax", "2"),
         ("NotifyAccess", "main"),
-        ("ExecStart", NETWORK_MANAGER.path),
+        ("ExecStart", start.as_str()),
     ] {
         assert_eq!(
             said.get(directive).map(String::as_str),
@@ -595,6 +599,80 @@ fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
     for ordered in ["network.target", "network-online.target"] {
         assert!(before.contains(&ordered), "{ordered} in:\n{unit}");
     }
+}
+
+/// The directives of a unit that run a command, as systemd.service(5)
+/// names them.
+const COMMAND_LINES: [&str; 7] = [
+    "ExecCondition",
+    "ExecStartPre",
+    "ExecStart",
+    "ExecStartPost",
+    "ExecReload",
+    "ExecStop",
+    "ExecStopPost",
+];
+
+/// Every command line of a unit `image` holds that starts the atomos
+/// Network Manager, each with where it is: the words the program
+/// receives after its path, as systemd reads them.
+fn network_manager_starts(image: &Rootfs) -> Vec<(String, Vec<String>)> {
+    let mut starts = Vec::new();
+    for (path, _) in image.under("/etc/systemd/system") {
+        let Some(unit) = image
+            .read(&format!("/{path}"))
+            .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        else {
+            continue;
+        };
+        for directive in COMMAND_LINES {
+            let commands =
+                unit_commands(unit, directive).unwrap_or_else(|why| panic!("/{path}: {why}"));
+            for (_, words) in commands {
+                if let Some((program, words)) = words.split_first()
+                    && program == NETWORK_MANAGER.path
+                {
+                    starts.push((format!("/{path}: {directive}"), words.to_vec()));
+                }
+            }
+        }
+    }
+    starts
+}
+
+/// Verifies: REQ-ARG-17, REQ-NET-703. Technique: partition -- every
+/// command line that starts the atomos Network Manager: its reconciler's
+/// unit in the preview's image, and its engines' template. No case's
+/// golden copy holds either, so `tests/started.rs`, which reads the golden
+/// copies' start lines, reads neither. Oracle: specification -- the
+/// program's own command tree, which refuses no word at all as "missing
+/// command"; a unit it refuses is a network manager that never starts.
+#[test]
+fn every_start_of_the_atomos_network_manager_is_read_by_its_own_tree() {
+    let mut engines = Rootfs::new();
+    atomos_modules::systemd::install(
+        &mut engines,
+        atomos_modules::systemd::ID,
+        &atomos_modules::network_engines::unit(subsystem::ACCOUNT, 1),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut refused = Vec::new();
+    let mut commands = BTreeMap::new();
+    for image in [previewed(), engines] {
+        for (place, words) in network_manager_starts(&image) {
+            match started(&COMMAND_LINE, &words) {
+                Ok(invocation) => {
+                    *commands.entry(invocation.command().name).or_insert(0_usize) += 1;
+                }
+                Err(why) => refused.push(format!("{place}: {why}")),
+            }
+        }
+    }
+    assert_eq!(refused, Vec::<String>::new());
+    assert_eq!(
+        commands,
+        BTreeMap::from([(ENGINE.name, 1), (RECONCILE.name, 1)])
+    );
 }
 
 /// Verifies: REQ-NET-703. Technique: partition (a path it cannot start
