@@ -1,23 +1,26 @@
 # 0156 -- The simplification audit's first measured cuts: clap's colour, `secrecy`, the installer stub and the JUnit oracle
 
-**Date:** 2026-12-20 · **Status:** amended; accepted (the coordinator's, under the
-owner's standing "always get every optimisation out", 2026-12-20; E1 the
-owner's, by voice, 2026-12-20: dropped) · **Paragraphs:** §3, §4, §5, §6b,
-§7 · roadmap M0.90 to M0.94 · **Amends:** [0012](0012-the-vault-format.md)
-(`secrecy`), [0028](0028-one-way-of-speaking.md) (`atomos-tui`'s secret) and
+**Date:** 2026-12-20 · **Status:** amended; accepted (the coordinator's,
+under the owner's standing "always get every optimisation out", 2026-12-20;
+E1 the owner's, by voice, 2026-12-20: dropped) · **Paragraphs:** §3, §4, §5,
+§6b, §7 · roadmap M0.90 to M0.94 · **Amends:**
+[0012](0012-the-vault-format.md) (`secrecy`),
+[0028](0028-one-way-of-speaking.md) (`atomos-tui`'s secret) and
 [Q-054](../QUESTIONS.md#settled) (the installer's crate), and since
 2026-12-27 [0242](0242-atomos-s-own-secret-service.md) (each secret of the
-store sealed on its own) · the
-simplification audit of 2026-12-20
+store sealed on its own) · the simplification audit of 2026-12-20
 (`atomos-coordination/research/simplification-audit.md`, findings E1, E8
 D3/D8, X10/I5 and C9) · **Amended by:** archreview-r1 (2026-12-22, the
 coordinator's call: the box moved to the leaf crate `atomos-secret`, with
-the one credential reader); the secretmemory block (2026-12-27, the
-owner's D-20261224-1434-23: the box's bytes in secret memory, the leaf on
+the one credential reader); the secretmemory block (2026-12-27, the owner's
+D-20261224-1434-23: the box's bytes in secret memory, the leaf on
 `atomos-syscall-process`); the secretopen block (2026-12-28, the
 coordinator's split of coretech-r21 D2-32: a credential opened through no
 link and judged by its descriptor, one reader of a key of a fixed length,
-`atomos-secret` on `atomos-syscall-process`)
+`atomos-secret` on `atomos-syscall-process`); the secretequality block
+(2026-12-31, the coordinator's brief after the assurance drill's K1 and L1:
+two secrets compared in constant time by construction, and two more rules
+read from the code)
 
 ## Context
 
@@ -418,3 +421,39 @@ opened; it needs `/proc` in every unit and a second open, for a file only
 the unit's manager can lay in a directory that is the unit's alone.
 `libc`'s constants in `atomos-secret`: a second place the C library's
 numbers are named.
+
+## Amendment of 2026-12-31: two secrets compared, and what is done with an exposed one
+
+*The coordinator's brief after the assurance drill's K1 -- `Code::is` of
+atomos-recovery written with `==`, which every test passed -- and L1 --
+atomos-dyndns's start line written with its TSIG key --, built by the
+secretequality block.* Item 4 named "the one rule read from the code". A
+secret type keeps no `PartialEq` and no `Display`, by construction; what
+`expose_secret` gives back is plain bytes or text, and no type keeps those
+from `==` or from a `format!`.
+
+1. **Two secrets compared by construction.**
+   `atomos_cryptography::secret::equal_held` takes two secrets as
+   `atomos_secret` holds them -- a `SecretBox` of bytes, of an array of
+   bytes or of text, or a `Buffer` -- through a trait sealed in
+   `atomos-cryptography`, and compares their bytes by `CRYPTO_memcmp`;
+   `secret::equal` stays the comparison of a secret with bytes. It is a
+   function of the crate that has OpenSSL, not a method of `atomos-secret`,
+   which stays a leaf without it (item 4; the amendment of 2026-12-22).
+   Every comparison of two secrets in a crate built with
+   `atomos-cryptography` moved onto it.
+2. **Two more rules read from the code,** each a security invariant where
+   construction cannot hold, as item 4's: a secret compared in constant time
+   (CONTRIBUTING §5d rule 56, C-SECRET-2), in the crates built with
+   `atomos-cryptography`, and no secret said (§5d rule 57, C-SECRET-3), in
+   every crate. Each reads what is done with an exposed secret, by its
+   breakers. Rule 48's carriers widen to the system's strings and a lock or
+   a cell of a plain carrier; its words were measured for `passwd`, `pwd`
+   and `apikey`, and none names a secret here.
+
+*Left as it was.* A crate that holds secrets but is not built with
+`atomos-cryptography` keeps off OpenSSL; whether such a crate needs a
+comparison of its own is the coordinator's question of 2026-12-31. Of the
+two that compared an exposed secret then, atomos-tui compared a typed line
+with the word it asked for, which is no secret, and the clipboard history
+two copies, for an equality its tests alone use.
