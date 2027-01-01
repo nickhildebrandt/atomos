@@ -37,9 +37,13 @@
 //! and the system keeps a shown password's selection from the middle
 //! button elsewhere (D-20261227-2253-3, `03-secretselectionend`).
 //!
-//! Every pointer action waits for the page to have read the keys before
-//! it: QEMU queues keys and plays them a few milliseconds apart, and hands
-//! the pointer's events on at once.
+//! Chromium, started in the background with no activation token, shows
+//! its window without the keyboard's focus (the rulebook's R22.88): the
+//! page says so as it is ready, and the person gives the window the focus
+//! before the first step, as she gives it any window an app shows of its
+//! own. Every pointer action waits for the page to have read the keys
+//! before it: QEMU queues keys and plays them a few milliseconds apart,
+//! and hands the pointer's events on at once.
 
 use std::path::Path;
 
@@ -47,12 +51,15 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::{Button, click, drag};
 
 use super::desktop::{SCREEN, as_ada, as_ada_until, settled};
+use super::desktop_apps::{focused_by_the_person, open_in};
+use super::desktop_logout::{RECORD, focused};
 
 /// The page, written into `ada`'s home: three fields one above the other,
 /// sized by the window's height so that the pointer finds each at the same
 /// share of the screen, and a script that says every event in a console
 /// line, with what the password field and the text area hold and which
-/// part of the password is selected. F2 in the password field shows it in
+/// part of the password is selected, and the window's size as the page
+/// begins and at every change of it. F2 in the password field shows it in
 /// the clear, as a page's eye button does.
 const PAGE: &str = r#"<!doctype html>
 <meta charset="utf-8">
@@ -86,9 +93,13 @@ document.addEventListener("keyup", (event) => {
 }, true);
 document.addEventListener("mouseup", (event) => say("mouseup:" + event.button, event.target.id), true);
 window.addEventListener("focus", () => say("focus", "window"));
+function sized() {
+  console.log("COPIEDSECRETS-WINDOW " + window.innerWidth + "x" + window.innerHeight +
+    " of " + window.outerWidth + "x" + window.outerHeight);
+}
+window.addEventListener("resize", sized);
 plain.focus();
-console.log("COPIEDSECRETS-WINDOW " + window.innerWidth + "x" + window.innerHeight +
-  " of " + window.outerWidth + "x" + window.outerHeight);
+sized();
 say("ready", document.hasFocus() ? "focused" : "unfocused");
 </script>
 "#;
@@ -106,6 +117,16 @@ const PROFILE: &str = "/home/ada/copied-secrets-profile";
 
 /// Chromium's unit for the step.
 const UNIT: &str = "copied-secrets-chromium";
+
+/// The application id Chromium names the window of a page it shows by
+/// `--app` (`xdg_toplevel.set_app_id`) from the page's file `page`:
+/// `chrome-`, the URL's host (a file's has none), `_`, its path with each
+/// `/` a `_`, `-` and the profile's directory, `Default` for a profile's
+/// first. The compositor's record named the window of [`PAGE_FILE`] so on
+/// 2026-12-31 (atomos-build5).
+fn window_app(page: &str) -> String {
+    format!("chrome-_{}-Default", page.replace('/', "_"))
+}
 
 /// The password, as the page's script writes it (`encodeURIComponent`).
 const PASSWORD: &str = "secret-4Kp";
@@ -204,16 +225,47 @@ fn qmp_of(machine: &Machine) -> atomos_qemu::monitor::Qmp {
         .unwrap_or_else(|error| panic!("QMP: {}", atomos_error::said(&error)))
 }
 
-/// Chromium's window given the keyboard as a person gives it, by a click
-/// in the ordinary field the page says back, and the keyboard shown to
-/// reach the page by a Shift it says back too; the count of the page's
-/// lines up to the Shift's. The page has the focus within Chromium as soon
-/// as it is drawn, but a key pressed before the compositor hands its window
-/// the keyboard is lost, and a window the session draws later takes the
-/// keyboard as it comes (runs of 2026-12-26 on atomos-build12 and
-/// atomos-build16, Chromium started beside the session's apps: the page
-/// ready, focused once at its start and again at a click, and no key
-/// reached it).
+/// Chromium's window, shown without the focus -- it came with no
+/// activation token, and the compositor stacks it beneath the window with
+/// the focus (R22.88) -- and withheld it by both accounts once the
+/// compositor's record names it open: the record names another window
+/// focused, or none, and the page said no `focus@window` after the first
+/// `seen` of its lines. Then given the focus as the person gives it
+/// ([`focused_by_the_person`]), and the page's own word that its window
+/// has it, `focus@window`, waited for; the count of the page's lines up to
+/// that word.
+fn focus_given(machine: &Machine, port: u16, key: &Path, seen: usize) -> usize {
+    // The record follows the windows again from the person's next press
+    // (decision 0361): Shift alone, which asks nothing.
+    machine
+        .press(&["shift"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let window = window_app(PAGE_FILE);
+    let said = as_ada_until(
+        port,
+        key,
+        &format!("cat {RECORD} 2>/dev/null; true"),
+        &format!(
+            "the record never said a window of {window} open, the id Chromium's \
+             rule (window_app) gives {PAGE_FILE}"
+        ),
+        |said| open_in(said).contains(&window),
+    );
+    assert_ne!(focused(&said).as_deref(), Some(window.as_str()), "{said}");
+    let since: Vec<PageLine> = page_lines(port, key).into_iter().skip(seen).collect();
+    assert!(
+        since.iter().all(|line| line.event != "focus@window"),
+        "{since:?}"
+    );
+    focused_by_the_person(machine, port, key, &window);
+    let (_, seen) = until_the_page_says(port, key, seen, &["focus@window"]);
+    seen
+}
+
+/// The ordinary field given the keyboard as a person gives it, by a click
+/// in it the page says back, and the keyboard shown to reach the page by a
+/// Shift it says back too; the count of the page's lines up to the
+/// Shift's.
 fn keyboard_given(machine: &Machine, port: u16, key: &Path, seen: usize) -> usize {
     click(&mut qmp_of(machine), IN_PLAIN, SCREEN, Button::Left, 1)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -259,9 +311,14 @@ pub(crate) fn nothing_is_copied_out_of_a_password_field(machine: &Machine, port:
         ),
         "Chromium could not be started",
     );
-    let (ready, mut seen) = until_the_page_says(port, key, 0, &["ready@focused", "focus@window"]);
+    // Ready, and without the focus: a window shown on no ground of the
+    // focus gets none (R22.88), so that no key of the person's reaches it
+    // until she turns to it.
+    let (ready, seen) = until_the_page_says(port, key, 0, &["ready@"]);
+    assert_eq!(ready.event, "ready@unfocused", "{ready:?}");
+    let mut seen = focus_given(machine, port, key, seen);
     println!(
-        "Chromium's page is ready: {ready:?}\n{}",
+        "Chromium's page is ready, and its window has the focus: {ready:?}\n{}",
         as_ada(
             port,
             key,
@@ -385,4 +442,21 @@ pub(crate) fn nothing_is_copied_out_of_a_password_field(machine: &Machine, port:
         ),
         "Chromium could not be stopped",
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PAGE_FILE, window_app};
+
+    #[test]
+    fn a_page_s_window_is_named_by_chromium_s_rule_as_the_compositor_recorded_it() {
+        // The id the compositor's record named the page's window by on
+        // 2026-12-31 (atomos-build5), and a page of another path by the
+        // same rule.
+        assert_eq!(
+            window_app(PAGE_FILE),
+            "chrome-__home_ada_copied-secrets.html-Default"
+        );
+        assert_eq!(window_app("/srv/a/b.html"), "chrome-__srv_a_b.html-Default");
+    }
 }
