@@ -478,6 +478,7 @@ mod queued {
 /// The packet numbers skipped against optimistic acknowledgements.
 mod skipped_packet_numbers {
     use super::{Instant, PacketNumberFilter, PacketSpace, SpaceId, TransportErrorCode};
+    use crate::connection::spaces::unpredictable_below;
 
     /// Verifies: REQ-QUIC-6. Technique: partition. Oracle: specification.
     ///
@@ -512,6 +513,32 @@ mod skipped_packet_numbers {
         assert_eq!(
             filter.check_ack(SpaceId::Handshake, skipped..=skipped),
             Ok(())
+        );
+    }
+
+    /// Verifies: REQ-QUIC-6. Technique: partition of the bound -- 0, 1 (one
+    /// value), 2 and more -- and a property of the draws. Oracle: the
+    /// draw's specification (a peer must not predict which number is
+    /// skipped): every draw is below its bound, the bounds 0 and 1 give 0,
+    /// and of 66 draws below 2 not all are equal, which a fair draw fails
+    /// with a chance of 2 * 2^-66 = 2^-65, below 2^-64, and a constant always.
+    #[test]
+    fn a_skipped_number_is_drawn_below_its_bound_and_never_a_constant() {
+        let draw = |bound: u64| unpredictable_below(bound).expect("the random source works");
+        assert_eq!(draw(0), 0);
+        for _ in 0..66 {
+            assert_eq!(draw(1), 0);
+        }
+        for bound in [2, 3, 64, 1 << 20, u64::MAX] {
+            for _ in 0..66 {
+                assert!(draw(bound) < bound, "{bound}");
+            }
+        }
+        let draws: Vec<u64> = (0..66).map(|_| draw(2)).collect();
+        assert!(
+            draws.iter().any(|value| *value != draws[0]),
+            "66 draws below 2 all {}: a constant, no draw",
+            draws[0]
         );
     }
 }

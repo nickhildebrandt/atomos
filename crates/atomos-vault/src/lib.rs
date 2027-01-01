@@ -1049,6 +1049,20 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-VAULT-15. Technique: equivalence partitioning over
+    /// names, one put and one never put. Oracle: the requirement's entry
+    /// names, readable without the passphrase -- each entry held under its
+    /// name and none under another.
+    #[test]
+    fn a_vault_holds_the_entries_put_in_it_and_no_other() {
+        let mut made = Vault::create(&phrase("the passphrase"), Cost::FLOOR).expect("made");
+        assert!(!made.holds("isp"));
+        made.put("isp", &Buffer::from(&b"hunter2"[..]))
+            .expect("put");
+        assert!(made.holds("isp"));
+        assert!(!made.holds("tsig"));
+    }
+
     #[test]
     fn a_passphrase_and_the_unlock_key_it_gives_open_one_vault_alike() {
         // Metamorphic: opening with the passphrase and opening with the

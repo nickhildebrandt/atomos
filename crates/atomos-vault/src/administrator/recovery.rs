@@ -947,6 +947,14 @@ pub(crate) mod tests {
             changed.is_signed(&signature, &recovery),
             Err(Error::Signature { .. })
         ));
+        // The day the key was made is a day it was there to be used on.
+        let first = RecoveryUse {
+            on: "2026-12-12".parse().expect("a day"),
+            ..used.clone()
+        };
+        first
+            .is_signed(&first.signed_with(&key).expect("signed"), &recovery)
+            .expect("the day it was made");
         let early = RecoveryUse {
             on: "2026-12-11".parse().expect("a day"),
             ..used
@@ -956,6 +964,41 @@ pub(crate) mod tests {
             .expect_err("before it was made")
             .to_string();
         assert!(said.contains("before the recovery key was made"), "{said}");
+    }
+
+    /// Verifies: REQ-VAULT-341. Technique: equivalence partitioning over
+    /// the file an image carries: the key alone after a comment, nothing, a
+    /// comment alone, the key twice, the key written otherwise than OpenSSH
+    /// writes it. Oracle: the file's form as `carried` documents it -- one
+    /// line, the key as OpenSSH writes it, after lines beginning with `#`.
+    #[test]
+    fn an_image_carries_one_key_as_openssh_writes_it_and_nothing_else() {
+        let public = made().0.public().expect("public");
+        let written = public.to_string();
+        assert_eq!(
+            super::carried(&format!("# the project's recovery key\n{written}\n")),
+            Some(public.clone())
+        );
+        assert_eq!(super::carried(&written), Some(public));
+        for refused in [
+            String::new(),
+            "# a comment alone\n".to_owned(),
+            format!("{written}\n{written}\n"),
+            format!("{written}\r\n"),
+            format!(" {written}\n"),
+        ] {
+            assert_eq!(super::carried(&refused), None, "{refused:?}");
+        }
+    }
+
+    /// Verifies: REQ-VAULT-178. Technique: equivalence partitioning over
+    /// scopes: a name, and one empty. Oracle: `Recovery::scoped`'s
+    /// specification -- the scope itself, held to being a name on one line.
+    #[test]
+    fn a_scope_is_given_back_as_it_was_where_it_is_a_name() {
+        assert_eq!(Recovery::scoped("office").ok(), Some("office"));
+        assert!(Recovery::scoped("").is_err());
+        assert!(Recovery::scoped("office\nhome").is_err());
     }
 
     /// A use of `key` on `on`, admitting `name`, and its signature.

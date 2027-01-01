@@ -3,16 +3,209 @@
 # test"), a row per file and mutation: the file; the mutation, as
 # cargo-mutants names it; how many of it survived; where they stood, each
 # <line>:<column>, at the revision of the run that found them; the day the
-# first was seen; and that revision. Written by `cargo xtask __continuous
-# import` alone, from each part's newest run whose baseline passed: a
-# mutant no newer run tested keeps its row. Each row is a task of its
-# crate (roadmap M0.10): a test that tells the mutant from the code, or an
-# entry in .cargo/mutants.toml saying why no test can. A row new to the
-# table is a find; the counts are no figure, as the parts of the mutants
-# run at their own revisions and the code moves among them.
+# row entered; and that revision. Written by `cargo xtask __continuous
+# import` alone, from each part's newest run whose baseline passed and each
+# block's scoped run: a mutant no newer run tested keeps its row. Each row
+# is a task of the roadmap row ci/mutants-carriers.tsv names for its crate
+# and integrity level: a test that tells the mutant from the code, or an
+# entry in .cargo/mutants.toml saying why no test can. The rows the tree
+# before held only leave; a row new to the table is a find, seen the day
+# it enters (C-LISTS-2). The counts are no figure, as the parts of the
+# mutants run at their own revisions and the code moves among them.
 # kind: exceptions
 # columns:	path	mutation	mutants	at	seen	revision
 # subjects:	path: path	mutation: mutation in path
+crates/atomos-acme/src/client.rs	replace += with *= in Client<S>::receive	1	289:30	2026-12-31	3bf724a9
+crates/atomos-acme/src/client.rs	replace < with <= in Client<S>::receive	1	286:33	2026-12-31	3bf724a9
+crates/atomos-acme/src/server/mod.rs	replace && with || in Server::owned_order	1	1144:47	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/ppmd.rs	replace != with == in Ppmd7::alloc_context	1	890:37	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace && with || in Ppmd7::rescale	2	1270:17 1271:17	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace + with * in Ppmd7::create_successors	1	988:50	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace + with - in Ppmd7::create_successors	1	988:50	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace + with - in Ppmd7::escape_frequency	1	1372:30	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace += with *= in Ppmd7::add_symbol_to_contexts	1	1161:19	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/ppmd.rs	replace - with / in Ppmd7::spread_binary	1	1193:58	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace -= with += in Ppmd7::glue_neighbours	1	795:20	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/ppmd.rs	replace -= with += in Ppmd7::refill_free_lists	1	825:20	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace -= with += in Ppmd7::update_model	1	1105:27	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace -= with /= in Ppmd7::glue_neighbours	1	795:20	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/ppmd.rs	replace -= with /= in Ppmd7::refill_free_lists	1	825:20	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace / with * in Ppmd7::node_budget	1	745:27	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace < with <= in Ppmd7::create_successors	1	996:61	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace < with <= in Ppmd7::rescale	1	1271:40	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace < with <= in Ppmd7::spread_binary	1	1193:38	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace < with <= in See::update	1	188:23	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace > with >= in Ppmd7::glue_neighbours	1	794:49	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/ppmd.rs	replace > with >= in Ppmd7::new_state_frequency	1	1244:34	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/ppmd.rs	replace > with >= in Ppmd7::refill_free_lists	2	824:49 829:25	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace > with >= in Ppmd7::rescale	2	1298:24 1307:20	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/ppmd.rs	replace | with ^ in RangeDecoder::init	1	239:42	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/ppmd.rs	replace || with && in Ppmd7::glue_neighbours	1	805:21	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/archive.rs	delete ! in Sink<'a>::finish	1	115:27	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/archive.rs	delete ! in bounded	1	386:12	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/archive.rs	replace += with *= in read	1	274:15	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/archive.rs	replace < with <= in Archive<R>::rar5_decode	1	538:26	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/archive.rs	replace > with >= in bounded	1	393:21	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/archive.rs	replace > with >= in in_window	1	632:61	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/archive.rs	replace || with && in read	1	243:28	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/bits.rs	replace < with <= in BitReader<'a>::read_ahead	1	139:27	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	delete ! in decode_ppmd	1	107:8	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	delete field memory from struct Limits expression in decode_rar4	1	36:9	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	delete match arm 0 in rar4_filter	1	140:9	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	delete match arm 1 in rar4_filter	1	141:9	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	delete match arm 2 in rar4_filter	1	142:9	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	delete match arm 3 in rar4_filter	1	143:9	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace % with + in rar4_filter	1	139:16	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace % with / in rar4_filter	1	139:16	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace + with * in decode_ppmd	1	113:56	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace += with *= in decode_ppmd	1	117:17	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace += with *= in decode_rar5	1	71:17	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	replace += with -= in decode_ppmd	1	117:17	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace += with -= in decode_rar5	1	71:17	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	replace < with <= in decode_ppmd	1	114:56	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace < with == in decode_ppmd	1	114:56	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace < with > in decode_ppmd	1	114:56	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace <impl ByteIn for Bytes<'_>>::read_byte -> u8 with 0	1	87:9	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	replace <impl ByteIn for Bytes<'_>>::read_byte -> u8 with 1	1	87:9	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	replace decode_ppmd -> u32 with 0	1	98:5	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	replace decode_ppmd -> u32 with 1	1	98:5	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	replace decode_rar4 -> Result<u64, Error> with Ok(0)	1	35:5	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace decode_rar4 -> Result<u64, Error> with Ok(1)	1	35:5	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace decode_rar5 -> Result<u64, Error> with Ok(0)	1	55:5	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace rar4_filter -> bool with false	1	135:5	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace rar4_filter -> bool with true	1	135:5	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace rar4_filter_code -> bool with false	1	152:5	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace rar4_filter_code -> bool with true	1	152:5	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/harness.rs	replace rar4_name -> String with "xyzzy".into()	1	183:5	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/harness.rs	replace rar4_prefix_code -> u32 with 0	1	161:5	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/packed.rs	replace > with >= in <impl Read for Packed<'_, R>>::read	1	73:32	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace * with + in Audio::decoded	1	771:28	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace + with *	1	56:53	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace + with * in Audio::decoded	1	767:13	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace + with -	1	56:53	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace + with - in Audio::decoded	3	767:13 777:20 779:20	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace - with + in Audio::decoded	1	778:20	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace - with + in execute_rgb_raw	2	714:40 716:59	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace - with /	1	63:33	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace / with * in execute_audio_raw	1	817:22	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace / with * in execute_delta_raw	1	612:22	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace < with <= in execute_rgb_raw	1	694:55	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with < in execute_rgb_raw	1	717:46	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with == in Filters::parse_filter	2	331:19 331:51	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with == in execute_delta_raw	1	612:15	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with == in execute_rgb_raw	1	717:46	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with >= in Filters::define	1	422:30	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with >= in Filters::parse_filter	2	331:19 331:51	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with >= in Filters::run	1	491:26	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with >= in execute_audio_raw	1	817:15	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with >= in execute_delta_raw	1	612:15	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with >= in execute_e8_raw	1	653:15	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace > with >= in execute_rgb_raw	3	694:69 717:27 717:46	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace | with ^ in MemBitReader<'a>::bits	1	176:42	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace | with ^ in MemBitReader<'a>::number	2	201:29 201:44	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/filters.rs	replace || with && in Filters::parse_filter	1	331:32	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace & with ^ in file_header	1	436:45	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace & with | in file_header	1	436:45	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace * with + in file_header	1	460:13	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace * with / in file_header	1	460:13	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace - with + in passed	1	316:64	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace < with > in passed	1	306:40	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace << with >> in file_header	1	460:21	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace > with < in passed	1	311:26	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace > with >= in scan_volume	1	227:49	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace | with ^ in extended_times	1	812:62	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/header.rs	replace | with ^ in sizes	2	578:41 579:47	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/huffman.rs	replace -= with += in HuffmanCode::create	1	133:22	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/huffman.rs	replace -= with /= in HuffmanCode::create	1	133:22	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/huffman.rs	replace > with >= in HuffmanCode::make_table	1	177:64	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace != with == in Decoder<'a>::expand	1	597:56	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace * with + in Decoder<'a>::ppmd_codes	1	784:31	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace * with / in Decoder<'a>::ppmd_codes	1	784:31	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace + with * in Decoder<'a>::ppmd_codes	1	784:16	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace += with *= in Decoder<'a>::escaped	1	496:31	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace - with + in Decoder<'a>::ppmd_codes	1	784:25	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace -= with /= in Decoder<'a>::low_offset	1	679:37	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace < with <= in Lzss::emit_match	2	181:23 181:42	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace > with >= in Decoder<'a>::admit	1	373:18	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace > with >= in Decoder<'a>::lz_step	1	548:28	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace > with >= in Decoder<'a>::ppmd_codes	1	783:30	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar4/mod.rs	replace | with ^ in Decoder<'a>::escaped	1	492:44	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/header.rs	replace & with ^ in main_header	1	452:28	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/header.rs	replace & with ^ in times	1	739:22	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/header.rs	replace & with | in main_header	1	452:28	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/header.rs	replace & with | in times	1	739:22	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/header.rs	replace && with || in times	1	739:13	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/header.rs	replace - with / in block_header	1	402:52	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar5/header.rs	replace > with >= in scan_volume	1	337:30	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace && with || in Decoder::do_uncompress_file	1	668:43	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace + with * in Block::decode_number	1	367:38	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace + with * in Decoder::copy_string	3	921:40 922:43 922:64	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace - with + in Block::read_bits_32	1	328:46	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace < with <= in Block::decode_number	2	361:18 374:36	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace < with <= in DecodeTable::quick_table	1	255:52	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace < with <= in Decoder::x86	1	1138:22	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace << with >> in Decoder::process_block	1	718:92	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace == with != in DecodeTable::create	1	215:44	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace == with != in Decoder::restart	1	573:19	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace > with >= in Decoder::decode_file	1	615:26	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace > with >= in Decoder::do_uncompress_block	1	949:45	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace > with >= in Decoder::do_uncompress_file	1	680:16	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace > with >= in Decoder::matched	1	1006:29	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace > with >= in Decoder::process_block	1	695:28	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace >= with < in Decoder::copy_string	1	922:25	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace >> with << in Block::read_bits_32	1	328:40	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace ^ with | in Decoder::process_block	1	709:61	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace | with ^ in Block::read_bits_16	2	338:49 338:78	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace | with ^ in Block::read_bits_32	1	328:17	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace | with ^ in Decoder::arm	1	1171:72	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace | with ^ in Decoder::matched	1	990:37	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace | with ^ in Decoder::process_block	2	718:38 718:68	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/rar5/mod.rs	replace || with && in Decoder::copy_string	1	922:58	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/signature.rs	replace + with * in locate	1	72:56	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/signature.rs	replace << with >> in first_header_holds	1	134:50	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/signature.rs	replace > with == in first_header_holds	1	135:34	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/signature.rs	replace > with >= in first_header_holds	1	135:34	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/rar/signature.rs	replace match guard error.kind() == std::io::ErrorKind::Interrupted with false in filled	1	29:27	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/tar/header.rs	replace | with ^ in number	1	138:36	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/tar/mod.rs	replace < with <= in Reader<R>::header_bytes	1	723:22	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/tar/mod.rs	replace < with <= in Reader<R>::read_data	1	456:30	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/tar/mod.rs	replace < with > in Reader<R>::metadata	1	752:31	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/tar/mod.rs	replace > with >= in Reader<R>::member	1	619:32	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/tar/pax.rs	replace && with || in read	1	26:49	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/tar/sparse.rs	replace > with >= in listed	1	163:77	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	delete ! in described	1	895:12	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/zip/mod.rs	replace & with | in entry	1	623:15	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	replace & with | in placed	1	833:15	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/zip/mod.rs	replace < with > in zip64	1	538:15	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/zip/mod.rs	replace == with != in read	2	418:14 418:32	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	replace > with < in placed	2	868:30 869:24	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	replace > with == in placed	2	868:30 869:24	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	replace > with >= in bounded	2	743:19 763:19	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	replace > with >= in placed	1	868:30	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	replace > with >= in read	3	430:13 457:35 470:21	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/zip/mod.rs	replace match guard self.attributes >> 16 != 0 with true in Entry::unix_mode	1	230:29	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/zip/mod.rs	replace | with ^ in Cursor<'a>::u64	1	336:16	2026-12-31	3bf724a9
+crates/atomos-archive-read/src/zip/mod.rs	replace || with && in placed	3	867:9 868:9 869:9	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	replace || with && in read	1	418:24	2026-12-31	d2e9486d
+crates/atomos-archive-read/src/zip/mod.rs	replace || with && in zip64	1	521:41	2026-12-31	d2e9486d
+crates/atomos-attestation/src/attest.rs	replace + with *	1	37:31	2026-12-31	64adf22d
+crates/atomos-attestation/src/attest.rs	replace << with >>	2	263:27 263:50	2026-12-31	64adf22d
+crates/atomos-attestation/src/attest.rs	replace > with >= in Attest::read	3	158:24 197:26 204:29	2026-12-31	64adf22d
+crates/atomos-attestation/src/attest.rs	replace | with ^	2	263:33 263:45	2026-12-31	64adf22d
+crates/atomos-attestation/src/credential.rs	replace + with * in halves	3	153:55 153:60 153:64	2026-12-31	64adf22d
+crates/atomos-attestation/src/credential.rs	replace + with - in halves	1	153:60	2026-12-31	64adf22d
+crates/atomos-attestation/src/credential.rs	replace < with <= in make	1	99:93	2026-12-31	64adf22d
+crates/atomos-attestation/src/credential.rs	replace << with >>	2	57:25 57:37	2026-12-31	64adf22d
+crates/atomos-attestation/src/credential.rs	replace match guard *mode == CFB with true in make	1	75:51	2026-12-31	64adf22d
+crates/atomos-attestation/src/credential.rs	replace | with ^	1	57:32	2026-12-31	64adf22d
+crates/atomos-attestation/src/endorsement.rs	replace + with * in certificate	1	297:20	2026-12-31	d2e9486d
+crates/atomos-attestation/src/endorsement.rs	replace > with >= in certificate	1	290:34	2026-12-31	64adf22d
+crates/atomos-attestation/src/endorsement.rs	replace | with ^	5	32:34 32:45 32:56 32:67 32:79	2026-12-31	64adf22d
+crates/atomos-attestation/src/endorsement.rs	replace | with ^ in Template::public	1	182:28	2026-12-31	64adf22d
+crates/atomos-attestation/src/endorsement.rs	replace | with ^ in certificate	1	295:36	2026-12-31	64adf22d
+crates/atomos-attestation/src/public.rs	replace > with >= in Public::read	1	241:24	2026-12-31	d2e9486d
+crates/atomos-attestation/src/public.rs	replace match guard !keyed with true in read_scheme	2	542:18 543:18	2026-12-31	d2e9486d
+crates/atomos-attestation/src/public.rs	replace match guard keyed with true in read_scheme	2	530:17 534:16	2026-12-31	d2e9486d
 crates/atomos-cache/src/lib.rs	replace || with && in Store::get	1	257:34	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	delete ! in bound	1	141:35	2026-12-09	d3e45266
 crates/atomos-cli/src/build/mod.rs	delete ! in build	1	400:20	2026-12-09	d3e45266
@@ -448,15 +641,6 @@ crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in runner	2	1522:13 152
 crates/atomos-engine/src/sandbox/mod.rs	replace | with ^ in take_the_system_away	1	1641:49	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/mod.rs	replace || with && in Sandbox::clear_what_is_left	1	512:34	2026-12-11	e2f31700
 crates/atomos-engine/src/sandbox/tree.rs	delete match arm Content::Symlink(_) in belongs	1	241:13	2026-12-11	90d38b14
-crates/atomos-engine/src/secure_boot.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![0])	1	157:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![1])	1	157:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::sign -> Result<Vec<u8>, Error> with Ok(vec![])	1	157:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![0])	1	213:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![1])	1	213:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signature -> Result<Vec<u8>, openssl::error::ErrorStack> with Ok(vec![])	1	213:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![0])	1	168:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![1])	1	168:9	2026-12-11	e2f31700
-crates/atomos-engine/src/secure_boot.rs	replace Signer::signed_data -> Result<Vec<u8>, Error> with Ok(vec![])	1	168:9	2026-12-11	e2f31700
 crates/atomos-engine/src/upstream.rs	replace == with != in Established::keep	1	418:71	2026-12-11	b511eb01
 crates/atomos-engine/src/upstream.rs	replace > with >= in one	2	902:27 931:13	2026-12-11	b511eb01
 crates/atomos-engine/src/watchdog.rs	delete ! in Watch<'_>::keep	2	268:19 278:29	2026-12-11	b511eb01
@@ -473,20 +657,15 @@ crates/atomos-engine/src/world.rs	replace - with + in signatures	1	555:40	2026-1
 crates/atomos-engine/src/world.rs	replace == with != in chained	1	516:44	2026-12-11	b511eb01
 crates/atomos-engine/src/world.rs	replace == with != in signatures	2	565:43 565:67	2026-12-11	b511eb01
 crates/atomos-engine/src/world.rs	replace authority_looked_up_as -> Result<String, Error> with Ok("xyzzy".into())	1	274:5	2026-12-11	b511eb01
-crates/atomos-https/src/lib.rs	replace *= with /= in <impl Resolver for Patient<R>>::resolve	1	92:27	2026-12-11	b76b3324
-crates/atomos-https/src/lib.rs	replace || with && in <impl Connector<In> for OpenSsl>::connect	1	199:33	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace * with + in unsigned	1	123:35	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace * with / in unsigned	1	123:35	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace + with * in Unsigned::signed	2	187:24 202:25	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace + with * in unsigned	2	83:25 114:33	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace + with - in Unsigned::signed	1	187:24	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace + with - in unsigned	4	114:18 118:60 123:24 137:28	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace < with <= in unsigned	2	123:16 153:15	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace < with == in unsigned	1	123:16	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace > with == in Unsigned::signed	1	195:17	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace > with == in unsigned	1	114:22	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace > with >= in Unsigned::signed	1	195:17	2026-12-11	b76b3324
-crates/atomos-image/src/authenticode.rs	replace > with >= in unsigned	2	114:22 123:51	2026-12-11	b76b3324
+crates/atomos-image/src/authenticode.rs	replace && with || in signed	1	133:35	2026-12-31	d2e9486d
+crates/atomos-image/src/authenticode.rs	replace + with * in Unsigned::signed	1	338:24	2026-12-11	d2e9486d
+crates/atomos-image/src/authenticode.rs	replace + with - in signed	1	165:17	2026-12-31	d2e9486d
+crates/atomos-image/src/authenticode.rs	replace < with <= in layout	2	269:20 305:15	2026-12-31	d2e9486d
+crates/atomos-image/src/authenticode.rs	replace < with == in layout	1	269:20	2026-12-31	d2e9486d
+crates/atomos-image/src/authenticode.rs	replace > with == in Unsigned::signed	1	346:17	2026-12-11	d2e9486d
+crates/atomos-image/src/authenticode.rs	replace > with >= in Unsigned::signed	1	346:17	2026-12-11	d2e9486d
+crates/atomos-image/src/authenticode.rs	replace > with >= in layout	1	269:59	2026-12-31	d2e9486d
+crates/atomos-image/src/authenticode.rs	replace > with >= in signed	1	165:21	2026-12-31	d2e9486d
 crates/atomos-image/src/disk.rs	replace < with <= in lay_out	1	251:18	2026-12-11	b76b3324
 crates/atomos-image/src/sparse.rs	replace - with + in Disk<'a>::chunks_with_something_in_them	1	210:44	2026-12-11	fc0155fa
 crates/atomos-image/src/sparse.rs	replace - with / in Disk<'a>::chunks_with_something_in_them	1	210:44	2026-12-11	fc0155fa
@@ -496,84 +675,110 @@ crates/atomos-image/src/sparse.rs	replace <impl Sink for std::fs::File>::set_len
 crates/atomos-image/src/sparse.rs	replace Disk<'a>::within_one -> Option<&'a[u8]> with None	1	249:9	2026-12-11	fc0155fa
 crates/atomos-image/src/squashfs/inode.rs	replace + with * in encode_directory	1	210:44	2026-12-11	fc0155fa
 crates/atomos-image/src/squashfs/inode.rs	replace + with - in encode_directory	1	210:44	2026-12-11	fc0155fa
-crates/atomos-image/src/vmdk.rs	replace * with + in description	1	254:36	2026-12-11	fc0155fa
-crates/atomos-image/src/vmdk.rs	replace * with + in write	2	97:45 141:37	2026-12-11	fc0155fa
-crates/atomos-image/src/vmdk.rs	replace * with / in write	2	128:35 141:37	2026-12-11	fc0155fa
-crates/atomos-image/src/vmdk.rs	replace / with % in description	1	254:30	2026-12-11	fc0155fa
-crates/atomos-image/src/vmdk.rs	replace / with % in write	1	128:39	2026-12-11	fc0155fa
-crates/atomos-image/src/vmdk.rs	replace / with * in description	1	254:30	2026-12-11	fc0155fa
-crates/atomos-image/src/vmdk.rs	replace << with >>	1	40:39	2026-12-11	fc0155fa
-crates/atomos-image/src/vmdk.rs	replace | with ^	2	40:22 40:34	2026-12-11	fc0155fa
-crates/atomos-init/src/machine_id.rs	delete ! in booted_from	1	373:8	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	delete ! in find	1	400:16	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	delete ! in named	1	220:8	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace + with - in find	1	394:35	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace == with != in Modules::load	1	525:44	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace == with != in booted_from	1	384:36	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace == with != in read_or_make	1	331:36	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace > with < in find	1	412:27	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace > with == in find	1	412:27	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace > with >= in find	1	412:27	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace Modules::for_device -> Vec<String> with vec!["xyzzy".into()]	1	509:9	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace Modules::for_device -> Vec<String> with vec![String::new()]	1	509:9	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace Modules::for_device -> Vec<String> with vec![]	1	509:9	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace Modules::load -> Result<(), Error> with Ok(())	1	519:9	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace booted_from -> Result<Option<[u8; 16]>, Error> with Ok(None)	1	372:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace booted_from -> Result<Option<[u8; 16]>, Error> with Ok(Some([0; 16]))	1	372:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace booted_from -> Result<Option<[u8; 16]>, Error> with Ok(Some([1; 16]))	1	372:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace find -> Result<PathBuf, Error> with Ok(Default::default())	1	394:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace keep with ()	1	156:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace match guard error.kind() == std::io::ErrorKind::AlreadyExists with false in Modules::load	1	525:31	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace match guard error.kind() == std::io::ErrorKind::AlreadyExists with true in Modules::load	1	525:31	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with false in booted_from	1	384:23	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with false in read_or_make	1	331:23	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in booted_from	1	384:23	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in read_or_make	1	331:23	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace modaliases -> Vec<String> with vec!["xyzzy".into()]	1	421:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace modaliases -> Vec<String> with vec![String::new()]	1	421:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace modaliases -> Vec<String> with vec![]	1	421:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace name with ()	1	188:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(None)	1	207:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(Some("xyzzy".into()))	1	207:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(Some(String::new()))	1	207:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace read_or_make -> Result<(String, bool), Error> with Ok(("xyzzy".into(), false))	1	325:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace read_or_make -> Result<(String, bool), Error> with Ok(("xyzzy".into(), true))	1	325:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace read_or_make -> Result<(String, bool), Error> with Ok((String::new(), false))	1	325:5	2026-12-12	65f9463f
-crates/atomos-init/src/machine_id.rs	replace read_or_make -> Result<(String, bool), Error> with Ok((String::new(), true))	1	325:5	2026-12-12	65f9463f
-crates/atomos-init/src/main.rs	delete ! in hand_over	1	443:12	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	delete ! in lay_over_a_test	1	334:8	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	delete ! in run	1	232:8	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	delete ! in say	1	195:18	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace != with == in free_the_initramfs	1	414:57	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace && with || in main	1	58:31	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace && with || in say	2	196:9 203:9	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace == with != in free_the_initramfs	1	414:30	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace carry_over_pseudo_filesystems -> Result<(), Failure> with Ok(())	1	380:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace command_line -> std::io::Result<String> with Ok("xyzzy".into())	1	87:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace command_line -> std::io::Result<String> with Ok(String::new())	1	87:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace free_the_initramfs with ()	1	404:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace hand_over -> Result<(), Failure> with Ok(())	1	440:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace last_words with ()	1	173:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace lay_over_a_test -> Result<(), Failure> with Ok(())	1	333:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace load_drivers -> Result<(), Failure> with Ok(())	1	268:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace main with ()	1	57:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace mount_pseudo -> Result<(), Failure> with Ok(())	1	256:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace mount_root -> Result<(), Failure> with Ok(())	1	289:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace report with ()	1	153:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace run -> Result<(), Failure> with Ok(())	1	215:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace say with ()	1	194:5	2026-12-11	fc0155fa
-crates/atomos-init/src/main.rs	replace || with && in free_the_initramfs	1	414:39	2026-12-11	fc0155fa
-crates/atomos-init/src/sys.rs	delete - in raw::load_module	1	101:59	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace enter_root -> io::Result<()> with Ok(())	1	363:5	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace load_module -> io::Result<()> with Ok(())	1	303:5	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace mount -> io::Result<()> with Ok(())	1	216:5	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace mount_pseudo -> io::Result<()> with Ok(())	1	242:5	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace mount_readonly -> io::Result<()> with Ok(())	1	255:5	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace move_mount -> io::Result<()> with Ok(())	1	277:5	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace raw::unmount -> io::Result<()> with Ok(())	1	78:9	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace unmount -> io::Result<()> with Ok(())	1	264:5	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace | with & in mount_pseudo	3	243:43 243:60 244:45	2026-12-12	65f9463f
-crates/atomos-init/src/sys.rs	replace | with ^ in mount_pseudo	3	243:43 243:60 244:45	2026-12-12	65f9463f
+crates/atomos-init/src/machine_id.rs	delete ! in load_storage_drivers	1	941:12	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	delete ! in named	1	389:8	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	delete ! in repairs	3	644:8 644:35 644:62	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	delete ! in variable	1	785:8	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace + with - in find	1	1013:35	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace + with - in slot_holding	1	832:35	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace == with != in repairs	1	620:90	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace Modules::families -> Families with Default::default()	1	1127:9	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace Modules::for_device -> Vec<String> with vec!["xyzzy".into()]	1	1143:9	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace Modules::for_device -> Vec<String> with vec![String::new()]	1	1143:9	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace Modules::for_device -> Vec<String> with vec![]	1	1143:9	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace booted_from -> Result<Option<[u8; 16]>, Error> with Ok(None)	1	776:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace booted_from -> Result<Option<[u8; 16]>, Error> with Ok(Some([0; 16]))	1	776:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace booted_from -> Result<Option<[u8; 16]>, Error> with Ok(Some([1; 16]))	1	776:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace find -> Result<PathBuf, Error> with Ok(Default::default())	1	1012:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace keep with ()	1	275:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace load_storage_drivers -> Result<(), Error> with Ok(())	1	940:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace match guard !self.tree.requires(&name, file) with false in Modules::load	1	1172:29	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace match guard error.kind() == std::io::ErrorKind::AlreadyExists with false in Modules::load	1	1171:31	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in read_or_make	1	702:23	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace name with ()	1	317:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(None)	1	376:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(Some("xyzzy".into()))	1	376:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace named -> Result<Option<String>, Error> with Ok(Some(String::new()))	1	376:5	2026-12-12	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace repaired with ()	1	509:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace say_each with ()	1	897:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace slot_holding -> Result<(PathBuf, PathBuf), Error> with Ok((Default::default(), Default::default()))	1	828:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace tops -> Result<bool, Error> with Ok(false)	1	961:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace tops -> Result<bool, Error> with Ok(true)	1	961:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace variable -> Result<Option<Vec<u8>>, Error> with Ok(None)	1	784:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace variable -> Result<Option<Vec<u8>>, Error> with Ok(Some(vec![0]))	1	784:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace variable -> Result<Option<Vec<u8>>, Error> with Ok(Some(vec![1]))	1	784:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace variable -> Result<Option<Vec<u8>>, Error> with Ok(Some(vec![]))	1	784:5	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace || with && in <impl arrival::Announcements for Kernel>::heard	1	238:31	2026-12-31	d2e9486d
+crates/atomos-init/src/machine_id.rs	replace || with && in repairs	2	644:32 644:59	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	delete ! in Made<'a>::waited	1	486:15	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	delete ! in hand_over	1	1444:12	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	delete ! in lay_the_measured_parts	1	1297:8	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	delete ! in main	1	104:21	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	delete ! in say	1	675:18	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	delete ! in told_of_the_slot	1	913:8	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	delete field cause from struct Failure expression in run	1	723:13	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace != with == in free_the_initramfs	1	1394:57	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace != with == in measured	1	320:82	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace && with || in main	1	104:28	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace && with || in say	2	676:9 683:9	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace + with * in Made<'a>::waited	1	480:50	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace + with - in Made<'a>::waited	1	480:50	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace == with != in free_the_initramfs	1	1394:30	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace == with != in main	1	78:46	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace == with != in on_trial	2	580:14 587:11	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace > with < in Made<'a>::waited	1	494:22	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace > with == in Made<'a>::waited	1	494:22	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace > with >= in Made<'a>::waited	1	494:22	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace Made<'a>::waited -> Result<(), Unshared> with Ok(())	1	476:9	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace Made<'a>::watching -> Result<Self, std::io::Error> with Ok(Default::default())	1	460:9	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace carry_over_pseudo_filesystems -> Result<(), Failure> with Ok(())	1	1362:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace carry_the_first_start -> Result<(), Unshared> with Ok(())	1	507:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace command_line -> Result<String, std::io::Error> with Ok("xyzzy".into())	1	599:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace command_line -> Result<String, std::io::Error> with Ok(String::new())	1	599:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace free_the_initramfs with ()	1	1384:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace hand_over -> Result<(), Failure> with Ok(())	1	1441:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace handed_the_policy with ()	1	938:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace handed_the_sealed_host_key with ()	1	977:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace image_command_line -> Result<String, std::io::Error> with Ok("xyzzy".into())	1	605:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace image_command_line -> Result<String, std::io::Error> with Ok(String::new())	1	605:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace last_words with ()	1	653:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace lay_over_a_test -> Result<(), Failure> with Ok(())	1	1281:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace lay_the_measured_parts -> Result<(), Failure> with Ok(())	1	1296:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace layers_memory with ()	1	1422:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace load_drivers -> Result<(), Failure> with Ok(())	1	836:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::AlreadyExists with true in lay	1	1337:31	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace measured with ()	1	313:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace mount_pseudo -> Result<(), Failure> with Ok(())	1	826:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace mount_root -> Result<PathBuf, Failure> with Ok(Default::default())	1	857:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace mount_the_share -> Result<(), Unshared> with Ok(())	1	423:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace on_trial -> bool with false	1	558:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace on_trial -> bool with true	1	558:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace report with ()	1	636:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace restarts_after_a_panic with ()	1	530:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace run -> Result<(), Failure> with Ok(())	1	704:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace run_mounted -> Result<(), Untold> with Ok(())	1	1173:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace say with ()	1	674:5	2026-12-11	d2e9486d
+crates/atomos-init/src/main.rs	replace settled with ()	1	1077:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace told_its_disk -> Result<String, Untold> with Ok("xyzzy".into())	1	1186:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace told_its_disk -> Result<String, Untold> with Ok(String::new())	1	1186:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace told_of_the_slot with ()	1	904:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace verified_root -> Result<(PathBuf, PathBuf), Failure> with Ok((Default::default(), Default::default()))	1	1209:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace wants_setup -> bool with false	1	594:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace wants_setup -> bool with true	1	594:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace writable_layer_shown -> Result<(), Unshown> with Ok(())	1	1115:5	2026-12-31	d2e9486d
+crates/atomos-init/src/main.rs	replace || with && in free_the_initramfs	1	1394:39	2026-12-11	d2e9486d
+crates/atomos-init/src/sys.rs	replace consoles_onto_the_screen -> String with "xyzzy".into()	1	297:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace consoles_onto_the_screen -> String with String::new()	1	297:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace device_mapper -> Result<(), io::Error> with Ok(())	1	239:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace mount_inert -> Result<(), io::Error> with Ok(())	1	103:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace mount_pseudo -> Result<(), io::Error> with Ok(())	1	74:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace mount_readonly -> Result<(), io::Error> with Ok(())	1	122:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace move_mount -> Result<(), io::Error> with Ok(())	1	153:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace remount_readonly -> Result<(), io::Error> with Ok(())	1	164:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace unmount -> Result<(), io::Error> with Ok(())	1	137:5	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace | with & in mount_inert	2	107:28 107:48	2026-12-31	d2e9486d
+crates/atomos-init/src/sys.rs	replace | with & in mount_pseudo	5	76:32 76:52 79:48 81:32 81:52	2026-12-12	d2e9486d
+crates/atomos-init/src/sys.rs	replace | with & in remount_readonly	3	166:28 166:49 166:69	2026-12-31	d2e9486d
 crates/atomos-jinja/src/bounds.rs	delete match arm ValueRepr::I64(number) in text_of	1	93:9	2026-12-12	65f9463f
 crates/atomos-jinja/src/bounds.rs	delete match arm ValueRepr::SmallStr(ref text) in text_of	1	91:9	2026-12-12	65f9463f
 crates/atomos-jinja/src/bounds.rs	delete match arm ValueRepr::String(ref text, _) in text_of	1	90:9	2026-12-12	65f9463f
@@ -830,35 +1035,37 @@ crates/atomos-jinja/src/vm/mod.rs	replace > with >= in pay_for	1	65:34	2026-12-1
 crates/atomos-jinja/src/vm/mod.rs	replace match guard lower == upper with false in Vm<'env>::push_loop	1	735:37	2026-12-12	155858e2
 crates/atomos-jinja/src/vm/mod.rs	replace match guard made.as_object().is_some() with true in pay_for	1	67:17	2026-12-12	155858e2
 crates/atomos-jinja/src/vm/mod.rs	replace match guard text.len() > MAX_TEXT with false in pay_for	1	65:23	2026-12-12	155858e2
-crates/atomos-keyring/src/ask.rs	replace match guard read <= LONGEST with true in ask	1	85:47	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/credentials.rs	replace && with || in unit_name	1	274:58	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/credentials.rs	replace + with * in Table::read	1	142:29	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/device_vault.rs	replace Kept::is_empty -> bool with true	1	164:9	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/device_vault.rs	replace Kept::len -> usize with 0	1	158:9	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/device_vault.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in Kept::open	1	114:31	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/issue.rs	replace Issued::is_empty -> bool with true	1	50:9	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/keep.rs	replace + with * in keep	1	165:34	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/keep.rs	replace > with >= in keep	1	179:21	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	delete ! in answer	2	266:20 279:20	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace != with == in hand_over	1	152:37	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace == with != in hold	1	362:36	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace == with != in main	1	111:20	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with false in hold	1	362:23	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in hold	1	362:23	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in tables	1	341:23	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/networkmanager.rs	delete match arm Some("SaveSecrets" | "DeleteSecrets") in Agent::answer	1	115:13	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/watch.rs	replace || with && in intermediate	2	228:9 229:9	2026-12-12	9c4aa5c2
+crates/atomos-keyring/src/credentials.rs	replace && with || in template_of	1	416:23	2026-12-31	d2e9486d
+crates/atomos-keyring/src/credentials.rs	replace && with || in unit_name	1	382:58	2026-12-12	d2e9486d
+crates/atomos-keyring/src/credentials.rs	replace + with * in Table::read	1	195:29	2026-12-12	d2e9486d
+crates/atomos-keyring/src/credentials.rs	replace == with != in Table::kept_entry	1	137:48	2026-12-31	d2e9486d
+crates/atomos-keyring/src/credentials.rs	replace Table::kept_entry -> bool with false	1	137:9	2026-12-31	d2e9486d
+crates/atomos-keyring/src/credentials.rs	replace Table::kept_entry -> bool with true	1	137:9	2026-12-31	d2e9486d
+crates/atomos-keyring/src/device_vault.rs	replace Kept::shut -> Option<Failure> with None	1	511:9	2026-12-31	d2e9486d
+crates/atomos-keyring/src/device_vault.rs	replace match guard !failure.is_kept() with true in Kept::keep	1	590:29	2026-12-31	d2e9486d
+crates/atomos-keyring/src/device_vault.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in Kept::open	1	336:31	2026-12-12	d2e9486d
+crates/atomos-keyring/src/issue.rs	replace && with || in Issued::valid_within	1	113:13	2026-12-31	d2e9486d
+crates/atomos-keyring/src/issue.rs	replace > with >= in Issued::valid_within	1	115:55	2026-12-31	d2e9486d
+crates/atomos-keyring/src/issue.rs	replace Issued::is_empty -> bool with true	1	75:9	2026-12-12	d2e9486d
+crates/atomos-keyring/src/issue.rs	replace Issued::watched -> bool with true	1	89:9	2026-12-31	d2e9486d
+crates/atomos-keyring/src/keep.rs	replace + with * in kept	1	312:24	2026-12-31	d2e9486d
+crates/atomos-keyring/src/keep.rs	replace + with * in refused	1	168:24	2026-12-31	d2e9486d
+crates/atomos-keyring/src/keep.rs	replace + with - in refused	1	168:24	2026-12-31	d2e9486d
+crates/atomos-keyring/src/keep.rs	replace > with >= in kept	1	330:21	2026-12-31	d2e9486d
+crates/atomos-keyring/src/main.rs	replace + with - in early_at_boot	1	865:43	2026-12-31	d2e9486d
+crates/atomos-keyring/src/main.rs	replace == with != in hold	1	1161:36	2026-12-12	d2e9486d
+crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with false in hold	1	1161:23	2026-12-12	d2e9486d
+crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in hold	1	1161:23	2026-12-12	d2e9486d
+crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in tables	1	1127:23	2026-12-12	d2e9486d
+crates/atomos-keyring/src/networkmanager.rs	delete match arm Some("SaveSecrets" | "DeleteSecrets") in Agent::agent	1	278:13	2026-12-31	d2e9486d
+crates/atomos-keyring/src/networkmanager.rs	replace && with || in Agent::answer	1	254:13	2026-12-31	d2e9486d
+crates/atomos-keyring/src/networkmanager.rs	replace && with || in Agent::session_asked	4	439:13 440:13 443:13 451:36	2026-12-31	d2e9486d
+crates/atomos-keyring/src/networkmanager.rs	replace == with != in register	1	848:24	2026-12-31	d2e9486d
+crates/atomos-keyring/src/networkmanager.rs	replace match guard states.matches_from(message, |_| true) with true in Agent::handle	1	395:49	2026-12-31	d2e9486d
 crates/atomos-modulekit/src/build.rs	replace <impl std::fmt::Debug for Build<'_>>::fmt -> std::fmt::Result with Ok(Default::default())	1	40:9	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/limit.rs	replace + with - in Limit::and	1	73:35	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/limit.rs	replace > with < in Limit::and	1	73:67	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/limit.rs	replace > with >= in Limit::and	1	78:26	2026-12-12	9c4aa5c2
-crates/atomos-modulekit/src/material.rs	replace Generated::of -> Self with Default::default()	1	55:9	2026-12-12	9c4aa5c2
-crates/atomos-modulekit/src/material.rs	replace Generated::produced -> bool with false	1	64:9	2026-12-12	9c4aa5c2
-crates/atomos-modulekit/src/material.rs	replace Generated::produced -> bool with true	1	64:9	2026-12-12	9c4aa5c2
-crates/atomos-modulekit/src/material.rs	replace Generated::public -> Option<&str> with None	1	70:9	2026-12-12	9c4aa5c2
-crates/atomos-modulekit/src/material.rs	replace Generated::public -> Option<&str> with Some("")	1	70:9	2026-12-12	9c4aa5c2
-crates/atomos-modulekit/src/material.rs	replace Generated::public -> Option<&str> with Some("xyzzy")	1	70:9	2026-12-12	9c4aa5c2
-crates/atomos-modulekit/src/material.rs	replace Generated::unknown -> Self with Default::default()	1	49:9	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/module.rs	replace Module::after -> &'static[&'static str] with Vec::leak(Vec::new())	1	197:9	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/module.rs	replace Module::after -> &'static[&'static str] with Vec::leak(vec![""])	1	197:9	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/module.rs	replace Module::after -> &'static[&'static str] with Vec::leak(vec!["xyzzy"])	1	197:9	2026-12-12	9c4aa5c2
@@ -922,6 +1129,63 @@ crates/atomos-qemu/src/monitor.rs	replace match guard Instant::now() > deadline 
 crates/atomos-qemu/src/monitor.rs	replace power_button -> Result<(), Error> with Ok(())	1	158:5	2026-12-12	ee63406d
 crates/atomos-qemu/src/monitor.rs	replace reboots_in_place -> Result<(), Error> with Ok(())	1	180:5	2026-12-12	ee63406d
 crates/atomos-qemu/src/monitor.rs	replace || with && in cable	1	197:48	2026-12-12	ee63406d
+crates/atomos-quic/src/connection/spaces/mod.rs	delete ! in Retransmits::is_empty	2	405:39 405:39	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	delete match arm 0 in PendingAcks::is_out_of_order	1	781:13	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace && with || in PacketSpace::take	1	239:34	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace && with || in PendingAcks::packet_received	1	766:70	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace * with +	1	426:64	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace + with *	1	511:28	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace + with * in PacketNumberFilter::allocate	1	946:47	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace + with * in PendingAcks::is_out_of_order	1	801:82	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace + with - in PendingAcks::is_out_of_order	1	801:82	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace += with *= in PacketSpace::get_tx_number	1	181:29	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace - with + in PacketNumberFilter::allocate	1	946:74	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace - with + in PendingAcks::is_out_of_order	1	801:54	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace - with / in PacketNumberFilter::allocate	1	946:74	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace - with / in PendingAcks::is_out_of_order	1	801:54	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace << with >> in Dedup::smallest_missing_in_interval	1	595:40	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace > with == in Dedup::smallest_missing_in_interval	1	561:24	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace > with == in PendingAcks::maybe_ack_non_eliciting	1	864:55	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace > with >= in Dedup::smallest_missing_in_interval	1	561:24	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace > with >= in PacketSpace::take	1	239:44	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace > with >= in PendingAcks::insert_one	1	833:60	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace > with >= in PendingAcks::is_out_of_order	1	796:46	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace > with >= in PendingAcks::maybe_ack_non_eliciting	1	864:55	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace > with >= in PendingAcks::on_max_ack_delay_timeout	1	706:78	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace PendingAcks::subtract_below with ()	1	845:9	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace | with ^ in Dedup::insert	1	532:47	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/spaces/mod.rs	replace |= with &= in <impl ::std::ops::BitOrAssign for Retransmits>::bitor_assign	4	433:23 436:46 447:28 448:29	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	delete ! in Connection::send_path_challenge	1	648:12	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	delete field non_retransmits from struct SentFrames expression in Connection::transmit_off_path_response	1	580:17	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	delete field non_retransmits from struct SentFrames expression in Connection::write_mtu_probe	1	636:13	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	delete match arm State::Drained in Connection::poll_transmit	1	91:13	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace && with || in Connection::populate_packet	2	822:40 930:40	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace * with + in Connection::poll_transmit	1	325:50	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace * with / in Connection::poll_transmit	1	325:50	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace + with *	7	1075:7 1075:11 1075:15 1075:30 1075:34 1075:49 1075:92	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace + with * in Connection::poll_transmit	1	197:94	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace + with * in Connection::populate_packet	3	822:25 836:25 910:28	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace + with -	6	1067:67 1075:11 1075:30 1075:34 1075:49 1075:92	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace + with - in Connection::next_bundled_ack_delay	1	731:69	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace + with - in Connection::poll_transmit	3	164:52 177:91 213:61	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace + with - in Connection::populate_packet	4	822:25 836:25 910:28 922:28	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace += with *= in Connection::populate_packet	4	831:52 906:51 928:42 940:40	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace += with *= in Connection::send_path_challenge	1	682:44	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace - with + in Connection::populate_packet	1	866:37	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace - with / in Connection::populate_packet	1	866:37	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace < with <= in Connection::poll_transmit	2	262:63 316:38	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace < with <= in Connection::populate_packet	6	822:29 836:29 848:56 894:58 910:69 922:51	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace < with == in Connection::poll_transmit	1	316:38	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace < with > in Connection::poll_transmit	1	316:38	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace > with < in Connection::poll_transmit	1	264:62	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace > with >= in Connection::populate_packet	1	947:44	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace > with >= in Connection::try_populate_acks	1	1004:25	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace Connection::send_path_challenge -> Option<Transmit> with None	1	647:9	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace SentFrames::is_ack_only -> bool with false	1	1097:9	2026-12-31	d2e9486d
+crates/atomos-quic/src/connection/transmission.rs	replace || with && in Connection::can_send_1rtt	1	1019:13	2026-12-31	d2e9486d
+crates/atomos-release-index/src/sign.rs	replace * with +	2	47:40 47:45	2026-12-31	64adf22d
+crates/atomos-release-index/src/timestamp.rs	replace && with || in Named::names	1	65:40	2026-12-31	64adf22d
+crates/atomos-release-index/src/verify.rs	replace > with >= in newest	1	147:24	2026-12-31	64adf22d
 crates/atomos-settings/src/profiles.rs	replace & with ^ in uuid	2	877:26 878:26	2026-12-12	ee63406d
 crates/atomos-settings/src/profiles.rs	replace & with | in uuid	2	877:26 878:26	2026-12-12	ee63406d
 crates/atomos-settings/src/profiles.rs	replace == with != in tunnelled	1	791:28	2026-12-12	ee63406d
@@ -1336,17 +1600,85 @@ crates/atomos-tui/src/lib.rs	replace confirm -> Result<bool, Error> with Ok(true
 crates/atomos-tui/src/lib.rs	replace prompt -> Result<(), Error> with Ok(())	1	128:5	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	replace secret -> Result<SecretBox<str>, Error> with Ok(SecretBox::from(""))	1	86:5	2026-12-13	669a2bc2
 crates/atomos-tui/src/lib.rs	replace secret -> Result<SecretBox<str>, Error> with Ok(SecretBox::from("xyzzy"))	1	86:5	2026-12-13	669a2bc2
-crates/atomos-vault/src/administrator/day.rs	replace + with - in civil	1	133:47	2026-12-13	669a2bc2
-crates/atomos-vault/src/administrator/key.rs	replace && with || in PublicKey::from_blob	1	98:64	2026-12-13	669a2bc2
-crates/atomos-vault/src/administrator/key.rs	replace * with /	1	42:31	2026-12-13	669a2bc2
-crates/atomos-vault/src/administrator/key.rs	replace match guard kind == KIND.as_bytes() && reader.is_done() with true in PublicKey::from_blob	1	98:40	2026-12-13	669a2bc2
-crates/atomos-vault/src/administrator/mod.rs	replace < with <= in Administrator::renews_on	1	276:16	2026-12-13	669a2bc2
-crates/atomos-vault/src/administrator/recovery.rs	replace < with <= in RecoveryUse::is_signed	1	303:20	2026-12-13	669a2bc2
-crates/atomos-vault/src/administrator/recovery.rs	replace | with ^ in bech32m::bytes	1	620:47	2026-12-13	669a2bc2
-crates/atomos-vault/src/format.rs	replace > with >= in usable_name	1	440:19	2026-12-13	669a2bc2
-crates/atomos-vault/src/lib.rs	replace % with + in random_secret	1	173:26	2026-12-13	669a2bc2
-crates/atomos-vault/src/lib.rs	replace Vault::holds -> bool with false	1	312:9	2026-12-13	669a2bc2
-crates/atomos-vault/src/lib.rs	replace Vault::holds -> bool with true	1	312:9	2026-12-13	669a2bc2
-crates/atomos-vault/src/project.rs	replace + with * in read	3	268:30 268:46 268:78	2026-12-13	669a2bc2
-crates/atomos-vault/src/project.rs	replace + with - in read	2	268:30 268:46	2026-12-13	669a2bc2
-crates/atomos-vault/src/project.rs	replace Vault::holds -> bool with true	1	462:9	2026-12-13	669a2bc2
+crates/atomos-update/src/braked.rs	replace / with % in Clocks::read	1	138:60	2026-12-31	d2e9486d
+crates/atomos-update/src/braked.rs	replace / with * in Clocks::read	1	138:60	2026-12-31	d2e9486d
+crates/atomos-update/src/braked.rs	replace match guard !bytes.is_empty() with true in offered	1	674:22	2026-12-31	d2e9486d
+crates/atomos-update/src/braked.rs	replace match guard acted.class == class with true in overview	1	628:39	2026-12-31	d2e9486d
+crates/atomos-update/src/esp.rs	replace < with <= in Esp::has_room	1	368:17	2026-12-31	d2e9486d
+crates/atomos-update/src/esp.rs	replace << with >> in Esp::has_room	1	368:42	2026-12-31	d2e9486d
+crates/atomos-update/src/esp.rs	replace > with >= in streamed	1	265:19	2026-12-31	d2e9486d
+crates/atomos-update/src/esp.rs	replace Esp::aside_files -> Vec<(String, PathBuf)> with vec![]	1	398:9	2026-12-31	d2e9486d
+crates/atomos-update/src/esp.rs	replace match guard error.kind() == std::io::ErrorKind::Interrupted with false in streamed	1	249:31	2026-12-31	d2e9486d
+crates/atomos-update/src/kept.rs	delete match arm Held::Written(_) in Kept::anchor_asked	1	270:21	2026-12-31	791a8dd4
+crates/atomos-update/src/kept.rs	replace Kept::anchor_asked -> Result<(), Unkept> with Ok(())	1	246:9	2026-12-31	791a8dd4
+crates/atomos-update/src/kept.rs	replace Kept::pcr_7 -> Result<[u8; 32], Unkept> with Ok([0; 32])	1	281:9	2026-12-31	791a8dd4
+crates/atomos-update/src/kept.rs	replace Kept::pcr_7 -> Result<[u8; 32], Unkept> with Ok([1; 32])	1	281:9	2026-12-31	791a8dd4
+crates/atomos-update/src/kept.rs	replace Kept::raise -> Result<u64, Unkept> with Ok(0)	1	166:9	2026-12-31	791a8dd4
+crates/atomos-update/src/kept.rs	replace Kept::raise -> Result<u64, Unkept> with Ok(1)	1	166:9	2026-12-31	791a8dd4
+crates/atomos-update/src/kept.rs	replace Kept::record -> Result<(), Unkept> with Ok(())	1	186:9	2026-12-31	791a8dd4
+crates/atomos-update/src/kept.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with false in taken_away	1	321:27	2026-12-31	791a8dd4
+crates/atomos-update/src/ledger.rs	replace match guard newer.checkpoint() != reader.checkpoint() with true in read_again	1	323:22	2026-12-31	791a8dd4
+crates/atomos-update/src/ledger.rs	replace match guard source.kind() != std::io::ErrorKind::NotFound with true in written	1	196:24	2026-12-31	791a8dd4
+crates/atomos-update/src/ledger.rs	replace match guard source.kind() == std::io::ErrorKind::NotFound with true in unless_absent	1	252:24	2026-12-31	791a8dd4
+crates/atomos-update/src/ledger.rs	replace match guard std::fs::symlink_metadata(&held_to).is_err() with true in written	1	193:25	2026-12-31	791a8dd4
+crates/atomos-update/src/ledger.rs	replace synced -> Result<(), Error> with Ok(())	1	451:5	2026-12-31	791a8dd4
+crates/atomos-update/src/ledger.rs	replace unless_absent -> Result<(), std::io::Error> with Ok(())	1	251:5	2026-12-31	791a8dd4
+crates/atomos-update/src/machine.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with false in Machine::record_hardware	1	446:27	2026-12-31	36b35443
+crates/atomos-update/src/machine.rs	replace match guard source.kind() == std::io::ErrorKind::NotFound with true in <impl Anchor for Machine>::held	1	1134:32	2026-12-31	895eae55
+crates/atomos-update/src/machine.rs	replace || with && in Machine::linked	2	1021:30 1021:54	2026-12-31	895eae55
+crates/atomos-update/src/manifest.rs	replace < with <= in declared	1	509:67	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace && with || in Asking<'_>::added	1	501:63	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace && with || in Followed::found	1	382:53	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace && with || in assessed	1	612:65	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace == with != in Followed::told	1	346:45	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace Followed::settled -> bool with false	1	362:9	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace absent -> String with "xyzzy".into()	1	666:5	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace absent -> String with String::new()	1	666:5	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace failing -> String with "xyzzy".into()	1	673:5	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace match guard self.activated with false in Followed::found	1	375:52	2026-12-31	895eae55
+crates/atomos-update/src/networks.rs	replace || with && in Followed::settled	1	362:38	2026-12-31	895eae55
+crates/atomos-update/src/program/mod.rs	delete match arm Unkept::Unrecordable(Lost::Absent | Lost::Unbound) in unrecorded_since	1	1944:9	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	delete match arm atomos_brake::decision::Consent::Recovery in blocked_by_the_brake	1	1004:9	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace && with || in trial_decided	1	682:21	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace * with + in brake_keep	1	1222:22	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace * with / in brake_keep	1	1222:22	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace <= with > in floor_record	1	1790:76	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace == with != in brake_anchor	1	1330:18	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace == with != in floor_outstanding	1	1910:54	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace > with < in floor_raise	1	2012:28	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace > with < in floor_record	1	1809:41	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace > with == in floor_raise	1	2012:28	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace > with == in floor_record	1	1809:41	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace > with >= in floor_raise	1	2012:28	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace > with >= in floor_record	1	1809:41	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace floor_raise -> u8 with 1	1	1964:5	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace own_peak -> Result<Option<Peak>, peak::Error> with Ok(None)	1	139:5	2026-12-31	895eae55
+crates/atomos-update/src/program/mod.rs	replace receive -> u8 with 1	1	2397:5	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace said_hardware with ()	1	481:5	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace said_written with ()	1	2055:5	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace stayed with ()	1	777:5	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace unconnected -> u8 with 1	1	2094:5	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace unrecorded_since -> &'static str with ""	1	1943:5	2026-12-31	0c4c1d0d
+crates/atomos-update/src/program/mod.rs	replace unrecorded_since -> &'static str with "xyzzy"	1	1943:5	2026-12-31	0c4c1d0d
+crates/atomos-update/src/push.rs	replace <impl Write for Conversation<S>>::flush -> std::io::Result<()> with Ok(())	1	300:9	2026-12-31	188f5c33
+crates/atomos-update/src/quorum.rs	delete ! in admitted_by	1	261:12	2026-12-31	188f5c33
+crates/atomos-update/src/quorum.rs	replace && with || in admitted_by	1	261:32	2026-12-31	188f5c33
+crates/atomos-update/src/quorum.rs	replace == with != in admitted_by	1	261:71	2026-12-31	188f5c33
+crates/atomos-update/src/quorum.rs	replace renewal -> u8 with 0	1	373:5	2026-12-31	188f5c33
+crates/atomos-update/src/quorum.rs	replace | with ^ in standing	1	563:54	2026-12-31	188f5c33
+crates/atomos-update/src/receive.rs	replace + with * in admitted	1	129:52	2026-12-31	188f5c33
+crates/atomos-update/src/receive.rs	replace + with - in admitted	1	129:52	2026-12-31	188f5c33
+crates/atomos-update/src/receive.rs	replace - with + in admitted	1	129:66	2026-12-31	188f5c33
+crates/atomos-update/src/receive.rs	replace - with / in admitted	1	129:66	2026-12-31	188f5c33
+crates/atomos-update/src/receive.rs	replace <impl Bounded for Begun<S>>::unbounded with ()	1	206:9	2026-12-31	188f5c33
+crates/atomos-update/src/receive.rs	replace <impl Bounded for Uninterrupted<S>>::unbounded with ()	1	168:9	2026-12-31	188f5c33
+crates/atomos-update/src/receive.rs	replace <impl Write for Begun<S>>::flush -> std::io::Result<()> with Ok(())	1	200:9	2026-12-31	188f5c33
+crates/atomos-update/src/settled.rs	replace - with + in Settling<'a>::store	1	137:51	2026-12-31	784b39f7
+crates/atomos-update/src/settled.rs	replace - with + in read_back	3	173:40 178:15 179:46	2026-12-31	784b39f7
+crates/atomos-update/src/settled.rs	replace << with >>	1	76:34	2026-12-31	784b39f7
+crates/atomos-update/src/settled.rs	replace <impl Device for std::fs::File>::forgotten -> Result<(), std::io::Error> with Ok(())	1	66:9	2026-12-31	784b39f7
+crates/atomos-update/src/settled.rs	replace <impl Device for std::fs::File>::settled -> Result<(), std::io::Error> with Ok(())	1	60:9	2026-12-31	784b39f7
+crates/atomos-update/src/source.rs	replace <impl Write for Handing<W>>::flush -> std::io::Result<()> with Ok(())	1	218:9	2026-12-31	64adf22d
+crates/atomos-update/src/written.rs	delete field braked from struct Written expression in written	1	779:9	2026-12-31	64adf22d
+crates/atomos-update/src/written.rs	delete field hardware from struct Written expression in written	1	778:9	2026-12-31	64adf22d
+crates/atomos-update/src/written.rs	replace > with >= in held_by	1	978:18	2026-12-31	64adf22d

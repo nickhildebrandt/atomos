@@ -17,7 +17,8 @@ use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_pki::authority::{Cluster, ClusterFile, Issued, PairAuthority, Root, TOKEN_BYTES};
-use atomos_pki::profile::{self, BACKDATING};
+use atomos_pki::domain::ProjectDomain;
+use atomos_pki::profile::{self, BACKDATING, Usage};
 
 /// How many days a root lives at the most: the policy's (Q-162, Q-201).
 const ROOT_DAYS: i64 = INTERNAL_CERTIFICATES.root_days;
@@ -566,6 +567,129 @@ fn a_root_alone_is_one_certificate_that_signed_itself_within_its_lifetime() {
     assert!(a_root_alone(&pem, moment(begins + 1)).is_ok());
     assert!(a_root_alone(&pem, moment(ends - 1)).is_ok());
     assert!(refused(&pem, moment(ends + DAY)).contains("it has ended"));
+    // Both ends belong to its lifetime (RFC 5280 section 4.1.2.5: valid
+    // from notBefore through notAfter); a second past the end does not.
+    assert!(a_root_alone(&pem, moment(begins)).is_ok());
+    assert!(a_root_alone(&pem, moment(ends)).is_ok());
+    assert!(refused(&pem, moment(ends + 1)).contains("it has ended"));
+    assert!(refused(&pem, moment(begins - 1)).contains("it has not begun"));
+}
+
+/// Verifies: REQ-VAULT-139. Technique: equivalence partitioning over the
+/// three purposes a leaf is issued for. Oracle: the error's specification
+/// -- a leaf asked without a name, or for an address, is refused saying
+/// what was being issued, the server's, the pair member's or the
+/// client's.
+#[test]
+fn a_leaf_refused_says_what_it_was_being_issued_as() {
+    let now = SystemTime::now();
+    let root = made();
+    let said = |error: atomos_pki::authority::Error| atomos_error::said(&error);
+    assert_eq!(
+        said(
+            root.issuing(now)
+                .expect("issued")
+                .server(&[], now, DAY)
+                .expect_err("no name")
+        ),
+        "the internal CA: issuing a server's certificate: a machine's certificate names no one"
+    );
+    assert_eq!(
+        said(
+            pair_authority()
+                .peers_lasting(now, DAY)
+                .expect("issued")
+                .peer(&[], now)
+                .expect_err("no name")
+        ),
+        "the internal CA: issuing a pair member's certificate: a machine's certificate names no one"
+    );
+    assert!(
+        said(
+            root.clients(now)
+                .expect("issued")
+                .client("192.0.2.7", now)
+                .expect_err("an address")
+        )
+        .starts_with("the internal CA: issuing a client's certificate: 192.0.2.7 is an address")
+    );
+}
+
+/// Verifies: REQ-VAULT-139, REQ-VAULT-143, REQ-VAULT-146. Technique: equivalence
+/// partitioning over the three intermediates, and a boundary of an
+/// intermediate's life asked for: a week, well inside the root's. Oracle:
+/// the certificates as OpenSSL reads them -- each intermediate named after
+/// the root's instance and its group, `servers`, `peers` or `clients`,
+/// and lasting from an hour before its issue for the policy's days, or as
+/// long as was asked.
+#[test]
+fn each_intermediate_is_named_for_its_group_and_lasts_as_long_as_asked() {
+    let now = SystemTime::now();
+    let root = made();
+    let named = |issued: &Issued| {
+        Certificate::read_pem(issued.certificate().as_bytes())
+            .expect("a certificate")
+            .subject_common_name()
+            .expect("a name")
+    };
+    assert_eq!(
+        named(&root.issuing(now).expect("issued")),
+        "atomos gateway servers"
+    );
+    assert_eq!(
+        named(&root.clients(now).expect("issued")),
+        "atomos gateway clients"
+    );
+    let week = 7 * DAY;
+    let peers = pair_authority().peers_lasting(now, week).expect("issued");
+    assert_eq!(named(&peers), "atomos gateway pair gw peers");
+    // The clients' intermediate lasts a year: well inside the root's ten.
+    let clients = root.clients(now).expect("issued");
+    assert_eq!(clients.begins(), since_1970(now) - 3600);
+    assert_eq!(clients.ends(), clients.begins() + INTERMEDIATE_DAYS * DAY);
+    // A machine's issuing intermediate lasts the policy's days for it.
+    let issuing = root.issuing(now).expect("issued");
+    assert_eq!(issuing.begins(), since_1970(now) - 3600);
+    assert_eq!(issuing.ends(), issuing.begins() + ISSUING_DAYS * DAY);
+    assert_eq!(peers.begins(), since_1970(now) - 3600);
+    assert_eq!(peers.ends(), peers.begins() + week);
+    assert_eq!(
+        Certificate::read_pem(peers.certificate().as_bytes())
+            .and_then(|certificate| certificate.not_after())
+            .expect("its end"),
+        peers.begins() + week
+    );
+}
+
+/// Verifies: REQ-VAULT-42. Technique: example-based. Oracle: the
+/// requirement -- a type that holds a key prints its name and nothing of
+/// the key: a root its domain, an intermediate its certificate and usage.
+#[test]
+fn a_root_and_an_intermediate_show_what_they_may_and_never_their_keys() {
+    let root = made();
+    assert_eq!(
+        format!("{root:?}"),
+        format!(
+            "Root {{ domain: {:?}, .. }}",
+            ProjectDomain::read(DOMAIN).expect("a domain")
+        )
+    );
+    let servers = root.issuing(SystemTime::now()).expect("issued");
+    let shown = format!("{servers:?}");
+    assert_eq!(
+        shown,
+        format!(
+            "Issued {{ certificate: {:?}, usage: {:?}, .. }}",
+            servers.certificate(),
+            Usage::Serving
+        )
+    );
+    assert!(!shown.contains("PRIVATE KEY"), "{shown}");
+    assert!(
+        servers
+            .certificate()
+            .starts_with("-----BEGIN CERTIFICATE-----\n")
+    );
 }
 
 /// A day, in seconds.
@@ -1329,6 +1453,23 @@ fn what_is_not_a_cluster_s_authorities_is_refused_with_what_is_wrong() {
             format!("the internal CA: reading a cluster's authorities from the vault: {why}"),
         );
     }
+}
+
+/// Verifies: REQ-VAULT-139. Technique: boundary value of the token's
+/// password, a hexadecimal digit short with its hash whole. Oracle: k3s's
+/// secure form -- `K10`, the 64 digits of the hash, `::server:` and the
+/// password's digits, each part held to its own length.
+#[test]
+fn a_token_whose_password_is_a_digit_short_is_refused_though_its_hash_is_whole() {
+    let entry = entry_of(shared_cluster());
+    let (token, rest) = entry.split_once('\n').expect("a first line");
+    let short = format!("{}\n{rest}", token.split_at(token.len() - 1).0);
+    let refused = Cluster::read(short.as_bytes()).expect_err("refused");
+    assert_eq!(
+        refused.to_string(),
+        "the internal CA: reading a cluster's authorities from the vault: it does not begin \
+         with a token in k3s's secure form"
+    );
 }
 
 /// An intermediate the internal CA issued: a certificate not signed by its

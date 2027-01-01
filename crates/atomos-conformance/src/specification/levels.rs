@@ -503,3 +503,33 @@ pub(crate) const RULE: Rule = Rule {
         )
     )],
 };
+
+#[cfg(test)]
+mod tests {
+    use super::{Level, Levels, README};
+    use crate::Tree;
+
+    /// Verifies: CONTRIBUTING §7a rule 10 (the table of levels, read).
+    /// Technique: equivalence classes of the README -- none; one with no
+    /// table of levels; a table whose rows are a level of no name, a row of
+    /// no path, and a row that reads. Oracle: the rule's statement -- only
+    /// a row of a path and a level's name levels anything.
+    #[test]
+    fn only_a_row_of_a_path_and_a_named_level_levels_anything() {
+        assert_eq!(Levels::read(&Tree::new()), Levels::default());
+        let mut tree = Tree::new();
+        tree.insert(README, "# The specification\n");
+        assert_eq!(Levels::read(&tree), Levels::default());
+        tree.insert(
+            README,
+            "| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+             | crates/a/ | high | case | case |\n\
+             |  | critical | case | case |\n\
+             | crates/b/ | major | case | case |\n",
+        );
+        let levels = Levels::read(&tree);
+        assert_eq!(levels.of("crates/a/src/x.rs"), None);
+        assert_eq!(levels.of(""), None);
+        assert_eq!(levels.of("crates/b/src/y.rs"), Some(Level::Major));
+    }
+}
