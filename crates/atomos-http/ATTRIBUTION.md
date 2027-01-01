@@ -343,6 +343,9 @@ keeps them at 0.7.3), by upstream's commit or issue, and the one after it:
   before any frame is written and answered with the caller's problem
   (API-500), the stream reset after it only where the request had not
   ended.
+- **`Reason`'s constants of the codes this machine never sends**
+  (`SETTINGS_TIMEOUT`, `INADEQUATE_SECURITY`, `HTTP_1_1_REQUIRED`): a
+  received code is kept by its number and named by `ErrorCode::word`.
 - **GOAWAY's debug data sent**: GOAWAY carries the code alone. A peer's
   debug data is handed to the caller in `Event::GoAway`, for its
   diagnostics.

@@ -115,16 +115,6 @@ struct Endpoint {
 }
 
 impl Instance {
-    /// The resolver named `name` alone, of `priority` (ADN-only mode,
-    /// section 3.1.6): the client asks DNS for its service binding.
-    ///
-    /// # Errors
-    ///
-    /// [`Fault::NoName`] where `name` is the root.
-    pub fn name_only(priority: u16, name: Name) -> Result<Self, Fault> {
-        Self::made(priority, name, None)
-    }
-
     /// The resolver named `name`, of `priority`, reached at `addresses`
     /// with `parameters`.
     ///
@@ -150,36 +140,34 @@ impl Instance {
         Self::made(
             priority,
             name,
-            Some(Endpoint {
+            Endpoint {
                 addresses,
                 parameters,
-            }),
+            },
         )
     }
 
     /// The instance of these parts, written.
-    fn made(priority: u16, name: Name, endpoint: Option<Endpoint>) -> Result<Self, Fault> {
+    fn made(priority: u16, name: Name, endpoint: Endpoint) -> Result<Self, Fault> {
         if name.is_root() {
             return Err(Fault::NoName);
         }
         let mut data = priority.to_be_bytes().to_vec();
         data.push(u8::try_from(name.wire_length()).map_err(|_| Fault::TooLong)?);
         data.extend_from_slice(name.wire());
-        if let Some(endpoint) = &endpoint {
-            let length = endpoint.addresses.len() * 4;
-            data.push(u8::try_from(length).map_err(|_| Fault::TooLong)?);
-            for address in &endpoint.addresses {
-                data.extend_from_slice(&address.octets());
-            }
-            data.extend_from_slice(endpoint.parameters.wire());
+        let length = endpoint.addresses.len() * 4;
+        data.push(u8::try_from(length).map_err(|_| Fault::TooLong)?);
+        for address in &endpoint.addresses {
+            data.extend_from_slice(&address.octets());
         }
+        data.extend_from_slice(endpoint.parameters.wire());
         let length = u16::try_from(data.len()).map_err(|_| Fault::TooLong)?;
         let mut wire = length.to_be_bytes().to_vec();
         wire.extend_from_slice(&data);
         Ok(Self {
             priority,
             name,
-            endpoint,
+            endpoint: Some(endpoint),
             wire,
         })
     }

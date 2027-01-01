@@ -145,12 +145,6 @@ impl Merge {
             }
         }
     }
-
-    /// The merge whose driver `.gitattributes` names `name`.
-    #[must_use]
-    pub fn of_driver(name: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|merge| merge.driver() == name)
-    }
 }
 
 /// The key of Git's configuration that defines `merge`'s `field`.
@@ -597,8 +591,9 @@ mod tests {
     /// Oracle: gitattributes(5): a driver's command takes `%O %A %B %P`.
     #[test]
     fn each_merge_is_a_driver_of_its_own_name_and_command() {
+        let names: std::collections::BTreeSet<&str> = Merge::ALL.map(Merge::driver).into();
+        assert_eq!(names.len(), Merge::ALL.len());
         for merge in Merge::ALL {
-            assert_eq!(Merge::of_driver(merge.driver()), Some(merge));
             let task = if merge == Merge::Derived {
                 "build derived".to_owned()
             } else {
@@ -618,7 +613,7 @@ mod tests {
             "timeout --kill-after=30 600 cargo --locked xtask fold merge --kind rows --ancestor %O \
              --ours %A --theirs %B %P"
         );
-        assert_eq!(Merge::of_driver("text"), None);
+        assert!(!names.contains("text"), "Git's own driver is none of ours");
     }
 
     /// Verifies: a driver writes the fold's merge into ours's file and

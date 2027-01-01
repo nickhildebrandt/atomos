@@ -67,10 +67,6 @@ pub struct Files<'a> {
     pub key: &'a str,
 }
 
-/// The directory k3s keeps etcd's certificates in, under its data
-/// (`atomos_config::project::K3S_TLS`, `etcd/`).
-pub const K3S_ETCD_TLS: &str = "/var/lib/rancher/k3s/server/tls/etcd";
-
 /// Where k3s has its member answer, and its client's files as k3s keeps
 /// them: the place a server's etcd is asked at.
 pub const K3S: Place<'static> = Place {

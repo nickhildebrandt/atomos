@@ -112,11 +112,10 @@ fn a_context_is_of_opengl_es_3_or_newer_and_says_what_it_is() {
     let reset = context.reset().expect("asked");
     assert_eq!(reset, Reset::None);
     println!(
-        "{} {}: floor {:?}, reset {reset:?}, parallel compile {}",
+        "{} {}: floor {:?}, reset {reset:?}",
         context.name(),
         context.version(),
         context.floor(),
-        context.compiles_in_parallel()
     );
 }
 

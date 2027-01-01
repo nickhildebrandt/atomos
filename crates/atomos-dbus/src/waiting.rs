@@ -16,10 +16,6 @@
 //! ([`EventSource::before_sleep`]): while anything is held, the loop does
 //! not wait, and the source's callback runs at once.
 //!
-//! A client that keeps work of its own beside its connection's -- a queue
-//! of what it made of messages, a state to be read again -- says so in its
-//! watch ([`Watch::or_held`]).
-//!
 //! A connection that has something queued to send -- what a program on the
 //! loop sends without waiting (`crate::dispatch`) -- is waited for until
 //! its socket has room to write too, and no longer: a socket with room is
@@ -101,17 +97,6 @@ impl<'a> Watch<'a> {
             socket,
             held,
             sending,
-        }
-    }
-
-    /// The same watch, held also where `also` holds: for a client that
-    /// keeps work of its own beside its connection's.
-    #[must_use]
-    pub const fn or_held(self, also: bool) -> Self {
-        Self {
-            socket: self.socket,
-            held: self.held || also,
-            sending: self.sending,
         }
     }
 
@@ -283,7 +268,7 @@ mod tests {
     use atomos_testkit::bus::Scripted;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Error, Source, Watch, Watched};
+    use super::{Error, Source, Watched};
     use crate::connection::Connection;
     use crate::message::{Kind, Message};
     use crate::peer_to_peer::PeerConnection;
@@ -484,50 +469,6 @@ mod tests {
         event_loop.dispatch(None, &mut came).expect("a turn");
         assert_eq!(came, [Kind::MethodCall], "the held call was slept over");
         handle
-            .remove(patience)
-            .expect("the patience not waited out");
-    }
-
-    /// A client made of a connection that keeps work of its own: held
-    /// while its connection holds a message or its own work waits.
-    struct Client {
-        connection: PeerConnection,
-        queued: bool,
-    }
-
-    impl Watched for Client {
-        fn watch(&self) -> Watch<'_> {
-            self.connection.watch().or_held(self.queued)
-        }
-    }
-
-    /// Verifies: REQ-BUS-155. Technique: partition -- nothing held, the
-    /// client's own work alone. Oracle: specification.
-    #[test]
-    fn a_client_s_own_work_holds_its_source_as_a_message_does() {
-        let (connection, _client) = written_with_the_authentication(&[]);
-        let client = shared(Client {
-            connection,
-            queued: false,
-        });
-        assert!(!client.borrow().watch().held());
-        let (mut event_loop, _) = reading(
-            &client,
-            |client: &mut Client| std::mem::take(&mut client.queued).then_some(Kind::Signal),
-            |_| PostAction::Continue,
-        );
-        let mut came = Vec::new();
-        event_loop
-            .dispatch(Some(Duration::ZERO), &mut came)
-            .expect("a turn");
-        assert_eq!(came, [], "nothing held, nothing ready");
-        client.borrow_mut().queued = true;
-        assert!(client.borrow().watch().held());
-        let patience = patience(&event_loop);
-        event_loop.dispatch(None, &mut came).expect("a turn");
-        assert_eq!(came, [Kind::Signal], "the client's work was slept over");
-        event_loop
-            .handle()
             .remove(patience)
             .expect("the patience not waited out");
     }

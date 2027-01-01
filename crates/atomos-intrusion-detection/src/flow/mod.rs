@@ -592,12 +592,6 @@ impl FlowTable {
         self.index.is_empty()
     }
 
-    /// Whether it is in emergency.
-    #[must_use]
-    pub const fn in_emergency(&self) -> bool {
-        self.emergency
-    }
-
     /// What it did.
     #[must_use]
     pub fn counters(&self) -> FlowCounters {

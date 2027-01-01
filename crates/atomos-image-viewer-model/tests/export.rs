@@ -14,9 +14,17 @@ use atomos_image_viewer_model::pipeline::Source;
 use atomos_image_viewer_model::saving::{Action, Encoding, Format, Original, plan};
 use atomos_metadata::Orientation;
 use atomos_metadata::allowed::exif::Directory;
-use atomos_metadata::allowed::{Location, Privacy, SOFTWARE, jpeg, png};
+use atomos_metadata::allowed::{Location, Privacy, Record, SOFTWARE, jpeg, png};
 
 use common::png::{chunk, written};
+
+/// Whether `record` holds an entry of the location's directory.
+fn has_location(record: &Record) -> bool {
+    record
+        .entries
+        .iter()
+        .any(|entry| entry.directory == Directory::Location)
+}
 
 /// A big-endian EXIF directory's entry: tag, kind, count, and its value
 /// or offset.
@@ -138,7 +146,7 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 fn a_cameras_metadata_is_read_through_its_allow_list() {
     let record = atomos_metadata::allowed::read(&camera_jpeg()).expect("a camera's JPEG");
     assert_eq!(record.orientation, Some(6));
-    assert!(record.has_location());
+    assert!(has_location(&record));
     let tags: Vec<(Directory, u16)> = record
         .entries
         .iter()
@@ -179,7 +187,7 @@ fn an_export_carries_no_location_and_no_personal_data() {
     )
     .expect("an exported JPEG");
     let read = atomos_metadata::allowed::read(&file).expect("the exported JPEG");
-    assert!(!read.has_location());
+    assert!(!has_location(&read));
     assert_eq!(read.orientation, Some(1));
     for gone in [
         &b"SERIAL-123456"[..],
@@ -211,7 +219,7 @@ fn a_motion_photo_turned_is_not_called_lossless() {
     let record = atomos_metadata::allowed::read(&motion).expect("a motion photo");
     assert!(record.more_images);
     let mut edit = Edit::default();
-    edit.framing.orientation = Orientation::UPRIGHT.turned_left();
+    edit.framing.orientation = Orientation::new(3, false);
     let saved = plan(camera(), &record, &edit, Action::Save).expect("a plan");
     assert!(matches!(saved.encoding, Encoding::Orientation(_)));
     assert!(!saved.lossless);
@@ -243,7 +251,7 @@ fn save_a_copy_keeps_the_location() {
     )
     .expect("a copy");
     let read = atomos_metadata::allowed::read(&file).expect("the copy");
-    assert!(read.has_location());
+    assert!(has_location(&read));
     assert!(contains(&file, b"SERIAL-123456"));
 }
 
@@ -263,7 +271,7 @@ fn a_png_export_carries_its_metadata_in_exif() {
     )
     .expect("a PNG");
     let read = atomos_metadata::allowed::read(&file).expect("the exported PNG");
-    assert!(!read.has_location());
+    assert!(!has_location(&read));
     assert!(contains(&file, b"Model X"));
     assert!(!contains(&file, b"GPS 52N"));
     assert_eq!(common::png::read(&file), picture);
@@ -274,7 +282,7 @@ fn a_turned_jpeg_keeps_its_compressed_data_and_loses_what_is_not_allowed() {
     let original = camera_jpeg();
     let record = atomos_metadata::allowed::read(&original).expect("a camera's JPEG");
     let mut edit = Edit::default();
-    edit.framing.orientation = Orientation::UPRIGHT.turned_left();
+    edit.framing.orientation = Orientation::new(3, false);
     let saved = plan(camera(), &record, &edit, Action::Save).expect("a plan");
     assert!(saved.lossless);
     let Encoding::Orientation(value) = saved.encoding else {
@@ -291,7 +299,7 @@ fn a_turned_jpeg_keeps_its_compressed_data_and_loses_what_is_not_allowed() {
     .expect("a turned JPEG");
     let read = atomos_metadata::allowed::read(&file).expect("the JPEG");
     assert_eq!(read.orientation, Some(1));
-    assert!(read.has_location(), "Save keeps the location");
+    assert!(has_location(&read), "Save keeps the location");
     assert!(
         file.ends_with(&SCAN),
         "the compressed data is the original's"
@@ -322,11 +330,11 @@ fn the_shown_and_the_saved_orientation_are_one_reading() {
         Picture::filled(4, 2, [9, 9, 9, 255]).expect("a picture"),
         &record,
     );
-    assert_eq!(source.orientation(), Orientation::UPRIGHT.turned_right());
+    assert_eq!(source.orientation(), Orientation::new(1, false));
     // Turned back by the person, the photo is upright as shown: the save
     // writes 1, from the same reading the screen used.
     let mut edit = Edit::default();
-    edit.framing.orientation = Orientation::UPRIGHT.turned_left();
+    edit.framing.orientation = Orientation::new(3, false);
     let saved = plan(camera(), &record, &edit, Action::Save).expect("a plan");
     assert_eq!(saved.encoding, Encoding::Orientation(1));
     assert_eq!(

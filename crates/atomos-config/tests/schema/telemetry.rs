@@ -370,7 +370,11 @@ fn a_machine_ships_its_journal_where_its_vault_opens_at_boot() {
         panic!("one warning: {said:?}");
     };
     assert!(
-        warned.contains(atomos_config::schema::journal::NOT_TAMPER_EVIDENT),
+        warned.contains(
+            "journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then \
+             a journal kept on a pool is not tamper-evident: whoever becomes root on the machine \
+             can change or remove an entry without a trace"
+        ),
         "{warned}"
     );
     assert!(

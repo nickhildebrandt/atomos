@@ -1219,9 +1219,12 @@ mod tests {
     /// minutes 30 seconds east: 54.325 and 10.125 degrees.
     fn place(altitude: Option<i64>) -> Position {
         Position {
-            latitude: Angle::from_nanodegrees(54_325_000_000),
-            longitude: Angle::from_nanodegrees(10_125_000_000),
-            altitude: altitude.map(Altitude::from_millimetres),
+            latitude: Angle::from_exif("N", &[(54, 1), (19, 1), (30, 1)]).expect("a latitude"),
+            longitude: Angle::from_exif("E", &[(10, 1), (7, 1), (30, 1)]).expect("a longitude"),
+            altitude: altitude.map(|millimetres: i64| {
+                Altitude::from_exif(u8::from(millimetres < 0), (millimetres.abs(), 1000))
+                    .expect("an altitude")
+            }),
         }
     }
 

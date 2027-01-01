@@ -237,7 +237,11 @@ mod tests {
                 ("EFI/ATOMOS/MEMBERS.ID".to_owned(), b"data:1 own\n".to_vec()),
                 ("loader/random-seed".to_owned(), b"seed".to_vec()),
             ],
-            state: atomos_fat::boot::State::CLEAN,
+            state: atomos_fat::boot::State {
+                held_for_writing: false,
+                shut_down_uncleanly: false,
+                disk_error: false,
+            },
         }
     }
 

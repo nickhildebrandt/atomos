@@ -6,16 +6,17 @@
 //! `modules.softdep` with `modules.weakdep`, `modules.alias` and
 //! `modules.builtin`. Each is read or refused, never a panic -- in PID 1 a
 //! machine that stops before it can say why --; what is read is written
-//! back and read as itself; and over a tree read whole, every module's load
-//! order holds each file once and the module itself, and -- where each
-//! module's line names what its needs need too, as `depmod` writes it -- a
-//! tree restricted to what roots carry loads each of them as the whole
-//! does. Not asserted here: that each module loads after every module it
-//! needs, which a soft dependency leading back into a module's own needs
-//! breaks in kmod's order as in this one (A needs B, B places C before it,
-//! C needs A: A, C, B); the property test holds it on trees without such a
-//! cycle. Among its seeds are Linux 7.3.10's own files, from a
-//! build of its defconfig with the boot storage, dm-verity, ext4, FAT and
+//! back and read as itself (of the soft and weak lines, the soft ones: no
+//! image writes `modules.weakdep`); and over a tree read whole, every
+//! module's load order holds each file once and the module itself, and --
+//! where each module's line names what its needs need too, as `depmod`
+//! writes it -- a tree restricted to what roots carry loads each of them as
+//! the whole does. Not asserted here: that each module loads after every
+//! module it needs, which a soft dependency leading back into a module's
+//! own needs breaks in kmod's order as in this one (A needs B, B places C
+//! before it, C needs A: A, C, B); the property test holds it on trees
+//! without such a cycle. Among its seeds are Linux 7.3.10's own files, from
+//! a build of its defconfig with the boot storage, dm-verity, ext4, FAT and
 //! firmware-loading cards as modules.
 //!
 //! Checksums: none.
@@ -41,14 +42,13 @@ fn exercise(data: &[u8]) {
     }
     let read_soft = soft::read(&softdeps);
     if let Ok(read) = &read_soft {
-        let again = soft::read(&format!(
-            "{}{}",
-            read.softdeps_written(),
-            read.weakdeps_written()
-        ))
-        .expect("modules.softdep read back");
-        assert_eq!(again.softdep_lines().count(), read.softdep_lines().count());
-        assert_eq!(again.weakdep_lines().count(), read.weakdep_lines().count());
+        let written = read.softdeps_written();
+        let again = soft::read(&written).expect("modules.softdep read back");
+        assert_eq!(
+            again.softdeps_written(),
+            written,
+            "modules.softdep read back"
+        );
     }
     let read_aliases = aliases::read(&answered);
     if let Ok(read) = &read_aliases {

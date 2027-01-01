@@ -7,10 +7,11 @@
 //! as the name of what provides it: a path it runs or reads, a shared
 //! object it loads by its soname, a feature a program's `.note.dlopen`
 //! names, a role a plugin plays, an element, a text domain's catalogue, a
-//! name on the system bus. Which component meets each is the composition's to say, from what
-//! the providers declare and what their files draw ([`Composition::resolve`]),
-//! so that the provider can change -- a recipe in place of a Debian package
-//! (decision 0300) -- and no module changes with it.
+//! name on the system bus. Which component meets each is the composition's
+//! to say, from what the providers declare and what their files draw
+//! ([`Composition::resolve`]), so that the provider can change -- a recipe
+//! in place of a Debian package (decision 0300) -- and no module changes
+//! with it.
 //!
 //! | Need | Its interface | Met by |
 //! |---|---|---|
@@ -18,7 +19,7 @@
 //! | a soname | `interface:soname:libgcrypt.so.20` | what ships a file of the name where the loader looks |
 //! | a feature | `interface:feature:systemd:tpm` | every library the feature's notes require, or one of a note's alternatives |
 //! | a role | `interface:slot:egl:vendor`, `...:vulkan:icd`, `...:gbm:backend` | every package with a working entry of the role, any one of them |
-//! | an element | `interface:slot:gst:element:oggdemux` | the plugin that registers it; verified only, never chosen by ([`Need::verified_only`]) |
+//! | an element | `interface:slot:gst:element:oggdemux` | the plugin that registers it; never chosen (decision 0264), held once the modules' needs are resolved (roadmap M24.21) |
 //! | a text domain | `interface:slot:gettext:libgweather-4` | what ships the domain's catalogue in any language |
 //! | a bus name | `interface:dbus:system:org.freedesktop.login1` | what ships its activation file on the system bus |
 //!
@@ -113,21 +114,6 @@ impl Need {
     #[must_use]
     pub fn interface(&self) -> &Interface {
         &self.0
-    }
-
-    /// Whether the need is verified only and never chooses what meets it:
-    /// a GStreamer element, as the media module ships every codec's
-    /// plugins and an app's elements are held to what they bring (the
-    /// owner, 2026-12-22 ~07:45; decision 0264's "not chosen").
-    #[must_use]
-    pub fn verified_only(&self) -> bool {
-        matches!(
-            &self.0,
-            Interface::Slot(Slot {
-                family: Family::Gst,
-                ..
-            })
-        )
     }
 
     /// Its text: the interface's, as the composition's nodes are written
@@ -225,8 +211,6 @@ mod tests {
     //! unmet: decision 0264's typed needs as research depmodel §5.6 tables
     //! them, a need met by what its interface's group holds, one of n, and
     //! a feature of several notes by each note's library.
-
-    use std::collections::BTreeSet;
 
     use atomos_elf::dlopen::Priority;
     use atomos_graph::{Relation, Strength};
@@ -530,9 +514,9 @@ mod tests {
 
     /// Verifies: REQ-IMAGE-347. Technique: partition. Oracle: specification.
     /// Every constructor's need is the interface its text names, read back
-    /// as itself; only an element is verified only.
+    /// as itself.
     #[test]
-    fn every_kind_of_need_is_written_as_its_interface_and_only_an_element_is_verified_only() {
+    fn every_kind_of_need_is_written_as_its_interface() {
         let needs = [
             (
                 Need::path(NormalPath::read("/usr/bin/kmod").expect("a path")),
@@ -563,15 +547,6 @@ mod tests {
                 "interface:dbus:system:org.freedesktop.login1",
             ),
         ];
-        let verified: BTreeSet<String> = needs
-            .iter()
-            .filter(|(need, _)| need.verified_only())
-            .map(|(need, _)| need.text())
-            .collect();
-        assert_eq!(
-            verified,
-            BTreeSet::from(["interface:slot:gst:element:oggdemux".to_owned()])
-        );
         for (need, text) in needs {
             assert_eq!(need.text(), text);
             assert_eq!(node(text), Node::Interface(need.0), "{text}");

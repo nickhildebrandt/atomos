@@ -144,15 +144,6 @@ pub fn said_and_mend(said: &str, field: &str) -> Option<(String, &'static str)> 
     Some((named, mend))
 }
 
-/// Whether the field at `path` of `file`'s section -- `image` or
-/// `project` -- is a removal's.
-#[must_use]
-pub fn is_removed_at(file: &str, path: &str) -> bool {
-    REMOVALS
-        .iter()
-        .any(|removal| removal.paths.contains(&(file, path)))
-}
-
 /// The refusal of the removed key `field` was probably meant as, where it
 /// is none and a block refused it as a key nobody knows: a removal its
 /// block still refuses (`expected`, the keys the block reads) and

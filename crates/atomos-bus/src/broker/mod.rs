@@ -288,17 +288,11 @@ impl Broker {
     /// every connection's socket and pidfd, the reserve of every place that
     /// holds a connection -- a unit, or a connection of no unit --, and
     /// every user's part of what they share beyond those -- never more than
-    /// they share ([`Broker::descriptors_shared`]).
+    /// they share: what the bus's process may hold, less
+    /// [`RESERVED_DESCRIPTORS`].
     #[must_use]
     pub fn descriptors_charged(&self) -> usize {
         self.ledger.charged()
-    }
-
-    /// The descriptors the bus's users share: what its process may hold,
-    /// less [`RESERVED_DESCRIPTORS`].
-    #[must_use]
-    pub const fn descriptors_shared(&self) -> usize {
-        self.ledger.capacity()
     }
 
     /// The descriptors charged to `user` (decision 0240's ledger): its
@@ -310,15 +304,6 @@ impl Broker {
     #[must_use]
     pub fn descriptors_of(&self, user: u32) -> usize {
         self.ledger.of(user)
-    }
-
-    /// The descriptors that came from `peer` that no message took yet,
-    /// held in its place's reserve where it is its place's holder, else in
-    /// its part of what the users share; `None` for a connection that is
-    /// gone.
-    #[must_use]
-    pub fn descriptors_waiting(&self, peer: PeerId) -> Option<usize> {
-        self.peers.get(&peer).map(Peer::waiting_fds)
     }
 
     /// Whether `peer` may be read: what waits in it admits one read more

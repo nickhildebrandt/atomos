@@ -27,9 +27,8 @@
 //! journal, at every start until the vault opens ([`alarm`]) -- with the way
 //! back its cause has ([`Cause::way_back`]) -- as the catalogue's message
 //! `keyring-vault-not-opened`, which names the operational finding
-//! `vault-not-opened` ([`FINDING`], decisions 0154 and 0256). The early
-//! key's unit (Q-399) says its own the same way, as
-//! `keyring-early-key-not-opened`.
+//! `vault-not-opened` (decisions 0154 and 0256). The early key's unit
+//! (Q-399) says its own the same way, as `keyring-early-key-not-opened`.
 
 use std::os::unix::fs::FileTypeExt as _;
 use std::path::Path;
@@ -44,10 +43,6 @@ pub const MEASURED: &str = "/run/atomos-keyring/measured-state-changed";
 /// `atomos_config::schema::vault::MEASURED_STATE_CHANGED`, 69,
 /// `EX_UNAVAILABLE` of `sysexits.h`.
 pub const MEASURED_STATE_CHANGED: u8 = 69;
-
-/// The operational finding a vault or an early key that did not open is
-/// said as: `docs/warnings/vault-not-opened.md` (decision 0154).
-pub const FINDING: &str = "vault-not-opened";
 
 /// The way back where the TPM opened nothing (Q-484): nothing else is asked
 /// for on the machine.
@@ -244,12 +239,22 @@ pub fn alarm(held: Held, cause: &Cause) -> String {
 mod tests {
     use super::{
         BY_EITHER, BY_INSTALLING, BY_PASSPHRASE, BY_RECOVERING_THE_KEY, BY_RECOVERY, BY_SETUP,
-        Cause, FINDING, Gate, Held, alarm, gate,
+        Cause, Gate, Held, alarm, gate,
     };
 
+    /// Verifies: Q-499. Technique: known answer. Oracle: the catalogue's
+    /// entry, read by its constant. A vault or an early key that did not
+    /// open is said as the catalogue's operational finding (decisions 0154
+    /// and 0256).
     #[test]
-    fn its_finding_is_the_one_the_catalogue_keeps() {
-        assert_eq!(FINDING, atomos_config::warnings::VAULT_NOT_OPENED.id);
+    fn what_did_not_open_is_said_as_the_catalogue_s_finding() {
+        use atomos_journal::message::keyring::{
+            KEYRING_EARLY_KEY_NOT_OPENED, KEYRING_VAULT_NOT_OPENED,
+        };
+        let finding = Some(atomos_config::warnings::VAULT_NOT_OPENED.id);
+        for message in [&KEYRING_VAULT_NOT_OPENED, &KEYRING_EARLY_KEY_NOT_OPENED] {
+            assert_eq!(message.logged.and_then(|logged| logged.finding), finding);
+        }
     }
 
     /// Requirement: Q-499, M7.34 and the coordinator's ruling of

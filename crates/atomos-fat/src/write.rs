@@ -27,7 +27,7 @@
 //!   place, is [`crate::edit`].
 //! - **No free-space bookkeeping.** Clusters are handed out in order, once.
 //! - **Written clean.** A volume written here was never held, and says so
-//!   where a reader looks ([`crate::boot::State::CLEAN`]).
+//!   where a reader looks ([`crate::boot::State`]).
 //! - **In the disk's own sectors.** A FAT's sector is the disk's logical
 //!   sector: 512 bytes, or 4096 on a disk of native 4096-byte sectors, where
 //!   a FAT of 512 is one no reader mounts. An ESP's cluster is four

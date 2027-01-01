@@ -30,10 +30,10 @@
 //!   ceiling ([`Intake::Ceiling`]); one that fixes a severe advisory
 //!   there, severe as rule 2 weighs it or malicious code, is a person's,
 //!   with an alarm raised again each day it stays open
-//!   ([`Concern::AboveCeiling`], [`Intake::alarmed`]): never held silently,
-//!   and never taken by itself where it would break the machines' storage
-//!   (the coordinator's ruling of 2026-12-24 11:50 on the review of the
-//!   onewatch block, decision 2).
+//!   ([`Concern::AboveCeiling`]): never held silently, and never taken by
+//!   itself where it would break the machines' storage (the coordinator's
+//!   ruling of 2026-12-24 11:50 on the review of the onewatch block,
+//!   decision 2).
 //! - **Rule 2, the fast lane.** A release that fixes an advisory a source
 //!   other than the project that released it rates severe is taken at
 //!   once, whatever its kind and the line's class. Severe is no word of
@@ -349,7 +349,7 @@ pub enum Concern {
     /// taken, it would break what the ceiling guards (the kernel above
     /// `OpenZFS`'s `Linux-Maximum`, the machines' storage); held, the hole
     /// would stay open unseen. Neither is done by itself: the alarm is
-    /// raised again each day until a person decides ([`Intake::alarmed`]).
+    /// raised again each day until a person decides.
     AboveCeiling {
         /// The newest version the ceiling allows.
         ceiling: Version,
@@ -390,17 +390,6 @@ impl fmt::Display for Intake {
                  the line's ceiling, {ceiling}"
             ),
         }
-    }
-}
-
-impl Intake {
-    /// Whether the verdict, an item first raised on `raised`, sounds an
-    /// alarm on `today`: a person's concern does, that day and again each
-    /// day after it while it stays open -- never once and then silence --
-    /// and nothing else does.
-    #[must_use]
-    pub fn alarmed(&self, raised: Date, today: Date) -> bool {
-        matches!(self, Self::Person(_)) && today >= raised
     }
 }
 
@@ -1075,46 +1064,6 @@ mod tests {
                 "the project itself"
             ]
         );
-    }
-
-    /// Verifies: REQ-DEP-13, REQ-DEP-14, REQ-DEP-15. A person's concern --
-    /// a severe fix above the ceiling among them -- sounds its alarm the
-    /// day it is raised and again each day after while it stays open,
-    /// never once and then silence; no other verdict sounds one (the
-    /// coordinator's ruling of 2026-12-24 11:50, decision 2). Technique:
-    /// partition of the verdicts, boundary values of the days. Oracle: the
-    /// ruling.
-    #[test]
-    fn a_person_s_concern_is_raised_again_each_day_and_nothing_else_is() {
-        let raised = date(2026, 12, 24);
-        let ceiling = version("6.18");
-        let days = [raised, after(raised, 1), after(raised, 30)];
-        for concern in [
-            Concern::Refused(Refusal::KeyChanged),
-            Concern::Unreleased,
-            Concern::AboveCeiling {
-                ceiling: ceiling.clone(),
-            },
-        ] {
-            let person = Intake::Person(concern);
-            for today in days {
-                assert!(person.alarmed(raised, today), "{person} on {today}");
-            }
-            assert!(!person.alarmed(raised, after(raised, -1)), "{person}");
-        }
-        for quiet in [
-            Intake::Passed(Passed::NotNewer),
-            Intake::Hold { until: raised },
-            Intake::Ceiling { ceiling },
-            Intake::Take {
-                due: raised,
-                fast_lane: Some(Rater::Kev),
-            },
-        ] {
-            for today in days {
-                assert!(!quiet.alarmed(raised, today), "{quiet} on {today}");
-            }
-        }
     }
 
     /// A day in the range the properties draw from.

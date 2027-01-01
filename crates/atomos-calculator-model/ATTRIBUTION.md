@@ -72,3 +72,5 @@ its upstream line:
   and `lib/providers/`; the engine converts no currencies.
 - `lib/mpfr-glue.vala`: the bindings `atomos-multiprecision` provides.
 - The GCalc library (`gcalc/`), whose tests only lend expressions above.
+- `MathEquation.delete_next` (`lib/math-equation.vala`:1579-1590): no key
+  or button of the Calculator deletes the character after the cursor.

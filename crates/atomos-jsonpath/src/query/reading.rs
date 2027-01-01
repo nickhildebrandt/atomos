@@ -25,13 +25,12 @@ use crate::{LONGEST_QUERY, MOST_DEPTH};
 /// exact integers, 2^53 - 1 (RFC 9535, section 2.1).
 const LARGEST_INTEGER: i64 = (1 << 53) - 1;
 
-/// A query read: its segments, and whether it is a singular query.
+/// A query read: its segments, and its first literal pattern no text
+/// matches.
 #[derive(Debug)]
 pub(super) struct Read {
     /// Its segments, in order.
     pub(super) segments: Vec<Segment>,
-    /// Whether it is a singular query (section 2.3.5.1).
-    pub(super) singular: bool,
     /// Its first literal pattern no text matches, said as a refusal at it.
     pub(super) unmatchable: Option<Refusal>,
 }
@@ -57,7 +56,7 @@ pub(super) fn read(text: &str) -> Result<Read, Refusal> {
     if !reader.cursor.eat('$') {
         return Err(reader.cursor.refusal("'$', which a query begins with"));
     }
-    let (segments, steps) = reader.segments()?;
+    let (segments, _) = reader.segments()?;
     if reader.cursor.peek().is_some() {
         return Err(reader
             .cursor
@@ -65,7 +64,6 @@ pub(super) fn read(text: &str) -> Result<Read, Refusal> {
     }
     Ok(Read {
         segments,
-        singular: steps.is_some(),
         unmatchable: reader.unmatchable,
     })
 }

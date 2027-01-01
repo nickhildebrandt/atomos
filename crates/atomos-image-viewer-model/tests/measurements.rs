@@ -158,7 +158,7 @@ fn cases() -> Vec<(&'static str, Edit)> {
         ),
         (
             "rotate",
-            with(&|edit| edit.framing.orientation = Orientation::UPRIGHT.turned_right()),
+            with(&|edit| edit.framing.orientation = Orientation::new(1, false)),
         ),
         (
             "perspective",

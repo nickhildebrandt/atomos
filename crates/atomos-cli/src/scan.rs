@@ -1119,7 +1119,7 @@ mod tests {
         let path = std::path::Path::new("gw.scan.json");
         let said = |pinned: &[atomos_scan::feeds::Kept]| {
             let notice = reproduced(path, pinned);
-            assert!(notice.is_information());
+            assert_eq!(notice.entry.kind, atomos_catalogue::Kind::Information);
             notice.text
         };
         assert_eq!(

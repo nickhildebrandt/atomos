@@ -10,7 +10,7 @@
 
 /// One run: the bytes as the input.
 fn exercise(data: &[u8]) {
-    use atomos_config::schema::weekly_time::{WEEK, read};
+    use atomos_config::schema::weekly_time::{WEEK, WeeklyTime, read};
     let Ok(text) = std::str::from_utf8(data) else {
         return;
     };
@@ -18,7 +18,7 @@ fn exercise(data: &[u8]) {
         assert_eq!(hours.to_string(), text);
         assert_eq!(read(&hours.to_string()).ok(), Some(hours.clone()));
         assert!(hours.minutes().get() <= WEEK);
-        assert_eq!(hours.minutes().get() == WEEK, hours.is_always());
+        assert_eq!(hours.minutes().get() == WEEK, hours == WeeklyTime::always());
     }
 }
 

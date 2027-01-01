@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What the buttons and the keys upstream handled itself write and delete:
-//! lib/math-equation.vala's `insert` and its kin (:884-1251),
-//! `backspace`, `delete_next`, `clear`, `remove_trailing_spaces` and the
-//! `number_mode` property.
+//! lib/math-equation.vala's `insert` and its kin (:884-1251), `backspace`,
+//! `clear`, `remove_trailing_spaces` and the `number_mode` property.
 //!
 //! [`Editor::insert`] rewrites as upstream's did (the porting
 //! specification, 2.8): `\u{d7}` after `\u{d7}` is `^`, `>` after `>` is
@@ -248,16 +247,6 @@ impl Editor {
                 let width = if overlined { 2 } else { 1 };
                 editor.delete_range(cursor.saturating_sub(width), cursor);
             }
-        });
-    }
-
-    /// Deletes the character after the cursor (`delete_next`), a digit of
-    /// a period with its line.
-    pub fn delete_next(&mut self) {
-        self.command(|editor| {
-            let cursor = editor.buffer.cursor();
-            let overlined = editor.buffer.character(cursor + 1) == Some(OVERLINE);
-            editor.delete_range(cursor, cursor + if overlined { 2 } else { 1 });
         });
     }
 

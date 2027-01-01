@@ -111,14 +111,6 @@ pub const RECORD_ROOM: u64 = atomos_journal::room::FILLED_MOST / 10 / (1 << 20) 
 /// `atomos-time retain-journal` as the journal's days are ([`RETENTION`]).
 pub const RECORD_DAYS: i64 = super::diagnostics::LONGEST_DAYS;
 
-/// Why a machine's journal proves nothing about itself, as every command
-/// says it (Q-439 as amended 2026-12-22): journald seals nothing, and
-/// atomos's own sealer is not built yet.
-pub const NOT_TAMPER_EVIDENT: &str = "journald seals nothing, and atomos's own sealer is not \
-                                      built (M4.123) -- until then a journal kept on a pool is \
-                                      not tamper-evident: whoever becomes root on the machine \
-                                      can change or remove an entry without a trace";
-
 /// Where it keeps the journal in memory: on a machine with no pool all of
 /// it, and on one with a pool what arrives before the pool is mounted.
 pub const VOLATILE_DIRECTORY: &str = "/run/log/journal";

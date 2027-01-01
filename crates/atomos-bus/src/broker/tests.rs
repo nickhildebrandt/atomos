@@ -2553,7 +2553,7 @@ fn a_connection_is_refused_where_its_user_s_share_or_the_room_holds_no_reserve()
     assert_eq!(bus.broker.descriptors_held(), 3);
     // A bus told less than its reserve shares nothing.
     let mut none = Broker::new(options(Monitoring::Refused, true), 3);
-    assert_eq!(none.descriptors_shared(), 0);
+    assert_eq!(none.ledger.capacity(), 0);
     assert!(none.connect(credentials(1000)).is_err());
 }
 

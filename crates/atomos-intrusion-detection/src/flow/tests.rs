@@ -371,7 +371,7 @@ fn each_flow_expires_by_its_protocol_s_and_state_s_timeout_and_not_before() {
         (6, 6, 0)
     );
     assert_eq!(counters.peak, 6);
-    assert!(!flows.in_emergency());
+    assert_eq!(counters.emergencies, 0);
 }
 
 /// Verifies: REQ-IDS-16. Technique: scenario. Oracle: specification.
@@ -417,13 +417,13 @@ fn a_full_table_prunes_by_the_emergency_timeouts_and_counts_it() {
         flows.follow(NETWORK, &udp("10.0.0.9", port, "10.0.0.1", 1), at(0));
     }
     flows.follow(NETWORK, &udp("10.0.0.9", 0, "10.0.0.1", 1), at(5));
-    assert!(!flows.in_emergency());
+    assert_eq!(flows.counters().emergencies, 0);
     // At second 10 the three flows idle since 0 are past the emergency
     // timeout of a new flow; the one seen at 5 is not.
     let fifth = flows
         .follow(NETWORK, &udp("10.0.0.9", 9, "10.0.0.1", 1), at(10))
         .expect("f");
-    assert!(fifth.created && flows.in_emergency());
+    assert!(fifth.created);
     assert_eq!(flows.len(), 2);
     assert_eq!(
         flows.counters(),
@@ -440,8 +440,11 @@ fn a_full_table_prunes_by_the_emergency_timeouts_and_counts_it() {
     // In emergency the table expires by the emergency timeouts, and
     // leaves it once below seven tenths of its capacity.
     assert_eq!(flows.expire(at(15)), 1);
-    assert!(!flows.in_emergency());
     assert_eq!(flows.counters().pruned, 4);
+    assert_eq!(flows.len(), 1);
+    // Out of emergency, the normal timeouts again: the new flow seen at
+    // second 10 outlives the emergency's ten seconds.
+    assert_eq!(flows.expire(at(20)), 0);
     assert_eq!(flows.len(), 1);
 }
 
@@ -487,10 +490,12 @@ fn a_full_table_with_nothing_idle_evicts_its_idlest_flow_and_counts_it() {
     flows.follow(NETWORK, &udp("10.0.0.9", 5, "10.0.0.1", 1), at(5));
     assert_eq!(flows.counters().emergencies, 1);
     assert_eq!(flows.counters().evicted, 2);
-    assert!(flows.in_emergency());
-    // Still full: the table stays in emergency until it holds less.
+    // Still full: the table stays in emergency until it holds less, and a
+    // flow made room for then is no second emergency.
     assert_eq!(flows.expire(at(6)), 0);
-    assert!(flows.in_emergency());
+    flows.follow(NETWORK, &udp("10.0.0.9", 6, "10.0.0.1", 1), at(7));
+    assert_eq!(flows.counters().emergencies, 1);
+    assert_eq!(flows.counters().evicted, 3);
 }
 
 /// Verifies: REQ-IDS-16. Technique: equivalence partitioning. Oracle:

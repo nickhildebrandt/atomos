@@ -937,14 +937,13 @@ impl<S: Screen> World<S> {
     /// on to it at once: nothing else is due before it, so no time passes
     /// between that the session could tell -- or, where it names none or
     /// runs on the real clock, in the session's own loop for what a client
-    /// or another thread sends ([`SessionLoop::wait`]: a request on the
-    /// clients' sockets, a peer's ping), until its deadline or `until`,
-    /// whichever comes first; a bound already passed waits for nothing but
-    /// the stepped clock's move. So while a peer's answer is on its way --
-    /// a client's, a bus's --, the stepped clock runs on from deadline to
-    /// deadline as fast as the session meets them: a test may judge what
-    /// the session did with an answer, never how much of its time passed
-    /// before it came.
+    /// sends ([`SessionLoop::wait`]: a request on the clients' sockets),
+    /// until its deadline or `until`, whichever comes first; a bound
+    /// already passed waits for nothing but the stepped clock's move. So
+    /// while a peer's answer is on its way -- a client's, a bus's --, the
+    /// stepped clock runs on from deadline to deadline as fast as the
+    /// session meets them: a test may judge what the session did with an
+    /// answer, never how much of its time passed before it came.
     pub(crate) fn rest(&mut self, until: Instant) {
         let deadline = self.session.deadline();
         if let (Some(clock), Some(deadline)) = (&self.stepped, deadline) {
@@ -961,12 +960,6 @@ impl<S: Screen> World<S> {
             Err(_) => self.told.ended = true,
         }
         self.session_loop.wait(&mut self.session, until);
-    }
-
-    /// What a peer in another thread pings once it said something the test
-    /// waits on, ending [`World::rest`]'s wait.
-    pub(crate) fn waker(&self) -> atomos_event_loop::Ping {
-        self.session_loop.waker()
     }
 
     /// Hands the session `event`, and pumps.

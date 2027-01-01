@@ -2480,7 +2480,12 @@ fn a_machine_started_from(esp: Option<&str>) -> tempfile::TempDir {
             .chain([0])
             .flat_map(u16::to_le_bytes),
     );
-    put(&atomos_hardware::esp::loader_device_part_uuid(), &variable);
+    // Where efivarfs shows the variable systemd-stub sets: the Boot Loader
+    // Interface's vendor GUID.
+    put(
+        "sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f",
+        &variable,
+    );
     for (name, numbers) in [("sda1", here.as_str()), ("sda5", "8:5")] {
         let kept = format!("pci0000:00/usb4/host0/block/sda/{name}");
         put(&format!("sys/devices/{kept}/partition"), b"1\n");

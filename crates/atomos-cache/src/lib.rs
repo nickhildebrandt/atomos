@@ -87,7 +87,7 @@ pub mod usage;
 /// as none is written before 1.0 (Q-535).
 const MAGIC: &[u8; 13] = b"atomos-cache\n";
 
-/// What an entry kept compressed starts with ([`Store::put_compressed`]):
+/// What an entry kept compressed starts with ([`Writing::keep_compressed`]):
 /// its payload a Zstandard frame of the bytes it holds, which every reader
 /// is handed as they were put. The entry says it is compressed, never the
 /// bytes: a file whose own bytes are a Zstandard frame -- a `.zst`
@@ -462,58 +462,18 @@ impl Store {
         Ok((writing, path))
     }
 
-    /// Store a payload under a key, compressed by Zstandard at `level` --
-    /// at most [`content::HIGHEST_LEVEL`] -- where that makes it smaller
-    /// and as it is where it does not: a file already compressed -- a
-    /// package, an archive -- gains nothing and costs a decompression on
-    /// every read. Read back by every reader as the bytes that were put
-    /// ([`Store::get`], [`Store::held`]), except by [`Store::reader`],
-    /// which reads a payload where it lies and so only one kept as it is.
-    /// Written as [`Store::put`] writes.
-    ///
-    /// # Errors
-    ///
-    /// As [`Store::put`]; and [`Error::Unusable`], of the kind
-    /// [`std::io::ErrorKind::InvalidInput`], for a level above
-    /// [`content::HIGHEST_LEVEL`].
-    pub fn put_compressed(&self, key: &str, payload: &[u8], level: i32) -> Result<(), Error> {
-        self.entry(key)?;
-        let mut compressing = self.compressing(level)?;
-        self.usable(compressing.write_all(payload))?;
-        let writing = self.usable(compressing.finish())?;
-        // Compressing is to save room, never a condition of keeping: a
-        // frame no smaller than the payload is the payload kept as it is.
-        if !writing.keep_compressed(key, payload.len() as u64)? {
-            self.put(key, payload)?;
-        }
-        Ok(())
-    }
-
-    /// A writing whose payload is compressed by Zstandard at `level` as it
-    /// comes, so that a file of gigabytes is kept without being held whole:
-    /// kept by [`Writing::keep_compressed`] once it is finished. Encoded by
-    /// the workspace's one encoder, `atomos-archive-encoder`. A level above
-    /// [`content::HIGHEST_LEVEL`] is refused before anything is written:
-    /// its frame would name a window larger than the store's readers decode
-    /// ([`content::WINDOW`]), and be refused at every read.
+    /// A writing whose payload is compressed by Zstandard at
+    /// [`content::LEVEL`] as it comes, so that a file of gigabytes is kept
+    /// without being held whole: kept by [`Writing::keep_compressed`] once
+    /// it is finished. Encoded by the workspace's one encoder,
+    /// `atomos-archive-encoder`.
     pub(crate) fn compressing(
         &self,
-        level: i32,
     ) -> Result<atomos_archive_encoder::Encoder<Writing<'_>>, Error> {
-        if level > content::HIGHEST_LEVEL {
-            return Err(self.unusable(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!(
-                    "the Zstandard level {level} is above {}, the highest whose window the \
-                     cache's readers decode",
-                    content::HIGHEST_LEVEL
-                ),
-            )));
-        }
         let mut writing = self.writing()?;
         self.usable(writing.holding_compressed())?;
         self.usable(atomos_archive_encoder::Encoder::new(
-            atomos_archive_encoder::Encoding::Zstd(atomos_archive_methods::Zstd(level)),
+            atomos_archive_encoder::Encoding::Zstd(atomos_archive_methods::Zstd(content::LEVEL)),
             writing,
         ))
     }
@@ -660,10 +620,10 @@ impl Store {
     /// more of it than it is asked for: a feed of hundreds of megabytes read
     /// as it is parsed. A miss as [`Store::get`]'s; and a file cut short
     /// since it was opened ends early, which its reader's hash catches, as
-    /// it catches every other wrong entry. An entry kept compressed
-    /// ([`Store::put_compressed`]) is a miss here: its payload is no bytes
-    /// to seek in, and the places read this way -- the scan's feeds -- keep
-    /// none.
+    /// it catches every other wrong entry. An entry kept compressed -- a
+    /// file of a tree ([`content::Contents::keep`]) -- is a miss here: its
+    /// payload is no bytes to seek in, and the places read this way -- the
+    /// scan's feeds -- keep none.
     ///
     /// # Errors
     ///
@@ -824,7 +784,7 @@ pub struct Writing<'a> {
     /// How much of the payload is written.
     length: u64,
     /// How long the bytes are that the payload holds compressed, for an
-    /// entry kept compressed ([`Store::put_compressed`]).
+    /// entry kept compressed ([`Writing::keep_compressed`]).
     compressed: Option<u64>,
 }
 

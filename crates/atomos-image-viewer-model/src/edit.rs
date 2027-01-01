@@ -456,15 +456,6 @@ impl Edit {
         rest.is_neutral()
     }
 
-    /// Whether every parameter after the framing is neutral, so that a
-    /// render is the sampled source alone.
-    #[must_use]
-    pub fn adjusts_nothing(&self) -> bool {
-        self.red_eye.is_empty()
-            && self.adjustments == Adjustments::default()
-            && self.style.is_none()
-    }
-
     /// The edit as the model renders it, or why not.
     ///
     /// # Errors
@@ -871,7 +862,6 @@ mod tests {
     fn the_default_edit_is_neutral_and_checks() {
         let edit = Edit::default();
         assert!(edit.is_neutral());
-        assert!(edit.adjusts_nothing());
         assert!(edit.changes_the_orientation_at_most());
         assert_eq!(edit.check(), Ok(()));
     }
@@ -910,7 +900,7 @@ mod tests {
         for aspect in Aspect::ALL {
             assert_eq!(Scalar::Mix(Band::Green, aspect).set(&mut edit, 0.5), Ok(()));
         }
-        assert!(!edit.adjusts_nothing());
+        assert!(!edit.is_neutral());
     }
 
     #[test]
@@ -928,9 +918,8 @@ mod tests {
     #[test]
     fn an_orientation_alone_is_told_apart() {
         let mut edit = Edit::default();
-        edit.framing.orientation = Orientation::UPRIGHT.turned_right();
+        edit.framing.orientation = Orientation::new(1, false);
         assert!(edit.changes_the_orientation_at_most());
-        assert!(edit.adjusts_nothing());
         edit.adjustments.light.exposure = 0.5;
         assert!(!edit.changes_the_orientation_at_most());
     }

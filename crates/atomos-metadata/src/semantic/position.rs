@@ -51,13 +51,6 @@ const MINUTE_DECIMALS: usize = 18;
 pub struct Angle(i64);
 
 impl Angle {
-    /// The angle of `nanodegrees`, held to 180 degrees either way: a value
-    /// past it is the nearest that is not.
-    #[must_use]
-    pub fn from_nanodegrees(nanodegrees: i64) -> Self {
-        Self(nanodegrees.clamp(-LONGITUDE_LIMIT, LONGITUDE_LIMIT))
-    }
-
     /// The angle in nanodegrees, north and east positive.
     #[must_use]
     pub fn nanodegrees(self) -> i64 {
@@ -219,13 +212,6 @@ impl Angle {
 pub struct Altitude(i64);
 
 impl Altitude {
-    /// The altitude of `millimetres`, held to 4,294,967.295 metres either
-    /// way: a value past it is the nearest that is not.
-    #[must_use]
-    pub fn from_millimetres(millimetres: i64) -> Self {
-        Self(millimetres.clamp(-ALTITUDE_LIMIT, ALTITUDE_LIMIT))
-    }
-
     /// The altitude in millimetres, negative below sea level.
     #[must_use]
     pub fn millimetres(self) -> i64 {
@@ -697,29 +683,6 @@ mod tests {
         );
         let highest = Altitude(ALTITUDE_LIMIT).xmp();
         assert_eq!(highest, ("0".to_owned(), "4294967295/1000".to_owned()));
-    }
-
-    /// Verifies: REQ-METADATA-15. Technique: boundary. Oracle: specification.
-    #[test]
-    fn constructed_values_are_held_within_their_limits() {
-        assert_eq!(Angle::from_nanodegrees(5).nanodegrees(), 5);
-        assert_eq!(
-            Angle::from_nanodegrees(i64::MAX).nanodegrees(),
-            LONGITUDE_LIMIT
-        );
-        assert_eq!(
-            Angle::from_nanodegrees(i64::MIN).nanodegrees(),
-            -LONGITUDE_LIMIT
-        );
-        assert_eq!(Altitude::from_millimetres(-5).millimetres(), -5);
-        assert_eq!(
-            Altitude::from_millimetres(i64::MAX).millimetres(),
-            ALTITUDE_LIMIT
-        );
-        assert_eq!(
-            Altitude::from_millimetres(i64::MIN).millimetres(),
-            -ALTITUDE_LIMIT
-        );
     }
 
     /// Verifies: REQ-METADATA-15. Technique: partition. Oracle: specification.

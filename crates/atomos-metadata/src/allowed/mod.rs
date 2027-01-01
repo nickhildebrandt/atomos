@@ -166,14 +166,6 @@ impl Record {
             .unwrap_or_default()
     }
 
-    /// Whether the record holds a location.
-    #[must_use]
-    pub fn has_location(&self) -> bool {
-        self.entries
-            .iter()
-            .any(|entry| entry.directory == Directory::Location)
-    }
-
     /// The record as a fresh EXIF block, a little-endian TIFF structure:
     /// the personal entries only where `location` keeps them, the
     /// orientation `orientation`, and the editor as the software.

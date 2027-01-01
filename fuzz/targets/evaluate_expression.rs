@@ -467,7 +467,7 @@ fn assert_within(editor: &Editor) {
 fn press(editor: &mut Editor, operation: u8, argument: u8, environment: &Environment<'_>) {
     let length = editor.display().chars().count() + 1;
     let index = usize::from(argument);
-    match operation % 30 {
+    match operation % 29 {
         0 => editor.insert_digit(u32::from(argument % 16)),
         1 => editor.insert_numeric_point(),
         2 => editor.insert(SYMBOLS[index % SYMBOLS.len()]),
@@ -482,21 +482,20 @@ fn press(editor: &mut Editor, operation: u8, argument: u8, environment: &Environ
         8 => editor.insert_brackets('(', ')'),
         9 => editor.insert_exponent(["", "10", "e"][index % 3]),
         10 => editor.backspace(),
-        11 => editor.delete_next(),
-        12 => editor.clear(),
-        13 => editor.undo(),
-        14 => editor.redo(),
-        15 => editor.select(index % length, (index / 3) % length),
-        16 => editor.place_cursor(index % length),
-        17 => editor.set_number_mode(
+        11 => editor.clear(),
+        12 => editor.undo(),
+        13 => editor.redo(),
+        14 => editor.select(index % length, (index / 3) % length),
+        15 => editor.place_cursor(index % length),
+        16 => editor.set_number_mode(
             [
                 NumberMode::Normal,
                 NumberMode::Superscript,
                 NumberMode::Subscript,
             ][index % 3],
         ),
-        18 => editor.set_base([2, 8, 10, 16][index % 4]),
-        19 => editor.set_format(
+        17 => editor.set_base([2, 8, 10, 16][index % 4]),
+        18 => editor.set_format(
             [
                 Format::Automatic,
                 Format::Fixed,
@@ -504,23 +503,23 @@ fn press(editor: &mut Editor, operation: u8, argument: u8, environment: &Environ
                 Format::Engineering,
             ][index % 4],
         ),
-        20 => editor.set_word_size([8, 16, 32, 64][index % 4]),
-        21 => editor.toggle_bit(u32::from(argument % 64)),
-        22 => {
+        19 => editor.set_word_size([8, 16, 32, 64][index % 4]),
+        20 => editor.toggle_bit(u32::from(argument % 64)),
+        21 => {
             let copied = editor.copy_text();
             editor.paste(&copied);
         }
-        23 => editor.set_number(&Number::integer(FUZZ_PRECISION, i64::from(argument) - 128)),
-        24 => editor.set_number_as_input(&Number::fraction(FUZZ_PRECISION, 1, i64::from(argument))),
-        25 => editor.insert_alpha(["x", "rand", "ans"][index % 3]),
-        26 => editor.insert_symbol("\u{221a}", argument.is_multiple_of(2)),
-        27 => {
+        22 => editor.set_number(&Number::integer(FUZZ_PRECISION, i64::from(argument) - 128)),
+        23 => editor.set_number_as_input(&Number::fraction(FUZZ_PRECISION, 1, i64::from(argument))),
+        24 => editor.insert_alpha(["x", "rand", "ans"][index % 3]),
+        25 => editor.insert_symbol("\u{221a}", argument.is_multiple_of(2)),
+        26 => {
             editor.remove_trailing_spaces();
             editor.set_accuracy(index % 20);
             editor.set_show_separators(argument.is_multiple_of(2));
             editor.set_show_zeroes(argument.is_multiple_of(3));
         }
-        28 => editor.insert_between(
+        27 => editor.insert_between(
             "(",
             ")",
             [

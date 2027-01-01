@@ -381,11 +381,14 @@ mod tests {
     /// Kea's leases' content ([`LEASES`]), reading Kea's files under
     /// `files` in place of `/var/lib/kea`.
     fn kea_s_content(files: &std::path::Path) -> &'static str {
+        // Kea's lease files, as the content's shell finds them.
+        const KEA_LEASES: &str = "/var/lib/kea/kea-leases4-*.csv";
         let content = LEASES.content.expect("Kea's leases say their content");
+        assert!(content.contains(KEA_LEASES), "{content}");
         Box::leak(
             content
                 .replace(
-                    crate::state::KEA_LEASES,
+                    KEA_LEASES,
                     &format!("{}/kea-leases4-*.csv", files.display()),
                 )
                 .into_boxed_str(),

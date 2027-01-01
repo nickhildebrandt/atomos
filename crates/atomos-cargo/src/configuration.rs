@@ -54,15 +54,15 @@
 //!   would run whatever it says; and its words are cargo's command line,
 //!   where a `--config` says anything a configuration could;
 //! - the same three settings for each of the sanitizers' targets
-//!   ([`SANITIZER_TARGETS`], CONTRIBUTING §2): `[target.<triple>]
-//!   rustflags` and `rustdocflags`, `[env] CFLAGS_<triple>`, each the
-//!   very value the target's own is given -- a sanitizer's target builds
-//!   the workspace as the target does, for the same processor, which
-//!   `atomos-hardware` refuses to be built without, and nothing beside it.
-//!   A target's settings are given whole or not at all: one of them that
-//!   differs, or is missing beside the others, is refused
-//!   ([`Malformed::Unlike`]), so that the sanitizers' builds never drift
-//!   from the target's;
+//!   ([`ADDRESS_SANITIZER`], [`THREAD_SANITIZER`], CONTRIBUTING §2):
+//!   `[target.<triple>] rustflags` and `rustdocflags`, `[env]
+//!   CFLAGS_<triple>`, each the very value the target's own is given -- a
+//!   sanitizer's target builds the workspace as the target does, for the
+//!   same processor, which `atomos-hardware` refuses to be built without,
+//!   and nothing beside it. A target's settings are given whole or not at
+//!   all: one of them that differs, or is missing beside the others, is
+//!   refused ([`Malformed::Unlike`]), so that the sanitizers' builds never
+//!   drift from the target's;
 //! - `[target.<sanitizer's triple>.tss2-esys]`, the one package whose
 //!   build script cannot build for a sanitizer's target:
 //!   `tss-esapi-sys` 0.6.0 parses the triple with `target-lexicon` 0.12,
@@ -128,10 +128,6 @@ pub const ADDRESS_SANITIZER: &str = "x86_64-unknown-linux-gnuasan";
 
 /// ThreadSanitizer's target, beside AddressSanitizer's.
 pub const THREAD_SANITIZER: &str = "x86_64-unknown-linux-gnutsan";
-
-/// The sanitizers' targets, which the file gives the target's own
-/// settings, each the same.
-pub const SANITIZER_TARGETS: [&str; 2] = [ADDRESS_SANITIZER, THREAD_SANITIZER];
 
 /// Every target the file gives settings, the target first, each with the
 /// variable of the flags the `cc` crate compiles C for it with
@@ -293,7 +289,7 @@ pub struct Settings {
     /// it (its `[env]` key `ATOMOS_SYSROOT`).
     pub sysroot: Option<&'static str>,
     /// The sanitizers' targets the file gives the target's settings, each
-    /// the same, in the order of [`SANITIZER_TARGETS`].
+    /// the same: [`ADDRESS_SANITIZER`] before [`THREAD_SANITIZER`].
     pub sanitizers: Vec<&'static str>,
     /// The sanitizers' targets the file overrides `tss2-esys`'s `links`
     /// for, each with the version it hands on, in the order of the file.
@@ -905,9 +901,11 @@ mod tests {
 
     use super::{
         ADDRESS_SANITIZER, COMPRESSED_DEBUG_SECTIONS, HASH_STYLE, LINK_LIBRARIES, Malformed,
-        PROFILE_C_FLAGS, Processor, SANITIZER_TARGETS, Settings, THREAD_SANITIZER, VERSION,
-        XTASK_COMMAND,
+        PROFILE_C_FLAGS, Processor, Settings, THREAD_SANITIZER, VERSION, XTASK_COMMAND,
     };
+
+    /// The sanitizers' targets, in the order the file gives them.
+    const SANITIZER_TARGETS: [&str; 2] = [ADDRESS_SANITIZER, THREAD_SANITIZER];
 
     /// `text` with each `BASELINE` the baseline's name, so that the tests
     /// hold whichever level it is.

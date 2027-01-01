@@ -35,7 +35,7 @@
 //! [`go`] (`go.sum` with `go.mod`).
 //!
 //! ```
-//! use atomos_ecosystem::{Admitted, npm};
+//! use atomos_ecosystem::{Admitted, Platform, npm};
 //!
 //! let lock = br#"{
 //!   "name": "page", "lockfileVersion": 3,
@@ -48,7 +48,7 @@
 //!     }
 //!   }
 //! }"#;
-//! let pins = npm::Lock::read(lock)?.pins(&Admitted::registry_alone())?;
+//! let pins = npm::Lock::read(lock)?.pins(&Admitted::new([], Platform::BUILD))?;
 //! assert_eq!(pins.downloads.len(), 1);
 //! assert_eq!(pins.downloads[0].name, "is-number");
 //! assert!(pins.downloads[0].integrity.digest().starts_with("sha512:e350a27e"));
@@ -234,12 +234,6 @@ impl Admitted {
             hosts: hosts.into_iter().map(host_name).collect(),
             platform,
         }
-    }
-
-    /// The ecosystem's registry alone, on atomos's build.
-    #[must_use]
-    pub fn registry_alone() -> Self {
-        Self::new([], Platform::BUILD)
     }
 
     /// Whether the project declares `host`.

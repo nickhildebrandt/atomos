@@ -17,11 +17,12 @@ proptest! {
     #[test]
     fn turns_and_mirrors_are_the_squares_symmetries(turns in 0_u8..4, mirrored in any::<bool>()) {
         let orientation = Orientation::new(turns, mirrored);
-        let right = |orientation: Orientation| orientation.turned_right();
+        let right = |orientation: Orientation| orientation.then(Orientation::new(1, false));
+        let mirror = Orientation::new(0, true);
         prop_assert_eq!(right(right(right(right(orientation)))), orientation);
-        prop_assert_eq!(orientation.flipped_horizontally().flipped_horizontally(), orientation);
+        prop_assert_eq!(orientation.then(mirror).then(mirror), orientation);
         prop_assert_eq!(orientation.flipped_vertically().flipped_vertically(), orientation);
-        prop_assert_eq!(orientation.turned_left().turned_right(), orientation);
+        prop_assert_eq!(right(orientation.then(Orientation::new(3, false))), orientation);
         prop_assert_eq!(Orientation::of_exif(orientation.exif()), Some(orientation));
     }
 
@@ -50,7 +51,7 @@ proptest! {
         prop_assert_eq!(kept.orientation, Some(orientation));
         prop_assert_eq!(&kept.entries, &record.entries);
         let removed = exif::read(&record.exif(Location::Removed, 1).expect("a block")).expect("a block");
-        prop_assert!(!removed.has_location());
+        prop_assert!(removed.entries.iter().all(|entry| entry.directory != Directory::Location));
         prop_assert_eq!(removed.entries.len(), 1);
     }
 
