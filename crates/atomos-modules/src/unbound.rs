@@ -450,6 +450,27 @@ pub fn reserved(config: &atomos_config::schema::Config) -> Option<Reserved> {
     atomos_config::schema::dns::served_names(config).map(|_| FRONT_ONLY)
 }
 
+/// The variable glibc reads its tunables from as a program starts.
+const GLIBC_TUNABLES: atomos_program_manifest::Variable =
+    match atomos_program_manifest::Variable::new("GLIBC_TUNABLES") {
+        Ok(variable) => variable,
+        Err(_) => panic!("GLIBC_TUNABLES is a variable a unit sets"),
+    };
+
+/// The front's bound of glibc's arenas: eight, as many as glibc makes
+/// before it asks how many processors there are. Each connection is served
+/// on a thread of its own, and a thread that allocates takes an arena of
+/// its own; past eight, glibc 2.41 bounds them at eight a processor, which
+/// it counts from /sys/devices/system/cpu/online (glibc 2.39's
+/// `arena_get2`, BZ 30945) -- a read the front's `AppArmor` profile
+/// refuses and the machine's `hardening:nothing_refused` says (cut 8's
+/// `routed`, 2027-01-01). With a bound given, glibc counts nothing, and
+/// the ninth thread on shares an arena, as on a machine of one processor.
+/// Measured on Debian's 2.41-12+deb13u6: sixteen threads allocating at
+/// once opened the file once, four did not, and sixteen with this bound
+/// did not.
+pub const FRONT_ARENAS: &str = "glibc.malloc.arena_max=8";
+
 /// [`FRONT_UNIT`] for `listener`: on the sockets systemd binds on its port
 /// of each of its addresses, bound whether the machine holds the address
 /// yet or not and open to its networks alone (`FreeBind=yes`, as the
@@ -517,6 +538,12 @@ pub fn front_unit(listener: &Listener) -> systemd::Service {
         // built before D-20270101-0213, which keeps it, compiled from this
         // manifest and the sockets its unit is handed (roadmap M4.9).
         apparmor: Enforcement::Enforced,
+        // glibc's bound of its arenas given ([`FRONT_ARENAS`]): past eight,
+        // glibc 2.41 would count the processors for one by reading
+        // /sys/devices/system/cpu/online, which its profile refuses.
+        environment: [(GLIBC_TUNABLES, FRONT_ARENAS.to_owned())]
+            .into_iter()
+            .collect(),
         ..ProgramManifest::new(
             FRONT_UNIT.trim_end_matches(".service"),
             "Serve the resolver over TLS to the networks this machine runs",
