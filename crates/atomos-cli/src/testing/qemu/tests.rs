@@ -264,6 +264,68 @@ fn a_run_keeps_real_time_unless_told_virtual_time_and_nothing_else() {
     assert_eq!(Clock::Virtual.slower(), 20);
 }
 
+/// Verifies: the coordinator's ruling of 2026-12-31 on the eight-hour
+/// router -- the long run asked by its own word, `ATOMOS_TEST_LONG_RUN`, in
+/// hours, and by no clock; never fewer than its resources are judged in
+/// (the coordinator's ruling of 2027-01-01 on the two-hour proof).
+/// Technique: boundary values -- none, 0, the shortest and the hour below
+/// it, 24, 25, a word. Oracle: the ruling's hours, a day at most, the
+/// shortest from the slope's own figures, and the refusal's words.
+#[test]
+fn a_long_run_lives_the_hours_it_is_told_and_a_day_at_most() {
+    use super::LongRun;
+    let shortest = LongRun::shortest();
+    assert_eq!(LongRun::named(None), Ok(None));
+    assert_eq!(
+        LongRun::named(Some(&shortest.to_string())),
+        Ok(Some(LongRun { hours: shortest }))
+    );
+    assert_eq!(LongRun::named(Some("8")), Ok(Some(LongRun { hours: 8 })));
+    assert_eq!(LongRun::named(Some("24")), Ok(Some(LongRun { hours: 24 })));
+    let below = (shortest - 1).to_string();
+    for refused in ["0", &below, "25", "eight", "8h", ""] {
+        assert_eq!(
+            LongRun::named(Some(refused)),
+            Err(format!(
+                "ATOMOS_TEST_LONG_RUN says {refused:?}: it is how many hours the long run \
+                 lives, {shortest} to 24: in fewer, the machine's resources are not sampled 10 \
+                 times after their warm-up of 60 minutes, one every 10 minutes, which their \
+                 slope is judged from"
+            )),
+        );
+    }
+}
+
+/// Verifies: the coordinator's ruling of 2027-01-01 on the two-hour proof
+/// -- the shortest long run a run may ask for leaves the machine's
+/// resources at least [`endurance::MINIMUM`] samples after the warm-up,
+/// and an hour fewer leaves too few: its verdict is the slope's, not
+/// "too short to judge". Technique: boundary values around
+/// [`super::LongRun::shortest`]. Oracle: the judgement itself,
+/// [`endurance::Endured::judged`], of a level held flat, sampled every
+/// [`endurance::EVERY`] from the run's start to its end.
+#[test]
+fn the_shortest_long_run_leaves_its_resources_enough_samples_to_be_judged() {
+    use atomos_test_world::endurance::{self, Endured, Resource, Sample, Subject, Verdict};
+    let judged = |hours: u32| {
+        let lived = super::LongRun::HOUR * hours;
+        let mut samples = Vec::new();
+        let mut at = std::time::Duration::ZERO;
+        while at <= lived {
+            samples.push(Sample {
+                at,
+                level: 1,
+                ceiling: 1 << 30,
+            });
+            at += endurance::EVERY;
+        }
+        Endured::judged(Resource::Memory, Subject::machine(), &samples).verdict
+    };
+    let shortest = super::LongRun::shortest();
+    assert_eq!(judged(shortest), Verdict::Lasts);
+    assert_eq!(judged(shortest - 1), Verdict::Unjudged);
+}
+
 /// A boot as a test image's serial line begins it: the kernel's banner,
 /// its verdict of Secure Boot -- what every boot is held to say
 /// ([`super::Running::said`]) -- and a line of its own.

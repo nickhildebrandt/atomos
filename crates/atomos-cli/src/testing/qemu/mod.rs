@@ -49,6 +49,7 @@ use atomos_qemu::serial::Log;
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_secret::SecretBox;
+use atomos_test_world::endurance;
 
 use super::ended::daemon_ended;
 
@@ -129,6 +130,79 @@ impl Clock {
             Self::Real => 1,
             Self::Virtual => 20,
         }
+    }
+}
+
+/// The long run (Q-266; the coordinator's ruling of 2026-12-31 on the
+/// eight-hour router): the machine under test left to live `hours` of the
+/// clock under test after its first round, among every neighbour of its
+/// test on that clock, a short set of its claims asked about once an hour
+/// and every claim at the end -- its certificates' periods made short for
+/// the test, so that they are renewed several times meanwhile.
+/// `ATOMOS_TEST_LONG_RUN` says how many hours; none without it. Never fewer
+/// than its machine's resources can be judged by their slope in
+/// ([`LongRun::shortest`]): a shorter run fails every time, as too short to
+/// prove anything (the two-hour proof of 2027-01-01, the coordinator's
+/// ruling on it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LongRun {
+    /// How many hours of the clock under test it lives.
+    pub(crate) hours: u32,
+}
+
+impl LongRun {
+    /// The most hours a long run lives: a day.
+    const LONGEST: u32 = 24;
+
+    /// One of its hours, on the clock every machine of its test shares.
+    pub(crate) const HOUR: Duration = Duration::from_hours(1);
+
+    /// As `ATOMOS_TEST_LONG_RUN` says, or why it says nothing atomos knows.
+    pub(crate) fn chosen() -> Result<Option<Self>, String> {
+        Self::named(std::env::var("ATOMOS_TEST_LONG_RUN").ok().as_deref())
+    }
+
+    /// The long run asked for, which a run has refused already where the
+    /// variable says nothing atomos knows ([`super::needed::missing`]).
+    pub(crate) fn asked() -> Option<Self> {
+        Self::chosen().ok().flatten()
+    }
+
+    /// The fewest whole hours in which the machine's resources can be
+    /// judged by their slope (roadmap M0.138): the warm-up
+    /// ([`endurance::WARM_UP`]), then [`endurance::MINIMUM`] samples, one
+    /// every [`endurance::EVERY`], the first as the warm-up ends -- each
+    /// resource's samples counted from its first, taken as the run begins.
+    pub(crate) fn shortest() -> u32 {
+        let after = u32::try_from(endurance::MINIMUM.saturating_sub(1)).unwrap_or(u32::MAX);
+        let lived = endurance::EVERY
+            .checked_mul(after)
+            .and_then(|sampled| sampled.checked_add(endurance::WARM_UP))
+            .unwrap_or(Duration::MAX);
+        u32::try_from(lived.as_secs().div_ceil(Self::HOUR.as_secs())).unwrap_or(u32::MAX)
+    }
+
+    fn named(word: Option<&str>) -> Result<Option<Self>, String> {
+        let Some(word) = word else {
+            return Ok(None);
+        };
+        let shortest = Self::shortest();
+        word.parse::<u32>()
+            .ok()
+            .filter(|hours| (shortest..=Self::LONGEST).contains(hours))
+            .map(|hours| Some(Self { hours }))
+            .ok_or_else(|| {
+                format!(
+                    "ATOMOS_TEST_LONG_RUN says {word:?}: it is how many hours the long run lives, \
+                     {shortest} to {}: in fewer, the machine's resources are not sampled {} times \
+                     after their warm-up of {} minutes, one every {} minutes, which their slope is \
+                     judged from",
+                    Self::LONGEST,
+                    endurance::MINIMUM,
+                    endurance::WARM_UP.as_secs() / 60,
+                    endurance::EVERY.as_secs() / 60,
+                )
+            })
     }
 }
 

@@ -359,6 +359,11 @@ pub(crate) struct World {
     /// the hub that pulls it: all can be stopped at once, and the machine
     /// started alone (decision 0148, amended 2026-12-27).
     pub(crate) alone: bool,
+    /// It lives the long run the run was asked for, by its own word
+    /// (`ATOMOS_TEST_LONG_RUN`, [`super::qemu::LongRun::asked`]), read as
+    /// its world is made: the hours the clock every machine of its test
+    /// shares passes.
+    pub(crate) long_run: bool,
 }
 
 impl super::Carried {
@@ -400,6 +405,7 @@ impl super::Carried {
         Ok(World {
             member,
             alone,
+            long_run: super::qemu::LongRun::asked().is_some(),
             ..world
         })
     }
@@ -882,6 +888,7 @@ mod tests {
                 wired: true,
                 member: false,
                 alone: false,
+                long_run: false,
             })
         );
         let dialling = "uplink\tconsumer\tpppoe\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n";
@@ -897,6 +904,7 @@ mod tests {
                 wired: true,
                 member: false,
                 alone: false,
+                long_run: false,
             })
         );
         // The DHCP network on no wire is nobody's to take away.
