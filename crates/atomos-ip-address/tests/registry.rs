@@ -5,16 +5,20 @@
 //! fetches them again), and held to them: `src/table.rs` is what this test
 //! writes from them under `ATOMOS_BLESS=1` (CONTRIBUTING §5d rule 7), and
 //! every row of both special-purpose registries is the table's, in order,
-//! with its block, its name and its *Globally Reachable*; IPv4's multicast
-//! is the address space registry's sixteen `/8`s; every other row of the
-//! IPv6 address space registry is the table's. Each row's scope is the one
-//! its name and RFC give it, which this test names apart from the table.
+//! with its block, its name, its *Globally Reachable* and its
+//! *Forwardable*; IPv4's multicast is the address space registry's sixteen
+//! `/8`s; every other row of the IPv6 address space registry is the
+//! table's, neither registry saying whether a router forwards them. Each
+//! row's scope is the one its name and RFC give it, which this test names
+//! apart from the table.
 
 use std::fmt::Write as _;
 use std::net::IpAddr;
 use std::path::Path;
 
-use atomos_ip_address::{BLOCKS, Block, Family, Prefix, Reach, Registry, Scope, cover, number};
+use atomos_ip_address::{
+    BLOCKS, Block, Family, Forwarding, Prefix, Reach, Registry, Scope, cover, number,
+};
 
 /// The IPv4 Special-Purpose Address Registry, updated 2026-12-08.
 const IPV4_SPECIAL: &str = include_str!("../data/iana-ipv4-special-registry-2026-12-08.csv");
@@ -73,6 +77,16 @@ fn block(written: &str) -> Prefix {
         IpAddr::from([first, 0, 0, 0])
     });
     Prefix::new(address, length).expect("a prefix")
+}
+
+/// A verdict of the *Forwardable* column.
+fn forwarding(verdict: &str) -> Forwarding {
+    match bare(verdict) {
+        "True" => Forwarding::Forwarded,
+        "False" => Forwarding::Withheld,
+        "" => Forwarding::Unstated,
+        other => panic!("a verdict of {other:?}"),
+    }
 }
 
 /// A verdict of the *Globally Reachable* column.
@@ -140,6 +154,7 @@ struct Row {
     name: String,
     scope: Scope,
     reach: Reach,
+    forwarding: Forwarding,
 }
 
 /// The table's rows of `family` from `registry`, in order.
@@ -153,12 +168,14 @@ fn ours(family: Family, registry: Registry) -> Vec<Row> {
                  name,
                  scope,
                  reach,
+                 forwarding,
                  ..
              }| Row {
                 prefix,
                 name: name.to_owned(),
                 scope,
                 reach,
+                forwarding,
             },
         )
         .collect()
@@ -175,10 +192,11 @@ fn special(registry: &str) -> Vec<Row> {
             .position(|field| field == name)
             .unwrap_or_else(|| panic!("a registry's header without {name:?}"))
     };
-    let (blocks, names, verdicts) = (
+    let (blocks, names, verdicts, forwardable) = (
         column("Address Block"),
         column("Name"),
         column("Globally Reachable"),
+        column("Forwardable"),
     );
     records[1..]
         .iter()
@@ -188,6 +206,7 @@ fn special(registry: &str) -> Vec<Row> {
                 name: record[names].clone(),
                 scope: scope_named(&record[names]),
                 reach: reach(&record[verdicts]),
+                forwarding: forwarding(&record[forwardable]),
             })
         })
         .collect()
@@ -211,6 +230,7 @@ fn ipv4_multicast() -> Vec<Row> {
         name: "Multicast".to_owned(),
         scope: Scope::Multicast,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     })
     .collect()
 }
@@ -232,6 +252,7 @@ fn ipv6_space() -> Vec<Row> {
             } else {
                 Reach::Limited
             },
+            forwarding: Forwarding::Unstated,
             name,
         })
         .collect()
@@ -307,7 +328,7 @@ fn table(rows: &[(Registry, Row)]) -> String {
          //! §5d rule 7, decision 0364).\n\n\
          use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};\n\n\
          use crate::prefix::Prefix;\n\
-         use crate::scope::{Block, Reach, Registry, Scope};\n\n\
+         use crate::scope::{Block, Forwarding, Reach, Registry, Scope};\n\n\
          /// Every block of IANA's registries this crate holds: the IPv4\n\
          /// Special-Purpose Address Registry as updated on 2026-12-08, the IPv6 one\n\
          /// as updated on 2025-10-09, each row in the registry's order; IPv4's\n\
@@ -329,8 +350,8 @@ fn table(rows: &[(Registry, Row)]) -> String {
             out,
             "    Block {{\n        prefix: {prefix},\n        name: {:?},\n        \
              registry: Registry::{registry:?},\n        scope: Scope::{:?},\n        \
-             reach: Reach::{:?},\n    }},\n",
-            row.name, row.scope, row.reach
+             reach: Reach::{:?},\n        forwarding: Forwarding::{:?},\n    }},\n",
+            row.name, row.scope, row.reach, row.forwarding
         );
     }
     out.push_str("];\n");
@@ -355,6 +376,7 @@ fn the_table_is_what_the_registries_make() {
                     name: block.name.to_owned(),
                     scope: block.scope,
                     reach: block.reach,
+                    forwarding: block.forwarding,
                 },
             )
         })
@@ -437,4 +459,6 @@ fn a_csv_record_s_quoted_commas_quotes_and_lines_are_read_as_iana_means_them() {
     assert_eq!(block("224/8"), "224.0.0.0/8".parse().expect("a prefix"));
     assert_eq!(reach(""), Reach::Unstated);
     assert_eq!(reach("N/A [2]"), Reach::NotApplicable);
+    assert_eq!(forwarding("False [1]"), Forwarding::Withheld);
+    assert_eq!(forwarding(""), Forwarding::Unstated);
 }
