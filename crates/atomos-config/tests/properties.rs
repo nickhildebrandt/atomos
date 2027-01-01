@@ -930,6 +930,14 @@ fn context_of(file: File, block: &str, key: &str, line: &str) -> Option<(String,
             format!("domain: office.example.com\ntelemetry:\n  {line}\n"),
             String::new(),
         ),
+        // The security receiver's (84acd88f20f), under the journal's own.
+        (File::Project, "Receiver") => (
+            format!(
+                "domain: office.example.com\ntelemetry:\n  \
+                 to: https://telemetry.office.example.com/\n  security:\n    {line}\n"
+            ),
+            String::new(),
+        ),
         (File::Project, "Threat") => (
             format!("threats:\n  - {line}\n    key: vault:cti\n"),
             String::new(),
