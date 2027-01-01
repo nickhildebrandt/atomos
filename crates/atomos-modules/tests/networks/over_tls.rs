@@ -88,3 +88,92 @@ fn unbound_s_tls_has_the_machine_s_openssl_policy_and_no_other() {
         assert_eq!(environment, Vec::<&str>::new(), "{unit}");
     }
 }
+
+/// The modules Unbound runs by `written`, its configuration as this build
+/// wrote it and a fragment read after it: the last `module-config` either
+/// says, else Unbound's own default (`unbound.conf(5)`, 1.26.3).
+fn modules_run(written: &str, fragment: &str) -> String {
+    written
+        .lines()
+        .chain(fragment.lines())
+        .filter_map(|line| line.trim().strip_prefix("module-config:"))
+        .next_back()
+        .map_or_else(
+            || "validator iterator".to_owned(),
+            |modules| modules.trim().trim_matches('"').to_owned(),
+        )
+}
+
+/// Technique: partition of the machines a breaker of the resolver's is
+/// given on -- one that joins a project's network, asking the project's
+/// resolver over TLS; one that serves networks; one protected by a feed of
+/// threats. Oracle: Unbound 1.26.3, which ends at a configuration that
+/// gives it a zone of a policy's (`rpz:`) without `respip` among its
+/// modules ("RPZ requires the respip module", the desk's serial line in
+/// g8-applied, 2027-01-01) -- and at a reload that takes such a zone away
+/// with `respip`, the zone still held as the modules are set up again (the
+/// desk's mend in that test's rerun on the first form of this) -- and
+/// `systemctl(1)`: `restart` starts a unit that ended, where `reload` fails.
+///
+/// Every breaker that tells the resolver such a zone tells it the module
+/// too, on the machine's own configuration, so that the resolver answers as
+/// it is told rather than ending; and every breaker of the resolver's
+/// mends by starting it anew, so that its mend never ends it and one failed
+/// breaker never silences every name of the rest of a round.
+#[test]
+fn every_breaker_of_the_resolver_leaves_it_running_on_every_machine_given_one() {
+    use atomos_config::expectations::{Breaker, derive};
+
+    let (project, shape) = super::every_served_shape();
+    let machines = vec![
+        ("joining", common::the_desk_testing("")),
+        ("serving", common::router_of(true)),
+        ("protected", common::on(&project, &shape)),
+    ];
+    let mut told = Vec::new();
+    for (kind, config) in machines {
+        let image = common::built_assembled(config.clone()).image;
+        let written = text(&image, RESOLVER);
+        for claim in derive(&config) {
+            let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
+                continue;
+            };
+            if !breaks.contains("zz-atomos-broken.conf") || !breaks.contains("reload unbound") {
+                continue;
+            }
+            assert!(
+                mends.ends_with("&& systemctl restart unbound.service"),
+                "{kind}: {}: {mends}",
+                claim.id
+            );
+            if !breaks.contains("'rpz:'") {
+                continue;
+            }
+            // The fragment as the breaker writes it, a quoted line a word.
+            let fragment = breaks
+                .split_once(" > ")
+                .map_or("", |(printed, _)| printed)
+                .split("' '")
+                .map(|line| {
+                    line.trim_start_matches("printf '%s\\n' '")
+                        .trim_end_matches('\'')
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            let modules = modules_run(&written, &fragment);
+            assert!(
+                modules.split_whitespace().next() == Some("respip"),
+                "{kind}: {} tells a zone of a policy's to a resolver running {modules}",
+                claim.id
+            );
+            told.push(format!("{kind} {}", claim.id));
+        }
+    }
+    // The desk of g8-applied among them, and the protected gateway.
+    for asked in [
+        "joining dns:nothing_in_the_clear",
+        "protected dns:nothing_in_the_clear",
+    ] {
+        assert!(told.iter().any(|said| said == asked), "{asked} in {told:?}");
+    }
+}
