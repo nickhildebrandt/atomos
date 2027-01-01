@@ -485,7 +485,9 @@ atomos-kernel-modules = { path = "../crates/atomos-kernel-modules" }
 # M15.63).
 atomos-plugin-registries = { path = "../crates/atomos-plugin-registries" }
 # linux-firmware's WHENCE and the firmware a set of modules asks of it
-# (`read_whence`, roadmap M24.15).
+# (`read_whence`, roadmap M24.15); Intel's microcode updates and the
+# kernel's table of the oldest acceptable microcode (`read_intel_microcode`,
+# `read_microcode_table`, roadmap M8.45).
 atomos-kernel-firmware = { path = "../crates/atomos-kernel-firmware" }
 # A call to the login daemon, as the greeter and a lock screen send it
 # (`read_login_call`).
@@ -2630,6 +2632,14 @@ path = "targets/read_module_tree.rs"
 [[bin]]
 name = "read_whence"
 path = "targets/read_whence.rs"
+
+[[bin]]
+name = "read_intel_microcode"
+path = "targets/read_intel_microcode.rs"
+
+[[bin]]
+name = "read_microcode_table"
+path = "targets/read_microcode_table.rs"
 
 [[bin]]
 name = "read_elf"
