@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "Tallenna a_utomaattisesti"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Tallenna asiakirjat, joilla on tiedosto, kaksi sekuntia jokaisen muutoksen jälkeen ja kun ikkuna menettää kohdistuksen"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Tallenna asiakirjat, joilla on tiedosto, kaksi sekuntia kirjoittamisen loputtua ja kun ikkuna menettää kohdistuksen. Jokainen muutos päätyy silti luonnokseen kahden sekunnin kuluessa"
 
 msgid "_Restore Session"
 msgstr "_Palauta istunto"
@@ -1358,8 +1358,8 @@ msgid "Save Automatically"
 msgstr "Tallenna automaattisesti"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Tallennetaanko asiakirja, jolla on tiedosto, tiedostoonsa, kun sen luonnos kirjoitetaan viimeisen muutoksen jälkeen (auto-save-delay) ja kun sen ikkuna menettää kohdistuksen. Luonnokset säilytetään joka tapauksessa."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Tallennetaanko asiakirja, jolla on tiedosto, tiedostoonsa, kun sen viimeisestä muutoksesta on kulunut auto-save-delay ja kun sen ikkuna menettää kohdistuksen. Luonnokset säilytetään joka tapauksessa, ja kukin kirjoitetaan viimeistään, kun muutoksesta on kulunut auto-save-delay."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Hidden Files"

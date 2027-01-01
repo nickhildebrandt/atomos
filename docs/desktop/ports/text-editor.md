@@ -433,9 +433,11 @@ The owner's wishes of 2026-12-20 (roadmap M12.22; desktop unification
   order mark too.
 - **Saving automatically** (`page::autosave`; upstream saves drafts alone).
   "Save Automatically" (GSettings `autosave`), off by default: a document
-  that has a file is saved to it as long after its last edit as its draft
-  waits (`auto-save-delay`, `settings::auto_save_delay`, one pause for both,
-  so that the file is never written before its draft is due) and at once
+  that has a file is saved to it the delay after its last edit, each edit
+  starting the wait again (`auto-save-delay`, `settings::auto_save_delay`,
+  the delay a draft's write begins within too, so that a save after a
+  pause never comes before the draft of its last edit is due; the timers
+  are the model's `keeping`) and at once
   when its window loses the focus with a save due. It saves itself only
   where a save by hand would write what the person sees over what they opened and no decision of theirs is open:
   its file read whole, no draft restored over it (the info bar asks the
@@ -659,9 +661,17 @@ Schema `de.ts13.atomos.TextEditor`, path `/de/ts13/atomos/TextEditor/`,
 
 - enumerations `IndentStyle` (tab, space), `Keybindings` (default, vim);
   flags `DrawSpaces`;
-- `auto-save-delay` stays 3 s, upstream's default, and times the save by
-  itself too (section 2.5). R22.13's draft within 2 s is `[pending DQ-5]`
-  and not decided here.
+- `auto-save-delay` defaults to 2 s, not upstream's 3 s, and times the
+  save by itself too (section 2.5): R22.13 (Q-616, DQ-5) asks a draft at
+  most 2 s after an edit. The draft's timer is armed at the first edit no
+  draft holds and moved by no edit after it (the coordinator's ruling on
+  speed-r11 Q1 (a), 2026-12-30), so that typing without a pause is drafted
+  all along, never only once it stops; it is GLib's precise timer, armed
+  to the millisecond, not upstream's whole-second one, whose moment GLib
+  moves to a whole second of its own, up to three quarters of a second
+  later (`g_timeout_set_expiration`) (the model's `keeping`;
+  texteditordraft, 2026-12-31). The figure is the moment the draft's
+  write begins; the write itself takes its time on the disk.
 - the port's own `trim-trailing-whitespace` and `autosave`, both off
   (section 2.5).
 
@@ -891,7 +901,7 @@ port's:
   document is opened by `gtk::FileLauncher`, GTK's own.
 - **Messages type.** Resolved: `atomos_gettext::Message` is the one
   definition, which `messages.rs` uses.
-- **R22.13** (`[pending DQ-5]`): see section 4.
+- **R22.13**: met by the Text Editor at its default delay (stage 3 open), a draft's write begun within 2 s of every edit; see section 4.
 - **R16.1**: start-up and memory are measured against Debian's
   `gnome-text-editor` 48.3, which neither build VM has installed yet.
 - **R22.14, R22.15**: its app profile is laid with every section at the

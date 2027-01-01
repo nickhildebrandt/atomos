@@ -25,7 +25,7 @@
   <schema id="de.ts13.atomos.TextEditor" path="/de/ts13/atomos/TextEditor/" gettext-domain="atomos-text-editor">
     <key name="auto-save-delay" type="u">
       <range min="1" max="300"/>
-      <default>3</default>
+      <default>2</default>
       <summary>Auto Save Delay</summary>
       <description>The delay in seconds to wait before auto-saving a draft.</description>
     </key>
@@ -141,7 +141,7 @@
     <key name="autosave" type="b">
       <default>false</default>
       <summary>Save Automatically</summary>
-      <description>Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way.</description>
+      <description>Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change.</description>
     </key>
     <key name="folder-show-hidden" type="b">
       <default>false</default>

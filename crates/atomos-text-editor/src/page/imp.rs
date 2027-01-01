@@ -13,6 +13,7 @@
 use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
+use atomos_text_editor_model::keeping::Keeping;
 use gtk::prelude::*;
 
 use crate::document::Document;
@@ -142,8 +143,9 @@ pub struct Page {
     pub(super) read_only_banner: OnceCell<adw::Banner>,
     /// The document's large-file mode as the page last showed it.
     pub(super) large_file_mode: Cell<Option<crate::document::LargeFileMode>>,
-    /// The pending save by itself, a pause after the last edit.
-    pub(super) autosave_source: RefCell<Option<glib::SourceId>>,
+    /// The pending save by itself, the preferences' delay after the last
+    /// edit (`keeping`).
+    pub(super) autosave_source: RefCell<Keeping<glib::SourceId>>,
     /// Whether a save by itself failed, after which the document saves
     /// itself no more until a save by hand succeeds.
     pub(super) autosave_failed: Cell<bool>,
