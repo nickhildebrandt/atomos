@@ -927,6 +927,8 @@ pub const SSL_ERROR_ZERO_RETURN: i32 = 6;
 pub const SSL_CTRL_EXTRA_CHAIN_CERT: i32 = 14;
 /// OpenSSL's `SSL_CTRL_MODE`, defined in `<openssl/ssl.h>`.
 pub const SSL_CTRL_MODE: i32 = 33;
+/// OpenSSL's `SSL_CTRL_SET_READ_AHEAD`, defined in `<openssl/ssl.h>`.
+pub const SSL_CTRL_SET_READ_AHEAD: i32 = 41;
 /// OpenSSL's `SSL_CTRL_SET_SESS_CACHE_MODE`, defined in `<openssl/ssl.h>`.
 pub const SSL_CTRL_SET_SESS_CACHE_MODE: i32 = 44;
 /// OpenSSL's `SSL_CTRL_SET_MAX_CERT_LIST`, defined in `<openssl/ssl.h>`.
@@ -2596,6 +2598,8 @@ unsafe extern "C" {
     pub fn SSL_get_current_cipher(s: *const SSL) -> *const SSL_CIPHER;
     /// OpenSSL's `SSL_CIPHER_get_name`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CIPHER_get_name(c: *const SSL_CIPHER) -> *const ::core::ffi::c_char;
+    /// OpenSSL's `SSL_has_pending`, declared in `<openssl/ssl.h>`.
+    pub fn SSL_has_pending(s: *const SSL) -> ::core::ffi::c_int;
     /// OpenSSL's `SSL_set_bio`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_bio(s: *mut SSL, rbio: *mut BIO, wbio: *mut BIO);
     /// OpenSSL's `SSL_get_rbio`, declared in `<openssl/ssl.h>`.
