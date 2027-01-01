@@ -943,12 +943,6 @@ fonts-noto:
 # D-20261226-1702 every face our languages need
 fonts-noto-cjk:
   finished: "0300"
-# named by fonts.rs:792 (EMOJI, Debian 13's bitmap build, a dated debt);
-# 0300 point 2: fonts taken finished; D-20261226-1702 colour emoji in the
-# desktop image; block 03-emojivector takes its place by noto-emoji's own
-# Noto-COLRv1.ttf and this entry leaves with it
-fonts-noto-color-emoji:
-  finished: "0300"
 # 0300 point 2: icon data taken finished; the debianexit report's list: take
 # finished (GTK 4 fallback theme, adwaita-icon-theme)
 hicolor-icon-theme:

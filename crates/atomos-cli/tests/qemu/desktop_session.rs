@@ -724,6 +724,31 @@ fn a_desktop_draws_every_catalogue_and_every_script_with_its_faces() {
 }
 
 #[test]
+fn a_desktop_draws_the_emoji_of_every_unicode_version_in_colour() {
+    // The owner, 2026-12-26 17:02, and the coordinator's ruling of
+    // 2026-12-30 22:39: the desktop's colour emoji are noto-emoji's vector
+    // face of Unicode 18.0, laid by atomos from one object of its
+    // repository. An emoji of each version of Unicode, a skin tone, a flag,
+    // a ZWJ sequence and the 19 emoji Unicode 18.0 added, at 16 and at 256
+    // pixels, in Chromium and in the Text Editor; the breaker Debian's
+    // bitmap face in the vector face's place, on a machine whose image
+    // installs it besides. The pictures kept.
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = acceptance::scripts::a_desktop_machine_with_the_bitmap_emoji(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::building::say_what_was_built(&at);
+    her_settings_for_the_pictures(&machine, port, &key);
+    let kept = acceptance::scripts::the_emoji_of_every_unicode_version_are_drawn_in_colour(
+        &machine,
+        port,
+        (&key, &root),
+    );
+    println!("the pictures of the emoji: {kept:?}");
+}
+
+#[test]
 fn a_session_draws_han_in_the_forms_of_its_locale_s_region() {
     // The owner, 2026-12-26 17:02, and the fonts library's order: a person's
     // apps draw Han in her region's forms. A text file names no language,

@@ -1882,6 +1882,7 @@ const COUNTRIES: atomos_modulekit::download::Wanted = atomos_modulekit::download
     template: "https://example.org/countries.csv.gz",
     most: 1 << 20,
     sha256: None,
+    git: None,
 };
 
 /// A step that builds from source: one recipe, asked of the facility, which

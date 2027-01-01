@@ -19,6 +19,7 @@ index main/binary-amd64/Packages 2d6c28d5266589a8945446811c8cd00df6f305cfa66e855
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
+download noto-color-emoji https://github.com/googlefonts/noto-emoji.git b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c 5038236 oracles
 download noto-sans-arabic https://github.com/notofonts/arabic/releases/download/NotoSansArabic-v2.013/NotoSansArabic-v2.013.zip 1301aceaea84c501cf2e6dcfb3182e2328c8eae5725817fcb239672bda7154f1 18777381 oracles
 download noto-sans-bengali https://github.com/notofonts/bengali/releases/download/NotoSansBengali-v3.011/NotoSansBengali-v3.011.zip 2aca24bf71665e66c32e14862ee58857dd8b8b07b6321ec7c96f3121ad6683b1 14185062 oracles
 download noto-sans-cjk https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip d5e33aebad9f8a0c0896a4a29199ef85ca966134db164426c74e83e6f13c43cd 259440949 oracles
@@ -104,7 +105,6 @@ package fontconfig-config 2.15.0-2.3 amd64 0475c00d02660c07a15085051818625331bb5
 package fonts-cantarell 0.303.1-4 all 21f8160696cd2b51ac104e735fd63d0e2245cd84cf75f17919f1425dce4ea258 113824 debian/pool/main/f/fonts-cantarell/fonts-cantarell_0.303.1-4_all.deb oracles
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
-package fonts-noto-color-emoji 2.051-0+deb13u1 all 03141cd51c0e9ff8ad858fcf2d8234f8a00ae4d7a0872df43a71519359c54e8c 10110428 debian/pool/main/f/fonts-noto-color-emoji/fonts-noto-color-emoji_2.051-0+deb13u1_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
 package gnupg 2.4.7-21+deb13u1 all e68f0fd24a7a62f1112ae3e442564e134f21040492f11d1aefa7b18de93ebf6e 417112 debian/pool/main/g/gnupg2/gnupg_2.4.7-21+deb13u1_all.deb oracles
 package gnupg-l10n 2.4.7-21+deb13u1 all 65c0b5b06123f81f08cfa9b0be313cbc9cf6255c550d70eabd8b175ce8928a35 748620 debian/pool/main/g/gnupg2/gnupg-l10n_2.4.7-21+deb13u1_all.deb oracles

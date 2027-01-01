@@ -20,11 +20,12 @@
 //!   target. What atomos trusts the content by.
 //! - **git's tree**, as `git write-tree` names the same files: each a blob
 //!   (`100644`, `100755`, or `120000` for a link, whose blob is its target),
-//!   each directory a tree of its entries in git's order, by
-//!   [`git_object_name`]. It ties the content to the commit the project's
-//!   repository names; a name, never a protection. The same name is the
-//!   tree's Software Heritage identifier, `swh:1:dir:<tree>` (SWHID 1.2:
-//!   a directory's identifier is computed as git's tree).
+//!   each directory a tree of its entries in git's order, written by
+//!   [`object::tree`], the one writer of Git's trees. It ties the content
+//!   to the commit the project's repository names; a name, never a
+//!   protection. The same name is the tree's Software Heritage identifier,
+//!   `swh:1:dir:<tree>` (SWHID 1.2: a directory's identifier is computed as
+//!   git's tree).
 //!
 //! The archive comes compressed as forges and projects publish them: gzip,
 //! xz or -- with the feature `bzip2`, which links libbz2 -- bzip2, each
@@ -87,7 +88,9 @@ use atomos_archive::name::{Name, Paths, Refusal};
 use atomos_archive::tar;
 use atomos_archive_decoder::{Bounds, Decoder, Encoding, PRESET_MEMORY};
 use atomos_archive_read::tar::{Member, Reader};
-use atomos_cryptography::digest::{Framed, git_object_name};
+use atomos_cryptography::digest::Framed;
+use atomos_git_object::ObjectName;
+use atomos_git_object::object::{self, Mode};
 
 /// The domain of the canonical SHA-256.
 pub const DOMAIN: &str = "atomos release content";
@@ -219,11 +222,11 @@ impl Kind {
     }
 
     /// Its mode in a git tree.
-    fn mode(self) -> &'static [u8] {
+    const fn mode(self) -> Mode {
         match self {
-            Self::File => b"100644",
-            Self::Executable => b"100755",
-            Self::Link => b"120000",
+            Self::File => Mode::File,
+            Self::Executable => Mode::Executable,
+            Self::Link => Mode::Link,
         }
     }
 }
@@ -361,12 +364,10 @@ fn read(file: &[u8], records: &[&str], kept: &[&str]) -> Result<(Files, Kept), E
                 .map_err(|error| Error::Data(shown.clone(), error))?;
             bytes
         };
-        let mut object = format!("blob {}\0", bytes.len()).into_bytes();
-        object.extend_from_slice(&bytes);
         let taken = File {
             kind,
             sha256: atomos_cryptography::digest::content(&bytes),
-            blob: git_object_name(&object),
+            blob: *object::named(atomos_git_object::Kind::Blob, &bytes).bytes(),
         };
         if !paths.file(name) {
             return Err(Error::Twice(shown));
@@ -410,7 +411,14 @@ impl Files {
                 .field(&file.sha256);
         }
         Content {
-            tree: tree(&self.0),
+            tree: *object::tree(self.0.iter().map(|(path, file)| {
+                (
+                    path.as_slice(),
+                    file.kind.mode(),
+                    ObjectName::new(file.blob),
+                )
+            }))
+            .bytes(),
             sha256: canonical.finish(),
         }
     }
@@ -496,71 +504,6 @@ fn unwritten(header: &Member, shown: &str, records: &[&str]) -> Option<Error> {
         return Some(Error::Mode(shown.to_owned(), header.mode));
     }
     header.sparse.then(|| Error::Sparse(shown.to_owned()))
-}
-
-/// An entry of a tree object: the name it is ordered by, its mode, its
-/// name, and its object's name.
-type Entry<'a> = (Vec<u8>, &'static [u8], &'a [u8], [u8; 20]);
-
-/// git's tree of `members`, by their paths.
-///
-/// Each directory is named by a loop, never by a call for each level: a
-/// name may lie as deep as its bound lets it ([`atomos_archive::name::DEPTH`]),
-/// deeper than a thread's stack holds a call for each. A directory's path
-/// is ordered before every path below it, so the last directory left is
-/// one with none left below it: it is named, and its entry given to the
-/// directory it lies in, until the root's are all there.
-fn tree(members: &BTreeMap<Vec<u8>, File>) -> [u8; 20] {
-    let mut root: Vec<Entry<'_>> = Vec::new();
-    let mut directories: BTreeMap<&[u8], Vec<Entry<'_>>> = BTreeMap::new();
-    for (path, file) in members {
-        let (directory, name) = split(path);
-        let entry = (name.to_vec(), file.kind.mode(), name, file.blob);
-        if directory.is_empty() {
-            root.push(entry);
-        } else {
-            directories.entry(directory).or_default().push(entry);
-        }
-    }
-    while let Some((path, entries)) = directories.pop_last() {
-        let (directory, name) = split(path);
-        let mut ordered = name.to_vec();
-        ordered.push(b'/');
-        let entry = (ordered, &b"40000"[..], name, named(entries));
-        if directory.is_empty() {
-            root.push(entry);
-        } else {
-            directories.entry(directory).or_default().push(entry);
-        }
-    }
-    named(root)
-}
-
-/// `path` split at its last `/`: the directory it lies in, empty for the
-/// root, and its last component.
-fn split(path: &[u8]) -> (&[u8], &[u8]) {
-    match path.iter().rposition(|byte| *byte == b'/') {
-        Some(at) => (&path[..at], &path[at + 1..]),
-        None => (&path[..0], path),
-    }
-}
-
-/// The name of the tree object of a directory of `entries`: its entries in
-/// git's order -- by name, a directory's as if a `/` followed it -- each
-/// its mode, a space, its name, a NUL and its object's twenty bytes.
-fn named(mut entries: Vec<Entry<'_>>) -> [u8; 20] {
-    entries.sort_by(|one, other| one.0.cmp(&other.0));
-    let mut body = Vec::new();
-    for (_, mode, name, object) in entries {
-        body.extend_from_slice(mode);
-        body.push(b' ');
-        body.extend_from_slice(name);
-        body.push(0);
-        body.extend_from_slice(&object);
-    }
-    let mut object = format!("tree {}\0", body.len()).into_bytes();
-    object.extend_from_slice(&body);
-    git_object_name(&object)
 }
 
 #[cfg(test)]

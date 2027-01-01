@@ -6,6 +6,7 @@ Adwaita Sans	Cantarell	Regular	/usr/share/fonts/opentype/cantarell/Cantarell-VF.
 Cantarell	Cantarell	Regular	/usr/share/fonts/opentype/cantarell/Cantarell-VF.otf
 sans-serif	Cantarell	Regular	/usr/share/fonts/opentype/cantarell/Cantarell-VF.otf
 == faces
+/usr/share/fonts/noto/Noto-COLRv1.ttf	Noto Color Emoji	b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c
 /usr/share/fonts/noto/NotoSansArabic[wdth,wght].ttf	Noto Sans Arabic	3b735d0b7f04ddd5c6a3d7fafba8d8216420d3cbbba93ded80f34ba37369de00
 /usr/share/fonts/noto/NotoSansBengali[wdth,wght].ttf	Noto Sans Bengali	f3d4a254574c1b93c2c98e2010818337e99c6a1351004e6da80a1e6cb841e8e2
 /usr/share/fonts/noto/NotoSansCJK-VF.otf.ttc	Noto Sans CJK HK	d3d8256cdec8dbcb3552284bc6b20c734dd60c2ee9df83b5758e34807c4bac32
@@ -47,7 +48,6 @@ sans-serif	Cantarell	Regular	/usr/share/fonts/opentype/cantarell/Cantarell-VF.ot
 /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf	DejaVu Sans Mono	54bf827eb99404e8f430c330ad30f063334f637eba0109b6a18d4f566a8e9dd8
 /usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf	DejaVu Serif	aac3f559445d23f0f567a243f91f3f6ad6cb4b5cafa1521a3479fffe0637f0bd
 /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf	DejaVu Serif	8cb29f7db250ebb2551a6ce2c1e0bfd5a0eb520e9e233370db0493e82e1f36f7
-/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf	Noto Color Emoji	dac5c27651082d6c53dab5081f50d2022ddf6877d730fa919cf6a4fc2af22de0
 == configuration
 10-hinting-slight.conf	d138eca2bac3f78d45ff7cfb649ad792caa4a6e61f73cea7cf0ea54b091f1ef4
 10-scale-bitmap-fonts.conf	df8e99abb6f82384c61978906a45a95794940545da95790d87f01d9391e0894b

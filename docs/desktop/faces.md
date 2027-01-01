@@ -1,18 +1,17 @@
 # The faces of every script
 
-Every script atomos's translations are written in, and every script of the
-web, has a face on a machine that shows a person's text, and emoji are drawn
-in colour (the owner, 2026-12-26 17:02; [decision 0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §5).
+A machine that shows a person's text carries every face our languages and
+the web need, and colour emoji (the owner, 2026-12-26 17:02,
+D-20261226-1702; [decision 0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md) §5).
 Before them the desktop's faces -- Cantarell for the interface and
 DejaVu Sans, Serif and Sans Mono, Debian's packages the
-[desktop](../modules/desktop.md) installs -- covered 102 of the 135 languages atomos
-ships translations in: Chinese, Japanese, Korean, the scripts of India, Thai,
-Burmese, Khmer, Tibetan, Amharic, Santali and Shavian were drawn as boxes;
-Urdu, Pashto and Sindhi lost single letters; and Georgian and Greek one
-string each -- a capital of Georgian's Mtavruli, and a private-use character
-in the Greek credits of the Document Scanner, a defect of the catalogue,
-taken out (the study uifontcoverage, measured 2026-12-26 over every
-catalogue and every face of Debian 13).
+[desktop](../modules/desktop.md) installs -- drew Chinese, Japanese, Korean,
+the scripts of India, Thai, Burmese, Khmer, Tibetan, Amharic, Santali and
+Shavian as boxes; Urdu, Pashto and Sindhi lost single letters; and Georgian
+and Greek one string each -- a capital of Georgian's Mtavruli, and a
+private-use character in the Greek credits of the Document Scanner, a
+defect of the catalogue, taken out (the study uifontcoverage, measured
+2026-12-26 over the catalogues of that day and every face of Debian 13).
 
 The [`desktop`](../modules/desktop.md) module lays, for a session -- and the
 [`kiosk`](../modules/kiosk.md) module for a kiosk on its graphical display on
@@ -24,7 +23,7 @@ no module of its own):
 | --- | --- | --- | --- |
 | Noto Sans Arabic, Bengali, Devanagari, Ethiopic, Georgian, Gujarati, Gurmukhi, Kannada, Khmer, Malayalam, Myanmar, Ol Chiki, Oriya, Shavian, Sinhala, Tamil, Telugu, Thai; Noto Serif Tibetan (Noto has no Sans) | the scripts of 33 languages; Arabic and Georgian for the letters DejaVu Sans lacks | each family's own release, `NotoSansArabic-v2.013` and its like, its unhinted variable file: every weight in one file, Shavian's one static Regular aside | 4.67 MB |
 | Noto Sans CJK, one collection of its Japanese, Korean, Simplified Chinese, Traditional Chinese and Hong Kong faces | Han, kana, Hangul | noto-cjk `Sans2.004`, the variable collection: every weight | 18.29 MB |
-| Noto Color Emoji, bitmaps (`CBDT`) | emoji, in colour, up to Unicode 17.0 | Debian 13's `fonts-noto-color-emoji` 2.051-0+deb13u1, through the lock list as every package (below) | its file 10.73 MB, of pictures packed already; not measured in the image |
+| Noto Color Emoji, its vector form (`COLRv1`) | emoji, in colour, every one of Unicode 18.0 | noto-emoji `v2026-09-24-unicode18_0`, version 2.057: the file `2D/fonts/Noto-COLRv1.ttf` at the tag's commit, one object of its repository (below) | its file 5.04 MB; 2.61 MB packed (uifontcoverage §3; [0159](../measurements/0159-the-size-of-a-desktop-image.md): Debian's bitmap build was 10.32 MB packed) |
 | Noto Serif Hebrew, Devanagari, Thai; Noto Serif CJK, one collection of its five regional faces -- **the documents' faces**, on a desktop alone | the PDF engine's substitutes for a document's serif fonts in those scripts, where the document embeds none ([below](#the-documents-faces)) | each family's own release; noto-cjk `Serif2.003`, the variable collection | 27.83 MB, packed alone ([0159](../measurements/0159-the-size-of-a-desktop-image.md)) |
 
 Each script's face is its project's own file as published in the archive
@@ -40,7 +39,7 @@ the SHA-256 and size the library writes, and the face is its file there,
 its own (the coordinator's ruling of 2026-12-30: the faces from their
 projects' release assets, no host but the releases'). The build reads the
 archive from its store's file, never whole, finds the face by its whole name
-and lays the face alone: the archives -- about 817 MB for the 24, of which
+and lays the face alone: the archives -- about 817 MB for the 24 faces, of which
 noto-cjk's two are 259 MB and 225 MB -- are a build's cost, fetched once for
 each version pinned and kept in the build's store, and never reach a
 machine. Sizes are of the image's root, packed as its squashfs packs it
@@ -51,21 +50,21 @@ still 37.3 MB smaller than with Debian's Noto packages, which it installed
 for the PDF engine before
 ([0159](../measurements/0159-the-size-of-a-desktop-image.md)).
 
-**The emoji** are Debian's package of Noto Color Emoji, `fonts-noto-color-emoji`,
-which the desktop and a kiosk on its graphical display install: noto-emoji
-releases its fonts as no asset of a release, only in its repository, and
-the nearest signed source that carries them is Debian's (the coordinator's
-ruling of 2026-12-30). Its version, 2.051 of noto-emoji's build of
-2025-08-18, is its bitmap form -- fontconfig's
-`70-no-bitmaps-except-emoji.conf` lets it through -- and draws every emoji up
-to Unicode 17.0, and none of the 19 Unicode 18.0 added: U+1FAEB cracking
-face; U+1FAF9 leftwards and U+1FAFA rightwards thumb sign, each with its five
-skin tones; U+1FACC monarch butterfly; U+1FADD pickle; U+1F6D9 lighthouse;
-U+1FA8B meteor; U+1FA8C eraser; U+1FA8D net with handle (measured 2026-12-30,
-its character map and ligatures against Unicode's `emoji-test.txt` 18.0).
-That lasts until Debian's next version of the package carries them, or
-noto-emoji publishes the font as a release asset. The package lays no
-configuration of fontconfig's, so the order below holds as it is.
+**The emoji** are Noto Color Emoji in its vector form, `COLRv1`, the form the
+owner was shown (D-20261226-1702), from noto-emoji's release of Unicode
+18.0, `v2026-09-24-unicode18_0`: every emoji of Unicode 18.0, the 19 it
+added among them -- U+1FAEB cracking face; U+1FAF9 leftwards and U+1FAFA
+rightwards thumb sign, each with its five skin tones; U+1FACC monarch
+butterfly; U+1FADD pickle; U+1F6D9 lighthouse; U+1FA8B meteor; U+1FA8C
+eraser; U+1FA8D net with handle --, drawn from outlines, sharp at every
+size. noto-emoji publishes the face in its repository alone, as no asset of
+a release, so the download is that one file, `2D/fonts/Noto-COLRv1.ttf` at
+the tag's commit: one object of the repository, which the build asks of
+github.com by Git's protocol version 2 and holds to the size and SHA-256 the
+library pins before anything reads it
+([packages](../build/packages.md#one-object-of-a-git-repository);
+D-20261230-2239). Its copyright is in the library's copyright file beside
+the other faces', under the same SIL Open Font License 1.1.
 
 **The order by language** is written once, as fontconfig reads it,
 `/etc/fonts/conf.d/56-atomos-faces.conf`; GTK's Pango and Chromium both
@@ -115,8 +114,9 @@ ask fontconfig, so both draw by it:
 release's archive beside the collection (noto-emoji's beside its faces is
 the same file), and `/usr/share/doc/noto/copyright`, in Debian's
 machine-readable format, names every face the library lays, its release,
-its archive, its file there and its copyright -- where every package of the
-image keeps its own, the emoji's package its own.
+its archive and its file there -- the emoji's repository and its path at
+the tag's commit -- and its copyright, where every package of the image
+keeps its own.
 
 fontconfig's cache of the faces is built with every other at the build's
 end, over the finished tree ([sandbox](../build/sandbox.md), §15.18), so no
@@ -198,18 +198,20 @@ The library's own tests (`crates/atomos-modules/tests/fonts.rs`, L1, against a
 sandbox that hands each file of an archive its stand-in): a desktop's step
 and a graphical kiosk's lay every face as it came, the licence's text, the
 copyright file and the order; a machine without a screen, and a kiosk on
-the console, have no step that lays them; the emoji's package is installed
-wherever the faces are laid, and nowhere else. The desktop's and the
-kiosk's goldens hold every file laid. Its unit tests hold every face to a
-file of a release archive pinned at its release's tag -- the archive by its
-SHA-256 and size, the file by its own, named below the archive's top and
-never climbing out -- one name, file and family each, the step keyed by
-every archive and every file of one, every script the study found without a
-face carried, the order's every rule and the copyright file's every
+the console, have no step that lays them; the emoji are the library's
+face wherever the faces are laid, one object of noto-emoji's repository
+pinned whole, and no image installs Debian's package of them. The
+desktop's and the kiosk's goldens hold every file laid. Its unit tests
+hold every face to a file of a release archive pinned at its release's
+tag -- the archive by its SHA-256 and size, the file by its own, named
+below the archive's top and never climbing out -- or, the emoji's, to the
+file at its path at the tag, one name, file and family each, the step keyed
+by every archive and every file of one, every script the study found
+without a face carried, the order's every rule and the copyright file's every
 paragraph. Every face a substitute of the PDF engine draws on a desktop
 (`DRAWN`) is a family of a face the desktop lays, or the desktop's own
 Cantarell or DejaVu; no package of an image that lays the library is one
-of Debian's of Noto but the emoji's.
+of Debian's of Noto.
 
 How a file is taken out of its archive is the engine's, and each rule is a
 test of its own (`crates/atomos-engine/tests/download.rs`, L1): the archive
@@ -245,6 +247,43 @@ language of the locale the program runs in -- the machine's. Each region's
 ink differs from the Japanese, and the Simplified from every other. A
 session's `LANGUAGE` cannot stand in for the locale: in `C.UTF-8` Pango asks
 for `c` whatever it says (fontconfig's debug output, Pango 1.56).
+
+A third QEMU test (`a_desktop_draws_the_emoji_of_every_unicode_version_in_colour`,
+L3) draws the emoji in each of the image's two ways of drawing text --
+Chromium's Skia, and GTK's Pango and cairo in the Text Editor -- in the
+person's session: one emoji of each version of Unicode from 6.0 to 17.0, a
+skin tone, a flag and a ZWJ sequence -- the woman astronaut, one glyph --,
+and the 19 emoji Unicode 18.0 added. At 16 pixels every one is in colour,
+in a cell of its own in Chromium and parted by spaces in the Text Editor.
+At 256 pixels every one is in colour and as sharp as the reference
+painting of the face's outlines, eight a page in Chromium and one a
+document in the Text Editor in a monospace font of 256 pixels. The edges'
+measure is, across each row of the glyph, the pixels from the row's
+background to the first two alike, the median over the rows. The reference
+painting is made outside the programs under test: FreeType 2.13.3 alone
+renders, from the very `Noto-COLRv1.ttf` the image lays, every glyph each
+emoji's COLRv1 paint graph places, under the graph's transforms,
+antialiased and unhinted at 256 pixels to the em, black on white; each of
+the line's 35 emoji -- a sequence (a skin tone, a flag, the ZWJ sequence)
+as the one glyph the face's GSUB ligatures make of it -- is cropped as
+the test crops and measured alike. Its edges are 1 pixel wide for 31 of
+them and 2 for U+1FADD, U+1FA8B, U+1FA8C and U+1FA8D (atomos-build5,
+2026-12-31), so a program is held to 2 pixels, the painting's widest,
+with no tolerance beyond it. The painting's script and every emoji's
+glyph, width and edge are kept in the block emojivector's report ("The
+reference painting of the outlines"), the script there being the one
+record of how the figure is made again for a later tag. The vector face
+drawn by the programs has edges of 0 to 2 pixels, most of them 1, in
+both (2026-12-31). Its machine's image installs Debian's bitmap build
+besides, and every drawing of the image rejects it by fontconfig's
+configuration; the breaker rejects the vector face instead, so that
+the bitmap face draws: then none of the 19 emoji of Unicode 18.0 is in
+colour at 16 pixels in Chromium, and the Text Editor shows 26 runs of
+colour for the 35 emoji where the vector face shows one for each (the
+bitmap face has none of Unicode 18.0; its runs were not read further);
+and at 256 pixels the bitmap's pictures of 136 pixels, scaled up, have
+edges 4 or 5 pixels wide in Chromium and 4 in the Text Editor, and fail
+(2026-12-31). Every picture is kept.
 
 ## Pitfalls
 
