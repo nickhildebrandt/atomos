@@ -400,6 +400,11 @@ pub(crate) const WITHOUT_ITS_VAULT: &[(&str, &str)] = &[
         "nor is it running",
     ),
     (
+        "hardening:running/atomos-resolver-tls.service",
+        "the resolver's front over TLS is given no certificate by the keyring, and does not \
+         start: the networks are answered over plain DNS alone",
+    ),
+    (
         "time:answers/vpn",
         "the clock is kept and served, but not on the tunnels, which are not up",
     ),
