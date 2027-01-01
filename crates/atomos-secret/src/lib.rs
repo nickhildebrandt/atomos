@@ -68,9 +68,9 @@
 //! of another plain integer, bytes of any length, or text. It is read only
 //! by naming [`SecretBox::expose_secret`], which a review finds by that
 //! word. It has no `Clone` but for a text, no `Display`, no `PartialEq` --
-//! secrets are compared in constant time, by
-//! `atomos_cryptography::secret::equal` -- and a `Debug` that says the type
-//! and nothing of the value.
+//! secrets are compared in constant time, two of them as they are held by
+//! `atomos_cryptography::secret::equal_held` -- and a `Debug` that says the
+//! type and nothing of the value.
 //!
 //! This crate is a leaf on `zeroize`, `thiserror` and
 //! atomos-syscall-process -- its secret memory, and the `openat(2)` and
