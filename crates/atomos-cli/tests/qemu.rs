@@ -251,6 +251,14 @@ mod carried;
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
 mod routed;
+// A machine on networks that are no way out beside its way out, their
+// servers hostile (finding acts-r5-1).
+#[path = "qemu/aside.rs"]
+mod aside;
+// A signed image booted under Secure Boot, and refused with one byte
+// changed (Q-137).
+#[path = "qemu/secure_boot.rs"]
+mod secure_boot;
 // The same router, its resolvers over TLS refusing it from its first boot
 // (rootleak).
 #[path = "qemu/cut_off.rs"]
@@ -1216,12 +1224,15 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     atomos_stored((named, "shop-wifi"), "the shop floor's passphrase");
     // The world's resolvers gone are the gateway's to disturb: the same to
     // every machine. Its cables, its DHCP, a reset and a reboot
-    // are the WLAN's own here; a delayed and a lossy link the neighbours'.
+    // are the WLAN's own here; a delayed and a lossy link the neighbours';
+    // a hostile lease on a network that is no way out the aside test's.
     let (said, passed) = atomos_test_told(
         &configuration,
         &at,
         &[
             "--yes",
+            "--leave-out",
+            "routes",
             "--leave-out",
             "disk",
             "--leave-out",
@@ -1799,129 +1810,6 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         "gateway",
         GATEWAY,
         its_uki(&output(&gateway_at, "manifest.json")),
-    );
-}
-
-// --- Secure Boot -------------------------------------------------------------
-
-#[test]
-fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
-    // Q-137 end to end: the build signs the UKI with the db key it finds
-    // in its project's keys -- here one of the test's own --
-    // and firmware that enforces Secure Boot, its variables enrolling the
-    // key's certificate (M0.47), starts it. The same UKI with one byte of its
-    // initramfs changed is refused before a byte of it runs. The system in
-    // its slot is outside the UKI, held by dm-verity to the root hash on the
-    // signed command line (decision 0061), which reads a changed block there
-    // as an error, or corrects it by its parity, and never as it was changed.
-    let at = workspace();
-    let keys = at.join("keys");
-    signing_keys(&keys);
-    let configuration = changed_in_its_project(&at, SIGNED_CONFIGURATION, |fixture| fixture);
-    built(&at, &configuration.display().to_string(), false, None);
-
-    // The disk the installer wrote from the build, signed: it starts, and
-    // comes up.
-    let shipped_at = at.join("shipped-machine");
-    std::fs::create_dir_all(&shipped_at).expect("a directory for the machine");
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &shipped_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            // The raw disk itself, as its hypervisor imports it (Q-427).
-            disks: vec![machine::Disk {
-                format: machine::Format::Raw,
-                ..booted_from(&output(&at, "img"))
-            }],
-            ..described(&shipped_at)
-        },
-    );
-    let said = plain(&machine.until(
-        &["Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
-    assert!(
-        said.contains("Secure boot enabled") && said.contains("Reached target multi-user.target"),
-        "the signed image did not come up with Secure Boot on:\n{}",
-        tail(&said)
-    );
-    // Stopped rather than powered off: a machine with nothing on it has no
-    // D-Bus, so nothing answers its power button (Q-165).
-    drop(machine);
-
-    // And what it claims about itself, asked under the lockdown Secure Boot
-    // puts it in: from the image made from it for a test, signed here with
-    // the same key. A build never signs a test image -- one with a daemon
-    // that runs what it is asked would start on every machine that trusts
-    // the key -- and the test's
-    // key is trusted by nothing but this firmware.
-    let fitted = atomos_test_image::tested(
-        &std::fs::read(output(&at, "efi")).expect("the UKI"),
-        &atomos_test_image::fitting::TestFitting::alone(
-            &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-        ),
-    )
-    .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
-    around(
-        &started_from(&at),
-        &signed_as_built(&at, &fitted),
-        &listed_on(&output(&at, "img")),
-        Starting::Disk(&output(&at, "img")),
-    );
-    let tested_at = at.join("tested-machine");
-    std::fs::create_dir_all(&tested_at).expect("a directory for the machine");
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &tested_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            ..described(&tested_at)
-        },
-    );
-    let said = machine
-        .until(&["TESTD summary"], Timeout::Boot.duration())
-        .plain();
-    assert!(
-        said.contains("Secure boot enabled"),
-        "the kernel did not find Secure Boot on:\n{}",
-        tail(&said)
-    );
-    every_claim_it_makes_about_itself(&said, &[], 10);
-    drop(machine);
-
-    // The UKI on its own, one byte of its initramfs at its end changed: the
-    // certificate table follows the initramfs, and the byte is a page before
-    // it.
-    let mut uki = std::fs::read(output(&at, "efi")).expect("the UKI");
-    let pe = u32::from_le_bytes(uki[0x3C..0x40].try_into().expect("four bytes")) as usize;
-    let entry = pe + 24 + 112 + 4 * 8;
-    let table = u32::from_le_bytes(uki[entry..entry + 4].try_into().expect("four bytes")) as usize;
-    assert!(table > 0, "the UKI carries a signature");
-    uki[table - 4096] ^= 0x01;
-    let esp = at.join("changed");
-    std::fs::create_dir_all(esp.join("EFI/BOOT")).expect("an ESP");
-    std::fs::write(esp.join("EFI/BOOT/BOOTX64.EFI"), &uki).expect("the changed UKI");
-    let changed_at = at.join("changed-machine");
-    std::fs::create_dir_all(&changed_at).expect("a directory for the second machine");
-    let machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &changed_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![qemu::esp(&esp)],
-            ..described(&changed_at)
-        },
-    );
-    let said = plain(&machine.until_any(
-        &["Linux version", "Access Denied"],
-        Timeout::Boot.duration(),
-    ));
-    assert!(
-        said.contains("Access Denied") && !said.contains("Linux version"),
-        "a changed UKI was not refused:\n{}",
-        tail(&said)
     );
 }
 
@@ -2533,7 +2421,7 @@ fn a_link_holds_while_its_lease_aims_routes_past_it() {
     // Nothing lost under any lease, nor once it was answered as before.
     assert!(said.contains("Disturbing passed"), "{said}");
     assert!(
-        said.contains("its leases answered with routes aimed past its tunnels"),
+        said.contains("its leases answered with hostile routes"),
         "{said}"
     );
     for claim in [

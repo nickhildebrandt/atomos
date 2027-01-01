@@ -161,6 +161,7 @@ fn reachable(check: &Check) -> &'static [Outcome] {
         | Check::NeighbourTold { .. }
         | Check::Routed { .. }
         | Check::SentRefused { .. }
+        | Check::LeaseAside(..)
         | Check::SshIdentified { .. }
         | Check::Translated { .. }
         | Check::WireguardKeyed { .. }

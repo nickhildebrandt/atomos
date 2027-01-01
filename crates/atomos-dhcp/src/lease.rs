@@ -53,7 +53,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use atomos_ip_address::{Family, Prefix, Scope};
+use atomos_ip_address::{Family, Prefix, Scope, WIDEST_LEASE_ROUTE};
 use atomos_publicsuffix::SuffixList;
 
 use crate::message::Message;
@@ -401,9 +401,9 @@ impl Lease {
             let to = format!("the route to {}/{}", route.destination, route.length);
             // The width first: a route no narrower than a /8 is one the
             // blocks below are judged on whole.
-            let unfit = if route.length < WIDEST_ROUTE {
+            let unfit = if route.length < WIDEST_LEASE_ROUTE {
                 Some(format!(
-                    "{to} is wider than a /{WIDEST_ROUTE}, a default in disguise, which the \
+                    "{to} is wider than a /{WIDEST_LEASE_ROUTE}, a default in disguise, which the \
                      plan's ways out decide"
                 ))
             } else if !acceptable || !leads_anywhere(route.destination) || self.routes.len() >= MOST
@@ -631,9 +631,6 @@ fn on_an_edge(address: Ipv4Addr, prefix_length: u8) -> bool {
         })
 }
 
-/// The widest route a lease makes: a wider one is a default in disguise.
-const WIDEST_ROUTE: u8 = 8;
-
 /// Whether `destination`/`length` lies wholly in a private network (RFC
 /// 1918) or the shared one (RFC 6598): inside one block of those scopes.
 fn is_private(destination: Ipv4Addr, length: u8) -> bool {
@@ -642,13 +639,10 @@ fn is_private(destination: Ipv4Addr, length: u8) -> bool {
 }
 
 /// The private networks (RFC 1918) and the shared one (RFC 6598), the
-/// blocks of the one scope table of those scopes (decision 0364), drawn
-/// once.
-static PRIVATE: LazyLock<Vec<Prefix>> = LazyLock::new(|| {
-    atomos_ip_address::blocks(Family::Ipv4, |scope, _| {
-        matches!(scope, Scope::Private | Scope::Shared)
-    })
-});
+/// one list of them (`atomos_ip_address::private_blocks`, decision 0364),
+/// drawn once.
+static PRIVATE: LazyLock<Vec<Prefix>> =
+    LazyLock::new(|| atomos_ip_address::private_blocks(Family::Ipv4));
 
 /// The length of the classful network `address` is in (RFC 791): /8 for
 /// class A, /16 for B, /24 for C.

@@ -226,6 +226,37 @@ impl Prober {
         Ok(())
     }
 
+    /// What the server of the network at `index` among the sides answers
+    /// with from the first, where the network is no way out: the hostile
+    /// set of a server there ([`crate::dhcp::Aside`], finding acts-r5-1),
+    /// which takes a half of the first way out's network; none on a way out.
+    fn aside_of(&self, index: usize) -> Option<crate::dhcp::Aside> {
+        (!self.sides[index].network.way_out())
+            .then(|| crate::dhcp::Aside::of(index, self.way_out_network()))
+    }
+
+    /// [`Self::aside_of`] the network the prober stands on in `namespace`:
+    /// what the DHCP server started there answers with from the first;
+    /// none where it stands on none there.
+    pub(super) fn aside_in(&self, namespace: &str) -> Option<crate::dhcp::Aside> {
+        let index = self
+            .sides
+            .iter()
+            .position(|side| side.namespace == namespace)?;
+        self.aside_of(index)
+    }
+
+    /// The network of the machine's first way out the prober stands on, as
+    /// a route names it: what a hostile server on a network that is no way
+    /// out takes a half of (the study leasewayout's F1).
+    fn way_out_network(&self) -> Option<atomos_ip_address::Prefix> {
+        self.sides
+            .iter()
+            .filter(|side| side.network.way_out())
+            .find_map(Side::subnet)
+            .and_then(|subnet| subnet.parse().ok())
+    }
+
     /// The machine under test on each network another machine of the
     /// project runs and handed the prober an address on: by its name, as a
     /// client of the network asks the network's resolver for it -- under
@@ -1001,5 +1032,159 @@ mod tests {
             "the first port each crossing names; nothing for one with no port, nor for a \
              route, nor for a crossing of more fields than its two networks and a port"
         );
+    }
+
+    /// The prober's side of the network `name`, whose machine reaches the
+    /// internet as `internet`: the prober its DHCP server at `own`, in the
+    /// namespace `probe-<name>`.
+    fn served_side(
+        name: &str,
+        internet: super::super::Internet,
+        own: Ipv4Addr,
+    ) -> super::super::Side {
+        use super::super::{Address, Network, Side, Stand};
+
+        Side {
+            network: Network {
+                name: name.to_owned(),
+                provider: false,
+                address: Address::Dhcp,
+                vlan: None,
+                internet,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: format!("probe-{name}"),
+            stand: Stand::Server {
+                own,
+                target: Ipv4Addr::new(10, 0, 0, 10),
+                prefix: 24,
+            },
+            named: None,
+            another: None,
+        }
+    }
+
+    /// Verifies: REQ-NET-875. Technique: partition -- a way out the prober
+    /// serves, a network that is no way out alone, none. Oracle:
+    /// specification: the network of the first way out, as a route names
+    /// it, whose half a hostile server aside takes (the study leasewayout's
+    /// F1); none where no way out stands; the hostile set the server of the
+    /// network that is no way out answers with, by its index and by its
+    /// namespace, and none of the way out's.
+    #[test]
+    fn the_way_out_s_network_is_the_first_way_out_s_subnet() {
+        use super::super::Internet;
+        use super::super::tests::standing;
+
+        let side = served_side;
+        let aside = side("storage", Internet::None, Ipv4Addr::new(10, 101, 0, 1));
+        let way_out = side("uplink", Internet::Outbound, Ipv4Addr::new(10, 100, 0, 1));
+        let both = standing(vec![aside.clone(), way_out]);
+        assert_eq!(
+            both.way_out_network(),
+            Some("10.100.0.0/24".parse().expect("a prefix"))
+        );
+        // The server of the network that is no way out hostile from the
+        // first, taking a half of the way out's network; the way out's not.
+        assert_eq!(
+            both.aside_of(0),
+            Some(crate::dhcp::Aside::of(
+                0,
+                Some("10.100.0.0/24".parse().expect("a prefix"))
+            ))
+        );
+        assert_eq!(both.aside_of(1), None);
+        // And by the namespace a server is started in: none where the
+        // prober stands on no network.
+        assert_eq!(both.aside_in("probe-storage"), both.aside_of(0));
+        assert_eq!(both.aside_in("probe-uplink"), None);
+        assert_eq!(both.aside_in("probe-none"), None);
+        assert_eq!(standing(vec![aside]).way_out_network(), None);
+        assert_eq!(standing(Vec::new()).way_out_network(), None);
+    }
+
+    /// Verifies: REQ-NET-876 (the test world's hostile server, started).
+    /// Technique: partition -- a DHCP server in the namespace of a network
+    /// that is no way out, one in the way out's, a resolver beside the
+    /// first, a server that does not start. Oracle: specification -- what
+    /// each is started with and kept as: the aside lease and the hostile
+    /// set of the network's `Prober::aside_in` after the
+    /// server's own words on the network that is no way out alone
+    /// (`crate::dhcp::started_aside`), and why one did not start.
+    #[test]
+    fn a_dhcp_server_of_a_network_that_is_no_way_out_is_started_hostile_from_the_first() {
+        use super::super::tests::standing;
+        use super::super::{Internet, Service};
+
+        let mut prober = standing(vec![
+            served_side("storage", Internet::None, Ipv4Addr::new(10, 101, 0, 1)),
+            served_side("uplink", Internet::Outbound, Ipv4Addr::new(10, 100, 0, 1)),
+        ]);
+        // Stand-ins that run until dropped, the namespace where `ip netns
+        // exec` names it.
+        let server = |namespace: &'static str| {
+            [
+                "sh",
+                "-c",
+                "exec cat",
+                namespace,
+                "serve-dhcp",
+                "wire",
+                "10.101.0.1",
+                "10.101.0.10",
+                "24",
+                "/dev/null",
+            ]
+        };
+        prober
+            .serving(Service::Dhcp, &server("probe-storage"))
+            .expect("started");
+        prober
+            .serving(Service::Dhcp, &server("probe-uplink"))
+            .expect("started");
+        prober
+            .serving(Service::Dns, &["sh", "-c", "exec cat", "probe-storage"])
+            .expect("started");
+        let aside = prober.aside_in("probe-storage");
+        assert!(aside.is_some());
+        let kept: Vec<_> = prober
+            .served
+            .iter()
+            .map(|served| (served.argv.clone(), served.aside, served.running.is_some()))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                (
+                    crate::dhcp::started_aside(&server("probe-storage"), aside),
+                    aside,
+                    true
+                ),
+                (
+                    crate::dhcp::started_aside(&server("probe-uplink"), None),
+                    None,
+                    true
+                ),
+                (
+                    crate::dhcp::started_aside(&["sh", "-c", "exec cat", "probe-storage"], None),
+                    None,
+                    true
+                ),
+            ]
+        );
+        assert!(
+            kept[0].0.len() > server("probe-storage").len() + 1,
+            "{:?}",
+            kept[0].0
+        );
+        // One that does not start is kept as none.
+        assert!(
+            prober
+                .serving(Service::Dhcp, &["/nonexistent/serve-dhcp"])
+                .is_err()
+        );
+        assert_eq!(prober.served.len(), 3);
     }
 }
