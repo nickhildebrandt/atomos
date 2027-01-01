@@ -79,10 +79,26 @@ fn the_service_holds_no_device_no_privilege_and_no_credential_of_the_cluster() {
         "SystemCallFilter=@system-service",
         "SystemCallErrorNumber=EPERM",
         "MemoryDenyWriteExecute=yes",
+        // What holds the directive (archreview-r163 R163-3): System V's
+        // shared memory refused after the calls allowed, and nothing it
+        // may write executable.
+        "TemporaryFileSystem=/dev/shm:mode=1777,noexec",
+        "SystemCallFilter=~shmat shmget",
+        "NoExecPaths=/ /dev /tmp /var/tmp",
+        "ExecPaths=/usr",
         "UMask=0077",
     ] {
         assert!(has(SERVICE_UNIT, line), "{line}");
     }
+    let filters: Vec<&str> = SERVICE_UNIT
+        .lines()
+        .filter(|line| line.starts_with("SystemCallFilter="))
+        .collect();
+    assert_eq!(
+        filters.last(),
+        Some(&"SystemCallFilter=~shmat shmget"),
+        "after every call allowed"
+    );
     // The absences that are the invariant, each the one directive that
     // would grant what it names: a device past DevicePolicy=closed and
     // PrivateDevices=yes -- the TPM --, a capability past the empty

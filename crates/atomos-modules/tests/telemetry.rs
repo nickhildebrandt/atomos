@@ -246,7 +246,7 @@ fn provider_written(image: &Rootfs) {
         "StandardInput=socket".to_owned(),
         "StandardOutput=socket".to_owned(),
         "User=root".to_owned(),
-        "TemporaryFileSystem=/run".to_owned(),
+        "TemporaryFileSystem=/run:noexec".to_owned(),
         format!("BindReadOnlyPaths=-{}", atomos_brake::clock::DIRECTORY),
         format!("BindReadOnlyPaths=-{}", atomos_image::floor::DIRECTORY),
         "PrivateNetwork=yes".to_owned(),
@@ -286,7 +286,7 @@ fn a_router_whose_sets_are_filled_reports_what_they_hold() {
     for expected in [
         format!("ExecStart={}", SETS.command.join(" ")),
         format!("User={}", atomos_config::threats::SETS),
-        "TemporaryFileSystem=/run".to_owned(),
+        "TemporaryFileSystem=/run:noexec".to_owned(),
         "BindReadOnlyPaths=-/run/atomos-feeds-sets".to_owned(),
         "PrivateNetwork=yes".to_owned(),
     ] {

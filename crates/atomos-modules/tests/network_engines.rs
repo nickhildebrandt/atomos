@@ -291,7 +291,8 @@ fn an_engine_s_units_hold_it_to_what_it_does() {
         [
             "@system-service memfd_secret",
             "~@privileged",
-            "~@resources"
+            "~@resources",
+            "~shmat shmget"
         ],
         "{engine}"
     );

@@ -192,7 +192,7 @@ fn what_the_router_s_image_carries(
     let unit = text(&resolver_unit_file());
     let commands: Vec<&str> = unit
         .lines()
-        .filter(|line| line.starts_with("Exec"))
+        .filter(|line| line.starts_with("Exec") && !line.starts_with("ExecPaths="))
         .collect();
     let records: Vec<String> = ["unbound.service", "unbound-resolvconf.service"]
         .iter()

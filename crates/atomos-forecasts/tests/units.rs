@@ -59,11 +59,29 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_whole_baseline() {
         "SystemCallFilter=@system-service memfd_secret",
         "SystemCallErrorNumber=EPERM",
         "MemoryDenyWriteExecute=yes",
+        // What holds the directive (archreview-r163 R163-3): System V's
+        // shared memory refused after the calls allowed, and nothing it
+        // may write executable -- the shared memory, the temporary
+        // directories, its cache.
+        "TemporaryFileSystem=/dev/shm:mode=1777,noexec",
+        "SystemCallFilter=~shmat shmget",
+        "NoExecPaths=/ /dev /tmp /var/tmp",
+        "ExecPaths=/usr",
+        "NoExecPaths=%C/atomos-forecasts",
         "UMask=0077",
         "DevicePolicy=closed",
     ] {
         assert!(has(SERVICE_UNIT, line), "{line}");
     }
+    let filters: Vec<&str> = SERVICE_UNIT
+        .lines()
+        .filter(|line| line.starts_with("SystemCallFilter="))
+        .collect();
+    assert_eq!(
+        filters.last(),
+        Some(&"SystemCallFilter=~shmat shmget"),
+        "after every call allowed"
+    );
     assert!(
         SERVICE_UNIT
             .lines()

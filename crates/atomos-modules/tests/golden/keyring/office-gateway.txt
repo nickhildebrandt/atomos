@@ -338,7 +338,7 @@ User=root
 Group=root
 PrivateUsers=yes
 PrivatePIDs=yes
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=-/run/atomos-keyring/device
 TimeoutStartSec=10s
 
@@ -353,7 +353,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -373,6 +373,9 @@ SystemCallFilter=~@privileged
 SystemCallFilter=~@resources
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=0.5
@@ -410,7 +413,7 @@ User=root
 Group=root
 # In the machine's user namespace: it reads and writes its pool's record of what was made, which ZFS answers in the machine's user namespace alone.
 PrivatePIDs=yes
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=-/run/atomos-keyring/device
 TimeoutStartSec=1min
 
@@ -426,7 +429,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -446,6 +449,9 @@ SystemCallFilter=~@privileged
 SystemCallFilter=~@resources
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.2
@@ -485,7 +491,7 @@ X-AtomosMachinePIDs=it reads which unit asks it for the early key or the unlock 
 SupplementaryGroups=tss
 RuntimeDirectory=atomos-early
 RuntimeDirectoryMode=0700
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-signature.json
@@ -504,7 +510,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 # ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -524,8 +530,12 @@ SystemCallFilter=~@privileged
 SystemCallFilter=~@resources
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-early
 X-AtomosExposure=0.9
 == /etc/systemd/system/atomos-keyring.service  file, 0644, 0:0
 # Written by atomos: the atomos-keyring service.
@@ -558,7 +568,7 @@ X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process th
 SupplementaryGroups=tss
 RuntimeDirectory=atomos-keyring
 RuntimeDirectoryMode=0700
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=/run/dbus
 BindReadOnlyPaths=-/run/systemd/tpm2-pcr-public-key.pem
@@ -580,7 +590,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 # ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -600,8 +610,12 @@ SystemCallFilter=~@privileged
 SystemCallFilter=~@resources
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-keyring -/var/lib/atomos-keyring/vault
 X-AtomosExposure=0.9
 
 [Install]
@@ -642,7 +656,7 @@ PrivatePIDs=yes
 RuntimeDirectory=atomos-pools-phase
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend
 TimeoutStartSec=1min
 
@@ -656,7 +670,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -674,8 +688,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-pools-phase
 X-AtomosExposure=1.0
 == /etc/systemd/system/atomos-vault-opened.service  file, 0644, 0:0
 # Written by atomos: the atomos-vault-opened service.
@@ -715,7 +733,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -735,6 +753,9 @@ SystemCallFilter=~@privileged
 SystemCallFilter=~@resources
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=0.7

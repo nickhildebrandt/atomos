@@ -88,19 +88,25 @@
 //!   access, secret memory inside one (SC-17), a run of a file shared with
 //!   other processes, the first bytes of a file nothing can change
 //!   (SC-20), and a run asked of the kernel, of what a confined program's
-//!   filter refuses (decision 0139 as amended 2026-12-30). Whatever the kind, what it maps is owned by one `Mapping` from
-//!   the call on and unmapped once, by its `Drop`, with the address and
+//!   filter refuses and of what write-xor-execute asks (decision 0139 as
+//!   amended 2026-12-30) -- and a System V segment of the process's own
+//!   attached by `shmat(2)`, each way of it a `mapping::Attach`, held as
+//!   the shared kind's memory is where it is writable. Whatever the kind,
+//!   what it maps is owned by one `Mapping` from the call on and unmapped
+//!   once, by its `Drop`, with the address and
 //!   length of the call that made it, and no other memory of the process is
 //!   replaced: the kernel chooses the place, or -- `MAP_FIXED` -- it lies
 //!   inside a reservation the same `Mapping` owns, made by the same call,
 //!   so that memory mapped fixed into a reservation is unmapped only with
 //!   the reservation, once, and no hole is left inside it for another
-//!   mapping to take. What it maps is writable only as the shared kind or
-//!   as secret memory, or as the asked kind, which is never both writable
-//!   and runnable; a reservation and the asked kind are reached by nothing. The shared
-//!   kind's memory is never handed out as a slice or a reference of a
-//!   plain type, since another process may write it at any moment. Only
-//!   the unchanging kind's bytes are lent as a slice (SC-21). **One access
+//!   mapping to take. What it maps is writable only as the shared kind, as
+//!   secret memory or as a writable attach, or as the asked kind, which is
+//!   never both writable and runnable; a reservation, the asked kind and an
+//!   executable attach are reached by nothing: their bytes are never read,
+//!   written or run. The shared kind's memory, and an attach's, is never
+//!   handed out as a slice or a reference of a plain type, since another
+//!   process may write it at any moment. Only the unchanging kind's bytes
+//!   are lent as a slice (SC-21). **One access
 //!   size per byte, by construction:** every other mapping is reached only
 //!   through the areas `Mapping::split` makes of it -- a call that consumes
 //!   the mapping, once, into disjoint parts, each within what its kind may
@@ -722,6 +728,13 @@ mod tests {
         "userfaultfd",
         "UFFDIO_API",
         "UFFDIO_REGISTER",
+        // and the act of write-xor-execute (archreview-r163 R163-3,
+        // REQ-SEC-37; the mdwewalls block): a System V segment of the
+        // process's own -- made, attached, and removed (SC-16, SC-19); a
+        // file mapped executable is the asked kind's.
+        "shmget",
+        "shmat",
+        "shmctl IPC_RMID",
         // the C library's allocator's threshold of what it maps on its
         // own, `mallopt(3)`, fixed by the compositor at its start, so that
         // a window's texture freed goes back to the kernel

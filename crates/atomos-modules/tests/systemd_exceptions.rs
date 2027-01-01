@@ -12,7 +12,7 @@ use atomos_modules::systemd::exposure::said;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{Directories, Exception, Kind, ProgramManifest, Root, User};
 
-use common::units::{directives, plain, unit_of};
+use common::units::{directives, plain, unit_of, values_of};
 
 #[test]
 fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
@@ -33,11 +33,18 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
         "the baseline's set and the browser's calls, in that order: {unit}"
     );
     assert!(unit.contains("Excepted from the baseline"), "{unit}");
+    // What holds write-xor-execute goes with the directive (§15.6).
+    for directive in ["NoExecPaths", "ExecPaths"] {
+        assert!(!rendered.contains_key(directive), "{directive}: {unit}");
+    }
+    assert!(!unit.contains("SystemCallFilter=~shmat shmget"), "{unit}");
     let plain_unit = unit_of(&Service::declared(plain()));
     for (directive, value) in &directives(&plain_unit) {
         if matches!(
             directive.as_str(),
             "MemoryDenyWriteExecute"
+                | "NoExecPaths"
+                | "ExecPaths"
                 | "ProcSubset"
                 | "RestrictNamespaces"
                 | "SystemCallFilter"
@@ -59,14 +66,15 @@ fn a_plain_unit_carries_the_one_baseline_and_a_browser_s_departs_from_it_by_its_
     // `systemctl show`, and a browser's unit departs from it in exactly the
     // directives of the table the kiosk's claim reads. Technique: exhaustive
     // over both tables. Oracle: the tables, `BASELINE` and `A_BROWSER`.
-    use atomos_program_manifest::{A_BROWSER, BASELINE, Departure};
+    use atomos_program_manifest::{A_BROWSER, BASELINE, Departure, WRITE_XOR_EXECUTE};
 
-    let written = directives(&unit_of(&Service::declared(plain())));
-    for &(directive, value) in BASELINE {
-        assert_eq!(
-            written.get(directive).map(String::as_str),
-            Some(value),
-            "{directive}"
+    // A directive the closures of write-xor-execute say again is held by
+    // each of its lines, not by its last.
+    let plain_unit = unit_of(&Service::declared(plain()));
+    for &(directive, value) in BASELINE.iter().chain(WRITE_XOR_EXECUTE) {
+        assert!(
+            values_of(&plain_unit, directive).contains(&value),
+            "{directive}={value}:\n{plain_unit}"
         );
     }
     let browser = directives(&unit_of(&Service::declared(
@@ -184,11 +192,13 @@ fn a_unit_that_writes_in_its_account_s_home_sees_that_home_alone() {
         ),
         "{unit}"
     );
+    // The home it writes in, it runs nothing from.
+    assert_eq!(rendered["NoExecPaths"], "/home/ada", "{unit}");
     let baseline = directives(&unit_of(&Service::declared(of_ada())));
     assert_eq!(baseline["ProtectHome"], "yes");
     assert!(!baseline.contains_key("BindPaths"));
     for (directive, value) in &baseline {
-        if directive != "ProtectHome" {
+        if directive != "ProtectHome" && directive != "NoExecPaths" {
             assert_eq!(rendered.get(directive), Some(value), "{directive} moved");
         }
     }
