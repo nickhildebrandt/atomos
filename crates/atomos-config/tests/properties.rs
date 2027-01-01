@@ -1087,7 +1087,7 @@ proptest! {
     /// `found:` is the same text as the refusal of the turned secret's -- equal
     /// texts of two secrets show nothing of either --, names the part refused
     /// as the one reader read it, and is no `expected:`'s example. At least one
-    /// field is refused at itself. Escape: ESC-76.
+    /// field is refused at itself. Escape: ESC-76, ESC-94.
     #[test]
     fn no_refusal_of_a_url_shows_three_characters_of_its_secrets(
         (user, token) in a_user_or_a_token(),
