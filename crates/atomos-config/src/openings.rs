@@ -2012,20 +2012,20 @@ mod tests {
     const PEER: &str = "192.0.2.7";
 
     /// Verifies: REQ-SEC-236
+    /// Class: C.
+    /// Technique: exhaustive enumeration over the kinds and their
+    /// transports, against a table written from the protocols (oracle:
+    /// whether a client proves itself before it is served -- SSH's user
+    /// authentication, RFC 4252; WireGuard's static keys, its whitepaper
+    /// section 5; TLS's client certificate, RFC 9846 section 4.5.1, for
+    /// the receiver and the failover; none in DNS, RFC 1035, nor over
+    /// TLS, its server sending no CertificateRequest, RFC 8446 section
+    /// 4.3.2, DHCP, RFC 2131, NTP, RFC 5905, or NTS's key exchange,
+    /// which proves the server alone, RFC 8915 section 4; and not on
+    /// every path of a cluster's API port, where k3s's supervisor serves
+    /// `/ping` and `/cacerts` to a client with no certificate).
     #[test]
     fn every_kind_of_opening_names_its_service_and_whether_its_callers_prove_who_they_are() {
-        // Class: C.
-        // Technique: exhaustive enumeration over the kinds and their
-        // transports, against a table written from the protocols (oracle:
-        // whether a client proves itself before it is served -- SSH's user
-        // authentication, RFC 4252; WireGuard's static keys, its whitepaper
-        // section 5; TLS's client certificate, RFC 9846 section 4.5.1, for
-        // the receiver and the failover; none in DNS, RFC 1035, nor over
-        // TLS, its server sending no CertificateRequest, RFC 8446 section
-        // 4.3.2, DHCP, RFC 2131, NTP, RFC 5905, or NTS's key exchange,
-        // which proves the server alone, RFC 8915 section 4; and not on
-        // every path of a cluster's API port, where k3s's supervisor serves
-        // `/ping` and `/cacerts` to a client with no certificate).
         let expected = [
             ("resolver", Some(false)),
             ("resolver", Some(false)),
@@ -2062,14 +2062,14 @@ mod tests {
     }
 
     /// Verifies: REQ-SEC-236
+    /// Class: C.
+    /// Technique: exhaustive enumeration over the kinds and their
+    /// transports (oracle: the peers the openings are made for and what
+    /// passes between them -- the backups pulled or fetched back, Q-454;
+    /// a pair's leases, decision 0128; a cluster's control plane and its
+    /// pods' tunnel, decision 0148).
     #[test]
     fn every_kind_of_opening_names_the_one_machine_it_is_for_and_what_flows_between_them() {
-        // Class: C.
-        // Technique: exhaustive enumeration over the kinds and their
-        // transports (oracle: the peers the openings are made for and what
-        // passes between them -- the backups pulled or fetched back, Q-454;
-        // a pair's leases, decision 0128; a cluster's control plane and its
-        // pods' tunnel, decision 0148).
         use super::Direction::{BiDirectional, Outbound};
         let exchanged = |of: &Of, protocol| match (of, protocol) {
             (Of::Backup(_), _) => Some((Outbound, "backups")),

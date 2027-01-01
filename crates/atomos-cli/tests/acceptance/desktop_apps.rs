@@ -534,15 +534,15 @@ fn the_apps_opened_run(port: u16, key: &Path, units: &[String]) {
 }
 
 /// Verifies: R22.63. Technique: equivalence classes of systemd's
+/// `Type`, `ActiveState` and `Result`: active; activating; inactive; a
+/// bus's service, which ends once idle, ended with success after its
+/// start, ended with a failure, and never started; a service of another
+/// type ended with success; two managers' outputs, the blank line
+/// between them; each service's `Type`, `Result` and start written
+/// before its `Id`, as systemd writes them. Oracle: specification, the
+/// units named.
 #[test]
 fn a_session_unit_runs_where_systemd_says_it_active_or_ended_idle_and_any_other_is_named() {
-    // `Type`, `ActiveState` and `Result`: active; activating; inactive; a
-    // bus's service, which ends once idle, ended with success after its
-    // start, ended with a failure, and never started; a service of another
-    // type ended with success; two managers' outputs, the blank line
-    // between them; each service's `Type`, `Result` and start written
-    // before its `Id`, as systemd writes them. Oracle: specification, the
-    // units named.
     let said = "Id=atomos-desktop.target\nActiveState=active\n\n\
                 Type=dbus\nResult=success\nExecMainStartTimestampMonotonic=14057585\n\
                 Id=atomos-clocks-alarms.service\nActiveState=inactive\n\n\
@@ -613,14 +613,14 @@ fn the_session_s_units_are_read_each_once_in_the_order_said() {
 }
 
 /// Verifies: R22.63. Technique: decision table over what the two
+/// managers say: the compositor's process started at 5 s; the
+/// Calculator's unit started after it, twice, the Clocks' before it, a
+/// unit of no app after it, an app no table of the kit names -- by its
+/// unit and by a person's instance of the system's, one with no
+/// description -- after it, and the Files never. Oracle: specification
+/// (systemd's convention for an app's unit's name), the set.
 #[test]
 fn an_app_ran_where_the_journal_names_its_unit_s_start_after_the_moment_asked() {
-    // managers say: the compositor's process started at 5 s; the
-    // Calculator's unit started after it, twice, the Clocks' before it, a
-    // unit of no app after it, an app no table of the kit names -- by its
-    // unit and by a person's instance of the system's, one with no
-    // description -- after it, and the Files never. Oracle: specification
-    // (systemd's convention for an app's unit's name), the set.
     let said = "ExecMainStartTimestampMonotonic=5000000\n\
                 [    4.900000] desktop systemd[812]: Starting app-de.ts13.atomos.Clocks.service - Clocks...\n\
                 [    5.300000] desktop systemd[812]: Starting app-de.ts13.atomos.Calculator.service - Calculator...\n\

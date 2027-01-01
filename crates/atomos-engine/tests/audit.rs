@@ -385,7 +385,6 @@ fn raising(path: &str, entry: Entry) -> Result<(), audit::Carries> {
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
-/// Verifies: REQ-SEC-3, C-DEBIAN-4.
 fn a_file_that_raises_a_privilege_is_refused_whatever_raises_it() {
     for (entry, raises) in [
         (
@@ -565,7 +564,6 @@ fn session_service(name: &str, text: &str) -> Result<(), audit::Carries> {
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
-/// Verifies: REQ-SEC-3.
 fn a_person_s_bus_service_that_names_no_person_s_unit_is_refused() {
     for (name, text) in [
         (
@@ -652,7 +650,6 @@ fn a_person_s_bus_service_that_names_no_person_s_unit_is_refused() {
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
-/// Verifies: REQ-SEC-3.
 fn a_person_s_bus_carries_no_more_names_than_it_starts() {
     let most = atomos_dbus::service::MOST;
     let services = |count: usize| {
@@ -807,7 +804,6 @@ fn a_symbolic_link_is_not_a_thing_with_a_mode() {
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
-/// Verifies: C-DEBIAN-1.
 fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     // §12a, the one rule in this project that is not negotiable: a unit a
     // package shipped stays as it was shipped. Whether it *starts* is this

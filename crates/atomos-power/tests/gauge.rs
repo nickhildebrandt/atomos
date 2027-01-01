@@ -70,7 +70,7 @@ fn one(lines: &[&str]) -> Gauged {
     gauged(root.path())
 }
 
-/// Verifies: R21.4 (time left). Technique: example, the test laptop's own
+/// Verifies: R21.4. (time left). Technique: example, the test laptop's own
 /// supplies. Oracle: the kernel's ABI -- a battery `Not charging` flows
 /// neither way, and a battery that offers no charge control has no limit.
 #[test]
@@ -91,7 +91,7 @@ fn the_test_laptop_at_rest_on_mains_says_no_time_and_no_limit() {
     assert_eq!(gauge.trusted(), None);
 }
 
-/// Verifies: R21.4 and REQ-POWER-23 -- the time to empty is the time the
+/// Verifies: R21.4, REQ-POWER-23. The time to empty is the time the
 /// machine still runs on its batteries. Technique: example, the test
 /// laptop's own lines with its battery discharging beside its adapter
 /// online, and the same battery discharged by its firmware down to an
@@ -245,7 +245,7 @@ fn no_time_is_said_without_a_rate_to_believe() {
     );
 }
 
-/// Verifies: R21.4 and the charge limit (`charge_control_end_threshold`).
+/// Verifies: R21.4. And the charge limit (`charge_control_end_threshold`).
 /// Technique: example. Oracle: the time worked out by hand -- to full,
 /// and to the limit where the charging stops below a hundred.
 #[test]
@@ -765,7 +765,7 @@ fn through_the_unplug(distrust: Duration) -> Vec<Duration> {
     said
 }
 
-/// Verifies: R21.4 -- the time said after an unplug is the battery's own.
+/// Verifies: R21.4. The time said after an unplug is the battery's own.
 /// Technique: claim over sysfs trees, with its breaker. Oracle: the steady
 /// time worked out by hand, 28.75 Wh above 2.5 % at 10 W, 2.875 h, each time said
 /// within a tenth of it; the breaker, the distrust removed, says the

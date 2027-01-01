@@ -811,7 +811,7 @@ fn draft_unwritable() {
     assert!(blocking.is_file());
 }
 
-/// Verifies: R22.13; the coordinator's ruling of 2026-12-28, one rule for
+/// Verifies: R22.13. The coordinator's ruling of 2026-12-28, one rule for
 /// an app with no state directory. Technique: fault injection -- the
 /// draft's store of no place. Oracle: specification -- the window says in
 /// a banner that the scanned pages are not kept until they are saved, and

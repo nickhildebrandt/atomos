@@ -196,7 +196,7 @@ mod tests {
         glib::MainContext::new().block_on(future)
     }
 
-    /// Verifies: R22.13; REQ-FILE-1. Technique: state-based testing -- a
+    /// Verifies: R22.13, REQ-FILE-1. . Technique: state-based testing -- a
     /// draft written, written again, read, listed and ended. Oracle:
     /// specification -- each read finds the last text written, the store
     /// lists the draft while it holds it, and an ended draft is none.

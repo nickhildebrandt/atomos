@@ -934,7 +934,7 @@ mod tests {
         }
     }
 
-    /// Verifies: R22.35 whole, decision 0274 point 3. Technique: partition
+    /// Verifies: R22.35. Whole, with decision 0274 point 3. Technique: partition
     /// -- a service unit and a unit of another kind, each as the image
     /// installed it for the system's manager, and a user manager's unit of
     /// a service's name. Oracle: specification -- a service is told by its

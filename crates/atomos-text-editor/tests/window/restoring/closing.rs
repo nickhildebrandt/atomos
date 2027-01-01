@@ -34,7 +34,7 @@ pub(super) fn failing_tests() -> Vec<Test> {
     ]
 }
 
-/// Verifies: R22.13 -- nothing of the person's goes unkept with the last
+/// Verifies: R22.13. Nothing of the person's goes unkept with the last
 /// window. Technique: fault injection -- a folder in the session file's
 /// place refuses the write the last window's closing makes first; then
 /// taken away. Oracle: the window stays, an alert in it says the session
@@ -79,7 +79,7 @@ fn last_window_kept_until_written() {
     session_ended(&windows);
 }
 
-/// Verifies: R22.13 -- autosave re-arms after a failed write. Technique:
+/// Verifies: R22.13. Autosave re-arms after a failed write. Technique:
 /// fault injection -- a file in the store's place refuses the draft's
 /// write, then a file in the draft's place, each taken away with no edit
 /// after. Oracle: the draft's failure is said on the document, the later
@@ -114,7 +114,7 @@ fn drafted_once_writable() {
     fresh_settings();
 }
 
-/// Verifies: R22.13; R7.1. Technique: state transition -- the last
+/// Verifies: R22.13, R7.1. . Technique: state transition -- the last
 /// window of a kept session closed, its page edited before the write its
 /// closing began has run. Oracle: specification -- the window stays and
 /// asks about the edit as any closing asks; cancelled, it stays with its

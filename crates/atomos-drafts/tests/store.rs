@@ -122,7 +122,7 @@ enum Planned {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Verifies: R22.13; REQ-FILE-1. Technique: property -- any sequence
+    /// Verifies: R22.13, REQ-FILE-1. . Technique: property -- any sequence
     /// of versions and endings of one draft. Oracle: a reference model, the
     /// last version's parts: every read is the last version written, a
     /// part kept is the same file it was, and no number is ever given to a
@@ -196,7 +196,7 @@ proptest! {
         }
     }
 
-    /// Verifies: R22.13 (drafts of two apps never mix). Technique:
+    /// Verifies: R22.13. (drafts of two apps never mix). Technique:
     /// property -- two apps writing drafts of the same names, interleaved
     /// in any order. Oracle: a reference model, a map of each app's last
     /// bytes per draft: each app reads and lists its own drafts alone, in

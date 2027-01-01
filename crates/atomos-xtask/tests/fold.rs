@@ -1509,6 +1509,8 @@ const REGISTRY: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part
     docs/development-machine.md\tcargo xtask build generated development-machine\tdocs/measurements/\tpart: tail\tthe figures\n\
     ci/oracles-asked.tsv\tcargo xtask build generated oracles-asked\tcrates/\tthe tests that ask\n\
     ci/pins.tsv\tcargo xtask build generated pins\tci/tools.tsv\tthe pins\n\
+    ci/untraced-tests.tsv\tcargo xtask build generated trace-lists\tcrates/\tthe tests owed\n\
+    ci/unverified-requirements.tsv\tcargo xtask build generated trace-lists\tdocs/specification/\tthe pairs owed\n\
     docs/requirements.md\tcargo xtask build generated requirements\tsrc/\tpart: tail\tthe table\n\
     tests/golden/answer.txt\tcargo xtask build golden --package atomos-alpha --test answers\ttests/\tthe answer\n\
     tests/golden/stale.txt\tcargo xtask build golden --package atomos-alpha --test answers\ttests/\tthe other\n\
@@ -1574,7 +1576,7 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
         "--locked metadata --format-version 1 --all-features --offline\n\
          --locked run --quiet --package atomos-manual-build -- __generate verify --driver \
          host-tools --driver dependencies --driver development-machine \
-         --driver oracles-asked --driver pins\n\
+         --driver oracles-asked --driver pins --driver trace-lists\n\
          --locked test --package atomos-alpha --all-features --test answers\n"
     );
     assert_eq!(fixture.read("tests/golden/answer.txt"), "old\n");
@@ -1596,6 +1598,8 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
         [
             Some("ci/oracles-asked.tsv"),
             Some("ci/pins.tsv"),
+            Some("ci/untraced-tests.tsv"),
+            Some("ci/unverified-requirements.tsv"),
             Some("docs/dependencies.md"),
             Some("docs/development-machine.md"),
             Some("docs/host-tools.md"),
@@ -1609,7 +1613,7 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
             "--locked metadata --format-version 1 --all-features --offline\n\
              --locked run --quiet --package atomos-manual-build -- __generate build --driver \
              host-tools --driver dependencies --driver development-machine \
-             --driver oracles-asked --driver pins\n\
+             --driver oracles-asked --driver pins --driver trace-lists\n\
              --locked test --package atomos-alpha --all-features --test answers\n"
         ),
         "{}",
@@ -1645,7 +1649,7 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
     assert!(
         said.all().contains(
             "`wayland` is no generator a row of ci/generated.tsv names: host-tools, \
-             dependencies, development-machine, oracles-asked, pins, requirements"
+             dependencies, development-machine, oracles-asked, pins, trace-lists, requirements"
         ),
         "{said:?}"
     );

@@ -928,9 +928,9 @@ mod tests {
         };
         assert_ne!(file_name(&one), file_name(&named));
         assert_eq!(file_name(&one).len(), 32);
-        // Verifies: REQ-CI-6091. Technique: known answer. Oracle: FNV-1a
-        // of 128 bits as the IETF draft draft-eastlake-fnv specifies it,
-        // computed apart from the workspace over `named srv`.
+        // The known answer of REQ-CI-6091: FNV-1a of 128 bits as the IETF
+        // draft draft-eastlake-fnv specifies it, computed apart from the
+        // workspace over `named srv`.
         assert_eq!(file_name(&named), "6e631ce44405df79e1466408fe2deaff");
         assert_eq!(one.anchor.to_string(), "/srv/gw.manifest.json");
         assert_eq!(named.anchor.to_string(), "srv (named)");

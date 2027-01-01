@@ -1489,15 +1489,15 @@ fn a_network_untagged_on_a_port_is_claimed_to_hear_nothing_of_each_vlan_served_t
 }
 
 /// Verifies: REQ-FIREWALL-72
+/// Class: T.
+/// M5.270: `servers`, a VLAN without DHCP on `office`'s port, reaches
+/// `office`'s DHCP server as `phones` does (measurement 0487), but no
+/// claim of its own shows it: its ingress cell toward `office` is not
+/// built, never the program's; `phones`' is its claim; `lab`, on a port
+/// of its own, and the machine unbound, the program's. Technique:
+/// example of the trunks' router, bound and unbound.
 #[test]
 fn a_vlan_kea_does_not_serve_on_a_served_network_s_port_is_said_not_built_in_the_matrix() {
-    // Class: T.
-    // M5.270: `servers`, a VLAN without DHCP on `office`'s port, reaches
-    // `office`'s DHCP server as `phones` does (measurement 0487), but no
-    // claim of its own shows it: its ingress cell toward `office` is not
-    // built, never the program's; `phones`' is its claim; `lab`, on a port
-    // of its own, and the machine unbound, the program's. Technique:
-    // example of the trunks' router, bound and unbound.
     use atomos_config::protection::Layer;
     use atomos_config::protection::matrix::{self, Cell};
     let ingress = |config: &atomos_config::schema::Config, flow: &str| -> Cell {

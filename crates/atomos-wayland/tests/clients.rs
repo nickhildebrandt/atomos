@@ -1007,7 +1007,7 @@ const COSTLY: Duration = Duration::from_micros(100);
 /// in one read ([`INCOMING_BYTES`]), 24 bytes each.
 const ADDS_PER_READ: usize = INCOMING_BYTES / 24;
 
-/// Verifies: R22.33 (F-14: a client that never stops writing holds the
+/// Verifies: R22.33. (F-14: a client that never stops writing holds the
 /// compositor's thread no longer than one read's requests at a time, and
 /// its holder's window ends it). Technique: scenario -- a socket kept full
 /// of costly requests, a well-behaved client of another holder beside it.
@@ -1116,7 +1116,7 @@ fn a_client_that_never_stops_writing_is_served_in_turns_and_ended_by_its_holder_
     assert_eq!(served.clients.take_dropped(), []);
 }
 
-/// Verifies: R22.33 (one dispatch path: a request that makes an object is
+/// Verifies: R22.33. (one dispatch path: a request that makes an object is
 /// a request as any, its handler run by the display's meter). Technique:
 /// scenario -- a client that floods `wl_compositor.create_region`, each
 /// region costly to make. Oracle: specification -- its holder's window
@@ -1264,7 +1264,7 @@ fn one_read() -> Duration {
     COSTLY * u32::try_from(ADDS_PER_READ).expect("few")
 }
 
-/// Verifies: R22.33 (a holder past its budget said once). Technique:
+/// Verifies: R22.33. (a holder past its budget said once). Technique:
 /// scenario -- four connections of one sandboxed app's instance, each
 /// bursting 48 kB of costly requests, all four ready at every turn, on the
 /// test's processor clock: each dispatch is one read's additions,
@@ -1323,7 +1323,7 @@ fn a_holder_whose_connections_are_ready_together_is_ended_and_said_once() {
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
-/// Verifies: R22.33 (a connection's holder is the process at its other
+/// Verifies: R22.33. (a connection's holder is the process at its other
 /// end). Technique: scenario -- a client connected over a socket pair of
 /// the test's own process. Oracle: specification -- the client served is
 /// named by a pidfd of the process at its other end.
@@ -1338,7 +1338,7 @@ fn a_client_served_is_named_by_a_pidfd_of_the_process_at_its_other_end() {
         .expect("named by the kernel");
 }
 
-/// Verifies: R22.33 (a dispatch charged to its holder however it ended).
+/// Verifies: R22.33. (a dispatch charged to its holder however it ended).
 /// Technique: scenario -- a sandboxed app's instance whose one connection
 /// took its window to 240 ms, and whose other sends 15 ms of requests and
 /// one whose handler panics, in one read. Oracle: specification -- the
@@ -1396,7 +1396,7 @@ fn a_dispatch_that_failed_is_charged_to_its_holder_and_ends_it_past_the_budget()
     assert!(still_served(&mut served, &mut well, NEXT));
 }
 
-/// Verifies: R22.33 (ST-7: the processor time bounded per holder, never
+/// Verifies: R22.33. (ST-7: the processor time bounded per holder, never
 /// per connection; archreview-r92 Q1-1 (a)). Technique: scenario -- one
 /// sandboxed app's instance of eight connections, each bursting 40 ms,
 /// short of the budget alone, a client of another holder beside it.
@@ -1485,7 +1485,7 @@ fn connected_and_bursting(
     (connection, dropped)
 }
 
-/// Verifies: R22.33 (F-14: a connection made anew starts no window of its
+/// Verifies: R22.33. (F-14: a connection made anew starts no window of its
 /// own; archreview-r92 Q1-1 (b)). Technique: state-transition -- a process
 /// that bursts, hangs up and connects anew at once, and one that comes
 /// back a window after its last connection went. Oracle: specification --
@@ -1591,7 +1591,7 @@ proptest! {
     // request keeps the thread busy for: a few milliseconds a case.
     #![proptest_config(atomos_testkit::properties::with_cases(48))]
 
-    /// Verifies: R22.33 (ST-7; archreview-r92 Q1-1). Technique: property,
+    /// Verifies: R22.33. (ST-7; archreview-r92 Q1-1). Technique: property,
     /// state-transition -- random schedules of bursts over three holders of
     /// three connections each, the window's clock moving between them.
     /// Oracle: invariant, against a model of the window -- the processor
@@ -1670,7 +1670,7 @@ proptest! {
     }
 }
 
-/// Verifies: R22.33 (archreview-r115 R115-9 (a), r129 R129-3 (2): what the
+/// Verifies: R22.33. (archreview-r115 R115-9 (a), r129 R129-3 (2): what the
 /// server answers itself is charged to its holder's window). Technique:
 /// scenario -- a client that keeps its socket full of `wl_display.sync`,
 /// which the server answers with no handler of the compositor's, beside a
