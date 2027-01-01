@@ -32,6 +32,13 @@
 //! colours and drawing ever drives the terminal: a program's escape sequence
 //! is shown as `\x1b[2J`, not obeyed.
 //!
+//! **Secret material only on a terminal** (CLI-044). What atomos made and
+//! keeps nowhere -- the project's recovery key, shown once -- is a
+//! [`Disclosure`], which [`Output::disclose`] writes only to the
+//! [`Terminal`] standard output was found to be before the command's first
+//! step ([`Output::terminal`]): a pipe, a file and a log get none, by
+//! construction, and the command names a file to write it to instead.
+//!
 //! Status goes to standard error and what a command answers -- a summary, a
 //! report, a script -- to standard output, so that a pipe gets the answer and
 //! nothing drawn. Where standard error is not a terminal nothing is drawn at
@@ -47,6 +54,7 @@
 
 mod board;
 mod diagnostic;
+mod disclosure;
 pub mod envelope;
 mod kept;
 pub mod log;
@@ -67,6 +75,7 @@ use atomos_terminal_text::{Margins, wrap};
 use timeline::Timed;
 
 pub use diagnostic::{Diagnostic, Excerpt, Verbatim};
+pub use disclosure::{DisclosedTable, Disclosure, Terminal};
 pub use kept::Kept;
 pub use look::{Look, duration, span};
 pub use outcome::{Concluded, Ended, Outcome, StepOutcome};
@@ -146,6 +155,23 @@ impl Output {
             &Sink::Standard,
             Arc::new(|| terminal_width(&std::io::stderr())),
         )
+    }
+
+    /// The display, its one thread -- the clock that turns its indicator and
+    /// keeps a running step's time, started with the first step and stopped
+    /// with the last -- started by `start`, which is handed what starts it.
+    /// A program that asks for a secret on the terminal starts it apart
+    /// from the terminal's signals (`atomos_tui::apart`), so that the prompt
+    /// is the thread that takes them. Where `start` does not call it, the
+    /// display goes on unturned and asks again with its next step. The
+    /// first a display is handed holds.
+    #[must_use]
+    pub fn threads_started_by(
+        self,
+        start: impl Fn(&mut dyn FnMut()) + Send + Sync + 'static,
+    ) -> Self {
+        self.shared.board.starting_by(Box::new(start));
+        self
     }
 
     /// A display that draws nothing, in no colour, and keeps every line of
@@ -377,6 +403,41 @@ impl Output {
             Some(kept) => kept.append(bytes),
             None => answer_bytes(bytes),
         }
+    }
+
+    /// Standard output as the terminal a [`Disclosure`] is written to, where
+    /// it is one: none where it is a pipe, a file or a socket.
+    #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
+    pub fn terminal(&self) -> Option<Terminal> {
+        std::io::stdout()
+            .is_terminal()
+            .then_some(Terminal { _found: () })
+    }
+
+    /// `disclosure`, in its frame, on `terminal`: the one way secret
+    /// material reaches standard output (CLI-044). The frame's text is
+    /// written straight to the terminal -- what standard output's stream
+    /// held flushed before it, and its buffer passed by -- and wiped once
+    /// it is written.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
+    pub fn disclose(&self, disclosure: &Disclosure, _terminal: &Terminal) {
+        use std::os::fd::AsFd as _;
+        let width = terminal_width(&std::io::stdout());
+        let text = disclosure.framed(answer_look(), width);
+        let mut stream = std::io::stdout().lock();
+        let written = stream
+            .flush()
+            .and_then(|()| stream.as_fd().try_clone_to_owned())
+            .map(std::fs::File::from)
+            .and_then(|mut terminal| terminal.write_all(text.expose_secret()));
+        unless_the_reader_is_gone(&written);
     }
 
     /// Do something with nothing drawn: ask a question, between two steps.
@@ -700,7 +761,13 @@ pub fn answer(text: &str) {
 )]
 pub fn answer_bytes(bytes: &[u8]) {
     let mut out = std::io::stdout().lock();
-    if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
+    unless_the_reader_is_gone(&out.write_all(bytes).and_then(|()| out.flush()));
+}
+
+/// `written`, or the end of the command with the status a shell reports
+/// for a closed pipe, where standard output could not be written.
+fn unless_the_reader_is_gone(written: &Result<(), std::io::Error>) {
+    if written.is_err() {
         std::process::exit(THE_READER_IS_GONE);
     }
 }

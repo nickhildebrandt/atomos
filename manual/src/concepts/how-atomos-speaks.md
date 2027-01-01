@@ -120,8 +120,9 @@ or a script, is the same with and without it.
 ## A run with nobody there
 
 `-y` or `--yes` tells a command that nobody is there to ask. Every
-confirmation counts as given, and every answer the command would ask for
-comes from an argument, a file or standard input instead. Before its first
+confirmation counts as given, and nothing is typed: every answer the
+command would ask for comes from an argument instead, and a secret from
+the file its flag names -- standard input, where the flag names `-`. Before its first
 step, the command checks that it can finish without a person: what such a
 run would lack is said then, naming every answer that is missing, and never
 as a question halfway through.

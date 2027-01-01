@@ -395,6 +395,10 @@ atomos-matching = { path = "../crates/atomos-matching" }
 # A terminal's input, read whole and in pieces by its one reader
 # (`drive_terminal_input`, roadmap M3.364).
 atomos-terminal-input = { path = "../crates/atomos-terminal-input" }
+# A secret's file, or standard input named `-` for it, read whole within
+# its bound and taken as one line of text, as text or as bytes by the one
+# reading every secret that is not typed goes through (`take_secret`).
+atomos-tui = { path = "../crates/atomos-tui" }
 # Another's text as a terminal is shown it: its pieces, its escaped and
 # quoted forms and its width (`escape_terminal_text`, archreview R26-9).
 atomos-terminal-text = { path = "../crates/atomos-terminal-text" }
@@ -4187,3 +4191,7 @@ path = "targets/read_pipewire_configuration.rs"
 [[bin]]
 name = "read_wireplumber_configuration"
 path = "targets/read_wireplumber_configuration.rs"
+
+[[bin]]
+name = "take_secret"
+path = "targets/take_secret.rs"

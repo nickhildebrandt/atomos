@@ -99,6 +99,8 @@
 //! that matches within one deadline for the whole search: [`said_lines`];
 //! and a change a stand-in tells each time it has done something, a test's
 //! wait looked at again as each is told: [`changed`].
+//! And a `compile_fail` example held to its compiling [`twin`], so that
+//! it fails for its one reason.
 //! And a QEMU test's [`evidence`]: its phases' times and its machines'
 //! consoles, kept whether it passed or failed, and every answer its
 //! machines said of a claim, as [`claims`]; the journal its machines hand
@@ -248,6 +250,7 @@ pub mod timeout;
 pub mod told;
 pub mod tpm;
 pub mod transcript;
+pub mod twin;
 pub mod udev;
 pub mod uki;
 pub mod variants;

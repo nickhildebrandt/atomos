@@ -512,6 +512,8 @@ impl Publishing {
             .arg("--keys")
             .arg(keys)
             .args(asked)
+            // Its passphrase named, as a script names one (REQ-VAULT-240).
+            .args(["--passphrase-file", "-"])
             .stdin(std::process::Stdio::piped())
             .stdout(out.try_clone().expect("the file again"))
             .stderr(out)

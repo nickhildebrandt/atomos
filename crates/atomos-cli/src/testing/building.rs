@@ -1982,7 +1982,8 @@ pub(super) mod tests {
             .and_then(|file| file.set_modified(std::time::SystemTime::UNIX_EPOCH))
             .expect("aged");
         let output = atomos_output::Output::new(false);
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let (named, listed) = (config.as_path(), lock.as_path());
         let made = |failing: bool| {
             move |machine: crate::assignment::Assigned<'_>,
@@ -2107,7 +2108,10 @@ pub(super) mod tests {
             (&config, &lock, &building),
             (
                 &atomos_output::Output::new(false),
-                &crate::vault::Asking::new(true),
+                &crate::vault::Asking::new(
+                    true,
+                    &crate::command_line::arguments::Unlocking::default(),
+                ),
             ),
             read,
         )

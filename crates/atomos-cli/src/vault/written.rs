@@ -551,11 +551,11 @@ pub(crate) fn restore(
     if rehearsal.dry_run {
         // Refused where the run would be: the run asks for the passphrase
         // of the administrator's key (CLI-055); the rehearsal asks nothing.
-        asking.ready(&super::opening_asks(project))?;
+        asking.before_opening(&[super::Opening::AdministratorKey])?;
         said(output, &vault, &standing, true);
         return Ok(());
     }
-    super::asked_for_opening(project, asking)?;
+    super::asked_for_opening(asking)?;
     let route = output.route(format!("Restore {}", vault.display()));
     let opening = route.add(super::OPENING);
     let putting = route.add("Put back what the vault this computer wrote last holds");

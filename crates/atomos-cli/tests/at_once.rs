@@ -417,11 +417,11 @@ fn kept_scene() -> Template {
         (&["key", "rotate", "ssh-host-authority"], &[PHRASE]),
         (&["key", "rotate", "ssh-host-authority"], &[PHRASE]),
         (
-            &["vault", "set", "gw.atomos.yaml", "gamma", "--file", "-"],
+            &["vault", "set", "gw.atomos.yaml", "gamma"],
             &[PHRASE, "gamma's secret"],
         ),
         (
-            &["vault", "set", "gw.atomos.yaml", "delta", "--file", "-"],
+            &["vault", "set", "gw.atomos.yaml", "delta"],
             &[PHRASE, "delta's secret"],
         ),
         (
@@ -761,11 +761,12 @@ fn recipes() -> Vec<Recipe> {
     recipes
 }
 
-/// `name` set to the line a round types for it, where there is a vault.
+/// `name` set to the line a round types for it on the terminal, its end of
+/// line not kept, where there is a vault.
 fn entry_typed(name: &'static str) -> impl Fn(&Template, &mut Holdings) -> bool + Send + Sync {
     move |_, held| {
         held.entries()
-            .map(|entries| entries.insert(name.to_owned(), format!("{name}'s secret\n")))
+            .map(|entries| entries.insert(name.to_owned(), format!("{name}'s secret")))
             .is_some()
     }
 }
@@ -775,13 +776,13 @@ fn recipes_of_the_vault() -> Vec<Recipe> {
     vec![
         Recipe::kept(
             ("vault set alpha", "atomos vault set"),
-            &["vault", "set", "gw.atomos.yaml", "alpha", "--file", "-"],
+            &["vault", "set", "gw.atomos.yaml", "alpha"],
             (&[PHRASE, "alpha's secret"], &[Vault]),
             entry_typed("alpha"),
         ),
         Recipe::kept(
             ("vault set beta", "atomos vault set"),
-            &["vault", "set", "gw.atomos.yaml", "beta", "--file", "-"],
+            &["vault", "set", "gw.atomos.yaml", "beta"],
             (&[PHRASE, "beta's secret"], &[Vault]),
             entry_typed("beta"),
         ),
@@ -836,7 +837,13 @@ fn recipes_of_the_keys() -> Vec<Recipe> {
         ),
         Recipe::kept(
             ("key create recovery", "atomos key create"),
-            &["key", "create", "recovery", "--recovery-key-file", "paper"],
+            &[
+                "key",
+                "create",
+                "recovery",
+                "--recovery-key-output",
+                "paper",
+            ],
             (&[PHRASE], &[ProjectFile, Vault, Register]),
             |_, held| {
                 if held.recovery {
@@ -960,7 +967,7 @@ fn recipes_without_a_vault() -> Vec<Recipe> {
             command: "atomos vault set",
             scene: Scene::Vaultless,
             by: "ada",
-            arguments: ["vault", "set", "gw.atomos.yaml", "alpha", "--file", "-"]
+            arguments: ["vault", "set", "gw.atomos.yaml", "alpha"]
                 .map(str::to_owned)
                 .to_vec(),
             vouched: false,

@@ -78,6 +78,12 @@ impl Signal {
     pub const USR1: Self = Self(libc::SIGUSR1);
     /// `SIGUSR2`: the second signal left to the program to give a meaning.
     pub const USR2: Self = Self(libc::SIGUSR2);
+    /// `SIGTTIN`: a read from the terminal by a process of a background
+    /// group, which stops it.
+    pub const TTIN: Self = Self(libc::SIGTTIN);
+    /// `SIGTTOU`: a write to the terminal, or a change of its settings, by
+    /// a process of a background group, which stops it.
+    pub const TTOU: Self = Self(libc::SIGTTOU);
 
     /// `SIGRTMIN+offset`: a real-time signal, counted from the first the C
     /// library leaves to programs, as `systemd(1)` names the ones it takes
@@ -125,6 +131,8 @@ impl std::fmt::Display for Signal {
             Self::XFSZ => "SIGXFSZ",
             Self::USR1 => "SIGUSR1",
             Self::USR2 => "SIGUSR2",
+            Self::TTIN => "SIGTTIN",
+            Self::TTOU => "SIGTTOU",
             Self(number) => return write!(formatter, "signal {number}"),
         };
         formatter.write_str(name)
@@ -227,6 +235,39 @@ pub fn noted_signal() -> Option<Signal> {
 #[must_use]
 pub fn times_noted() -> u64 {
     raw::process::TIMES_NOTED.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// What a signal does when it comes, as [`signal_disposition`] reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Disposition {
+    /// `SIG_DFL`: its default.
+    Default,
+    /// `SIG_IGN`: nothing.
+    Ignored,
+    /// A handler of the process's catches it -- [`note_signals`]', or a
+    /// library's; reset to the default across `execve(2)`.
+    Caught,
+}
+
+/// `sigaction(2)` asked alone: what `signal` does when it comes -- a
+/// signal ignored when the program started among them, which a shell keeps
+/// ignored.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a number that is no
+/// signal.
+pub fn signal_disposition(signal: Signal) -> Result<Disposition, Errno> {
+    raw::process::signal_action(signal.0).map(disposition)
+}
+
+/// The disposition of a handler `sigaction` said.
+const fn disposition(handler: libc::sighandler_t) -> Disposition {
+    match handler {
+        libc::SIG_DFL => Disposition::Default,
+        libc::SIG_IGN => Disposition::Ignored,
+        _ => Disposition::Caught,
+    }
 }
 
 /// `waitid(2)`: the child `child` names once it is in the state `options`
@@ -442,6 +483,8 @@ mod tests {
             Signal::USR2,
             Signal::QUIT,
             Signal::TSTP,
+            Signal::TTIN,
+            Signal::TTOU,
             Signal::from_raw(libc::SIGWINCH),
         ]
         .map(|signal| signal.to_string());
@@ -460,6 +503,8 @@ mod tests {
                 "SIGUSR2",
                 "SIGQUIT",
                 "SIGTSTP",
+                "SIGTTIN",
+                "SIGTTOU",
                 "signal 28"
             ]
         );
@@ -475,6 +520,31 @@ mod tests {
         assert_eq!(Signal::realtime(0).as_raw(), libc::SIGRTMIN());
         assert_eq!(Signal::realtime(22).as_raw(), 56);
         assert_eq!(Signal::realtime(23).to_string(), "signal 57");
+    }
+
+    /// Verifies: REQ-SYSCALL-115. Technique: partition. Oracle: observation.
+    /// A signal's disposition read and left as it was -- what a secret's
+    /// prompt asks, to leave a signal the program started ignoring ignored:
+    /// the three dispositions and a number that is no signal, as
+    /// sigaction(2) and signal(7) say -- the default for `SIGTERM`;
+    /// `SIGPIPE` ignored by the Rust runtime before `main`; a handler once
+    /// [`super::note_signals`] installed one, for `SIGURG`, which no other
+    /// test here notes and whose default is to be ignored anyway; `EINVAL`
+    /// for signal 0.
+    #[test]
+    fn a_signal_s_disposition_is_read_and_left_as_it_was() {
+        use super::{Disposition, signal_disposition};
+        assert_eq!(signal_disposition(Signal::TERM), Ok(Disposition::Default));
+        assert_eq!(
+            signal_disposition(Signal::from_raw(libc::SIGPIPE)),
+            Ok(Disposition::Ignored)
+        );
+        let urgent = Signal::from_raw(libc::SIGURG);
+        super::note_signals(&[urgent]).expect("noted");
+        assert_eq!(signal_disposition(urgent), Ok(Disposition::Caught));
+        // Asked twice, it is as it was: asking changes nothing.
+        assert_eq!(signal_disposition(urgent), Ok(Disposition::Caught));
+        assert_eq!(signal_disposition(Signal::from_raw(0)), Err(Errno::INVAL));
     }
 
     #[test]
@@ -493,6 +563,8 @@ mod tests {
             (Signal::USR2, kernel::SIGUSR2),
             (Signal::QUIT, kernel::SIGQUIT),
             (Signal::TSTP, kernel::SIGTSTP),
+            (Signal::TTIN, kernel::SIGTTIN),
+            (Signal::TTOU, kernel::SIGTTOU),
         ] {
             assert_eq!(ours.as_raw().cast_unsigned(), theirs);
         }

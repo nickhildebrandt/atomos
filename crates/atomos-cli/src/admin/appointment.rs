@@ -151,7 +151,7 @@ pub(crate) fn rights(
     // A register that takes no act now refuses the scope before anything
     // is asked, in a rehearsal too (D-20261225-0413-3).
     crate::register::writable(project)?;
-    performance.ready(&vault::opening_asks(project))?;
+    performance.before_opening(&[vault::Opening::AdministratorKey])?;
     let asking = match performance {
         Performance::Rehearsed { .. } => {
             return rehearsed(project, name, (&was, &appointment), vaulted, output);
@@ -164,7 +164,7 @@ pub(crate) fn rights(
         Some(Vault::Lost) => crate::derived::rotations(project),
         _ => crate::derived::Rotations::Read(std::collections::BTreeMap::new()),
     };
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
     // The vault's lock taken first: the register's checkpoint seed, where it

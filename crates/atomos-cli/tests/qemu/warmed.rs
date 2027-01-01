@@ -296,7 +296,9 @@ impl CheckoutStep {
 
     /// The step taken in the directory `at`, as the test's administrator
     /// ([`administrator_key_file`]), who confirms every question with `--yes`
-    /// and types the passphrase of their key where the step asks it.
+    /// and, where the step asks the passphrase of their key, gives it on
+    /// standard input, named there by `--passphrase-file -`, as a script
+    /// names a secret (REQ-VAULT-240).
     fn taken(&self, at: &Path) {
         match self {
             Self::Admitted => {
@@ -308,6 +310,11 @@ impl CheckoutStep {
                     .current_dir(at)
                     .args(["--yes"])
                     .args(words)
+                    .args(if *typed {
+                        &["--passphrase-file", "-"][..]
+                    } else {
+                        &[]
+                    })
                     .stdin(if *typed {
                         format!("{PASSPHRASE}\n")
                     } else {
@@ -757,14 +764,21 @@ fn operated(
 struct AsAdministrator<'a>(&'a Path);
 
 impl AsAdministrator<'_> {
-    /// `atomos` with `words`, as the administrator, in the project.
+    /// `atomos` with `words`, as the administrator, in the project: the
+    /// passphrase of their key given, named by `--passphrase-file -`, to a
+    /// command that opens it ([`operator::opens_the_key`]).
     fn atomos(&self, words: &[&str]) -> atomos_testkit::run::Run {
-        crate::common::atomos()
+        let run = crate::common::atomos()
             .env("ATOMOS_ADMIN_KEY", administrator_key_file())
             .current_dir(self.0)
             .args(["--yes"])
-            .args(words)
-            .stdin(format!("{PASSPHRASE}\n"))
+            .args(words);
+        if operator::opens_the_key(words) {
+            run.args(["--passphrase-file", "-"])
+                .stdin(format!("{PASSPHRASE}\n"))
+        } else {
+            run
+        }
     }
 
     /// `run` to its end, within [`Timeout::Start`]: what it said, both
@@ -902,7 +916,8 @@ fn checkout_built(
                 .flatten(),
         );
     let run = if typed {
-        run.stdin(format!("{PASSPHRASE}\n"))
+        run.args(["--passphrase-file", "-"])
+            .stdin(format!("{PASSPHRASE}\n"))
     } else {
         run
     };

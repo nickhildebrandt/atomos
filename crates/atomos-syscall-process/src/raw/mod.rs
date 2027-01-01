@@ -711,6 +711,10 @@ mod tests {
         // a window's texture freed goes back to the kernel
         // (REQ-COMPOSITOR-10, roadmap M22.636).
         "mallopt",
+        // a signal's disposition read (roadmap M24.63, D-20261230-0011;
+        // asked first by a secret's prompt, roadmap M3.296): `sigaction(2)`
+        // with a null new action, which changes nothing.
+        "signal_action",
     ];
 
     #[test]

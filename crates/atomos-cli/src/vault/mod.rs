@@ -20,13 +20,13 @@
 //!
 //! **Take a passphrase on the command line.** An argument is visible in the
 //! process list to every account on the machine. The passphrase of the
-//! administrator's key is typed on the terminal
-//! with the echo off, or -- when nobody is there to type it, under `--yes` or
-//! without a terminal -- read from standard input, one line per answer, which
-//! is what a script should be using anyway.
+//! administrator's key is typed on the terminal with the echo off, or read
+//! from the file `--passphrase-file` names -- standard input, where it names
+//! `-` -- and from nowhere else: a run without a terminal, or under `--yes`,
+//! names its file before its first step or is refused (CLI-026, CLI-030;
+//! `atomos_tui::Secret`).
 
 use std::collections::BTreeMap;
-use std::io::IsTerminal as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
@@ -39,24 +39,7 @@ use atomos_vault::compartment::{Body, Compartment, Kept as Keeps, Signing};
 use atomos_vault::{Vault, project};
 use atomos_yaml_edit::Replacement;
 
-use crate::command_line::arguments::Rehearsal;
-
-/// The refusal of `--yes` where standard input is the terminal: the
-/// answers it would read from it.
-const UNASKED: Message = Message::counted(
-    "--yes says nobody is there to ask, so %s comes from standard input, on a line -- and \
-     standard input is this terminal. Pipe it in",
-    "--yes says nobody is there to ask, so %s come from standard input, a line each, in that \
-     order -- and standard input is this terminal. Pipe them in",
-);
-
-/// The refusal of `--yes` at the terminal, for the `answers` it would read.
-fn unasked(answers: &[&str]) -> String {
-    atomos_gettext::filled(
-        UNASKED.english(Some(answers.len() as u64)),
-        &[answers.join(", then ")],
-    )
-}
+use crate::command_line::arguments::{RecoveryKeyReading, Rehearsal, Unlocking};
 
 /// A count of the administrators a vault is encrypted to.
 const ADMINISTRATORS: Message = Message::counted("%s administrator", "%s administrators");
@@ -70,26 +53,171 @@ const REFERENCED: Message = Message::counted(
     "vault:%s on line %s of %s, which has to say vault:%s",
     "vault:%s on lines %s of %s, which has to say vault:%s",
 );
-/// How a vault command has the answers it needs: asked on the terminal, or
-/// read from standard input when nobody is there.
-pub(crate) struct Asking {
+
+/// The flag that names the passphrase's file (CLI-030).
+pub(crate) const PASSPHRASE_FILE: &str = "--passphrase-file";
+
+/// The flag that names the recovery key's file, read (CLI-025).
+pub(crate) const RECOVERY_KEY_FILE: &str = "--recovery-key-file";
+
+/// What a command is about to open, said before its first step
+/// ([`Sources::before_opening`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Opening {
+    /// The administrator's key, by its passphrase: the project's vault,
+    /// and what is signed or made with the key.
+    AdministratorKey,
+    /// The recovery key, by its words.
+    RecoveryKey,
+    /// The vault a test opens a copy of, by its passphrase (Q-170).
+    CopiedVault,
+}
+
+/// Where each secret a command may read comes from: typed on the terminal,
+/// or read from the file a flag names -- standard input, where it names `-`
+/// -- and never from a line of standard input nobody named (CLI-026,
+/// CLI-030). It reads none of them: what a rehearsal holds, which asks for
+/// nothing and checks what its run would read (CLI-060).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Sources {
     yes: bool,
+    /// The file `--passphrase-file` names, where it is given.
+    passphrase_file: Option<PathBuf>,
+    /// The file `--recovery-key-file` names, where it is given.
+    recovery_key_file: Option<PathBuf>,
+    /// The file `--vault-passphrase-file` names, where it is given.
+    vault_passphrase_file: Option<PathBuf>,
+}
+
+impl Sources {
+    /// Under `--yes` or not, the passphrase typed or read from the file
+    /// `unlocking` names.
+    pub(crate) fn new(yes: bool, unlocking: &Unlocking) -> Self {
+        Self {
+            yes,
+            passphrase_file: unlocking.passphrase_file.clone(),
+            recovery_key_file: None,
+            vault_passphrase_file: None,
+        }
+    }
+
+    /// These, the recovery key's words typed or read from the file
+    /// `reading` names.
+    #[must_use]
+    pub(crate) fn reading(mut self, reading: &RecoveryKeyReading) -> Self {
+        self.recovery_key_file
+            .clone_from(&reading.recovery_key_file);
+        self
+    }
+
+    /// Whether `--yes` says nobody is there to ask.
+    pub(crate) fn yes(&self) -> bool {
+        self.yes
+    }
+
+    /// The passphrase of the administrator's key, asked as `what`.
+    pub(crate) fn passphrase(&self, what: &str) -> atomos_tui::Secret {
+        atomos_tui::Secret::new(what, PASSPHRASE_FILE, self.passphrase_file.as_deref())
+    }
+
+    /// The recovery key's words, asked as `what`.
+    pub(crate) fn recovery_key(&self, what: &str) -> atomos_tui::Secret {
+        atomos_tui::Secret::new(what, RECOVERY_KEY_FILE, self.recovery_key_file.as_deref())
+    }
+
+    /// The passphrase of the vault a test opens a copy of (Q-170).
+    pub(crate) fn vault_passphrase(&self) -> atomos_tui::Secret {
+        atomos_tui::Secret::new(
+            "the vault's passphrase",
+            "--vault-passphrase-file",
+            self.vault_passphrase_file.as_deref(),
+        )
+    }
+
+    /// Before the first step: whether every secret `needed` can be had --
+    /// typed where a terminal is there and `--yes` does not say otherwise,
+    /// or read from the file its flag names -- and standard input named for
+    /// one secret of the run at the most, needed or not (CLI-026).
+    ///
+    /// # Errors
+    ///
+    /// The first that cannot be had, with the flag that gives it.
+    pub(crate) fn ready(&self, needed: &[&atomos_tui::Secret]) -> Result<(), Error> {
+        let named = [
+            self.passphrase(KEY_PASSPHRASE),
+            self.recovery_key(RECOVERY_KEY),
+            self.vault_passphrase(),
+        ];
+        let all: Vec<&atomos_tui::Secret> = named.iter().chain(needed.iter().copied()).collect();
+        atomos_tui::standard_input_once(&all)?;
+        atomos_tui::ready(needed, self.yes)?;
+        Ok(())
+    }
+
+    /// Before the first step of a command that is about to open what
+    /// `opening` names -- or, rehearsed, would: whether the secret each is
+    /// opened with can be had ([`Sources::ready`]) and its file read
+    /// ([`atomos_tui::Secret::readable`]), checked without reading it, said
+    /// then and not where the command first opens it -- the one way every
+    /// command says it, a rehearsal with the exit its run has
+    /// (REQ-VAULT-241, CLI-060). Nothing is asked where it opens nothing.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sources::ready`], and a file named that cannot be read.
+    pub(crate) fn before_opening(&self, opening: &[Opening]) -> Result<(), Error> {
+        let secrets: Vec<atomos_tui::Secret> = opening
+            .iter()
+            .map(|opened| match opened {
+                Opening::AdministratorKey => self.passphrase(KEY_PASSPHRASE),
+                Opening::RecoveryKey => self.recovery_key(RECOVERY_KEY),
+                Opening::CopiedVault => self.vault_passphrase(),
+            })
+            .collect();
+        self.ready(&secrets.iter().collect::<Vec<_>>())?;
+        secrets
+            .iter()
+            .try_for_each(atomos_tui::Secret::readable)
+            .map_err(Error::from)
+    }
+}
+
+/// How a command has the secrets it needs, from its [`Sources`], each read
+/// once in a run and kept.
+pub(crate) struct Asking {
+    sources: Sources,
     /// The passphrase of the administrator's key, once asked: a command that
     /// builds every machine of a project asks it once.
     key: std::sync::Mutex<Option<SecretBox<str>>>,
+    /// The passphrase of the vault a test opens a copy of, once asked: a
+    /// test of every machine of a project opens it once, whatever it copies.
+    copied: std::sync::Mutex<Option<SecretBox<str>>>,
     /// The administrator's key, once opened: scrypt costs a second or two,
     /// paid once for the command.
     opened: std::sync::Mutex<Option<PrivateKey>>,
 }
 
 impl Asking {
-    /// Under `--yes` or not.
-    pub(crate) fn new(yes: bool) -> Self {
-        Self {
-            yes,
-            key: std::sync::Mutex::new(None),
-            opened: std::sync::Mutex::new(None),
-        }
+    /// Under `--yes` or not, the passphrase typed or read from the file
+    /// `unlocking` names.
+    pub(crate) fn new(yes: bool, unlocking: &Unlocking) -> Self {
+        Self::from(Sources::new(yes, unlocking))
+    }
+
+    /// This, the recovery key's words typed or read from the file `reading`
+    /// names.
+    #[must_use]
+    pub(crate) fn reading(mut self, reading: &RecoveryKeyReading) -> Self {
+        self.sources = self.sources.reading(reading);
+        self
+    }
+
+    /// This, the passphrase of the vault a test opens a copy of typed or
+    /// read from `file`.
+    #[must_use]
+    pub(crate) fn opening_a_vault(mut self, file: Option<&Path>) -> Self {
+        self.sources.vault_passphrase_file = file.map(Path::to_owned);
+        self
     }
 
     /// One holding `key` open already: what a test opens a vault with,
@@ -97,7 +225,7 @@ impl Asking {
     /// needs no more, so that no test reads its standard input.
     #[cfg(test)]
     pub(crate) fn holding(key: PrivateKey) -> Self {
-        let asking = Self::new(true);
+        let asking = Self::new(true, &Unlocking::default());
         *asking
             .opened
             .lock()
@@ -111,7 +239,12 @@ impl Asking {
 
     /// Whether `--yes` says nobody is there to ask.
     pub(crate) fn yes(&self) -> bool {
-        self.yes
+        self.sources.yes
+    }
+
+    /// Where its secrets come from.
+    pub(crate) fn sources(&self) -> &Sources {
+        &self.sources
     }
 
     /// Whether the administrator's key can be had without waiting on
@@ -121,52 +254,86 @@ impl Asking {
     /// coordinator's ruling of 2026-12-29 on decision 0349).
     pub(crate) fn can_open(&self) -> bool {
         let there = key_file().is_ok_and(|file| file.try_exists().unwrap_or(true));
-        self.can_open_with(there, std::io::stdin().is_terminal())
+        self.can_open_with(there, atomos_tui::attended())
     }
 
     /// [`Asking::can_open`], where the administrator's key file is `there`
-    /// or not and standard input is a `terminal` or not: the key open
-    /// already; or its file there, and its passphrase kept, a person at the
-    /// terminal to type it, or `--yes`, which says standard input carries
-    /// it. Without a terminal and without `--yes` nothing is read from
-    /// standard input, which may be a pipe nobody writes to.
+    /// or not and a person is at a `terminal` or not: the key open already;
+    /// or its file there, and its passphrase kept, or named in a file
+    /// (`--passphrase-file`), or a person at the terminal to type it where
+    /// `--yes` does not say nobody is. Nothing is read from standard input
+    /// nobody named, which may be a pipe nobody writes to.
     pub(crate) fn can_open_with(&self, there: bool, terminal: bool) -> bool {
-        fn held<T>(slot: &std::sync::Mutex<Option<T>>) -> bool {
-            slot.lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .is_some()
-        }
-        held(&self.opened) || (there && (self.yes || terminal || held(&self.key)))
+        let typed = self.sources.passphrase(KEY_PASSPHRASE).typed();
+        held(&self.opened)
+            || (there && (held(&self.key) || !typed || (terminal && !self.sources.yes)))
     }
 
-    /// Before the first step: whether every answer the command needs can be
-    /// had ([`answerable`]).
-    pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
-        self.ready_on(std::io::stdin().is_terminal(), answers)
+    /// The passphrase of the administrator's key, asked as `what`.
+    pub(crate) fn passphrase(&self, what: &str) -> atomos_tui::Secret {
+        self.sources.passphrase(what)
     }
 
-    /// [`Self::ready`], standard input a terminal or not as `terminal` says.
-    fn ready_on(&self, terminal: bool, answers: &[&str]) -> Result<(), Error> {
-        answerable(self.yes, terminal, answers)
+    /// The recovery key's words, asked as `what`.
+    pub(crate) fn recovery_key(&self, what: &str) -> atomos_tui::Secret {
+        self.sources.recovery_key(what)
     }
 
-    /// One answer, nobody watching it being typed.
-    pub(crate) fn secret(what: &str) -> Result<SecretBox<str>, Error> {
-        atomos_tui::secret(what).with_context(|| format!("asking for {what}"))
+    /// As [`Sources::ready`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Sources::ready`].
+    pub(crate) fn ready(&self, needed: &[&atomos_tui::Secret]) -> Result<(), Error> {
+        self.sources.ready(needed)
     }
 
-    /// A new passphrase, atomos's proposal of eleven words offered where a
-    /// person is there to take it (`atomos_tui::secret_or_proposal`).
-    pub(crate) fn new_passphrase(what: &str) -> Result<SecretBox<str>, Error> {
+    /// As [`Sources::before_opening`], for what is not open or kept
+    /// already: that is read no more.
+    ///
+    /// # Errors
+    ///
+    /// As [`Sources::before_opening`].
+    pub(crate) fn before_opening(&self, opening: &[Opening]) -> Result<(), Error> {
+        let unread: Vec<Opening> = opening
+            .iter()
+            .copied()
+            .filter(|opened| match opened {
+                Opening::AdministratorKey => !held(&self.opened) && !held(&self.key),
+                Opening::CopiedVault => !held(&self.copied),
+                Opening::RecoveryKey => true,
+            })
+            .collect();
+        self.sources.before_opening(&unread)
+    }
+
+    /// A new passphrase for the administrator's key, asked as `what`: typed,
+    /// atomos's proposal of eleven words offered on the terminal where it
+    /// is ([`atomos_tui::Secret::line_or_proposal`]), or read from the file
+    /// `--passphrase-file` names; kept as the key's passphrase, which a file
+    /// or standard input gives once in a run.
+    ///
+    /// # Errors
+    ///
+    /// As [`atomos_tui::Secret::line`], or no proposal could be made.
+    pub(crate) fn new_passphrase(&self, what: &str) -> Result<SecretBox<str>, Error> {
+        let mut kept = self
+            .key
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let secret = self.passphrase(what);
+        self.ready(&[&secret])?;
         let proposal = atomos_recovery::proposal(atomos_recovery::Language::English)
             .context("making a passphrase to propose")?;
-        atomos_tui::secret_or_proposal(
-            what,
-            "A passphrase atomos proposes, eleven words of 2,048 -- write it down where only you \
-             find it:",
-            &proposal,
-        )
-        .with_context(|| format!("asking for {what}"))
+        let line = secret
+            .line_or_proposal(
+                "A passphrase atomos proposes, eleven words of 2,048 -- write it down where only \
+                 you find it:",
+                &proposal,
+            )
+            .context(format!("asking for {what}"))?;
+        *kept = Some(SecretBox::new(Box::from(line.expose_secret())));
+        Ok(line)
     }
 
     /// The administrator's key, made by the command and open: what opens
@@ -183,41 +350,90 @@ impl Asking {
     ///
     /// # Errors
     ///
-    /// Nobody there to ask and nothing on standard input, or nothing typed.
+    /// As [`atomos_tui::Secret::line`]: a passphrase to be typed where
+    /// nobody can, or one whose file cannot be read, or nothing typed.
     pub(crate) fn key_passphrase(&self) -> Result<SecretBox<str>, Error> {
-        Self::kept(&self.key, KEY_PASSPHRASE)
+        self.kept(KEY_PASSPHRASE)
     }
 
-    /// `slot`'s answer, asked as `what` the first time and kept.
-    fn kept(
-        slot: &std::sync::Mutex<Option<SecretBox<str>>>,
-        what: &str,
-    ) -> Result<SecretBox<str>, Error> {
-        let mut kept = slot
+    /// The passphrase of the administrator's key, read as `what` the first
+    /// time and kept: standard input is read once. Held to [`Asking::ready`]
+    /// first, so that a command that read it without asking whether it can
+    /// be had refuses as one that asked would have.
+    ///
+    /// # Errors
+    ///
+    /// As [`Asking::ready`] and [`asked`].
+    pub(crate) fn kept(&self, what: &str) -> Result<SecretBox<str>, Error> {
+        let mut kept = self
+            .key
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(answer) = kept.as_ref() {
             return Ok(SecretBox::new(Box::from(answer.expose_secret())));
         }
-        let asked = Self::secret(what)?;
-        *kept = Some(SecretBox::new(Box::from(asked.expose_secret())));
-        Ok(asked)
+        let passphrase = self.passphrase(what);
+        self.ready(&[&passphrase])?;
+        let line = asked(&passphrase)?;
+        *kept = Some(SecretBox::new(Box::from(line.expose_secret())));
+        Ok(line)
+    }
+
+    /// The passphrase of the vault a test opens a copy of, read the first
+    /// time and kept: standard input is read once, and a test that asks it
+    /// of the person before its machines are tested side by side asks it on
+    /// the thread that blocks no signal of the terminal's ([`atomos_tui::apart`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Asking::ready`] and [`asked`].
+    pub(crate) fn vault_passphrase_kept(&self) -> Result<SecretBox<str>, Error> {
+        let mut kept = self
+            .copied
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(answer) = kept.as_ref() {
+            return Ok(SecretBox::new(Box::from(answer.expose_secret())));
+        }
+        let passphrase = self.sources.vault_passphrase();
+        self.ready(&[&passphrase])?;
+        let line = asked(&passphrase)?;
+        *kept = Some(SecretBox::new(Box::from(line.expose_secret())));
+        Ok(line)
+    }
+
+    /// [`Asking::vault_passphrase_kept`] where a test copies a vault
+    /// (`copied`), and nothing where it copies none: read once on the
+    /// command's thread, before the machines are tested side by side.
+    ///
+    /// # Errors
+    ///
+    /// As [`Asking::vault_passphrase_kept`].
+    pub(crate) fn vault_passphrase_kept_where(&self, copied: bool) -> Result<(), Error> {
+        if copied {
+            self.vault_passphrase_kept()?;
+        }
+        Ok(())
     }
 }
 
-/// Whether every answer a command needs, `answers`, can be had, before its
-/// first step: under `--yes`, `yes`, nobody is asked, so they come from
-/// standard input -- which, when it is the terminal, `terminal`, is a
-/// person after all.
-///
-/// # Errors
-///
-/// `--yes` with standard input a terminal.
-fn answerable(yes: bool, terminal: bool, answers: &[&str]) -> Result<(), Error> {
-    if yes && terminal {
-        anyhow::bail!("{}", unasked(answers));
+/// Whether `slot` holds what it keeps.
+fn held<T>(slot: &std::sync::Mutex<Option<T>>) -> bool {
+    slot.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .is_some()
+}
+
+impl From<Sources> for Asking {
+    /// One that reads its secrets from `sources`, none read yet.
+    fn from(sources: Sources) -> Self {
+        Self {
+            sources,
+            key: std::sync::Mutex::new(None),
+            copied: std::sync::Mutex::new(None),
+            opened: std::sync::Mutex::new(None),
+        }
     }
-    Ok(())
 }
 
 /// Whether a changing command is rehearsed or performed (CLI-060), and how
@@ -225,26 +441,44 @@ fn answerable(yes: bool, terminal: bool, answers: &[&str]) -> Result<(), Error> 
 /// command is read ([`Performance::of`]). A rehearsal holds no [`Asking`],
 /// so that nothing in it can ask for a passphrase, open the administrator's
 /// key or sign: what would be signed is said by the key's public half
-/// ([`public_key`]).
+/// ([`public_key`]); it holds where its secrets would come from, which it
+/// checks as its run would and reads none of.
 pub(crate) enum Performance {
     /// `-n/--dry-run`: every check made and what would be done said --
-    /// nothing written, nothing signed, nobody asked -- under `--yes` or
-    /// not, `yes`, which decides whether the run could be answered.
-    Rehearsed {
-        /// Whether `--yes` says nobody is there to ask.
-        yes: bool,
-    },
+    /// nothing written, nothing signed, nobody asked -- with the sources
+    /// its run would read, which decide whether the run could be answered.
+    Rehearsed(Sources),
     /// The act done, asking what it needs by this.
     Performed(Asking),
 }
 
 impl Performance {
-    /// The performance `rehearsal` says, under `--yes` or not.
-    pub(crate) fn of(rehearsal: Rehearsal, yes: bool) -> Self {
+    /// The performance `rehearsal` says, under `--yes` or not, the
+    /// passphrase typed or read from the file `unlocking` names.
+    pub(crate) fn of(rehearsal: Rehearsal, yes: bool, unlocking: &Unlocking) -> Self {
+        let sources = Sources::new(yes, unlocking);
         if rehearsal.dry_run {
-            Self::Rehearsed { yes }
+            Self::Rehearsed(sources)
         } else {
-            Self::Performed(Asking::new(yes))
+            Self::Performed(Asking::from(sources))
+        }
+    }
+
+    /// This, the recovery key's words typed or read from the file `reading`
+    /// names.
+    #[must_use]
+    pub(crate) fn reading(self, reading: &RecoveryKeyReading) -> Self {
+        match self {
+            Self::Rehearsed(sources) => Self::Rehearsed(sources.reading(reading)),
+            Self::Performed(asking) => Self::Performed(asking.reading(reading)),
+        }
+    }
+
+    /// Where its secrets come from, rehearsed or performed.
+    pub(crate) fn sources(&self) -> &Sources {
+        match self {
+            Self::Rehearsed(sources) => sources,
+            Self::Performed(asking) => asking.sources(),
         }
     }
 
@@ -253,18 +487,17 @@ impl Performance {
         matches!(self, Self::Rehearsed { .. })
     }
 
-    /// Before the first step: whether every answer the act needs when it
-    /// runs, `answers`, can be had ([`answerable`]) -- in a rehearsal as
-    /// well, which asks none of them, so that it refuses where its run
-    /// would.
+    /// Before the first step: as [`Sources::before_opening`] -- in a
+    /// rehearsal as well, which reads none of them, so that it refuses
+    /// where its run would.
     ///
     /// # Errors
     ///
-    /// `--yes` with standard input a terminal.
-    pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
+    /// As [`Sources::before_opening`].
+    pub(crate) fn before_opening(&self, opening: &[Opening]) -> Result<(), Error> {
         match self {
-            Self::Rehearsed { yes } => answerable(*yes, std::io::stdin().is_terminal(), answers),
-            Self::Performed(asking) => asking.ready(answers),
+            Self::Rehearsed(sources) => sources.before_opening(opening),
+            Self::Performed(asking) => asking.before_opening(opening),
         }
     }
 }
@@ -318,8 +551,24 @@ fn key_file_from(
     Ok(Path::new(&home).join(".ssh/id_atomos"))
 }
 
+/// `secret`'s one line, typed or read from its file -- saying what was
+/// asked where it cannot be had.
+///
+/// # Errors
+///
+/// As [`atomos_tui::Secret::line`].
+pub(crate) fn asked(secret: &atomos_tui::Secret) -> Result<SecretBox<str>, Error> {
+    secret
+        .line()
+        .with_context(|| format!("asking for {}", secret.what()))
+}
+
 /// The question the key's passphrase is asked with.
-const KEY_PASSPHRASE: &str = "the passphrase of your administrator key";
+pub(crate) const KEY_PASSPHRASE: &str = "the passphrase of your administrator key";
+
+/// The question the recovery key's words are asked with, where no file
+/// holds them.
+pub(crate) const RECOVERY_KEY: &str = "the recovery key's 27 words, as they stand on the paper";
 
 /// Where the administrator's seed file is (decision 0452): beside their
 /// key, `<key file>.seed` -- `~/.ssh/id_atomos.seed` unless
@@ -366,27 +615,21 @@ pub(crate) fn administrator_seed(
             .with_context(|| format!("reading {}", file.display()))?,
     };
     let sealed = Sealed::read(&text).with_context(|| format!("reading {}", file.display()))?;
-    let passphrase = Asking::kept(&asking.key, KEY_PASSPHRASE)?;
+    let passphrase = asking.kept(KEY_PASSPHRASE)?;
     sealed
         .open(&passphrase)
         .with_context(|| format!("opening {}", file.display()))
 }
 
-/// What opening the project's vault beside `project` asks: the passphrase of
-/// the administrator's key.
-pub(crate) fn opening_asks(_project: &Path) -> Vec<&'static str> {
-    vec![KEY_PASSPHRASE]
-}
-
-/// Everything opening the project's vault beside `project` asks, asked --
-/// before the first step, where a command asks.
+/// Everything opening the project's vault asks, asked -- before the first
+/// step, where a command asks.
 ///
 /// # Errors
 ///
-/// Nobody there to ask and nothing on standard input, or nothing typed.
-pub(crate) fn asked_for_opening(project: &Path, asking: &Asking) -> Result<(), Error> {
-    asking.ready(&opening_asks(project))?;
-    Asking::kept(&asking.key, KEY_PASSPHRASE)?;
+/// A passphrase that cannot be had, or nothing given.
+pub(crate) fn asked_for_opening(asking: &Asking) -> Result<(), Error> {
+    asking.before_opening(&[Opening::AdministratorKey])?;
+    asking.kept(KEY_PASSPHRASE)?;
     Ok(())
 }
 
@@ -417,7 +660,7 @@ pub(crate) fn administrator_key(asking: &Asking) -> Result<PrivateKey, Error> {
         ),
         read => read.with_context(|| format!("reading {}", file.display()))?,
     };
-    let passphrase = Asking::kept(&asking.key, KEY_PASSPHRASE)?;
+    let passphrase = asking.kept(KEY_PASSPHRASE)?;
     let key = PrivateKey::read(&written, &passphrase)
         .with_context(|| format!("opening {}", file.display()))?;
     *opened = Some(key.clone());
@@ -1011,8 +1254,9 @@ impl<'a> BuiltWith<'a> {
 }
 
 /// The copy of the vault `built_with` a test opens in place of it (Q-170):
-/// the vault opened with its passphrase -- asked for, or read from standard input
-/// under `--yes` -- and sealed under one of the run's own, which is answered
+/// the vault opened with its passphrase -- typed, or read from the file
+/// `--vault-passphrase-file` names -- and sealed under one of the run's own,
+/// which is answered
 /// with it, and the vault itself, open, for what the test stands in for to
 /// read its own secret from: a provider's password. The vault is neither
 /// changed nor handed to anything.
@@ -1039,8 +1283,7 @@ pub(crate) fn shadow(
     let vault = if let Some(passphrase) = opened {
         Vault::open(&written, passphrase)
     } else {
-        asking.ready(&["the vault's passphrase"])?;
-        Vault::open(&written, &Asking::secret("the vault's passphrase")?)
+        Vault::open(&written, &asking.vault_passphrase_kept()?)
     }
     .with_context(|| format!("opening {what}"))?;
     let run = atomos_vault::random_passphrase().context("a passphrase for the test's copy")?;
@@ -1052,7 +1295,8 @@ pub(crate) fn shadow(
 }
 
 /// The vault `built_with` as it is written, the passphrase it opens with --
-/// `opened`, or asked for, or read from standard input under `--yes` -- and
+/// `opened`, or typed, or read from the file `--vault-passphrase-file` names
+/// -- and
 /// the vault, opened from that very text: what a test hands an image fitted
 /// for a test already, which carries the vault it was built with itself,
 /// and what the test stands in for reads its own secret from. The vault is
@@ -1069,8 +1313,7 @@ pub(crate) fn as_written(
     let passphrase = if let Some(passphrase) = opened {
         SecretBox::new(Box::from(passphrase.expose_secret()))
     } else {
-        asking.ready(&["the vault's passphrase"])?;
-        Asking::secret("the vault's passphrase")?
+        asking.vault_passphrase_kept()?
     };
     let (written, what) = match built_with {
         BuiltWith::File(path) => (
@@ -1560,7 +1803,7 @@ pub(crate) fn witnessed_as_kept(
     if !held || !is_witnessed(&witness(file, name))? {
         return Ok(());
     }
-    asked_for_opening(file, asking)?;
+    asked_for_opening(asking)?;
     let body = opened_as_read(project, asking)?.compartment(&compartment)?;
     let (_, vault, _) = kept_in(&body, &compartment, &vault_path).map_err(stops)?;
     let identity = vault.identity().context("the machine's vault's identity")?;
@@ -1763,47 +2006,48 @@ fn already_a_vault(path: &Path) -> String {
     )
 }
 
-/// Where the secret `atomos vault set` puts in comes from (CLI-026): typed
-/// on the terminal, a file, standard input, or drawn from the machine's
-/// randomness.
+/// Where the secret `atomos vault set` puts in comes from (CLI-026): one
+/// somebody chose, or one drawn from the machine's randomness.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Given<'a> {
-    /// Typed, where standard input is a terminal.
-    Typed,
-    /// The content of a file, as it is.
-    File(&'a Path),
-    /// Standard input to its end, `--file -`, after the answers asked
-    /// before it.
-    Input,
+    /// Chosen by somebody: typed on the terminal, or read from the file
+    /// `--file` names -- standard input, for `-` -- as [`atomos_tui::Secret`]
+    /// reads every secret.
+    Chosen(Option<&'a Path>),
     /// Letters and digits drawn from the machine's randomness, this many.
     Generated(usize),
 }
 
-impl<'a> From<Option<&'a Path>> for Given<'a> {
-    /// `--file`'s value: `-` standard input, any other a file, and none
-    /// typed.
-    fn from(file: Option<&'a Path>) -> Self {
-        match file {
-            Some(file) if file == Path::new("-") => Self::Input,
-            Some(file) => Self::File(file),
-            None => Self::Typed,
-        }
-    }
+/// The most a secret put in from a file is: a key, a certificate, a token
+/// -- a chain of certificates is some tens of kilobytes.
+const ENTRY_LONGEST: usize = 1024 * 1024;
+
+/// What [`set`] has of its secret before the vault is opened.
+enum Had {
+    /// Read already, from a file or standard input: before the passphrase,
+    /// so that a file that is not there costs nobody one.
+    Read(atomos_secret::Bytes),
+    /// To be typed, after the passphrase.
+    Typed(atomos_tui::Secret),
+    /// To be drawn, this many letters and digits.
+    Drawn(usize),
 }
 
 /// Put a secret in, or replace the one that is there: as `given` says.
 ///
-/// A file is read before anything is asked, so that a file that is not
-/// there costs nobody a passphrase; standard input after the answers asked
-/// before it, to its end. A secret is typed only where standard input is a
-/// terminal: a run without one names its source (CLI-026).
+/// A file, or standard input, is read before the passphrase is asked, so
+/// that a file that is not there costs nobody a passphrase; a typed secret
+/// after it. A secret is typed only where a terminal is there and `--yes` is
+/// not given: a run without one names its source before its first step,
+/// and standard input is named for one secret of the run at the most
+/// (CLI-026).
 ///
 /// # Errors
 ///
 /// If the vault cannot be opened, the name is not usable -- one the
 /// register keeps ([`crate::register::untouched`]) among them -- the length
-/// of a secret drawn is out of bounds, nothing was given, or the file cannot
-/// be written.
+/// of a secret drawn is out of bounds, a secret that cannot be had, nothing
+/// was given, or the file cannot be written.
 pub(crate) fn set(
     config: &Path,
     entry: &str,
@@ -1815,28 +2059,25 @@ pub(crate) fn set(
     crate::register::untouched(entry)?;
     ours(entry)?;
     unmade(path, entry)?;
-    // Typed: only where a person is at the terminal to type it.
-    anyhow::ensure!(
-        !matches!(given, Given::Typed) || (std::io::stdin().is_terminal() && !asking.yes()),
-        "nobody is there to type the secret for {entry:?}: name where it comes from -- \
-         --file <FILE>, --file - for standard input, or --generate"
-    );
-    // Read from standard input: never from a terminal, which shows what is
-    // typed on it and keeps it in its scrollback.
-    anyhow::ensure!(
-        !matches!(given, Given::Input) || !std::io::stdin().is_terminal(),
-        "--file - reads the secret for {entry:?} from standard input, which is a terminal here \
-         and would show it as it is typed: leave out --file to type it unseen, or name a file \
-         -- --file <FILE>"
-    );
-    let read = match given {
-        Given::File(file) => Some(
-            std::fs::File::open(file)
-                .and_then(|mut opened| read_secret(&mut opened))
-                .with_context(|| {
-                    format!("reading the secret for {entry:?} from {}", file.display())
-                })?,
-        ),
+    let read = |chosen: &atomos_tui::Secret| {
+        chosen
+            .bytes(ENTRY_LONGEST)
+            .with_context(|| format!("asking for the secret for {entry:?}"))
+    };
+    let had = match given {
+        Given::Chosen(file) => {
+            let chosen =
+                atomos_tui::Secret::new(format!("the secret for {entry:?}"), "--file", file);
+            asking.ready(&[&chosen])?;
+            // The passphrase's file found readable before the secret is read
+            // from standard input, which a refusal after would have used up.
+            asking.before_opening(&[Opening::AdministratorKey])?;
+            if chosen.typed() {
+                Had::Typed(chosen)
+            } else {
+                Had::Read(read(&chosen)?)
+            }
+        }
         Given::Generated(length) => {
             anyhow::ensure!(
                 atomos_vault::SECRET_LENGTHS.contains(&length),
@@ -1844,27 +2085,16 @@ pub(crate) fn set(
                 atomos_vault::SECRET_LENGTHS.start(),
                 atomos_vault::SECRET_LENGTHS.end()
             );
-            None
+            Had::Drawn(length)
         }
-        Given::Typed | Given::Input => None,
     };
-    asking.ready(&opening_asks(config))?;
-    asked_for_opening(config, asking)?;
-    let secret: Buffer = match (given, read) {
-        (_, Some(buffer)) => buffer,
-        (Given::Input, None) => {
-            // Its descriptor read itself, with no buffer in ordinary memory.
-            atomos_secret::standard_input()
-                .and_then(|mut input| read_secret(&mut input))
-                .context("reading the secret from standard input")?
-        }
-        (Given::Generated(length), None) => {
+    asked_for_opening(asking)?;
+    let secret: Buffer = match had {
+        Had::Read(bytes) => Buffer::from(bytes),
+        Had::Typed(chosen) => Buffer::from(read(&chosen)?),
+        Had::Drawn(length) => {
             let made = atomos_vault::random_secret(length).context("making the secret")?;
             Buffer::from(made.expose_secret().as_bytes())
-        }
-        (_, None) => {
-            let typed = Asking::secret(&format!("the secret for {entry:?}"))?;
-            Buffer::from(typed.expose_secret().as_bytes())
         }
     };
     // Nothing given, or standard input that ended: an empty entry would be
@@ -1880,7 +2110,7 @@ pub(crate) fn set(
     let opening = route.add(OPENING);
     let storing = route.add(match given {
         Given::Generated(length) => format!("Store {length} letters and digits as entry {entry}"),
-        _ => format!("Store entry {entry}"),
+        Given::Chosen(_) => format!("Store entry {entry}"),
     });
     let writing = route.add("Seal and write the vault");
     route.plan();
@@ -1902,20 +2132,6 @@ pub(crate) fn set(
     summary.row(["Entries", &names(path)?.len().to_string()]);
     output.summary(&summary);
     Ok(())
-}
-
-/// Everything `reader` gives to its end, read straight into secret memory
-/// by the one reader of a secret ([`atomos_secret::whole`]): `reader` is
-/// handed nothing but the buffer's own room, so that the secret lies in no
-/// ordinary memory on its way -- no vector, no text. Unbounded as a file
-/// or a pipe is: the memory-lock limit secret memory counts against ends
-/// a secret too long to keep, saying so.
-///
-/// # Errors
-///
-/// What `reader` failed with.
-fn read_secret(reader: &mut impl std::io::Read) -> Result<Buffer, std::io::Error> {
-    atomos_secret::whole(reader, usize::MAX).map(Buffer::from)
 }
 
 /// An entry a person may name: a name as every name of the configuration is
@@ -1994,7 +2210,7 @@ pub(crate) fn rename(
     // Read once for the command (§14b): what the vault is held to, and the
     // machines' files that may name the entry.
     let project = crate::reading::resolution(config)?;
-    asked_for_opening(config, asking)?;
+    asked_for_opening(asking)?;
 
     let route = output.route(format!("Rename {from} to {to} in {}", path.display()));
     let opening = route.add(OPENING);
@@ -2095,7 +2311,7 @@ fn renamable(
 /// open.
 pub(crate) fn verify(config: &Path, asking: &Asking, output: &Output) -> Result<(), Error> {
     let path = &existing(config)?;
-    asked_for_opening(config, asking)?;
+    asked_for_opening(asking)?;
     let held = names(path)?;
     let compartments: Vec<Compartment> = project::read(&read_vault(path)?)
         .context(format!("reading {}", path.display()))?
@@ -2184,7 +2400,7 @@ pub(crate) fn show(
                 .with_context(|| format!("{entry:?} names no entry of a compartment"))
         })
         .transpose()?;
-    asked_for_opening(config, asking)?;
+    asked_for_opening(asking)?;
     let vault = opened(config, asking)?;
     let secret = secret_of(&vault, entry, compartment).with_context(|| {
         format!(
@@ -2308,7 +2524,7 @@ pub(crate) fn delete(
         );
     }
     crate::register::untouched(entry)?;
-    asked_for_opening(config, asking)?;
+    asked_for_opening(asking)?;
 
     let route = output.route(format!("Delete {entry} from {}", path.display()));
     let opening = route.add(OPENING);
@@ -2376,7 +2592,7 @@ fn compartment_deleted(
         config.display()
     );
     confirmed_by_name((compartment, machine), named, asking, output)?;
-    asked_for_opening(config, asking)?;
+    asked_for_opening(asking)?;
 
     let route = output.route(format!("Delete {compartment} from {}", path.display()));
     let opening = route.add(OPENING);

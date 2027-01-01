@@ -48,13 +48,18 @@ fn ctrl_c_stops_every_machine_a_project_s_test_started() {
         ],
         &at.join("neighbours"),
     );
-    let mut atomos = atomos_test_command(&project, &at, &["--yes", "--leave-out", "breaking"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("atomos test started");
-    // Its vault's passphrase, as a person types it.
+    let mut atomos = atomos_test_command(
+        &project,
+        &at,
+        &["--yes", "--leave-out", "breaking", "--passphrase-file", "-"],
+    )
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::piped())
+    .spawn()
+    .expect("atomos test started");
+    // The administrator key's passphrase, which opens the project's vault,
+    // on standard input as `--passphrase-file -` names it.
     atomos
         .stdin
         .take()

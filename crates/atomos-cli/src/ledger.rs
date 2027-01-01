@@ -348,7 +348,7 @@ fn lost(project: &Path, gone: Gone) -> Error {
 /// cannot be read.
 pub(crate) fn verdict(project: &Path, asking: &Asking, output: &Output) -> Result<Verdict, Error> {
     let opening = asking.can_open().then_some(|| {
-        vault::asked_for_opening(project, asking)?;
+        vault::asked_for_opening(asking)?;
         vault::opened(project, asking)
     });
     judged(project, opening, output)
@@ -1101,7 +1101,12 @@ mod tests {
         fs::write(&file, PROJECT).expect("a project's file");
         let (output, kept) = Output::kept(false);
         assert_eq!(
-            verdict(&file, &Asking::new(true), &output).expect("no ledger"),
+            verdict(
+                &file,
+                &Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
+                &output
+            )
+            .expect("no ledger"),
             Verdict::Unverifiable
         );
         assert!(
@@ -1384,15 +1389,26 @@ mod tests {
             "{}",
             kept.status()
         );
-        let nobody = Asking::new(false);
-        let script = Asking::new(true);
+        let unnamed = crate::command_line::arguments::Unlocking::default();
+        let nobody = Asking::new(false, &unnamed);
+        let script = Asking::new(true, &unnamed);
+        let named = Asking::new(
+            true,
+            &crate::command_line::arguments::Unlocking {
+                passphrase_file: Some(std::path::PathBuf::from("passphrase")),
+            },
+        );
         for (who, there, terminal, opens) in [
             (&nobody, true, false, false),
             (&nobody, false, true, false),
             (&nobody, false, false, false),
             (&nobody, true, true, true),
-            (&script, true, false, true),
-            (&script, false, false, false),
+            // Under --yes nothing is typed, and nothing is read from
+            // standard input nobody named: a file named opens it.
+            (&script, true, false, false),
+            (&script, true, true, false),
+            (&named, true, false, true),
+            (&named, false, false, false),
             (&asking(&anna), false, false, true),
         ] {
             assert_eq!(
@@ -1565,6 +1581,7 @@ mod tests {
             journal::command(
                 &Journals::Verify(JournalVerifyArguments {
                     config: Some(config.to_owned()),
+                    unlocking: crate::command_line::arguments::Unlocking::default(),
                 }),
                 &asking(anna),
                 &Output::new(false),

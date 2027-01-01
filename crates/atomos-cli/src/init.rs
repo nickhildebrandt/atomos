@@ -43,11 +43,10 @@ pub(crate) fn init(
         crate::admin::recovery::Writing<'_>,
     ),
     facts: &Facts,
-    yes: bool,
+    asking: &crate::vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
     let directory = directory.unwrap_or(Path::new("."));
-    let asking = &crate::vault::Asking::new(yes);
     let absolute = std::path::absolute(directory)
         .with_context(|| format!("finding {}", directory.display()))?;
     // A configuration, or a project's vault without one: init makes the
@@ -78,7 +77,12 @@ pub(crate) fn init(
     agents_planned(&agents_file)?;
     let administrator = administrator_named(administrator, std::env::var("USER").ok())?;
     let mail = crate::admin::mail_of(mail)?;
-    crate::admin::recovery::free_both(writing)?;
+    // Where the recovery key goes, and every secret init reads -- a file
+    // named checked without being read -- found before anything is asked
+    // or written (CLI-044, CLI-026).
+    let passphrase = crate::admin::passphrase_asked(&crate::vault::key_file()?, asking);
+    let destination =
+        crate::admin::recovery::ready_to_make(writing, &[&passphrase], (asking.sources(), output))?;
     let machine = directory.join(format!("{name}.atomos.yaml"));
     // Both, or neither -- each only where nothing is there (decision 0101).
     let made = |path: &Path, text: String| Replacement {
@@ -102,7 +106,12 @@ pub(crate) fn init(
         Ok(guard) => guard,
         Err(error) => return Err(taken_back(files, &administrator, None, error)),
     };
-    if let Err(error) = founding(&mut guard, (&administrator, mail, writing), asking, output) {
+    if let Err(error) = founding(
+        &mut guard,
+        (&administrator, mail, &destination),
+        asking,
+        output,
+    ) {
         return Err(taken_back(files, &administrator, Some(guard), error));
     }
     let keys = crate::material::beside(&project);
@@ -161,14 +170,14 @@ fn next(summary: &mut Summary, facts: &Facts) {
 /// The project beside `guard` founded under it: its first administrator,
 /// `administrator` with their `mail`, the vault made encrypted to their key,
 /// and the project's recovery key, its words and its blank sheet written
-/// where `writing` names files.
+/// where `destination` says.
 ///
 /// # Errors
 ///
 /// As `atomos admin init` and `atomos admin recovery-key`.
 fn founding(
     guard: &mut crate::vault::Guard,
-    (administrator, mail, writing): (&str, &str, crate::admin::recovery::Writing<'_>),
+    (administrator, mail, destination): (&str, &str, &crate::admin::recovery::Destination),
     asking: &crate::vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
@@ -181,7 +190,7 @@ fn founding(
         output,
     )?;
     let own = crate::vault::administrator_key(asking)?;
-    crate::admin::recovery::made_with(guard, &own, writing, (asking, output))
+    crate::admin::recovery::made_with(guard, &own, destination, (asking, output))
 }
 
 /// `error`, which ended init once it had made the project's file `project`
@@ -1155,7 +1164,8 @@ mod tests {
 
     /// Init writes what it makes or says where it could not
     /// (the module's words). Technique: partition of the ways a write fails
-    /// -- a directory with no path, one it may read and not write, a
+    /// -- a directory with no path, one it may read and not write (where the
+    /// words and the passphrase have their files, found first), a
     /// `.gitignore` it may read and not replace. Oracle: the error's own
     /// first line names the place, as every refusal of init does.
     #[test]
@@ -1167,7 +1177,7 @@ mod tests {
             Some(Path::new("")),
             (Some("ada"), Some("ada@example.org"), (None, None)),
             &Facts::default(),
-            true,
+            &crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default()),
             &output,
         )
         .unwrap_err();
@@ -1185,11 +1195,30 @@ mod tests {
         let office = temporary.path().join("office");
         std::fs::create_dir(&office).unwrap();
         std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o500)).unwrap();
+        // A script's run, its secrets' files named, beside the directory:
+        // checked before the write, read by nothing that comes before it --
+        // the new passphrase, where the words go, and where they are read
+        // back from.
+        let words = temporary.path().join("recovery.txt");
+        let phrase = temporary.path().join("passphrase");
+        let back = temporary.path().join("typed-back.txt");
+        std::fs::write(&phrase, "correct horse\n").unwrap();
+        std::fs::write(&back, "never read\n").unwrap();
+        let unlocking = crate::command_line::arguments::Unlocking {
+            passphrase_file: Some(phrase),
+        };
+        let reading = crate::command_line::arguments::RecoveryKeyReading {
+            recovery_key_file: Some(back),
+        };
         let refused = super::init(
             Some(&office),
-            (Some("ada"), Some("ada@example.org"), (None, None)),
+            (
+                Some("ada"),
+                Some("ada@example.org"),
+                (Some(words.as_path()), None),
+            ),
             &Facts::default(),
-            true,
+            &crate::vault::Asking::new(true, &unlocking).reading(&reading),
             &output,
         )
         .unwrap_err();

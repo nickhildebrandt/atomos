@@ -273,7 +273,7 @@ fn a_founding_cut_short_after_its_vault_leaves_nothing_behind() {
             "--people=4",
             "--mail",
             "ada@example.org",
-            "--recovery-key-file",
+            "--recovery-key-output",
             nowhere.to_str().expect("a path in UTF-8"),
         ],
         &[PHRASE, PHRASE],
@@ -322,6 +322,37 @@ fn a_vault_lock_that_cannot_be_taken_takes_back_the_files_init_wrote() {
     assert_eq!(
         std::fs::read_to_string(at.join("atomos.project.keys")).expect("kept"),
         "a file of the person's\n"
+    );
+}
+
+#[test]
+fn a_passphrase_file_that_cannot_be_read_is_refused_before_anything_is_written() {
+    // Verifies: CLI-030, REQ-VAULT-241 -- the file --passphrase-file names
+    // is checked before init writes its first file. Technique: the
+    // partition's class a file named that is not there. Oracle: the
+    // refusal's words, and the directory as empty as it was.
+    let (parent, at) = named_directory("lab");
+    let none = parent.path().join("none").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--people=4",
+            "--mail",
+            "ada@example.org",
+            "--passphrase-file",
+            &none,
+        ],
+        &[],
+    );
+    assert!(
+        !ok && said.contains(&format!("from {none}")) && said.contains("reading"),
+        "{said}"
+    );
+    assert!(
+        std::fs::read_dir(&at).expect("readable").next().is_none(),
+        "nothing written: {said}"
     );
 }
 
@@ -604,7 +635,6 @@ fn begun_while(at: &Path, meanwhile: Meanwhile, right: bool) -> (Option<i32>, St
         (
             &common::administrator_key(at),
             &[
-                "--yes",
                 "init",
                 "--people=4",
                 "--administrator",

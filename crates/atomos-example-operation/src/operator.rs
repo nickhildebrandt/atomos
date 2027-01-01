@@ -35,7 +35,9 @@ pub struct Said {
 
 /// How the operator asks the `atomos` of the project it operates, in the
 /// project's directory, as its administrator -- who confirms every question
-/// (`--yes`) and types the passphrase of their key wherever it is asked.
+/// (`--yes`) and gives the passphrase of their key to every command that
+/// opens it ([`opens_the_key`]): named, as a script names a secret, by
+/// `--passphrase-file` (CLI-026).
 pub trait Atomos {
     /// Why `atomos` could not be asked: not started, or not waited for.
     type Fault: std::error::Error + 'static;
@@ -75,6 +77,15 @@ pub const fn generating(entry: &str) -> [&str; 4] {
 /// The cache a build asked only for its refusals is given, in the
 /// project's directory, removed when it ends.
 pub const PROBE: &str = ".operator-probe";
+
+/// Whether the command of the loop with `words` opens the administrator's
+/// key, so that its passphrase is given to it: every one but `atomos
+/// validate`, which reads the project alone -- a vault entry drawn
+/// ([`generating`]) and a machine's build both open it.
+#[must_use]
+pub fn opens_the_key(words: &[&str]) -> bool {
+    words.first() != Some(&"validate")
+}
 
 /// Why a project could not be operated.
 #[derive(Debug, thiserror::Error)]
@@ -412,8 +423,27 @@ mod tests {
     use std::collections::VecDeque;
     use std::path::{Path, PathBuf};
 
-    use super::{Answer, Atomos, PROBE, Said, Unoperated, entry_asked, operated, refusals};
+    use super::{
+        Answer, Atomos, PROBE, Said, Unoperated, entry_asked, generating, opens_the_key, operated,
+        refusals,
+    };
     use crate::{Change, Operation, Probe, Write};
+
+    /// Verifies: REQ-VAULT-240 (a script names where each secret comes
+    /// from). Technique: equivalence partition over the loop's three
+    /// commands. Oracle: the commands' own -- `atomos validate` opens no
+    /// key; a vault entry drawn and a build open the administrator's.
+    #[test]
+    fn every_command_of_the_loop_but_validate_opens_the_key() {
+        assert!(!opens_the_key(&["validate", "gw.atomos.yaml"]));
+        assert!(opens_the_key(&generating("uplink")));
+        assert!(opens_the_key(&[
+            "build",
+            "desk.atomos.yaml",
+            "--cache",
+            PROBE
+        ]));
+    }
 
     /// A stand-in `atomos`: `validate` says each round's refusals in turn,
     /// and is content once they are said; `vault` fails where it is told
