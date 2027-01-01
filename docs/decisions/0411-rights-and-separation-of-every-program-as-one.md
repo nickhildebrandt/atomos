@@ -173,7 +173,8 @@ has one typed description already, so it can do all of these at once.
      `/usr`: nothing of a description runs on the machine (0323 item 2), and
      the unit and the rules, written by one compilation, cannot disagree. A
      kernel below the Landlock ABI `atomos-confinement` requires is refused,
-     never confined by less.
+     never confined by less. Beneath it, what a third party wrote is parsed
+     in a confined helper of the program's own (0139 as amended 2027-01-01).
    - **M3, the mediators per request**: the broker, the authority, the
      portal with the permission store, PipeWire's access agent, the
      document store, the firewall per cgroup and the operations service

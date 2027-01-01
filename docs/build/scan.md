@@ -611,6 +611,25 @@ passes over every package the images do not hold, and OSV's archive is read
 where it is kept, an entry at a time. A scan's memory is what it keeps of
 the packages it matches, not the size of the feeds.
 
+**The scan reads no feed itself** ([decision
+0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) as
+amended 2027-01-01, roadmap M4.341). What a feed's publisher wrote is read
+in a confined child of the scan's own, the feeds' reader: `atomos` itself
+started again, one reader per document, handed the document as the file
+the cache keeps it in, open for reading alone, and confined before it reads
+a byte -- it opens no path, reaches no port, starts no program, writes no
+file, and ends at any system call off the list its work was traced to. It
+unpacks what came packed, reads each feed by that feed's reader, and
+answers typed values, which the scan reads by a reader of its own and takes
+only where the reader read the document the cache keeps under its digest.
+A reader that fails in the middle of a feed -- ended by its filter, by its
+limits or by a fault of its own, or answering what does not read -- costs
+the scan that feed, said by the feed's name and how the reader ended, and
+nothing of the feed is taken. What the scan keeps of its own beside the
+feeds -- the latest of each, what it knows of a document, NVD's
+assessments reduced -- is kept under the seal every step's result is kept
+under, and made again from the kept feed where the seal does not hold.
+
 | Option | What is fetched |
 | --- | --- |
 | (none) | Each feed that changed, over the network |

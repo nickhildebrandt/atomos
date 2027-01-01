@@ -1,0 +1,11 @@
+# The system calls this helper makes once it is confined, @generated from its trace (decision 0139).
+# A call with a reason after it is the margin, allowed though the trace need not show it.
+brk
+madvise  # jemalloc, the allocator of the one binary the reader is (decision 0020), gives freed pages back by madvise when its decay purges them, at moments the decay chooses: a trace under it (tests/confined.rs preloads it) shows it only where a purge falls within the run, and one under the C library's never
+mmap
+mremap
+munmap
+pread64
+recvmsg
+sendto
+write  # its last line, on its standard error, why its work ended (layers::ended), before its exit ends it; its other descriptors are the document it reads, read-only, its request, sealed, and its channel, which it writes by sendto already; taken over, it can write its parent's standard error -- the scan's own -- as the archive reader always could

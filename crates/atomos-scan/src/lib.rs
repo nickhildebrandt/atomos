@@ -9,7 +9,10 @@
 //!   packages by and OSV's records are read by the one reader of each
 //!   (`atomos-security-documents`, decision 0281).
 //! - [`feeds`] names the feeds and reads each; [`fetch`] fetches, keeps and
-//!   takes them again, each held to its digest.
+//!   takes them again, each held to its digest; [`confined`] is the one
+//!   process that reads them, a confined child of the scan's own, which
+//!   answers each in a typed form the scan reads back (decision 0139 as
+//!   amended 2027-01-01).
 //! - [`matching`] finds what affects the image's source packages and what
 //!   each finding means, the packages atomos built held to their upstream
 //!   by [`upstream`], the crates and Go's modules in [`semver`]'s order --
@@ -36,6 +39,7 @@
 #![forbid(unsafe_code)]
 
 pub mod browser;
+pub mod confined;
 pub mod cvss;
 pub mod feeds;
 pub mod fetch;
@@ -52,6 +56,8 @@ pub mod step;
 pub mod supplied;
 pub mod upstream;
 pub mod verdict;
+
+mod digesting;
 
 mod epoch {
     //! What NVD's assessments are kept reduced under besides their feed's

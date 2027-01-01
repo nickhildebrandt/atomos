@@ -40,6 +40,7 @@ use atomos_gettext::Message;
 use atomos_output::{Output, Summary};
 use atomos_quantity_notation::{NOT_KNOWN, Notation, Share};
 use atomos_scan::browser::Lag;
+use atomos_scan::confined::Reader;
 use atomos_scan::feeds::{Addresses, Kept};
 use atomos_scan::fetch::{Keeper, Taken, Taking};
 use atomos_scan::finding::{Affected, Maintenance, Rating, Status, Vulnerability};
@@ -83,6 +84,9 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
     let anchor = anchored(arguments.feeds.as_deref());
     let _lease = Lease::taken(&root, Some(&anchor), None).context("opening the cache")?;
     let usage = Usage::new();
+    // The feeds' reader is this program, started again at its own path
+    // (`atomos_scan::confined`): the one binary of the command line.
+    let program = std::env::current_exe().context("finding this program, the feeds' reader")?;
     let keeper = Keeper::open(
         &root.join(atomos_cache::places::SCAN),
         &usage,
@@ -91,6 +95,7 @@ pub(crate) fn command(arguments: &ScanArguments, output: &Output) -> Result<Exit
             crate::revocation::checked()?,
         ),
         Addresses::default(),
+        Reader::at(program),
     )
     .context("opening where the feeds are kept")?;
     let (scanned, report, taken) = scanned(
