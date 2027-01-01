@@ -23,7 +23,10 @@
 //! 6. the binding's link attributes and `SAFETY:` comment above the one
 //!    `unsafe extern "C"` block -- the comment alone where the crate's
 //!    build script links the sysroot's library ([`super::Source`]) -- and
-//!    the callback line above each `unsafe extern "C" fn` type;
+//!    the callback line above each `unsafe extern "C" fn` type, inside its
+//!    `Option<` where bindgen wrote the type on the line after its field's
+//!    name ([`callback_opened`]): rustfmt drops a comment between a field's
+//!    colon and its type, and keeps one in the type's brackets;
 //! 7. a `va_list`, which bindgen declares a pointer to the C library's
 //!    `__va_list_tag`, is `core::ffi::VaList<'_>` -- the type Rust passes
 //!    as C's `va_list`, stable since Rust 1.99.0 (decision 0422 §3.3) --
@@ -853,6 +856,31 @@ pub struct Said<'a> {
     pub defines: &'a str,
 }
 
+/// A callback's field that bindgen wrote over two lines, `previous` its
+/// name alone (`pub clear:`) and `line` its type
+/// (`::core::option::Option<unsafe extern "C" fn(...) -> c_int>,`), laid
+/// open inside the type's brackets: the field's name with the bracket that
+/// opens, the callback's type a level deeper, and the bracket that closes
+/// at the field's depth -- so that the callback's comment can stand
+/// directly above its `unsafe`, where rustfmt keeps it. None for any other
+/// line.
+fn callback_opened(previous: Option<&str>, line: &str) -> Option<[String; 3]> {
+    let name = previous?;
+    let typed = line.trim_start();
+    let at = typed.find(CALLBACK)?;
+    let (opener, callback) = typed.split_at(at);
+    if !(name.trim_end().ends_with(':') && opener.ends_with('<')) {
+        return None;
+    }
+    let inner = callback.strip_suffix(">,")?;
+    let depth = &name[..name.len() - name.trim_start().len()];
+    Some([
+        format!("{} {opener}", name.trim_end()),
+        format!("{depth}    {inner},"),
+        format!("{depth}>,"),
+    ])
+}
+
 /// The binding's file before rustfmt: `header`, then bindgen's output with
 /// every change of this module's made, `said` saying where each C name is
 /// under `directories`, `list` what each line of `bindings.list` marks,
@@ -939,6 +967,14 @@ pub fn annotated(
             }
         }
         out.append(&mut pending);
+        if let Some(opened) = callback_opened(out.last().map(String::as_str), &line) {
+            let [field, inner, closed] = opened;
+            out.pop();
+            let indent = &inner[..inner.len() - inner.trim_start().len()];
+            out.extend([field, format!("{indent}{callback}"), inner, closed]);
+            number += 1;
+            continue;
+        }
         if line.contains(CALLBACK) {
             let indent = &line[..line.len() - line.trim_start().len()];
             out.push(format!("{indent}{callback}"));
@@ -1209,8 +1245,8 @@ mod tests {
     use proptest::strategy::Strategy as _;
 
     use super::{
-        Directories, Made, Places, Said, Unannotated, annotated, declared, defined, derived,
-        header, item, renamed, va_listed,
+        Directories, Made, Places, Said, Unannotated, annotated, callback_opened, declared,
+        defined, derived, header, item, renamed, va_listed,
     };
     use crate::binding::generator::List;
     use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Source};
@@ -1885,6 +1921,65 @@ mod tests {
         );
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(declared("// CHECK: before any record | loc: /x.h:1:1\n").is_empty());
+    }
+
+    /// Verifies: REQ-CI-640. Technique: equivalence partitioning, a
+    /// callback's field as bindgen writes it where its type fits the line
+    /// after its name, against one it writes on its name's line or in its
+    /// type's brackets. Oracle: the toolchain's rustfmt (1.12), read on
+    /// SPA's `spa_handle`, whose `clear` lost its callback's line -- it
+    /// drops a comment between a field's colon and its type and keeps one
+    /// in the type's brackets: the field laid open in its brackets, the
+    /// line directly above its `unsafe`, and the others left as they are.
+    #[test]
+    fn a_callback_s_field_written_after_its_name_is_laid_open_in_its_brackets() {
+        let spa = BINDINGS[4];
+        let body = "pub struct spa_handle {\n\
+                    \x20   pub clear:\n\
+                    \x20       ::core::option::Option<unsafe extern \"C\" fn(handle: *mut spa_handle) -> ::core::ffi::c_int>,\n\
+                    }\n";
+        let written = annotated(
+            &spa,
+            &Directories::of(&spa, Path::new("/")),
+            &Said {
+                body,
+                index: &indexed(
+                    "spa_handle",
+                    "/usr/include/spa-0.2/spa/support/plugin.h:30:8",
+                    true,
+                ),
+                defines: "",
+            },
+            "",
+            "",
+            &List::default(),
+        )
+        .expect("annotated");
+        assert!(
+            written.ends_with(
+                "pub struct spa_handle {\n\
+                 \x20   pub clear: ::core::option::Option<\n\
+                 \x20       // SAFETY: SP-1: a function SPA calls back, typed as its header declares it.\n\
+                 \x20       unsafe extern \"C\" fn(handle: *mut spa_handle) -> ::core::ffi::c_int,\n\
+                 \x20   >,\n\
+                 }\n"
+            ),
+            "{written}"
+        );
+        let callback = "unsafe extern \"C\" fn(handle: *mut spa_handle) -> ::core::ffi::c_int";
+        for (previous, line) in [
+            (
+                "    pub version: u32,",
+                format!("    pub clear: ::core::option::Option<{callback}>,"),
+            ),
+            (
+                "    pub clear: ::core::option::Option<",
+                format!("        {callback},"),
+            ),
+            ("    pub clear:", format!("        *mut {callback},")),
+        ] {
+            assert_eq!(callback_opened(Some(previous), &line), None, "{line}");
+        }
     }
 
     /// Verifies: REQ-CI-640. Technique: a worked example of a plugin
