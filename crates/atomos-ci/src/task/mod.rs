@@ -1266,7 +1266,12 @@ fn once(
             exported.path().display().to_string()
         }),
     ));
-    let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
+    // A named pipe in a directory of the run's own, removed as the run
+    // ends, by any way it ends but a kill: one the run's directory keeps
+    // (atomos_syscall_process::jobserver).
+    let jobserver =
+        atomos_syscall_process::jobserver::Server::new_in(&directory, plan.machine.cores)
+            .map_err(Error::Jobserver)?;
     // The machine's load a core as the run starts, kept with its end's
     // beside a whole run's processor time, which rises with it.
     let (opened_under, began) = (times::load_now(), std::time::Instant::now());
