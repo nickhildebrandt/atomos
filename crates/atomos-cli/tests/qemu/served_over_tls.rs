@@ -32,17 +32,15 @@ use crate::common::fixtures::WAY_OUT;
 /// What the router asks on its console for its vault.
 const QUESTION: &str = "the passphrase of this machine's vault";
 
-/// The router's claims that Unbound's port of the front is reached by the
-/// front's account alone, as the firewall's rules for it say: by its
-/// connections, and by its datagrams, which Unbound takes there too; that
-/// what leaves the port is Unbound's alone, another account bound there
-/// while Unbound is stopped answering nobody; and that a frame a packet
-/// socket writes for the loopback, past every wall, is a martian.
-const WALLS: [&str; 4] = [
-    "dns:proxied_for_the_front_alone",
-    "dns:proxied_datagrams_for_the_front_alone",
-    "dns:answered_by_unbound_alone",
-    "dns:proxied_frames_martian",
+/// The router's claims that a frame a packet socket writes for the
+/// loopback, past every wall of Unbound's port of the front, is a martian:
+/// neither setting that would let it in set on any interface. The walls
+/// themselves are proven without QEMU, the rendered ruleset evaluated
+/// account by account (atomos-modules' firewall tests), and claimed on the
+/// running machine again typed by roadmap M5.298.
+const WALLS: [&str; 2] = [
+    "dns:proxied_frames_martian/accept_local",
+    "dns:proxied_frames_martian/route_localnet",
 ];
 
 /// The claims of a round `said` whose ids begin `dns:reaches/`: the
@@ -79,8 +77,8 @@ fn reaches(said: &impl AsRef<Transcript>) -> Vec<String> {
 /// (`dns:reaches/<address>` and `dns:resolves_by_the_project` fail) and
 /// nothing leaves it for port 53 (`dns:nothing_in_the_clear` holds); once
 /// it is open, every claim of the router's own holds -- its service of DNS
-/// over TLS confined and running among them -- the wall before Unbound's
-/// port of the front fails broken and holds mended (`WALLS`), and every
+/// over TLS confined and running among them -- the claims that a frame for
+/// the loopback is a martian fail broken and hold mended (`WALLS`), and every
 /// `dns:` claim of the client's holds in a round asked again.
 #[test]
 fn every_name_a_client_asks_resolves_once_the_router_s_vault_is_opened_after_a_cold_boot() {
@@ -332,7 +330,6 @@ fn the_router_s_claims_hold(router_said: &Said) {
     );
     for claim in [
         "dns:served_over_tls_given",
-        "dns:proxied_to_unbound_alone",
         "hardening:confined/atomos-resolver-tls.service",
         "hardening:running/atomos-resolver-tls.service",
     ]
@@ -370,12 +367,10 @@ fn every_name_resolves(round: &Transcript) {
     }
 }
 
-/// The router's walls about Unbound's port of the front, each broken by
-/// its claim's breaker -- the firewall's rule for the port's connections,
-/// for its datagrams or for its answers taken away, which lets another
-/// account's through, or the loopback's settings that make a frame for it
-/// a martian turned on -- the claim failing then, and holding again once
-/// mended (the coordinator's rulings of 2026-12-28 and 2026-12-29).
+/// The router's claims that a frame for the loopback is a martian, each
+/// broken as its kind is -- another value of its setting on the last
+/// interface its name matches -- the claim failing then, and holding again
+/// once mended (the coordinator's rulings of 2026-12-28 and 2026-12-29).
 fn the_wall_breaks_and_mends(router: &mut Machine) {
     let patience = Timeout::Scenario.duration();
     for wall in WALLS {
