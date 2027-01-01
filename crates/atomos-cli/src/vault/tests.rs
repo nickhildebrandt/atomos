@@ -16,11 +16,13 @@ use atomos_vault::{DeviceVault, Vault, project};
 
 use super::{
     Asking, BuiltWith, Given, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
-    Reason, anchor_now, as_written, beside, carried, delete, existing, generations, held_to,
-    kept_off_the_machine, key_file_from, locked, machine_own, made_by, names, of_the_machine,
-    of_the_project_keys, opened, opened_as_read, opened_for_a_test, passphrase_asked, read_secret,
-    rename, secret_of, set, shadow, strong, unasked, verify, witness, witnessed_as_kept,
+    Opening, Performance, Reason, anchor_now, as_written, beside, carried, delete, existing,
+    for_a_test::opened_for_a_test, generations, held_to, kept_off_the_machine, key_file_from,
+    locked, machine_own, made_by, names, of_the_machine, of_the_project_keys, opened,
+    opened_as_read, passphrase_asked, rename, secret_of, set, shadow, strong, verify, witness,
+    witnessed_as_kept,
 };
+use crate::command_line::arguments::{Rehearsal, Unlocking};
 use crate::material::tests::let_go_while_waited;
 
 /// Verifies: Q-397, decision 0268 (class S: the project's backup key
@@ -46,22 +48,52 @@ fn a_machine_s_vault_never_holds_the_backup_key_or_the_ssh_host_authority() {
     assert!(kept_off_the_machine("gw", &["wifi".to_owned()]).is_ok());
 }
 
+/// Verifies: REQ-VAULT-241. Technique: partition. Oracle: specification.
+/// Under `--yes` a secret comes from the file its flag names, or the run is
+/// refused before its first step, naming the flag -- a rehearsal as its run,
+/// reading nothing; what is open already is read no more: nothing named,
+/// a file named, a rehearsal, and a key held.
 #[test]
-fn yes_at_the_terminal_names_each_answer_it_would_read_in_its_number() {
-    // Requirement: §6b, a refusal says what it needed; the plural said
-    // per word (R9-2). Technique: one answer and two; oracle: the
-    // message's two forms.
-    assert_eq!(
-        unasked(&["the passphrase"]),
-        "--yes says nobody is there to ask, so the passphrase comes from standard input, on \
-         a line -- and standard input is this terminal. Pipe it in"
+fn under_yes_a_secret_comes_from_its_named_file_or_the_run_is_refused() {
+    let unnamed = Asking::new(true, &Unlocking::default());
+    let said = format!(
+        "{:#}",
+        unnamed
+            .before_opening(&[Opening::AdministratorKey])
+            .expect_err("nothing named under --yes")
     );
-    assert_eq!(
-        unasked(&["the passphrase", "its repetition"]),
-        "--yes says nobody is there to ask, so the passphrase, then its repetition come from \
-         standard input, a line each, in that order -- and standard input is this terminal. \
-         Pipe them in"
+    assert!(
+        said.contains("--yes says nobody is there to type it")
+            && said.contains("name its file with --passphrase-file <PATH>"),
+        "{said}"
     );
+    let rehearsed = Performance::of(Rehearsal { dry_run: true }, true, &Unlocking::default());
+    assert!(rehearsed.rehearsed());
+    assert_eq!(
+        format!(
+            "{:#}",
+            rehearsed
+                .before_opening(&[Opening::AdministratorKey])
+                .expect_err("refused as its run")
+        ),
+        said
+    );
+    let at = tempfile::tempdir().expect("a directory of the test's own");
+    let file = at.path().join("passphrase");
+    std::fs::write(&file, "correct horse\n").expect("written");
+    let unlocking = Unlocking {
+        passphrase_file: Some(file),
+    };
+    Asking::new(true, &unlocking)
+        .before_opening(&[Opening::AdministratorKey])
+        .expect("named");
+    Performance::of(Rehearsal { dry_run: false }, true, &unlocking)
+        .before_opening(&[Opening::AdministratorKey])
+        .expect("named, performed");
+    let (_at, _project, holding, _key) = a_project_s_vault();
+    holding
+        .before_opening(&[Opening::AdministratorKey])
+        .expect("held: read no more");
 }
 
 /// What `strong` says of `passphrase`: `None` where it is taken.
@@ -118,29 +150,6 @@ fn an_administrator_s_passphrase_is_held_to_the_policy_s_standard() {
 /// `text` as a secret's bytes.
 pub(crate) fn secret(text: &str) -> Buffer {
     Buffer::from(text.as_bytes())
-}
-
-/// Requirement: `vault set` keeps what a file or standard input gives,
-/// every byte to its end, and says a read's failure (CLI-026). The
-/// bytes are read into secret memory alone: atomos-secret's
-/// `a_whole_is_read_into_secret_memory_alone_and_kept_where_it_lies`.
-/// Technique: a secret past the first room, with a line's end and a
-/// zero byte, and a failing reader. Oracle: the bytes given; the
-/// reader's error kind.
-#[test]
-fn a_secret_given_is_read_whole_and_a_failure_is_said() {
-    /// A reader whose every read fails.
-    struct Failing;
-    impl std::io::Read for Failing {
-        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
-            Err(std::io::ErrorKind::BrokenPipe.into())
-        }
-    }
-    let given: Vec<u8> = (0..=u8::MAX).cycle().take(3000).collect();
-    let read = read_secret(&mut given.as_slice()).expect("read");
-    assert_eq!(read.expose_secret(), given.as_slice());
-    let failed = read_secret(&mut Failing).expect_err("failed");
-    assert_eq!(failed.kind(), std::io::ErrorKind::BrokenPipe);
 }
 
 /// What a machine's configuration refers to, each of `names` by one field
@@ -239,7 +248,7 @@ fn an_entry_made_for_a_workload_is_never_set_renamed_or_removed_by_hand() {
         .write(&vault)
         .expect("written");
     let output = atomos_output::Output::new(false);
-    let given = || Given::File(Path::new("/nonexistent/secret"));
+    let given = || Given::Chosen(Some(Path::new("/nonexistent/secret")));
     for refused in [
         set(&project, "shop-key", given(), &asking, &output).expect_err("made for a workload"),
         rename(&project, ("shop-key", "other"), &asking, &output).expect_err("made for a workload"),
@@ -855,7 +864,14 @@ fn a_compartment_lost_where_a_build_kept_it_is_refused_until_it_is_removed() {
     );
     let said = format!(
         "{:#}",
-        delete(&project, "signing/db", None, &Asking::new(true), &output).expect_err("no name")
+        delete(
+            &project,
+            "signing/db",
+            None,
+            &Asking::new(true, &Unlocking::default()),
+            &output
+        )
+        .expect_err("no name")
     );
     assert!(
         said.contains("\"signing/db\" names no compartment"),
@@ -1655,7 +1671,7 @@ fn a_test_s_copy_of_a_machine_s_vault_opens_under_its_own_passphrase_only() {
     for built_with in [BuiltWith::Written(&written), BuiltWith::File(&file)] {
         let (copy, run, opened) = shadow(
             (built_with, Some(&own), None, None),
-            &Asking::new(true),
+            &Asking::new(true, &Unlocking::default()),
             &Output::new(false),
         )
         .expect("copied");
@@ -1670,7 +1686,7 @@ fn a_test_s_copy_of_a_machine_s_vault_opens_under_its_own_passphrase_only() {
     let missing = at.path().join("none.vault");
     let refused = shadow(
         (BuiltWith::File(&missing), Some(&own), None, None),
-        &Asking::new(true),
+        &Asking::new(true, &Unlocking::default()),
         &Output::new(false),
     )
     .map(|_| ())
@@ -1680,6 +1696,130 @@ fn a_test_s_copy_of_a_machine_s_vault_opens_under_its_own_passphrase_only() {
         "{}",
         atomos_error::said(refused.as_ref())
     );
+    // Nothing open yet: the vault's passphrase read from the file
+    // --vault-passphrase-file names.
+    let named = at.path().join("passphrase");
+    std::fs::write(&named, "the machine's own passphrase\n").expect("written");
+    let asking = Asking::new(true, &Unlocking::default()).opening_a_vault(Some(named.as_path()));
+    let (copy, run, opened) = shadow(
+        (BuiltWith::File(&file), None, None, None),
+        &asking,
+        &Output::new(false),
+    )
+    .expect("copied");
+    assert!(opened.holds("isp"));
+    assert!(Vault::open(&copy, &run).expect("opens").holds("isp"));
+}
+
+/// Verifies: REQ-VAULT-241. Technique: partition. Oracle: specification.
+/// The vault an image fitted for a test carries is opened as it was
+/// written, under the passphrase already open or, with none, the one
+/// `--vault-passphrase-file` names, read once and kept: its text as the
+/// file holds it, and the passphrase that opened it.
+#[test]
+fn a_fitted_image_s_vault_opens_as_written_under_the_passphrase_given_or_named() {
+    let own = SecretBox::new(Box::from("the machine's own passphrase"));
+    let mut made = Vault::create(&own, Cost::DEFAULT).expect("a vault");
+    made.put("isp", &secret("the line")).expect("put");
+    let written = made.written().expect("written");
+    let at = tempfile::tempdir().expect("a directory");
+    let file = at.path().join("gw.vault");
+    std::fs::write(&file, &written).expect("written");
+    let output = Output::new(false);
+    let unnamed = Asking::new(true, &Unlocking::default());
+    let (text, passphrase, opened) = as_written(
+        (BuiltWith::Written(&written), Some(&own), None, None),
+        &unnamed,
+        &output,
+    )
+    .expect("opened");
+    assert_eq!(
+        (text.as_str(), passphrase.expose_secret()),
+        (written.as_str(), own.expose_secret())
+    );
+    assert!(opened.holds("isp"));
+    let named = at.path().join("passphrase");
+    std::fs::write(&named, "the machine's own passphrase\n").expect("written");
+    let asking = Asking::new(true, &Unlocking::default()).opening_a_vault(Some(named.as_path()));
+    let of_the_file = (BuiltWith::File(&file), None, None, None);
+    let (text, passphrase, opened) = as_written(of_the_file, &asking, &output).expect("opened");
+    assert_eq!(
+        (text.as_str(), passphrase.expose_secret()),
+        (written.as_str(), own.expose_secret())
+    );
+    assert!(opened.holds("isp"));
+    // Kept: the file is read no more.
+    std::fs::remove_file(&named).expect("gone");
+    assert!(as_written(of_the_file, &asking, &output).is_ok());
+    // Where a test copies no vault, nothing is read, named or not.
+    assert!(unnamed.vault_passphrase_kept_where(None).is_ok());
+    assert!(
+        asking
+            .vault_passphrase_kept_where(Some(file.as_path()))
+            .is_ok()
+    );
+    assert!(
+        unnamed
+            .vault_passphrase_kept_where(Some(file.as_path()))
+            .is_err()
+    );
+    // None named under --yes: refused, naming the flag.
+    let refused = as_written(of_the_file, &unnamed, &output)
+        .map(|_| ())
+        .expect_err("nothing to open it with");
+    assert!(
+        atomos_error::said(refused.as_ref()).contains("--vault-passphrase-file"),
+        "{}",
+        atomos_error::said(refused.as_ref())
+    );
+}
+
+/// Verifies: CLI-030. Technique: partition. Oracle: specification.
+/// A passphrase whose named file cannot be read is refused saying what was
+/// asked and from where: the one unreadable source; the refusal's words.
+#[test]
+fn a_passphrase_whose_file_cannot_be_read_is_refused_saying_what_was_asked() {
+    let at = tempfile::tempdir().expect("a directory of the test's own");
+    let missing = at.path().join("missing");
+    let unlocking = Unlocking {
+        passphrase_file: Some(missing.clone()),
+    };
+    let refused = Asking::new(true, &unlocking)
+        .key_passphrase()
+        .map(|_| ())
+        .expect_err("not there");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.starts_with(&format!(
+            "asking for {}: reading {} from {}",
+            super::KEY_PASSPHRASE,
+            super::KEY_PASSPHRASE,
+            missing.display()
+        )),
+        "{said}"
+    );
+}
+
+/// Verifies: CLI-026. Technique: state-transition. Oracle: specification.
+/// The passphrase of the vault a test copies is read once in a run, however
+/// many machines open their copy with it, by whichever vault it is asked:
+/// asked, its file taken away, and asked again -- the same passphrase, the
+/// file never read a second time.
+#[test]
+fn a_copied_vault_s_passphrase_is_read_once_in_a_run() {
+    let at = tempfile::tempdir().expect("a directory of the test's own");
+    let file = at.path().join("passphrase");
+    std::fs::write(&file, "correct horse\n").expect("written");
+    let asking = Asking::new(true, &Unlocking::default()).opening_a_vault(Some(&file));
+    let first = asking
+        .vault_passphrase_kept("the vault at gw.vault")
+        .expect("read");
+    std::fs::remove_file(&file).expect("taken away");
+    let again = asking
+        .vault_passphrase_kept("the machine's own vault")
+        .expect("kept");
+    assert_eq!(first.expose_secret(), "correct horse");
+    assert_eq!(again.expose_secret(), first.expose_secret());
 }
 
 /// Verifies: REQ-VAULT-361. Technique: state-transition. Oracle: specification.
@@ -1888,34 +2028,26 @@ fn the_project_s_vault_is_named_from_its_keys_directory() {
     assert_eq!(of_the_project_keys(&at.path().join("none")), None);
 }
 
-thread_local! {
-    /// The questions [`answered_as_the_machine_s_owner`] was asked, on this
-    /// test's thread.
-    static ASKED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// The passphrase [`answered_as_the_machine_s_owner`] answers with.
+/// The passphrase of the machine's own vault the tests of a test's opening
+/// make it under, and give as `--vault-passphrase-file` would.
 const THE_MACHINE_S_OWN: &str = "the machine's own passphrase";
 
-/// A person who knows the machine's own passphrase, answering every
-/// question with it and keeping each question as it was asked.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "an answerer's form, Asking::secret's, whose person can fail to answer"
-)]
-fn answered_as_the_machine_s_owner(what: &str) -> Result<SecretBox<str>, anyhow::Error> {
-    ASKED.with_borrow_mut(|asked| asked.push(what.to_owned()));
-    Ok(SecretBox::from(THE_MACHINE_S_OWN))
+/// One that asks nobody anything: under `--yes`, no secret's file named, so
+/// that whatever it would ask is refused, by the question it is asked with
+/// -- what a test that nothing is asked holds a command to.
+fn nobody() -> Asking {
+    Asking::new(true, &Unlocking::default())
 }
 
 /// Verifies: REQ-VAULT-361. Technique: partition. Oracle: specification.
 ///
 /// A machine's vault whose passphrase is not had -- in a file of its own,
 /// or as a build wrote it -- has it asked as `as_written` asks it: by the
-/// vault it opens, once, never as "the vault's passphrase" where the
-/// project's vault is in play too (realuse-r17-4, whose words the oracle's
-/// are). Asked of a person the test stands in for, never of its standard
-/// input; and the vault then opens by the answer.
+/// vault it opens, never as "the vault's passphrase" where the project's
+/// vault is in play too (realuse-r17-4, whose words the oracle's are). With
+/// nobody there and no file named it is refused by that question; read
+/// from the file `--vault-passphrase-file` names, never from standard input
+/// nobody named, the vault then opens by it.
 #[test]
 fn a_machine_s_vault_s_passphrase_is_asked_by_the_vault_it_opens() {
     let own = SecretBox::from(THE_MACHINE_S_OWN);
@@ -1925,7 +2057,8 @@ fn a_machine_s_vault_s_passphrase_is_asked_by_the_vault_it_opens() {
     let at = tempfile::tempdir().expect("a directory");
     let file = at.path().join("gw.vault");
     std::fs::write(&file, &written).expect("written");
-    let asking = Asking::new(false).answered_by(answered_as_the_machine_s_owner);
+    let named = at.path().join("passphrase");
+    std::fs::write(&named, format!("{THE_MACHINE_S_OWN}\n")).expect("written");
     let output = Output::new(false);
     for (built_with, question) in [
         (
@@ -1937,30 +2070,21 @@ fn a_machine_s_vault_s_passphrase_is_asked_by_the_vault_it_opens() {
             "the passphrase of the machine's own vault".to_owned(),
         ),
     ] {
-        ASKED.with_borrow_mut(Vec::clear);
-        let (_, passphrase, opened) =
-            as_written((built_with, None, None, None), &asking, &output).expect("opened");
-        assert_eq!(ASKED.with_borrow(Clone::clone), [question]);
+        let of = (built_with, None, None, None);
+        let refused = as_written(of, &nobody(), &output)
+            .map(|_| ())
+            .expect_err("nobody to ask");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(&format!("{question} is typed on a terminal")),
+            "{said}"
+        );
+        assert!(!said.contains("the vault's passphrase"), "{said}");
+        let asking = nobody().opening_a_vault(Some(named.as_path()));
+        let (_, passphrase, opened) = as_written(of, &asking, &output).expect("opened");
         assert_eq!(passphrase.expose_secret(), THE_MACHINE_S_OWN);
         assert!(opened.holds("isp"));
     }
-}
-
-/// A person who types nothing at every question, keeping each question as
-/// it was asked ([`asked_so_far`]).
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "an answerer's form, Asking::secret's, whose person can fail to answer"
-)]
-pub(crate) fn answered_with_nothing(what: &str) -> Result<SecretBox<str>, anyhow::Error> {
-    ASKED.with_borrow_mut(|asked| asked.push(what.to_owned()));
-    Ok(SecretBox::from(""))
-}
-
-/// The questions asked on this test's thread since this was last called,
-/// taken.
-pub(crate) fn asked_so_far() -> Vec<String> {
-    ASKED.with_borrow_mut(std::mem::take)
 }
 
 /// Verifies: REQ-VAULT-361. Technique: state transition. Oracle: the
@@ -1977,8 +2101,8 @@ pub(crate) fn asked_so_far() -> Vec<String> {
 fn a_machine_at_its_field_version_opens_its_vault_as_a_test_of_an_image_does() {
     let (at, project, asking, _) = a_project_s_vault();
     let read = as_read(&project);
-    let nobody = Asking::new(false).answered_by(answered_with_nothing);
-    let unkept = machine_own(&read, &nobody, "gw").expect_err("none kept");
+    // Nobody there to answer: anything asked would be refused as asked.
+    let unkept = machine_own(&read, &nobody(), "gw").expect_err("none kept");
     assert_eq!(
         atomos_error::said(unkept.as_ref()),
         format!(
@@ -1987,7 +2111,6 @@ fn a_machine_at_its_field_version_opens_its_vault_as_a_test_of_an_image_does() {
             beside(&project).display()
         )
     );
-    assert_eq!(asked_so_far(), Vec::<String>::new());
     let built = of_the_machine(&read, &asking, "gw", &wanted(&["tsig"])).expect("built");
     let (written, own) = machine_own(&read, &asking, "gw").expect("opened");
     assert_eq!(written, built.written);
@@ -2028,10 +2151,10 @@ fn a_test_opens_the_project_s_vault_only_for_the_machine_the_image_says_it_is() 
     let project_keys = at.path().join("atomos.project.keys");
     let keys = project_keys.join("gw");
     std::fs::create_dir_all(&keys).expect("the machine's keys directory");
-    let nobody = Asking::new(false).answered_by(answered_with_nothing);
+    // Nobody there to answer: anything asked would be refused as asked.
     let refused = as_written(
         (BuiltWith::File(&vault), None, Some(&keys), Some("laptop")),
-        &nobody,
+        &nobody(),
         &output,
     )
     .map(|_| ())
@@ -2045,7 +2168,6 @@ fn a_test_opens_the_project_s_vault_only_for_the_machine_the_image_says_it_is() 
             project_keys.join("laptop").display()
         )
     );
-    assert_eq!(asked_so_far(), Vec::<String>::new());
     for image in [Some("gw"), None] {
         let (written, _, _) = as_written(
             (BuiltWith::File(&vault), None, Some(&keys), image),
@@ -2176,37 +2298,6 @@ fn the_step_that_makes_a_vault_is_named_by_whom_the_project_admits() {
         refused.contains(&format!("cannot read {}", nowhere.display())),
         "{refused}"
     );
-}
-
-#[test]
-fn under_yes_a_terminal_on_standard_input_is_refused_naming_every_answer() {
-    // State transition over (--yes, standard input a terminal): only both
-    // together are refused -- nobody is to be asked, and what would be read
-    // is a person typing. Oracle: the module's rule that a passphrase comes
-    // from the terminal or, under --yes, from standard input, one line per
-    // answer, in order.
-    let said = format!(
-        "{:#}",
-        Asking::new(true)
-            .ready_on(
-                true,
-                &["the passphrase of your key", "the secret for \"isp\""]
-            )
-            .expect_err("a terminal under --yes")
-    );
-    assert!(
-        said.contains(
-            "so the passphrase of your key, then the secret for \"isp\" come from standard \
-             input"
-        ) && said.ends_with("Pipe them in"),
-        "{said}"
-    );
-    Asking::new(true)
-        .ready_on(false, &["the passphrase of your key"])
-        .expect("piped in under --yes");
-    Asking::new(false)
-        .ready_on(true, &["the passphrase of your key"])
-        .expect("typed on the terminal");
 }
 
 #[test]

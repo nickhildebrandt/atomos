@@ -304,7 +304,6 @@ fn a_project_renamed_after_its_recovery_key_was_made_is_recovered_with_the_same_
     let (ok, said) = run(
         &at,
         &[
-            "--yes",
             "init",
             "--people=4",
             "--mail=ada@example.org",

@@ -24,13 +24,14 @@
 //! The administrator's key and its passphrase are the bench run's alone: a
 //! key made by `atomos admin init` in the run's own directory, removed when
 //! the run is done, under a passphrase drawn for the run, which every
-//! `atomos` of the project is given on its standard input.
+//! `atomos` of the project that opens the key reads from its standard
+//! input, named by `--passphrase-file -`.
 
 use std::path::Path;
 use std::time::Duration;
 
 use atomos_example_operation::Operation;
-use atomos_example_operation::operator::{self, Atomos, Said};
+use atomos_example_operation::operator::{self, Atomos, Said, opens_the_key};
 
 use crate::process::{self, Program};
 
@@ -83,15 +84,23 @@ impl std::fmt::Debug for Operator<'_> {
 
 impl Operator<'_> {
     /// `atomos` with `words`, in the project, as its administrator, who
-    /// confirms every question, `lines` of the passphrase on its standard
-    /// input.
-    fn atomos(&self, words: &[&str], lines: usize) -> Program {
-        Program::new(self.atomos)
+    /// confirms every question: where it `unlocks` the key, told by
+    /// `--passphrase-file -` to read the passphrase from its standard input,
+    /// which holds it once -- a secret is never typed on a script's
+    /// standard input unasked (CLI-026).
+    fn atomos(&self, words: &[&str], unlocks: bool) -> Program {
+        let program = Program::new(self.atomos)
             .args(words)
             .arg("--yes")
             .current_dir(self.project)
-            .env("ATOMOS_ADMIN_KEY", self.key)
-            .input(format!("{}\n", self.passphrase).repeat(lines))
+            .env("ATOMOS_ADMIN_KEY", self.key);
+        if unlocks {
+            program
+                .args(["--passphrase-file", "-"])
+                .input(format!("{}\n", self.passphrase))
+        } else {
+            program
+        }
     }
 
     /// `program` run to its end: what it said, both streams, and whether
@@ -116,7 +125,7 @@ impl Operator<'_> {
     /// it, or -- for the candidate -- the data holds what `atomos` never
     /// asked for.
     pub fn operated(&self, operation: &'static Operation) -> Result<(), Unoperated> {
-        let admitting = self.atomos(&["admin", "init", ".", "bench", "--mail", MAIL], 2);
+        let admitting = self.atomos(&["admin", "init", ".", "bench", "--mail", MAIL], true);
         let said = Self::said(&admitting).map_err(Unoperated::Atomos)?;
         if !said.succeeded {
             return Err(Unoperated::Failed {
@@ -133,11 +142,11 @@ impl Atomos for Operator<'_> {
     type Fault = process::Error;
 
     fn asked(&mut self, words: &[&str]) -> Result<Said, process::Error> {
-        Self::said(&self.atomos(words, 1))
+        Self::said(&self.atomos(words, opens_the_key(words)))
     }
 
     fn probed(&mut self, words: &[&str]) -> Result<Said, process::Error> {
-        Self::said(&self.atomos(words, 1).env("http_proxy", NO_ARCHIVE))
+        Self::said(&self.atomos(words, true).env("http_proxy", NO_ARCHIVE))
     }
 }
 
@@ -161,7 +170,7 @@ mod tests {
     /// was given.
     const PLANTED: &str = r#"#!/bin/sh
 printf '%s %s %s\n' "$*" "$ATOMOS_ADMIN_KEY" "$http_proxy" >> asked.log
-read -r passphrase; printf '%s\n' "$passphrase" >> passphrases.log
+case " $* " in *" --passphrase-file - "*) read -r passphrase; printf '%s\n' "$passphrase" >> passphrases.log ;; esac
 case "$1" in
   admin|vault) [ "$(cat fails 2>/dev/null)" = "$1" ] && { echo 'it would not'; exit 1; }; exit 0 ;;
   validate)
@@ -235,7 +244,8 @@ esac
         // Technique: scenario, a project operated through the bench's
         // programs. Oracle: the bench's asking -- its administrator admitted
         // with the run's key and the bench's mail, every command confirmed
-        // with `--yes` and given the passphrase, the build given no archive
+        // with `--yes`, each that opens the key told `--passphrase-file -`
+        // and given the passphrase, the build given no archive
         // -- and the loop's answers in the project's files.
         let root = tempfile::tempdir().expect("a directory");
         let planted = project(root.path(), &[CHOICE, ENTRY]);
@@ -257,22 +267,27 @@ esac
         assert_eq!(
             read("asked.log").lines().collect::<Vec<_>>(),
             [
-                format!("admin init . bench --mail bench@example.org --yes {key} {proxy}"),
+                format!(
+                    "admin init . bench --mail bench@example.org --yes --passphrase-file - \
+                     {key} {proxy}"
+                ),
                 format!("validate gw.atomos.yaml --yes {key} {proxy}"),
                 format!("validate gw.atomos.yaml --yes {key} {proxy}"),
-                format!("vault set uplink --generate --yes {key} {proxy}"),
+                format!("vault set uplink --generate --yes --passphrase-file - {key} {proxy}"),
                 format!("validate gw.atomos.yaml --yes {key} {proxy}"),
                 format!(
-                    "build desk.atomos.yaml --cache .operator-probe --yes {key} \
-                     http://127.0.0.1:1"
+                    "build desk.atomos.yaml --cache .operator-probe --yes --passphrase-file - \
+                     {key} http://127.0.0.1:1"
                 ),
             ]
         );
+        // The key's passphrase read once by each program that opens the
+        // key, and by none other: `validate` is given neither.
+        let passphrases = read("passphrases.log");
+        assert_eq!(passphrases.lines().count(), 3, "{passphrases}");
         assert!(
-            read("passphrases.log")
-                .lines()
-                .all(|line| line == "drawn for the run"),
-            "every program is given the passphrase"
+            passphrases.lines().all(|line| line == "drawn for the run"),
+            "every program that opens the key is given the passphrase"
         );
         assert!(
             !planted.1.join(".operator-probe").exists(),

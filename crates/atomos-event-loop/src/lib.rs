@@ -51,6 +51,10 @@
 //! - [`Signals`]: signals blocked in the process's one thread -- made
 //!   beside another thread it is refused -- never lifted, and read from a
 //!   signalfd, so that their default action never runs;
+//! - [`ScopedSignals`]: signals held for a scope of one thread -- made
+//!   only where every other thread blocks them already, checked -- read
+//!   from a signalfd while it lives, waited for beside one more
+//!   descriptor, and the thread's mask put back exactly when it goes;
 //! - [`PingSource`]: a wakeup sent by a [`Ping`] from any thread, on an
 //!   eventfd -- one call of its callback however often it was pinged
 //!   between two dispatches, and the source gone once every [`Ping`] is;
@@ -122,7 +126,7 @@ pub use event_loop::{EventLoop, LoopHandle, Stop};
 pub use generic::{Generic, Watching};
 pub use ping::{Ping, PingSource, make_ping};
 pub use poll::{Interest, Poll, Readiness};
-pub use signals::Signals;
+pub use signals::{ScopedSignals, Signals, Woken};
 pub use source::{EventSource, PostAction};
 pub use timer::{TimeoutAction, Timer};
 pub use token::{RegistrationToken, Token, TokenFactory};

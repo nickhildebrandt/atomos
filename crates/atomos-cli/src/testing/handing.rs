@@ -886,9 +886,11 @@ mod tests {
         use atomos_config::schema::vault::Unlock;
         use atomos_secret::{Buffer, SecretBox};
 
+        use crate::command_line::arguments::Unlocking;
         use crate::testing::qemu::{By, Opened};
         use crate::vault::Asking;
-        let (asking, proofs) = (Asking::new(true), atomos_modulekit::proofs::Kept::new());
+        let asking = Asking::new(true, &Unlocking::default());
+        let proofs = atomos_modulekit::proofs::Kept::new();
         let passphrase: SecretBox<str> = SecretBox::from(String::from("the build's"));
         let mut built =
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
@@ -1149,7 +1151,8 @@ mod tests {
         let built_with = at.join("vault");
         let written = built.written().expect("written");
         std::fs::write(&built_with, &written).expect("kept");
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let proofs = atomos_modulekit::proofs::Kept::new();
         let mut asked = crate::testing::tests::asked_plainly(&asking, &proofs);
         asked.vault = Some(crate::vault::BuiltWith::File(&built_with));
@@ -1289,7 +1292,7 @@ mod tests {
                 "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
             )
             .expect("a file");
-            std::fs::write(&file, text).expect("written");
+            std::fs::write(&file, text.exposed()).expect("written");
             file
         };
         let own = written("camera.conf", camera.private(), 0);
@@ -1388,7 +1391,7 @@ mod tests {
             "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
         )
         .expect("a file");
-        std::fs::write(&file, text).expect("written");
+        std::fs::write(&file, text.exposed()).expect("written");
         let lent = |claims: &str| {
             devices(
                 (None, None),
@@ -1478,7 +1481,7 @@ mod tests {
             server,
         )
         .expect("a file");
-        std::fs::write(peer.join("lab.conf"), &made).expect("written");
+        std::fs::write(peer.join("lab.conf"), made.exposed()).expect("written");
         std::fs::write(peer.join("README"), "not a device's\n").expect("written");
         let tunnels = (&world.tunnels[..], claims.as_str());
         let found = devices((Some(&keys), None), tunnels, &[]).expect("read");
@@ -1603,7 +1606,7 @@ mod tests {
             "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
         )
         .expect("a file");
-        let keyless = made.replace(camera.private(), "not a key");
+        let keyless = made.exposed().replace(camera.private(), "not a key");
         assert!(
             lent(&keyless).starts_with(&format!("{said}: its private key")),
             "{}",

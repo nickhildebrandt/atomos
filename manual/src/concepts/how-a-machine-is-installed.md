@@ -57,7 +57,12 @@ Debian gives to no root account. So root never builds:
 
 What `atomos install` builds is kept beside the build cache, in
 `atomos-install/`, and not in the working directory: what is installed is
-the disks.
+the disks. Where that build opens the project's vault -- a machine whose
+vault opens at boot, a key the vault lacks made in it, or its SSH host
+certificate issued -- your administrator key's passphrase is typed, or
+read from the file `--passphrase-file` names, `-` for standard input; and
+whether it can be had is said before any disk is prepared. An installation
+from `--image` builds nothing and asks for none.
 
 ## One layout for every disk
 

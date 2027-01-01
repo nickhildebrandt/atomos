@@ -233,7 +233,8 @@ pub(crate) fn opened(file: &Path) -> atomos_vault::administrator::PrivateKey {
     .expect("it opens")
 }
 
-/// Run `atomos <arguments>` in `at` with these lines on standard input:
+/// Run `atomos <arguments>` in `at`, handed these lines as a person or a
+/// script hands them ([`given`]):
 /// whether it succeeded, and what it said on standard output and error,
 /// done within [`Timeout::Start`] of its own time ([`atomos_testkit::run`]).
 /// Its administrator key is the one in `at`, [`administrator_key`].
@@ -494,43 +495,9 @@ pub(crate) fn answered_in(
     (typed, answers): (&[&str], Vec<recovery::Typed>),
     environment: &[(&str, Option<&Path>)],
 ) -> (Option<i32>, String) {
-    let input = typed
-        .iter()
-        .flat_map(|line| [*line, "\n"])
-        .collect::<String>();
-    given_in(at, (key, arguments), (input, answers), environment)
-}
-
-/// `atomos vault set <arguments> --file -` in `at`, as [`run`] runs it:
-/// the passphrase `phrase` a line on standard input, and `secret` the rest
-/// of it, to its end -- with no newline after it, which would be the
-/// secret's own.
-pub(crate) fn stored(
-    at: &Path,
-    arguments: &[&str],
-    (phrase, secret): (&str, &str),
-) -> (bool, String) {
-    let arguments: Vec<&str> = arguments.iter().copied().chain(["--file", "-"]).collect();
-    let (code, said) = given_in(
-        at,
-        (&administrator_key(at), &arguments),
-        (format!("{phrase}\n{secret}"), vec![recovery::right()]),
-        &[],
-    );
-    (code == Some(0), said)
-}
-
-/// [`answered_in`], with `input` on standard input as it is.
-fn given_in(
-    at: &Path,
-    (key, arguments): (&Path, &[impl AsRef<std::ffi::OsStr>]),
-    (input, answers): (String, Vec<recovery::Typed>),
-    environment: &[(&str, Option<&Path>)],
-) -> (Option<i32>, String) {
-    followed_through(
-        command_in(at, (key, arguments), answers, environment),
-        input,
-    )
+    followed_through(at, (key, arguments), (typed, answers), environment, |run| {
+        run
+    })
 }
 
 /// [`run_as`], `hearer` told all the command said on standard error so
@@ -542,61 +509,181 @@ pub(crate) fn run_hearing(
     typed: &[&str],
     hearer: impl FnMut(&str) + Send + 'static,
 ) -> (bool, String) {
-    let input = typed
-        .iter()
-        .flat_map(|line| [*line, "\n"])
-        .collect::<String>();
-    let run = command_in(at, (key, arguments), vec![recovery::right()], &[]);
-    let (code, said) = followed_through(run.hearing(hearer), input);
+    let (code, said) = followed_through(
+        at,
+        (key, arguments),
+        (typed, vec![recovery::right()]),
+        &[],
+        |run| run.hearing(hearer),
+    );
     (code == Some(0), said)
 }
 
 /// `atomos <arguments>` in `at` as the person whose key is at `key`, each
-/// variable of `environment` set or taken away, and a new recovery key's
-/// words asked back answered with each of `answers` in turn.
-fn command_in(
+/// variable of `environment` set or taken away, handed `typed` as a person
+/// or a script hands it ([`given`]) and a new recovery key's words asked
+/// back answered with each of `answers` in turn, `then` made of the run
+/// before it starts: followed to its end within [`Timeout::Start`], how it
+/// ended, and what it said on standard output and error.
+fn followed_through(
     at: &Path,
     (key, arguments): (&Path, &[impl AsRef<std::ffi::OsStr>]),
-    answers: Vec<recovery::Typed>,
+    (typed, answers): (&[&str], Vec<recovery::Typed>),
     environment: &[(&str, Option<&Path>)],
-) -> Run {
-    let mut run = atomos()
-        .args(arguments)
-        .current_dir(at)
-        .env("ATOMOS_ADMIN_KEY", key);
+    then: impl FnOnce(Run) -> Run,
+) -> (Option<i32>, String) {
+    let mut run = atomos().current_dir(at).env("ATOMOS_ADMIN_KEY", key);
     for (name, value) in environment {
         run = match value {
             Some(value) => run.env(name, value),
             None => run.env_remove(name),
         };
     }
-    // A new recovery key's words, typed back from the paper as they were
-    // shown: its input kept open for them.
+    let mut arguments: Vec<&std::ffi::OsStr> = arguments.iter().map(AsRef::as_ref).collect();
+    // A script's new recovery key: written to a file and read back from it,
+    // in a directory of the run's own where the test names none.
+    let paper = recovery::scripted(&arguments);
+    if let Some(paper) = &paper {
+        arguments.extend(paper.iter().map(std::ffi::OsString::as_os_str));
+    }
     let words: Vec<&str> = arguments
         .iter()
-        .filter_map(|argument| argument.as_ref().to_str())
+        .filter_map(|argument| argument.to_str())
         .collect();
-    if let Some(answering) = recovery::typing_back_as(at, &words, answers) {
-        run = run.answering(answering);
-    }
-    run
-}
-
-/// `run` to its end within [`Timeout::Start`], with `input` on its
-/// standard input: how it ended, and what it said on standard output and
-/// error.
-fn followed_through(run: Run, input: String) -> (Option<i32>, String) {
+    let typing_back = recovery::typing_back_as(at, &words, answers);
     // A command that refuses before it reads ends with its input unread:
     // what it says and how it ends are what is asked, not that it read, and
     // a run takes no unread input for a failure.
-    let produced = run
-        .stdin(input)
+    let produced = then(given(run, &arguments, typed, typing_back))
         .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let mut said = String::from_utf8_lossy(&produced.stdout).into_owned();
+    drop(paper);
+    (produced.status.code(), said(&produced))
+}
+
+/// `atomos vault set <arguments> --file -` in `at`, as [`run`] runs it: the
+/// passphrase `phrase` read from the file `--passphrase-file` names, and
+/// `secret` on standard input, to its end -- with no newline after it, which
+/// would be the secret's own. Standard input gives one secret of a run
+/// (CLI-026), so the passphrase comes from a file of the run's own.
+pub(crate) fn stored(
+    at: &Path,
+    arguments: &[&str],
+    (phrase, secret): (&str, &str),
+) -> (bool, String) {
+    let (_held, file) = passphrase_file(phrase);
+    let produced = atomos()
+        .current_dir(at)
+        .env("ATOMOS_ADMIN_KEY", administrator_key(at))
+        .args(arguments)
+        .args(["--file", "-", "--passphrase-file"])
+        .args([&file])
+        .stdin(secret)
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (produced.status.code() == Some(0), said(&produced))
+}
+
+/// `phrase` written to a file of its own, its one line, in a directory of
+/// the run's own that is taken away when the first is dropped: the file a
+/// script names with `--passphrase-file`.
+pub(crate) fn passphrase_file(phrase: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    let held = tempfile::Builder::new()
+        .prefix("atomos-cli-passphrase-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the run's own");
+    let file = held.path().join("passphrase");
+    std::fs::write(&file, format!("{phrase}\n")).expect("the passphrase written");
+    (held, file)
+}
+
+/// `run`, `atomos <arguments>`, handed `typed` as a person or a script hands
+/// a command what it asks for (CLI-026): under `--yes` -- or `--yes=<name>`,
+/// the name an irreversible act confirms -- a script's: the
+/// passphrase, `typed`'s one line, on standard input named by
+/// `--passphrase-file -` -- and otherwise a person's, each line typed on a
+/// terminal once a prompt asks for it ([`prompted`]), then `typing_back`
+/// answering. A run that is handed nothing reads nothing, on no terminal.
+pub(crate) fn given(
+    run: Run,
+    arguments: &[&std::ffi::OsStr],
+    typed: &[&str],
+    typing_back: Option<impl FnMut(&str) -> atomos_testkit::run::Answer + Send + 'static>,
+) -> Run {
+    let scripted = arguments.iter().any(|argument| {
+        argument
+            .to_str()
+            .is_some_and(|argument| argument == "--yes" || argument.starts_with("--yes="))
+    });
+    if scripted || (typed.is_empty() && typing_back.is_none()) {
+        assert!(
+            typing_back.is_none() || !scripted,
+            "a script names the file a new recovery key's words are read back from: \
+             --recovery-key-file"
+        );
+        return match typed {
+            [] => run.args(arguments),
+            // The passphrase, and the same again where a new key's is asked
+            // twice on a terminal: from a file, it is read once.
+            [passphrase, again @ ..] if again.iter().all(|line| line == passphrase) => run
+                .args(arguments)
+                .args(["--passphrase-file", "-"])
+                .stdin(format!("{passphrase}\n")),
+            more => panic!("a script hands one passphrase on standard input, not {more:?}"),
+        };
+    }
+    run.args(arguments)
+        .on_a_terminal()
+        .env("TERM", "dumb")
+        .answering(prompted(typed, typing_back))
+}
+
+/// What a person types on the terminal: each of `typed` once a prompt asks
+/// for it -- what was said ends in one's `: ` and grew since the last line
+/// typed, since a prompt that turns the echo off throws away what was typed
+/// before it -- then `then`'s answers, or the terminal's end of input at the
+/// next prompt.
+pub(crate) fn prompted(
+    typed: &[&str],
+    mut then: Option<impl FnMut(&str) -> atomos_testkit::run::Answer + Send + 'static>,
+) -> impl FnMut(&str) -> atomos_testkit::run::Answer + Send + 'static {
+    use atomos_testkit::run::Answer;
+    let mut lines: std::collections::VecDeque<String> =
+        typed.iter().map(|line| format!("{line}\n")).collect();
+    let mut heard = 0;
+    move |said: &str| {
+        if lines.is_empty()
+            && let Some(then) = then.as_mut()
+        {
+            return then(said);
+        }
+        if said.len() <= heard || !prompting(said) {
+            return Answer::Waiting;
+        }
+        heard = said.len();
+        // Past the last line, the end of input typed at the prompt that asks
+        // for more: typed before it, the prompt would throw it away.
+        lines
+            .pop_front()
+            .map_or(Answer::Last(String::new()), Answer::Typed)
+    }
+}
+
+/// Whether what a command said so far ends in a prompt, waiting for what is
+/// typed: every prompt of atomos-tui's ends in `: `.
+pub(crate) fn prompting(said: &str) -> bool {
+    said.ends_with(": ")
+}
+
+/// What a run said on standard output and error, as one text: on a
+/// terminal, its lines ended as the program ended them, the terminal's
+/// carriage returns taken out.
+pub(crate) fn said(produced: &std::process::Output) -> String {
+    let mut said = String::from_utf8_lossy(&produced.stdout).replace("\r\n", "\n");
     said.push_str(&String::from_utf8_lossy(&produced.stderr));
-    (produced.status.code(), said)
+    said
 }
 
 /// Whether `said` says `phrase`, wherever a summary's frame wrapped it: its
