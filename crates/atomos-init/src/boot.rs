@@ -1211,6 +1211,7 @@ mod tests {
             ("4g", "4GiB and 4GB"),
             ("512M", "512MiB and 512MB"),
             ("1024K", "1024KiB and 1024kB"),
+            ("4KB", "4KiB and 4kB"),
         ] {
             let error = own(&format!("quiet atomos.upper_size={written} ro"))
                 .expect_err("a bare letter is no unit");
