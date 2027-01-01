@@ -4,26 +4,30 @@
 //! manual built twice, the second time from a copy of its sources
 //! elsewhere, and the same to the byte and the mode; every page in its
 //! shape, every link in it followed, every command and option of the
-//! grammar with its page (`cargo xtask validate manual`);
-//! what atomos adds to mdBook's theme seen in a browser (Q-503); the pages
-//! the build generates read by Vale ([`crate::style::generated`]); and the
+//! grammar with its page (`cargo xtask validate manual`) -- the job
+//! [`run`]. Then, each a job of its own that starts once that one passed
+//! (decision 0200 as amended 2027-01-01): what atomos adds to mdBook's
+//! theme seen in a browser (Q-503, [`browser`]); the pages the build
+//! generates read by Vale ([`crate::style::generated`], [`style`]); and the
 //! website (§8b) built with the manual the check built -- its first build,
 //! copied rather than built a third time -- and dated by the revision the
-//! run stated. The build checks its own output: every link and anchor
-//! followed, nothing loaded from another site, every asset loaded, each
-//! page's headings, title, description, canonical address, images' text and
-//! links' words. No `--draft`: a figure not measured yet fails it, as it
-//! would fail a publication.
+//! run stated ([`website`]). The build checks its own output: every link
+//! and anchor followed, nothing loaded from another site, every asset
+//! loaded, each page's headings, title, description, canonical address,
+//! images' text and links' words. No `--draft`: a figure not measured yet
+//! fails it, as it would fail a publication. The browser and Vale build
+//! nothing, and so hold no build directory: they read what the manual's
+//! job wrote while the jobs after it build.
 //!
 //! Graphviz and Chromium are the CI's (`ci/tools.tsv`), as Vale is: the
-//! run's preflight asks for them before this job starts.
+//! run's preflight asks for them before these jobs start.
 //!
 //! Ported from the script's `check_manual` and `check_manual_in_a_browser`;
 //! the manual's examples, which that function ran too, are a job of their
 //! own ([`super::Job::ManualExamples`]).
 
-use std::path::Path;
-use std::time::{Duration, SystemTime};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::{BUILT_WITHIN, Said, Setting};
 use crate::process::Program;
@@ -39,45 +43,17 @@ const DRAWN_WITHIN: Duration = Duration::from_mins(30);
 /// bounded it.
 const LOOKED_WITHIN: Duration = Duration::from_mins(15);
 
-/// The file `cargo xtask validate manual` marks the manual it built with,
-/// whose time says when it built it.
-const MARK: &str = ".atomos-manual-build";
+/// Where `cargo xtask validate manual` builds the manual the first time,
+/// beneath the target directory: what the browser looks at and the website
+/// is built with.
+const FIRST: &str = "manual/check/first";
 
-/// What the browser's check is to look at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Built {
-    /// No manual was built where it looks.
-    Unbuilt,
-    /// The manual there was built before this run's check: a build an
-    /// earlier run left, where this run's check built nothing.
-    Stale,
-    /// The manual this run's check built.
-    Fresh,
-}
+/// Where `cargo xtask validate manual` writes the pages the build generates,
+/// beneath the target directory.
+const GENERATED: &str = "manual/check/generated";
 
-/// What the directory `built` holds, its mark's time `marked` in seconds
-/// since the epoch -- nought where it has none -- for a check started at
-/// `since`, in seconds since the epoch: the browser looks only at what the
-/// check built, and only once it did. Whole seconds, as the script
-/// compared them.
-#[must_use]
-pub fn built(is_directory: bool, marked: u64, since: u64) -> Built {
-    if !is_directory {
-        Built::Unbuilt
-    } else if marked < since {
-        Built::Stale
-    } else {
-        Built::Fresh
-    }
-}
-
-/// Seconds since the epoch of `time`, nought before it.
-fn seconds(time: SystemTime) -> u64 {
-    time.duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs())
-}
-
-/// The job.
+/// The job: the diagrams drawn, and the manual built twice and checked, in
+/// the target directory cargo states.
 pub fn run(setting: &Setting, said: &mut Said) {
     if !setting.root.join(BOOK).is_file() {
         said.missing(BOOK, "the manual's check");
@@ -85,7 +61,7 @@ pub fn run(setting: &Setting, said: &mut Said) {
     }
     // The target directory as cargo states it -- the configuration may have
     // put it anywhere -- given to the task as CARGO_TARGET_DIR, so that it
-    // writes where this job reads, whatever cargo's layout below it.
+    // writes where the jobs after it read, whatever cargo's layout below it.
     let Some(target) = super::target(setting, said, "the manual (\u{a7}8a)") else {
         return;
     };
@@ -112,16 +88,8 @@ fn drawn(setting: &Setting, said: &mut Said, target: &Path) -> bool {
     drawn.exit.success()
 }
 
-/// The manual built twice and checked by its task into `target`, and what
-/// it built seen in a browser; then its generated pages read and the
-/// website built ([`published`]) -- in a job asked to end, each program
-/// after is ended as it starts ([`Said::ran`]), and the job comes out
-/// cancelled whatever they say. The browser
-/// looks at what the check built, and only once it did: a step skipped
-/// returns as one passed, and a build left by an earlier run is refused by
-/// its time.
+/// The manual built twice and checked by its task into `target`.
 fn checked(setting: &Setting, said: &mut Said, target: &Path) {
-    let since = seconds(SystemTime::now());
     let checking = setting
         .cargo(["xtask", "validate", "manual"])
         .env("CARGO_TARGET_DIR", target);
@@ -129,28 +97,45 @@ fn checked(setting: &Setting, said: &mut Said, target: &Path) {
         return;
     };
     said.shown(&checked);
-    let first = target.join("manual/check/first");
     if checked.exit.success() {
         said.note("the manual, checked passed");
-        let browser = setting
-            .program("python3")
-            .arg("-I")
-            .arg(setting.root.join("ci/manual-layout.py"))
-            .arg(&first);
-        looked(setting, said, (&first, since), &browser);
     } else {
         said.fail("the manual, checked failed");
     }
-    published(setting, said, target, &first);
 }
 
-/// What the build generates into `target` -- the command reference from
-/// the program's help, the glossary from the terminology -- is the
-/// manual's prose as much as src/ is, and `check` wrote it there: read in
-/// the manual's style; then the website built with the manual the check
-/// built into `first`, dated by the revision the run stated.
-fn published(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
-    let generated = target.join("manual/check/generated");
+/// Where the manual's job wrote `place`, beneath the target directory
+/// cargo states, for the job `what`: none, said as a failure, where cargo
+/// states none.
+fn built(setting: &Setting, said: &mut Said, what: &str, place: &str) -> Option<PathBuf> {
+    super::target(setting, said, what).map(|target| target.join(place))
+}
+
+/// The job: what atomos adds to mdBook's theme seen in a browser (Q-503),
+/// in the manual the manual's job built: the width by mdBook's one
+/// variable, nothing under the page-turn arrows with the search open, in
+/// each of the five themes and without scripts, and every label of a
+/// diagram within its box.
+pub fn browser(setting: &Setting, said: &mut Said) {
+    let Some(first) = built(setting, said, "the manual in a browser", FIRST) else {
+        return;
+    };
+    let browser = setting
+        .program("python3")
+        .arg("-I")
+        .arg(setting.root.join("ci/manual-layout.py"))
+        .arg(&first);
+    looked(setting, said, &first, &browser);
+}
+
+/// The job: what the build generates -- the command reference from the
+/// program's help, the glossary from the terminology -- is the manual's
+/// prose as much as src/ is, and the manual's job wrote it: read in the
+/// manual's style.
+pub fn style(setting: &Setting, said: &mut Said) {
+    let Some(generated) = built(setting, said, "the manual's generated pages", GENERATED) else {
+        return;
+    };
     if generated.is_dir() {
         let (lines, outcome) = crate::style::generated(
             &setting.root,
@@ -163,12 +148,15 @@ fn published(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
             "the manual's generated pages: not where cargo xtask validate manual writes them (\u{a7}8a)",
         );
     }
-    site(setting, said, target, first);
 }
 
-/// The website, built into `target` with the manual the check built into
-/// `first`, and its output checked by the build.
-fn site(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
+/// The job: the website, built into the target directory with the manual
+/// the manual's job built, dated by the revision the run stated, and its
+/// output checked by the build.
+pub fn website(setting: &Setting, said: &mut Said) {
+    let Some(target) = super::target(setting, said, "the website") else {
+        return;
+    };
     let Some(date) = setting.variable("ATOMOS_COMMIT_DATE") else {
         said.fail("the website: the run stated no revision to date it by (decision 0068)");
         return;
@@ -177,9 +165,9 @@ fn site(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
         .cargo(["xtask", "build", "site", "--into"])
         .arg(target.join("site/check"))
         .arg("--manual")
-        .arg(first)
+        .arg(target.join(FIRST))
         .args(["--date", date])
-        .env("CARGO_TARGET_DIR", target);
+        .env("CARGO_TARGET_DIR", &target);
     let Some(done) = said.ran(
         "the website, built and its output checked",
         &site,
@@ -195,47 +183,32 @@ fn site(setting: &Setting, said: &mut Said, target: &Path, first: &Path) {
     }
 }
 
-/// What atomos adds to mdBook's theme, seen in a browser (Q-503) by
-/// `browser`, in the manual the check built into `first` at or after
-/// `since`, seconds since the epoch, as its mark's time says: the width by
-/// mdBook's one variable, nothing under the page-turn arrows with the
-/// search open, in each of the five themes and without scripts, and every
-/// label of a diagram within its box. Without the build the manual is not
-/// checked whole, and that is a failure, not a skip.
-fn looked(setting: &Setting, said: &mut Said, (first, since): (&Path, u64), browser: &Program) {
+/// The manual built into `first`, seen by `browser`. The run starts the
+/// browser's job only once the manual's passed ([`super::Job::after`]), so
+/// that what it looks at is what this run's check built; a manual not there
+/// is a failure, not a skip: without the build the manual is not checked
+/// whole.
+fn looked(setting: &Setting, said: &mut Said, first: &Path, browser: &Program) {
     let shown = first
         .strip_prefix(&setting.root)
         .unwrap_or(first)
         .display()
         .to_string();
-    let marked = std::fs::metadata(first.join(MARK))
-        .and_then(|mark| mark.modified())
-        .map_or(0, seconds);
-    match built(first.is_dir(), marked, since) {
-        Built::Unbuilt => said.missing(&shown, "the manual's check in a browser"),
-        Built::Stale => {
-            said.fail(&format!(
-                "the manual's check in a browser: {shown} was built before this run's check, \
-                 which built nothing (\u{a7}8a)"
-            ));
-            said.action(
-                "its build is not measured as this one's; the check's own failure or skip is above",
-            );
-        }
-        Built::Fresh => {
-            let Some(answer) = said.ran("the manual in a browser", browser, LOOKED_WITHIN) else {
-                return;
-            };
-            said.shown(&answer);
-            if answer.exit.success() {
-                said.note("the manual's width, arrows and diagrams held in a browser");
-            } else {
-                said.fail("the manual's width, arrows or diagrams do not hold in a browser (\u{a7}8a, Q-503)");
-                said.action(
-                    "each view that broke is named above; mend manual/theme/ or the diagram",
-                );
-            }
-        }
+    if !first.is_dir() {
+        said.missing(&shown, "the manual's check in a browser");
+        return;
+    }
+    let Some(answer) = said.ran("the manual in a browser", browser, LOOKED_WITHIN) else {
+        return;
+    };
+    said.shown(&answer);
+    if answer.exit.success() {
+        said.note("the manual's width, arrows and diagrams held in a browser");
+    } else {
+        said.fail(
+            "the manual's width, arrows or diagrams do not hold in a browser (\u{a7}8a, Q-503)",
+        );
+        said.action("each view that broke is named above; mend manual/theme/ or the diagram");
     }
 }
 
@@ -244,56 +217,58 @@ mod tests {
     mod browser {
         use super::super::super::Said;
         use super::super::super::tests::{ended, setting};
-        use super::super::{Built, built, looked};
+        use super::super::looked;
         use crate::process::Program;
         use crate::run::Outcome;
 
-        /// Verifies: REQ-CI-6161. Technique: breaker -- the script's two
-        /// rows of `check_manual_in_a_browser`, `breaker_manual_browser_unbuilt`
-        /// (the review of 2026-12-21, finding 4: it once looked only where
-        /// a directory was, and passed in silence where none was) and
-        /// `breaker_manual_browser_stale` (a build an earlier run left,
-        /// once measured as this one's). Oracle: each row's words, said as
-        /// a failure; and a build marked at or after the check's start is
-        /// looked at.
+        /// Verifies: REQ-CI-6161, REQ-CI-6264. Technique: breaker -- the
+        /// script's row `breaker_manual_browser_unbuilt` of
+        /// `check_manual_in_a_browser` (the review of 2026-12-21, finding
+        /// 4: it once looked only where a directory was, and passed in
+        /// silence where none was); and a browser that cannot start, that
+        /// fails and that passes. Oracle: the row's words, said as a
+        /// failure; the browser's failure with its action; its pass a note.
+        /// A build an earlier run left is never looked at: the run starts
+        /// the job only once this run's build passed (`run`'s test
+        /// `a_job_starts_only_once_the_job_it_reads_passed`).
         #[test]
-        fn the_browser_looks_only_at_what_this_run_s_check_built() {
-            assert_eq!(built(false, 0, 100), Built::Unbuilt);
-            assert_eq!(built(true, 1, 100), Built::Stale);
-            assert_eq!(built(true, 0, 100), Built::Stale);
-            assert_eq!(built(true, 100, 100), Built::Fresh);
-            assert_eq!(built(true, 101, 100), Built::Fresh);
+        fn the_browser_looks_only_at_a_manual_that_was_built() {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let root = directory.path();
             let log = root.join("log");
             let setting = setting(root, &root.join("cargo"), &[]);
-            let browser = Program::new(root.join("no-browser"));
             let first = root.join("target/manual/check/first");
-            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
-            looked(&setting, &mut said, (&first, 100), &browser);
-            let (outcome, _) = ended(said, root, &log);
+            let look = |browser: &Program| {
+                let mut said = Said::new(std::fs::File::create(&log).expect("made"));
+                looked(&setting, &mut said, &first, browser);
+                ended(said, root, &log)
+            };
+            let (outcome, _) = look(&Program::new(root.join("no-browser")));
             assert!(
                 matches!(outcome, Outcome::Failed(ref why) if why.starts_with("target/manual/check/first is not there")),
                 "{outcome:?}"
             );
             std::fs::create_dir_all(&first).expect("made");
-            let mark = std::fs::File::create(first.join(".atomos-manual-build")).expect("made");
-            mark.set_modified(std::time::SystemTime::UNIX_EPOCH)
-                .expect("dated");
-            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
-            looked(&setting, &mut said, (&first, 100), &browser);
-            let (outcome, _) = ended(said, root, &log);
-            assert!(
-                matches!(outcome, Outcome::Failed(ref why) if why.contains("was built before this run's check, which built nothing")),
-                "{outcome:?}"
-            );
-            // Built by this run's check, and a browser that cannot start.
-            let mut said = Said::new(std::fs::File::create(&log).expect("made"));
-            looked(&setting, &mut said, (&first, 0), &browser);
-            let (outcome, _) = ended(said, root, &log);
+            let (outcome, _) = look(&Program::new(root.join("no-browser")));
             assert!(
                 matches!(outcome, Outcome::Failed(ref why) if why.starts_with("the manual in a browser: ")),
                 "{outcome:?}"
+            );
+            let (outcome, text) = look(&Program::new("false"));
+            assert_eq!(
+                outcome,
+                Outcome::Failed(
+                    "the manual's width, arrows or diagrams do not hold in a browser (\u{a7}8a, \
+                     Q-503)"
+                        .to_owned()
+                )
+            );
+            assert!(text.contains("mend manual/theme/ or the diagram"), "{text}");
+            let (outcome, text) = look(&Program::new("true"));
+            assert_eq!(outcome, Outcome::Passed, "{text}");
+            assert_eq!(
+                text,
+                "        the manual's width, arrows and diagrams held in a browser\n"
             );
         }
     }
@@ -301,8 +276,8 @@ mod tests {
     mod job {
         use std::path::Path;
 
-        use super::super::super::Job;
         use super::super::super::tests::{program, ran, setting};
+        use super::super::super::{Job, Setting};
         use crate::run::Outcome;
 
         /// Verifies: REQ-CI-6161. Technique: breaker -- the script's row
@@ -331,26 +306,32 @@ mod tests {
                     "the manual (\u{a7}8a): cargo metadata names no target directory".to_owned()
                 )
             );
+            // The jobs that read what it built, with no target directory
+            // named, fail alike, each by its own name.
+            for (job, what) in [
+                (Job::ManualBrowser, "the manual in a browser"),
+                (Job::ManualStyle, "the manual's generated pages"),
+                (Job::Website, "the website"),
+            ] {
+                assert_eq!(
+                    ran(job, &setting).0,
+                    Outcome::Failed(format!("{what}: cargo metadata names no target directory")),
+                    "{job:?}"
+                );
+            }
         }
 
-        /// The cargo of a run of the job in `root`: one that names
-        /// `target` its target directory; whose manual check builds the
-        /// manual and its generated pages, marked, and ends with `checked`
-        /// -- none where it fails -- and whose website build ends with
-        /// `published`; each of whose steps `unstarting` names leaves the
-        /// steps after it unstartable.
-        fn cargo(root: &Path, target: &Path, (checked, published): (i32, i32), unstarting: &str) {
-            let gone = |step: &str| {
-                if step == unstarting {
-                    "chmod a-x \"$0\"; "
-                } else {
-                    ""
-                }
-            };
+        /// The cargo of a run of the manual's jobs in `root`: one that
+        /// names `target` its target directory; whose manual check builds
+        /// the manual and its generated pages and ends with `checked` --
+        /// building nothing where it fails -- and whose website build ends
+        /// with `published`; unstartable after its answer of the target
+        /// directory where `unstarting`.
+        fn cargo(root: &Path, target: &Path, (checked, published): (i32, i32), unstarting: bool) {
+            let gone = if unstarting { "chmod a-x \"$0\"; " } else { "" };
             let built = if checked == 0 {
                 "mkdir -p \"$CARGO_TARGET_DIR/manual/check/first\" \
-                 \"$CARGO_TARGET_DIR/manual/check/generated\" && touch \
-                 \"$CARGO_TARGET_DIR/manual/check/first/.atomos-manual-build\"; "
+                 \"$CARGO_TARGET_DIR/manual/check/generated\"; "
             } else {
                 ""
             };
@@ -358,52 +339,87 @@ mod tests {
                 root.join("cargo"),
                 format!(
                     "#!/bin/sh\ncase \"$1 $2\" in\n\
-                     metadata*) {}echo '{{\"target_directory\":\"{}\"}}' ;;\n\
-                     'xtask validate') {}{built}echo checked; exit {checked} ;;\n\
+                     metadata*) {gone}echo '{{\"target_directory\":\"{}\"}}' ;;\n\
+                     'xtask validate') {built}echo checked; exit {checked} ;;\n\
                      'xtask build') echo \"site $*\"; exit {published} ;;\n\
                      esac\n",
-                    gone("metadata"),
                     target.display(),
-                    gone("check"),
                 ),
                 0o755,
             );
         }
 
-        /// Verifies: REQ-CI-6161. Technique: partition of the job's steps'
-        /// answers -- each passing, the diagrams not drawn and not there,
-        /// the check failing and not starting, the browser and the website
-        /// failing, the website not starting, no revision stated. Oracle:
-        /// the script's `check_manual`: each step in its order, each
-        /// failure in its words, the diagrams' failure ending the job
-        /// before the manual is built, the generated pages read by Vale,
-        /// whose configuration the test's tree has not -- a failure, never
-        /// a pass -- and the website dated by the revision the run stated.
-        #[test]
-        fn each_step_of_the_manual_is_said_in_the_script_s_order() {
-            let directory = tempfile::tempdir().expect("a directory of the test's own");
-            let root = directory.path();
-            let target = root.join("target");
+        /// A tree in `root` with the manual's book, its diagrams' program
+        /// drawing and its browser's looking, each as asked later: the
+        /// target directory its cargo names, the diagrams' program, the
+        /// browser's writer, and a setting of the run dated by a revision.
+        fn tree(root: &Path) -> (std::path::PathBuf, std::path::PathBuf, Setting) {
             std::fs::create_dir_all(root.join("manual")).expect("made");
             std::fs::create_dir_all(root.join("ci")).expect("made");
             std::fs::write(root.join("manual/book.toml"), "").expect("written");
             let diagrams = root.join("ci/manual-diagrams.sh");
-            let layout = |status: i32| {
-                std::fs::write(
-                    root.join("ci/manual-layout.py"),
-                    format!("import sys\nprint('looked')\nsys.exit({status})\n"),
-                )
-                .expect("written");
-            };
+            program(&diagrams, "drawn\n", "", 0);
+            layout(root, 0);
             let dated = setting(
                 root,
                 &root.join("cargo"),
                 &[("ATOMOS_COMMIT_DATE", "2026-12-29")],
             );
-            program(&diagrams, "drawn\n", "", 0);
-            layout(0);
-            cargo(root, &target, (0, 0), "");
-            let (outcome, log) = ran(Job::Manual, &dated);
+            (root.join("target"), diagrams, dated)
+        }
+
+        /// The browser's program in `root`, which says it looked and ends
+        /// with `status`.
+        fn layout(root: &Path, status: i32) {
+            std::fs::write(
+                root.join("ci/manual-layout.py"),
+                format!("import sys\nprint('looked')\nsys.exit({status})\n"),
+            )
+            .expect("written");
+        }
+
+        /// Verifies: REQ-CI-6161, REQ-CI-6264. Technique: partition of the
+        /// jobs' steps' answers where each passes, and the browser and the
+        /// website failing. Oracle: the script's `check_manual`: each step
+        /// in its order and its words -- the diagrams drawn, the manual
+        /// checked; the browser's look; the generated pages read by Vale,
+        /// whose configuration the test's tree has not, a failure, never a
+        /// pass; the website dated by the revision the run stated -- each
+        /// of the three after the check a job of its own over what the
+        /// manual's job built.
+        #[test]
+        fn each_job_of_the_manual_says_its_steps_in_the_script_s_order() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let (target, _, dated) = tree(root);
+            let lines = |job: Job| -> (Outcome, Vec<String>) {
+                let (outcome, log) = ran(job, &dated);
+                (outcome, log.lines().map(str::to_owned).collect())
+            };
+            cargo(root, &target, (0, 0), false);
+            assert_eq!(
+                lines(Job::Manual),
+                (
+                    Outcome::Passed,
+                    vec![
+                        "drawn".to_owned(),
+                        "checked".to_owned(),
+                        "        the manual, checked passed".to_owned()
+                    ]
+                )
+            );
+            assert_eq!(
+                lines(Job::ManualBrowser),
+                (
+                    Outcome::Passed,
+                    vec![
+                        "looked".to_owned(),
+                        "        the manual's width, arrows and diagrams held in a browser"
+                            .to_owned()
+                    ]
+                )
+            );
+            let (outcome, log) = ran(Job::ManualStyle, &dated);
             assert!(
                 matches!(outcome, Outcome::Failed(ref why) if why.starts_with("manual/.vale.ini is not there")),
                 "{outcome:?}: {log}"
@@ -413,63 +429,77 @@ mod tests {
                 target.join("site/check").display(),
                 target.join("manual/check/first").display()
             );
-            let steps: Vec<&str> = log.lines().collect();
             assert_eq!(
-                steps,
-                [
-                    "drawn",
-                    "checked",
-                    "        the manual, checked passed",
-                    "looked",
-                    "        the manual's width, arrows and diagrams held in a browser",
-                    "  FAIL  manual/.vale.ini is not there, and the manual style's check reads it: \
-                     a check with nothing to read holds nothing (\u{a7}10)",
-                    site.as_str(),
-                    "        the website, built and its output checked passed",
-                ]
+                lines(Job::Website),
+                (
+                    Outcome::Passed,
+                    vec![
+                        site,
+                        "        the website, built and its output checked passed".to_owned()
+                    ]
+                )
             );
             // The browser and the website failing.
-            layout(1);
-            cargo(root, &target, (0, 1), "");
-            let (outcome, log) = ran(Job::Manual, &dated);
-            assert_eq!(outcome, Outcome::Failed("3 finding(s)".to_owned()), "{log}");
-            assert!(
-                log.contains(
-                    "  FAIL  the manual's width, arrows or diagrams do not hold in a browser"
-                ) && log.contains("  FAIL  the website, built and its output checked failed"),
-                "{log}"
+            layout(root, 1);
+            cargo(root, &target, (0, 1), false);
+            assert!(matches!(
+                ran(Job::ManualBrowser, &dated).0,
+                Outcome::Failed(ref why) if why.starts_with("the manual's width, arrows or diagrams do not hold")
+            ));
+            assert_eq!(
+                ran(Job::Website, &dated).0,
+                Outcome::Failed("the website, built and its output checked failed".to_owned())
             );
-            // A check that fails builds nothing; and a run that stated no
-            // revision dates no website.
-            cargo(root, &target, (1, 0), "");
-            std::fs::remove_dir_all(&target).expect("removed");
+        }
+
+        /// Verifies: REQ-CI-6161, REQ-CI-6264. Technique: partition of the
+        /// jobs' failures -- the check failing and not starting, the
+        /// website not starting, no revision stated, no generated pages,
+        /// the diagrams not drawn and not there. Oracle: the script's
+        /// `check_manual`: each failure in its words, the diagrams' failure
+        /// ending the manual's job before the manual is built.
+        #[test]
+        fn each_failure_of_the_manual_s_jobs_is_said_in_the_script_s_words() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let (target, diagrams, dated) = tree(root);
+            // A check that fails fails the manual's job; a run that stated
+            // no revision dates no website; and where nothing was
+            // generated, the style's job fails.
+            cargo(root, &target, (1, 0), false);
+            assert_eq!(
+                ran(Job::Manual, &dated).0,
+                Outcome::Failed("the manual, checked failed".to_owned())
+            );
             let undated = setting(root, &root.join("cargo"), &[]);
-            let (outcome, log) = ran(Job::Manual, &undated);
-            assert_eq!(outcome, Outcome::Failed("3 finding(s)".to_owned()), "{log}");
-            assert!(
-                log.contains("  FAIL  the manual, checked failed\n")
-                    && log.contains("  FAIL  the manual's generated pages: not where cargo xtask validate manual writes them")
-                    && log.ends_with("  FAIL  the website: the run stated no revision to date it by (decision 0068)\n"),
-                "{log}"
+            assert_eq!(
+                ran(Job::Website, &undated).0,
+                Outcome::Failed(
+                    "the website: the run stated no revision to date it by (decision 0068)"
+                        .to_owned()
+                )
             );
-            // A website build that cannot start.
-            layout(0);
-            cargo(root, &target, (0, 0), "check");
-            let (outcome, log) = ran(Job::Manual, &dated);
-            assert_eq!(outcome, Outcome::Failed("2 finding(s)".to_owned()), "{log}");
-            assert!(
-                log.contains("  FAIL  the website, built and its output checked: "),
-                "{log}"
+            assert_eq!(
+                ran(Job::ManualStyle, &dated).0,
+                Outcome::Failed(
+                    "the manual's generated pages: not where cargo xtask validate manual writes them \
+                     (\u{a7}8a)"
+                        .to_owned()
+                )
             );
-            // A check that cannot start ends the job.
-            cargo(root, &target, (0, 0), "metadata");
-            let (outcome, _) = ran(Job::Manual, &dated);
-            assert!(
-                matches!(outcome, Outcome::Failed(ref why) if why.starts_with("the manual, checked: ")),
-                "{outcome:?}"
-            );
+            // A website build, and a check, that cannot start.
+            cargo(root, &target, (0, 0), true);
+            assert!(matches!(
+                ran(Job::Website, &dated).0,
+                Outcome::Failed(ref why) if why.starts_with("the website, built and its output checked: ")
+            ));
+            cargo(root, &target, (0, 0), true);
+            assert!(matches!(
+                ran(Job::Manual, &dated).0,
+                Outcome::Failed(ref why) if why.starts_with("the manual, checked: ")
+            ));
             // Diagrams that do not draw end it before the manual is built.
-            cargo(root, &target, (0, 0), "");
+            cargo(root, &target, (0, 0), false);
             program(&diagrams, "", "error: a.dot: syntax error\n", 1);
             let (outcome, log) = ran(Job::Manual, &dated);
             assert_eq!(

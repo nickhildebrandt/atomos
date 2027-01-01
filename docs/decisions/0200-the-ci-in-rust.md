@@ -1689,3 +1689,53 @@ reach a terminal or a journal through them. The reader links that form's
 crate, `atomos-terminal-text`, which the driver linked already through
 `atomos-output`: a leaf of no dependency, so that nothing more is built or
 linked than before.
+
+## Amendment of 2027-01-01: a job that reads another's work, and the rustdoc stage (M0.344, block stage2split)
+
+"Every job of a run is independent of the others" no longer holds of
+every job. A build directory is held by one job at a time for the job's
+whole run (the ledger, above), so a check that reads what a build wrote
+and builds nothing itself held the directory while nothing was compiled:
+in the docbuild stage the manual seen in Chromium and its generated pages
+read by Vale, 343 s of a run's docbuild in which nothing was compiled
+(buildspeed-r29, 2026-12-30), while every other job that builds in cargo's
+target directory waited. Such a check is a job of its own now, with no
+build directory, that names the job of its stage whose work it reads
+(`atomos_ci::plan::Job::after`): the plan orders it after that job and
+says so, and the run starts it only once that job passed, so that what it
+reads is this run's, whatever an earlier run left; where that job did not
+pass it is not run. The docbuild stage's manual is four jobs: the
+manual's build and check in the target directory, and after it the
+browser's look and Vale's reading, which hold no directory, and the
+website's build, which holds the target directory in its turn. The
+script's breaker of a stale build (`breaker_manual_browser_stale`) is held
+by that order, which a test of the run holds, rather than by the time of a
+mark the browser compared with the check's start. One directory a job
+still holds for the whole job's run; a job that let go of it part way
+would need the job to tell the driver when, which no job does.
+
+And a stage of its own before the contract, `rustdoc`, the feature tier's
+alone: `cargo doc --no-deps` over the packages a change edits, rustdoc's
+every warning an error, with docbuild's configuration
+(`atomos_ci::docbuild`'s `Job::Changed`), in a build directory of its own
+(`target/rustdoc-edited`). A block's own documentation red -- 28 of 37 a
+day a private item linked from a public one (workway-r30) -- came at the
+end of docbuild's run, 19 to 30 minutes in; it comes in the first minutes
+now where a run names the stage, and fail-fast ends the run there. A
+stage, not a job of docbuild's, because a run asks a stage alone by its
+name and a job it cannot, and because the plan starts the stages in their
+order: as docbuild's job it would wait for the contract's and clippy's
+builds in the same directory. A directory of its own, against the rule
+that a build shares the target directory where its configuration is the
+same, because the selection is what the change edits: on a block of a
+line, based on develop's tip, that is most of the workspace -- 251
+packages for this block -- and in the target directory their documentation
+held it 14 min 35 s before the contract's build could start; beside it, in
+the directory of its own, it took 447 s and 966 processor seconds, and the
+whole of that stage 2 ran 1755 s against the base's 1982 s, the manual's
+split included (one cold run each). docbuild documents the whole workspace
+as before; no check runs less. The packages are documented with the
+features Cargo resolves over the packages selected, as `cargo doc -p`
+does, not over the workspace: a link to an item another member's feature
+alone turns on reds here and not in docbuild, a link the package's own
+build breaks.
