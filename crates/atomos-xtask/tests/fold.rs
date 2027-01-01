@@ -29,13 +29,23 @@ use common::Said;
 /// The tasks' program, as cargo built it for these tests.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
-/// Cargo, as the tests' repositories have it: each call written down; the
-/// compile failing where the test asks, with an error or without saying
-/// one; a graph of no package where its metadata is asked; a test writing
-/// a golden file where it is asked to bless -- drawn anew each run where
-/// the test asks --, and writing one it holds back as committed.
+/// Cargo, as the tests' repositories have it: each call written down, the
+/// runner it is handed as `<runner>`; the compile failing where the test
+/// asks, with an error or without saying one; a graph of no package where
+/// its metadata is asked; a build of tests failing where the test asks, or
+/// else linking a test program of each target it is asked, [`TESTED`],
+/// handing each to the runner as cargo's package `atomos-alpha`, and
+/// saying each as JSON, as cargo does under `--message-format json`.
 const CARGO: &str = r#"#!/bin/bash
-echo "$*" >> "$FIXTURE_CARGO_LOG"
+runner=()
+if [ "$1 $2" = "--locked --config" ]; then
+    # The runner's words, each a basic string of TOML.
+    mapfile -t runner < <(grep -o '"[^"]*"' <<< "${3#*=}" | tr -d '"')
+    echo "--locked --config <runner> ${*:4}" >> "$FIXTURE_CARGO_LOG"
+    set -- --locked "${@:4}"
+else
+    echo "$*" >> "$FIXTURE_CARGO_LOG"
+fi
 # The alias `cargo xtask`, as Git's merge driver runs it.
 [ "$1 $2" = "--locked xtask" ] && { shift 2; exec "$FIXTURE_PROGRAM" "$@"; }
 # The driver's cargo holds the lock by cargo's global option, first.
@@ -48,13 +58,42 @@ case "$1" in
         [ -z "$FIXTURE_STALE" ] || { echo "error: the lock file needs to be updated but --locked was passed" >&2; exit 101; }
         echo '{"packages":[],"workspace_members":[],"resolve":{"nodes":[]}}' ;;
     test)
-        if [ "$ATOMOS_BLESS" = 1 ]; then
-            if [ -n "$FIXTURE_DRAWN" ]; then echo "drawn $(date +%s%N)" > tests/golden/answer.txt; else echo "blessed" > tests/golden/answer.txt; fi
-            rm -f tests/golden/stale.txt
-            [ ! -f tests/golden/restored.txt ] || echo "committed" > tests/golden/restored.txt
-        fi
-        [ -z "$FIXTURE_FAILING" ] || { echo "test answer ... FAILED"; exit 101; } ;;
+        [ -z "$FIXTURE_UNBUILT" ] || { echo "error: could not compile \`atomos-alpha\`" >&2; exit 101; }
+        targets=()
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                --lib) targets+=("lib atomos_alpha") ;;
+                --test) targets+=("test $2"); shift ;;
+            esac
+            shift
+        done
+        built="$(dirname "$0")/built"
+        mkdir -p "$built"
+        for target in "${targets[@]}"; do
+            read -r kind name <<< "$target"
+            program="$built/$name"
+            printf '%s' "$FIXTURE_TESTED" > "$program"
+            chmod +x "$program"
+            CARGO_PKG_NAME=atomos-alpha "${runner[@]}" "$program" || exit 101
+            echo "{\"reason\":\"compiler-artifact\",\"target\":{\"kind\":[\"$kind\"],\"name\":\"$name\"},\"profile\":{\"test\":true},\"executable\":\"$program\"}"
+        done ;;
 esac
+exit 0
+"#;
+
+/// A test program cargo's script links: its run written down, by its
+/// target and what it was handed, and `blessed` where it is asked to
+/// bless; writing a golden file there -- drawn anew each run where the
+/// test asks --, and writing one it holds back as committed; failing where
+/// the test asks.
+const TESTED: &str = r#"#!/bin/bash
+echo "ran $(basename "$0")${*:+ $*}${ATOMOS_BLESS:+ blessed}" >> "$FIXTURE_CARGO_LOG"
+if [ "$ATOMOS_BLESS" = 1 ]; then
+    if [ -n "$FIXTURE_DRAWN" ]; then echo "drawn $(date +%s%N)" > tests/golden/answer.txt; else echo "blessed" > tests/golden/answer.txt; fi
+    rm -f tests/golden/stale.txt
+    [ ! -f tests/golden/restored.txt ] || echo "committed" > tests/golden/restored.txt
+fi
+[ -z "$FIXTURE_FAILING" ] || { echo "test answer ... FAILED"; exit 101; }
 exit 0
 "#;
 
@@ -306,6 +345,7 @@ impl Repository {
             .current_dir(self.root())
             .env("CARGO", self.cargo())
             .env("FIXTURE_CARGO_LOG", self.cargo_log())
+            .env("FIXTURE_TESTED", TESTED)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("HOME", self.directory.path())
             .timeout(Timeout::Start);
@@ -1419,6 +1459,7 @@ fn a_check_refuses_a_work_tree_that_is_not_the_index_and_a_commit_that_is_no_pic
 #[test]
 fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
     let fixture = Repository::new(&[
+        ("ci/generated.tsv", REGISTRY),
         ("tests/golden/answer.txt", "old\n"),
         ("tests/golden/stale.txt", "stale\n"),
         ("mine.txt", "mine\n"),
@@ -1440,9 +1481,13 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
     );
     assert_eq!(said.code, Some(0), "{said:?}");
     let asked = std::fs::read_to_string(fixture.cargo_log()).expect("cargo was asked");
+    // Built with every test that writes files, as `build generated` builds
+    // them, then run alone with its filter.
     assert_eq!(
         asked,
-        "--locked test --package atomos-alpha --all-features --test answers -- golden\n"
+        "--locked --config <runner> test --all-features \
+         --message-format=json-render-diagnostics --package atomos-alpha --test answers\n\
+         ran answers golden blessed\n"
     );
     let list = fixture.read("target/bless/written.tsv");
     let object = fixture
@@ -1491,12 +1536,56 @@ fn a_bless_lists_what_the_test_wrote_and_a_list_is_verified_where_it_arrived() {
     assert!(
         std::fs::read_to_string(fixture.cargo_log())
             .expect("asked")
-            .ends_with("--locked test --package atomos-alpha --all-features --lib\n")
+            .ends_with(
+                "--locked --config <runner> test --all-features \
+                 --message-format=json-render-diagnostics --package atomos-alpha --lib --test \
+                 answers\nran atomos_alpha blessed\n"
+            )
     );
     let said = fixture.xtask(&["build", "golden", "--package", "atomos-alpha"], &[]);
     assert_eq!(said.code, Some(3), "{said:?}");
     let missing = fixture.xtask(&["validate", "golden", "--list", "nowhere.tsv"], &[]);
     assert_eq!(missing.code, Some(1), "{missing:?}");
+}
+
+/// Verifies: REQ-CI-6272. Technique: state-transition -- a bless whose
+/// one build fails, then the registry its build is read from missing.
+/// Oracle: specification -- a failed build runs no test and says the test
+/// not run; without the registry nothing is built, and the reason is said.
+#[test]
+fn a_bless_whose_build_fails_or_whose_registry_is_missing_runs_nothing() {
+    let fixture = Repository::new(&[
+        ("ci/generated.tsv", REGISTRY),
+        ("tests/golden/answer.txt", "old\n"),
+    ]);
+    let bless = [
+        "build",
+        "golden",
+        "--package",
+        "atomos-alpha",
+        "--test",
+        "lib",
+    ];
+    let said = fixture.xtask(&bless, &[("FIXTURE_UNBUILT", "1")]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("not run: the build of the tests failed"),
+        "{said:?}"
+    );
+    let asked = std::fs::read_to_string(fixture.cargo_log()).expect("asked");
+    assert!(asked.ends_with("--lib --test answers\n"), "{asked}");
+    assert!(!asked.contains("\nran "), "{asked}");
+    // Without the registry, whose tests the test is built with, nothing is
+    // built.
+    let fixture = Repository::new(&[("tests/golden/answer.txt", "old\n")]);
+    let said = fixture.xtask(&bless, &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains("ci/generated.tsv could not be read"),
+        "{said:?}"
+    );
+    assert!(!fixture.cargo_log().exists(), "{said:?}");
 }
 
 /// A registry of generated files: the driver's three pages, its list and
@@ -1575,7 +1664,9 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
          --locked run --quiet --package atomos-manual-build -- __generate verify --driver \
          host-tools --driver dependencies --driver development-machine \
          --driver oracles-asked --driver pins\n\
-         --locked test --package atomos-alpha --all-features --test answers\n"
+         --locked --config <runner> test --all-features \
+         --message-format=json-render-diagnostics --package atomos-alpha --test answers\n\
+         ran answers\n"
     );
     assert_eq!(fixture.read("tests/golden/answer.txt"), "old\n");
 
@@ -1610,7 +1701,9 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
              --locked run --quiet --package atomos-manual-build -- __generate build --driver \
              host-tools --driver dependencies --driver development-machine \
              --driver oracles-asked --driver pins\n\
-             --locked test --package atomos-alpha --all-features --test answers\n"
+             --locked --config <runner> test --all-features \
+             --message-format=json-render-diagnostics --package atomos-alpha --test answers\n\
+             ran answers blessed\n"
         ),
         "{}",
         asked()
@@ -1719,6 +1812,7 @@ fn generate_settled_fails_where_a_second_run_writes_a_file_again() {
 #[test]
 fn a_bless_lists_a_file_it_gave_back_and_refuses_what_it_cannot_list() {
     let fixture = Repository::new(&[
+        ("ci/generated.tsv", REGISTRY),
         ("tests/golden/answer.txt", "old\n"),
         ("tests/golden/restored.txt", "committed\n"),
     ]);

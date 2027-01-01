@@ -61,8 +61,19 @@ struct Artifact {
     reason: String,
     /// The target the unit is of.
     target: Option<Named>,
+    /// The profile the unit was built with.
+    #[serde(default)]
+    profile: Option<Profile>,
     /// The program it linked, where it linked one.
     executable: Option<String>,
+}
+
+/// A unit's profile as an artifact message names it.
+#[derive(Debug, Deserialize)]
+struct Profile {
+    /// Whether the unit is a test program: libtest's harness, or a target
+    /// of `harness = false` built as a test.
+    test: bool,
 }
 
 /// A target as an artifact message names it.
@@ -108,6 +119,7 @@ pub fn targeted(recorded: &[Recorded], messages: &str) -> Result<Vec<Recorded>, 
             reason,
             target: Some(target),
             executable: Some(executable),
+            ..
         }) = atomos_json::from_str::<Artifact>(line)
             && reason == "compiler-artifact"
         {
@@ -140,13 +152,40 @@ pub fn targeted(recorded: &[Recorded], messages: &str) -> Result<Vec<Recorded>, 
     }
 }
 
+/// The test programs `messages` -- cargo's standard output under
+/// `--message-format json` -- say cargo linked, by their files, that no
+/// program of `recorded` is: each a program cargo ran past the runner that
+/// records them, another runner's, given where it goes before the
+/// recording one, as a stage refuses a step whose cargo ran more programs
+/// than its runner noted (`ci/legacy.sh`, `programs_unrecorded`). Each
+/// once, in the order cargo said them.
+#[must_use]
+pub fn unrecorded(recorded: &[Recorded], messages: &str) -> Vec<String> {
+    let mut unrecorded: Vec<String> = Vec::new();
+    for line in messages.lines() {
+        if let Ok(Artifact {
+            reason,
+            profile: Some(Profile { test: true }),
+            executable: Some(executable),
+            ..
+        }) = atomos_json::from_str::<Artifact>(line)
+            && reason == "compiler-artifact"
+            && !recorded.iter().any(|program| program.program == executable)
+            && !unrecorded.contains(&executable)
+        {
+            unrecorded.push(executable);
+        }
+    }
+    unrecorded
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
     use atomos_conformance::lists::identity::Target;
 
-    use super::{Error, targeted};
+    use super::{Error, targeted, unrecorded};
     use crate::programs::recorded::Recorded;
 
     /// A program of the file `program`, as cargo's runner noted it.
@@ -262,5 +301,36 @@ mod tests {
             targeted(&[program("/t/spaced-6")], &spaced),
             Err(Error::Unnamed { .. })
         ));
+    }
+
+    /// Verifies: REQ-CI-6272. Technique: partition -- over cargo's
+    /// artifact messages: a test program recorded, one not, the same one
+    /// said twice, a program linked outside the test profile, a library
+    /// that linked none, a line of no message. Oracle: specification -- the
+    /// Cargo Book's JSON messages: every test program cargo linked and the
+    /// runner did not note is named once; nothing else is.
+    #[test]
+    fn a_test_program_cargo_linked_and_nobody_recorded_is_named() {
+        let test = |executable: &str| artifact(&["test"], "linked", executable);
+        let messages = [
+            test("/t/recorded-1"),
+            test("/t/unrecorded-2"),
+            test("/t/unrecorded-2"),
+            atomos_json::json!({"reason": "compiler-artifact", "target": {"kind": ["bin"], "name": "tool"}, "profile": {"test": false}, "executable": "/t/tool"}).to_string(),
+            atomos_json::json!({"reason": "compiler-artifact", "target": {"kind": ["lib"], "name": "a"}, "profile": {"test": true}, "executable": null}).to_string(),
+            "not a message".to_owned(),
+        ]
+        .join("\n");
+        assert_eq!(
+            unrecorded(&[program("/t/recorded-1")], &messages),
+            vec!["/t/unrecorded-2".to_owned()]
+        );
+        assert_eq!(
+            unrecorded(
+                &[program("/t/recorded-1"), program("/t/unrecorded-2")],
+                &messages
+            ),
+            Vec::<String>::new()
+        );
     }
 }

@@ -683,7 +683,7 @@ fn host(root: &Path, cargo: &Program) -> Result<String, Error> {
 /// cargo's messages named no target of a program.
 pub fn built(setting: &Built<'_>, say: &mut dyn FnMut(&str)) -> Result<Vec<Recorded>, Error> {
     let host = host(setting.root, setting.cargo)?;
-    let runner = crate::first_answer::runner(&host, setting.driver, setting.recording);
+    let runner = recorded::runner(&host, setting.driver, setting.recording);
     let mut cargo = setting
         .cargo
         .clone()
