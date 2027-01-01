@@ -443,7 +443,10 @@ fn taken_away(record: Record, removal: Result<(), Fault>) -> Record {
 }
 
 /// The person of the session: the first process of a person's user that
-/// runs the compositor, its group and its home folder.
+/// runs the compositor, its group and its home folder -- the `HOME` it was
+/// told, and where it was told none, as the compositor of decision 0297's
+/// trusted base is not (`COMPOSITOR_UNSET`), the home the password file
+/// gives its user.
 #[must_use]
 pub fn person(machine: &Machine) -> Option<Person> {
     session::compositors(machine).into_iter().find_map(|pid| {
@@ -462,11 +465,15 @@ pub fn person(machine: &Machine) -> Option<Person> {
             return None;
         }
         let environment = std::fs::read(machine.path(&format!("/proc/{pid}/environ"))).ok()?;
-        let home = environment
+        let told = environment
             .split(|byte| *byte == 0)
             .find_map(|entry| entry.strip_prefix(b"HOME="))
-            .and_then(|home| std::str::from_utf8(home).ok())
-            .filter(|home| home.starts_with('/'))?;
+            .map(|home| std::str::from_utf8(home).ok().map(str::to_owned));
+        let home = match told {
+            Some(home) => home,
+            None => home_of(machine, uid),
+        }
+        .filter(|home| home.starts_with('/'))?;
         Some(Person {
             pid,
             uid,
@@ -474,6 +481,14 @@ pub fn person(machine: &Machine) -> Option<Person> {
             home: PathBuf::from(home),
         })
     })
+}
+
+/// The home folder the machine's password file gives the user `uid`.
+fn home_of(machine: &Machine, uid: u32) -> Option<String> {
+    let passwords = machine.text("/etc/passwd").ok()?;
+    atomos_accounts::passwd::entries(&passwords)
+        .find(|entry| entry.uid == uid)
+        .map(|entry| entry.home.to_owned())
 }
 
 /// The panel the compositor said it shows, from its `lines`: the last line
@@ -2514,6 +2529,22 @@ pub(crate) mod tests {
         );
         let (_directory, homeless) = session(40_907, "ada");
         assert_eq!(person(&homeless), None);
+        // Told no home, as the compositor of decision 0297's trusted base
+        // is: the password file's, and none where it names no home for
+        // the user.
+        let (_directory, untold) = session(40_907, "/home/ada");
+        std::fs::write(untold.path("/proc/2999/environ"), "LANG=de_DE.UTF-8\0").expect("written");
+        assert_eq!(person(&untold), None);
+        std::fs::create_dir_all(untold.path("/etc")).expect("laid out");
+        std::fs::write(
+            untold.path("/etc/passwd"),
+            "root:x:0:0:root:/root:/bin/sh\nada:x:40907:40907:Ada:/home/ada:/bin/bash\n",
+        )
+        .expect("written");
+        assert_eq!(
+            person(&untold).map(|person| person.home),
+            Some(PathBuf::from("/home/ada"))
+        );
         let (_directory, greeter) = session(117, "/home/ada");
         assert_eq!(person(&greeter), None);
         // A claim with no person's session is unmet, and lays out nothing.
