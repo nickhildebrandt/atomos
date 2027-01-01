@@ -85,6 +85,8 @@ pub enum Outcome {
         tested: Vec<Mutant>,
         /// Those no test told from the code.
         missed: Vec<Mutant>,
+        /// Those that did not compile: no mutant, outside every score.
+        unviable: Vec<Mutant>,
     },
     /// Its baseline failed: it tested none.
     BaselineFailed {
@@ -377,6 +379,7 @@ fn outcome(directory: &Path) -> Result<Outcome, Error> {
     };
     let mut tested = Vec::new();
     let mut missed = Vec::new();
+    let mut unviable = Vec::new();
     for list in LISTS {
         let path = directory.join(list);
         let listed = match kind(&path)? {
@@ -388,6 +391,10 @@ fn outcome(directory: &Path) -> Result<Outcome, Error> {
             Ok(read) if list == LISTS[0] => {
                 tested.extend(read.iter().cloned());
                 missed = read;
+            }
+            Ok(read) if list == LISTS[3] => {
+                tested.extend(read.iter().cloned());
+                unviable = read;
             }
             Ok(read) => tested.extend(read),
             Err(misread) => {
@@ -402,6 +409,7 @@ fn outcome(directory: &Path) -> Result<Outcome, Error> {
         ended,
         tested,
         missed,
+        unviable,
     })
 }
 
@@ -630,6 +638,7 @@ mod tests {
                 ended: "2026-12-09T06:06:29Z".parse().expect("a time"),
                 tested: [missed.clone(), caught].concat(),
                 missed,
+                unviable: Vec::new(),
             }
         );
         assert_eq!(

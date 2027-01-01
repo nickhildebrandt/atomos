@@ -111,7 +111,7 @@ pub const PIN: &str = atomos_toolchain_file::PIN;
 /// release forces in it (§2); beside these, a Rust source changed in
 /// place, where a lint the release brings fires or a line it counts anew
 /// is tested. Any other path is a rider.
-pub const FORCED: [(&str, &str); 8] = [
+pub const FORCED: [(&str, &str); 9] = [
     (
         "Cargo.toml",
         "its keys of MANIFEST_FORCED alone: the pin as Cargo reads it, and the lints a release \
@@ -138,6 +138,10 @@ pub const FORCED: [(&str, &str); 8] = [
     (
         "ci/coverage-gaps.tsv",
         "the lines the release's code generation counts anew, lowered",
+    ),
+    (
+        "ci/coverage-regions.tsv",
+        "the regions of critical code the release's code generation counts anew, lowered",
     ),
     (
         "ci/pins.tsv",
@@ -1863,7 +1867,8 @@ mod tests {
                              the rest before or after it; beside the pin it changes only a Rust \
                              source in place, Cargo.toml, fuzz/Cargo.toml, Cargo.lock, \
                              fuzz/Cargo.lock, crates/atomos-epoch/data/resolved-features.tsv, \
-                             clippy.toml, ci/coverage-gaps.tsv, ci/pins.tsv, and of \
+                             clippy.toml, ci/coverage-gaps.tsv, ci/coverage-regions.tsv, \
+                             ci/pins.tsv, and of \
                              Cargo.toml workspace.package.rust-version and workspace.lints, of \
                              fuzz/Cargo.toml lints alone"
                         .to_owned(),
