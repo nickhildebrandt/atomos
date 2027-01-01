@@ -1083,6 +1083,7 @@ profile "atomos-pool-reserve-data" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
+  /etc/machine-id r,
   /usr/lib/locale/C.utf8/LC_ADDRESS r,
   /usr/lib/locale/C.utf8/LC_COLLATE r,
   /usr/lib/locale/C.utf8/LC_CTYPE r,
