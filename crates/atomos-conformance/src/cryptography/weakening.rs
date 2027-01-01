@@ -31,8 +31,8 @@
 //!   which grants a test's session the lock role no unit of its image has
 //!   (`Session::grant_lock_role`, roadmap M22.109), a test's helper --
 //!   `atomos-config`'s `recommended`, `atomos-wayland`'s `reference` -- and
-//!   a gate of tests on what is outside the machine (`network`, `qemu`,
-//!   `real-world`, `kms`) -- and `atomos-cryptography`'s `probe`,
+//!   a gate of tests on what is outside the machine ([`GATES`]: `network`,
+//!   `qemu`, `real-world`, `kms`) -- and `atomos-cryptography`'s `probe`,
 //!   which compiles `KeyKind::probe`: the root of the workspace with its
 //!   tests' dependencies alone may, where the tests that use them are
 //!   built, no root a program is built in.
@@ -54,7 +54,11 @@
 //!
 //! A missing feature is refused where its crate's own marker tells it: a
 //! name `fuzzing-only` or `testing-only` holds that is no feature of the
-//! crate's is a fence of nothing, and a marker of another form is a finding. Where the list names
+//! crate's is a fence of nothing, and a marker of another form is a
+//! finding. A missing marker is refused where the rule's own words name
+//! the feature: a crate's feature of a name [`GATES`] holds that its
+//! `testing-only` does not list is a gate no root is fenced from, since
+//! only a marker makes it one the rule judges. Where the list names
 //! a crate's feature and the crate is there without it, the rule says it
 //! cannot tell: the feature taken out, or renamed past the list. Where a
 //! weakening feature is known and the file is not there or not in its form,
@@ -72,6 +76,12 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-CRYPTO-3";
+
+/// The names of the gates of tests on what is outside the machine -- the
+/// network, a QEMU machine, the world's servers, a display's hardware
+/// (CONTRIBUTING.md §5d rule 33): a crate's feature of one of these names
+/// is a gate, which its `testing-only` lists.
+const GATES: [&str; 4] = ["network", "qemu", "real-world", "kms"];
 
 /// The builder a weakening feature is sanctioned to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -169,6 +179,39 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
     }
 }
 
+/// The gates of tests on what is outside the machine ([`GATES`]) the crate
+/// of `table`, at `path` and named `name`, has and its `testing-only` does
+/// not list, pushed to `found`: no build root is fenced from them.
+fn unfenced_gates(
+    table: &toml::Table,
+    (path, name): (&str, &str),
+    has: impl Fn(&str) -> bool,
+    found: &mut Vec<Finding>,
+) {
+    let marked: Vec<&str> = table
+        .get("package")
+        .and_then(|package| package.get("metadata"))
+        .and_then(|metadata| metadata.get("atomos"))
+        .and_then(|facts| facts.get(TESTING_ONLY))
+        .and_then(toml::Value::as_array)
+        .map_or_else(Vec::new, |listed| {
+            listed.iter().filter_map(toml::Value::as_str).collect()
+        });
+    for gate in GATES {
+        if has(gate) && !marked.contains(&gate) {
+            found.push(finding(
+                path,
+                0,
+                format!(
+                    "{name}'s feature `{gate}` is a gate of tests on what is outside the \
+                     machine, and its `{TESTING_ONLY}` does not list it: no build root is \
+                     fenced from it; list it there"
+                ),
+            ));
+        }
+    }
+}
+
 /// Every weakening feature of the tree, by its package's name and the
 /// feature's; what cannot be read, refused or told is pushed to `found`.
 fn weakenings(tree: &Tree, found: &mut Vec<Finding>) -> BTreeMap<(String, String), Weakening> {
@@ -184,6 +227,7 @@ fn weakenings(tree: &Tree, found: &mut Vec<Finding>) -> BTreeMap<(String, String
         let name = manifests::package_name(&table).unwrap_or(path).to_owned();
         let own = table.get("features").and_then(toml::Value::as_table);
         let has = |feature: &str| own.is_some_and(|own| own.contains_key(feature));
+        unfenced_gates(&table, (path, &name), has, found);
         for row in &SANCTIONED {
             match row.named {
                 Named::Marker(key) => {
@@ -384,7 +428,7 @@ const THE_HELPER: (&str, &str) = (
 pub(crate) const WEAKENING: Rule = Rule {
     id: ID,
     paragraph: ID,
-    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine, which a crate's feature named network, qemu, real-world or kms is and its testing-only lists -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep, or makes a key the
     // register does not hold (decision 0279, class S).
@@ -569,6 +613,20 @@ pub(crate) const WEAKENING: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a gate of tests on what is outside the machine its crate leaves unmarked",
+            files: &[
+                (
+                    "crates/atomos-pki/Cargo.toml",
+                    "[package]\nname = \"atomos-pki\"\n\n[features]\nnetwork = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-pki 0.1.0\t-\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a resolution not in its form",
             files: &[
                 THE_POLICY,
@@ -627,6 +685,20 @@ pub(crate) const WEAKENING: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a gate of tests on what is outside the machine marked, the tests' build alone turning it on",
+            files: &[
+                (
+                    "crates/atomos-time/Cargo.toml",
+                    "[package]\nname = \"atomos-time\"\n\n[package.metadata.atomos]\ntesting-only = [\"real-world\"]\n\n[features]\nreal-world = []\n",
+                ),
+                (
+                    "crates/atomos-epoch/data/resolved-features.tsv",
+                    "inputs\t0123456789abcdef\nworkspace\tatomos-time 0.1.0\t-\nworkspace-tests\tatomos-time 0.1.0\treal-world\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a workspace without a weakening feature, without the resolution",
             files: &[(
                 "crates/atomos-vault/Cargo.toml",
@@ -659,7 +731,10 @@ mod tests {
     /// which only the tests' build turns on; and of harnessfences2 -- every
     /// other crate's `harness` the fuzz targets', `atomos-wayland`'s
     /// reference compositor, `atomos-config`'s helper and the gates of tests
-    /// on what is outside the machine the tests' build's alone.
+    /// on what is outside the machine the tests' build's alone; and the
+    /// coordinator's answer on coretech-r151-7, 2027-01-01 -- `atomos-pki`'s
+    /// `network` and `atomos-time`'s `real-world` marked, no gate left
+    /// unmarked.
     #[test]
     fn atomos_s_own_workspace_holds_its_weakening_features_to_their_builders() {
         // The resolution, named beneath the repository as it is read.
@@ -702,11 +777,13 @@ mod tests {
                     "atomos-pdf-interpret",
                     "atomos-pdf-syntax",
                     "atomos-pipewire",
+                    "atomos-pki",
                     "atomos-recovery",
                     "atomos-scan",
                     "atomos-syscall",
                     "atomos-syscall-process",
                     "atomos-testkit",
+                    "atomos-time",
                     "atomos-wayland",
                 ]
                 .contains(&name.as_str())
@@ -736,6 +813,7 @@ mod tests {
                 ("atomos-pdf-interpret", "network", super::Builder::Testing),
                 ("atomos-pdf-syntax", "network", super::Builder::Testing),
                 ("atomos-pipewire", "harness", super::Builder::Fuzzing),
+                ("atomos-pki", "network", super::Builder::Testing),
                 ("atomos-recovery", "harness", super::Builder::Fuzzing),
                 ("atomos-scan", "network", super::Builder::Testing),
                 ("atomos-syscall", "kms", super::Builder::Testing),
@@ -746,6 +824,7 @@ mod tests {
                 ),
                 ("atomos-testkit", "network", super::Builder::Testing),
                 ("atomos-testkit", "qemu", super::Builder::Testing),
+                ("atomos-time", "real-world", super::Builder::Testing),
                 ("atomos-wayland", "harness", super::Builder::Fuzzing),
                 ("atomos-wayland", "reference", super::Builder::Testing),
             ]
