@@ -294,8 +294,8 @@ fn failed(log: &mut File, why: String) -> Outcome {
 mod tests {
     use super::{BOUNDS, filter, models, withheld};
     use crate::deadline::{Work, bounds_of};
-    use crate::model::Stage;
-    use crate::plan::LOOM_CRATES;
+    use crate::model::{Stage, Tier};
+    use crate::plan::{Asked, Job, LOOM_CRATES, Tests, own, plan};
 
     /// Verifies: REQ-CI-6142. Technique: specification-based -- the module
     /// name the suites job places a crate's models by. Oracle: the one
@@ -371,5 +371,64 @@ mod tests {
                       ok io::tests::interleavings::a_fourth\n";
         assert_eq!(models(logged), 2);
         assert_eq!(models(""), 0);
+    }
+
+    /// Verifies: REQ-CI-6142. Technique: partition (by tier). Oracle:
+    /// specification -- stage 2's `affected`, the after-landing tier's as
+    /// stage 2's, and stage 3's `mechanism` each run the loom models once,
+    /// compiled with `--cfg loom` into a build directory of their own in
+    /// the tests' turn, and stage 1 none.
+    #[test]
+    fn stages_2_and_3_run_the_loom_models_in_a_build_of_their_own() {
+        let large = crate::machine::Machine {
+            cores: 64,
+            memory: 128 * crate::plan::GIB,
+            key: "0123456789ab".to_owned(),
+        };
+        let loom_jobs = |tier| -> Vec<Job> {
+            plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+                crate::inputs::Inputs::default(),
+            )
+            .jobs
+            .into_iter()
+            .filter(|job| job.name == "loom")
+            .collect()
+        };
+        assert!(
+            loom_jobs(Tier::Commit).is_empty(),
+            "stage 1 compiles nothing"
+        );
+        for (tier, stage) in [
+            (Tier::Feature, Stage::Affected),
+            (Tier::AfterLanding, Stage::Affected),
+            (Tier::Release, Stage::Mechanism),
+        ] {
+            let jobs = loom_jobs(tier);
+            assert_eq!(jobs.len(), 1, "{tier:?} plans one loom job");
+            let job = jobs.first().expect("one");
+            assert_eq!(job.stage, stage, "{tier:?}");
+            assert_eq!(
+                job.does(),
+                format!(
+                    "the loom models of atomos-engine, atomos-giac, atomos-scand, atomos-testkit \
+                     built with --cfg loom into target/loom and run, each crate's at least one, \
+                     the driver's own program: cargo xtask __job {stage}/loom"
+                )
+            );
+            assert_eq!(
+                job.need.tests,
+                Tests::Threaded,
+                "the models run on libtest's threads, in the tests' turn"
+            );
+            assert_eq!(job.need.build, Some("target/loom"));
+            // The driver's own program finds the job's work by its id, as
+            // the run starts it (decision 0200: every job a program).
+            assert_eq!(own(&job.id(), &[]), Some(crate::plan::Work::Loom));
+        }
     }
 }
