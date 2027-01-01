@@ -66,7 +66,7 @@ fn reaches(said: &impl AsRef<Transcript>) -> Vec<String> {
     ids
 }
 
-/// Requirement: Q-634 and the coordinator's ruling of 2026-12-28 on the
+/// Q-634 and the coordinator's ruling of 2026-12-28 on the
 /// clientdns review (its first finding) -- port 853 is served, a client
 /// that finds no TLS says so and asks nothing in the clear instead, and
 /// every name a client asks resolves once the router's vault is opened,
@@ -162,7 +162,7 @@ fn every_name_a_client_asks_resolves_once_the_router_s_vault_is_opened_after_a_c
     every_name_resolves(&round);
 }
 
-/// Requirement: the coordinator's rulings of 2026-12-29 on the clientdns
+/// The coordinator's rulings of 2026-12-29 on the clientdns
 /// review (H1, its form (i)): no name is asked in the clear on port 53, so
 /// a client whose clock stands at its image's epoch -- a first start, a
 /// dead battery -- finds its time servers only by names it resolves over

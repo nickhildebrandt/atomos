@@ -30,7 +30,7 @@ fn listed(directory: &Path) -> Vec<String> {
     names
 }
 
-/// Requirement: a recipe changed moves no other recipe's key, so no file of
+/// A recipe changed moves no other recipe's key, so no file of
 /// the line lies in the format's crate (roadmap M24.4; the coordinator's
 /// ruling on buildpath, 2026-12-27). Technique: inventory. Oracle: the
 /// crate's `data/` as the file system lists it -- the probe's directory

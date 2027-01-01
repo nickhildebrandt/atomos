@@ -890,7 +890,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the ID's file is in atomos's directory spelt as every
+    /// The ID's file is in atomos's directory spelt as every
     /// unit spells it, byte for byte. Technique: example. Oracle: systemd
     /// 257's namespace, which leaves writable only a mount whose
     /// mount-table path begins with a place given, byte for byte,
@@ -906,7 +906,7 @@ mod tests {
         assert_eq!(super::DIRECTORY, super::DIRECTORY.to_ascii_uppercase());
     }
 
-    /// Requirement: a writer refused under atomos's directory as on a
+    /// A writer refused under atomos's directory as on a
     /// read-only file system says the directory as the kernel names it,
     /// against its one spelling. Technique: equivalence partitioning of the
     /// mount points -- none there, the directory as spelt, below it, in
@@ -945,7 +945,7 @@ mod tests {
         );
     }
 
-    /// Requirement: no unit or profile names atomos's directory on the
+    /// No unit or profile names atomos's directory on the
     /// running machine's ESP in another case than its one spelling.
     /// Technique: equivalence partitioning -- none, the spelling itself,
     /// below it, in small letters, in mixed ones, below it so, a longer name

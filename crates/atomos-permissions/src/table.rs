@@ -979,7 +979,7 @@ mod tests {
 
     /// Verifies: REQ-PERM-283.
     ///
-    /// Requirement: on a machine without a person the project declares what
+    /// On a machine without a person the project declares what
     /// its apps and services reach, and denies nothing (decision 0274; the
     /// owner, 2026-12-22, ~22:29 and ~22:31) -- a doorbell, whose
     /// administrators reach it by SSH alone, a machine without a person
@@ -1020,7 +1020,7 @@ mod tests {
 
     /// Verifies: REQ-PERM-283.
     ///
-    /// Requirement: on a machine with persons a project never sets a
+    /// On a machine with persons a project never sets a
     /// person's privacy -- no app's anything, nobody's sensor, granted or
     /// denied -- and the build refuses it saying why (the owner,
     /// 2026-12-22, ~22:29 and ~22:31). Technique: each resource for an app
@@ -1125,7 +1125,7 @@ mod tests {
         );
     }
 
-    /// Requirement: "approximate" is said only of a resource that has an
+    /// "approximate" is said only of a resource that has an
     /// approximate form (narrowinghole). Technique: every resource, each
     /// key offered. Oracle: [`crate::resource::Resource::coarsens`].
     #[test]

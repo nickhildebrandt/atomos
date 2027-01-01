@@ -189,7 +189,7 @@ fn classified(trailers: &str, verdicts: &mut Vec<Verdict>) -> Option<Classificat
 /// `trailers` what `git interpret-trailers --parse --no-divider` reads from
 /// it.
 ///
-/// Holds: REQ-CI-6123, REQ-CI-6124; class P -- the trailers state the
+/// REQ-CI-6123, REQ-CI-6124; class P -- the trailers state the
 /// fault's classification, in the words the ledger holds.
 #[must_use]
 pub fn faulted(message: &str, trailers: &str) -> Vec<Verdict> {
@@ -337,7 +337,7 @@ fn escape_said(classification: Classification, escape: Option<&str>) -> Option<V
 /// ledger's texts on each side of the change, empty where it is not there.
 /// Nothing where the trailers name no entry's id: [`faulted`] says that.
 ///
-/// Holds: REQ-CI-6124; class P -- the escape's entry is the fix's own.
+/// REQ-CI-6124; class P -- the escape's entry is the fix's own.
 #[must_use]
 pub fn escaped(trailers: &str, before: &str, after: &str) -> Vec<Verdict> {
     let Some(id) = values(trailers, ESCAPE)

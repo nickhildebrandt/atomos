@@ -8,7 +8,7 @@
 //! `org.gnome.SessionManager`, which the shell asks for suspending and the
 //! session's end alike. Each fake records what it was asked.
 //!
-//! Requirements: roadmap M22.12 (the quick settings: brightness, Do Not
+//! Roadmap M22.12 (the quick settings: brightness, Do Not
 //! Disturb, the system row), decision 0215 (the settings daemon's
 //! interface), decision 0217 (each setting through its one owner), M22.94
 //! (the session's end through the session manager), M22.377 (suspending
@@ -1424,7 +1424,7 @@ fn device_items(menu: &QuickSettingsMenu, item: Item, action: &str) -> Vec<(Stri
 }
 
 fn a_menu_of_devices_keeps_its_focus_as_devices_come_and_go() {
-    // Requirement: R11.4, everything reachable by keyboard -- the menu made
+    // R11.4, everything reachable by keyboard -- the menu made
     // again under a person in it. Technique: state transition (a device
     // come, the focused one gone). Oracle: the window's focus, on the item
     // of the device that had it, or the first where it is gone.
@@ -1765,7 +1765,7 @@ fn power_entry(menu: &QuickSettingsMenu, name: &str) -> gtk::Button {
 }
 
 fn an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why() {
-    // Requirement: M22.377 -- an answer the panel cannot get shows the
+    // M22.377 -- an answer the panel cannot get shows the
     // entry greyed with a reason a person understands, never an entry
     // that fails and never one hidden as if the machine could not.
     // Technique: state transition (refused, then offered again). Oracle:
@@ -1884,7 +1884,7 @@ fn an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why(
 }
 
 fn a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_questions() {
-    // Requirement: M22.377. Technique: error guessing (a session manager
+    // M22.377. Technique: error guessing (a session manager
     // of another shape). Oracle: gnome-session's former interface, a
     // boolean for each question, which serves none of them as the menu
     // asks them -- hidden, the session's end with them --; a question it

@@ -37,6 +37,7 @@ fn as_described() -> Machines {
     Machines::of(1, qemu::MEMORY, machine::Display::OF_A_MACHINE)
 }
 
+/// Verifies: C-HARDENING-22.
 #[test]
 fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts() {
     // Decision 0061, stage 3: one bit of the system's first block -- the
@@ -174,6 +175,7 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-198
 #[test]
 fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // Decisions 0061, 0067 and 0098, stage 3: a newer version pushed with
@@ -182,7 +184,6 @@ fn a_version_pushed_into_the_other_slot_starts_and_is_marked_good() {
     // stops the firewall, which every machine keeps on while it runs
     // (decision 0086 as amended 2026-12-24): the machine's own stop is not
     // refused.
-    // Verifies: REQ-FIREWALL-198
     let _machines = qemu::declared(super::flipped_as_updated());
     pushed_started_and_marked_good(
         &workspace(),

@@ -642,6 +642,7 @@ fn a_disk_with_no_system_in_its_slot_starts_its_uki_at_the_fallback_path() {
     }
 }
 
+/// Verifies: C-LAYOUT-1.
 #[test]
 fn a_system_larger_than_its_slot_is_refused_naming_both_sizes() {
     assert!(disk::holds(SYSTEM, VERITY).is_ok());
@@ -1016,7 +1017,7 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
 
 #[test]
 fn a_disk_without_a_system_in_its_slot_carries_no_installation_s_mark() {
-    // Verifies: the installation's mark is an installation's -- a disk with
+    // The installation's mark is an installation's -- a disk with
     // a system in its slot, which the test above holds -- and never a
     // medium's or a prober's, which start no system that makes a key
     // (roadmap M4.276). Technique: partition over what is beside the UKI
@@ -1248,6 +1249,7 @@ fn free_space_is_taken_before_anything_is_shrunk() {
     );
 }
 
+/// Verifies: C-LAYOUT-2.
 #[test]
 fn a_foreign_partition_is_never_shrunk_and_one_of_atomos_s_keeps_its_margin() {
     const GIB: u64 = 1 << 30;

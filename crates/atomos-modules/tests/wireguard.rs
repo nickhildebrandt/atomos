@@ -316,9 +316,9 @@ fn held_broken_mended(claim: &atomos_config::expectations::Expectation, again: &
     )
 }
 
+/// Verifies: REQ-FIREWALL-210
 #[test]
 fn a_link_s_other_end_at_a_fixed_address_is_answered_from_the_start() {
-    // Verifies: REQ-FIREWALL-210
     // attack-r9-1, Q-274: the address a link's other end is reached at,
     // where it is fixed, is counted on what WireGuard answers it from the
     // ruleset's load -- a constant set, which no program changes -- and

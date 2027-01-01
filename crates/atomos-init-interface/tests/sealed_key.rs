@@ -399,7 +399,7 @@ fn a_host_key_is_taken_only_sealed_as_atomos_seals_it() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: Q-205 and decision 0074 -- PID 1's own reader of base64,
+    /// Q-205 and decision 0074 -- PID 1's own reader of base64,
     /// a needed difference from the one base64 (PID 1 links no OpenSSL),
     /// reads what the one base64 writes as the bytes written. Technique:
     /// differential, over any bytes. Oracle: `atomos_cryptography::base64`.
@@ -411,7 +411,7 @@ proptest! {
         prop_assert_eq!(base64(written.as_bytes()), Some(bytes));
     }
 
-    /// Requirement: Q-205 -- what PID 1's reader takes of a text without
+    /// Q-205 -- what PID 1's reader takes of a text without
     /// white space, the one base64 reads to the same bytes: PID 1 reads no
     /// looser than atomos writes. Technique: differential, over texts of
     /// base64's alphabet, its padding and a stray character. Oracle:

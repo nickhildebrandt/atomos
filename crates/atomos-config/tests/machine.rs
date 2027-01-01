@@ -503,7 +503,7 @@ fn the_networks_checked_at_boot_are_those_updated_on_that_the_machine_binds_to_a
 
 #[test]
 fn the_cards_a_machine_s_settings_bond_are_counted_where_the_ingress_program_judges() {
-    // Requirement: a bond the settings file declares, which validating the
+    // A bond the settings file declares, which validating the
     // configuration alone cannot see, is counted card by card once the
     // machine is bound, and the build refused where the program's table of
     // interfaces has no room (decision 0086; archreview-r39 R39-10).

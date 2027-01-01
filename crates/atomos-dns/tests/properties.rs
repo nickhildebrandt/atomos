@@ -259,7 +259,7 @@ proptest! {
         message in a_message(),
         cut in any::<prop::sample::Index>(),
     ) {
-        // Verifies: decision 0271 (one reader of DNS), RFC 1035 section
+        // Decision 0271 (one reader of DNS), RFC 1035 section
         // 4.1.
         // Technique: property-based, metamorphic -- the prefix of a
         // message's bytes, cut at any byte past its header, read against
@@ -289,7 +289,7 @@ proptest! {
     fn what_a_prefix_reads_of_any_bytes_is_what_their_whole_message_holds(
         bytes in vec(any::<u8>(), 0..=300),
     ) {
-        // Verifies: decision 0271.
+        // Decision 0271.
         // Technique: property-based over any bytes. Oracle: `read`, the
         // whole message's reader -- bytes read whole are read alike, and
         // what is read of a prefix is a message whose items its header
@@ -315,9 +315,9 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-FORMAT-289; decision 0271 as amended 2026-12-30 -- the writer
     #[test]
     fn a_message_written_reads_back_as_it_was(message in a_message()) {
-        // Verifies: REQ-FORMAT-289; decision 0271 as amended 2026-12-30 -- the writer
         // compresses (RFC 1035 section 4.1.4) by unicast DNS's rules and by
         // multicast DNS's. Oracle: the one reader, which refuses a pointer
         // that does not point back (RFC 9267 section 2); the message

@@ -1713,7 +1713,7 @@ mod tests {
         assert_eq!(journal.identifier, name);
     }
 
-    /// Requirement: every entry is said from the line that calls `say`
+    /// Every entry is said from the line that calls `say`
     /// (CONTRIBUTING §5d rule 27, decision 0256 §1) -- the process's `say`,
     /// its unidentified form and a journal handed through the code alike.
     /// Oracle: the line `line!()` names, counted by the process's limit and

@@ -52,6 +52,7 @@ use atomos_greeter::messages::DOMAIN;
 /// ([`Catalogues::findings`]): the template, each catalogue's messages and
 /// form, the untranslated list, `LINGUAS`, the plural rules and the access
 /// keys.
+///
 /// Verifies: R9.4, R9.5. Technique: property over every shipped catalogue of
 /// the app. Oracle: the test kit's checks, each finding named.
 #[test]

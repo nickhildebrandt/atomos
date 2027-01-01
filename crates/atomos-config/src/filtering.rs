@@ -637,7 +637,7 @@ mod tests {
         assert_eq!(written.len(), BOGONS.len());
     }
 
-    /// Requirement: a martian is a loopback, multicast, reserved or
+    /// A martian is a loopback, multicast, reserved or
     /// broadcast source (RFC 1122 3.2.1.3, RFC 1112 4). Technique: the
     /// derived list against the RFCs' blocks, written out. Oracle: RFC 1122
     /// and RFC 5771.

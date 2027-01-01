@@ -1195,7 +1195,7 @@ pub(in crate::tls) mod tests {
         assert_eq!(serving.join().expect("served"), Ok(()));
     }
 
-    // Requirement: item 3 of the brief httpsclient -- a client offers the
+    // Item 3 of the brief httpsclient -- a client offers the
     // protocols it is made offering by ALPN, and the one the server agreed
     // is its stream's; a name ALPN's list cannot carry is refused before
     // OpenSSL is asked. Technique: a server speaking `http/1.1` asked by a

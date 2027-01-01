@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn a_pin_is_written_a_fact_a_line_and_read_back_as_it_was() {
-        // Requirement: the pin's format (module documentation). Technique:
+        // The pin's format (module documentation). Technique:
         // a known answer. Oracle: the format as the documentation writes it.
         let pin = openzfs();
         let text = pin.text();
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn a_library_is_the_file_its_development_link_leads_to() {
-        // Requirement: `link` takes libraries by the linker's names, and
+        // `link` takes libraries by the linker's names, and
         // links the pinned file (zfssysroot, item 3). Technique: a known
         // answer, a chain of links, and each way a chain ends in no file.
         // Oracle: `-lzfs` finds `libzfs.so`, which names the file.
@@ -431,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_library_of_the_line_s_layout_is_found_in_usr_lib_and_multiarch_comes_first() {
-        // Requirement: a component the line's recipes build lays its
+        // A component the line's recipes build lays its
         // libraries in the line's `/usr/lib` (atomos_base_line::BASE), and
         // `link` takes them there (mediacodec, the FFmpeg component).
         // Technique: a chain of links in `usr/lib`; the same name in both
@@ -479,7 +479,7 @@ mod tests {
 
     #[test]
     fn every_line_of_no_form_a_pin_has_is_refused_by_its_number() {
-        // Requirement: a pin reads strictly. Technique: one case per
+        // A pin reads strictly. Technique: one case per
         // refusal. Oracle: the format, and the line each case breaks.
         let pin = openzfs().text();
         let replaced = |from: &str, to: &str| pin.replacen(from, to, 1);
@@ -580,7 +580,7 @@ mod tests {
 
     #[test]
     fn a_pin_without_the_step_address_after_its_component_is_refused_by_its_line() {
-        // Requirement: a pin names the step key its component was built
+        // A pin names the step key its component was built
         // under, after the component's line (module documentation).
         // Technique: one case per refusal -- the key's line missing, the
         // pin ending after the component, a key not of the digest's form.
@@ -609,7 +609,7 @@ mod tests {
 
     #[test]
     fn a_path_named_twice_or_out_of_order_is_refused() {
-        // Requirement: one order, each path once. Technique: both breaks.
+        // One order, each path once. Technique: both breaks.
         // Oracle: the order of paths as strings.
         let key = "cd".repeat(32);
         let text = format!("component openzfs 2.4.5\nkey {key}\nlink b/c d\nlink a/b c\n");
@@ -644,7 +644,7 @@ mod tests {
                 1..8,
             ),
         ) {
-            // Requirement: what is written is read back (module
+            // What is written is read back (module
             // documentation). Technique: a property over generated pins.
             // Oracle: the identity.
             let entries = files
@@ -660,7 +660,7 @@ mod tests {
 
         #[test]
         fn whatever_text_is_read_or_refused_and_a_path_read_stays_inside(text in "\\PC{0,200}") {
-            // Requirement: no path of a pin leads out of the sysroot.
+            // No path of a pin leads out of the sysroot.
             // Technique: a property over arbitrary text. Oracle: the
             // path's parts.
             if let Ok(pin) = read(&text) {

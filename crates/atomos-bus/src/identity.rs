@@ -119,7 +119,7 @@ mod tests {
         }
     }
 
-    /// Requirement: no pidfd, no identity (CVE-2026-16730's rule).
+    /// No pidfd, no identity (CVE-2026-16730's rule).
     /// Technique: partition, the invalid class. Oracle: decision 0228.
     #[test]
     fn a_connection_whose_process_cannot_be_named_is_refused() {
@@ -129,7 +129,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a live process is placed by its group (decision 0216).
+    /// A live process is placed by its group (decision 0216).
     /// Technique: partition, a unit's group and one below it. Oracle:
     /// systemd's control group layout.
     #[test]
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(below.unit_name(), "-");
     }
 
-    /// Requirement: a group that cannot be read refuses, saying why.
+    /// A group that cannot be read refuses, saying why.
     /// Technique: fault injection, no `/proc` entry. Oracle: atomos-peer's
     /// refusal.
     #[test]
@@ -180,7 +180,7 @@ mod tests {
         );
     }
 
-    /// Requirement: every refusal says its cause (§5d rule 22). Technique:
+    /// Every refusal says its cause (§5d rule 22). Technique:
     /// partition, one of each variant. Oracle: the text.
     #[test]
     fn every_refusal_says_why() {

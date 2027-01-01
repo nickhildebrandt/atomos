@@ -392,6 +392,7 @@ mod tests {
     /// short, a start that is no number -- and of a claim's name and text.
     /// Oracle: proc(5), the start the 22nd field, counted after the name's
     /// last parenthesis; the module's form of a claim.
+    ///
     /// Verifies: REQ-CI-328. Technique: equivalence partitioning of the
     /// processes a claim is made for -- this one, running, and one that
     /// runs no more. Oracle: /proc: the running one named by its start,

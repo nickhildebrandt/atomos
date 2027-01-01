@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn a_disk_attached_late_is_waited_for_and_one_never_attached_is_said() {
-        // Requirement: the install program waits for a disk not attached
+        // The install program waits for a disk not attached
         // yet with one deadline, said, no polling and no pause (setupinstall
         // review, finding 4; the ruling of 2026-12-27), and finds it by the
         // one rule (`serial::found`). Technique: example -- found at once,
@@ -746,7 +746,7 @@ mod tests {
     /// Verifies: M8.64. Technique: partition. Oracle: specification.
     #[test]
     fn a_serial_no_disk_has_is_refused_with_its_line_and_every_disk_attached_by_its_kind() {
-        // Requirement: a mistyped serial is refused naming where the
+        // A mistyped serial is refused naming where the
         // settings name it and every disk attached, its serial and its size
         // by the one description of a disk, each as free to be written
         // over, named for another serial, in use or not opened -- one
@@ -828,7 +828,7 @@ mod tests {
     /// Verifies: M8.64. Technique: partition. Oracle: specification.
     #[test]
     fn serials_no_disk_has_are_refused_beside_disks_held_not_opened_and_named_by_a_link() {
-        // Requirement: as above -- a disk held is said in use, one not
+        // As above -- a disk held is said in use, one not
         // opened with why, one without a serial of its own by udev's link,
         // and one the front end named for another serial as that serial's
         // (setupserials review, findings 1 (a) and 2 (a)). Technique:
@@ -908,7 +908,7 @@ mod tests {
     /// Verifies: M8.64. Technique: example. Oracle: specification.
     #[test]
     fn a_refusal_whose_disks_cannot_be_read_still_says_each_serial_and_its_line() {
-        // Requirement: the missing serial and its place are what a person
+        // The missing serial and its place are what a person
         // corrects the settings by, so they are said even where udev's links
         // cannot be read to say the disks (setupserials review, finding 3).
         // Technique: example, the links' directory a file. Oracle: the
@@ -961,7 +961,7 @@ mod tests {
 
     #[test]
     fn a_node_or_a_link_put_in_place_ends_the_wait_and_none_ends_it_by_its_deadline() {
-        // Requirement: a wait ends as the kernel adds a device's node or
+        // A wait ends as the kernel adds a device's node or
         // udev puts a link by serial in place, and by its deadline where
         // neither comes -- a write or a removal there puts none in place
         // (finding 4; the ruling of 2026-12-27; roadmap M22.622).
@@ -1057,7 +1057,7 @@ mod tests {
 
     #[test]
     fn writes_that_put_nothing_in_place_neither_end_the_wait_nor_start_it_anew() {
-        // Requirement: the wait for a disk ends at the one deadline it was
+        // The wait for a disk ends at the one deadline it was
         // given, however often the loop is woken meanwhile and dispatched
         // again by what puts no node or link in place, never one `longest`
         // after the last wake (coretech-r43 (2); roadmap M22.622). A signal
@@ -1114,7 +1114,7 @@ mod tests {
     /// Verifies: M8.64. Technique: example. Oracle: observation.
     #[test]
     fn a_disk_of_an_imported_pool_is_said_in_use_and_one_beside_it_free() {
-        // Requirement: the refusal of a serial no disk has offers only a
+        // The refusal of a serial no disk has offers only a
         // disk the admission would write over, as the admission's exclusive
         // open finds it -- a disk under a ZFS pool, whose device file
         // systems in the mount table never name, said in use (setupserials

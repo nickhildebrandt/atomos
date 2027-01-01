@@ -868,7 +868,7 @@ mod tests {
 
     #[test]
     fn each_claim_the_prober_asks_is_broken_asked_mended_and_asked_again_a_line_each() {
-        // Requirement: Q-239's breaking run from the networks, and
+        // Q-239's breaking run from the networks, and
         // networks:lease_names_reloaded (decision 0076) -- each claim that
         // held broken by the image, asked by the prober until it fails,
         // mended and asked until it holds again; a lease's name the prober
@@ -961,7 +961,7 @@ mod tests {
 
     #[test]
     fn a_claim_broken_from_the_networks_comes_out_as_its_breaker_mender_and_prober_say() {
-        // Requirement: Q-239, Q-230 -- a breaker that held, one that would
+        // Q-239, Q-230 -- a breaker that held, one that would
         // not run and one the claim has none of, a mender that would not,
         // a claim that held while broken or did not hold again, and a
         // horizon asked beyond it first (M3.150), each said as what it is.
@@ -1069,7 +1069,7 @@ mod tests {
 
     #[test]
     fn a_prober_or_an_image_that_does_not_answer_ends_the_breaking_from_the_networks() {
-        // Requirement: a daemon that says nothing in time is an error of
+        // A daemon that says nothing in time is an error of
         // the run, never a claim's outcome. Technique: error guessing --
         // a silent image, a silent prober. Oracle: the waits' own words.
         let output = Output::new(false);
@@ -1384,7 +1384,9 @@ mod tests {
         );
     }
 
-    /// Requirement: REQ-TEST-894 -- an ask of a broken or mended claim
+    /// Verifies: REQ-TEST-894.
+    ///
+    /// An ask of a broken or mended claim
     /// keeps what the machine's host took from it: the typed value its
     /// answer said, and its sentence stays first in why the run gives.
     /// Technique: partition of the answer -- failed with the host's take,
@@ -1622,7 +1624,7 @@ mod tests {
         .into()
     }
 
-    /// Requirement: Q-230 and Q-239 -- each claim the prober saw hold is
+    /// Q-230 and Q-239 -- each claim the prober saw hold is
     /// broken by the image, asked by the prober (it must fail), mended and
     /// asked again (it must hold); a claim the run leaves unbroken is not
     /// broken, a breaker that would not run is wrong where the daemon says
@@ -1779,7 +1781,7 @@ mod tests {
         format!("TESTD probed {answer} networks:answers/lan/desk [networks.names:7]{outcome}")
     }
 
-    /// Requirement: M3.226 -- a claim counts as shown able to fail
+    /// M3.226 -- a claim counts as shown able to fail
     /// only where it failed as the fault its breaker planted makes it
     /// fail. Technique: decision table over the planted outcome and the
     /// one seen, every pair of the four, and held. Oracle: the brief's
@@ -1834,7 +1836,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M3.226 -- what the image said it broke a claim to is
+    /// M3.226 -- what the image said it broke a claim to is
     /// what it is held to; a claim broken with no outcome said is mended
     /// and its breaker wrong; one not broken is wrong or without a breaker.
     /// Technique: partition of the daemon's answers to `break`, and of what
@@ -1977,8 +1979,10 @@ mod tests {
         );
     }
 
-    /// Verifies: STD-SEC-38 (a VM test with any refusal of any enforcer fails,
-    /// the breaking run's included). Technique: partition -- the daemon's
+    /// Verifies: STD-SEC-38.
+    ///
+    /// A VM test with any refusal of any enforcer fails,
+    /// the breaking run's included. Technique: partition -- the daemon's
     /// last answer held, failed, or not asked. Oracle: testd's answer lines
     /// (docs/boot/testd.md).
     #[test]

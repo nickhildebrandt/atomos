@@ -766,7 +766,7 @@ mod tests {
 
     #[test]
     fn every_status_justification_and_statement_is_judged_as_the_specification_says() {
-        // Requirement: a statement's status holds what OpenVEX and CISA
+        // A statement's status holds what OpenVEX and CISA
         // require of it: `not_affected` a justification or an impact
         // statement, `affected` an action statement, a justification
         // `not_affected`'s alone (decision 0281, R1, R2). Technique: a
@@ -820,7 +820,7 @@ mod tests {
 
     #[test]
     fn a_word_that_is_none_of_cisa_s_refuses_the_statement() {
-        // Requirement: statuses and justifications are CISA's words alone
+        // Statuses and justifications are CISA's words alone
         // (decision 0281, R1). Technique: partitions -- a status of
         // CycloneDX's, a justification of CycloneDX's. Oracle: CISA's four
         // statuses and five justifications.
@@ -842,7 +842,7 @@ mod tests {
 
     #[test]
     fn every_member_the_specification_requires_is_required() {
-        // Requirement: a document is held to the members OpenVEX 0.2.0
+        // A document is held to the members OpenVEX 0.2.0
         // requires and atomos uses (decision 0281, R2). Technique: each
         // required member taken out in turn. Oracle: the schema's
         // `required`, the document's and the statement's.
@@ -892,7 +892,7 @@ mod tests {
 
     #[test]
     fn the_context_names_the_version_read() {
-        // Requirement: a document is read as OpenVEX 0.2.0 only where its
+        // A document is read as OpenVEX 0.2.0 only where its
         // `@context` says it is, and the form before it is refused naming
         // 0.2.0 (decision 0281, R2). Technique: partitions of the context,
         // and 0.0.1's bare vulnerability under 0.2.0's context. Oracle: the
@@ -934,7 +934,7 @@ mod tests {
 
     #[test]
     fn a_statement_s_moment_cascades_from_the_document_and_the_document_s_is_its_latest() {
-        // Requirement: a statement's moment is its own timestamp, or else
+        // A statement's moment is its own timestamp, or else
         // the document's; the document is current by the later of its
         // timestamp and its last update (OpenVEX 0.2.0, "Inheritance Flow";
         // decision 0147). Technique: partitions of each timestamp named or
@@ -989,7 +989,7 @@ mod tests {
 
     #[test]
     fn a_product_is_named_by_its_id_its_identifiers_and_its_hashes() {
-        // Requirement: each product and subcomponent is named by an `@id`
+        // Each product and subcomponent is named by an `@id`
         // or identifiers, a package URL read where it is one, its SHA-256
         // read as a digest (decision 0281, R2; M4.105). Technique:
         // partitions of what names it. Oracle: the specification's Product
@@ -1048,7 +1048,7 @@ mod tests {
 
     #[test]
     fn a_product_named_by_nothing_or_falsely_refuses_its_statement() {
-        // Requirement: a statement is about products it names, each named
+        // A statement is about products it names, each named
         // so that it can be found (decision 0281, R2, R4). Technique:
         // partitions -- no product, one named by nothing, identifiers that
         // name nothing, a package URL that does not read, two package URLs
@@ -1135,7 +1135,7 @@ mod tests {
 
     #[test]
     fn every_hash_of_the_appendix_reads_by_its_name() {
-        // Requirement: a hash's algorithm is one of OpenVEX's appendix A
+        // A hash's algorithm is one of OpenVEX's appendix A
         // (decision 0281, R2). Technique: every value. Oracle: the
         // appendix's table of hash labels.
         for algorithm in Algorithm::ALL {
@@ -1157,7 +1157,7 @@ mod tests {
 
     #[test]
     fn a_document_cannot_speak_in_atomos_s_name_nor_join_by_its_aliases() {
-        // Requirement: whoever an OpenVEX document says wrote it, it is a
+        // Whoever an OpenVEX document says wrote it, it is a
         // third party's and its author unverified; the aliases it lists are
         // recorded and name no other vulnerability (decision 0281, R1;
         // decision 0075). Technique: hostile partition -- the author
@@ -1179,7 +1179,7 @@ mod tests {
 
     #[test]
     fn a_statement_s_version_0_is_taken_as_its_default() {
-        // Requirement: a statement's version is read as OpenVEX 0.2.0 has
+        // A statement's version is read as OpenVEX 0.2.0 has
         // it -- "Optional integer representing the statement's version
         // number. Defaults to zero, required when incremented." (the
         // specification's table of a statement's fields) -- so that a
@@ -1196,7 +1196,7 @@ mod tests {
 
     #[test]
     fn every_member_read_is_kept_as_written() {
-        // Requirement: what a statement says beside its status is kept, to
+        // What a statement says beside its status is kept, to
         // be shown with it (decision 0281, R1). Technique: an example of
         // every optional member. Oracle: the document as written.
         let mut value = document(
@@ -1233,7 +1233,7 @@ mod tests {
 
     #[test]
     fn every_bound_holds_at_its_edge_and_refuses_past_it() {
-        // Requirement: a document is read within bounds of size and count,
+        // A document is read within bounds of size and count,
         // the count before anything is built (decision 0281, R2; M4.105).
         // Technique: boundary values, each bound at its edge and one past.
         // Oracle: the bounds as stated.
@@ -1282,7 +1282,7 @@ mod tests {
 
     #[test]
     fn the_algorithms_and_statuses_are_the_specification_s_words() {
-        // Requirement: the words read are OpenVEX's own (decision 0281,
+        // The words read are OpenVEX's own (decision 0281,
         // R2). Technique: every value. Oracle: appendix A, and the
         // specification's status labels.
         assert_eq!(
@@ -1312,7 +1312,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_end_in_a_document_or_its_error(bytes in any::<Vec<u8>>()) {
-            // Requirement: no input makes the reader panic (CONTRIBUTING §7).
+            // No input makes the reader panic (CONTRIBUTING §7).
             // Technique: property over arbitrary bytes. Oracle: the reader
             // returns.
             let _ = read(&bytes);
@@ -1323,7 +1323,7 @@ mod tests {
             name in "[A-Z]{3}-[0-9]{4}-[0-9]{1,6}",
             products in proptest::collection::vec("[a-z]{1,8}", 1..6),
         ) {
-            // Requirement: a statement is read with its vulnerability and
+            // A statement is read with its vulnerability and
             // every product it names, in its order (decision 0281, R2).
             // Technique: property over generated statements. Oracle: the
             // statement as written.

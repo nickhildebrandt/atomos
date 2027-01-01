@@ -148,7 +148,7 @@ fn at_the_deadline_every_inhibitor_is_overridden_and_a_second_before_it_none() {
 
 #[test]
 fn a_version_of_no_deadline_is_held_by_an_inhibitor_for_as_long_as_it_is_held() {
-    // Requirement: D-20261229-2152-4 -- only a version marked
+    // D-20261229-2152-4 -- only a version marked
     // security-critical enforces its restart; any other waits for the
     // machine's next restart, which an inhibitor holds. Technique: state
     // transitions of the inhibitor, with and without a person, a year on;

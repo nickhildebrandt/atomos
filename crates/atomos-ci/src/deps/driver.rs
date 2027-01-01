@@ -438,7 +438,7 @@ mod tests {
         assert_eq!(installed("no mark"), Vec::<String>::new());
     }
 
-    /// Requirement: the build program links no C library but the ones
+    /// The build program links no C library but the ones
     /// README's first step installs (decision 0200). Technique: the
     /// breaker -- the graph of 2026-12-29, the decoder's libraries through
     /// atomos-ci -- beside the graph as it stands. Oracle: the decision --

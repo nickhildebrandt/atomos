@@ -902,7 +902,7 @@ mod tests {
     use super::{ANSWER_BOUND_US, Answer, Asked, Awaited, Awaits, Kind, Liveness, kind_of_access};
     use crate::desktop::responsiveness::Outcome;
 
-    /// Requirement: only a client the grant judged a part of the shell --
+    /// Only a client the grant judged a part of the shell --
     /// one of `atomos_programs::SHELL_PARTS` -- is ever ended for not
     /// answering; the greeter, the lock screen and every other privileged
     /// role, and every application, never are. Technique: exhaustive over

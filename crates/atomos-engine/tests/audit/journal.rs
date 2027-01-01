@@ -110,7 +110,9 @@ fn a_service_whose_streams_the_journal_reads_or_a_conversation_carries_is_let_th
     }
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: a service is refused
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// A service is refused
 /// where either stream leads where no journal reads it -- nowhere, to a
 /// file of its own, to a terminal or a connection its input is not --
 /// named by its unit, its stream and the lead, the output before the
@@ -205,7 +207,9 @@ fn a_stream_no_journal_reads_is_refused_naming_where_it_leads() {
     }
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: the refusal says what
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// The refusal says what
 /// it found as a person reads it. Technique: partition by lead. Oracle:
 /// the lead's own words.
 #[test]
@@ -226,7 +230,9 @@ fn where_a_stream_leads_is_said_in_words() {
     }
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: a service's streams
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// A service's streams
 /// are read as systemd reads its unit -- the last assignment that names a
 /// lead, of the unit's file and every drop-in over it, the drop-in of the
 /// directory that takes precedence before another's of the same name, a
@@ -321,7 +327,9 @@ fn a_service_s_streams_are_the_last_its_unit_and_drop_ins_say() {
     );
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: of units of one name,
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// Of units of one name,
 /// the one in the directory that takes precedence is the one read, and a
 /// unit any directory of the manager alone holds is read. Technique:
 /// partition by directory of the machine's manager's search path. Oracle:
@@ -380,7 +388,9 @@ fn of_units_of_one_name_the_one_in_the_directory_that_takes_precedence_is_read()
     );
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: what a unit leaves
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// What a unit leaves
 /// to its manager is judged by the manager's defaults as the image
 /// configures them -- a package that changes `DefaultStandardOutput=`
 /// changes every unit that says nothing -- and only where systemd takes
@@ -484,7 +494,9 @@ fn what_a_unit_leaves_unsaid_is_the_manager_s_default_as_the_image_sets_it() {
     }
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: where the manager
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// Where the manager
 /// leaves output to inherit, a service's output is the file its input is,
 /// a file of its own the journal does not read, and refused for it.
 /// Technique: partition by what the unit says of its errors. Oracle:
@@ -511,7 +523,9 @@ fn output_inherited_from_a_file_input_is_that_file_and_refused() {
     );
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: a file's path is
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// A file's path is
 /// judged once its specifiers are resolved, so a file of its own named by
 /// a directory's specifier is refused as one named by its path -- the
 /// machine's manager's by the path the image determines, a person's as
@@ -591,7 +605,9 @@ fn a_file_named_by_its_specifiers_is_a_file_of_its_own() {
     }
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: the manager's
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// The manager's
 /// configuration is read as systemd reads it -- its file, the first found
 /// of /etc's and /usr/lib's, then its drop-ins by name, the one of the
 /// directory that takes precedence before another's of the same name, only
@@ -642,7 +658,9 @@ fn the_manager_s_configuration_is_read_in_systemd_s_order() {
     }
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: the journal's own
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// The journal's own
 /// daemon, whose words cannot go through itself, is the one service the
 /// rule is about rather than for -- the machine's journal and a
 /// namespace's, by the names of their units, for a stream that goes
@@ -698,7 +716,9 @@ fn the_journal_s_own_daemon_is_what_the_rule_is_about_and_no_unit_beside_it() {
     }
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: a person's services
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// A person's services
 /// are held to the journal as the machine's are, read from the person's
 /// manager's own directories and with its own defaults -- `user.conf`,
 /// never `system.conf` -- and the machine's are named first. Technique:
@@ -773,7 +793,9 @@ fn a_person_s_services_are_held_to_the_journal_with_their_manager_s_defaults() {
     );
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: the build refuses the
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// The build refuses the
 /// image, names the lines that lead the stream where it leads, and says
 /// what to do. Technique: partition by where the line is (the unit, a
 /// drop-in, the manager's configuration, an input followed). Oracle:
@@ -946,7 +968,9 @@ fn what_the_rule_says(
     }
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: a service of a
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// A service of a
 /// package the person alone adds -- by the project's `packages`, or as
 /// what such a package depends on -- whose stream no journal reads is
 /// told, not refused: a warning naming the unit, the stream, the lines,
@@ -994,7 +1018,9 @@ fn a_service_of_a_package_the_person_alone_adds_is_told_not_refused() {
     );
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: a service of a
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// A service of a
 /// package atomos brings is refused, whoever else asked for it -- a
 /// module's step by name, what a module's package or Debian's base
 /// depends on -- as is one of a package nobody asked for, and a unit no
@@ -1060,7 +1086,9 @@ fn a_service_of_a_package_atomos_brings_is_refused_whoever_else_asked() {
     ));
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: who asked for a
+/// Verifies: REQ-BUILD-13, STD-DIAG-04.
+///
+/// Who asked for a
 /// package is read from the build's plan -- the project's `packages`, each
 /// once, for the person; what every other step installs by name for
 /// atomos, a name both ask for among them. Technique: partition by who
@@ -1118,7 +1146,9 @@ fn who_asked_for_a_package_is_read_from_the_plan() {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-BUILD-13, STD-DIAG-04. Requirement: whatever a unit
+    /// Verifies: REQ-BUILD-13, STD-DIAG-04.
+    ///
+    /// Whatever a unit
     /// and the manager say of the streams, the rule answers and never
     /// panics; a drop-in that sends both streams to the journal always
     /// makes the unit pass; one that sends its output nowhere always makes

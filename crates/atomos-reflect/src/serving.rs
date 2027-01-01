@@ -1242,9 +1242,9 @@ mod tests {
         });
     }
 
+    /// Verifies: REQ-NET-865. Technique: boundary of the budget of bytes
     #[test]
     fn what_a_sender_s_datagrams_make_the_reflector_send_stops_at_its_budget_of_bytes() {
-        // Verifies: REQ-NET-865. Technique: boundary of the budget of bytes
         // sent -- twenty responses of about 8,000 bytes from one sender at
         // once, each of new records, which the budget of datagrams heard
         // admits (50 at once) and which come to about 120 datagrams of
@@ -1321,9 +1321,9 @@ mod tests {
         });
     }
 
+    /// Verifies: REQ-NET-865. Technique: boundary of the budget of bytes
     #[test]
     fn what_a_sender_s_searches_make_the_ssdp_reflector_send_stops_at_its_budget_of_bytes() {
-        // Verifies: REQ-NET-865. Technique: boundary of the budget of bytes
         // sent -- fifty searches at once from one host of the loopback,
         // which the budget of datagrams heard admits (50 at once), each
         // passed to forty hosts of its own network: about 160,000 bytes,

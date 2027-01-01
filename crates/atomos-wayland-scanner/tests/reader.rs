@@ -5,7 +5,7 @@
 //! refuses -- refused at its file, line and column, never passed over and
 //! never a panic, whatever the text.
 //!
-//! Requirement: M22.74 (the XML read strictly) and CONTRIBUTING's rule of
+//! M22.74 (the XML read strictly) and CONTRIBUTING's rule of
 //! adopted readers of published grammars, which holds the reader to its
 //! grammar owner's reference tool: wayland 1.26.0's `src/scanner.c` and
 //! `protocol/wayland.dtd`, inside the release tarball `pins.yaml` pins.
@@ -792,11 +792,15 @@ const RULES: &[Rule] = &[
     },
 ];
 
-/// Verifies: M22.74 (the XML read strictly), CONTRIBUTING's rule of
+/// Verifies: M22.74.
+///
+/// The XML read strictly, CONTRIBUTING's rule of
 /// readers of published grammars. Technique: specification-based, one
 /// case per rule of the reference tool (as libwayland's own
 /// tests/scanner-test.sh asserts each bad input's line). Oracle: the
 /// reference tool's rules and the place of the element that breaks each.
+///
+/// Verifies: C-REFUSALS-2, C-REFUSALS-3.
 #[test]
 fn the_reference_tool_s_rules() {
     for rule in RULES {

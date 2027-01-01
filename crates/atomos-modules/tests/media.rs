@@ -537,7 +537,7 @@ fn each_sound_unit_opens_as_many_files_as_the_session_s_own_programs() {
 
 #[test]
 fn the_place_of_wireplumber_s_state_is_made_the_person_s_before_her_login() {
-    // Requirement: a place a unit binds is made, the person's, before the
+    // A place a unit binds is made, the person's, before the
     // unit starts (the coordinator's ruling (b) of 2026-12-23). Technique:
     // the rules the storage module writes for a person with sound and no
     // desktop. Oracle: tmpfiles.d(5): `d` makes a directory, and every
@@ -569,7 +569,7 @@ fn the_place_of_wireplumber_s_state_is_made_the_person_s_before_her_login() {
 
 #[test]
 fn a_person_of_the_sound_stack_the_planner_does_not_write_is_refused() {
-    // Requirement: the build runs only what the planner wrote, and refuses
+    // The build runs only what the planner wrote, and refuses
     // a step it did not write rather than guess at it. Technique: the
     // planned step with each line of its persons broken in one way. Oracle:
     // the planner's own line, `person:uid` with a number (the test above).

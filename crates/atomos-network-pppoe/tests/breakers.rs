@@ -418,7 +418,7 @@ mod reviewed_again {
 
     #[test]
     fn a_client_is_printed_with_its_password_withheld() {
-        // Requirement: a password is never printed (decision 0156), the
+        // A password is never printed (decision 0156), the
         // client's bounded credentials included. Technique: partition (the
         // client as made from settings); oracle: specification -- the
         // account printed, the password's bytes nowhere.

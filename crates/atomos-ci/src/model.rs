@@ -469,6 +469,7 @@ mod tests {
         );
     }
 
+    /// Verifies: C-PIPELINE-5, C-PIPELINE-11.
     #[test]
     fn the_stages_are_the_tiers_of_decision_0059() {
         let in_tier = |tier| -> Vec<&str> {
@@ -545,7 +546,7 @@ mod tests {
         assert!(Stage::Replay.compiles());
     }
 
-    // Requirement: a stage whose work is the change's size says what its
+    // A stage whose work is the change's size says what its
     // work is counted in, and only such a stage (roadmap M0.440): the
     // commit stage's commits, the secrets stage's files and versions; the
     // other stages of stage 1 read the whole tree; `affected` and `flakes`,

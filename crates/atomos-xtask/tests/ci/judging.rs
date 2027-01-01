@@ -130,7 +130,7 @@ fn judged_by(fixture: &Fixture, arguments: &[&str], input: &[u8]) -> Said {
     Said::from(run.stdin(input).output().expect("ran"))
 }
 
-// Requirement: roadmap M0.268 -- a test the judge calls slow is said with
+// Roadmap M0.268 -- a test the judge calls slow is said with
 // the phase of it that grew, by the test's record in the run's evidence,
 // and each test's phases are kept for the runs after it.
 // Technique: example of a phase made slower (the build, its level 50 s,
@@ -213,7 +213,7 @@ fn the_judge_names_the_phase_that_grew_and_keeps_every_test_s_phases() {
     );
 }
 
-// Requirement: roadmap M0.268, §6a -- nothing silent: a record that cannot
+// Roadmap M0.268, §6a -- nothing silent: a record that cannot
 // be read is said beside its test, which is judged by its time alone; a
 // judge that cannot read the history of phases, or keep the phases, fails
 // and says which. Technique: fault injection and partition of command
@@ -459,7 +459,7 @@ fn a_replay_holds_a_stage_to_its_level_for_the_work_it_did() {
     );
 }
 
-// Requirement: a run the shell script timed is kept by the driver, as
+// A run the shell script timed is kept by the driver, as
 // every row is, in the one form its header names, the fields it does not
 // measure unsaid (the coordinator's ruling on rulescost's history rows,
 // 2026-12-27). Technique: state transition (no history, one row, two;
@@ -564,7 +564,7 @@ fn a_run_the_shell_script_timed_is_kept_as_a_row_of_the_one_form() {
     );
 }
 
-// Requirement: a history the judge cannot read, or `keep` cannot write,
+// A history the judge cannot read, or `keep` cannot write,
 // fails the run and names it, rather than judge without it or lose the
 // row. Technique: fault-injection (the phases' history a directory; a
 // history beneath a plain file). Oracle: the exit code; the path said.
@@ -623,7 +623,7 @@ fn a_history_that_cannot_be_read_or_written_fails_the_run_naming_it() {
     );
 }
 
-// Requirement: where a history a task judges by was kept in an older form,
+// Where a history a task judges by was kept in an older form,
 // left behind, the run says once per program that its level begins anew,
 // never silently and never once a history or a row (the coordinator's
 // ruling on rulescost's history rows, 2026-12-27). Technique: partition
@@ -689,7 +689,7 @@ fn a_judge_over_a_history_of_an_older_form_says_its_level_begins_anew_once() {
     assert!(said.output.ends_with("100\tt\n"), "{said:?}");
 }
 
-// Requirement: as above, for the acceptance runner's history of what each
+// As above, for the acceptance runner's history of what each
 // test held in memory: kept in an older form, it is left behind, and the
 // runner says once that its level begins anew. Technique: example (a
 // history of an older form, no test named). Oracle: the words the ruling
@@ -725,7 +725,7 @@ fn the_acceptance_runner_over_a_memory_of_an_older_form_says_its_level_begins_an
     assert!(said.all().contains(&memory), "{said:?}");
 }
 
-// Requirement: a stage's level must not vanish silently: where the
+// A stage's level must not vanish silently: where the
 // machine kept its stages' history in an older form, the run leaves it
 // behind, kept aside, begins the history anew in the one form, and says
 // once per program that its level begins anew (the coordinator's ruling
@@ -790,7 +790,7 @@ fn committed_at(fixture: &Fixture, message: &str, at: &str) {
     assert!(said.status.success(), "{said:?}");
 }
 
-// Requirement: stage 1's processor figure from the machines' kept
+// Stage 1's processor figure from the machines' kept
 // histories (the coordinator's brief rulescost, archreview-r65's addendum):
 // the median level and three robust spreads over every whole run of the
 // commit tier since the bound last stepped, with their count by machine,

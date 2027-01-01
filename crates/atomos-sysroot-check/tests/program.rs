@@ -12,7 +12,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-sysroot-check");
 
 #[test]
 fn the_sysroot_is_said_as_its_pins_or_refused_by_one_sentence_naming_what_lays_it() {
-    // Requirement: a missing or stale sysroot is said in one sentence that
+    // A missing or stale sysroot is said in one sentence that
     // names the command laying it, before anything compiles (zfssysroot,
     // item 3); asked `components`, the sysroot and each component's
     // release and pin are answered (decision 0261, the generator's sysroot

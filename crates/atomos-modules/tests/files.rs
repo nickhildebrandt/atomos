@@ -122,7 +122,7 @@ fn a_copied_file_holds_what_its_source_held() {
     );
 }
 
-/// Requirement: roadmap M18.55 and Q-099, the greeting of a login is the
+/// Roadmap M18.55 and Q-099, the greeting of a login is the
 /// identity module's, and a project's own replaces it only where the copy
 /// says so. Technique: the same copy with the field and without. Oracle:
 /// the build's refusal of two writers of one file, naming the module that
@@ -160,6 +160,7 @@ fn a_file_that_is_not_text_survives_being_copied() {
     assert_eq!(image.read("/usr/share/blob").expect("the copy"), bytes);
 }
 
+/// Verifies: C-REPRODUCIBILITY-3.
 #[test]
 fn a_copy_without_a_declared_mode_has_gits_whatever_the_checkout_made_it() {
     // The umask of whoever checked the project out made these modes; an

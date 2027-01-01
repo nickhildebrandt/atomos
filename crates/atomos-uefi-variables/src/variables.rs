@@ -511,7 +511,7 @@ mod tests {
 
     #[test]
     fn a_variable_is_read_whole_and_one_not_there_or_not_yet_written_is_none() {
-        // Requirement: a reader is told a variable's attributes and data,
+        // A reader is told a variable's attributes and data,
         // and nothing where there is none. Technique: partition -- there,
         // absent, made and unwritten, cut short, unreadable. Oracle:
         // efivarfs_file_read.
@@ -624,7 +624,7 @@ mod tests {
 
     #[test]
     fn a_variable_made_is_left_where_it_is_there_and_spent_through_what_made_it() {
-        // Requirement: a variable atomos makes and keeps open -- atomos
+        // A variable atomos makes and keeps open -- atomos
         // Setup's LoaderEntryOneShot -- is spent through what made it,
         // though the kernel made it immutable; one somebody made already is
         // theirs. Technique: state transition on the stand-in. Oracle:
@@ -687,7 +687,7 @@ mod tests {
 
     #[test]
     fn a_replacement_lifts_the_immutable_flag_and_lays_it_again() {
-        // Requirement: the flag is lifted and laid again by the call that
+        // The flag is lifted and laid again by the call that
         // writes (the brief firmwarevariables). Technique: state
         // transition -- a known variable without the flag, an unknown one
         // with it, the writer without the capability, the capability lost
@@ -780,7 +780,7 @@ mod tests {
 
     #[test]
     fn a_flag_a_person_laid_on_a_variable_the_kernel_knows_is_never_lifted() {
-        // Requirement: decision 0061 -- the kernel never makes `BootOrder`
+        // Decision 0061 -- the kernel never makes `BootOrder`
         // or a `Boot####` immutable, so a flag on one is a person's, who
         // pinned it: refused, said with how it is lifted, nothing written.
         // Technique: state transition -- each writing call on a pinned
@@ -827,7 +827,7 @@ mod tests {
 
     #[test]
     fn an_authenticated_append_adds_to_the_variable_and_one_not_authenticated_is_refused() {
-        // Requirement: a signature database's entries are appended under
+        // A signature database's entries are appended under
         // the authentication by time stamp (05-dbxappend's writes).
         // Technique: example and a refusal. Oracle: UEFI 2.10 section
         // 8.2.2: EFI_VARIABLE_AUTHENTICATION_2 -- EFI_TIME, then
@@ -902,7 +902,7 @@ mod tests {
 
     #[test]
     fn efivarfs_s_calls_are_made_on_a_directory_of_files_as_they_are() {
-        // Requirement: the calls of a place of efivarfs reach the kernel's
+        // The calls of a place of efivarfs reach the kernel's
         // file system as they are. Technique: each call on the test's own
         // file system, whose files carry no immutable flag. Oracle: the
         // files' bytes.
@@ -1005,7 +1005,7 @@ mod tests {
         fn any_calls_read_back_as_a_model_of_them_and_leave_the_flags_as_they_were(
             calls in proptest::collection::vec(call(), 0..24),
         ) {
-            // Requirement: what the five calls write reads back, the flag
+            // What the five calls write reads back, the flag
             // the kernel laid is laid again after every write, and a
             // person's flag is never lifted (REQ-BOOT-260). Technique:
             // property, write then read, over any sequence of calls.

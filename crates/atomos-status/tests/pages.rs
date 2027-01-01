@@ -710,7 +710,7 @@ fn a_problem_too_wide_for_its_line_says_where_to_read_it_whole() {
     );
 }
 
-/// Requirement: a state the machine's source said is shown in what it
+/// A state the machine's source said is shown in what it
 /// means, the source's word beside it -- a pool's `DEGRADED` as running
 /// without its full redundancy (ZFS: DEGRADED), a unit's `failed` as
 /// stopped with an error (systemd: failed) -- on the item's page, beside

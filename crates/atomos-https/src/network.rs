@@ -406,7 +406,7 @@ mod tests {
     use crate::Client;
     use crate::tests::{bound, policy, serving, unchecked};
 
-    // Requirement: the brief ownwords (clarity round 33, N33-1; round 34,
+    // The brief ownwords (clarity round 33, N33-1; round 34,
     // A34-3) -- every failure of the one client names the host and port or
     // the address it concerns, the condition by its one variant, a bound in
     // time by its value and how far the answer came, and another program's
@@ -483,7 +483,7 @@ mod tests {
         );
     }
 
-    // Requirement: the brief ownwords (clarity round 33, N33-1) -- a
+    // The brief ownwords (clarity round 33, N33-1) -- a
     // redirect loop and a redirect to an address that does not read are
     // two conditions, each naming the server that redirected, the most
     // followed, or the refusal of the address beneath; an address that
@@ -546,7 +546,7 @@ mod tests {
         );
     }
 
-    // Requirement: the brief ownwords (clarity round 33, N33-1) -- a
+    // The brief ownwords (clarity round 33, N33-1) -- a
     // connection made that its policy's options cannot be set on is said
     // as a connection to its host and port that failed, the system's
     // reason beneath. Technique: the sentence of one refusal, as a socket
@@ -560,7 +560,7 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0405 point 5 -- the protocol a TLS connection
+    // Decision 0405 point 5 -- the protocol a TLS connection
     // agreed is read in one place, and only what this driver speaks is
     // taken: none (a server without ALPN), or `http/1.1`; any other -- a
     // server that agreed what was never offered -- refused, naming it.
@@ -586,7 +586,7 @@ mod tests {
         }
     }
 
-    // Requirement: the stream that fails inside the handshake is said as
+    // The stream that fails inside the handshake is said as
     // the connection's failure, with its own kind and the host it was
     // asked of -- a reset is a reset, never a refusal of the server, and
     // never only words (the dyndns block, D-20261224-0120-2). Technique:

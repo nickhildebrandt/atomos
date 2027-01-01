@@ -273,7 +273,7 @@ fn guessed(
     ))
 }
 
-/// Requirement: REQ-LOGIN-178 (TR-03148-P's procedure TP.D.11.1:
+/// REQ-LOGIN-178 (TR-03148-P's procedure TP.D.11.1:
 /// authentication resists guessing). Technique: scenario with a breaker.
 /// Oracle: sshd's own lines on the console -- that it penalises the
 /// address, and that it refuses the next connection for it -- against

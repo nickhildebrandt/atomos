@@ -73,7 +73,7 @@ fn at(text: &str) -> SystemTime {
 
 #[test]
 fn every_example_is_pinned_and_judged() {
-    // Requirement: the examples the reader is held to are the published
+    // The examples the reader is held to are the published
     // ones (decision 0281, R2). Technique: conformance, every pinned file.
     // Oracle: the pinned hashes, and the directory's files.
     let pinned = include_str!("fixtures/openvex/SHA256SUMS");
@@ -98,7 +98,7 @@ fn every_example_is_pinned_and_judged() {
 
 #[test]
 fn the_specification_s_minimal_document_is_read_as_it_says() {
-    // Requirement: a document of OpenVEX 0.2.0 is read whole: its origin
+    // A document of OpenVEX 0.2.0 is read whole: its origin
     // a third party's, its statements with their products (decision 0281,
     // R1, R2). Technique: conformance. Oracle: the specification's minimal
     // document, read by hand.
@@ -152,7 +152,7 @@ fn the_specification_s_minimal_document_is_read_as_it_says() {
 
 #[test]
 fn a_statement_s_moment_is_its_own_or_the_document_s() {
-    // Requirement: a statement's timestamp overrides the document's, which
+    // A statement's timestamp overrides the document's, which
     // it takes where it names none (OpenVEX 0.2.0, "Inheritance Flow").
     // Technique: conformance. Oracle: the specification's first document of
     // "Updating Statements with Inherited Data", whose statement names no
@@ -208,7 +208,7 @@ fn a_statement_s_moment_is_its_own_or_the_document_s() {
 
 #[test]
 fn the_examples_published_with_commas_json_forbids_are_refused_as_no_json() {
-    // Requirement: what is no JSON is refused, whoever published it
+    // What is no JSON is refused, whoever published it
     // (decision 0281, R2). Technique: conformance, the specification's own
     // malformed examples. Oracle: RFC 8259, which allows no trailing comma
     // and requires one between members.
@@ -223,7 +223,7 @@ fn the_examples_published_with_commas_json_forbids_are_refused_as_no_json() {
 
 #[test]
 fn the_forms_0_2_0_does_not_write_are_refused_for_what_they_lack() {
-    // Requirement: a document is held to what OpenVEX 0.2.0 requires
+    // A document is held to what OpenVEX 0.2.0 requires
     // (decision 0281, R2). Technique: conformance, the reference
     // implementation's documents of other forms. Oracle: 0.2.0's required
     // members, and the `@context` of 0.0.1.

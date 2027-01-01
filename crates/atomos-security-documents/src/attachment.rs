@@ -796,7 +796,7 @@ mod tests {
 
     #[test]
     fn a_document_is_read_by_its_content_as_a_third_party_s() {
-        // Requirement: a document attached to a subject is recognised by its
+        // A document attached to a subject is recognised by its
         // content and read as a third party's, never as atomos's (decision
         // 0281, R2 and R3). Technique: partitions of the formats read -- a
         // CycloneDX bill, CycloneDX statements alone, OpenVEX. Oracle: the
@@ -831,7 +831,7 @@ mod tests {
 
     #[test]
     fn a_document_of_no_format_read_is_refused_naming_those_read() {
-        // Requirement: an unknown format is refused, the accepted ones named
+        // An unknown format is refused, the accepted ones named
         // (brief securityattach; decision 0281, R3). Technique: partitions
         // of what is not read -- no JSON, no object, an object of neither
         // discriminator, SPDX 3's JSON-LD, a context that is no text (a
@@ -918,7 +918,7 @@ mod tests {
 
     #[test]
     fn a_document_of_a_format_read_that_does_not_read_is_refused_by_its_reader() {
-        // Requirement: a document is strict on what it uses (decision 0281,
+        // A document is strict on what it uses (decision 0281,
         // R2). Technique: one partition each reader refuses -- a CycloneDX
         // version not read, an OpenVEX statement of no product. Oracle: the
         // readers' own refusals, said as the cause.
@@ -932,7 +932,7 @@ mod tests {
 
     #[test]
     fn a_cyclonedx_document_naming_no_subject_is_refused() {
-        // Requirement: a document naming no subject is refused (decision
+        // A document naming no subject is refused (decision
         // 0281, R3). Technique: partitions -- a bill without
         // `metadata.component`, a document of nothing; and statements alone
         // without it, which name their subject by what they affect,
@@ -947,7 +947,7 @@ mod tests {
 
     #[test]
     fn a_subject_s_sha256_that_is_no_digest_is_refused() {
-        // Requirement: the parsing of a document's digests (roadmap M4.105).
+        // The parsing of a document's digests (roadmap M4.105).
         // Technique: a hostile partition -- a SHA-256 of the wrong length.
         // Oracle: SHA-256 is 64 hexadecimal digits.
         let mut short = bill(None, &json!([]));
@@ -957,7 +957,7 @@ mod tests {
 
     #[test]
     fn integrity_is_judged_against_the_subject_s_digests() {
-        // Requirement: bound where a document names the subject's digest,
+        // Bound where a document names the subject's digest,
         // unbound where it names none, refused where it names others alone,
         // both named (decision 0281, R1 and R3). Technique: decision table
         // over what is named and what the subject is -- one file, a tree,
@@ -1013,7 +1013,7 @@ mod tests {
 
     #[test]
     fn a_supplier_s_debian_packages_are_passed_over_and_the_rest_declared() {
-        // Requirement: a supplier's entries of what atomos inventories itself
+        // A supplier's entries of what atomos inventories itself
         // (`pkg:deb`) are passed over with a note; the rest are the
         // subject's nodes (decision 0281, R4 and R7). Technique: partitions
         // of a bill's components -- its subject, a crate, a Debian package,
@@ -1064,7 +1064,7 @@ mod tests {
 
     #[test]
     fn an_openvex_statement_speaks_for_the_nodes_it_names_and_nothing_else() {
-        // Requirement: statements join by subject-node identity, never by a
+        // Statements join by subject-node identity, never by a
         // package URL another part of the image shares; a namespace
         // qualifier is honoured (decision 0281, R4). Technique: decision
         // table over what a product names -- the copy by its SHA-256, with
@@ -1127,7 +1127,7 @@ mod tests {
 
     #[test]
     fn a_statement_of_one_file_of_a_tree_speaks_for_that_file_and_not_the_tree() {
-        // Requirement: a statement speaks for what it names and nothing
+        // A statement speaks for what it names and nothing
         // else; of a tree of several files, a product naming one file's
         // SHA-256 is that file, within the copy, and never the whole copy
         // -- no bill maps a component to a file, so it scopes no finding
@@ -1171,7 +1171,7 @@ mod tests {
 
     #[test]
     fn what_a_statement_names_out_of_its_subject_is_said_by_what_names_it() {
-        // Requirement: a node a statement names that is none of the
+        // A node a statement names that is none of the
         // subject's is said by what names it, so that the operator can find
         // it in the document; the copy itself, named as a part, speaks for
         // the whole (decision 0281, R4). Technique: partitions of how a
@@ -1220,7 +1220,7 @@ mod tests {
 
     #[test]
     fn a_cyclonedx_statement_speaks_for_what_it_affects_in_its_subject_s_bills() {
-        // Requirement: as above, for CycloneDX's statements: what they affect
+        // As above, for CycloneDX's statements: what they affect
         // is a node of the bill they are in, or of another bill of the
         // subject's a BOM-Link names by its serial and version (decision
         // 0281, R4). Technique: partitions of a statement's target -- a
@@ -1275,7 +1275,7 @@ mod tests {
 
     #[test]
     fn a_scope_covers_what_it_speaks_for() {
-        // Requirement: a statement speaks for its subject and all it holds,
+        // A statement speaks for its subject and all it holds,
         // or for the components it names alone (decision 0281, R4).
         // Technique: the two scopes against a component named, one not, and
         // the subject itself. Oracle: R4.

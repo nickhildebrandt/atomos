@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn what_a_stop_says_is_what_was_said_last() {
-        // Requirement: the stop says how far the installation came, as its
+        // The stop says how far the installation came, as its
         // front end said it last, from any thread. Technique: example.
         // Oracle: the words handed.
         let at_its_stop = AtItsStop::new("before".to_owned());
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn a_wait_that_reads_no_stop_is_said_and_ends_nothing() {
-        // Requirement: a stop that cannot be read never ends the
+        // A stop that cannot be read never ends the
         // installation as a stop would. Technique: error guessing, the
         // read refused as signalfd(2) refuses a read of what is no whole
         // record. Oracle: the call returns, and the test's process goes on.

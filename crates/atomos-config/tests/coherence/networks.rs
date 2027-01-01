@@ -15,6 +15,7 @@ use crate::common::refusals::{expect_contradiction_on, expect_invalid_on};
 /// The resolvers a machine that serves a network forwards to.
 const UPSTREAM: &str = "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
 
+/// Verifies: S-NAME-3, S-CLASS-15.
 #[test]
 fn two_networks_under_one_name_are_rejected_at_the_second() {
     let refused = expect_invalid_on(
@@ -425,6 +426,7 @@ fn a_subdomain_needs_a_domain() {
     assert!(refused.problem.contains("no domain"), "{}", refused.problem);
 }
 
+/// Verifies: S-NAME-4.
 #[test]
 fn a_machine_that_serves_a_network_needs_the_instance_s_domain() {
     // Q-278: the names it hands out there -- its own, its clients' -- and the
@@ -459,6 +461,7 @@ fn a_machine_that_serves_a_network_needs_the_instance_s_domain() {
     );
 }
 
+/// Verifies: S-NAME-4.
 #[test]
 fn a_machine_that_only_joins_networks_needs_no_domain() {
     // Somebody else's names on each: nothing of the instance's is handed out.
@@ -950,6 +953,7 @@ fn a_network_named_as_a_public_page_is_refused_naming_both() {
     );
 }
 
+/// Verifies: S-NAME-5.
 #[test]
 fn a_name_the_machine_serves_under_a_network_s_subdomain_is_refused() {
     // Under lan.office.example.com only the clients' leases are answered:
@@ -1370,7 +1374,7 @@ fn joining(count: u16, cards: usize, more: &str) -> (String, String) {
 
 #[test]
 fn the_ingress_program_protects_as_many_networks_as_its_table_holds_and_no_more() {
-    // Requirement: a configuration whose networks the XDP ingress program
+    // A configuration whose networks the XDP ingress program
     // would judge at more places than its table of interfaces holds is
     // refused before the build, naming the number and the limit (decision
     // 0086; archreview-r39 R39-10). Technique: boundary (256 and 257
@@ -1411,7 +1415,7 @@ fn the_ingress_program_protects_as_many_networks_as_its_table_holds_and_no_more(
 
 #[test]
 fn each_card_of_a_bond_is_a_place_the_ingress_program_judges_its_networks_at() {
-    // Requirement: a network on a bond is judged on each of the bond's
+    // A network on a bond is judged on each of the bond's
     // cards, an entry each (decision 0086), so the table's room is counted
     // in cards. Technique: boundary (128 and 129 networks on a bond of two
     // cards, 256 and 258 places); oracle: specification.
@@ -1431,7 +1435,7 @@ fn each_card_of_a_bond_is_a_place_the_ingress_program_judges_its_networks_at() {
 
 #[test]
 fn a_session_past_the_ingress_program_s_networks_is_none_of_them() {
-    // Requirement: the program is attached for no PPPoE session, which
+    // The program is attached for no PPPoE session, which
     // carries no hardware address, so one does not count against its table
     // (decision 0086). Technique: partition (a session as the 257th
     // network); oracle: specification.

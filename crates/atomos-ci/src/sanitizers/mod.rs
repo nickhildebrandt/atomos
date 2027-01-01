@@ -1720,6 +1720,7 @@ fn main() {
     /// planted crate not to be written, asked to end. Oracle: a job that
     /// cannot run every unit fails, saying why, or is cancelled -- never a
     /// pass -- and records a run that ended without its units as failed.
+    ///
     /// Verifies: REQ-CI-6160. Technique: scenario -- the job's cargo a
     /// stand-in that writes down each command line, hands cargo the
     /// question of the workspace's crates and fails every build at once, so

@@ -82,6 +82,7 @@ fn a_sector_size_is_512_or_4096_bytes_and_anything_else_is_said_why_not() {
     );
 }
 
+/// Verifies: C-COMMAND-1.
 fn every_command_takes_one_switch_for_detail_and_one_for_nobody_there() {
     let every = every_command();
     assert!(!every.is_empty(), "the grammar has commands for people");
@@ -314,7 +315,7 @@ fn unattended(at: &std::path::Path, arguments: &[&str]) -> (Option<bool>, String
 }
 
 fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its_disks() {
-    // Requirement: §6b, a run that would stop to ask is refused before
+    // §6b, a run that would stop to ask is refused before
     // anything else where nobody is there to answer -- for `atomos
     // install`, before the build and before its disks are looked for or
     // waited for (setupinstall review, finding 1). Technique: example of a
@@ -699,6 +700,7 @@ const UNATTENDED: &[&[&str]] = &[
     ],
 ];
 
+/// Verifies: C-COMMAND-3.
 fn every_command_runs_to_its_end_without_a_person() {
     let at = Workspace::new("unattended");
     std::fs::write(at.join("gw.atomos.yaml"), "name: gw\n").expect("a configuration");
@@ -809,7 +811,7 @@ fn the_doctor(at: &Workspace, role: &str) -> (atomos_json::Value, Output) {
     (answer, said)
 }
 
-/// Requirement: `atomos doctor --for build --json` answers every row of
+/// `atomos doctor --for build --json` answers every row of
 /// the build's by its id, the archive asked through the proxy the
 /// environment names (Q-568), the probe's step beside the sandbox's row it
 /// is short of, and exits 4 exactly where a row that refuses is short
@@ -868,7 +870,7 @@ fn the_doctor_answers_a_build_machine_by_the_table_s_ids_through_the_proxy_named
     );
 }
 
-/// Requirement: `atomos doctor --for test --json` answers the rows of
+/// `atomos doctor --for test --json` answers the rows of
 /// the machine `atomos test` starts machines on, by their ids, and none
 /// of the build's (M15.54 B3). Technique: a real run, and a golden answer
 /// with this machine's own found normalised. Oracle: the requirements

@@ -238,6 +238,7 @@ fn openssh_server_s_units_are_not_noticed_where_the_ssh_module_runs_them() {
 
 // --- what it says ------------------------------------------------------
 
+/// Verifies: C-HARDENING-7.
 #[test]
 fn keys_are_the_only_way_in() {
     let sandbox = OpensshPackaging::default();
@@ -1696,6 +1697,8 @@ fn a_machine_that_starts_keeping_its_key_builds_its_server_again() {
 /// `-t` checks the configuration and starts nothing, as any user; `-T` prints
 /// what sshd would then do for a given connection, which is the part a typo in
 /// a keyword's *value* would change without `-t` minding.
+///
+/// Verifies: STD-SEC-57.
 #[test]
 #[ignore = "an oracle: needs the pinned /usr/sbin/sshd and ssh-keygen, and the mechanism stage runs it"]
 fn sshd_reads_the_file_this_build_writes_for_it() {
@@ -1719,9 +1722,7 @@ fn sshd_reads_the_file_this_build_writes_for_it() {
         ] {
             assert!(said.contains(line), "sshd would not do {line:?}:\n{said}");
         }
-        // Verifies: STD-SEC-57
-        // Class: P.
-        // Every line of the policy as the policy says sshd reports it, the
+        // STD-SEC-57, class P: every line of the policy as the policy says sshd reports it, the
         // line `ssh:policy` holds the running server to -- its main part,
         // as the claim asks it, no connection given (oracle: Debian's own
         // sshd reading the file this build wrote).
@@ -2365,7 +2366,9 @@ fn scored_under(root: &std::path::Path, unit: &str, threshold: u32) -> (bool, St
     (out.status.success(), score)
 }
 
-/// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: the unit that makes the
+/// Verifies: REQ-SEC-152, STD-SEC-32.
+///
+/// The unit that makes the
 /// host key -- Debian's, root without a capability, reaching `/etc/ssh` and
 /// a local socket and nothing else under the drop-ins this build lays over
 /// it -- is scored at the ceiling its hardening drop-in derives, and not a
@@ -2455,7 +2458,9 @@ fn laid_with_its_ceiling(image: &Rootfs, file: &str, prefix: &str) -> (u32, temp
     (ceiling, temporary)
 }
 
-/// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: the host key agent's
+/// Verifies: REQ-SEC-152, STD-SEC-32.
+///
+/// The host key agent's
 /// unit -- a user of the moment with no network, no capability and no
 /// device, a local socket its one way out -- is scored at the ceiling it
 /// says, and not a tenth under it, with the key kept and without.
@@ -2483,7 +2488,9 @@ fn systemd_analyze_scores_the_host_key_agent_at_the_ceiling_it_says() {
     }
 }
 
-/// Verifies: REQ-SEC-152, STD-SEC-32. Requirement: each unit of the sealed
+/// Verifies: REQ-SEC-152, STD-SEC-32.
+///
+/// Each unit of the sealed
 /// host key -- root, with the TPM alone of the devices or none, no socket,
 /// no capability and nothing written but the key's directory under
 /// `/run`, the sealed key's directory, or the ESP's directory of atomos's to make it -- is scored at

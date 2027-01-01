@@ -91,7 +91,7 @@ fn every_translation_of_a_pattern_keeps_the_placeholders_its_message_has() {
 
 #[test]
 fn french_writes_its_own_symbols_and_its_own_spaces() {
-    // Requirement: the number on the box (§5d rule 55), in the language's
+    // The number on the box (§5d rule 55), in the language's
     // own symbols. Oracle: CLDR 49's French short units, a narrow no-break
     // space (U+202F) before the unit, and its percent format, a no-break
     // space (U+00A0) before the percent sign; IEC's symbols as GLib's

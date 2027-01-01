@@ -640,7 +640,9 @@ mod tests {
     use crate::run::Outcome;
     use crate::verdict::today;
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: equivalence
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213. Technique: equivalence
     /// partitioning -- more rules than the line names, two of one cost.
     /// Oracle: the line's definition -- the sum of every rule's time, the
     /// run's clock on its threads, and the costliest eight, the dearer
@@ -1541,6 +1543,7 @@ mod tests {
 
     /// Error guessing: what Git cannot give -- no repository, an index
     /// garbled, a base whose tree is gone -- each said, never a pass.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_change_that_cannot_be_read_says_why() {
@@ -1692,6 +1695,7 @@ mod tests {
     /// hold; a replacement grafting HEAD onto nothing changes neither, the
     /// history read as written. The oracle is the base's rule of
     /// CONTRIBUTING \u{a7}10 and gap 8 of the noshellrule review.
+    ///
     /// Verifies: C-LISTS-2, REQ-CI-654
     #[test]
     fn nothing_before_is_the_history_s_start_alone() {
@@ -1962,8 +1966,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4; the review of oneparse,
-    /// finding 2). Technique: fault injection -- a base worked out otherwise
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4; the review of oneparse,
+    /// finding 2. Technique: fault injection -- a base worked out otherwise
     /// than Git's history now says, as when develop moves during a run.
     /// Oracle: the rules of a file's reach, the rules over the change and
     /// stage 1's bound read against the one base the run worked out, asked
@@ -2001,7 +2007,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4). Technique: equivalence
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4. Technique: equivalence
     /// partitioning by tier, over one change against a base that breaks a
     /// rule of a file's reach in a file the change leaves alone. Oracle:
     /// CONTRIBUTING §10 -- stage 1 reads of such a rule's files only those
@@ -2078,8 +2086,10 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4; the review of oneparse,
-    /// finding 6). Technique: equivalence partitioning of what a change
+    /// Verifies: REQ-CI-42.
+    ///
+    /// Roadmap M0.213, step 4; the review of oneparse,
+    /// finding 6. Technique: equivalence partitioning of what a change
     /// touched, for the unsafe set, whose one rule of a file's reach judges
     /// Rust by `ci/gtk-macros.tsv`: a Rust file it judges, its list, a page
     /// it does not read; and a rule whose list is also a file it judges.
@@ -2177,6 +2187,7 @@ mod tests {
     /// changes a place and the index, and say each step from the base. The
     /// oracle is archreview-r47 R47-3 and CONTRIBUTING §10's C-LISTS-2:
     /// every commit is judged against the one before it.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_change_is_judged_commit_by_commit_from_its_base() {
@@ -2281,6 +2292,7 @@ mod tests {
     /// parent, the first parents running past where the clone ends. The
     /// oracle is the rule of CONTRIBUTING §10 that a base the rules cannot
     /// read is no pass.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_change_whose_commits_the_clone_does_not_hold_says_so() {
@@ -2365,6 +2377,7 @@ mod tests {
     /// compares, and its parent does not -- so that the introduction's own
     /// step stands, and a hash written wrong fails here, saying which,
     /// before any change is judged by it. The oracle is Git's history.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn each_introduction_named_is_the_commit_that_brought_its_subject_in() {
@@ -2405,6 +2418,7 @@ mod tests {
     /// is said as that commit, never as the base. The oracle is the rule of
     /// CONTRIBUTING §10 that a change the rules cannot read is no pass,
     /// and the review of R47-3, that the error names what it could not read.
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_commit_of_the_change_that_cannot_be_read_is_said_as_that_commit() {
@@ -2541,6 +2555,7 @@ mod tests {
     /// last days, the list grown on a branch stacked on develop and found
     /// against develop, and a base named that is no commit; the oracle is
     /// CONTRIBUTING §10's rules C-LISTS-1 and C-LISTS-2.
+    ///
     /// Verifies: C-LISTS-1, C-LISTS-2
     #[test]
     fn a_change_is_judged_against_its_base() {
@@ -2608,6 +2623,7 @@ mod tests {
     /// to give one, never the last commit alone, which holds no row of the
     /// block; with one, the block's row found and the base said as the one
     /// compared with.
+    ///
     /// Verifies: C-LISTS-2, REQ-CI-654
     #[test]
     fn a_change_without_a_base_is_red_and_one_given_finds_the_block_s_row() {
@@ -2707,7 +2723,7 @@ mod tests {
         assert_eq!(said(&within), said(&past));
     }
 
-    // Requirement: stage 1's bound, the row stage-one of the table of
+    // Stage 1's bound, the row stage-one of the table of
     // budgets, only ever lowers against the change's base unless the owner
     // grants it (the coordinator's ruling of 2026-12-23 on review finding
     // 1; decision 0279 sections 4 and 5, the table taking the row over).

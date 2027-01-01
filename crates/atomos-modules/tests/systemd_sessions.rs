@@ -174,7 +174,7 @@ fn a_session_on_a_console_is_the_console_s_and_logind_s() {
     );
 }
 
-/// Requirement: decision 0293, rule 2 -- a compositor's console is held,
+/// Decision 0293, rule 2 -- a compositor's console is held,
 /// for the session's life, by a unit of root's that holds it alone, and the
 /// session ends with it. Technique: the units `install` writes for one
 /// service, read line by line. Oracle: systemd.exec(5) (`TTYPath=`,
@@ -268,7 +268,7 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
     assert!(!rootfs.exists("/etc/systemd/system/atomos-kiosk-console.service"));
 }
 
-/// Requirement: decision 0293, rule 2 -- a console is held by its holder
+/// Decision 0293, rule 2 -- a console is held by its holder
 /// alone. Technique: error guessing, the two ways a caller could hold one
 /// otherwise. Oracle: the refusal's words.
 #[test]
@@ -359,7 +359,7 @@ fn a_compositor_s_confinement_says_how_mesa_draws_in_it() {
     assert_eq!(said, ["Environment=XDG_SESSION_TYPE=wayland"], "{text}");
 }
 
-/// Requirement: REQ-LOGIN-169 -- a login session on a console is opened
+/// REQ-LOGIN-169 -- a login session on a console is opened
 /// only by the units the image's audit lets hold one (D-20261226-1715).
 /// Technique: equivalence partitioning of a session's unit by its name --
 /// each of the set's, the kiosk's, the desktop's and the login screen's
@@ -793,7 +793,7 @@ fn of_the_person_s_session() -> ProgramManifest {
     program
 }
 
-/// Requirement: a program of a person's session runs in the person's
+/// A program of a person's session runs in the person's
 /// session slice and sees the person's runtime directory -- the bus, the
 /// settings' notification file -- and the places of the home it is given,
 /// read-only where it only reads, and nothing else of the home the baseline
@@ -849,7 +849,7 @@ fn a_program_of_a_person_s_session_sees_their_runtime_and_settings_below_its_own
     );
 }
 
-/// Requirement: a program of a person's session that does not see the
+/// A program of a person's session that does not see the
 /// person's runtime directory -- the compositor, shown the person's bus
 /// alone -- is bound nothing of it and told none of its variables, and sees
 /// the places of the home it is given: the one it writes writable, below
@@ -890,7 +890,7 @@ fn a_program_that_does_not_see_the_person_s_runtime_is_bound_its_places_alone() 
     }
 }
 
-/// Requirement: a program of a person's session is said one way only: as
+/// A program of a person's session is said one way only: as
 /// the person, below one runtime directory of its own, told what it sees
 /// by the writer alone, the bus's address below its runtime directory
 /// whole. Technique: equivalence partitioning of the ways it could be

@@ -658,7 +658,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_line_names_the_root_hash_as_a_word_of_its_own_in_any_case() {
-        // Requirement: the UKI installed is the one whose signed line names
+        // The UKI installed is the one whose signed line names
         // the root the kernel verified. Technique: partition. Oracle: the
         // line a build writes (`atomos_image::verity::Verity::cmdline`).
         assert!(named("quiet roothash=ab12 ro", "ab12"));
@@ -680,7 +680,7 @@ pub(crate) mod tests {
             after in proptest::collection::vec("[!-~]{1,12}", 0..6),
             upper in proptest::bool::ANY,
         ) {
-            // Requirement: M8.29, the UKI Setup installs is the one whose
+            // M8.29, the UKI Setup installs is the one whose
             // line names the root the kernel verified, wherever its word
             // stands. Technique: property over the words around it, the
             // word in either case. Oracle: the word as a build writes it
@@ -705,7 +705,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_system_s_verity_partition_is_made_again_and_held_to_its_root() {
-        // Requirement: M8.29, the system installed is the one the machine
+        // M8.29, the system installed is the one the machine
         // verified, and slot A's verity partition the build's byte for
         // byte, as `atomos install` writes it. Technique: example and its
         // mutation -- one block changed. Oracle: the build's own writer
@@ -727,7 +727,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_uki_is_the_one_whose_line_names_the_root_and_none_or_two_are_refused() {
-        // Requirement: nothing is taken from a name alone. Technique:
+        // Nothing is taken from a name alone. Technique:
         // partition -- none, one, two that name it, and a file that is no
         // UKI. Oracle: the UKI's own `.cmdline`, read by the image crate.
         let directory = tempfile::tempdir().expect("a directory");
@@ -753,7 +753,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_loader_is_the_file_systemd_boot_says_it_was_started_as() {
-        // Requirement: the boot loader installed is the one that started
+        // The boot loader installed is the one that started
         // the machine. Technique: partition -- a path, one that climbs out
         // of the ESP, none. Oracle: systemd-boot's `LoaderImageIdentifier`,
         // UTF-16 after four bytes of attributes, `\` between its names.
@@ -885,7 +885,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_system_larger_than_the_memory_free_is_refused_in_words_before_it_is_read() {
-        // Requirement: Setup refuses in words, before it writes, an image
+        // Setup refuses in words, before it writes, an image
         // that will not fit in memory (setupinstall review, finding 3; until
         // M8.44 streams it), read where its service sees it (the QEMU test
         // found proc(5)'s meminfo hidden by `ProcSubset=pid`). Technique:
@@ -984,7 +984,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_the_machine_started_is_read_as_atomos_init_and_systemd_boot_left_it() {
-        // Requirement: M8.29, Setup installs the image the machine started
+        // M8.29, Setup installs the image the machine started
         // -- its UKI, its system and its version -- as atomos-init found it.
         // Technique: example of a whole started machine under a root of the
         // test's. Oracle: the build's own writers
@@ -1015,7 +1015,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_the_machine_started_not_as_atomos_init_left_it_is_refused_saying_what() {
-        // Requirement: M8.29, nothing is taken from a name alone, and what
+        // M8.29, nothing is taken from a name alone, and what
         // does not read installs nothing (section 7). Technique: partition
         // -- each thing read missing or not as it is written, one at a
         // time, on a machine laid out whole. Oracle: what each step reads,
@@ -1085,7 +1085,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_uki_is_admitted_by_the_running_image_s_project_and_version_before_anything_is_written() {
-        // Requirement: roadmap M8.51 -- Setup writes no UKI another
+        // Roadmap M8.51 -- Setup writes no UKI another
         // project's key signed, none unsigned or damaged, none that says no
         // version or one older than its own, each refusal said in words
         // with what to do; and a version signed by the project's next key
@@ -1202,7 +1202,7 @@ pub(crate) mod tests {
 
     #[test]
     fn on_a_medium_what_started_is_read_from_the_directory_of_the_machine_whose_entry_it_was() {
-        // Requirement: decision 0133 as amended 2026-12-26 and M8.29 -- Setup
+        // Decision 0133 as amended 2026-12-26 and M8.29 -- Setup
         // started from the project's medium by a machine's entry installs
         // that machine: its UKI and its settings, from the machine's
         // directory on the medium's ESP.

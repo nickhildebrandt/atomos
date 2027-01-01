@@ -732,7 +732,7 @@ mod tests {
         let mut twice = owe.to_vec();
         twice.extend(owe);
         assert_eq!(read(&twice), Err(Error::Twice("OWE transition element")));
-        // Requirement: the RSN extension element is unique in a beacon
+        // The RSN extension element is unique in a beacon
         // (IEEE 802.11-2020 section 9.4.2.241), and an announcement that
         // repeats it is refused whole as the module says, whatever either
         // copy says. Technique: partition (the copies agreeing, and each

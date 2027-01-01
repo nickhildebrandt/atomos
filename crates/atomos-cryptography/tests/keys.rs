@@ -26,7 +26,7 @@ const UNMADE: &str = "a kind of key derived from another, or made by a program t
 
 #[test]
 fn every_kind_has_its_one_row_and_its_one_word() {
-    // Verifies: Q-489 ("a register of every key kind").
+    // Q-489 ("a register of every key kind").
     // Class: C.
     // Technique: property over every kind (oracle: one word, one sense:
     // no two kinds share a word or a row's words, and each says where it
@@ -49,7 +49,7 @@ fn every_kind_has_its_one_row_and_its_one_word() {
 
 #[test]
 fn each_kind_lives_in_one_of_the_three_homes_or_outside_them_by_a_decision_or_a_question() {
-    // Verifies: Q-489 ("private keys live in three places only -- people,
+    // Q-489 ("private keys live in three places only -- people,
     // the vault in the project, a machine's TPM"), as amended 2026-12-20
     // (R-23: the Secure Boot db and PCR policy signing keys stay where the
     // build signs until L2 holds on real firmware).
@@ -93,7 +93,7 @@ fn each_kind_lives_in_one_of_the_three_homes_or_outside_them_by_a_decision_or_a_
 
 #[test]
 fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
-    // Verifies: Q-489 and M4.62 ("one row per key kind ... an exception's
+    // Q-489 and M4.62 ("one row per key kind ... an exception's
     // end").
     // Class: S. A key that is not yet where Q-489 puts it is so only with
     // the decision and the roadmap row that move it, and a copy of it
@@ -191,7 +191,7 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
 
 #[test]
 fn a_kind_s_algorithm_is_its_purpose_s_and_no_other() {
-    // Verifies: decision 0074 (the standard as data) and archreview-r11's
+    // Decision 0074 (the standard as data) and archreview-r11's
     // addendum: a kind names a purpose, never an algorithm of its own.
     // Class: C.
     // Technique: property over every kind, and partition of the purposes
@@ -268,7 +268,7 @@ fn roadmap_row(text: &str) -> Option<&str> {
 
 #[test]
 fn a_signing_kind_s_key_is_made_of_its_algorithm_and_reads_back_as_itself() {
-    // Verifies: M4.62 by construction: a key is made by its kind alone,
+    // M4.62 by construction: a key is made by its kind alone,
     // and the key a kind makes is of the kind's algorithm and is kept and
     // read back by its form, PKCS #8.
     // Class: P.
@@ -294,7 +294,7 @@ fn a_signing_kind_s_key_is_made_of_its_algorithm_and_reads_back_as_itself() {
 
 #[test]
 fn an_agreeing_kind_s_key_is_a_clamped_x25519_scalar_never_made_twice() {
-    // Verifies: M4.62 by construction, for the X25519 kinds (WireGuard).
+    // M4.62 by construction, for the X25519 kinds (WireGuard).
     // Class: P.
     // Technique: property over every X25519 kind (oracle: RFC 7748,
     // section 5: a scalar's lowest three bits clear, its highest clear and
@@ -321,7 +321,7 @@ fn an_agreeing_kind_s_key_is_a_clamped_x25519_scalar_never_made_twice() {
 
 #[test]
 fn a_symmetric_kind_s_key_seals_and_opens_what_it_is_for() {
-    // Verifies: M4.62 by construction, for the symmetric kinds.
+    // M4.62 by construction, for the symmetric kinds.
     // Class: P.
     // Technique: property over every symmetric kind (oracle: the seal
     // made under the key opens under it, RFC 8452).
@@ -342,7 +342,7 @@ fn a_symmetric_kind_s_key_seals_and_opens_what_it_is_for() {
 
 #[test]
 fn each_generator_refuses_a_kind_of_another_algorithm_by_the_policy_s_words() {
-    // Verifies: M4.62 by construction: no generator makes a key of a kind
+    // M4.62 by construction: no generator makes a key of a kind
     // whose algorithm is another's, nor of a kind the register derives
     // from another or has a program make (the review's finding 2: a pool's
     // key made at random would no longer open its pool).
@@ -415,7 +415,7 @@ fn each_generator_refuses_a_kind_of_another_algorithm_by_the_policy_s_words() {
 
 #[test]
 fn the_register_s_words_say_each_value() {
-    // Verifies: the register as a person reads it (the manual's table).
+    // The register as a person reads it (the manual's table).
     // Class: P.
     // Technique: specification-based, one value of each variant (oracle:
     // the words the table is written with).
@@ -521,7 +521,7 @@ fn table() -> String {
 
 #[test]
 fn the_manual_s_table_of_keys_is_the_register() {
-    // Verifies: M4.62 ("the manual's trust page generated from it").
+    // M4.62 ("the manual's trust page generated from it").
     // Class: C.
     // Technique: golden comparison (oracle: the register, rendered by
     // `table` above).
@@ -544,7 +544,7 @@ fn the_manual_s_table_of_keys_is_the_register() {
 
 #[test]
 fn a_kind_made_anew_later_names_the_roadmap_row_that_brings_it() {
-    // Verifies: M4.62 ("rotation command") with `Rotation::Planned`'s own
+    // M4.62 ("rotation command") with `Rotation::Planned`'s own
     // rule: a rotation not yet built names the roadmap row that builds it.
     // Class: C.
     // Technique: property over every kind (oracle: a roadmap row's name,

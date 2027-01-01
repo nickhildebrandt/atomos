@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_digest_is_written_as_lowercase_hexadecimal() {
-        // Requirement: a document's digest is the SHA-256 of its bytes,
+        // A document's digest is the SHA-256 of its bytes,
         // written as atomos writes every digest (decision 0281, R1; decision
         // 0053). Technique: an example. Oracle: SHA-256 of nothing, as
         // `sha256sum` writes it.
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn a_digest_read_through_a_reader_is_the_digest_of_its_bytes() {
-        // Requirement: a copied file is hashed as a stream, never read into
+        // A copied file is hashed as a stream, never read into
         // memory whole (roadmap M4.105, review 1 nit). Technique: relation
         // -- the stream's digest against the whole bytes', of nothing and of
         // more than one buffer's worth; a reader that fails. Oracle:
@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn a_digest_a_document_writes_reads_in_either_case_and_nothing_else() {
-        // Requirement: the digest a document names its subject by is read
+        // The digest a document names its subject by is read
         // as SHA-256 writes it, so that integrity is judged by it (decision
         // 0281, R1; M4.105). Technique: partitions -- lowercase, uppercase,
         // one digit short and one long, a digit no hexadecimal one, a
@@ -321,7 +321,7 @@ mod tests {
 
     #[test]
     fn authorship_is_unverified_and_said_so() {
-        // Requirement: a document is never attributed to the author it
+        // A document is never attributed to the author it
         // claims; until a signature checks it is "author unverified"
         // (decision 0281, R1). Technique: the one value. Oracle: R1 as
         // written.
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn a_format_is_said_by_its_specification_s_name_and_version() {
-        // Requirement: a document's format is told a person as its
+        // A document's format is told a person as its
         // specification names itself, with the version read (decision 0281,
         // R1; roadmap M9.61's software inventory names a bill's). Technique:
         // one example of each format. Oracle: the specifications' names,
@@ -349,7 +349,7 @@ mod tests {
 
     #[test]
     fn a_third_party_s_reference_is_never_one_of_atomos_s() {
-        // Requirement: every bom-ref of a document atomos did not write is
+        // Every bom-ref of a document atomos did not write is
         // held to the document's digest (decision 0281, R2). Technique:
         // hostile partition -- a third party's reference spelled as
         // atomos's own `image`. Oracle: R2.

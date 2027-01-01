@@ -241,7 +241,7 @@ fn keyring_writes_its_goldens() {
     .golden("keyring", "keyring/tpm");
 }
 
-/// Requirement: archreview-r3, archreview-r16 R16-5 -- every unit in a
+/// Archreview-r3, archreview-r16 R16-5 -- every unit in a
 /// built image is the unit builder's, told by the tree's record of units
 /// rather than by the steps' record or a header, which any writer can give
 /// a file. No module can write one beside the builder -- the tree refuses
@@ -284,7 +284,7 @@ fn a_unit_brought_beside_the_builder_fails_the_units_oracle_header_and_all() {
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r3, archreview-r16 R16-5 -- as above, for a
+/// Archreview-r3, archreview-r16 R16-5 -- as above, for a
 /// link no builder placed: systemd loads a link in a unit directory as the
 /// unit it points at, so a file kept elsewhere and linked into a target's
 /// `.wants` is a unit. Technique: error guessing -- such a link, brought as
@@ -315,7 +315,7 @@ fn a_link_into_a_unit_directory_beside_the_builder_fails_the_units_oracle() {
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r3, archreview-r16 R16-5 -- as above, for a
+/// Archreview-r3, archreview-r16 R16-5 -- as above, for a
 /// link: systemd loads a link in a unit directory as the unit it points
 /// at, so a file kept elsewhere and linked into a target's `.wants` is a
 /// unit -- and one the builder placed and something else changed after is
@@ -350,7 +350,7 @@ fn a_link_of_the_builder_s_changed_after_it_fails_the_units_oracle() {
     virtual_machine.units_are_the_builders();
 }
 
-/// Requirement: archreview-r16 R16-5 -- in every image a build makes, every
+/// Archreview-r16 R16-5 -- in every image a build makes, every
 /// unit, drop-in and link in systemd's directories that no package lays is
 /// the unit builder's: in the tree's record of units with its bytes or
 /// target, its mode and its owner, and the record names nothing the image
@@ -601,7 +601,7 @@ fn what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps() {
     assert_ne!(carried(&filtered), stamped);
 }
 
-/// Requirement: decision 0097 as amended 2026-12-25 and roadmap M5.87 --
+/// Decision 0097 as amended 2026-12-25 and roadmap M5.87 --
 /// the image of a member of the cluster carries the entries its version
 /// keeps, so that the updater counts each one a newer version no longer
 /// keeps. Technique: golden comparison, and the file read back by the
@@ -727,7 +727,7 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
 
 /// A server of a site's cluster that versions are pushed to.
 ///
-/// Requirement: roadmap M5.244 -- its restart into a version written is
+/// Roadmap M5.244 -- its restart into a version written is
 /// admitted by its cluster's quorum, asked as an account of its own that
 /// keeps how it stands past its run (§12b). Technique: equivalence
 /// partitioning, a server of a cluster against a machine of none. Oracle:
@@ -776,7 +776,9 @@ fn a_pushed_server() -> atomos_config::schema::Config {
     member
 }
 
-/// Requirement: REQ-UPDATE-246 -- the boot of a server of a site's cluster
+/// Verifies: REQ-UPDATE-246.
+///
+/// The boot of a server of a site's cluster
 /// waits for no network: k3s, after `network-online.target`, and the
 /// cluster's renewal, after k3s, are each waited for by no target, so that
 /// a server whose uplink never answers still completes its boot.
@@ -1074,7 +1076,7 @@ fn desktop_writes_its_goldens() {
     built.golden("hardening", "hardening/a-person");
 }
 
-/// Requirement: the session is observed only in an image fitted for a test
+/// The session is observed only in an image fitted for a test
 /// (the session road, D-20261227-1526-4; the coordinator's condition of
 /// 2026-12-31 on coretech-r116 N-E1): a machine's own image -- a person's
 /// desktop, as its modules build it -- lays no road marker, so its
@@ -1101,7 +1103,9 @@ fn a_machine_s_own_desktop_image_lays_no_road_to_observe_it_by() {
     );
 }
 
-/// Requirement: REQ-OBSERVE-392 -- every unit the desktop module writes
+/// Verifies: REQ-OBSERVE-392.
+///
+/// Every unit the desktop module writes
 /// with systemd's watchdog (`WatchdogSec=`) is one
 /// `atomos_modules::desktop::watched_units` names, with its time, which
 /// the untouched desktop's test holds to its rest: read from what the
@@ -1143,7 +1147,7 @@ fn every_unit_the_desktop_watches_is_named_with_its_time_and_counted() {
     );
 }
 
-/// Requirement: REQ-LOGIN-169 -- every unit the kiosk's and the desktop's
+/// REQ-LOGIN-169 -- every unit the kiosk's and the desktop's
 /// modules write that holds a terminal is one the image's audit lets hold
 /// one, so that a module's console and the audit's declared set cannot part.
 /// Technique: scenario -- the kiosk's and the desktop's cases of their
@@ -1312,7 +1316,7 @@ fn the_examples_profiles_are_held_to_their_goldens() {
     }
 }
 
-/// Requirement: no unit, drop-in or `AppArmor` profile of any example
+/// No unit, drop-in or `AppArmor` profile of any example
 /// machine names atomos's directory on the ESP otherwise than by its one
 /// spelling, which the kernel names it by. Technique: exhaustive over the
 /// examples' machines, each built in process, held to the build audit's own

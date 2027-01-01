@@ -562,7 +562,7 @@ fn a_change_of_the_reasons_ends_the_run_to_be_decided_anew() {
 
 #[test]
 fn a_wall_clock_set_while_the_run_waits_keeps_the_warning_s_quarter_of_an_hour_awake() {
-    // Requirement: the coordinator's rulings of 2026-12-24 (a person in
+    // The coordinator's rulings of 2026-12-24 (a person in
     // session always gets fifteen minutes' warning, without exception) and
     // 2026-12-26 (a clock step during the wait). Technique: state
     // transitions on clocks of the test's own -- the wall clock set an
@@ -735,7 +735,7 @@ fn restarted_over_writes(
 
 #[test]
 fn a_version_written_over_one_not_yet_run_keeps_its_deadline_and_its_warning() {
-    // Requirement: decision 0067 as amended 2026-12-29 -- the deadline
+    // Decision 0067 as amended 2026-12-29 -- the deadline
     // belongs to the oldest version not yet run; a later version takes it
     // over and never moves it later, and a person warned is not warned
     // anew. Technique: state transitions on clocks of the test's own, a
@@ -806,7 +806,7 @@ proptest! {
         person in any::<bool>(),
         inhibited in any::<bool>(),
     ) {
-        // Requirement: decision 0067 as amended 2026-12-29. Technique:
+        // Decision 0067 as amended 2026-12-29. Technique:
         // property over sequences of writes -- each a gap after the one
         // before and its version's deadline or none, a person there or not, an
         // inhibitor held throughout or not. Oracle: the ruling -- the

@@ -133,7 +133,7 @@ mod tests {
         (taken.steal.as_millis(), taken.unaccounted.as_millis())
     }
 
-    /// Requirement: REQ-TEST-894 -- a machine its host stopped is read as
+    /// REQ-TEST-894 -- a machine its host stopped is read as
     /// the time no processor was accounted, and one whose host's processors
     /// were busy as steal. Technique: scenario, the two kinds of measurement
     /// 0520 planted in the readings: a QEMU stopped 25 s of a 40-second span
@@ -152,7 +152,7 @@ mod tests {
         assert_eq!(throttled.map(milliseconds), Some((40_000, 0)));
     }
 
-    /// Requirement: REQ-TEST-894. Technique: partition -- an idle processor
+    /// REQ-TEST-894. Technique: partition -- an idle processor
     /// beside a stopped one, a processor that came or went between the two,
     /// and an account ahead of the clock by a tick. Oracle: the module's
     /// table: the least of the processors, nought where an account kept up.
@@ -192,7 +192,7 @@ mod tests {
         );
     }
 
-    /// Requirement: REQ-TEST-894. Technique: partition of what are no two
+    /// REQ-TEST-894. Technique: partition of what are no two
     /// readings of one machine in their order. Oracle: none for each.
     #[test]
     fn two_readings_out_of_order_or_of_no_processor_in_common_say_nothing() {
@@ -222,7 +222,7 @@ mod tests {
         assert_eq!(taken(&now, &at(11, 5, &[(0, u64::MAX)])), None);
     }
 
-    /// Requirement: REQ-TEST-894. Technique: partition of the machine's
+    /// REQ-TEST-894. Technique: partition of the machine's
     /// file. Oracle: `proc_stat(5)`, as a kernel of 6.12 writes it.
     #[test]
     fn a_reading_is_the_clock_given_and_the_machine_s_file() {
@@ -251,7 +251,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: REQ-TEST-894. Technique: property over any two
+        /// REQ-TEST-894. Technique: property over any two
         /// readings of one processor in order. Oracle: the figures add up
         /// -- what the host took never exceeds the span, and the
         /// processor's account and its lack are the span.

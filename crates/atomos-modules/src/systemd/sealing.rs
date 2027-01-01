@@ -247,7 +247,7 @@ pub fn hold_the_pcr_barrier(rootfs: &mut Rootfs, step: &Step) -> Result<(), Erro
 mod tests {
     use super::{BEFORE_THE_POOLS, Device, EARLY_TPM_UNITS, TPM_GROUP, TpmRole};
 
-    /// Requirement: the coordinator's ruling of 2026-12-30 on block
+    /// The coordinator's ruling of 2026-12-30 on block
     /// earlywindow -- what waits before the pools waits for every early TPM
     /// unit of systemd's but `systemd-tpm2-setup.service`, whose work no
     /// opening needs. Technique: the two lists compared. Oracle: systemd

@@ -1812,6 +1812,7 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use proptest::strategy::Strategy as _;
 
+    /// Verifies: C-DEBIAN-3.
     #[test]
     fn dpkg_s_filters_leave_out_what_they_exclude_and_nothing_else() {
         for (path, out) in [
@@ -1920,7 +1921,7 @@ mod tests {
         }
     }
 
-    /// Requirement: no text login on any console (the owner,
+    /// No text login on any console (the owner,
     /// D-20261226-1715): every unit of systemd 257's that starts one is left
     /// out, with the target they are ordered before and its forerunner,
     /// which only they name (roadmap M4.235), as are systemd's first-boot
@@ -1994,7 +1995,7 @@ mod tests {
         }
     }
 
-    /// Requirement: roadmap M4.235, base-files' banners above a login are
+    /// Roadmap M4.235, base-files' banners above a login are
     /// not unpacked -- no console has a login (D-20261226-1715), and no
     /// image gives sshd a banner -- and their neighbours by name are kept,
     /// `/etc/motd` among them. Technique: equivalence partitioning of

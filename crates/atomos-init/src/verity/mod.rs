@@ -578,7 +578,7 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
 
     #[test]
     fn a_root_hash_said_twice_is_verified_as_said_last() {
-        // Requirement: the root is verified against the hash every other
+        // The root is verified against the hash every other
         // program reads a line to name (`atomos_image_names::parameter`).
         // Technique: the hash said twice, each order. Oracle: the last.
         let first = "0".repeat(64);

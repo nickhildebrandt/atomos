@@ -914,7 +914,7 @@ mod tests {
     /// declarations.
     #[test]
     fn the_set_is_the_command_line_beside_it_the_tools_and_the_desktop_each_with_its_profile() {
-        // Requirement: the release set is what the release's one entry point
+        // The release set is what the release's one entry point
         // builds, a cargo invocation a profile (decisions 0159 and 0318,
         // archreview-r9 R9-3), read from the one table and the facts it is
         // derived from -- not a tool of the workspace's own, not one no root

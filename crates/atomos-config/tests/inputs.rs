@@ -172,7 +172,7 @@ fn a_tree_that_would_land_where_the_hardening_lives_is_refused() {
     );
 }
 
-/// Requirement: archreview-r16 R16-5 (review finding 3, "and above") -- a
+/// Archreview-r16 R16-5 (review finding 3, "and above") -- a
 /// file deep in a tree landing above systemd's directories is refused as
 /// one copied alone there, and a directory there is no harm: the tree's
 /// own files below it are held to the rules where they land. Technique:
@@ -358,7 +358,7 @@ fn chmod(path: &Path, mode: u32) {
     fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("chmod");
 }
 
-/// Verifies: REQ-RESOURCE-84. Technique: fault-injection -- a link out
+/// Verifies: REQ-RESOURCE-84, C-REPRODUCIBILITY-4. Technique: fault-injection -- a link out
 /// on the way, with a mode and without.
 #[test]
 fn a_link_out_of_the_project_on_the_way_to_a_source_is_refused_whatever_its_mode() {
@@ -572,6 +572,7 @@ fn a_link_that_stays_in_the_project_or_is_copied_as_a_link_passes() {
     ws.passes("files:\n  - from: pointer\n    to: /etc/pointer\n");
 }
 
+/// Verifies: C-REPRODUCIBILITY-4.
 #[test]
 fn a_link_copied_as_a_link_that_leads_out_of_the_project_is_refused() {
     // Decision 0375, the coordinator's ruling on the review's decision 7 --
@@ -1024,7 +1025,7 @@ fn attached(documents: &[&str]) -> String {
 
 #[test]
 fn a_supplier_s_documents_bound_unbound_and_of_its_components_are_taken() {
-    // Requirement: a copy's documents are read by their content and held to
+    // A copy's documents are read by their content and held to
     // its bytes: one naming the copy's SHA-256 is bound, one naming none is
     // unbound, and statements of a component its bill declares speak for
     // the copy, as do statements of a part of the copy its bills do not
@@ -1063,7 +1064,7 @@ fn a_supplier_s_documents_bound_unbound_and_of_its_components_are_taken() {
 
 #[test]
 fn a_supplier_s_document_about_other_bytes_is_refused_naming_both() {
-    // Requirement: a document naming another digest than its subject's is
+    // A document naming another digest than its subject's is
     // refused at its line, both named (decision 0281, R3). Technique: the
     // refused cell of R1's table, a document of the release before.
     // Oracle: R3 as written; the digests by `sha256sum`'s rule.
@@ -1085,7 +1086,7 @@ fn a_supplier_s_document_about_other_bytes_is_refused_naming_both() {
 
 #[test]
 fn a_link_s_documents_name_no_bytes_and_a_document_is_read_through_its_link() {
-    // Requirement: a link named as a copy's source is copied as a link, so
+    // A link named as a copy's source is copied as a link, so
     // it holds no bytes a document could name: a document naming a SHA-256
     // is refused, one naming none taken; a document named through a link is
     // the file it leads to, as the build and the step read it (decision
@@ -1124,7 +1125,7 @@ fn a_link_s_documents_name_no_bytes_and_a_document_is_read_through_its_link() {
 
 #[test]
 fn a_copy_whose_bytes_cannot_be_read_is_refused_before_its_document_is_held_to_them() {
-    // Requirement: a copy's documents are held to the bytes it takes, so
+    // A copy's documents are held to the bytes it takes, so
     // bytes the check cannot read are refused, naming the file -- never a
     // document taken as of no bytes (roadmap M4.105). Technique: a
     // partition -- a file its owner cannot read, its mode declared, since
@@ -1151,7 +1152,7 @@ fn a_copy_whose_bytes_cannot_be_read_is_refused_before_its_document_is_held_to_t
 
 #[test]
 fn a_tree_s_document_is_held_to_each_of_its_files() {
-    // Requirement: as above, for a tree: a document is bound where it names
+    // As above, for a tree: a document is bound where it names
     // one of its files, and refused where it names none of theirs; a link
     // in it is copied as a link, no bytes of its own, and is none of them.
     // Technique: partitions over a tree of two files and a link. Oracle:
@@ -1224,7 +1225,7 @@ fn a_supplier_s_document_whose_links_lead_out_of_the_project_is_refused() {
 
 #[test]
 fn a_supplier_s_document_of_no_format_read_is_refused_naming_those_read() {
-    // Requirement: an unknown format is refused at its line, the accepted
+    // An unknown format is refused at its line, the accepted
     // ones named (brief securityattach); what is no file, or more than a
     // document is read to, is not read at all. Technique: partitions --
     // SPDX's JSON, text, a file that is not there, a directory; boundary
@@ -1283,7 +1284,7 @@ fn a_supplier_s_document_of_no_format_read_is_refused_naming_those_read() {
 
 #[test]
 fn a_supplier_s_document_naming_no_subject_is_refused() {
-    // Requirement: a document naming no subject is refused at its line
+    // A document naming no subject is refused at its line
     // (decision 0281, R3): a bill without `metadata.component`, and
     // statements none of which names the copy or a component its bills
     // declare (R4). Technique: the two partitions. Oracle: R3 and R4.
@@ -1359,7 +1360,7 @@ fn workload_refused(file: &Path) -> atomos_config::error::Invalid {
 
 #[test]
 fn a_workload_s_documents_are_held_to_the_digest_its_image_is_pinned_by() {
-    // Requirement: `security_documents` is one key on every subject the
+    // `security_documents` is one key on every subject the
     // brief allows, a workload's image by its digest among them, with the
     // copy's check: a document naming the image's digest or none is taken,
     // one naming another is refused naming both, statements naming neither
@@ -1457,7 +1458,7 @@ fn a_workload_s_documents_are_held_to_the_digest_its_image_is_pinned_by() {
 
 #[test]
 fn a_workload_whose_image_no_digest_pins_holds_only_documents_naming_none() {
-    // Requirement: the check of a workload's documents holds them to the
+    // The check of a workload's documents holds them to the
     // digest its image is pinned by; a workload handed to it whose image a
     // tag names -- one the project's reading would have refused -- has no
     // digest, so a document naming one is refused and one naming none is
@@ -1498,7 +1499,7 @@ fn a_workload_whose_image_no_digest_pins_holds_only_documents_naming_none() {
 
 #[test]
 fn a_workload_s_document_named_twice_is_refused_at_its_line() {
-    // Requirement: a workload's documents are each a source of the
+    // A workload's documents are each a source of the
     // project's, named once, as a copy's are (decision 0281, R3).
     // Technique: a partition -- one path written two ways. Oracle: the
     // copy's rule, as written.

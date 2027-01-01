@@ -64,7 +64,7 @@ fn firmware(
     image
 }
 
-/// Requirement: every firmware file of the finished image has one owner --
+/// Every firmware file of the finished image has one owner --
 /// the kernel step's record, with the bytes it laid, or a package, by
 /// dpkg's list or its alternatives -- so that every one is claimed on the
 /// running machine (roadmap M24.15; the addendum of archreview-r33: one
@@ -174,7 +174,7 @@ fn every_firmware_file_is_the_record_s_or_a_package_s_and_never_both() {
     );
 }
 
-/// Requirement: a firmware path is held to the record by what it reaches as
+/// A firmware path is held to the record by what it reaches as
 /// the kernel's loader reaches it -- another name of a file, a link through
 /// `..` -- and a path that reaches no file, by a link to a directory, out
 /// of the root or round a loop, has no bytes the record could name

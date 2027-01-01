@@ -261,6 +261,7 @@ mod tests {
         assert!(received.iter().all(|(_, thread)| *thread == main));
     }
 
+    /// Verifies: R12.2.
     #[test]
     fn a_panic_of_the_work_is_its_result_after_what_it_sent() {
         let received = Rc::new(RefCell::new(Vec::new()));
@@ -284,6 +285,7 @@ mod tests {
         assert_eq!(*received.borrow(), [7]);
     }
 
+    /// Verifies: R12.3.
     #[test]
     fn a_receiver_that_stops_cancels_the_work_and_receives_no_more() {
         let cancel = Arc::new(AtomicBool::new(false));
@@ -381,6 +383,8 @@ mod tests {
     /// its work waits at a gate. It is let go at once, on the main thread,
     /// as nothing else holds it, and its going cancels the work; the work,
     /// let on, sees its cancel, and nothing it sends after reaches anyone.
+    ///
+    /// Verifies: R12.3.
     #[test]
     fn an_owner_gone_while_its_work_runs_is_let_go_here_and_cancels_the_work() {
         let context = glib::MainContext::new();

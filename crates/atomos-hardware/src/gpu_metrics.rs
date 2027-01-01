@@ -326,7 +326,7 @@ mod tests {
             .expect("a known revision")
     }
 
-    /// Requirement: M7.83 -- a Navi 2x's table, revision 1.3, says its
+    /// M7.83 -- a Navi 2x's table, revision 1.3, says its
     /// independent status by the driver's bits. Technique: a table as
     /// amdgpu writes it. Oracle: `struct gpu_metrics_v1_3`'s offsets
     /// (`offsetof`, 68 and 112) and `SMU_THROTTLER_*`.
@@ -352,7 +352,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M7.83 -- a field the chip does not give is not said.
+    /// M7.83 -- a field the chip does not give is not said.
     /// Technique: the driver's fill. Oracle: `smu_cmn_init_soft_gpu_metrics`
     /// fills the whole table with `0xff` first.
     #[test]
@@ -376,7 +376,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M7.83 -- revision 3.0 says how long each limit held
+    /// M7.83 -- revision 3.0 says how long each limit held
     /// the GPU. Technique: each residency at its place. Oracle: `struct
     /// gpu_metrics_v3_0`, `throttle_residency_prochot` at 228 and the six
     /// after it.
@@ -397,7 +397,7 @@ mod tests {
         assert_eq!(RESIDENCIES[6].word(), "thm-soc");
     }
 
-    /// Requirement: M7.83 -- a revision that says its status says no
+    /// M7.83 -- a revision that says its status says no
     /// residencies: eleven revisions of a status, one of residencies.
     /// Technique: each row built again by the table's own constructor.
     /// Oracle: `kgd_pp_interface.h`, where only `gpu_metrics_v3_0` has
@@ -421,7 +421,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M7.83 -- a revision not known is said as such, never
+    /// M7.83 -- a revision not known is said as such, never
     /// read by a guess, also where amdgpu cut it at a page less a byte
     /// (`amdgpu_get_gpu_metrics`). Technique: equivalence classes of the
     /// header.
@@ -484,7 +484,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M7.83 -- a bit the driver names no reason for is said
+    /// M7.83 -- a bit the driver names no reason for is said
     /// once, as unnamed. Technique: boundary values of the bits' groups.
     /// Oracle: `amdgpu_smu.h`.
     #[test]
@@ -509,7 +509,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: M7.83 -- every revision known is read at its
+        /// M7.83 -- every revision known is read at its
         /// offsets, whatever its fields hold. Technique: property over
         /// every layout and any values. Oracle: the values written at the
         /// compiler's offsets.
@@ -566,7 +566,7 @@ mod tests {
             }
         }
 
-        /// Requirement: M7.83 -- any bytes are read or refused, never a
+        /// M7.83 -- any bytes are read or refused, never a
         /// crash, and a known revision's whole table is always read.
         /// Technique: property over arbitrary input, half of it given a
         /// known revision's header and length. Oracle: the header's length

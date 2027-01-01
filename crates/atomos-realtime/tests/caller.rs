@@ -266,6 +266,7 @@ fn anybody_else_is_refused_and_said() {
     assert_eq!(atomos_error::said(&refused), neither);
 }
 
+/// Verifies: R22.47.
 #[test]
 fn a_unit_named_as_the_sound_server_outside_its_root_owned_group_is_refused() {
     // Requirement (R22.35, decision 0216; the brief sessionunits: "a client

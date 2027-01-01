@@ -464,7 +464,7 @@ fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_
  {
     // The site: the hub and `files` beside it, `files` never started anew.
     let _machines = qemu::declared(Machines::of(2, MEMORY, Display::OF_A_MACHINE));
-    // Requirement: Q-300 -- a restore is put in place at the start after
+    // Q-300 -- a restore is put in place at the start after
     // its check, and taken up where a start cut short left it
     // (docs/modules/backup.md); a stop ends the restore's unit by SIGKILL
     // (its program is the first process of a PID namespace of its own,
@@ -677,7 +677,7 @@ fn a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_c
     // is held as it starts while the one before it, powered off, is let go
     // of only once it stands in its place: three at once.
     let _machines = qemu::declared(Machines::of(3, MEMORY, Display::OF_A_MACHINE));
-    // Requirement: Q-454 as amended by Q-468 (the hub is keyless; the pool's
+    // Q-454 as amended by Q-468 (the hub is keyless; the pool's
     // key is the installation's, D-20261224-0120), Q-300, M10.31's
     // scenario, M10.43; and 01-restoreorderboot's case, merged here: a
     // failed fetch or check restarts nothing and is said. Technique: state
@@ -800,7 +800,7 @@ fn a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_chang
     // is held as it starts while the one before it, powered off, is let go
     // of only once it stands in its place: three at once.
     let _machines = qemu::declared(Machines::of(3, MEMORY, Display::OF_A_MACHINE));
-    // Requirement: D-20261224-0120 (the key of a machine's pools is its
+    // D-20261224-0120 (the key of a machine's pools is its
     // installation's own, made by atomos Setup, on every way its vault
     // opens), Q-454, Q-300; the coordinator's ruling of 2026-12-29: until
     // the escrow of every key (47-keyescrow, roadmap M10.16), a machine
@@ -1260,7 +1260,7 @@ fn with_a_block_altered(stream: &[u8], altered: Altered) -> Vec<u8> {
 fn a_check_reads_only_what_is_allocated_and_refuses_one_dataset_alone_beside_two_whole_ones() {
     // The site: the hub and `files` beside it.
     let _machines = qemu::declared(Machines::of(2, MEMORY, Display::OF_A_MACHINE));
-    // Requirement: the restore's check (docs/modules/backup.md, decision
+    // The restore's check (docs/modules/backup.md, decision
     // 0058 as amended 2026-12-29): a keyed read of every allocated block,
     // holes passed over (SEEK_DATA, SEEK_HOLE), each dataset judged alone,
     // and a moment marker no account of a service's can rename, replace or
@@ -1482,7 +1482,7 @@ fn a_volume_or_a_descendant_received_below_the_staging_reaches_no_device_and_the
  {
     // The site: the hub and `files` beside it.
     let _machines = qemu::declared(Machines::of(2, MEMORY, Display::OF_A_MACHINE));
-    // Requirement: the coordinator's addendum to restorecheckshape
+    // The coordinator's addendum to restorecheckshape
     // (2026-12-29 16:17): `volmode=none` on the restore's staging, a
     // dataset received held to being sealed, a filesystem and without
     // descendants, and what is refused removed whole -- a volume, a
@@ -1622,7 +1622,7 @@ fn a_slow_dataset_is_read_beside_the_others_says_how_far_it_is_and_a_check_stopp
  {
     // The site: the hub and `files` beside it.
     let _machines = qemu::declared(Machines::of(2, MEMORY, Display::OF_A_MACHINE));
-    // Requirement: the restore's check (docs/modules/backup.md, decision
+    // The restore's check (docs/modules/backup.md, decision
     // 0058 as amended 2026-12-29): each dataset judged alone, a slow one
     // read beside the others, which are read whole meanwhile -- and, for an
     // order, marked without waiting for it, which follows at a later start
@@ -1819,7 +1819,7 @@ fn a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that
  {
     // The site: the hub and `files` beside it.
     let _machines = qemu::declared(Machines::of(2, MEMORY, Display::OF_A_MACHINE));
-    // Requirement: decision 0058 as amended 2026-12-30 (restorecheckshape's
+    // Decision 0058 as amended 2026-12-30 (restorecheckshape's
     // review, finding 1, the coordinator's ruling (i)): each dataset backed
     // up bounded by a quota that leaves the pool `HEADROOM` free, set as the
     // machine starts, so that a service that fills its own dataset never

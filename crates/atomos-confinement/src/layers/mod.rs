@@ -872,7 +872,7 @@ mod tests {
         assert_eq!(LANDLOCK_ABI, 6);
     }
 
-    /// Requirement: decision 0256 as amended 2026-12-25 -- a helper that
+    /// Decision 0256 as amended 2026-12-25 -- a helper that
     /// cannot confine itself says so as the catalogue's
     /// `helper-not-confined`, at the critical level, with every cause.
     /// Technique: one fault, recorded.

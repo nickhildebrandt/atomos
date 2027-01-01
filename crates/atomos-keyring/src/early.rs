@@ -589,7 +589,7 @@ mod tests {
         ))
     }
 
-    /// Requirement: a connection the early unit has no descriptor for is
+    /// A connection the early unit has no descriptor for is
     /// refused and asked for again after a pause of the unit's loop, and
     /// said at the error level at each doubling of that pause, never at
     /// each failure; once a descriptor is free, it is accepted and given
@@ -687,7 +687,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what the early unit gives ends at once for the unit
+    /// What the early unit gives ends at once for the unit
     /// that asked (the module's comment: each is given once). Technique:
     /// breaker -- the early unit's end of the connection held open by a
     /// second descriptor of it, as a child another thread forked holds
@@ -744,7 +744,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the coordinator's ruling of 2026-12-30 on block
+    /// The coordinator's ruling of 2026-12-30 on block
     /// earlywindow -- the unlock key is held until the keyring takes it, by
     /// no clock: whoever else asks is given nothing and the unit holds on;
     /// once the keyring has taken it, an early key nobody asked for is said
@@ -801,7 +801,7 @@ mod tests {
         assert!(fetch(&socket).is_none());
     }
 
-    /// Requirement: the keyring starts after the local filesystems, the
+    /// The keyring starts after the local filesystems, the
     /// device vault's mount among them, which waits for the early key, so
     /// an early key still held at the moment the
     /// keyring takes the unlock key is asked for by nobody, and given to

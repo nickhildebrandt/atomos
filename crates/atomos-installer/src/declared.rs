@@ -561,7 +561,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_file_is_a_line_each_in_its_order_and_a_pool_s_in_the_order_declared() {
-        // Requirement: M8.29, Setup holds and lays disks out as `atomos
+        // M8.29, Setup holds and lays disks out as `atomos
         // install` does, from what the image declares. Technique: example
         // of the format the module's documentation specifies, every line
         // there and every optional one away. Oracle: that text.
@@ -605,7 +605,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_line_not_as_the_file_is_written_is_refused_naming_it() {
-        // Requirement: a file that does not read installs nothing. Technique:
+        // A file that does not read installs nothing. Technique:
         // partition of each field's wrong forms, and boundary of the least
         // (64 MiB) and of the pool's name's length (32). Oracle: the
         // format's specification above.
@@ -667,7 +667,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_lines_before_the_pools_are_refused_out_of_their_order_or_form() {
-        // Requirement: each line of the file in its one place and form.
+        // Each line of the file in its one place and form.
         // Technique: partition -- each line missing, misspelt, twice or
         // out of its order. Oracle: the format's specification above.
         let minimum = HARDWARE.lines().next().unwrap_or_default();
@@ -799,7 +799,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_hardware_record_is_read_whole_or_refused_at_its_line() {
-        // Requirement: M8.29 and decision 0099, what the configuration asks
+        // M8.29 and decision 0099, what the configuration asks
         // read in its one place and form, or nothing installed; the floor is
         // the image's own file's, never this one's. Technique: partition --
         // the record missing, its last line missing, a line out of its
@@ -859,7 +859,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_file_whose_first_line_is_not_its_machine_s_is_refused_at_it() {
-        // Requirement: the machine's name is the file's first line, once.
+        // The machine's name is the file's first line, once.
         // Technique: partition of the line's wrong forms, and boundary of
         // the name's length (63, one label). Oracle: the format's
         // specification above, and RFC 1123's label.
@@ -917,7 +917,7 @@ pub(crate) mod tests {
                 0..6,
             ),
         ) {
-            // Requirement: the build writes and Setup reads one file, so
+            // The build writes and Setup reads one file, so
             // what one writes the other reads as written. Technique:
             // property -- read inverts written. Oracle: what was written.
             let level = Level { cores, ..Level::default() };
@@ -950,7 +950,7 @@ pub(crate) mod tests {
 
         #[test]
         fn any_text_is_read_or_refused_without_a_panic(text in ".{0,200}") {
-            // Requirement: a reader of a file holds to any input (§7).
+            // A reader of a file holds to any input (§7).
             // Technique: property over arbitrary text. Oracle: it returns.
             let _ = read(&text);
         }

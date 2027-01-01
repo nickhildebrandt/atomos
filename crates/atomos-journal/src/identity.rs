@@ -87,7 +87,7 @@ mod tests {
     use crate::message::journal::ENTRIES_LEFT_OUT;
     use crate::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
 
-    /// Requirement: an entry's message found by its `MESSAGE_ID`, or by
+    /// An entry's message found by its `MESSAGE_ID`, or by
     /// the name at the head of a text a program of atomos's wrote on its
     /// stream, one function for both; a foreign program's bracketed text
     /// and a name not of its program's never count. Technique: partition
@@ -137,7 +137,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: the refusals -- a foreign program's bracketed text, a
+    /// The refusals -- a foreign program's bracketed text, a
     /// program of atomos's naming another's message, a name the catalogue
     /// does not hold, a text with no name, an identifier the catalogue does
     /// not hold, and a text of no known sayer -- are no identity.

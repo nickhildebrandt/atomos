@@ -113,6 +113,7 @@ fn reaches(window: &gtk::Window, page: &gtk::Button) -> bool {
     clippy::disallowed_types,
     reason = "a test makes stacks to prove the kit's motions (rulebook R20.8)"
 )]
+/// Verifies: R20.6.
 fn kinds() {
     let content = adw::ViewStack::new();
     assert_eq!(Transition::of(content.upcast_ref()), None);
@@ -175,6 +176,7 @@ fn crossfade_input() {
     });
 }
 
+/// Verifies: R20.10.
 fn crossfade_back() {
     recording::animated(|| {
         let (window, stack, [one, two, three]) = three();
@@ -205,6 +207,7 @@ fn crossfade_back() {
     window.destroy();
 }
 
+/// Verifies: R20.6, R20.10.
 fn reload() {
     let view = page("files");
     let window = holding(&view);
@@ -232,8 +235,9 @@ fn reload() {
     window.destroy();
 }
 
+/// Verifies: R20.6, R20.10.
 fn popover_opening() {
-    // Requirement: decision 0257, a popover opened fades in (R20.6).
+    // Decision 0257, a popover opened fades in (R20.6).
     // Technique: state transition (shown, hidden, shown again; animations
     // off and on). Oracle: the kind's row -- from nothing on the frame it
     // is shown, whole after the duration, hidden at once.
@@ -273,6 +277,7 @@ fn exactly(value: f64, expected: f64) -> bool {
     (value - expected).abs() < f64::EPSILON
 }
 
+/// Verifies: R20.6, R20.10.
 fn fade_out() {
     let flash = page("flash");
     let window = holding(&flash);
@@ -317,6 +322,7 @@ fn fade_out() {
     window.destroy();
 }
 
+/// Verifies: R20.6, R20.10.
 fn moved() {
     let view = gtk::ScrolledWindow::builder().child(&page("hours")).build();
     let window = holding(&view);
@@ -442,6 +448,7 @@ fn reach(steepest: f64, elapsed: i64) -> f64 {
     (1.0 - DIM) * steepest.mul_add(time, 2e-3) + 1.0 / 255.0
 }
 
+/// Verifies: R20.6, R20.10.
 fn pulse() {
     let time = gtk::Label::new(Some("00:42"));
     let window = holding(&time);
@@ -537,6 +544,8 @@ fn pulse() {
 /// The kit's stylesheet flashes a window's header bars by the class
 /// `FLASH`, over the one duration on the fade's curve -- CSS's `ease` is
 /// libadwaita's.
+///
+/// Verifies: R20.6.
 fn flash() {
     let stylesheet = atomos_desktop_kit::program::STYLESHEET;
     assert!(stylesheet.contains(&format!("window.{} .top-bar {{", motion::FLASH)));

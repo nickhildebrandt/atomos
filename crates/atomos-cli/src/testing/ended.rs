@@ -171,7 +171,7 @@ mod tests {
         panic!("the transcript is asked only for a clean end no order explains")
     }
 
-    /// Requirement: an ordered stop of the daemon -- a reboot the test asked
+    /// An ordered stop of the daemon -- a reboot the test asked
     /// for -- ends no wait, and every way the daemon truly ends ends one at
     /// once, before a reboot and after it: a failure systemd says, and a
     /// clean end by a SIGTERM no order sent, before its start's summary on
@@ -263,7 +263,7 @@ mod tests {
         );
     }
 
-    /// Requirement: whether the daemon summed up before its clean end is
+    /// Whether the daemon summed up before its clean end is
     /// read on its transcript alone, start by start: a kernel line the
     /// console put into the summary changes nothing, a summary the console
     /// shows and the transcript does not is none, and a transcript that

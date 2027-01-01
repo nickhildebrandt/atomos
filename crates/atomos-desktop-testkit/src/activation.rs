@@ -1100,6 +1100,7 @@ mod tests {
     /// error -- more than one read's buffer, nothing, no pipe at all --
     /// oracle `std::io::Read`'s contract: every byte said is kept, in
     /// order, and the reading ends at the end.
+    ///
     /// Verifies: R22.63
     #[test]
     fn what_a_program_says_is_kept_whole_to_its_end() {
@@ -1119,6 +1120,7 @@ mod tests {
     /// `waitpid(2)`: one still running as its test ends is killed and
     /// reaped, so that its process is gone; one that ended is reaped as it
     /// was.
+    ///
     /// Verifies: R22.63
     #[test]
     fn a_program_still_running_as_its_test_ends_is_killed_and_reaped() {
@@ -1144,6 +1146,7 @@ mod tests {
     /// Equivalence classes of a result the harness holds, oracle its
     /// specification: a value is handed on, and an error fails the test
     /// saying what it was and the error.
+    ///
     /// Verifies: R22.63
     #[test]
     fn a_result_held_hands_on_its_value() {
@@ -1151,6 +1154,7 @@ mod tests {
     }
 
     /// As [`a_result_held_hands_on_its_value`], its error.
+    ///
     /// Verifies: R22.63
     #[test]
     #[should_panic(expected = "the bus of its own: refused")]

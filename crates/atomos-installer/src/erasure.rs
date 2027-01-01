@@ -466,7 +466,7 @@ mod tests {
 
     #[test]
     fn what_the_disks_hold_is_decided_once_for_all_of_them() {
-        // Requirement: realuse-r4-1 (the coordinator's rulings 1-3): blank
+        // Realuse-r4-1 (the coordinator's rulings 1-3): blank
         // disks install as they are; the machine's own installation on any
         // disk makes the case of the machine installed, whatever else the
         // others hold; anything else recognised its own case; an erasure
@@ -680,7 +680,7 @@ mod tests {
 
     #[test]
     fn each_erasure_is_confirmed_by_the_name_found_on_the_disk_or_its_serial() {
-        // Requirement: the coordinator's ruling of 2026-12-29 evening on
+        // The coordinator's ruling of 2026-12-29 evening on
         // realuse-r4-1: another machine's disk is confirmed by the name of
         // the machine found on it, not the one installed, so that nobody
         // confirms by habit -- and so never by the name installed on a disk
@@ -764,7 +764,7 @@ mod tests {
 
     #[test]
     fn a_question_says_what_it_erases_and_whose_word_confirms_it() {
-        // Requirement: realuse-r4-1 ruling 2: the question names what is
+        // Realuse-r4-1 ruling 2: the question names what is
         // erased and that anything but its word, or Enter alone, writes
         // nothing. Technique: example per word. Oracle: the words written
         // out.
@@ -808,7 +808,7 @@ mod tests {
 
     #[test]
     fn an_erased_disk_is_said_by_its_description_its_pool_and_what_it_holds() {
-        // Requirement: realuse-r4-1 ruling 2, the new installation names
+        // Realuse-r4-1 ruling 2, the new installation names
         // the disk -- maker, model, size, serial -- and what is lost.
         // Technique: example. Oracle: the words written out.
         let erased = Erased {
@@ -866,7 +866,7 @@ mod tests {
 
     #[test]
     fn every_disk_that_holds_anything_is_said_and_erased_only_by_each_word_typed() {
-        // Requirement: realuse-r4-1 and the coordinator's ruling of
+        // Realuse-r4-1 and the coordinator's ruling of
         // 2026-12-30 on the independent review, decisions 2 and 5 -- one act,
         // one confirmation: blank disks go on unasked; the machine installed
         // is offered the update that keeps its data first; every disk that

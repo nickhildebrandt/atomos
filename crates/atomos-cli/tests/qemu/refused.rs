@@ -33,7 +33,7 @@ fn the_daemon_s_answer(said: &Transcript) -> String {
         .to_owned()
 }
 
-/// Requirement: M4.97 and STD-SEC-38 -- the claim reads the kernel's own
+/// M4.97 and STD-SEC-38 -- the claim reads the kernel's own
 /// records, loses none unseen, and counts a forged line for nothing.
 /// Technique: scenario on a booted machine -- the first round's answer, then
 /// a refusal's text said by root through syslog and the claim asked again.
@@ -94,7 +94,7 @@ const REFUSING: &str = "systemd-run --wait --quiet --unit=atomos-refused-errno \
                         --unit=atomos-refused-person -p Type=oneshot -p SystemCallFilter=~uname \
                         -p SystemCallErrorNumber=EPERM /usr/bin/uname; true";
 
-/// Requirement: M4.283 and STD-SEC-38 -- a unit's filter's refusal, an
+/// M4.283 and STD-SEC-38 -- a unit's filter's refusal, an
 /// error or an end, fails the claim named by its call and program, as does
 /// systemd refusing to start a unit's program, and a filter a person's
 /// service manager lays is recorded as the system manager's are

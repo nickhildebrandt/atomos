@@ -47,7 +47,7 @@ pub fn policy() -> crate::systemfile::SystemFile {
 mod tests {
     use super::{AUTH_SCHEMES, POLICY, policy};
 
-    /// Requirement: every image's browser is given the schemes it may
+    /// Every image's browser is given the schemes it may
     /// authenticate to a server by, and NTLM is none of them (decision
     /// 0300, point 3: NTLM inside Chromium, which has no build switch for
     /// it, turned off by policy; brief chromiumbuild). Technique: the

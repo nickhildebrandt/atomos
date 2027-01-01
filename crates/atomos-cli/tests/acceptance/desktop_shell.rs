@@ -1254,7 +1254,7 @@ pub(crate) fn the_bar_follows_a_setting_she_changes_in_her_first_session(
     settings_not_hers_are_not_read(machine, (port, key, root), narrow);
 }
 
-/// Requirement: the coordinator's ruling on the bind of a part's settings
+/// The coordinator's ruling on the bind of a part's settings
 /// (block shellinimage, 2026-12-25) -- nothing she could not read herself
 /// is read by a part. systemd binds her settings' directory as root,
 /// following a link she lays where it would be; the bar judges the
@@ -2527,7 +2527,7 @@ fn the_journal_holds_a_day_of_it(port: u16, root: &Path, unit: &str, since: f64,
 
 #[test]
 fn each_answer_of_the_session_manager_shows_its_entry_as_gnome_session_numbers_it() {
-    // Requirement: M22.377. Technique: partition of dbus-send's replies.
+    // M22.377. Technique: partition of dbus-send's replies.
     // Oracle: gnome-session main's ActionAvailability (0 unavailable, 1
     // blocked, 2 challenge, 3 available) and the D-Bus Specification's
     // errors.
@@ -2580,7 +2580,7 @@ fn each_answer_of_the_session_manager_shows_its_entry_as_gnome_session_numbers_i
 
 #[test]
 fn the_session_manager_passes_on_logind_s_word_as_gnome_session_reads_it() {
-    // Requirement: M22.377. Technique: partition of logind's words and
+    // M22.377. Technique: partition of logind's words and
     // errors. Oracle: gnome-session main's `can_take_action`
     // (gsm-systemd.c) and logind's words (org.freedesktop.login1(5)).
     let said = |word: &str| format!("method return time=1.0 serial=7\n   string \"{word}\"\n");

@@ -999,7 +999,7 @@ mod tests {
     impl<T: ?Sized> OneIfNotSync<()> for T {}
     impl<T: ?Sized + Sync> OneIfNotSync<u8> for T {}
 
-    /// Requirement: §3, libzfs's handles are not safe to share between
+    /// §3, libzfs's handles are not safe to share between
     /// threads. Technique: a compile-time check over every handle type --
     /// the test does not compile where one is `Send` or `Sync`. Oracle:
     /// specification (libzfs's handles carry no lock).

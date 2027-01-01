@@ -278,7 +278,9 @@ mod tests {
         Program::new("/bin/sh").args(["-c", script])
     }
 
-    /// Verifies: REQ-CI-6186, REQ-CI-6192. Requirement: a run holds the
+    /// Verifies: REQ-CI-6186, REQ-CI-6192.
+    ///
+    /// A run holds the
     /// sysroot to its pins before its first job, each program within its
     /// deadline, says a sysroot it lays by the laying alone, and keeps what
     /// that took apart from its jobs' (roadmap M0.630).
@@ -365,7 +367,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-6186. Requirement: the run keeps the sysroot's
+    /// Verifies: REQ-CI-6186.
+    ///
+    /// The run keeps the sysroot's
     /// holding as a line of its own in its events and its times, outside
     /// stage 1's bound (roadmap M0.630). Technique: equivalence classes,
     /// checked and laid. Oracle: the line's form and the words said.
@@ -487,7 +491,7 @@ mod tests {
 
     #[test]
     fn a_workspace_has_a_sysroot_where_it_pins_a_component() {
-        // Requirement: a sysroot is laid where the workspace has one.
+        // A sysroot is laid where the workspace has one.
         // Technique: the three states of the pins' directory. Oracle: a
         // pin is a `.pin` file there.
         let directory = tempfile::tempdir().expect("a directory");
@@ -502,7 +506,7 @@ mod tests {
 
     #[test]
     fn the_sysroot_is_checked_by_its_own_crate_and_laid_by_the_program_that_links_the_facility() {
-        // Requirement: the driver links nothing of the product (CONTRIBUTING
+        // The driver links nothing of the product (CONTRIBUTING
         // §5, atomos-ci), and a laid sysroot costs no build of the product
         // (zfssysroot, ruling 2). Technique: the command lines said. Oracle:
         // the programs' own grammar.

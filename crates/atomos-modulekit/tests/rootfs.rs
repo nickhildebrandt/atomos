@@ -1182,7 +1182,7 @@ fn hard_linked_to(target: &str) -> Entry {
     }
 }
 
-/// Requirement: a tree is taken apart into the places at its top, each the
+/// A tree is taken apart into the places at its top, each the
 /// tree below its name with its hard links within it, and a hard link across
 /// two places is refused, naming both. Technique: equivalence partitioning --
 /// a place with a file, a link and a directory, a place of a file at the top,
@@ -1232,7 +1232,7 @@ fn a_tree_is_taken_apart_into_its_places() {
     );
 }
 
-/// Requirement: trees grafted below their names are one tree that takes
+/// Trees grafted below their names are one tree that takes
 /// apart into them again, each name a directory, the hard links within each
 /// re-targeted below it; a tree of one file holds it at its name. Technique:
 /// a round trip. Oracle: the trees given, and `Rootfs::seeded`, which takes
@@ -1287,7 +1287,7 @@ fn small_paths() -> impl proptest::strategy::Strategy<Value = Vec<(Vec<usize>, u
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: a place of a tree is a tree -- what `places` makes
+    /// A place of a tree is a tree -- what `places` makes
     /// without checks is what `Rootfs::seeded` makes of the same entries,
     /// and grafting the places back gives the tree's entries below its top.
     /// Technique: property over generated trees of files, directories,
@@ -1374,7 +1374,7 @@ fn in_systemd_s_directories() -> Vec<String> {
         .collect()
 }
 
-/// Requirement: archreview-r16 R16-5 -- a unit, a drop-in, a link that
+/// Archreview-r16 R16-5 -- a unit, a drop-in, a link that
 /// enables or masks one and a generator's link are the unit builder's
 /// alone, so every writer of the tree but the grant's refuses systemd's
 /// directories, a file, a link and a hard link alike, before it changes
@@ -1463,7 +1463,7 @@ fn every_writer_but_the_grant_refuses_systemd_s_directories_and_writes_beside_th
     assert!(rootfs.placed_units().is_empty());
 }
 
-/// Requirement: archreview-r16 R16-5 -- what the unit builder places is in
+/// Archreview-r16 R16-5 -- what the unit builder places is in
 /// the tree's record of units, each path with the entry that is there, for
 /// exactly as long as nothing else changes it. Technique: state transition
 /// -- placed (a file, a link over a link already there), then changed by
@@ -1542,7 +1542,7 @@ fn what_the_grant_places_is_the_tree_s_record_until_anything_else_changes_it() {
     assert!(seeded.placed_units().is_empty());
 }
 
-/// Requirement: archreview-r16 R16-5 -- the grant places a unit's file or
+/// Archreview-r16 R16-5 -- the grant places a unit's file or
 /// link in systemd's directories and nothing else, and puts it where the
 /// tree's other checks allow. Technique: equivalence partitioning -- a path
 /// outside systemd's directories, a directory, a hard link, a file over a
@@ -1627,7 +1627,7 @@ fn the_grant_places_a_unit_s_file_or_link_in_systemd_s_directories_and_nothing_e
     assert!(!rootfs.exists("/etc/thing.conf"));
 }
 
-/// Requirement: archreview-r16 R16-5 -- a link or a file above one of
+/// Archreview-r16 R16-5 -- a link or a file above one of
 /// systemd's directories decides where what systemd reads there is, so it
 /// is refused as a unit is; a directory there is made as any. Technique:
 /// boundary values -- each directory's every ancestor, and a name beside
@@ -1681,7 +1681,7 @@ fn a_link_or_a_file_above_systemd_s_directories_is_refused_and_a_directory_is_no
     }
 }
 
-/// Requirement: archreview-r16 R16-5 -- what the unit builder placed is
+/// Archreview-r16 R16-5 -- what the unit builder placed is
 /// taken away only by the builder: a drop-in that holds a package's unit
 /// to the baseline, or a mask, removed by another writer would lift what
 /// it holds, and the record would not see it go. Technique: state
@@ -1721,7 +1721,7 @@ fn what_the_builder_placed_is_taken_away_by_its_grant_alone() {
     assert!(rootfs.placed_units().is_empty());
 }
 
-/// Requirement: archreview-r16 R16-5 (review finding 1) -- what a package
+/// Archreview-r16 R16-5 (review finding 1) -- what a package
 /// ships in or above systemd's directories is taken away by no writer of
 /// the tree's: Debian's mask of `sudo.service` taken away starts the unit
 /// the System V generator makes of `/etc/init.d/sudo`, with no baseline
@@ -1797,7 +1797,7 @@ fn a_package_s_unit_mask_or_link_above_them_is_taken_away_by_no_writer() {
     );
 }
 
-/// Requirement: archreview-r16 R16-5 -- the sandbox hands back every path
+/// Archreview-r16 R16-5 -- the sandbox hands back every path
 /// it was given, changed or not, and one it did not change is still what
 /// the builder placed. Technique: equivalence partitioning -- the same
 /// entry handed back, and another. Oracle: the record's definition, the
@@ -1830,7 +1830,7 @@ fn what_the_sandbox_hands_back_unchanged_is_still_the_builder_s() {
     assert!(rootfs.placed_units().is_empty());
 }
 
-/// Requirement: archreview-r16 R16-5 -- a package's tree holds its own
+/// Archreview-r16 R16-5 -- a package's tree holds its own
 /// units, as a package does, and nothing in it is the builder's; an image
 /// does not. Technique: equivalence partitioning -- the same unit and
 /// enabling link written into a package's tree and into an image. Oracle:
@@ -1862,7 +1862,7 @@ fn a_package_s_tree_holds_its_units_and_an_image_refuses_them() {
     ));
 }
 
-/// Requirement: archreview-r16 R16-5 (review finding 7) -- what the
+/// Archreview-r16 R16-5 (review finding 7) -- what the
 /// package manager leaves below a directory nobody names is put in with
 /// that directory, as a write makes it, so that no caller builds the
 /// directories above a package's file itself; a directory the record takes
@@ -1915,7 +1915,7 @@ fn what_is_kept_below_a_directory_nobody_names_comes_with_the_directory() {
     assert_eq!(rootfs.entries(), &before);
 }
 
-/// Requirement: archreview-r16 R16-5 (its review's fix round) -- the unit
+/// Archreview-r16 R16-5 (its review's fix round) -- the unit
 /// builder's grant takes away what the builder placed and the links a
 /// package's script made to start a unit, and nothing else: no path
 /// outside systemd's directories, and no package's unit or drop-in, which

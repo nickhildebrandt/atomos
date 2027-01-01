@@ -519,6 +519,8 @@ pub(crate) fn alone() {
     assert_eq!(history.len(), 1);
 }
 
+/// Verifies: R11.1.
+///
 /// The pane beside the keys, with three calculations: its picture and its
 /// tree; at the smallest size, the pane is a bottom sheet over the keys
 /// that fits, and its picture.

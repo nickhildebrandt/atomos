@@ -1809,7 +1809,7 @@ mod tests {
         }
     }
 
-    // Requirement: a caller whose process the kernel cannot name is judged
+    // A caller whose process the kernel cannot name is judged
     // by nothing of its process (R22.35). Technique: each answer of
     // getsockopt(SO_PEERPIDFD) a connection can have; oracle: socket(7)
     // and pidfd_open(2) -- no task is a process gone, anything else is
@@ -2042,7 +2042,7 @@ mod tests {
         std::fs::write(group.join("cgroup.procs"), procs).expect("its processes");
     }
 
-    /// Requirement: the login daemon answers the login screen by its unit
+    /// The login daemon answers the login screen by its unit
     /// in its account's session slice, and nothing else of that account's
     /// (block greeterunit; decision 0216's root-owned path). Technique:
     /// equivalence partitioning of where the process is listed. Oracle:
@@ -2151,7 +2151,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a unit that is no component is refused before anything
+    /// A unit that is no component is refused before anything
     /// is read, and a group's processes that do not read are refused and
     /// said whole. Technique: error guessing. Oracle: [`Refusal`]'s texts.
     #[test]

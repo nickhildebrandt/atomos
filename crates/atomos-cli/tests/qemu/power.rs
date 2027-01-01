@@ -337,7 +337,7 @@ fn a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_de
     nothing_failed_to_start(&plain(&kiosk.machine.said()), &kiosk.machine);
 }
 
-/// Requirement: the coordinator's ruling of 2026-12-26 on the power red --
+/// The coordinator's ruling of 2026-12-26 on the power red --
 /// the clean exit judged where systemd supervised the program, said as not
 /// judged where systemd 257 lost its child, and the exception failing once
 /// a systemd that waits for its child loses one. Technique: decision table,

@@ -335,7 +335,7 @@ mod tests {
 
     #[test]
     fn a_controller_held_by_a_driver_that_makes_no_network_device_brings_no_card() {
-        // Requirement: the coordinator's ruling of 2026-12-24 on decision
+        // The coordinator's ruling of 2026-12-24 on decision
         // 0338 item 4, option (a) -- a controller handed to a virtual
         // machine or held by a stub is no card coming. Technique: partition
         // over the card's identity, and a driver that does make one beside

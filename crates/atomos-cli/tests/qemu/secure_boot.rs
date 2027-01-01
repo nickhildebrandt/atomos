@@ -16,6 +16,7 @@ use crate::acceptance::building::{
 };
 use crate::acceptance::vm::changed_in_its_project;
 
+/// Verifies: C-HARDENING-22.
 #[test]
 fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // Q-137 end to end: the build signs the UKI with the db key it finds

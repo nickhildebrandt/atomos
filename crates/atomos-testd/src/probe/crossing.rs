@@ -525,7 +525,7 @@ mod tests {
 
     #[test]
     fn a_client_apart_that_made_no_connection_was_refused_or_unanswered_as_socat_says() {
-        // Requirement: a connection turned away is told from one nobody
+        // A connection turned away is told from one nobody
         // answered (M3.226). Technique: partition of socat 1.8's
         // complaints, as it printed them connecting to a closed port, to an
         // address with no route and to one that drops: refused, an ICMP

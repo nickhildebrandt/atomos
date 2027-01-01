@@ -904,7 +904,7 @@ mod tests {
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
-        // Requirement: decision 0148, amended 2026-12-26 -- a claim says
+        // Decision 0148, amended 2026-12-26 -- a claim says
         // what it takes in one word both files write. Technique: round trip
         // over every value, and equivalence partitioning of the words read:
         // each one's own, its case changed, empty, another field's.
@@ -924,7 +924,7 @@ mod tests {
 
     #[test]
     fn an_outcome_reads_back_from_its_word_and_from_no_other() {
-        // Requirement: M3.226 -- the four outcomes a fault makes of a
+        // M3.226 -- the four outcomes a fault makes of a
         // claim, one word each in the answer line, the breakers file and the
         // daemon's line. Technique: round trip over every value, and
         // equivalence partitioning of the words read. Oracle: the
@@ -947,7 +947,7 @@ mod tests {
 
     #[test]
     fn a_claim_broken_is_shown_only_by_the_outcome_its_fault_plants() {
-        // Requirement: M3.226. Technique: decision table, every pair
+        // M3.226. Technique: decision table, every pair
         // of planted and seen outcome, and held. Oracle: the brief -- the
         // planted outcome alone counts, any other is what was seen, and a
         // claim that held proves nothing.
@@ -1346,7 +1346,7 @@ mod tests {
         }
     }
 
-    /// Requirement: REQ-TEST-894 -- what the machine's host took is said
+    /// REQ-TEST-894 -- what the machine's host took is said
     /// first, in one form, and carried as two values read back as one.
     /// Technique: specification-based, a failed answer with its reason and
     /// one without, and partition of the two values' malformations: one

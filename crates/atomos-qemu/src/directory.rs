@@ -261,6 +261,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: C-SOCKETS-3.
     #[test]
     #[expect(
         clippy::disallowed_methods,

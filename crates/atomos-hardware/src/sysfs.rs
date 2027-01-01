@@ -543,7 +543,7 @@ pub(crate) mod tests {
             })
     }
 
-    /// Requirement: M7.83 -- a device's runtime power state is read in
+    /// M7.83 -- a device's runtime power state is read in
     /// the kernel's six words, and only a device asleep or falling asleep
     /// is one a read would wake. Technique: every word, and equivalence
     /// classes of what the kernel never writes. Oracle:
@@ -580,7 +580,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: D-20261224-0220 -- a flaw's line read as the kernel
+    /// D-20261224-0220 -- a flaw's line read as the kernel
     /// writes it, anything else refused. Technique: boundary values (empty,
     /// no end, two lines, a byte past ASCII). Oracle: the kernel's
     /// `cpu_show_common`, `sysfs_emit(buf, "%s\n", ...)`.
@@ -705,7 +705,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: M17.3 -- each identifier of a PCI function and a USB
+    /// M17.3 -- each identifier of a PCI function and a USB
     /// device is read as the kernel writes it. Technique: boundary values
     /// (the widths, the least and greatest values) and equivalence classes
     /// of what the kernel never writes. Oracle: the format strings of
@@ -728,7 +728,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: M17.3 -- a microcode revision and an ESRT entry's class
+    /// M17.3 -- a microcode revision and an ESRT entry's class
     /// are read as the kernel writes them. Technique: boundary values and
     /// equivalence classes. Oracle: `0x%x\n` and `%pUl\n` (printk-formats).
     #[test]
@@ -752,7 +752,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: M17.3 -- a SATA or SCSI disk's serial is read from its
+    /// M17.3 -- a SATA or SCSI disk's serial is read from its
     /// page 0x80. Technique: boundary values of the page's length.
     /// Oracle: SPC-5 7.7.18, and libata's `ata_scsiop_inq_80`.
     #[test]

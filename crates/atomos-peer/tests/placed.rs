@@ -113,7 +113,7 @@ fn a_process_that_ended_is_not_placed_though_its_file_says_where() {
 /// What a system unit's process's group file says.
 const SYSTEM: &str = "0::/system.slice/atomos-wireguard.service\n";
 
-// Requirement: the keyring tells which system unit asks it by the process
+// The keyring tells which system unit asks it by the process
 // the kernel names (Q-128, decision 0216 amended 2026-12-22). Technique:
 // equivalence classes of the group a caller is in; oracle: systemd's
 // placement (systemd.unit(5): a unit's group below its slices).
@@ -164,7 +164,7 @@ fn a_caller_in_a_system_unit_is_placed_in_it_and_a_person_s_unit_of_that_name_is
     ));
 }
 
-// Requirement: a caller judged by the program it runs is judged by the
+// A caller judged by the program it runs is judged by the
 // link of the process its pidfd names, read while that pidfd is held and
 // the process still there once read (the coordinator's ruling of
 // 2026-12-30 on testd's opening). Technique: equivalence classes -- a
@@ -199,7 +199,7 @@ fn a_caller_in_a_system_unit_is_told_with_the_program_it_runs() {
     ));
 }
 
-// Requirement: a person's own service tells which of the person's units
+// A person's own service tells which of the person's units
 // connected to its socket by the process the kernel names (decisions 0227,
 // 0242, 0216 amended 2026-12-22). Technique: equivalence classes -- an
 // app's unit, a unit outside the person's manager, a slice of it; oracle:
@@ -235,7 +235,7 @@ fn a_caller_is_placed_in_its_own_user_s_manager() {
     assert!(matches!(placed_by(&slice), Err(Refusal::Unplaced(_))));
 }
 
-// Requirement: a process is counted to the system unit that holds it --
+// A process is counted to the system unit that holds it --
 // a person's to their manager, one in a group a delegated unit made to
 // that unit -- however its own group is called (decision 0216 amended
 // 2026-12-22, the test daemon's count of the machine's units). Technique:
@@ -278,7 +278,7 @@ fn a_process_is_counted_to_the_system_unit_that_holds_it() {
     ));
 }
 
-// Requirement: a system unit's caller is judged as the process that
+// A system unit's caller is judged as the process that
 // connected, never by its number (R22.35). Technique: a process ended,
 // not yet waited for, whose number the files place in a system unit;
 // oracle: the pidfd is readable once its process ended (pidfd_open(2)).

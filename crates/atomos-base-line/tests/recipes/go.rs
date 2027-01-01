@@ -35,7 +35,7 @@ pub(super) const LINKED: [&str; 4] = [
     "--unwindlib=libgcc",
 ];
 
-/// Requirement: a Go recipe builds each program with the profile's flags
+/// A Go recipe builds each program with the profile's flags
 /// (`-buildmode=pie`), its tags and the strings its link sets, with the Go
 /// of its environment alone (`GOTOOLCHAIN=local`), no person's settings
 /// (`GOENV=off`), its modules from where they are laid and held by the
@@ -148,7 +148,7 @@ fn a_go_recipe_builds_each_program_offline_with_its_go_alone() {
     );
 }
 
-/// Requirement: what k3s's own build reads from its git checkout -- the
+/// What k3s's own build reads from its git checkout -- the
 /// tag, the commit and the date its link sets -- is the recipe's own tag
 /// and its source's commit and date, said once: a bump of the pin that
 /// changes them changes every string of them, and a part the source does
@@ -254,7 +254,7 @@ fn a_go_recipe_takes_its_tag_commit_and_date_from_the_release() {
     }
 }
 
-/// Requirement: a Go recipe's plan captures Go's record of its build and
+/// A Go recipe's plan captures Go's record of its build and
 /// what `go tool nm` prints of each program, and holds the record to its
 /// switches and every string the link sets to a variable of a program --
 /// Go's linker ignores a string that names none, and Go's record shows
@@ -302,7 +302,7 @@ fn a_go_recipe_holds_its_record_and_each_program_s_symbols() {
     );
 }
 
-/// Requirement: a Go recipe that turns cgo off compiles no C -- no C
+/// A Go recipe that turns cgo off compiles no C -- no C
 /// flags, and Go's default, which the host's C compiler decides, never
 /// taken -- and one that names its main module's directory builds and
 /// installs there (brief k3srecipe, item 2). Technique: example, the
@@ -386,7 +386,7 @@ fn a_go_recipe_without_cgo_compiles_no_c_and_builds_in_its_directory() {
     );
 }
 
-/// Requirement: a Go recipe is refused where it contradicts itself: a
+/// A Go recipe is refused where it contradicts itself: a
 /// file it installs with no `from` saying where its build left it, and a
 /// directory of its build installed whole. Technique: breakers of the
 /// line's own recipes. Oracle: the module's rules.

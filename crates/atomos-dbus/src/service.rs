@@ -197,7 +197,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a bus's service file is read as the D-Bus Specification
+    /// A bus's service file is read as the D-Bus Specification
     /// and the Desktop Entry Specification write it, Debian's own files
     /// among them (decision 0228, amended 2026-12-26). Technique:
     /// equivalence partitioning, each valid form. Oracle: the files as
@@ -236,7 +236,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a file no bus can start a service by is refused, and
+    /// A file no bus can start a service by is refused, and
     /// says why (decision 0325; §5d rule 22). Technique: equivalence
     /// partitioning, one file of each refused class; boundary value
     /// analysis on the length. Oracle: the specifications, decision 0325,
@@ -342,7 +342,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: whatever a file holds is read as a service or
+        /// Whatever a file holds is read as a service or
         /// refused, never a panic, and a service read is named for its
         /// file and started by a unit or awaited. Technique: property over
         /// arbitrary text. Oracle: the module's rules.

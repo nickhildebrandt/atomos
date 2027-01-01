@@ -119,7 +119,7 @@ fn the_four_kinds() -> Vec<(&'static str, String, Vec<u8>)> {
     ]
 }
 
-/// Requirement: a release is taken only when it is the one pinned and its
+/// A release is taken only when it is the one pinned and its
 /// project's signature over it holds, by the pinned key, in each of the
 /// four ways a project authenticates one; the wrong key, the wrong hash and
 /// a missing signature are each refused (brief: "a breaker per signature
@@ -206,7 +206,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
     ));
 }
 
-/// Requirement: a key file atomos carries holds the pinned certificate
+/// A key file atomos carries holds the pinned certificate
 /// alone; one that holds a second beside it is refused, naming the pins it
 /// holds, so that the second never signs a release the recipe pins to the
 /// first -- and the pinned one alone is taken, its primary the signer.
@@ -256,7 +256,7 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
     assert_eq!(verified.signers, keyring.fingerprints());
 }
 
-/// Requirement: every key the line carries for a recipe or a finished
+/// Every key the line carries for a recipe or a finished
 /// release is that source's pinned certificate alone, so that a recipe or a
 /// finished release added with a key file that holds another is refused
 /// here, before any release is verified against it; a
@@ -314,7 +314,7 @@ fn commit_source(tree: &str, content: &str) -> Source {
     atomos_yaml::read(&text).expect("a source")
 }
 
-/// Requirement: a branch's commit is taken on the content its archive
+/// A branch's commit is taken on the content its archive
 /// holds -- git's tree and atomos's canonical SHA-256 -- whatever the
 /// archive's own bytes, and refused where either differs or the archive
 /// does not read (the coordinator's ruling on block gnupart: no archive of
@@ -364,7 +364,7 @@ fn a_branch_s_commit_is_taken_on_its_content_whatever_its_archive() {
     );
 }
 
-/// Requirement: the evidence must say what the recipe says -- a list that
+/// The evidence must say what the recipe says -- a list that
 /// names the file, within the bound of evidence -- and an unsigned source
 /// is taken on atomos's own pin alone, said so. Technique: breakers per
 /// field. Oracle: the recipe's pins.
@@ -420,7 +420,9 @@ fn the_evidence_says_what_the_recipe_pins_or_is_refused() {
     ));
 }
 
-/// Verifies: REQ-SIGN-193. Requirement: the watch is told when the key that
+/// Verifies: REQ-SIGN-193.
+///
+/// The watch is told when the key that
 /// signed a release stops signing, from sixty days before its end (the corelibs
 /// ruling of 2026-12-24, item 10): the last end of the keys that signed it, as
 /// any of them makes a release taken; never for a key that does not end, nor
@@ -451,7 +453,9 @@ fn a_release_s_signing_key_is_named_from_sixty_days_before_it_ends() {
     assert_eq!(verified(Vec::new()).ending(at(ends)), None, "unsigned");
 }
 
-/// Verifies: REQ-SIGN-192, REQ-SIGN-194. Requirement: a release atomos has pinned stays
+/// Verifies: REQ-SIGN-192, REQ-SIGN-194.
+///
+/// A release atomos has pinned stays
 /// checkable once the key that signed it has ended -- its key judged at the
 /// moment it signed -- while a release being pinned is admitted only by a
 /// key that counts at the moment of the check (the corelibs ruling of
@@ -561,7 +565,7 @@ fn tag_source(object: &[u8], commit: &str) -> Source {
     )
 }
 
-/// Requirement: a tag object is taken only as signed: one whose payload
+/// A tag object is taken only as signed: one whose payload
 /// changed after its signature is refused by the signature, one that is no
 /// text before it is read (debianexit's addendum, item 4). Technique: a
 /// breaker of each. Oracle: the signer's own signature over the payload.
@@ -611,7 +615,7 @@ fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
     );
 }
 
-/// Requirement: a tag object must name the recipe's tag and commit and
+/// A tag object must name the recipe's tag and commit and
 /// carry a signature, and be the one pinned; a release signed decompressed
 /// must decompress (debianexit's addendum, item 4). Technique: breakers per
 /// field. Oracle: the recipe's pins.
@@ -688,7 +692,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     );
 }
 
-/// Requirement: a release signed decompressed is read whole, every stream
+/// A release signed decompressed is read whole, every stream
 /// of it, as tar's own decompression reads it: a stream appended after the
 /// signed one is refused, never built unsigned (the review of M24.2).
 /// Technique: breaker per format, xz and gzip. Oracle: the xz and gzip
@@ -743,7 +747,7 @@ fn moment(text: &str) -> Moment {
     Moment::try_from(text.to_owned()).expect("a moment")
 }
 
-/// Requirement: a recipe's release moment, every program of its build's
+/// A recipe's release moment, every program of its build's
 /// `SOURCE_DATE_EPOCH`, is the moment its project signed the release
 /// (M24.7; Q-277 as amended by decision 0300): a recipe older than its
 /// upstream release is refused, and so is one younger, in every signed
@@ -804,7 +808,7 @@ fn a_recipe_dated_otherwise_than_its_project_s_signature_is_refused() {
     );
 }
 
-/// Requirement: a list of checksums whose signature does not hold is
+/// A list of checksums whose signature does not hold is
 /// refused as the project's signature, before anything it names is taken.
 /// Technique: error guessing -- one byte of the signed text changed.
 /// Oracle: RFC 9580's clear-signed message: the signature covers the text.
@@ -983,7 +987,7 @@ fn refused_saying(
     assert!(refused.0.contains(says), "{says}: {}", refused.0);
 }
 
-/// Requirement: a recipe's build is handed its releases -- its own first,
+/// A recipe's build is handed its releases -- its own first,
 /// then each release beside it -- each held to its pin and to its project's
 /// word in each of the ways a project signs one, a release beside its
 /// recipe's own to no date (M24.4; the facility's `releases`). Technique:
@@ -1165,7 +1169,7 @@ fn a_release_beside_a_recipe_s_own_is_held_to_its_tag_s_tree_before_the_build() 
     );
 }
 
-/// Requirement: a branch's commit is taken on its content and refused on
+/// A branch's commit is taken on its content and refused on
 /// another; a release whose key or tag the line does not carry, or whose
 /// evidence cannot be had, is refused before it is taken (M24.4; the
 /// facility's `releases`). Technique: one positive and the breakers a line
@@ -1315,7 +1319,7 @@ fn compiling(crated: &[u8]) -> String {
     )
 }
 
-/// Requirement: each crate a cargo build compiles is handed after the
+/// Each crate a cargo build compiles is handed after the
 /// recipe's own release, held to the SHA-256 its release's `Cargo.lock`
 /// records and then to its repository's tree at its release tag, with
 /// cargo's rules (attack-r52-1; M24.116, M24.86; the facility's
@@ -2298,7 +2302,7 @@ fn forge_archive(
     gzipped(&tar)
 }
 
-/// Requirement: a forge's archive of a tag whose source names the tag's
+/// A forge's archive of a tag whose source names the tag's
 /// commit and its date is taken only where the archive says both -- its
 /// pax global header the commit, every member the date -- so that a bump of
 /// the pin that leaves either behind is refused (k3srecipe's review,
@@ -2379,7 +2383,7 @@ fn a_forge_s_archive_is_held_to_the_commit_and_date_its_source_names() {
     disagrees(checked(b"not compressed", &named), "neither xz nor gzip");
 }
 
-/// Requirement: every finished release of the base line holds to its
+/// Every finished release of the base line holds to its
 /// pin and to its project's word at the moment it says it was released --
 /// linux-firmware's signature over its tar made at its `released`, to the
 /// second -- and an unsigned one to atomos's own pin (brief
@@ -2590,7 +2594,7 @@ fn risen(key: &[u8], signature: &[u8], form: &str) -> u64 {
         .expect("a number")
 }
 
-/// Requirement: a release's file, and a release signed decompressed --
+/// A release's file, and a release signed decompressed --
 /// gzip or xz -- is verified holding no second copy of what is signed: a
 /// source of hundreds of megabytes, up to the 4 GiB a release decompresses
 /// to, costs the check no more memory than its parts and the decoder's
@@ -2635,7 +2639,7 @@ fn xzed(bytes: &[u8]) -> Vec<u8> {
     encoder.finish().expect("compressed")
 }
 
-/// Requirement: what a release signed decompressed decompresses to is
+/// What a release signed decompressed decompresses to is
 /// trusted on the verdict over all of it and nothing sooner: its bytes go
 /// to the check alone as they come, so one whose last decompressed byte
 /// differs is refused as not signed, and one whose stream breaks off is
@@ -2686,7 +2690,7 @@ fn forge_tar(commit: &str, mtime: u64) -> Vec<u8> {
     tar
 }
 
-/// Requirement: a forge's archive signed decompressed is read once -- the
+/// A forge's archive signed decompressed is read once -- the
 /// one pass that feeds the signature's check reads its members -- and what
 /// it says is trusted only once the signature holds over all of it: an
 /// archive whose signature fails yields nothing it says, neither its commit

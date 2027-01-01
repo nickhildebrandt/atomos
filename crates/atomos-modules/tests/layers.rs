@@ -281,7 +281,9 @@ fn assigned(unit: &str) -> Layer {
         .map_or(Layer::Workload, |(_, _, layer)| *layer)
 }
 
-/// Verifies: REQ-BOOT-223. Requirement: decision 0152 §5 as amended
+/// Verifies: REQ-BOOT-223.
+///
+/// Decision 0152 §5 as amended
 /// 2026-12-27 -- every service atomos writes, and every package's daemon it
 /// confines or runs as shipped, says beside its slice how the kernel weighs
 /// its processes when it picks what to kill for the machine's memory, once:
@@ -370,7 +372,7 @@ fn placed_in(unit: &str, layer: Layer, golden: &str) -> String {
     }
 }
 
-/// Requirement: decision 0152 §2 -- every service atomos writes, and every
+/// Decision 0152 §2 -- every service atomos writes, and every
 /// package's daemon it confines or runs as shipped, says `Slice=` the slice
 /// of the layer the decision assigns it, once -- a template whose instances
 /// are held together a slice of their own below it ([`placed_in`]); one
@@ -378,6 +380,8 @@ fn placed_in(unit: &str, layer: Layer, golden: &str) -> String {
 /// case's services, each read back as systemd reads a unit and its
 /// drop-ins. Oracle: [`ASSIGNED`], the decision's table, and
 /// systemd.resource-control(5) -- `Slice=` under `[Service]` places it.
+///
+/// Verifies: C-HARDENING-18.
 #[test]
 fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
     let mut placed = std::collections::BTreeMap::<String, Layer>::new();
@@ -452,7 +456,7 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
     }
 }
 
-/// Requirement: every program of a person's session is one unit of the
+/// Every program of a person's session is one unit of the
 /// system's manager, in the person's session slice, with `BindsTo=` her
 /// runtime directory, `User=` her and the session's one environment (the
 /// brief 01-sessionunits; D-20261223-0720-3, D-20261223-0822) -- and no
@@ -489,7 +493,7 @@ fn every_program_of_a_person_s_session_is_one_unit_of_the_system_in_her_session_
     assert!(held >= 8, "{held} units of a person's session held");
 }
 
-/// Requirement: the property above refuses a unit of a person's session
+/// The property above refuses a unit of a person's session
 /// written otherwise -- the breaker of its every clause. Technique: error
 /// guessing, each clause of a real unit's text undone in turn. Oracle:
 /// [`departs`] names the clause.
@@ -722,7 +726,9 @@ fn the_drop_ins_atomos_init_lays_are_where_the_claims_and_the_module_say() {
     }
 }
 
-/// Verifies: REQ-BOOT-220. Requirement: decision 0152 §5 as amended
+/// Verifies: REQ-BOOT-220.
+///
+/// Decision 0152 §5 as amended
 /// 2026-12-27 -- on every
 /// machine an image starts on, from its least memory on, the workload's
 /// bound and its swap whole fit within its `MemTotal` beside what the
@@ -916,7 +922,7 @@ fn carried_owns(
     owns
 }
 
-/// Requirement: decision 0152 as amended 2026-12-26 (the review of that
+/// Decision 0152 as amended 2026-12-26 (the review of that
 /// day, finding 3) -- the slices whose size kept the build refuses
 /// (`atomos_config::layers::kept_beside`) are the slices whose size kept
 /// atomos-init refuses at every start, so no built image reaches that

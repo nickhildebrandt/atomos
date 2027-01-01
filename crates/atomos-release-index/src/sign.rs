@@ -327,7 +327,7 @@ mod tests {
     use super::{Declined, next, same};
     use crate::Word;
 
-    /// Requirement: a version neither repeats nor leaps, and a kept note is
+    /// A version neither repeats nor leaps, and a kept note is
     /// of its line. Technique: boundary value analysis at the first and the
     /// largest version. Oracle: the rules of [`next`] and [`same`].
     #[test]

@@ -1415,7 +1415,7 @@ mod throttling {
     };
     use crate::frame_record::Hardware;
 
-    /// Requirement: M7.83 -- the hardware held back is the cause after
+    /// M7.83 -- the hardware held back is the cause after
     /// software drawing and before how the frames were late. Technique:
     /// decision table, its row and the rows beside it. Oracle: the
     /// brief's order: a throttled machine draws slowly because it is
@@ -1516,7 +1516,7 @@ mod throttling {
         )
     }
 
-    /// Requirement: M7.83, M7.75 -- a drop while the GPU drawn on is
+    /// M7.83, M7.75 -- a drop while the GPU drawn on is
     /// held back for power is `thermal-or-power`, its reason named in
     /// its field, ahead of how the frames were late; a GPU not drawn
     /// on is not asked. Technique: decision table, with its breakers:
@@ -1565,7 +1565,7 @@ mod throttling {
         assert_eq!(said(&mut record), []);
     }
 
-    /// Requirement: M7.83 -- a processor's count tells throttling
+    /// M7.83 -- a processor's count tells throttling
     /// only by moving since the hardware was last asked: as the record
     /// began, a period began, or another drop did. Technique: counts
     /// moved before and after a period's start. Oracle:
@@ -1606,7 +1606,7 @@ mod throttling {
         assert_eq!(fell(&said(&mut record)), ["gpu-drawing"]);
     }
 
-    /// Requirement: M7.83, the coordinator's ruling 1 (d) -- a count
+    /// M7.83, the coordinator's ruling 1 (d) -- a count
     /// compared with a reading older than a few seconds is named beside
     /// the cause, never as it; compared with the reading of a drop just
     /// before, it decides. Technique: boundary of the reading's age,
@@ -1657,7 +1657,7 @@ mod throttling {
         );
     }
 
-    /// Requirement: M7.83, the coordinator's ruling 2 (b) -- AMD's own
+    /// M7.83, the coordinator's ruling 2 (b) -- AMD's own
     /// firmware bits set are the cause, a limit of heat or power its
     /// chip does not say which; Intel's status set with no reason known
     /// is named, never the cause. Technique: decision table, one row's
@@ -1716,7 +1716,7 @@ mod throttling {
         );
     }
 
-    /// Requirement: M7.83 -- what a processor counted while the session
+    /// M7.83 -- what a processor counted while the session
     /// was away from the front is no drop's, and a drop's finding is
     /// shared within its second though a period began between.
     /// Technique: state transitions: away and back; a period's end
@@ -1760,7 +1760,7 @@ mod throttling {
         assert_eq!(later.found, []);
     }
 
-    /// Requirement: M7.83 -- two monitors whose rates fall in the same
+    /// M7.83 -- two monitors whose rates fall in the same
     /// second share what the hardware was found to do: asking again
     /// would find no count moved. Technique: two outputs, one count
     /// moved. Oracle: the first drop's reasons.
@@ -1807,7 +1807,7 @@ mod throttling {
         );
     }
 
-    /// Requirement: M7.83 -- what held the hardware back is named
+    /// M7.83 -- what held the hardware back is named
     /// whatever the cause, and a part that said nothing is said:
     /// software drawing comes first, and AMD's processors count
     /// nothing. Technique: a higher row with throttling. Oracle: the

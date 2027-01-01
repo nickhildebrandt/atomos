@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn each_copy_is_recorded_by_the_files_the_image_holds_and_its_documents() {
-        // Requirement: a copy is recorded by its place and the SHA-256 of
+        // A copy is recorded by its place and the SHA-256 of
         // every file of it the finished image holds, with the documents its
         // supplier attached, each by the SHA-256 of its bytes and what it is
         // to the copy (decision 0281, R3 and R7; roadmap M4.105). Technique:
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn what_cannot_be_recorded_is_refused_naming_it() {
-        // Requirement: a copy whose document cannot be read, is none atomos
+        // A copy whose document cannot be read, is none atomos
         // reads, or whose file a later step took out is refused, naming it
         // -- never recorded short (roadmap M4.105). Technique: one
         // partition each -- a document gone, a directory, a text, one about

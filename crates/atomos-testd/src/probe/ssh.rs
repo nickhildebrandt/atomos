@@ -310,7 +310,7 @@ mod tests {
         move |_| talk_to(&["sh", "-c", script])
     }
 
-    /// Requirement: roadmap M18.55, the greeting is asked as a person meets
+    /// Roadmap M18.55, the greeting is asked as a person meets
     /// it: logged in from the network's namespace, with the account's key
     /// alone, on a terminal, running no command. Technique: the login a
     /// prober on `lan` starts, recorded, and a stand-in that greets.
@@ -338,7 +338,7 @@ mod tests {
         );
     }
 
-    /// Requirement: roadmap M18.55, a login greeted otherwise fails, saying
+    /// Roadmap M18.55, a login greeted otherwise fails, saying
     /// what it showed and what it complained of. Technique: error guessing
     /// -- Debian's text in its place, a login that shows nothing within its
     /// patience and is told `exit`, a program that cannot be started.
@@ -378,7 +378,7 @@ mod tests {
         );
     }
 
-    /// Requirement: one probe takes at most [`PATIENCE`] (probe/mod.rs), a
+    /// One probe takes at most [`PATIENCE`] (probe/mod.rs), a
     /// person's login among them: read for its greeting, then given its
     /// time to end. Technique: boundary value analysis of the two waits.
     /// Oracle: their sum, which is the probe's bound, and a read that is
@@ -389,7 +389,7 @@ mod tests {
         assert!(READING >= ENDING, "{READING:?} to read, {ENDING:?} to end");
     }
 
-    /// Requirement: Q-159, a login is asked only with what it needs. Technique:
+    /// Q-159, a login is asked only with what it needs. Technique:
     /// equivalence partitioning of what is missing. Oracle: not asked, saying
     /// why -- what no login started, the real one among them, answers.
     #[test]
@@ -414,7 +414,9 @@ mod tests {
         ));
     }
 
-    /// Verifies: M0.268, `logs-in` (Q-159). Requirement: the operator's
+    /// Verifies: M0.268, `logs-in` (Q-159).
+    ///
+    /// The operator's
     /// login is made from the network's namespace with the account's one
     /// key, no other offered, running `id -un` with no input, within one
     /// probe's time, and its answer is the account the server let in.
@@ -490,7 +492,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-159, the operator's login runs its command with no
+    /// Q-159, the operator's login runs its command with no
     /// input, by the same client. Technique: the arguments built. Oracle:
     /// ssh(1)'s `-n` before the destination, and the command after it.
     #[test]

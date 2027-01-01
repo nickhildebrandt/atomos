@@ -1781,7 +1781,7 @@ fn previewed_router(
 
 #[test]
 fn the_plan_held_whole_is_broken_by_a_card_let_go_of_not_by_a_stop() {
-    // Requirement: decision 0338 item 2 and the breakers' rule -- the
+    // Decision 0338 item 2 and the breakers' rule -- the
     // breaker breaks what the claim says: the plan held whole, broken on the
     // first network on a card of its own, after which the service says a
     // card is not there; a unit stopped keeps the status it last told, and
@@ -1801,7 +1801,7 @@ fn the_plan_held_whole_is_broken_by_a_card_let_go_of_not_by_a_stop() {
 
 #[test]
 fn a_machine_with_no_network_claims_nothing_of_the_atomos_network_manager() {
-    // Requirement: decision 0338 item 2 -- the service's claims are of the
+    // Decision 0338 item 2 -- the service's claims are of the
     // networks it owns; with none, there is nothing it holds to claim (the
     // build refuses such a preview; the claims hold to it all the same).
     // Technique: boundary -- no network. Oracle: the decision's words.
@@ -1817,7 +1817,7 @@ fn a_machine_with_no_network_claims_nothing_of_the_atomos_network_manager() {
 
 #[test]
 fn a_plan_held_on_no_card_of_its_own_is_shown_able_to_fail_elsewhere() {
-    // Requirement: decision 0338 item 2 -- the plan held whole is broken by
+    // Decision 0338 item 2 -- the plan held whole is broken by
     // a card let go of; where no network is on a card of its own (bound to
     // no machine), there is none to let go of, and the claim says where it
     // is shown able to fail instead. Technique: boundary -- no card.
@@ -1844,7 +1844,7 @@ fn a_plan_held_on_no_card_of_its_own_is_shown_able_to_fail_elsewhere() {
 
 #[test]
 fn a_card_s_breaker_lets_it_go_and_gives_it_back_once_it_was_judged_coming() {
-    // Requirement: decision 0338 item 2 and netcardevents' decision 1 --
+    // Decision 0338 item 2 and netcardevents' decision 1 --
     // a card is broken by its driver let go of while the service starts,
     // and mended only once the service said it judged the card coming.
     // Technique: model equality with the breaker's commands. Oracle: the
@@ -1913,7 +1913,7 @@ fn a_way_out_s_default_route_is_claimed_to_name_bbr_as_the_kernel_holds_it() {
 
 #[test]
 fn a_machine_the_atomos_network_manager_owns_claims_the_kernel_s_links_and_no_profile() {
-    // Requirement: decision 0338 item 2 -- the claims follow the one
+    // Decision 0338 item 2 -- the claims follow the one
     // choice: of the service and of the kernel, read by `ip`, where the
     // atomos Network Manager owns the links. Technique: model equality over
     // the claims of the network block, then each that differs by its

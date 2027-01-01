@@ -1156,7 +1156,7 @@ impl Network {
     }
 }
 
-// Requirement: the acceptance tells the service's own listeners -- UDP
+// The acceptance tells the service's own listeners -- UDP
 // sockets, TCP ones listening, Unix ones listening -- by the descriptors
 // its process holds, never by a scan of the machine's, so that no
 // listener left (SC-2) is judged of the service alone. Technique:
@@ -1199,7 +1199,7 @@ fn a_process_s_listeners_are_told_by_its_own_descriptors() {
     );
 }
 
-// Requirement: the listings' median and 95th percentile the acceptance
+// The listings' median and 95th percentile the acceptance
 // says (SC-2) are Hyndman and Fan's eighth definition's, and their most
 // the most. Technique: boundary -- the nineteen warm listings, five
 // samples, an even count, one sample alone. Oracle: specification, worked
@@ -1223,7 +1223,7 @@ fn a_percentile_is_hyndman_and_fan_s_eighth() {
     assert_eq!(median_tail_and_most(&[7]), (7.0, 7.0, 7.0));
 }
 
-// Requirement: the acceptance counts as a listing's answers those the
+// The acceptance counts as a listing's answers those the
 // scanners sent to its query's source alone, and as its queries those
 // about eSCL's services (SC-2). Technique: partition -- a query about
 // eSCL and one about another service; answers to its source, one twice,

@@ -53,7 +53,7 @@ mod tests {
     use super::{PAGE, SAID};
     use crate::schema::removed::{Proprietary, Removal as _};
 
-    /// Requirement: the page the build's line names is the manual's page.
+    /// The page the build's line names is the manual's page.
     /// Technique: the one page. Oracle: the repository's tree.
     #[test]
     fn the_page_the_build_names_is_there() {
@@ -64,7 +64,7 @@ mod tests {
         assert!(std::path::Path::new(page).is_file(), "{page}");
     }
 
-    /// Requirement: the removed key's refusal names the page the build's
+    /// The removed key's refusal names the page the build's
     /// line names, so that a page moved and [`PAGE`] changed cannot leave
     /// the refusal naming the old one, and says what the line says.
     /// Technique: the one removal. Oracle: [`PAGE`] and the owner's words.

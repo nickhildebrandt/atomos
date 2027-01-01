@@ -42,7 +42,7 @@ fn made() -> Root {
 /// Verifies: REQ-VAULT-139. Technique: partition. Oracle: relation.
 #[test]
 fn a_pair_s_authority_is_a_root_that_reads_back_as_one() {
-    // Verifies: decision 0128 (a router pair's authority, a root of its
+    // Decision 0128 (a router pair's authority, a root of its
     // own): made, written as the vault keeps it and read back.
     // Technique: specification-based (oracle: its entry's domain line and
     // its certificate, which is not the project's root's).
@@ -448,7 +448,7 @@ fn openssl_holds_the_servers_to_the_domain() {
 /// coordinator ruled it, 2026-12-23).
 #[test]
 fn an_intermediate_issues_for_its_own_usage_alone_and_a_root_for_a_domain_alone() {
-    // Requirement: decision 0346 -- a leaf is signed by its usage's
+    // Decision 0346 -- a leaf is signed by its usage's
     // intermediate; Q-365 -- the root's domain is a host's name.
     let root = made();
     let now = SystemTime::now();
@@ -1375,6 +1375,7 @@ fn the_token_names_the_hash_of_the_servers_authority_and_a_fresh_password() {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: C-LISTING-1.
     #[test]
     fn whatever_order_the_files_are_in_they_are_read_back_in_k3s_s(
         order in proptest::strategy::Strategy::prop_shuffle(

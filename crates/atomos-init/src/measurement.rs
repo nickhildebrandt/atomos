@@ -79,7 +79,7 @@ pub const UNKEPT: &str =
 mod tests {
     #[test]
     fn the_variable_names_the_record_on_the_share_as_llvm_s_runtime_reads_it() {
-        // Requirement: roadmap M0.101 -- each process's record on the share.
+        // Roadmap M0.101 -- each process's record on the share.
         // Technique: equality with the parts. Oracle: LLVM's runtime reads
         // `LLVM_PROFILE_FILE`, and the kernel hands a `name=value` it does
         // not know, whose name has no dot, to the first process as its

@@ -85,7 +85,7 @@ impl SysrootStandIn {
 
 #[test]
 fn a_sysroot_is_laid_before_any_job_that_compiles() {
-    // Requirement: the gates lay the sysroot by themselves, and a sysroot
+    // The gates lay the sysroot by themselves, and a sysroot
     // not laid starts no job that compiles (zfssysroot, item 3); a sysroot
     // laid is only checked, by the program on its own crate, never by
     // building the program that lays one (ruling 2); a sysroot laid is
@@ -150,7 +150,9 @@ fn a_sysroot_is_laid_before_any_job_that_compiles() {
     assert!(!said.errors.contains("sysroot"), "{said:?}");
 }
 
-/// Verifies: REQ-CI-6186, REQ-CI-640, REQ-CI-6192. Requirement: a run that
+/// Verifies: REQ-CI-6186, REQ-CI-640, REQ-CI-6192.
+///
+/// A run that
 /// holds the bindings' job where it generates a binding of the sysroot's
 /// again lays the sysroot before its first job, and the job only asks it,
 /// so that a laying's build is never a job's time (decision 0358 runs a

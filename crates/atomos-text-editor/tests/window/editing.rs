@@ -199,7 +199,7 @@ fn begun(document: &Document) -> Rc<Cell<u32>> {
     count
 }
 
-/// Requirement: M12.22, Shift+Ctrl+D duplicates the cursor's line below
+/// M12.22, Shift+Ctrl+D duplicates the cursor's line below
 /// it, the cursor moving onto the copy at its column, as one step to undo;
 /// the last line, which has no line end, too. Technique: state-based
 /// testing through the view's own key binding, boundary values of a first
@@ -226,7 +226,7 @@ fn duplicated_line() {
     window.destroy();
 }
 
-/// Requirement: M12.22, Shift+Ctrl+D duplicates every line a selection
+/// M12.22, Shift+Ctrl+D duplicates every line a selection
 /// touches, one it reaches only the start of left out, and selects the
 /// copy as the lines were selected. Technique: equivalence partitioning
 /// of selections -- forwards across lines, backwards ending at a line's
@@ -254,7 +254,7 @@ fn duplicated_selection() {
     window.destroy();
 }
 
-/// Requirement: M12.22, the text view's context menu has "Trim Trailing
+/// M12.22, the text view's context menu has "Trim Trailing
 /// Whitespace", which takes the spaces and tabs every line ends in as one
 /// step to undo and keeps the cursor. Technique: state-based testing of
 /// the menu's model and its action. Oracle: the menu's item and action
@@ -315,7 +315,7 @@ fn trimmed_by_command() {
     window.destroy();
 }
 
-/// Requirement: M12.22 and Q13, trimming on save is off by default, the
+/// M12.22 and Q13, trimming on save is off by default, the
 /// preference turns it on, and an `.editorconfig`'s
 /// `trim_trailing_whitespace` overrides the preference for its files, a
 /// draft keeping the text as typed. Technique: decision table over the
@@ -417,7 +417,7 @@ fn configured(
     page
 }
 
-/// Requirement: M12.22, `EditorConfig` in full: `end_of_line` and `charset`
+/// M12.22, `EditorConfig` in full: `end_of_line` and `charset`
 /// decide the bytes a document is written with, for every value the
 /// specification names, a byte order mark among them. Technique:
 /// equivalence partitioning over the specification's values, one row each,
@@ -515,7 +515,7 @@ fn written_as_configured() {
     window.destroy();
 }
 
-/// Requirement: M12.22 with upstream's `discover-settings`: without the
+/// M12.22 with upstream's `discover-settings`: without the
 /// discovery of settings an `.editorconfig` decides nothing, the line ends
 /// and the byte order mark among the rest. Technique: state-based testing,
 /// the preference turned off after the file decided the line ends and the
@@ -559,7 +559,7 @@ fn undiscovered_line_ends() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, `EditorConfig` in full: `indent_style`,
+/// M12.22, `EditorConfig` in full: `indent_style`,
 /// `indent_size`, `tab_width`, `max_line_length` and
 /// `insert_final_newline` reach the view and the file, for every kind of
 /// value the specification names. Technique: equivalence partitioning
@@ -664,7 +664,7 @@ fn pause() -> Duration {
     ))
 }
 
-/// Requirement: M12.22, with "Save Automatically" on a document that has a
+/// M12.22, with "Save Automatically" on a document that has a
 /// file is saved a pause after its last edit, the pause its drafts wait
 /// (`auto-save-delay`, review finding 6 of 2026-12-22); a page closed with
 /// a save due saves nothing. Technique: state-based testing on the main
@@ -706,7 +706,7 @@ fn autosaved() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, a save by itself that is due when its page moves
+/// M12.22, a save by itself that is due when its page moves
 /// into a new window is made there, a pause after the edit. Technique:
 /// state-based testing through the window's own action. Oracle: the page
 /// in the new window, and the bytes of the file read back.
@@ -740,7 +740,7 @@ fn autosave_moved() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, a document that has a save due saves it at once
+/// M12.22, a document that has a save due saves it at once
 /// when its window loses the focus. Technique: state-based testing; the
 /// headless compositor gives no window the keyboard focus, so the window's
 /// `is-active` is told as GTK tells it when the focus leaves, the window
@@ -785,7 +785,7 @@ fn autosaved_on_focus_loss() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, "Save Automatically" is off by default, and then
+/// M12.22, "Save Automatically" is off by default, and then
 /// an edited document is not written. Technique: state-based testing, the
 /// main loop run past the pause. Oracle: the preference's default read
 /// back, and the bytes of the file unchanged after the pause.
@@ -806,7 +806,7 @@ fn not_autosaved() {
     window.destroy();
 }
 
-/// Requirement: M12.22, a save by itself that fails is said once in a
+/// M12.22, a save by itself that fails is said once in a
 /// banner, and the document then saves itself no more until a save by
 /// hand succeeds, which takes the banner away; the journal holds it once,
 /// as a warning, naming neither the document nor its folder (REQ-SEC-250).
@@ -876,7 +876,7 @@ fn autosave_failed() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, `EditorConfig`'s `charset = latin1` keeps a Latin-1
+/// M12.22, `EditorConfig`'s `charset = latin1` keeps a Latin-1
 /// file's bytes: the eight bytes ISO 8859-15 reads otherwise (`A4 A6 A8 B4
 /// B8 BC BD BE`) are written back as they were after an edit elsewhere in
 /// the text, whether the file was read in the legacy set of the person's
@@ -960,7 +960,7 @@ fn latin1_kept() {
     window.destroy();
 }
 
-/// Requirement: M12.22 and the coordinator's decision of 2026-12-22 on
+/// M12.22 and the coordinator's decision of 2026-12-22 on
 /// review decision 4: with `trim_trailing_whitespace`, a save by itself
 /// trims every line but the cursor's, the cursor standing among its line's
 /// blanks, as one step to undo that moves no cursor, and puts no byte
@@ -1025,7 +1025,7 @@ fn autosave_trims_beside_the_cursor() {
     fresh_settings();
 }
 
-/// Requirement: M12.22 and the coordinator's decision of 2026-12-22, a save
+/// M12.22 and the coordinator's decision of 2026-12-22, a save
 /// by itself spares every line a selection spans, the line its end stands
 /// at the start of too, and trims the others; the selection stays as it
 /// was. Technique: boundary value analysis at a selection's end in the
@@ -1068,7 +1068,7 @@ fn autosave_trims_beside_the_selection() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, review decision 1: a save by itself never writes
+/// M12.22, review decision 1: a save by itself never writes
 /// over a file another program changed, even before the watch has told the
 /// document; the info bar asks the person instead, without the banner of a
 /// failure, and once they answered it the document saves itself again.
@@ -1117,7 +1117,7 @@ fn autosave_refused_over_change() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, review decision 2: a draft restored over its file
+/// M12.22, review decision 2: a draft restored over its file
 /// is not saved over it by itself until the person decides; once they saved
 /// it by hand, the document saves itself again. Technique: state-based
 /// testing, a draft restored as the session restores it, edited, the main
@@ -1163,7 +1163,7 @@ fn autosave_not_over_restored() {
     fresh_settings();
 }
 
-/// Requirement: M12.22, review decision 2, as atomos keeps it since it
+/// M12.22, review decision 2, as atomos keeps it since it
 /// writes nothing as the administrator: a file the person may not write is
 /// never saved by itself. Technique: equivalence partitioning, a document
 /// of a file of mode 0444 beside one of a writable file, both changed
@@ -1228,7 +1228,7 @@ fn autosave_not_read_only() {
     fresh_settings();
 }
 
-/// Requirement: M12.22 and M22.706, and the ruling on U+0000 of
+/// M12.22 and M22.706, and the ruling on U+0000 of
 /// 2026-12-29: a text showing the codes of bytes no encoding read is never
 /// saved over its file, by itself or by hand. Technique:
 /// equivalence partitioning, a file its byte order mark names UTF-8 whose
@@ -1285,7 +1285,7 @@ fn question(window: &atomos_text_editor::window::Window) -> adw::AlertDialog {
 /// How a question about a page's changes is asked in its window.
 type Asking = fn(&atomos_text_editor::window::Window, &Page);
 
-/// Requirement: M12.22, review decision 3: while a question about the
+/// M12.22, review decision 3: while a question about the
 /// changes is open -- the tab's or the window's "Save changes?", Discard
 /// Changes's -- the save due is not made, so that Discard leaves the file
 /// as it was; Cancel keeps the changes, saved a pause later. Technique:

@@ -368,7 +368,7 @@ fn a_description_is_claimed_when_present_and_not_when_absent() {
     );
 }
 
-/// Requirement: M24.56, the running system names itself atomos with the
+/// M24.56, the running system names itself atomos with the
 /// release that built it -- in os-release and hostnamectl -- and each claim
 /// can be shown to fail. Technique: the claims of
 /// an empty file. Oracle: the release every program says
@@ -429,7 +429,7 @@ fn logged_in_to(users: &str, also: &str) -> String {
     )
 }
 
-/// Requirement: roadmap M18.55, an SSH login is greeted by atomos: the
+/// Roadmap M18.55, an SSH login is greeted by atomos: the
 /// machine's name and its description, as a person meets it --
 /// on a terminal, from the first network SSH answers on, as the first
 /// account with a key the build made it -- and the claim can be shown to
@@ -469,7 +469,7 @@ fn an_ssh_login_is_claimed_to_be_greeted_by_the_machine_and_the_system() {
     assert!(mends.starts_with("umount /etc/motd"), "{mends}");
 }
 
-/// Requirement: roadmap M18.55 and Q-099, the greeting is claimed where a
+/// Roadmap M18.55 and Q-099, the greeting is claimed where a
 /// login meets it and atomos wrote it: not where nobody logs in with a key
 /// the test is handed, nor where SSH is off, nor where a copy replaces it;
 /// a copy beside it, in `/etc/motd.d`, leaves it claimed. Technique:
@@ -508,7 +508,7 @@ fn the_greeting_is_claimed_only_where_a_login_meets_atomos_s_text() {
     )));
 }
 
-/// Requirement: roadmap M18.55 and the coordinator's ruling of 2026-12-29
+/// Roadmap M18.55 and the coordinator's ruling of 2026-12-29
 /// 19:08 (item 6), the greeting's last line names the image's version as
 /// `os-release` states it, on every machine atomos greets -- not where a
 /// copy replaces the greeting -- and the claim can be shown to fail.

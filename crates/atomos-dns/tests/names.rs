@@ -402,6 +402,8 @@ fn a_lower_case_host_name_is_a_host_name_with_no_upper_case_letter() {
 /// character: a letter, a digit, a hyphen. Oracle: RFC 1123 section 2.1's
 /// label (a hyphen never at its edge), RFC 1035 section 2.3.4's 63 octets,
 /// and the rule's own text: a letter first.
+///
+/// Verifies: S-NAME-1.
 #[test]
 fn a_project_name_is_one_lower_case_host_label_that_begins_with_a_letter() {
     for longest in [1, 8, 32, LONGEST_LABEL] {

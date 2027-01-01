@@ -852,7 +852,7 @@ mod tests {
         assert_eq!(parameter_list(&[parameter("a b", "c")]), None);
     }
 
-    // Requirement: a media type is `type "/" subtype` and its parameters
+    // A media type is `type "/" subtype` and its parameters
     // (RFC 9110 section 8.3.1), the type and subtype compared without
     // regard to case and the parameters aside. Technique: partition of a
     // type's forms, and its near misses. Oracle: the specification's
@@ -881,7 +881,7 @@ mod tests {
         );
     }
 
-    // Requirement: what is no media type is refused, by the byte it fails
+    // What is no media type is refused, by the byte it fails
     // at. Technique: partition of the ways a value fails. Oracle: the
     // specification's grammar.
     #[test]
@@ -907,7 +907,7 @@ mod tests {
         }
     }
 
-    // Requirement: a media type is written as it reads back, and one whose
+    // A media type is written as it reads back, and one whose
     // type or subtype is no token, or whose parameter cannot be written,
     // is not written. Technique: partition. Oracle: the reader.
     #[test]
@@ -938,7 +938,7 @@ mod tests {
         }
     }
 
-    // Requirement: a message's media type is its one `Content-Type`'s
+    // A message's media type is its one `Content-Type`'s
     // (RFC 9110 section 8.3): none where it has none, where it says one
     // twice -- a singleton given twice, which two recipients could each
     // read as another -- or where the value is no media type. Technique:
@@ -968,7 +968,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        // Requirement: every media type that can be written reads back as
+        // Every media type that can be written reads back as
         // itself. Technique: random tokens and values. Oracle: the reader
         // and the writer, each other's.
         #[test]

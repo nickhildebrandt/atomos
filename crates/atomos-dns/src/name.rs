@@ -704,7 +704,7 @@ mod tests {
 
     #[test]
     fn a_host_name_is_rfc_1123_s_and_never_a_number() {
-        // Verifies: RFC 1123 section 2.1 and RFC 3696 section 2 (letters,
+        // RFC 1123 section 2.1 and RFC 3696 section 2 (letters,
         // digits and hyphens; a top-level label never all-numeric).
         // Technique: partition and boundary -- each rule's edge on either
         // side. Oracle: the two RFCs' text, and inet_aton(3)'s forms of a

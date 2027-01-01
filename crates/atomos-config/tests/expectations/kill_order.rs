@@ -8,7 +8,9 @@ use atomos_config::expectations::Breaker;
 
 use super::layers::{PRELUDE_ENDS, layered, script_in};
 
-/// Verifies: REQ-BOOT-223. Requirement: `layers:killed_in_order` is broken
+/// Verifies: REQ-BOOT-223.
+///
+/// `layers:killed_in_order` is broken
 /// by a process of the base's made the heaviest there is and mended by its
 /// own weight given back -- sshd's listener's -1000 too (the self-review of
 /// 2026-12-27). Technique: the breaker and its mend run on a process at

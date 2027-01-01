@@ -185,7 +185,7 @@ fn a_binary_detached_signature_verifies_as_its_armour_does() {
     ));
 }
 
-/// Requirement: a detached signature is checked over its file fed in
+/// A detached signature is checked over its file fed in
 /// parts as it is read, holding none of it (roadmap M4.158): the verdict is
 /// the file's whole, whatever its parts, and a byte changed in the first,
 /// a middle or the last part, or nothing fed, is a forgery. Technique:
@@ -237,7 +237,7 @@ fn a_detached_signature_holds_over_its_file_in_any_parts_and_a_changed_part_is_a
     assert_eq!(written.finish(), Ok(whole));
 }
 
-/// Requirement: a signature by a trusted key with a critical field this
+/// A signature by a trusted key with a critical field this
 /// does not understand is no good signature (RFC 9580, 5.2.3.7) and
 /// refuses the file before a byte of it is read; the same field not
 /// critical is passed over and the signature holds. Technique: a breaker
@@ -619,7 +619,7 @@ fn a_pinned_primary_that_revoked_itself_signs_nothing() {
 
 // --- what a pinned primary binds (decision 0024, amended 2026-12-24) --------
 
-/// Requirement: a signing subkey of a pinned primary signs where it would
+/// A signing subkey of a pinned primary signs where it would
 /// under the primary unpinned -- its binding by the primary holding, backed
 /// by the subkey, neither of them revoked or expired -- and not otherwise.
 /// Technique: equivalence classes of a subkey's standing, each a key file of
@@ -658,7 +658,7 @@ fn certifier(file: &str) -> Keyring {
     pinned_key(file, &crafted("test-certifier.pgp").pins().remove(0))
 }
 
-/// Requirement: of a pinned primary that only certifies, the subkeys it
+/// Of a pinned primary that only certifies, the subkeys it
 /// bound to sign over SHA-256 and that signed it back sign; one bound over
 /// SHA-1, one whose back-signature is another subkey's, and one that
 /// encrypts sign nothing. Technique: equivalence classes of a binding.
@@ -722,7 +722,9 @@ fn a_certifying_pinned_primary_s_subkeys_sign_by_a_binding_that_counts() {
     }
 }
 
-/// Verifies: REQ-SIGN-192. Requirement: the release keys of OpenSSL, expat
+/// Verifies: REQ-SIGN-192.
+///
+/// The release keys of OpenSSL, expat
 /// and pcre2 -- each a primary that only certifies, signing by a subkey --
 /// pinned as their recipes pin them, sign their releases by the subkey each
 /// project publishes. Technique: the real keys and the real signatures of OpenSSL
@@ -824,7 +826,9 @@ fn the_selinux_userspace_s_pinned_key_signs_by_its_renewed_subkey() {
     }
 }
 
-/// Verifies: REQ-SIGN-192. Requirement: once expat's release key has ended
+/// Verifies: REQ-SIGN-192.
+///
+/// Once expat's release key has ended
 /// (2026-12-28 19:31:59 UTC), a keyring for releases still trusts its subkey
 /// for expat 2.11.0, signed while it lasted, and a keyring judged at the
 /// check's moment -- the archive's -- no longer does (the corelibs ruling of
@@ -870,7 +874,9 @@ fn expat_s_release_stays_checkable_once_its_key_has_ended() {
     );
 }
 
-/// Verifies: REQ-SIGN-192, REQ-SIGN-193. Requirement: what a signature that
+/// Verifies: REQ-SIGN-192, REQ-SIGN-193.
+///
+/// What a signature that
 /// holds says besides that it holds includes when its signer's key stops
 /// signing -- a subkey at its binding's end, a key that does not end never --
 /// and a signature by a subkey that has ended since holds for releases, still

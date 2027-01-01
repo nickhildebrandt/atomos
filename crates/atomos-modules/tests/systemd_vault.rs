@@ -17,7 +17,7 @@ use atomos_program_manifest::{Command, Kind, ProgramManifest};
 
 use common::units::{plain, unit_of};
 
-/// Requirement: Q-499 and roadmap M7.34 (the owner's rule, confirmed
+/// Q-499 and roadmap M7.34 (the owner's rule, confirmed
 /// 2026-12-23: a service that declares a secret does not start without it,
 /// everything else runs) -- a unit requires the vault's gate exactly where
 /// one of its credentials is read from the keyring and it cannot start
@@ -149,7 +149,7 @@ fn a_unit_given_a_secret_of_the_vault_waits_for_it_and_no_other_does() {
     );
 }
 
-/// Requirement: Q-499 and roadmap M7.34 -- a package's unit given a secret
+/// Q-499 and roadmap M7.34 -- a package's unit given a secret
 /// of the vault, or handing one over, by a drop-in waits for the vault's
 /// gate by the same rule as a unit written here. Technique:
 /// equivalence partitioning as above, over a drop-in. Oracle:

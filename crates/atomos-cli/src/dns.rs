@@ -1941,7 +1941,7 @@ mod tests {
         }
     }
 
-    /// Requirement: where the machine's resolver gives no answer, its step
+    /// Where the machine's resolver gives no answer, its step
     /// ends `no answer` -- the vocabulary's ending for a step that asked
     /// and got nothing it could use while the command goes on -- never
     /// `failed`, and the command answers all the same, its status 0; the

@@ -1033,7 +1033,7 @@ mod tests {
             line.clone_into(&mut lines[at]);
         }
 
-        /// Requirement: the image the recipes laid is what its record
+        /// The image the recipes laid is what its record
         /// fixes, and the record, not the image, chooses the table: the
         /// same image recorded as laid from Debian's packages is held to
         /// base-passwd's, which it does not meet. Technique: partition over
@@ -1063,7 +1063,7 @@ mod tests {
             }
         }
 
-        /// Requirement: an account or a group the line's declarations do
+        /// An account or a group the line's declarations do
         /// not name is refused by its name, with C-COMPOSITION-11's words
         /// and what explains it on such a base. Technique: mutation of the
         /// image -- a person's account and group added. Oracle: the
@@ -1104,7 +1104,7 @@ mod tests {
             assert_eq!((refused.rule(), refused.class()), (RULE, "P"));
         }
 
-        /// Requirement: an account or a group the line's declarations name
+        /// An account or a group the line's declarations name
         /// and the image lacks is missed by its name, with the recipe that
         /// declares it. Technique: mutation of the image -- the resolver's
         /// account and the group `kvm` taken out. Oracle: systemd's
@@ -1136,7 +1136,7 @@ mod tests {
             );
         }
 
-        /// Requirement: each name the line's declarations fix keeps its id,
+        /// Each name the line's declarations fix keeps its id,
         /// and no other name holds one: a renumbered one and a usurper are
         /// refused, naming the declaration that gives the id. Technique:
         /// mutation of the image -- `kvm` moved from 18 to 99, the
@@ -1203,7 +1203,7 @@ mod tests {
             );
         }
 
-        /// Requirement: a package laid from Debian on top of a base laid
+        /// A package laid from Debian on top of a base laid
         /// from the recipes keeps its package interface's names, so that
         /// nothing is skipped (the ruling), and base-passwd's names are no
         /// part of such an image. Technique: state transition -- chrony
@@ -1239,7 +1239,7 @@ mod tests {
             assert_eq!(differences(&laid, &image), []);
         }
 
-        /// Requirement: an account or a group the base fixes is the
+        /// An account or a group the base fixes is the
         /// base's, so that a module declaring it is refused by decision
         /// 0264's rule C-COMPOSITION-8, naming the recipe's package, as one
         /// Debian makes is (the review of recipeaccounts, finding 4).
@@ -1307,7 +1307,7 @@ mod tests {
             composed((&[], &super::tables()), base, &declared).build()
         }
 
-        /// Requirement: a name of the record the composition cannot spell
+        /// A name of the record the composition cannot spell
         /// is fixed by nothing, so that an image holding it is refused for
         /// it rather than passed. Technique: error guessing -- an account's
         /// name beginning with a hyphen, beside a group the composition
@@ -1332,7 +1332,7 @@ mod tests {
             );
         }
 
-        /// Requirement: the composition spells every recipe the line can
+        /// The composition spells every recipe the line can
         /// hold, so that each name its declarations fix is met by the
         /// recipe's package, whatever the recipe's name and version (the
         /// coordinator's ruling of 2026-12-29 on the review of

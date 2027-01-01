@@ -23,7 +23,7 @@ use crate::{
 
 #[test]
 fn a_router_the_atomos_network_manager_owns_holds_every_claim_and_takes_a_late_card() {
-    // Requirement: decision 0338 items 2 to 4 and 6, REQ-NET-811 -- the preview image
+    // Decision 0338 items 2 to 4 and 6, REQ-NET-811 -- the preview image
     // carries the atomos Network Manager in place of NetworkManager; ready
     // (`READY=1`), the kernel holds the plan whole; a card whose driver
     // comes late and which udev renames is made on the kernel's

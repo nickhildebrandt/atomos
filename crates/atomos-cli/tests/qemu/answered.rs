@@ -33,7 +33,7 @@ const OPERATOR_S: &str = "\ntests:\n  - name: the-desk-is-found\n    resolves: \
                           false\n  - name: the-world-is-not-found\n    resolves: www.example.org\n    \
                           from: lan\n    holds: false\n";
 
-/// Requirement: round 15, Q-186 and Q-230 -- a router answers each name of a
+/// Round 15, Q-186 and Q-230 -- a router answers each name of a
 /// machine of its project with an address of its own on a network it runs,
 /// asked from that network, and its operator's tests of names as they say;
 /// and every claim it makes fails while it is broken, and holds again once

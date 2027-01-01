@@ -1605,6 +1605,7 @@ mod tests {
             atomos_testkit::cache_key::held(&KeptIn, &case)?;
         }
 
+        /// Verifies: C-LISTING-1.
         #[test]
         fn eviction_is_the_same_in_every_order_the_directory_lists(
             (held, shuffled) in proptest::collection::vec((0_u16..400, 0_i64..20), 0..300)

@@ -472,6 +472,7 @@ mod tests {
         assert!(weighted(&[]).abs() < f64::EPSILON);
     }
 
+    /// Verifies: R23.5.
     #[test]
     fn a_large_part_outweighs_a_small_one() {
         // A gigabyte half done beside a kilobyte done.
@@ -479,6 +480,7 @@ mod tests {
         assert!((aggregate - 0.500_000_5).abs() < 1e-6, "{aggregate}");
     }
 
+    /// Verifies: R23.5.
     #[test]
     fn a_part_of_unknown_size_weighs_the_mean_known_size() {
         // Sizes 100 and 300 known: the unknown part weighs 200.

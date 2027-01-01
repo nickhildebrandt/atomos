@@ -31,7 +31,7 @@ lobby-cold\t10\t74.2\t39.3\t0.213\t0.919\t1.302\t1580\t1487\t0.063\t374\t0.162\t
 lobby-warm\t24\t14.7\t57.2\t0.315\t0.905\t1.219\t2776\t720\t0.185\t1070\t0.097\t190
 ";
 
-/// Requirement: measurement 0428's table regenerates from its runs, the
+/// Measurement 0428's table regenerates from its runs, the
 /// bench's own `runs.tsv` kept beside the test, by the bench's own
 /// computation (CONTRIBUTING §13: a measurement says how to regenerate
 /// it).

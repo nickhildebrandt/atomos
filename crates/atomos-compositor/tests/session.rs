@@ -845,7 +845,7 @@ fn a_subsurface_moved_or_destroyed_is_drawn_where_it_is() {
 
 #[test]
 fn a_window_destroyed_before_it_was_shown_leaves_nothing_behind() {
-    // Requirement: a window a client gives up before its first buffer --
+    // A window a client gives up before its first buffer --
     // a program that ends at its start -- is gone, nothing of it drawn.
     // Technique: state transition, configured but never mapped. Oracle:
     // the desktop's windows, and the next window shown as if it were the
@@ -1354,7 +1354,7 @@ fn frame_times_said(times: &[i64]) -> [i64; 4] {
     ]
 }
 
-// Requirement: a frame-time measurement says its percentiles by the one
+// A frame-time measurement says its percentiles by the one
 // definition of a quantile (decision 0343 point 2). Technique: boundary --
 // two hundred frames, where the former reading of a share of the count
 // less one (the 100th, 180th and 198th) and the one definition differ,

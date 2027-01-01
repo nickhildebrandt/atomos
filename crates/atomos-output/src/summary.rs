@@ -1077,7 +1077,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the review of outputforms, finding 2 (decision 0028,
+    /// The review of outputforms, finding 2 (decision 0028,
     /// 2026-12-28) -- a command a `Next` section tells a person to run is a
     /// block, laid out as it is: never wrapped, its spaces kept, a step in,
     /// and past the frame's edge whole where it is wider. Technique:

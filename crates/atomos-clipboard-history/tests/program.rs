@@ -14,7 +14,7 @@ fn program() -> Run {
         .env_remove("XDG_RUNTIME_DIR")
 }
 
-/// Requirement: every program names its exact version and commit
+/// Every program names its exact version and commit
 /// (decision 0068). Technique: one run of the built program. Oracle: the
 /// decision's line, as `atomos_version::Identity` writes it for the name.
 #[test]
@@ -34,7 +34,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 
-/// Requirement: the program takes no argument but `--version`, and a
+/// The program takes no argument but `--version`, and a
 /// failure is said, never silent (§5d rule 27); the compositor's socket it
 /// could not reach is named, or that none is, with the system's reason
 /// (§6). Technique: equivalence partitioning -- an argument, no socket

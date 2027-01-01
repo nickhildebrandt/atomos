@@ -823,7 +823,7 @@ mod tests {
 
     #[test]
     fn the_interval_is_kendall_s_at_ninety_nine_per_cent_as_an_independent_reference_has_it() {
-        // Requirement: the interval of Sen's slope (Sen 1968; Gilbert 1987,
+        // The interval of Sen's slope (Sen 1968; Gilbert 1987,
         // section 16.5). Technique: example of independent noise about a rise.
         // Oracle: SciPy 1.15.3's `stats.theilslopes(y, t, alpha=0.99)` and an
         // implementation of Gilbert's ranks written apart in Python, which
@@ -853,7 +853,7 @@ mod tests {
 
     #[test]
     fn levels_in_a_row_that_go_together_widen_the_variance_and_alternating_ones_do_not() {
-        // Requirement: samples in a row are not independent (Hamed and Rao
+        // Samples in a row are not independent (Hamed and Rao
         // 1998). Technique: partition -- positively correlated, alternating,
         // constant, too few. Oracle: the factor's definition: at least one,
         // above one for steps that stay, exactly one where correlation
@@ -908,7 +908,7 @@ mod tests {
 
     #[test]
     fn noisy_flat_series_last_within_their_interval() {
-        // Requirement: a slope is judged with its interval, never one point:
+        // A slope is judged with its interval, never one point:
         // "a noisy flat series passes within its interval". Technique:
         // sixty-four recorded series of independent noise of a tenth of
         // their level about a flat line, each from its own seed, their
@@ -939,7 +939,7 @@ mod tests {
 
     #[test]
     fn a_cache_filled_once_and_kept_lasts_and_a_leak_through_the_run_exhausts() {
-        // Requirement: a growth that would exhaust its budget fails, and only
+        // A growth that would exhaust its budget fails, and only
         // a growth: one step is no growth. Technique: partition -- a step in
         // the middle, two leaks their interval shows, and one whose
         // estimates of the whole run and of each half lie above the bound
@@ -969,7 +969,7 @@ mod tests {
 
     #[test]
     fn a_flat_resource_near_its_ceiling_lasts_where_no_interval_shows_a_growth() {
-        // Requirement: "a noisy flat series passes within its interval",
+        // "a noisy flat series passes within its interval",
         // where the bound is near nought. Technique: sixty-four recorded
         // series of independent noise about a flat line at nine tenths of
         // the ceiling, so that the slope that uses up what is left in
@@ -1031,7 +1031,7 @@ mod tests {
 
     #[test]
     fn what_rises_during_the_warm_up_is_not_counted() {
-        // Requirement: the slope over the samples after warm-up. Technique:
+        // The slope over the samples after warm-up. Technique:
         // boundary of the warm-up. Oracle: the first hour's fill counts
         // nothing; a rise after it does.
         let warm = WARM_UP.as_secs() / EVERY.as_secs();
@@ -1047,7 +1047,7 @@ mod tests {
 
     #[test]
     fn too_few_samples_judge_nothing_and_fail_only_the_machine_itself() {
-        // Requirement: fewer than the fewest samples judge no slope; the
+        // Fewer than the fewest samples judge no slope; the
         // machine's own resources last the whole run, so its run was too
         // short. Technique: boundary at the minimum; partition of subjects.
         let warm = WARM_UP.as_secs() / EVERY.as_secs();
@@ -1073,7 +1073,7 @@ mod tests {
 
     #[test]
     fn every_judgement_is_said_and_read_back_as_it_was_said() {
-        // Requirement: the daemon writes the line and `atomos test` reads it
+        // The daemon writes the line and `atomos test` reads it
         // by one definition. Technique: partition of every verdict and
         // resource; a console's carriage return and the kernel's line before
         // it. Oracle: the line read back is the judgement.
@@ -1169,7 +1169,7 @@ mod tests {
 
     #[test]
     fn a_run_shows_its_machine_lasts_only_where_nothing_fails_and_each_of_its_own_was_judged() {
-        // Requirement: a positive verdict -- the machine's memory and
+        // A positive verdict -- the machine's memory and
         // threads each shown to last, and some unit's descriptors, the
         // journal and a disk. Technique: partition -- all lasting, one
         // exhausting, the machine's own unjudged, one of its own missing,
@@ -1246,7 +1246,7 @@ mod tests {
             later in 0_u32..100_000,
             raised in 0_u64..1_000_000_000,
         ) {
-            // Requirement: a slope judges growth, never where it began.
+            // A slope judges growth, never where it began.
             // Technique: metamorphic -- every time shifted by a whole number
             // of samples, every level and the ceiling raised alike. Oracle:
             // the same slope, interval and verdict.

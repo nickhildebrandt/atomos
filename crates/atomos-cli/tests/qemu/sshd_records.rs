@@ -175,7 +175,7 @@ fn refused_and_admitted(port: u16, root: &Path, refused: &Path, admitted: &Path)
     }
 }
 
-/// Requirement: REQ-LOGIN-179 (TR-03148-P's procedure TP.D.28.1: the last
+/// REQ-LOGIN-179 (TR-03148-P's procedure TP.D.28.1: the last
 /// login attempts retrievable, each with its time and the client's
 /// address). Technique: scenario with a breaker. Oracle: OpenSSH's own
 /// lines, read back by journalctl, against the machine's clock and the

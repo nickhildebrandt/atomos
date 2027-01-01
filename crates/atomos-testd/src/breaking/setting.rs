@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn a_kernel_setting_is_given_another_value_on_its_last_match_and_given_back() {
-        // Requirement: a kernel setting's claim is broken as its kind is
+        // A kernel setting's claim is broken as its kind is
         // (docs/boot/testd.md, "How each claim is broken"), on the last
         // setting its name matches, and mended to what it held. Technique: a
         // tree standing for /proc/sys. Oracle: the files' contents.

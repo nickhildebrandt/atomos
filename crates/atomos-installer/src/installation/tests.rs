@@ -136,7 +136,7 @@ fn system<'a>(
 
 #[test]
 fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
-    // Requirement: decision 0099, the installer holds the machine the disks
+    // Decision 0099, the installer holds the machine the disks
     // are for before it writes anything -- in atomos Setup always this
     // machine (setupinstall review, finding 1); decision 0154, below the
     // recommended level held until the configuration acknowledges it.
@@ -241,7 +241,7 @@ fn a_machine_is_held_to_what_its_image_needs_before_anything_is_written() {
 
 #[test]
 fn a_finding_acknowledged_is_said_and_a_flaw_list_that_does_not_read_is_warned_of() {
-    // Requirement: decision 0154, a finding of a rule's held until the
+    // Decision 0154, a finding of a rule's held until the
     // configuration acknowledges it, and then said; decision 0308, what
     // could not be read warned of, and what was not reported said once,
     // neutrally -- neither refuses the machine. Technique: partition of the
@@ -659,7 +659,7 @@ impl Desk {
 
 #[test]
 fn a_disk_attached_late_is_waited_for_and_installed_once_it_is_found() {
-    // Requirement: the disks waited for until the kernel or udev reports
+    // The disks waited for until the kernel or udev reports
     // them, then found by the one rule (setupinstall review, finding 4; the
     // ruling of 2026-12-27). Technique: example -- the disk linked at the
     // first wait. Oracle: the front end's moments, in order.
@@ -676,7 +676,7 @@ fn a_disk_attached_late_is_waited_for_and_installed_once_it_is_found() {
 
 #[test]
 fn an_image_is_installed_onto_the_disk_its_settings_name_once_every_hold_holds() {
-    // Requirement: M8.29 and M8.18, one installation behind every front
+    // M8.29 and M8.18, one installation behind every front
     // end (setupinstall review, finding 1): the settings held to the
     // image, the disk found by its serial, whose it is, the hold, the
     // layout, the front end's confirmation, the writing and the reading
@@ -767,7 +767,7 @@ fn front_end_s_examples() -> Vec<(String, Vec<String>)> {
 
 #[test]
 fn a_front_end_is_refused_by_the_compiler_only_for_saying_nothing_of_how_it_confirms() {
-    // Requirement: roadmap M8.50, `confirmed` has no default, so that no
+    // Roadmap M8.50, `confirmed` has no default, so that no
     // front end installs without saying how it confirms. Technique: the
     // compiler as the test -- the documentation's `compile_fail` block --
     // held to a twin that compiles. Oracle: the two blocks, the same text
@@ -803,7 +803,7 @@ fn a_front_end_is_refused_by_the_compiler_only_for_saying_nothing_of_how_it_conf
 
 #[test]
 fn a_front_end_of_the_defaults_installs_a_linked_disk_and_is_refused_where_udev_links_none() {
-    // Requirement: a front end needs say no more than where it lays a disk
+    // A front end needs say no more than where it lays a disk
     // out (`atomos install` keeps the defaults of the moments it does not
     // use), and the wait for a disk not attached needs udev's links by
     // serial to watch (setupinstall review, finding 4). Technique: example
@@ -842,7 +842,7 @@ fn a_front_end_of_the_defaults_installs_a_linked_disk_and_is_refused_where_udev_
 
 #[test]
 fn a_disk_of_another_machine_is_said_as_why_no_boot_entry_was_written_whatever_the_mount_table() {
-    // Requirement: the reason no entry is written is the one that holds
+    // The reason no entry is written is the one that holds
     // first -- a disk that is a file is another machine's, whose entries
     // this machine's firmware never takes -- not this machine's mount
     // table, which matters only to its own disks (`Firmware::read` says a
@@ -963,7 +963,7 @@ fn a_disk_named_by_no_serial_udev_spells_is_refused_with_each_rule_s_spelling() 
 
 #[test]
 fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() {
-    // Requirement: the settings name this image's machine as it is named,
+    // The settings name this image's machine as it is named,
     // and hold to the socket rule as the image declares its sessions
     // (setupinstall review, finding 1). Technique: partition -- settings
     // that do not read, a single machine's with no name, a class's with

@@ -98,7 +98,7 @@ fn dotted_path(path: &str) -> bool {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    // Requirement: a reference built by the grammar reads, and is written
+    // A reference built by the grammar reads, and is written
     // back as its text with its scheme in lower case. Technique: property,
     // any combination of the components present. Oracle: relation, the
     // round trip.
@@ -116,7 +116,7 @@ proptest! {
         prop_assert_eq!(written, lowered);
     }
 
-    // Requirement: no text makes the reader panic, and whatever reads,
+    // No text makes the reader panic, and whatever reads,
     // written, reads as the same reference and is written the same again.
     // Technique: property, any text. Oracle: relation, the round trip.
     #[test]
@@ -129,7 +129,7 @@ proptest! {
         }
     }
 
-    // Requirement: a relative reference resolved against a base is a URI
+    // A relative reference resolved against a base is a URI
     // of the base's scheme, without dot segments, that reads as itself.
     // Technique: property, references of dot segments against bases with
     // and without an authority and a rooted path. Oracle: relation, RFC
@@ -156,7 +156,7 @@ proptest! {
         prop_assert_eq!(Reference::read(&target.to_string()), Ok(target));
     }
 
-    // Requirement: a relative path resolved against a base with an
+    // A relative path resolved against a base with an
     // authority is the base's directory, the reference's segments after
     // it, each `.` dropped and each `..` taking the segment before it
     // away. Technique: property, bases of plain segments and references of
@@ -214,7 +214,7 @@ fn model_resolved(base: &[String], reference: &[&str]) -> String {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    // Requirement: a normalised reference is its own normal form, and a
+    // A normalised reference is its own normal form, and a
     // path whose unreserved characters are all escaped, in either case,
     // has the same normal form as the path written plainly. Technique:
     // property, paths of unreserved characters, no segment a dot segment.
@@ -250,7 +250,7 @@ proptest! {
         prop_assert_eq!(again.as_ref(), Ok(&normal));
     }
 
-    // Requirement: a reference shown holds no byte of its user information
+    // A reference shown holds no byte of its user information
     // or its query. Technique: property, references with both. Oracle:
     // relation, the shown text against the parts.
     #[test]
@@ -288,7 +288,7 @@ proptest! {
         prop_assert_eq!(format!("{:?}", Written::read(text.as_str())), shown);
     }
 
-    // Requirement: any names and values written as a query read back as
+    // Any names and values written as a query read back as
     // themselves. Technique: property, any text. Oracle: relation, the
     // round trip.
     #[test]
@@ -303,7 +303,7 @@ proptest! {
         prop_assert_eq!(Query::read(&query.to_string()), Ok(query));
     }
 
-    // Requirement: no text makes the authority's reader panic, and what
+    // No text makes the authority's reader panic, and what
     // reads is written as what reads as itself. Technique: property, any
     // text. Oracle: relation, the round trip.
     #[test]
