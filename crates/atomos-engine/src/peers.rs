@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The file a `WireGuard` peer whose key is `generate` is handed (Q-158):
-//! what the device needs to join its network, in `wg-quick`'s format, which
-//! every client reads -- written into the keys directory as
-//! `wireguard/<peer>/<network>.conf`, again at every build, as where the
-//! machine is reached may have changed while the key has not.
+//! The configuration a foreign `WireGuard` device joins with (Q-158): what
+//! the device needs to join its network, in `wg-quick`'s format, which every
+//! client reads -- shown once by `atomos vpn add` where it made the device's
+//! pair, as text and as a QR code, and written nowhere: it holds the
+//! device's private half and its preshared key, which no build and no file
+//! of atomos's keeps (D-20261229-2152-19, Q-487, Q-489).
 //!
 //! **Where it reaches the machine** is the instance's `domain`, which `dyndns`
 //! keeps pointing here, else the exposed network's fixed address; a
@@ -29,18 +30,23 @@ use atomos_config::schema::wireguard::{Peer, WireGuard};
 /// suggestion for a peer behind NAT.
 const KEEPALIVE: u16 = 25;
 
-/// The file for `peer` of `access`, holding the device's private half
-/// `private`, for the server whose public half is `server`. None where the
-/// configuration says neither where the machine is reached nor the network --
-/// which its check refuses before a build.
+/// What the prober's line of a device says where the device has no
+/// preshared key: a field no key is.
+pub const NO_PRESHARED_KEY: &str = "-";
+
+/// The configuration of `peer` of `access`, holding the device's private
+/// half and the preshared key its pair of peers mixes into every handshake
+/// (decision 0066), for the server whose public half is `server`: secret
+/// text, which prints nothing of itself. None where the configuration says
+/// neither where the machine is reached nor the network.
 #[must_use]
 pub fn file(
     config: &Config,
     access: &WireGuard,
     peer: &Peer,
-    private: &str,
+    (private, preshared): (&str, &str),
     server: &str,
-) -> Option<String> {
+) -> Option<atomos_secret::SecretString> {
     let endpoint = config.reached_at()?;
     let network = config
         .networks
@@ -65,11 +71,11 @@ pub fn file(
             String::new(),
         )
     };
-    Some(format!(
+    Some(atomos_secret::SecretString::from(format!(
         "# Written by atomos for the device {device} on the network {name} of\n\
          # {machine} (Q-158): its WireGuard configuration, as wg-quick and every\n\
-         # client that reads one take it. It holds the device's private key: keep\n\
-         # it on the device, and nowhere else.\n\
+         # client that reads one take it. It holds the device's private key and\n\
+         # its preshared key: keep it on the device, and nowhere else.\n\
          \n\
          [Interface]\n\
          PrivateKey = {private}\n\
@@ -79,6 +85,9 @@ pub fn file(
          [Peer]\n\
          # {machine}, where it is reached from the internet.\n\
          PublicKey = {server}\n\
+         # Mixed into every handshake, so that a tunnel recorded today stays\n\
+         # unread by a quantum computer (decision 0066).\n\
+         PresharedKey = {preshared}\n\
          Endpoint = {endpoint}:{port}\n\
          {through}\
          # Said every {KEEPALIVE} seconds, so that the device is reached behind a NAT.\n\
@@ -86,10 +95,11 @@ pub fn file(
         device = peer.name.value,
         name = access.network.value,
         private = private.trim(),
+        preshared = preshared.trim(),
         address = peer.address.value,
         server = server.trim(),
         port = access.port_or_default(),
-    ))
+    )))
 }
 
 /// What goes through a split tunnel from `network`, whose addresses are
@@ -134,12 +144,17 @@ pub struct Joining {
     pub port: u16,
     /// What goes through the tunnel: the network, or everything.
     pub allowed: String,
+    /// The preshared key its pair of peers mixes into every handshake
+    /// (decision 0066), wiped when it goes and never printed; none where
+    /// the file holds none.
+    pub preshared: Option<atomos_secret::SecretString>,
 }
 
 impl Joining {
-    /// Its address, private half, the machine's public half, the port and
-    /// what goes through, tab-separated: the fields of the line the prober
-    /// is handed for a device (Q-159), made to their length.
+    /// Its address, private half, the machine's public half, the port, what
+    /// goes through and its preshared key -- `-` where it has none --,
+    /// tab-separated: the fields of the line the prober is handed for a
+    /// device (Q-159), made to their length.
     #[must_use]
     pub fn handed(&self) -> atomos_secret::SecretString {
         let port = self.port.to_string();
@@ -150,6 +165,9 @@ impl Joining {
                 &self.server,
                 &port,
                 &self.allowed,
+                self.preshared
+                    .as_ref()
+                    .map_or(NO_PRESHARED_KEY, |preshared| preshared.expose_secret()),
             ]
             .join("\t"),
         )
@@ -173,7 +191,8 @@ pub enum Error {
 }
 
 /// A device's file read back: its `[Interface]`'s key and address, and its
-/// `[Peer]`'s key, port and what goes through.
+/// `[Peer]`'s key, port, what goes through and its preshared key where it
+/// has one.
 ///
 /// # Errors
 ///
@@ -210,6 +229,7 @@ pub fn read(file: &str) -> Result<Joining, Error> {
         server: field("[Peer]", "PublicKey")?.to_owned(),
         port,
         allowed: field("[Peer]", "AllowedIPs")?.to_owned(),
+        preshared: field("[Peer]", "PresharedKey").ok().map(Into::into),
     })
 }
 
@@ -221,8 +241,9 @@ mod tests {
     /// at its domain.
     const PROJECT: &str = "domain: office.example.com\nnetworks:\n  - name: external\n    \
                            internet: exposed\n  - name: vpn\n    range: 10.99.0.0/24\n    \
-                           wireguard:\n      port: 51821\n      peers:\n        - name: \
-                           sensor-hall\n          address: 10.99.0.2\n          key: generate\n";
+                           vpn:\n      port: 51821\n      peers:\n        - name: \
+                           sensor-hall\n          address: 10.99.0.2\n          key: \
+                           xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\n";
 
     /// The gateway's own file.
     const SOURCE: &str = "networks:\n  - network: external\n  - network: vpn\n    role: \
@@ -243,6 +264,16 @@ mod tests {
         )
     }
 
+    /// The configuration of the first peer of `config`'s first access, as
+    /// text: the device's key `a`, its preshared key `p`, the server's `b`.
+    fn first_device_s_configuration(config: &atomos_config::schema::Config) -> String {
+        let access = &config.wireguard[0];
+        file(config, access, &access.peers.value[0], ("a", "p"), "b")
+            .expect("a file")
+            .expose_secret()
+            .to_owned()
+    }
+
     #[test]
     fn a_device_is_pointed_at_the_fixed_address_past_a_domain_for_inside() {
         // A domain set aside for inside, which nothing on the internet
@@ -251,38 +282,32 @@ mod tests {
             &PROJECT.replace("domain: office.example.com\n", "domain: home.arpa\n"),
             &fixed(),
         );
-        let access = &inside.wireguard[0];
-        let written = file(&inside, access, &access.peers.value[0], "a", "b").expect("a file");
+        let written = first_device_s_configuration(&inside);
         assert!(
             written.contains("Endpoint = 203.0.113.7:51821\n"),
             "{written}"
         );
         // A public domain beside the same fixed address: at the domain.
-        let public = on(PROJECT, &fixed());
-        let access = &public.wireguard[0];
-        let written = file(&public, access, &access.peers.value[0], "a", "b").expect("a file");
+        let written = first_device_s_configuration(&on(PROJECT, &fixed()));
         assert!(
             written.contains("Endpoint = office.example.com:51821\n"),
             "{written}"
         );
     }
 
+    /// Verifies: Q-158 (what a device joins with), decision 0066 (its
+    /// preshared key in its configuration). Technique: scenario -- a split
+    /// tunnel, one routed further, a whole one. Oracle: wg-quick(8)'s
+    /// format, and what the configuration says of the network.
     #[test]
-    fn a_device_is_handed_its_key_the_server_s_and_where_it_is_reached() {
-        let config = on(PROJECT, SOURCE);
-        let access = &config.wireguard[0];
-        let written = file(
-            &config,
-            access,
-            &access.peers.value[0],
-            "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=\n",
-            "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
-        )
-        .expect("a file");
+    fn a_device_is_handed_its_keys_the_server_s_and_where_it_is_reached() {
+        let made = the_sensor_s();
+        let written = made.expose_secret();
         for line in [
             "[Interface]\nPrivateKey = cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=\nAddress = \
              10.99.0.2/32\n",
             "PublicKey = c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=\n",
+            "PresharedKey = cHJlc2hhcmVkLCAzMiBieXRlcywgdGhlIHBhaXIncyE=\n",
             "Endpoint = office.example.com:51821\n",
             "AllowedIPs = 10.99.0.0/24\n",
             "PersistentKeepalive = 25\n",
@@ -290,6 +315,8 @@ mod tests {
             assert!(written.contains(line), "{line:?} in:\n{written}");
         }
         assert!(written.starts_with("# Written by atomos for the device sensor-hall"));
+        // Decision 0156: the text is secret, and prints nothing of itself.
+        assert!(!format!("{made:?}").contains("cGVlcidz"));
         // And what its network is routed to, but the internet.
         let routed = on(
             &format!("{PROJECT}  - name: lab\n    vlan: 20\n    range: 192.168.20.0/24\n"),
@@ -301,8 +328,7 @@ mod tests {
                      to: external\nvault:\n",
                 ),
         );
-        let access = &routed.wireguard[0];
-        let through = file(&routed, access, &access.peers.value[0], "a", "b").expect("a file");
+        let through = first_device_s_configuration(&routed);
         assert!(
             through.contains("AllowedIPs = 10.99.0.0/24, 192.168.20.0/24\n"),
             "{through}"
@@ -320,53 +346,20 @@ mod tests {
                     "firewall:\n  routes:\n    - from: vpn\n      to: lab\nvault:\n",
                 ),
         );
-        let access = &leased.wireguard[0];
-        let alone = file(&leased, access, &access.peers.value[0], "a", "b").expect("a file");
+        let alone = first_device_s_configuration(&leased);
         assert!(alone.contains("AllowedIPs = 10.99.0.0/24\n"), "{alone}");
-        // Read back as it was written.
-        let Joining {
-            private,
-            address,
-            server,
-            port,
-            allowed,
-        } = read(&written).expect("read back");
-        assert_eq!(
-            private.expose_secret(),
-            "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE="
-        );
-        assert_eq!(
-            (address.as_str(), server.as_str(), port, allowed.as_str()),
-            (
-                "10.99.0.2",
-                "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
-                51821,
-                "10.99.0.0/24"
-            )
-        );
-        // Handed to the prober as one line of its fields.
-        assert_eq!(
-            read(&written).expect("read back").handed().expose_secret(),
-            "10.99.0.2\tcGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=\t\
-             c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=\t51821\t10.99.0.0/24"
-        );
-        // Decision 0074: the private half is never printed with the rest.
-        let printed = format!("{:?}", read(&written).expect("read back"));
-        assert!(printed.contains("10.99.0.2"), "{printed}");
-        assert!(!printed.contains("cGVlcidz"), "{printed}");
         // A whole tunnel: everything, and names asked of the machine.
         let whole = on(
             &PROJECT.replace(
-                "          key: generate\n",
-                "          key: generate\n          tunnel: full\n",
+                "          address: 10.99.0.2\n",
+                "          address: 10.99.0.2\n          tunnel: full\n",
             ),
             &SOURCE.replace(
                 "vault:\n",
                 "firewall:\n  routes:\n    - from: vpn\n      to: external\nvault:\n",
             ),
         );
-        let access = &whole.wireguard[0];
-        let written = file(&whole, access, &access.peers.value[0], "a", "b").expect("a file");
+        let written = first_device_s_configuration(&whole);
         for line in [
             "Address = 10.99.0.2/32\nDNS = 10.99.0.1\n",
             "AllowedIPs = 0.0.0.0/0\n",
@@ -378,6 +371,84 @@ mod tests {
             read(&written).map(|joining| joining.allowed).as_deref(),
             Ok("0.0.0.0/0")
         );
+    }
+
+    /// The sensor's configuration, on the project's split tunnel, with
+    /// keys of the test's own.
+    fn the_sensor_s() -> atomos_secret::SecretString {
+        let config = on(PROJECT, SOURCE);
+        let access = &config.wireguard[0];
+        file(
+            &config,
+            access,
+            &access.peers.value[0],
+            (
+                "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=\n",
+                "cHJlc2hhcmVkLCAzMiBieXRlcywgdGhlIHBhaXIncyE=\n",
+            ),
+            "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
+        )
+        .expect("a file")
+    }
+
+    /// Verifies: Q-159 (the prober joins as the device, as its
+    /// configuration says), decision 0066. Technique: round trip.
+    /// Oracle: what was written.
+    #[test]
+    fn a_device_s_configuration_reads_back_as_written_and_is_handed_as_one_line() {
+        let made = the_sensor_s();
+        let written = made.expose_secret();
+        let Joining {
+            private,
+            address,
+            server,
+            port,
+            allowed,
+            preshared,
+        } = read(written).expect("read back");
+        assert_eq!(
+            private.expose_secret(),
+            "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE="
+        );
+        assert_eq!(
+            preshared
+                .as_ref()
+                .map(atomos_secret::SecretBox::expose_secret),
+            Some("cHJlc2hhcmVkLCAzMiBieXRlcywgdGhlIHBhaXIncyE=")
+        );
+        assert_eq!(
+            (address.as_str(), server.as_str(), port, allowed.as_str()),
+            (
+                "10.99.0.2",
+                "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
+                51821,
+                "10.99.0.0/24"
+            )
+        );
+        // Handed to the prober as one line of its fields, its preshared key
+        // last -- `-` where a file holds none.
+        assert_eq!(
+            read(written).expect("read back").handed().expose_secret(),
+            "10.99.0.2\tcGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=\t\
+             c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=\t51821\t10.99.0.0/24\t\
+             cHJlc2hhcmVkLCAzMiBieXRlcywgdGhlIHBhaXIncyE="
+        );
+        let unshared = written.replace(
+            "PresharedKey = cHJlc2hhcmVkLCAzMiBieXRlcywgdGhlIHBhaXIncyE=\n",
+            "",
+        );
+        assert!(
+            read(&unshared)
+                .expect("read back")
+                .handed()
+                .expose_secret()
+                .ends_with("\t10.99.0.0/24\t-")
+        );
+        // Decision 0074: the private half is never printed with the rest.
+        let printed = format!("{:?}", read(written).expect("read back"));
+        assert!(printed.contains("10.99.0.2"), "{printed}");
+        assert!(!printed.contains("cGVlcidz"), "{printed}");
+        assert!(!printed.contains("cHJlc2hh"), "{printed}");
     }
 
     #[test]

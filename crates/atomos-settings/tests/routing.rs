@@ -452,6 +452,7 @@ fn a_tunnel_s_routes_are_the_configuration_s_whoever_its_peers_are() {
                 ],
                 endpoint: Some("198.51.100.20:51820".to_owned()),
                 keepalive: true,
+                preshared: None,
             }],
         ),
         (&mut none, Vec::new()),

@@ -250,7 +250,7 @@ fn of_several_ways_out_one_whose_cable_is_out_is_left_off_the_routes() {
 fn joined(project: &str) -> String {
     project.replacen(
         "    subdomain: lan\n",
-        "    subdomain: lan\n    wireguard:\n      peers:\n        - name: branch-office\n          \
+        "    subdomain: lan\n    vpn:\n      peers:\n        - name: branch-office\n          \
          address: 192.168.10.20\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         1,
     )

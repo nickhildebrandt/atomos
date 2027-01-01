@@ -249,7 +249,7 @@ fn what_is_the_project_s_is_refused_in_a_machine_s_file() {
         ("country: DE\n", "country"),
         (
             "wireguard:\n  - network: lan\n    peers:\n      - name: cam\n        address: \
-             192.168.10.30\n        key: generate\n",
+             192.168.10.30\n        key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "wireguard",
         ),
     ] {

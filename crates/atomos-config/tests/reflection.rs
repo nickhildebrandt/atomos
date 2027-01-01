@@ -57,9 +57,9 @@ fn reflecting_project(machines: &[&str]) -> String {
          range: 10.0.2.0/24\n    vlan: 12\n    isolation: none\n  - name: c\n    range: \
          10.0.4.0/24\n    vlan: 14\n  - name: joined\n    range: 10.0.3.0/24\n    vlan: 13\n    \
          internet: none\n  - name: outside\n    internet: outbound\n    range: 192.168.1.0/24\n    \
-         vlan: 15\n  - name: tunnel\n    range: 10.9.0.0/24\n    wireguard:\n      peers:\n        \
+         vlan: 15\n  - name: tunnel\n    range: 10.9.0.0/24\n    vpn:\n      peers:\n        \
          - name: laptop\n          tunnel: split\n          address: 10.9.0.11\n          key: \
-         generate\n  - name: wan\n    internet: exposed\n    vlan: 7\nmachines:\n{listed}"
+         AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: wan\n    internet: exposed\n    vlan: 7\nmachines:\n{listed}"
     )
 }
 

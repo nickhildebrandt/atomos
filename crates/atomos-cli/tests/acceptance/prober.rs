@@ -12,7 +12,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::{reported, tail};
 use super::building::{built, built_answering, enrolled_firmware, started_from, wire};
 use super::kept::vault_secret;
-use super::vaulted::{PASSPHRASE, admitted};
+use super::vaulted::{PASSPHRASE, admitted, preshared_kept};
 use super::vm::{alone_in_a_project, assembled, bound_as_built, changed_in_its_project};
 
 /// A gateway with three networks, each on a card of its own, the cards in the
@@ -86,6 +86,14 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
     .expect("the project, with the tunnel");
     let named = configuration.as_os_str();
     admitted(named);
+    preshared_kept(
+        named,
+        (
+            "camera-lobby",
+            "private",
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        ),
+    );
     configuration
 }
 

@@ -646,7 +646,7 @@ const FACTORS: &[Factor] = &[
             // The network's tunnel, whose end is its provider.
             ("a network of its own", |d| {
                 d.on((
-                    "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        \
+                    "  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        \
                      - name: sensor-hall\n          address: 10.99.0.2\n          key: \
                      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
                     "  - network: vpn\n    role: provider\n",

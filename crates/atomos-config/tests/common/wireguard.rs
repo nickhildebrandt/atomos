@@ -7,6 +7,6 @@
 /// The network `vpn`, a `WireGuard` access, as the project's `networks`
 /// declare it: its one peer, a phone, written with its address and its
 /// key -- a peer the project writes, as every peer is.
-pub(crate) const VPN: &str = "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      \
+pub(crate) const VPN: &str = "  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      \
                               peers:\n        - name: phone\n          address: 10.99.0.2\n          \
-                              key: generate\n";
+                              key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";

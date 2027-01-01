@@ -161,9 +161,10 @@ pub(crate) fn recommended_shell() -> String {
     SHELL.to_owned()
 }
 
-/// What atomos recommends for a peer's `tunnel`, as [`tunnels`] proposes
-/// it: the project's networks alone.
-const TUNNEL: Tunnel = Tunnel::Split;
+/// What atomos recommends for a peer's `tunnel`, as `tunnels` proposes
+/// it and `atomos vpn add` writes it where it is not told: the project's
+/// networks alone.
+pub const TUNNEL: Tunnel = Tunnel::Split;
 
 /// What atomos recommends for a peer's `tunnel`, as a file writes it.
 pub(crate) fn recommended_tunnel() -> String {
@@ -1672,7 +1673,7 @@ fn tunnels(project: &Project, path: &str, missing: &mut Vec<Missing>) {
             }
             missing.push(Missing {
                 path: path.to_owned(),
-                field: "networks.wireguard.peers.tunnel".to_owned(),
+                field: "networks.vpn.peers.tunnel".to_owned(),
                 after: peer.name.defined.line(),
                 replaces: None,
                 text: format!(

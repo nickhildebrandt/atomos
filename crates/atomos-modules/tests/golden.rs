@@ -1252,10 +1252,10 @@ fn drivers_writes_its_goldens() {
 #[test]
 fn wireguard_writes_its_goldens() {
     let project = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
-                   name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
+                   name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - \
                    name: branch-office\n          address: 10.99.0.2\n          key: \
                    AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: office\n    range: \
-                   10.98.0.0/24\n    vlan: 20\n    wireguard:\n      port: 51821\n      \
+                   10.98.0.0/24\n    vlan: 20\n    vpn:\n      port: 51821\n      \
                    peers:\n        - name: sensor-hall\n          address: 10.98.0.2\n          key: \
                    +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=\n";
     let gateway = "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\n  - \
