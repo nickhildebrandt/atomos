@@ -941,6 +941,14 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
         "be2iscsi",
         "qla4xxx",
         "ib_iser",
+        // The four HID bridges, neither loaded nor shipped: the
+        // coordinator's ruling D-20261229-2346-2 on the owner's decision
+        // 0310 and the owner's words of 2026-12-27 (D-20261227-1233 and
+        // D-20261227-1240: makers' and laboratory boards leave).
+        "hid-cp2112",
+        "hid-ft260",
+        "hid-mcp2221",
+        "hid-picolcd",
     ] {
         assert!(every.contains(&named), "{named} is not blocked");
     }

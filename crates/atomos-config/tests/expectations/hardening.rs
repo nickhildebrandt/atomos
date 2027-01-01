@@ -104,6 +104,42 @@ fn the_blocklist_is_asked_of_the_kernel_and_squashfs_stays_loadable() {
 }
 
 #[test]
+fn every_category_of_the_blocklist_is_asked_of_the_running_machine_s_tree_once() {
+    // Not shipped, asked of the machine: one claim per category of the
+    // list, each naming one module of its own category, so that a category
+    // added to the list without its claim -- the HID bridges' was, at
+    // first -- is found here (oracle: `BLOCKED`, the one list).
+    let expectations = claims("");
+    let asked: Vec<(&str, String)> = expectations
+        .iter()
+        .filter_map(|expectation| {
+            let category = expectation.id.strip_prefix("hardening:not_shipped/")?;
+            let Check::CommandSucceeds { argv } = &expectation.check else {
+                panic!("{} is a yes or no", expectation.id);
+            };
+            let script = argv.last().expect("a script");
+            let (module, _) = script
+                .split_once("-name '")
+                .and_then(|(_, rest)| rest.split_once(".ko*'"))
+                .unwrap_or_else(|| panic!("{script}"));
+            Some((category, module.to_owned()))
+        })
+        .collect();
+    for (why, modules) in blocklist::BLOCKED {
+        let of_it: Vec<&(&str, String)> = asked
+            .iter()
+            .filter(|(_, module)| modules.contains(&module.as_str()))
+            .collect();
+        assert_eq!(of_it.len(), 1, "{why}: {asked:?}");
+    }
+    assert_eq!(asked.len(), blocklist::BLOCKED.len(), "{asked:?}");
+    assert!(
+        asked.contains(&("hid_bridges", "hid-cp2112".to_owned())),
+        "{asked:?}"
+    );
+}
+
+#[test]
 fn udf_is_mounted_read_only_by_the_kernel_and_by_udisks() {
     // Q-636: UDF comes off the blocklist on every machine, mounted
     // read-only alone; HFS+ stays blocked.

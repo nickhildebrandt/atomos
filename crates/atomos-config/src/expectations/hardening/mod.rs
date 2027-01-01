@@ -2791,6 +2791,7 @@ fn module_tree() -> Vec<Expectation> {
         ("test_drivers", "vivid"),
         ("iscsi", "iscsi_tcp"),
         ("nvidia", "nouveau"),
+        ("hid_bridges", "hid-cp2112"),
     ] {
         out.push(Expectation {
             // A file of its name put into the tree, and taken away again.
