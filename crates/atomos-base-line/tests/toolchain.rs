@@ -1207,3 +1207,28 @@ fn the_line_links_against_the_resource_directory_its_toolchain_lays() {
     let toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
     assert_eq!(BASE.resources, toolchain.resources());
 }
+
+/// Requirement (the interdiff review 2 of oneinputroot, finding 1): no
+/// pass of the toolchain is given the line's libraries as where GNU ld
+/// looks for what a linked library needs (`-rpath-link`): a pass links
+/// against a root of its own -- glibc's `/sysroot`, the runtime's -- or for
+/// other machines, and GNU ld does not prefix that path with a sysroot, so
+/// it would name the build environment's `/usr/lib` ahead of the root's.
+/// Technique: decision table, every pass that has a link line. Oracle:
+/// GNU ld's manual, `-rpath-link` (the sysroot prefix only for a path
+/// beginning with `=`).
+#[test]
+fn no_pass_of_the_toolchain_looks_in_the_line_s_libraries_first() {
+    let mut linked = 0;
+    for (title, planned) in plans() {
+        let Some(line) = variable(&planned, "LDFLAGS") else {
+            continue;
+        };
+        assert!(
+            !line.contains(atomos_recipe::plan::RPATH_LINK),
+            "{title}: {line}"
+        );
+        linked += 1;
+    }
+    assert!(linked > 0, "no pass has a link line");
+}

@@ -145,6 +145,13 @@ inputs:
     verified_in: ["meson.build:704"]
   - link: libva
     verified_in: ["meson.build:863-888"]
+  # Run, and built against too: Mesa runs wayland's wayland-scanner and
+  # compiles and links against libwayland-client and libwayland-server
+  # (meson.build:2269-2276), so the library is no tool. Declared `run`
+  # alone, wayland is laid at its place, /inputs/wayland, found there by
+  # pkg-config and the compile and link lines, not in the one root of the
+  # `link` inputs (the coordinator's ruling of 2027-01-01 on
+  # oneinputroot's lay on cut 8).
   - run: wayland
     verified_in: ["meson.build:2269-2276"]
   - link: wayland-protocols

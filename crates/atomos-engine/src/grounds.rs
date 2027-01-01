@@ -247,6 +247,7 @@ impl Assembled {
             clang: self.clang,
             rust: None,
             llvm: &self.llvm,
+            own_llvm: None,
             protocol,
             pool,
             module_certificate,

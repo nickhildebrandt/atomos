@@ -9,32 +9,41 @@
 //! ([`atomos_recipe::plan`], [`atomos_recipe::key::INPUTS`]):
 //!
 //! ```text
-//!   /                 the build environment, read-only
+//!   /                 the build environment, read-only; for a part of the
+//!                     line, laid over it its `link` inputs and theirs, each
+//!                     at the paths it was built for, nothing of them run
+//!                     (`atomos_recipe::key::closure`)
 //!   /releases         the recipe's release and those beside it:
 //!                     read-only, each by its file's name; a kernel's
 //!                     configuration and module certificate by their
 //!                     SHA-256 (`atomos_recipe_runner::handed`)
 //!   /crates           the crates a cargo build compiles, unpacked as
 //!                     cargo's directory source reads them: read-only
-//!   /inputs/<recipe>  each input's artefact, read-only; a `link` input
-//!                     noexec, a `run` input executable
+//!   /inputs/<recipe>  each `run` input's artefact, read-only, executable
 //!   /opt/llvm, ...    the compilers, read-only, executable
 //!   /source /build /tmp                   writable, empty
 //!   /destination /debug /effective        writable, empty: read back
 //!   /tools /sysroot   a toolchain pass's, as the pass before left them:
 //!                     writable, read back; for an image's recipe,
 //!                     /sysroot is the toolchain's root it is compiled
-//!                     against, a linked input: read-only, noexec
+//!                     against, a linked input: read-only, noexec, and
+//!                     laid over it its `link` inputs and theirs
 //! ```
 //!
 //! A tree may be laid *over* another rather than at a place of its own
 //! ([`Access::Over`]): its paths beside the build environment's at `/`, or
 //! beside those of the tree laid at its place -- the last, where more are,
 //! as it is mounted over the others -- written out into the same place, as
-//! an image lays its recipes under one `/usr` and as a proof's system is
-//! the toolchain's root with the recipes it proves laid over it, so that no
-//! copy of the tree beneath is ever made. A path both hold is refused, but
-//! where both hold a directory ([`clash`]).
+//! an image lays its recipes under one `/usr`, as a recipe's inputs are laid
+//! over its root and as a proof's system is the toolchain's root with the
+//! recipes it proves laid over it, so that no copy of the tree beneath is
+//! ever made. A path both hold is refused, but where both hold a directory
+//! or the same entry ([`clash`]). A tree laid over another and nothing of it
+//! run ([`Access::OverLinked`]) -- a `link` input -- has each of its files
+//! a program or the loader could take, a file with an execute bit and an
+//! ELF file, mounted on itself `noexec`, as a place laid [`Access::Linked`]
+//! is whole: its programs cannot run, nor its libraries be loaded, while
+//! the tree beneath runs as before.
 //!
 //! **Written once, laid for every plan** (buildpath's hand-over 2 item 5).
 //! A tree laid read-only -- the build environment, the compilers, an input
@@ -121,7 +130,8 @@ pub struct Crate<'a> {
 /// How a tree laid for a build is laid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
-    /// Read-only, nothing in it run: a `link` input.
+    /// Read-only, nothing in it run: the toolchain's root an image's
+    /// recipe is compiled against.
     Linked,
     /// Read-only, its programs run: a `run` input, a compiler.
     Run,
@@ -131,8 +141,23 @@ pub enum Access {
     /// Laid over what is at its place already -- the build environment at
     /// `/`, or the tree laid read-only at its place, the last where more
     /// are -- and as that is laid: a proof's libraries over the system they
-    /// ship in.
+    /// ship in, an image's recipe's `link` inputs and theirs over the
+    /// toolchain's root, laid [`Access::Linked`], where nothing runs.
     Over,
+    /// Laid over what is at its place already, as [`Access::Over`], and
+    /// nothing of it run: each of its files a program or the loader could
+    /// take mounted `noexec` -- a part's `link` inputs and theirs over its
+    /// build environment.
+    OverLinked,
+}
+
+impl Access {
+    /// Whether a tree so laid is laid over another, never at a place of
+    /// its own.
+    #[must_use]
+    pub const fn over(self) -> bool {
+        matches!(self, Self::Over | Self::OverLinked)
+    }
 }
 
 /// A tree laid at a place of a build's root.
@@ -205,6 +230,10 @@ pub(super) struct Ordered {
     pub(super) root: Vec<String>,
     /// The trees laid read-only, as the first process mounts them.
     pub(super) placed: Vec<Placed>,
+    /// Each file of a tree laid over another that nothing of runs
+    /// ([`Access::OverLinked`]), by its path in the root, as the first
+    /// process mounts it `noexec`.
+    pub(super) unrun: Vec<String>,
 }
 
 impl Ordered {
@@ -217,6 +246,7 @@ impl Ordered {
             steps: realisation.plan.steps.clone(),
             root: laying.root,
             placed: laying.placed,
+            unrun: unrun(realisation),
         }
     }
 
@@ -240,15 +270,56 @@ impl Ordered {
 }
 
 /// The first path `over` holds that `under` holds too, but where both
-/// hold a directory: what laying `over` over `under` refuses.
+/// hold a directory or the same entry -- the same content, mode and owner
+/// -- which is one: what laying `over` over `under` refuses.
 #[must_use]
 pub fn clash<'a>(over: &'a Rootfs, under: &Rootfs) -> Option<&'a str> {
-    let directory = |entry: &Entry| matches!(entry.content, Content::Directory);
     (over.entries().iter())
-        .find(|(path, entry)| {
-            (under.entries().get(*path)).is_some_and(|held| !(directory(held) && directory(entry)))
-        })
+        .find(|(path, entry)| (under.entries().get(*path)).is_some_and(|held| !one(held, entry)))
         .map(|(path, _)| path.as_str())
+}
+
+/// Whether two entries at one path are one: both directories, or the same
+/// entry.
+#[must_use]
+pub fn one(first: &Entry, second: &Entry) -> bool {
+    let directory = |entry: &Entry| matches!(entry.content, Content::Directory);
+    (directory(first) && directory(second)) || first == second
+}
+
+/// Each file of `realisation`'s trees laid over another that nothing of
+/// runs ([`Access::OverLinked`]) that a program or the loader could take --
+/// one with an execute bit, an ELF file, and another name of either -- by
+/// its path in the root, once: none that a tree laid there that runs, or
+/// the tree beneath, holds too, which stays as that one is laid.
+fn unrun(realisation: &Realisation<'_>) -> Vec<String> {
+    let taken = |tree: &Rootfs, entry: &Entry| match &entry.content {
+        Content::File(bytes) => entry.mode & 0o111 != 0 || atomos_elf::is_elf(bytes),
+        Content::HardLink(first) => tree.entries().get(first).is_some_and(|named| {
+            matches!(&named.content, Content::File(bytes)
+                if named.mode & 0o111 != 0 || atomos_elf::is_elf(bytes))
+        }),
+        Content::Directory | Content::Symlink(_) => false,
+    };
+    // What runs at a place: the tree beneath -- the environment at `/`, or
+    // the one shown at a place -- and each laid over it that runs.
+    let runs_at = |at: &str, path: &str| {
+        (at == "/" && realisation.root.entries().contains_key(path))
+            || (realisation.laid.iter()).any(|each| {
+                each.path == at
+                    && each.access != Access::OverLinked
+                    && each.tree.entries().contains_key(path)
+            })
+    };
+    let mut paths = std::collections::BTreeSet::new();
+    for each in (realisation.laid.iter()).filter(|each| each.access == Access::OverLinked) {
+        for (path, entry) in each.tree.entries() {
+            if taken(each.tree, entry) && !runs_at(each.path, path) {
+                paths.insert(format!("{}/{path}", each.path.trim_end_matches('/')));
+            }
+        }
+    }
+    paths.into_iter().collect()
 }
 
 /// The read-only trees a sandbox keeps written out from one plan to the
@@ -338,7 +409,7 @@ fn layers_with_those_over(
 ) -> Result<Vec<String>, std::io::Error> {
     let mut layers = vec![standing.of(work, first)?];
     let mut under = vec![first];
-    for each in (laid.iter()).filter(|each| each.access == Access::Over && each.path == path) {
+    for each in (laid.iter()).filter(|each| each.access.over() && each.path == path) {
         if let Some(twice) = under.iter().find_map(|tree| clash(each.tree, tree)) {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::AlreadyExists,
@@ -401,10 +472,10 @@ pub(super) fn laid(
     // The tree a tree laid over a place goes with: the last laid there
     // read-only, the one mounted over any other there, so seen.
     let shown_at = |path: &str| {
-        (realisation.laid.iter()).rposition(|each| each.path == path && each.access != Access::Over)
+        (realisation.laid.iter()).rposition(|each| each.path == path && !each.access.over())
     };
     if let Some(alone) = (realisation.laid.iter()).find(|each| {
-        each.access == Access::Over
+        each.access.over()
             && each.path != "/"
             && shown_at(each.path)
                 .is_none_or(|shown| realisation.laid[shown].access == Access::Carried)
@@ -473,7 +544,7 @@ pub(super) fn laid(
     }
     let mut placed = Vec::new();
     for (index, each) in realisation.laid.iter().enumerate() {
-        if matches!(each.access, Access::Carried | Access::Over) {
+        if each.access == Access::Carried || each.access.over() {
             continue;
         }
         // The trees laid over a place go with the tree shown there.
@@ -723,6 +794,16 @@ fn mount(work: &Path, order: &Ordered) -> Result<std::path::PathBuf, Error> {
             )?,
         }
     }
+    // Last, so that each is mounted on the file it names wherever it lies:
+    // in the root, or in a tree laid at a place of its own.
+    for path in &order.unrun {
+        let file = inside(path);
+        recipe::bound(
+            &file,
+            &file,
+            flags | MountFlags::RDONLY | MountFlags::NOEXEC,
+        )?;
+    }
     super::system::a_sys_of_its_own(&merged.join("sys"))?;
     let dev = merged.join("dev");
     super::dev::a_dev_of_its_own(&dev)?;
@@ -960,7 +1041,7 @@ mod tests {
 
     use super::{
         Access, Laid, Laying, Placed, Realisation, Release, STANDING, Standing, clash, ended,
-        handed_back, kept_of, kept_places, laid, overlaid, places,
+        handed_back, kept_of, kept_places, laid, overlaid, places, unrun,
     };
 
     /// A plan of nothing.
@@ -1631,6 +1712,67 @@ mod tests {
             Some(atomos_syscall_process::Errno::CHILD),
             "{}",
             atomos_error::said(&refused)
+        );
+    }
+
+    /// Verifies: REQ-BUILD-704. Technique: equivalence partitioning over
+    /// the kinds of entry a tree laid over the root that nothing of runs
+    /// holds -- a program, an ELF library without an execute bit, a second
+    /// name of it, a symbolic link to it, a header -- and over what else
+    /// holds its path: the root, a tree laid over it that runs. Oracle: brief
+    /// 00-oneinputroot -- nothing of a recipe reached through `link` inputs
+    /// alone is run or loaded, and what the root or a run input lays at the
+    /// same path stays as that one is laid.
+    #[test]
+    fn what_a_link_input_lays_to_be_run_or_loaded_is_mounted_unrun() {
+        let mut root = Rootfs::new();
+        root.write("/usr/bin/same", b"same", 0o755).unwrap();
+        let mut linked = Rootfs::new();
+        linked
+            .write("/usr/lib/libz.so.1", b"\x7fELF\x02\x01\x01", 0o644)
+            .unwrap();
+        let mut second = Entry::file(Vec::new(), 0o644);
+        second.content = Content::HardLink("usr/lib/libz.so.1".to_owned());
+        linked.put("/usr/lib/libz.so", second).unwrap();
+        let mut symbolic = Entry::file(Vec::new(), 0o777);
+        symbolic.content = Content::Symlink("libz.so.1".to_owned());
+        linked.put("/usr/lib/libz.so.0", symbolic).unwrap();
+        linked
+            .write("/usr/bin/zpipe", b"#!/bin/sh\n", 0o755)
+            .unwrap();
+        linked.write("/usr/bin/same", b"same", 0o755).unwrap();
+        linked.write("/usr/bin/runs-too", b"both", 0o755).unwrap();
+        linked.write("/usr/include/zlib.h", b"zlib", 0o644).unwrap();
+        let mut runs = Rootfs::new();
+        runs.write("/usr/bin/runs-too", b"both", 0o755).unwrap();
+        let plan = plan_of_nothing();
+        let jobs = tempfile::tempdir().unwrap();
+        let pool = crate::jobs::Pool::own(jobs.path(), 1).unwrap();
+        let laid = [
+            Laid {
+                path: "/",
+                tree: &linked,
+                access: Access::OverLinked,
+            },
+            Laid {
+                path: "/",
+                tree: &runs,
+                access: Access::Over,
+            },
+        ];
+        assert_eq!(
+            unrun(&realisation_of(&root, &plan, (&[], &laid), &pool)),
+            ["/usr/bin/zpipe", "/usr/lib/libz.so", "/usr/lib/libz.so.1"]
+        );
+        let ran = [Laid {
+            path: "/",
+            tree: &linked,
+            access: Access::Over,
+        }];
+        assert_eq!(
+            unrun(&realisation_of(&root, &plan, (&[], &ran), &pool)),
+            Vec::<String>::new(),
+            "a tree laid to run keeps every program"
         );
     }
 }

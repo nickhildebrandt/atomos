@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A recipe's key, made of what its build reads and of nothing else, and
-//! the places its build is laid with, worked out from the one value the key
-//! is made of -- so that the sandbox lays exactly what the key holds, and an
+//! what its build is laid with, worked out from the one value the key is
+//! made of -- so that the sandbox lays exactly what the key holds, and an
 //! input the key forgot cannot be laid at all.
 //!
 //! A key is a list of **parts**, each named and each a SHA-256, and the key
@@ -20,17 +20,42 @@
 //! | `root` | the output digest of the toolchain's root, laid at [`crate::plan::ROOT`]: the C library, kernel headers and compiler runtime every build is compiled and linked against; no part where a build is given no root and is compiled against its environment ([`crate::plan::Against`]) |
 //! | `compiler gcc` | of a recipe GCC compiles, GCC's identity: the toolchain's artefact, which no tree of its own lays |
 //! | `tool <name>` | the identity of each tree of programs laid for the build at a place of its own ([`Tool`]): the official LLVM for every build -- its Clang compiles, its `llvm-objcopy` splits every build's debug information -- and Rust's release for a cargo build |
-//! | `input <recipe>` | per input, how it is used, and of a `link` input its interface digest, of a `run` input its output digest ([`crate::input`]) |
+//! | `input <recipe>` | per recipe it declares as its input, and per recipe its `link` inputs reach in turn ([`closure`]), in the order of their names: how it is laid, and of one laid `link` its interface digest, of one laid `run` its output digest ([`crate::input`]) |
 //! | `module certificate` | of a kernel's build, the certificate its modules are checked against: who issued it and its SHA-256 ([`ModuleCertificate`]) |
+//!
+//! **One root.** A build is laid with its **closure**: every recipe it
+//! declares as a `link` input and, in turn, every recipe those declare as
+//! theirs, each at the paths it was built for -- the line's layout, `/usr`
+//! -- over the root it is compiled against, so that every `.pc` and
+//! `CMake` file an input installs is true as it stands (the coordinator,
+//! 2026-12-30, on brief 00-oneinputroot). An input's input is read by what
+//! reads its input: a header that includes another recipe's, a `.pc` file
+//! that requires another's, a library that needs another's. So every recipe
+//! of the closure is a part of the key, and a change of an input's input
+//! moves it. What the build links is still its own declared input
+//! (`atomos_engine::line`, which holds the built files' `DT_NEEDED`
+//! entries to it).
+//!
+//! **A `run` input at a place of its own.** A recipe declared as a `run`
+//! input -- a program the build runs, or a library its own programs load --
+//! is laid at [`INPUTS`]`/<recipe>`, executable, and named by that path
+//! ([`Keyed::places`]): never in the one root, nor what it reads in turn,
+//! so that a program the environment holds at the same path -- Debian's
+//! ninja beside the line's -- stays apart from it, and the door of the one
+//! root refuses nothing it would not refuse without it (the coordinator's
+//! ruling of 2027-01-01 on oneinputroot's lay on cut 8, departing from the
+//! brief's "every input, link and run"). Keyed by its output digest, the
+//! stricter of the two, it moves the key whenever anything of it changes.
 //!
 //! Never in it: what a citation, a reason, the watch, the release's licence
 //! or its tag's tree say -- but the files the plan removes first, those a
 //! bootstrap makes anew and those the build needs not -- a module's epoch,
-//! the host, the time, the place of a checkout. So the record of a release
-//! held to its tag's tree that a result is kept with is the one of the
-//! build that made it. The engine's epoch of a module is what keyed a recipe before
-//! (`atomos-epoch`): a comment in the systemd module gave OpenZFS's kernel
-//! module a new key and cost a compile of three minutes in every tree.
+//! the host, the time, the place of a checkout, the order its inputs are
+//! written in. So the record of a release held to its tag's tree that a
+//! result is kept with is the one of the build that made it. The engine's
+//! epoch of a module is what keyed a recipe before (`atomos-epoch`): a
+//! comment in the systemd module gave OpenZFS's kernel module a new key and
+//! cost a compile of three minutes in every tree.
 //!
 //! Because the key is its parts, a key that differs from the one a record
 //! kept says which of its parts changed, with both digests
@@ -52,9 +77,9 @@ use super::{Line, Recipe};
 /// A SHA-256.
 pub type Digest = [u8; 32];
 
-/// Where every input is laid for a build: each at a place of its own,
+/// Where a `run` input is laid for a build: each at a place of its own,
 /// `/inputs/<recipe>` -- as Nix lays each at its own prefix -- so that no
-/// two inputs, nor an input and the environment, ever meet at one path.
+/// run input and the environment ever meet at one path.
 pub const INPUTS: &str = "/inputs";
 
 /// An artefact as a key reads it: its two digests
@@ -163,8 +188,10 @@ pub struct Given<'a> {
     pub root: Option<&'a Digest>,
     /// The line's compilers.
     pub compilers: &'a Compilers,
-    /// The artefact of each input, by its recipe's name: exactly the
-    /// recipe's inputs.
+    /// The line's recipes, of which its closure is worked out.
+    pub recipes: &'a [Recipe],
+    /// The artefact of each recipe of its closure, by the recipe's name:
+    /// exactly its closure ([`closure`]).
     pub inputs: &'a BTreeMap<String, Digests>,
     /// The certificate a kernel's build trusts its modules by; read by a
     /// kernel's build alone, as Rust is by a cargo build's.
@@ -184,18 +211,32 @@ impl Given<'_> {
 /// Why a recipe cannot be keyed with what it is given.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unkeyed {
-    /// An input the recipe declares whose artefact is not given.
-    #[error("{recipe}: its input {input} is not built, so it has no key yet")]
+    /// A recipe of its closure whose artefact is not given.
+    #[error("{recipe}: {input}, of its closure, is not built, so it has no key yet")]
     Unbuilt {
         /// The recipe.
         recipe: String,
-        /// The input.
+        /// The input: one it declares, or an input of one in turn.
         input: String,
     },
-    /// An artefact given that the recipe does not declare as its input.
+    /// A recipe its closure reaches again: inputs that form a cycle.
     #[error(
-        "{recipe}: {input} is given as an input it does not declare; what is laid for a build \
-         is what it declares"
+        "{0}: its inputs, in turn, reach it again; a recipe is built from what was built before it"
+    )]
+    Cycle(String),
+    /// An input of a recipe of its closure that names no recipe of the
+    /// line.
+    #[error("{recipe}: {input}, an input of its closure, is no recipe of the line")]
+    Unknown {
+        /// The recipe.
+        recipe: String,
+        /// The input named.
+        input: String,
+    },
+    /// An artefact given of a recipe that is none of its closure.
+    #[error(
+        "{recipe}: {input} is given as an input and is none of its closure; what is laid for a \
+         build is its inputs and, in turn, theirs"
     )]
     Undeclared {
         /// The recipe.
@@ -338,7 +379,8 @@ impl fmt::Display for Change {
     }
 }
 
-/// A place the sandbox lays for a build: an input's artefact.
+/// A `run` input as the sandbox lays it: its artefact at a place of its
+/// own, executable.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
     /// Where it is laid: `/inputs/<recipe>`.
@@ -347,9 +389,17 @@ pub struct Place {
     pub recipe: Name,
     /// The artefact laid, by its output digest.
     pub artefact: Digest,
-    /// Whether a program may be run from it: a `run` input's alone, a
-    /// `link` input laid `noexec`.
-    pub executable: bool,
+}
+
+/// A recipe of a build's closure as the sandbox lays it: its artefact at
+/// the paths it was built for, over the root the build is compiled
+/// against, nothing of it run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    /// The recipe whose artefact it is.
+    pub recipe: Name,
+    /// The artefact laid, by its output digest.
+    pub artefact: Digest,
 }
 
 /// A recipe keyed: its key and what its build is laid with -- each worked
@@ -359,6 +409,7 @@ pub struct Place {
 pub struct Keyed {
     key: Key,
     places: Vec<Place>,
+    closure: Vec<Member>,
     tools: Vec<Tool>,
     environment: Environment,
 }
@@ -370,10 +421,16 @@ impl Keyed {
         &self.key
     }
 
-    /// Every input's place, in the order the recipe names its inputs.
+    /// Every `run` input's place, in the order of their names.
     #[must_use]
     pub fn places(&self) -> &[Place] {
         &self.places
+    }
+
+    /// Every recipe of its closure, in the order of their names.
+    #[must_use]
+    pub fn closure(&self) -> &[Member] {
+        &self.closure
     }
 
     /// Each tree of programs laid for the build: what the line lays it,
@@ -388,6 +445,67 @@ impl Keyed {
     pub fn environment(&self) -> &Environment {
         &self.environment
     }
+}
+
+/// What `recipe` among `recipes`, the line's, is built with, each once,
+/// by its name and how it is laid: `run` for each recipe it declares as a
+/// `run` input, laid at a place of its own and never walked further; `link`
+/// for each it declares as a `link` input and, in turn, each those declare
+/// as theirs -- its closure, laid in its one root. A recipe both run and
+/// reached through `link` ways is named once for each, `link` first.
+///
+/// # Errors
+///
+/// [`Unkeyed::Unknown`] for an input, of `recipe` or of a recipe of its
+/// closure, that names no recipe of `recipes`; [`Unkeyed::Cycle`] where
+/// the walk reaches `recipe` itself.
+pub fn closure<'a>(
+    recipe: &'a Recipe,
+    recipes: &'a [Recipe],
+) -> Result<Vec<(&'a Name, Use)>, Unkeyed> {
+    let find = |name: &Name| {
+        (recipes.iter())
+            .find(|each| each.name == *name)
+            .ok_or_else(|| Unkeyed::Unknown {
+                recipe: recipe.name.to_string(),
+                input: name.to_string(),
+            })
+    };
+    let mut reached: BTreeMap<(&str, Use), &Name> = BTreeMap::new();
+    let mut walk: Vec<&Name> = Vec::new();
+    for input in &recipe.inputs {
+        match input.used {
+            Use::Run => {
+                if input.recipe == recipe.name {
+                    return Err(Unkeyed::Cycle(recipe.name.to_string()));
+                }
+                let read = find(&input.recipe)?;
+                reached.insert((read.name.as_str(), Use::Run), &read.name);
+            }
+            Use::Link => walk.push(&input.recipe),
+        }
+    }
+    while let Some(name) = walk.pop() {
+        if *name == recipe.name {
+            return Err(Unkeyed::Cycle(recipe.name.to_string()));
+        }
+        let read = find(name)?;
+        if reached
+            .insert((read.name.as_str(), Use::Link), &read.name)
+            .is_some()
+        {
+            continue;
+        }
+        walk.extend(
+            (read.inputs.iter())
+                .filter(|input| input.used == Use::Link)
+                .map(|input| &input.recipe),
+        );
+    }
+    Ok(reached
+        .into_iter()
+        .map(|((_, used), name)| (name, used))
+        .collect())
 }
 
 /// The digest of `fields`, framed as one part of a key.
@@ -465,16 +583,17 @@ fn tools(recipe: &Recipe, given: &Compilers) -> Result<Vec<Tool>, Unkeyed> {
 ///
 /// # Errors
 ///
-/// [`Unkeyed`]: an input it declares that is not given, an artefact given
-/// that it does not declare, a cargo build with no Rust release, or a
-/// kernel's with no certificate.
+/// [`Unkeyed`]: a recipe of its closure that is not given, an input of no
+/// recipe of the line, an artefact given that is none of its closure, a
+/// cargo build with no Rust release, or a kernel's with no certificate.
 pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, Unkeyed> {
     let name = recipe.name.as_str();
-    if let Some(extra) = given
-        .inputs
-        .keys()
-        .find(|input| recipe.inputs.of(input).is_none())
-    {
+    let reached = closure(recipe, given.recipes)?;
+    if let Some(extra) = (given.inputs.keys()).find(|input| {
+        !reached
+            .iter()
+            .any(|(reached, _)| reached.as_str() == input.as_str())
+    }) {
         return Err(Unkeyed::Undeclared {
             recipe: name.to_owned(),
             input: extra.clone(),
@@ -514,31 +633,44 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
             &[certificate.issued.word().as_bytes(), &certificate.sha256],
         ));
     }
-    let mut places = Vec::new();
-    for input in &recipe.inputs {
+    // One part per recipe, each way it is laid in turn: `link`'s before
+    // `run`'s, as `reached` orders them.
+    let mut ways: BTreeMap<&str, Vec<&[u8]>> = BTreeMap::new();
+    let (mut places, mut members) = (Vec::new(), Vec::new());
+    for (input, used) in &reached {
         let artefact = given
             .inputs
-            .get(input.recipe.as_str())
+            .get(input.as_str())
             .ok_or_else(|| Unkeyed::Unbuilt {
                 recipe: name.to_owned(),
-                input: input.recipe.to_string(),
+                input: input.to_string(),
             })?;
-        let read = match input.used {
+        let read: &[u8] = match used {
             Use::Link => &artefact.interface,
             Use::Run => &artefact.output,
         };
-        let named = format!("input {}", input.recipe);
-        parts.push(part(&named, &[input.used.word().as_bytes(), read]));
-        places.push(Place {
-            path: format!("{INPUTS}/{}", input.recipe),
-            recipe: input.recipe.clone(),
-            artefact: artefact.output,
-            executable: input.used == Use::Run,
-        });
+        ways.entry(input.as_str())
+            .or_default()
+            .extend([used.word().as_bytes(), read]);
+        match used {
+            Use::Link => members.push(Member {
+                recipe: (*input).clone(),
+                artefact: artefact.output,
+            }),
+            Use::Run => places.push(Place {
+                path: format!("{INPUTS}/{input}"),
+                recipe: (*input).clone(),
+                artefact: artefact.output,
+            }),
+        }
+    }
+    for (input, fields) in ways {
+        parts.push(part(&format!("input {input}"), &fields));
     }
     Ok(Keyed {
         key: Key::of("atomos recipe", parts),
         places,
+        closure: members,
         tools: laid,
         environment: *given.environment,
     })

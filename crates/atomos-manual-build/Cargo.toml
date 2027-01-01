@@ -88,8 +88,11 @@ atomos-directories = { workspace = true }
 # fetched and checked by the engine as a build's are, from the archive the
 # package module describes, and unpacked by its reader of Debian packages;
 # and a Wayland release's tarball held to its signature by the keys the
-# pins name (roadmap M22.74).
-atomos-engine = { workspace = true }
+# pins name (roadmap M22.74). A release's file in bzip2 is read besides
+# gzip and xz: libva's, of FFmpeg's component of the sysroot, held to its
+# tag's tree (roadmap M24.86; decision 0114: libbz2 in the program that
+# holds such releases alone).
+atomos-engine = { features = ["bzip2"], workspace = true }
 # An error said with every cause under it, as every program says its
 # last word (§5d rule 39).
 atomos-error = { workspace = true }

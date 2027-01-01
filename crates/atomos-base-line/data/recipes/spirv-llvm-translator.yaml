@@ -6,9 +6,9 @@
 # Nothing of it is shipped.
 # The LLVM it builds against is the toolchain's, laid at /opt/llvm in every
 # build (toolchain.rs, LLVM): its CMake package is named by LLVM_DIR,
-# because the plan's CMake looks in its inputs' places alone. The SPIR-V
-# grammar is read from the spirv-headers recipe's place; without it the
-# release would fetch SPIRV-Headers itself (CMakeLists.txt:27-45).
+# because the plan's CMake looks under the line's prefix alone. The SPIR-V
+# grammar is read from what the spirv-headers recipe lays at /usr; without
+# it the release would fetch SPIRV-Headers itself (CMakeLists.txt:27-45).
 # LLVM's CMake package asks the build environment for the libraries its
 # static LLVMSupport links, zlib and zstd (ZLIB::ZLIB,
 # zstd::libzstd_static) and libxml2 (find_package of ZLIB, zstd and
@@ -50,7 +50,7 @@ build:
         verified_in: ["CMakeLists.txt:82-93"]
         reason: {decision: D-20261224-0014}
       - variable: LLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR
-        value: /inputs/spirv-headers/usr
+        value: /usr
         verified_in: ["CMakeLists.txt:27-60"]
         reason: {row: M24.17}
 inputs:
