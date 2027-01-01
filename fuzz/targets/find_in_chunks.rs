@@ -68,13 +68,24 @@ fn searched(finder: &mut Finder, text: &[u8], length: usize, hollow: bool) -> Fo
         assert!(found.end <= end, "a match past the text");
         at = found.end;
     }
-    assert_eq!(next, all.first().cloned(), "the next match is not the first");
+    assert_eq!(
+        next,
+        all.first().cloned(),
+        "the next match is not the first"
+    );
     if let Some(previous) = &previous {
         assert!(previous.start < previous.end && previous.end <= end);
     }
-    assert_eq!(previous.is_some(), !all.is_empty(), "a match before the end missed");
+    assert_eq!(
+        previous.is_some(),
+        !all.is_empty(),
+        "a match before the end missed"
+    );
     if let (Some(previous), Some(last)) = (&previous, all.last()) {
-        assert!(previous.start >= last.start, "the one before the end begins too early");
+        assert!(
+            previous.start >= last.start,
+            "the one before the end begins too early"
+        );
     }
     let count = if all.len() > CAP {
         Count::MoreThan(CAP)
