@@ -305,8 +305,7 @@ fn a_refused_write_blocks_its_link_for_the_pass() {
     );
     assert_eq!(
         atomos_error::said(error),
-        "the kernel refused adding the address 192.168.10.1/24 to lan: Input/output error (os \
-         error 5)"
+        "the kernel refused adding an address to lan: Input/output error (os error 5)"
     );
     assert!(
         fake.held.link("lan").is_some_and(|lan| !lan.up),
@@ -500,8 +499,8 @@ fn a_link_on_a_link_that_is_not_there_waits_for_it() {
         pass.absent,
         [
             "probe for the link uplink it is on",
-            "the address 203.0.113.10/24 for its link uplink",
-            "the route to 0.0.0.0/0 for its link uplink",
+            "an address for its link uplink",
+            "a route for its link uplink",
         ]
     );
 }
@@ -1201,10 +1200,7 @@ fn a_route_by_a_session_s_link_is_not_there_and_its_own_is_kept() {
     fake.held.routes.push(held);
     let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");
     assert!(pass.converged, "{pass:?}");
-    assert_eq!(
-        pass.absent,
-        ["the route to 0.0.0.0/0 for the session link dsl"]
-    );
+    assert_eq!(pass.absent, ["a route for the session link dsl"]);
     assert!(fake.held.routes.contains(&held));
 }
 

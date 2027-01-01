@@ -1404,7 +1404,7 @@ fn a_line_s_session_and_unit_outlive_its_engine_and_the_next_takes_it_up() {
                 (
                     Priority::Info,
                     &NETWORK_MANAGER_LINE_IPV4,
-                    "the line wan carries IPv4 as 203.0.113.9".to_owned()
+                    "the line wan carries IPv4".to_owned()
                 ),
                 name("lan_a")
             ),

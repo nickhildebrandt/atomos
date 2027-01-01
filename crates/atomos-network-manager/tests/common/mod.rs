@@ -337,7 +337,8 @@ pub(crate) fn made_configuration() -> InetConfiguration {
 
 fn refused(what: &Action, errno: i32) -> Error {
     Error::Refused {
-        what: what.to_string(),
+        // As the kernel's writer says a refused write: without its addresses.
+        what: format!("{what:#}"),
         source: io::Error::from_raw_os_error(errno),
         explanation: atomos_netlink::Explanation::default(),
     }
@@ -965,7 +966,7 @@ impl Kernel for Fake {
                 .is_some_and(|control| self.unloadable.contains(&control))
         {
             return Err(Error::Refused {
-                what: action.to_string(),
+                what: format!("{action:#}"),
                 source: io::Error::from_raw_os_error(EINVAL),
                 explanation: atomos_netlink::Explanation {
                     message: Some("Unknown tcp congestion algorithm".to_owned()),
@@ -1204,12 +1205,40 @@ pub(crate) fn catalogued(recording: &Recording) {
             "{} is not in the catalogue",
             message.name
         );
+        // No address in its text: each is in a field of its own, written
+        // as personal (coretech-r148's finding 1).
+        for word in entry.text.split_whitespace() {
+            let word = word
+                .trim_start_matches(['(', '"', '\''])
+                .trim_end_matches([',', ';', ':', '.', ')', '"', '\'']);
+            assert!(
+                word.parse::<IpAddr>().is_err() && word.parse::<Prefix>().is_err(),
+                "{} says the address {word} in its text: {}",
+                message.name,
+                entry.text
+            );
+        }
         for (field, value) in &entry.fields {
+            if [
+                "ATOMOS_LOCAL_ADDRESS",
+                "ATOMOS_DESTINATION",
+                "ATOMOS_PEER_ADDRESS",
+            ]
+            .contains(&field.as_str())
+            {
+                assert!(
+                    entry.personal.contains(field),
+                    "{} writes {field} as no personal detail",
+                    message.name
+                );
+            }
             let held = match field.as_str() {
                 "ATOMOS_NETWORK" | "ATOMOS_LINK" | "ATOMOS_ENGINE" => {
                     InterfaceName::try_from(value.clone()).is_ok()
                 }
                 "ATOMOS_UID" => value.parse::<u32>().is_ok(),
+                "ATOMOS_LOCAL_ADDRESS" | "ATOMOS_DESTINATION" => value.parse::<Prefix>().is_ok(),
+                "ATOMOS_PEER_ADDRESS" => value.parse::<IpAddr>().is_ok(),
                 "ATOMOS_GENERATION" => value.parse::<u64>().is_ok(),
                 "ATOMOS_PHASE" => phases.contains(&value.as_str()),
                 "ATOMOS_CAUSE" => causes.contains(&value.as_str()),

@@ -70,7 +70,7 @@ use crate::departure::{
     Departed, Departure, Ended, Ending, Held, Incarnation, Planned, Record, Waiting,
 };
 use crate::intended::{Intended, IntendedLink, IntendedRoute, Offload};
-use crate::kernel::{Action, Devices, Kernel, Made, Subject};
+use crate::kernel::{Action, Addressed, Devices, Kernel, Made, Subject};
 use crate::netlink::Error;
 use crate::wifi::rfkill;
 use objects::{Look, Object, Place, Pruned};
@@ -137,9 +137,30 @@ pub enum Conflict {
     Duplicate(KernelAddress),
 }
 
+/// A conflict in words: with the addresses it names, or -- in the
+/// alternate form, `{:#}`, which the journal's text is written in --
+/// without them ([`Conflict::addressed`]).
 impl fmt::Display for Conflict {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Route(route) if formatter.alternate() => write!(
+                formatter,
+                "a route in table {} of metric {} is intended, and another made one under the \
+                 same key (protocol {}); it is left as it is",
+                route.table, route.metric, route.protocol
+            ),
+            Self::Address(address) if formatter.alternate() => write!(
+                formatter,
+                "an address is intended at another length on the link of index {}, which holds \
+                 it as another added it (protocol {}); it is left as it is",
+                address.link, address.protocol
+            ),
+            Self::Duplicate(address) if formatter.alternate() => write!(
+                formatter,
+                "an address on the link of index {} is held by another node of its network too, \
+                 as duplicate address detection found, and is not used; it is left as it is",
+                address.link
+            ),
             Self::Kind { name, found } => write!(
                 formatter,
                 "the link {name} is declared, and the kernel has a link of that name of another \
@@ -171,6 +192,31 @@ impl fmt::Display for Conflict {
                  too, as duplicate address detection found, and is not used; it is left as it is",
                 address.local, address.link
             ),
+        }
+    }
+}
+
+impl Conflict {
+    /// The addresses the conflict names, which the journal says in fields
+    /// of their own: an address's, or a route's destination and router.
+    #[must_use]
+    pub const fn addressed(&self) -> Addressed {
+        match self {
+            Self::Address(address) | Self::Duplicate(address) => Addressed {
+                local: Some(address.local),
+                destination: None,
+                gateway: None,
+            },
+            Self::Route(route) => Addressed {
+                local: None,
+                destination: Some(route.destination),
+                gateway: route.gateway,
+            },
+            Self::Kind { .. } | Self::Rule(_) => Addressed {
+                local: None,
+                destination: None,
+                gateway: None,
+            },
         }
     }
 }
@@ -587,17 +633,19 @@ impl<'a> Round<'a> {
     }
 
     /// Where `planned`, on `link`, which the kernel does not have as
-    /// intended, is said: absent, where the link is not there to have;
-    /// waiting, where it is.
+    /// intended, is said: absent, where the link is not there to have --
+    /// in the journal's words, which name no address
+    /// ([`crate::kernel::Addressed`]) --; waiting, where it is.
     fn unready(&mut self, link: &InterfaceName, planned: Planned, words: String) {
+        let waiting = Waiting {
+            on: link.clone(),
+            planned,
+            words,
+        };
         if self.gone.contains(link.word()) {
-            self.absent.push(words);
+            self.absent.push(format!("{waiting:#}"));
         } else {
-            self.waiting.push(Waiting {
-                on: link.clone(),
-                planned,
-                words,
-            });
+            self.waiting.push(waiting);
         }
     }
 

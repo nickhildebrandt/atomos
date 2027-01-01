@@ -114,7 +114,7 @@ use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_WAITING, NETWORK_MANAGER_WRITE_REFUSED, NETWORK_MANAGER_WRITTEN,
     NETWORK_MANAGER_WRITTEN_AGAIN,
 };
-use atomos_journal::message::{Message, NETWORK};
+use atomos_journal::message::{Message, NETWORK, PEER_ADDRESS};
 use atomos_journal::notify::{Supervisor, Watch, last_words};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
@@ -129,7 +129,7 @@ use crate::departure::Record;
 use crate::enumeration::{Enumeration, Presence};
 use crate::hosting::{self, Engines, Machine};
 use crate::intended::awaited;
-use crate::kernel::Kernel;
+use crate::kernel::{Addressed, Kernel};
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
 use crate::netlink::devices::DeviceFamilies;
 use crate::netlink::netfilter::protection;
@@ -339,19 +339,67 @@ pub const UID: FieldName = FieldName::new("ATOMOS_UID");
 /// serves.
 pub const ENGINE: FieldName = FieldName::new("ATOMOS_ENGINE");
 
+/// The machine's own address a write adds or takes away, or a conflict
+/// names ([`crate::kernel::Addressed::local`]).
+pub const LOCAL_ADDRESS: FieldName = FieldName::new("ATOMOS_LOCAL_ADDRESS");
+
+/// Where a route a write or a conflict names goes to
+/// ([`crate::kernel::Addressed::destination`]); its router is the
+/// journal's `ATOMOS_PEER_ADDRESS`.
+pub const DESTINATION: FieldName = FieldName::new("ATOMOS_DESTINATION");
+
 /// Every field of the program's own an entry of it carries: each a name of
-/// the plan, a number or a word of a closed set -- never a sentence, never
-/// a secret, never a name of a network not the plan's (research section
-/// 4.12, amended 2026-12-30).
-pub const FIELDS: [FieldName; 7] = [NETWORK, LINK, GENERATION, PHASE, CAUSE, UID, ENGINE];
+/// the plan, a number, a word of a closed set or an address -- never a
+/// sentence, never a secret, never a name of a network not the plan's
+/// (research section 4.12, amended 2026-12-30). An address is said in a
+/// field alone, never in the entry's text (the coordinator's ruling on
+/// coretech-r148's finding 1, 2027-01-01).
+pub const FIELDS: [FieldName; 10] = [
+    NETWORK,
+    LINK,
+    GENERATION,
+    PHASE,
+    CAUSE,
+    UID,
+    ENGINE,
+    LOCAL_ADDRESS,
+    DESTINATION,
+    PEER_ADDRESS,
+];
 
 /// The fields of [`FIELDS`] that say a person's datum, written
 /// [`Personal`] (decision 0352; the coordinator's ruling of 2026-12-31
 /// 18:08): a network's name, as the node and intrusion detection write
 /// it; a link, which the plan may name by its network's name; an engine,
-/// named by the link it serves; and the uid of the caller, an account's.
-/// The others are a number or a word of a closed set.
-const PERSONAL: [FieldName; 4] = [NETWORK, LINK, ENGINE, UID];
+/// named by the link it serves; the uid of the caller, an account's; and
+/// every address -- one learnt on another's network, and its router, tell
+/// where the machine and its person are (the coordinator's ruling on
+/// coretech-r148's finding 1, 2027-01-01), as intrusion detection writes a
+/// peer. The others are a number or a word of a closed set.
+const PERSONAL: [FieldName; 7] = [
+    NETWORK,
+    LINK,
+    ENGINE,
+    UID,
+    LOCAL_ADDRESS,
+    DESTINATION,
+    PEER_ADDRESS,
+];
+
+/// The fields of the addresses `addressed` names, each where it names one.
+fn address_fields(addressed: Addressed) -> Vec<(FieldName, String)> {
+    let Addressed {
+        local,
+        destination,
+        gateway,
+    } = addressed;
+    local
+        .map(|local| (LOCAL_ADDRESS, local.to_string()))
+        .into_iter()
+        .chain(destination.map(|destination| (DESTINATION, destination.to_string())))
+        .chain(gateway.map(|gateway| (PEER_ADDRESS, gateway.to_string())))
+        .collect()
+}
 
 /// How many writes the journal's record of what was written holds at most
 /// before it begins again: a write it no longer holds is said as a first.
@@ -436,6 +484,8 @@ impl Placed<'_> {
 /// A write made again and not yet said to hold.
 #[derive(Debug)]
 struct Again {
+    /// The write in the journal's words, without its addresses.
+    said: String,
     /// How often it was made again.
     count: u64,
     /// The fields of the last time it was made.
@@ -453,7 +503,9 @@ struct Said {
     written: BTreeSet<String>,
     /// Each write made again and not yet said to hold, by its words.
     again: BTreeMap<String, Again>,
-    refused: BTreeSet<String>,
+    /// Each write refused, by its words with its addresses and the
+    /// kernel's reason as said.
+    refused: BTreeSet<(String, String)>,
     conflicts: BTreeSet<String>,
     waiting: BTreeSet<String>,
     absent: BTreeSet<String>,
@@ -475,14 +527,18 @@ impl Said {
         journal: &mut dyn atomos_journal::Journal,
     ) {
         self.written(pass, (now, placed), journal);
+        // Kept by the write with its addresses and the kernel's reason, so
+        // that two refusals apart in their addresses alone are each said.
         let refused = pass
             .failed
             .iter()
-            .map(|(action, error)| (said(error), action))
+            .map(|(action, error)| ((action.to_string(), said(error)), action))
             .collect::<BTreeMap<_, _>>();
-        for (words, action) in &refused {
-            if !self.refused.contains(words) {
-                let fields = placed.fields(action.subject(), Some(action.phase()));
+        for (key, action) in &refused {
+            let words = &key.1;
+            if !self.refused.contains(key) {
+                let mut fields = placed.fields(action.subject(), Some(action.phase()));
+                fields.extend(address_fields(action.addressed()));
                 say(
                     journal,
                     (Priority::Error, &NETWORK_MANAGER_WRITE_REFUSED),
@@ -503,16 +559,17 @@ impl Said {
                     | Conflict::Address(_)
                     | Conflict::Duplicate(_) => None,
                 };
-                (conflict.to_string(), link)
+                (conflict.to_string(), (link, conflict))
             })
             .collect::<BTreeMap<_, _>>();
-        for (words, link) in &conflicts {
+        for (words, (link, conflict)) in &conflicts {
             if !self.conflicts.contains(words) {
-                let fields = placed.fields(*link, None);
+                let mut fields = placed.fields(*link, None);
+                fields.extend(address_fields(conflict.addressed()));
                 say(
                     journal,
                     (Priority::Warning, &NETWORK_MANAGER_CONFLICT),
-                    words,
+                    format!("{conflict:#}"),
                     &fields,
                 );
             }
@@ -521,15 +578,17 @@ impl Said {
         let waiting = pass
             .waiting
             .iter()
-            .map(|waiting| (waiting.to_string(), waiting.on.word()))
+            .map(|waiting| (waiting.to_string(), waiting))
             .collect::<BTreeMap<_, _>>();
-        for (words, on) in &waiting {
+        for (words, waiting) in &waiting {
             if !self.waiting.contains(words) {
+                let mut fields = placed.fields(Some(waiting.on.word()), None);
+                fields.extend(address_fields(waiting.planned.addressed()));
                 say(
                     journal,
                     (Priority::Notice, &NETWORK_MANAGER_WAITING),
-                    format!("waiting for {words}"),
-                    &placed.fields(Some(on), None),
+                    format!("waiting for {waiting:#}"),
+                    &fields,
                 );
             }
         }
@@ -562,12 +621,16 @@ impl Said {
         let taken_back = matches!(placed.cause, Some((Started::Outside | Started::Retry, _)));
         let mut made = BTreeSet::new();
         for action in &pass.applied {
+            // Kept by its words with its addresses, which tell one write
+            // from another; said without them, each in a field.
             let words = action.to_string();
-            let fields = placed.fields(action.subject(), Some(action.phase()));
+            let mut fields = placed.fields(action.subject(), Some(action.phase()));
+            fields.extend(address_fields(action.addressed()));
             let repeated =
                 !made.insert(words.clone()) || taken_back && self.written.contains(&words);
             if repeated {
                 let again = self.again.entry(words).or_insert(Again {
+                    said: format!("{action:#}"),
                     count: 0,
                     fields: Vec::new(),
                     at: now,
@@ -584,7 +647,7 @@ impl Said {
             say(
                 journal,
                 (Priority::Info, &NETWORK_MANAGER_WRITTEN),
-                action,
+                format!("{action:#}"),
                 &fields,
             );
         }
@@ -592,13 +655,18 @@ impl Said {
             .into_iter()
             .partition(|(_, again)| now.saturating_duration_since(again.at) >= HELD);
         self.again = again;
-        for (words, Again { count, fields, .. }) in held {
+        for Again {
+            said,
+            count,
+            fields,
+            ..
+        } in held.into_values()
+        {
             say(
                 journal,
                 (Priority::Notice, &NETWORK_MANAGER_WRITTEN_AGAIN),
                 format!(
-                    "{words}: made again {count} times, what it wrote taken back, and held \
-                     since"
+                    "{said}: made again {count} times, what it wrote taken back, and held since"
                 ),
                 &fields,
             );
@@ -661,19 +729,23 @@ impl Said {
         }
         self.findings = findings.into_keys().collect();
         for departure in &pass.begun {
+            let mut fields = placed.fields(departed_link(departure), None);
+            fields.extend(address_fields(departure.root.0.addressed()));
             say(
                 journal,
                 (Priority::Warning, &NETWORK_MANAGER_DEPARTED),
-                departure,
-                &placed.fields(departed_link(departure), None),
+                format!("{departure:#}"),
+                &fields,
             );
         }
         for ended in &pass.ended {
+            let mut fields = placed.fields(departed_link(&ended.departure), None);
+            fields.extend(address_fields(ended.departure.root.0.addressed()));
             say(
                 journal,
                 (Priority::Notice, &NETWORK_MANAGER_DEPARTURE_ENDED),
-                ended,
-                &placed.fields(departed_link(&ended.departure), None),
+                format!("{ended:#}"),
+                &fields,
             );
         }
         self.departures = pass.departures.len();
