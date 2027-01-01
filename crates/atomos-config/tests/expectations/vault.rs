@@ -19,6 +19,7 @@ fn vaulted_and_signed(target: &str, unlock: &str) -> atomos_config::schema::Conf
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     config
 }
