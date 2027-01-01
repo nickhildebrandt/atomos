@@ -11,37 +11,40 @@
 //! again from outside every callback -- a socket's interest changed first
 //! --, dispatches of no wait, runs that a callback stops, and the loop's
 //! clock -- a clock of the case's own -- moved on. None panics, and after
-//! every dispatch what its callbacks were handed holds: every
-//! source told at most once a dispatch, a channel once for each value; a
-//! source removed -- by the input or by another's callback -- never told
-//! again; a pipe never told with nothing to read and no hang-up; a socket,
-//! until its peer hangs up, told only what it is waited for and readable
-//! only with something to read; a timer fired for exactly the deadline the
-//! case reckons for it, at the first dispatch the clock has reached it --
-//! never before and never later --, the timers of a dispatch by their
-//! deadlines and, of equal ones, by their insertion -- a re-arming and a
-//! registration again each an insertion --; a channel's values each once
-//! and in the order sent, and its end only once its sender is gone and
-//! every value
-//! handed over; a run ended with the dispatch its stop was asked in -- a
-//! stop asked before it began forgotten --; and once the loop and its
-//! sources are dropped, no descriptor of the case is left open.
+//! every dispatch what its callbacks were handed holds: every source told at
+//! most once a dispatch, a channel once for each value; a source removed --
+//! by the input or by another's callback -- never told again; a pipe never
+//! told with nothing to read and no hang-up; a socket, until its peer hangs
+//! up, told only what it is waited for and readable only with something to
+//! read; a timer fired for exactly the deadline the case reckons for it, at
+//! the first dispatch the clock has reached it -- never before and never
+//! later --, the timers of a dispatch by their deadlines and, of equal ones,
+//! by their insertion -- a re-arming and a registration again each an
+//! insertion --; a channel's values each once and in the order sent, and its
+//! end only once its sender is gone and every value handed over; a run ended
+//! with the dispatch its stop was asked in -- a stop asked before it began
+//! forgotten --, within as many turns as it takes to hand an event to each
+//! descriptor in the loop then (a wait takes in 32, `dispatches_to_hand`);
+//! and once the loop and its sources are dropped, no descriptor of the case
+//! is left open.
 //!
 //! An operation is two bytes: the first's low four bits name it, the second
 //! is its argument -- which source, by its index among those inserted, or
 //! the timer's delay, how often and how far apart it fires again, the
-//! channel's bound, how much to write, the socket's interest, whether a
-//! stop was asked before a run, how far the clock moves -- a nanosecond, a
+//! channel's bound, how much to write, the socket's interest, whether a stop
+//! was asked before a run, how far the clock moves -- a nanosecond, a
 //! millisecond, a second or an hour. At most 96 operations are taken, and
-//! three dispatches end every case. Its seeds are a ping,
-//! timers of a delay and of an hour, a pipe written and hung up, a
-//! channel's values, and a remover; its corpus is archreview-r70's campaign
-//! of 300 seconds on the loop's sound form, which found nothing, and in
-//! which codes 12 and 13 did nothing (they were a source's disabling and
-//! enabling in that campaign's loop) -- its inputs are kept as they are,
-//! and drive the sockets, the registrations again and the runs now; code
-//! 15, a dispatch then, moves the clock since the loop reads now on one
-//! (decision 0149 as amended 2026-12-29).
+//! three dispatches end every case. Its seeds are a ping, timers of a delay
+//! and of an hour, a pipe written and hung up, a channel's values, a
+//! remover, and runs behind 32 to 64 ready descriptors -- five inputs of the
+//! class archreview-r133 found the check before this one false on, one turn
+//! asserted for every run; its corpus is archreview-r70's campaign of 300
+//! seconds on the loop's sound form, which found nothing, and in which codes
+//! 12 and 13 did nothing (they were a source's disabling and enabling in
+//! that campaign's loop) -- its inputs are kept as they are, and drive the
+//! sockets, the registrations again and the runs now; code 15, a dispatch
+//! then, moves the clock since the loop reads now on one (decision 0149 as
+//! amended 2026-12-29).
 //!
 //! Checksums: none.
 
@@ -56,7 +59,7 @@ use std::time::{Duration, Instant};
 use atomos_event_loop::{
     EventLoop, EventSource, Generic, Interest, LoopHandle, Ping, Poll, PostAction, Readiness,
     Received, RegistrationToken, Sender, TimeoutAction, Timer, Token, TokenFactory, channel,
-    make_ping,
+    dispatches_to_hand, make_ping,
 };
 use atomos_monotonic::{Moved, Now as _};
 
@@ -295,6 +298,9 @@ struct Source {
     sender: Option<Sender<u64>>,
     sent: u64,
     pipe: bool,
+    /// Whether its source holds a descriptor in the loop: every kind but a
+    /// timer, which the loop's own timer descriptor serves.
+    polled: bool,
 }
 
 /// What the invariants are judged against.
@@ -378,6 +384,7 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                     token,
                     Source {
                         ping: Some(ping),
+                        polled: true,
                         ..Source::default()
                     },
                 ))
@@ -414,6 +421,7 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                     writer: Some(writer),
                     reader: Some(reader.try_clone().map_err(|error| error.to_string())?),
                     pipe: true,
+                    polled: true,
                     ..Source::default()
                 };
                 let (pending, hung_up) = (Rc::clone(&source.pending), Rc::clone(&source.hung_up));
@@ -470,6 +478,7 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                     token,
                     Source {
                         sender: Some(sender),
+                        polled: true,
                         ..Source::default()
                     },
                 ))
@@ -500,6 +509,7 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                         token,
                         Source {
                             ping: Some(ping),
+                            polled: true,
                             ..Source::default()
                         },
                     ))
@@ -584,6 +594,7 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                     peer: Some(peer),
                     ours: Some(ours.try_clone().map_err(|error| error.to_string())?),
                     asked: Some(Rc::clone(&asked)),
+                    polled: true,
                     ..Source::default()
                 };
                 let (pending, hung_up) = (Rc::clone(&source.pending), Rc::clone(&source.hung_up));
@@ -652,6 +663,8 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                 None
             }
             Operation::Run { asked_before } => {
+                // The sources' descriptors and the stopper's own.
+                let bound = dispatches_to_hand(polled(&sources, &judge) + 1);
                 let stop = event_loop.stop();
                 let stopper = stop.clone();
                 let (ping, source) = make_ping().map_err(|error| error.to_string())?;
@@ -669,11 +682,26 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                 if asked_before {
                     stop.stop();
                 }
+                // Each dispatch judged alone, at the turn after it: a run
+                // behind more ready descriptors than a wait takes in tells a
+                // level-triggered one again at a later dispatch.
+                // A run past its bound is ended by its turn, and said.
+                let halting = stop.clone();
                 let mut told = Vec::new();
-                let mut turns = 0_u32;
+                let mut turns = 0_usize;
+                let mut broken = Ok(());
                 event_loop
-                    .run(&mut told, |_| {
+                    .run(&mut told, |told| {
+                        if turns > 0 && broken.is_ok() {
+                            broken = stopped(told, false)
+                                .and_then(|()| judged(told, &mut judge, &sources, clock.now()))
+                                .map_err(|broken| format!("{broken}; told {told:?}"));
+                        }
+                        told.clear();
                         turns += 1;
+                        if turns > bound {
+                            halting.stop();
+                        }
                         Some(Duration::ZERO)
                     })
                     .map_err(|error| format!("step {step}: {error}"))?;
@@ -681,17 +709,18 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                     .remove(token)
                     .map_err(|error| format!("step {step}: {error}"))?;
                 drop(ping);
-                let stopped = told
-                    .iter()
-                    .filter(|told| told.what == What::Stopped)
-                    .count();
-                if (turns, stopped) != (1, 1) {
+                if turns > bound {
                     return Err(format!(
-                        "step {step}: a run of {turns} turn(s) whose stop was told {stopped} time(s)"
+                        "step {step}: a run past {bound} turns, the most for its descriptors"
                     ));
                 }
-                judged(&told, &mut judge, &sources, clock.now())
-                    .map_err(|broken| format!("step {step}: {broken}; told {told:?}"))?;
+                broken
+                    .and_then(|()| stopped(&told, true))
+                    .and_then(|()| {
+                        judged(&told, &mut judge, &sources, clock.now())
+                            .map_err(|broken| format!("{broken}; told {told:?}"))
+                    })
+                    .map_err(|broken| format!("step {step}: {broken}"))?;
                 None
             }
             Operation::Advance(by) => {
@@ -857,6 +886,34 @@ fn socket(
         return Err(format!("socket {source} told with nothing ready"));
     }
     Ok(())
+}
+
+/// Whether a run's dispatch told its stop as it was to: once in its `last`
+/// dispatch, never in one before.
+fn stopped(told: &[Told], last: bool) -> Result<(), String> {
+    let stopped = told
+        .iter()
+        .filter(|told| told.what == What::Stopped)
+        .count();
+    if stopped != usize::from(last) {
+        return Err(format!(
+            "a run's {} dispatch told its stop {stopped} time(s)",
+            if last { "last" } else { "earlier" }
+        ));
+    }
+    Ok(())
+}
+
+/// How many descriptors the case's sources hold in the loop: each source
+/// of one that has not left as far as the case knows -- a ping source that
+/// left as its last `Ping` was dropped is counted, a count too high but
+/// never too low.
+fn polled(sources: &[Source], judge: &Judge) -> usize {
+    sources
+        .iter()
+        .enumerate()
+        .filter(|&(index, source)| source.polled && !judge.gone.contains(&index))
+        .count()
 }
 
 /// How many descriptors the process holds.
