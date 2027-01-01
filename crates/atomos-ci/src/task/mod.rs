@@ -350,7 +350,8 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
         }
         ["build", "release" | "programs"]
         | ["release", "verify"]
-        | ["__release", "request" | "sign"] => {
+        | ["__release", "request" | "sign"]
+        | ["__store", "key" | "write" | "run" | "build" | "verify"] => {
             |invocation, _, output| crate::release::run(invocation, output)
         }
         ["campaign", "prune"]

@@ -106,6 +106,7 @@ use atomos_programs::{DESKTOP, MANUAL};
 use atomos_syscall_process::supervision;
 
 use super::set::{self, Kind};
+use super::store;
 use crate::process::Program;
 use crate::task::Misread;
 
@@ -143,6 +144,15 @@ pub const SCHEMA_SUFFIX: &str = ".gschema.xml";
 /// The file of neutral paths, under the checkout, which the release
 /// programs' recipe (roadmap M2.2) is to build at too.
 pub const PLACES: &str = "crates/atomos-engine/data/release-paths";
+
+/// Where a cargo home holds crates.io's crates, each unpacked into
+/// `<name>-<version>`: the directory cargo names crates.io's sparse index
+/// by, the same in every home since cargo 1.85 (the stable hash of its
+/// source, which the advisory snapshot's index names too). A
+/// directory of crates.io's crates a home reads instead ([`Remaps`]) is
+/// written as this place of the neutral cargo home, so that a build from
+/// either has the same bytes.
+pub const CRATES_IO_SOURCES: &str = "registry/src/index.crates.io-1949cf8c6b5b557f";
 
 /// The longest one cargo build of the set may take: the router's VM built
 /// the release programs anew in 8 min 15 s on 6 cores (decision 0115), and
@@ -260,6 +270,9 @@ pub struct Remaps {
     pub checkout: PathBuf,
     /// Cargo's home.
     pub cargo_home: PathBuf,
+    /// The directory cargo reads crates.io's crates from instead of
+    /// crates.io, where its home names one ([`store::Crates::Directory`]).
+    pub crates: Option<PathBuf>,
     /// rustup's home.
     pub rustup_home: PathBuf,
     /// The toolchain's root, whose `lib/rustlib/src/rust` holds the
@@ -274,20 +287,31 @@ pub struct Remaps {
 
 impl Remaps {
     /// rustc's `--remap-path-prefix` arguments, in order: the checkout,
-    /// cargo's home, rustup's home, and the standard library's sources
-    /// last, as the last prefix that matches is the one rustc takes.
+    /// cargo's home, a directory of crates.io's crates where the home reads
+    /// one -- as the place crates.io's crates have in the neutral home
+    /// ([`CRATES_IO_SOURCES`]), after the checkout and the home it may lie
+    /// in --, rustup's home, and the standard library's sources last, as
+    /// the last prefix that matches is the one rustc takes.
     #[must_use]
     pub fn flags(&self) -> Vec<String> {
-        [
-            (self.checkout.clone(), self.neutral.checkout.clone()),
-            (self.cargo_home.clone(), self.neutral.cargo_home.clone()),
-            (self.rustup_home.clone(), self.neutral.rustup_home.clone()),
+        let crates = self.crates.as_ref().map(|directory| {
             (
+                directory.clone(),
+                format!("{}/{CRATES_IO_SOURCES}", self.neutral.cargo_home),
+            )
+        });
+        [
+            Some((self.checkout.clone(), self.neutral.checkout.clone())),
+            Some((self.cargo_home.clone(), self.neutral.cargo_home.clone())),
+            crates,
+            Some((self.rustup_home.clone(), self.neutral.rustup_home.clone())),
+            Some((
                 self.sysroot.join("lib/rustlib/src/rust"),
                 format!("/rustc/{}", self.compiler),
-            ),
+            )),
         ]
         .into_iter()
+        .flatten()
         .map(|(from, to)| format!("--remap-path-prefix={}={to}", from.display()))
         .collect()
     }
@@ -356,6 +380,13 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// A set taken from the tests' store is no longer what its entry
+    /// lists ([`store::unchanged`]).
+    #[error("the programs laid are not the ones taken from the tests' store")]
+    Untaken(#[source] Box<store::Untook>),
+    /// The tests' store's record of what was taken could not be forgotten.
+    #[error(transparent)]
+    Store(Box<store::Error>),
     /// Cargo compiled something anew where nothing was to be.
     #[error(
         "cargo compiled {} anew: the programs are not the ones built and tested before",
@@ -421,24 +452,26 @@ pub enum Error {
 }
 
 /// The machine's paths of the checkout at `root` and the neutral ones
-/// [`PLACES`] names: the homes as cargo and rustup find them, and the
+/// [`PLACES`] names: the homes as cargo and rustup find them, the
+/// directory of crates.io's crates cargo's home names, and the
 /// toolchain's root and commit as the checkout's rustc says them.
 ///
 /// # Errors
 ///
-/// [`PLACES`] unread or misplaced; rustc not run, failed, or answered
-/// without its commit.
+/// [`PLACES`] unread or misplaced; cargo's home's configuration unread;
+/// rustc not run, failed, or answered without its commit.
 pub fn remaps(root: &Path) -> Result<Remaps, Error> {
     let path = root.join(PLACES);
     let text = fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })?;
     let neutral = read_places(&text)?;
-    let (cargo_home, rustup_home) = homes(&|name| std::env::var_os(name));
+    let (cargo_home, crates, rustup_home) = homes_and_crates(&|name| std::env::var_os(name))?;
     let rustc = |words: &[&str]| answered(&Program::new("rustc").args(words).current_dir(root));
     let sysroot = PathBuf::from(rustc(&["--print", "sysroot"])?.trim_end());
     let compiler = commit_of(&rustc(&["-vV"])?)?;
     Ok(Remaps {
         checkout: root.to_path_buf(),
         cargo_home,
+        crates,
         rustup_home,
         sysroot,
         compiler,
@@ -448,12 +481,32 @@ pub fn remaps(root: &Path) -> Result<Remaps, Error> {
 
 /// cargo's and rustup's homes, as each finds its own: its variable, where
 /// `variable` names it, or its directory in the user's home.
-fn homes(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> (PathBuf, PathBuf) {
+pub(crate) fn homes(variable: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> (PathBuf, PathBuf) {
     let of = |name: &str, directory: &str| match variable(name) {
         Some(set) => PathBuf::from(set),
         None => PathBuf::from(variable("HOME").unwrap_or_default()).join(directory),
     };
     (of("CARGO_HOME", ".cargo"), of("RUSTUP_HOME", ".rustup"))
+}
+
+/// cargo's home, the directory of crates.io's crates its configuration
+/// names in their place, where it names one ([`store::crates`]), and
+/// rustup's home, the homes as [`homes`] finds them by `variable`: what
+/// [`Remaps`] writes as neutral paths.
+///
+/// # Errors
+///
+/// [`Error::Store`]: cargo's home's configuration unread, or no TOML.
+pub(crate) fn homes_and_crates(
+    variable: &dyn Fn(&str) -> Option<std::ffi::OsString>,
+) -> Result<(PathBuf, Option<PathBuf>, PathBuf), Error> {
+    let (cargo_home, rustup_home) = homes(variable);
+    let crates = match store::crates(&cargo_home) {
+        Ok(store::Crates::Directory(directory)) => Some(directory),
+        Ok(_) => None,
+        Err(error) => return Err(Error::Store(Box::new(error))),
+    };
+    Ok((cargo_home, crates, rustup_home))
 }
 
 /// The compiler's commit, as `rustc -vV` says it in `verbose`.
@@ -573,18 +626,35 @@ pub struct Asked<'a> {
 
 /// The set built as [`Asked`] says, one cargo build a profile, and the
 /// Desktop's tree gathered and its Manual built where the set holds its
-/// programs.
+/// programs ([`beside`]).
 ///
 /// # Errors
 ///
 /// A build failed, or with `unchanged` compiled anything anew
 /// ([`Error::Anew`]); the messages could not be kept; the tree could not be
 /// gathered, or the Manual built.
+pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
+    let mut compiled = compile(asked, output)?;
+    if asked.unchanged && !compiled.is_empty() {
+        compiled.sort();
+        compiled.dedup();
+        return Err(Error::Anew { names: compiled });
+    }
+    beside(asked, output)
+}
+
+/// The set built as [`Asked`] says, one cargo build a profile, the
+/// programs a machine's test alone runs after it: what cargo compiled
+/// anew, by target.
+///
+/// # Errors
+///
+/// A build failed; the messages could not be kept.
 #[expect(
     clippy::disallowed_methods,
     reason = "the CI's own record of a release build's messages, appended on the build host: no state of a machine, in no image (§5d rule 52)"
 )]
-pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
+fn compile(asked: &Asked<'_>, output: &Output) -> Result<Vec<String>, Error> {
     let inherited: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
     let cargo = || {
         uninherited(
@@ -648,11 +718,86 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
         }
         compiled.extend(anew(&String::from_utf8_lossy(&said.output))?);
     }
-    if asked.unchanged && !compiled.is_empty() {
-        compiled.sort();
-        compiled.dedup();
-        return Err(Error::Anew { names: compiled });
+    Ok(compiled)
+}
+
+/// The set of the checkout at `root` that `chosen` names built as a
+/// release builds it, into `target`, cargo's messages added to `messages`:
+/// what the tests' store's own unit builds an entry of
+/// ([`super::store`]), the Desktop's tree and the Manual not laid -- every
+/// run lays them anew from the programs it takes.
+///
+/// # Errors
+///
+/// The revision not stated, the neutral paths unread, a build failed.
+pub fn compiled(
+    root: &Path,
+    chosen: &Chosen,
+    target: &Path,
+    messages: Option<&Path>,
+    output: &Output,
+) -> Result<(), Error> {
+    let stated = stated(root)?;
+    let remaps = remaps(root)?;
+    let configured = configured(&stated, Some(&remaps));
+    compile(
+        &Asked {
+            root,
+            set: &chosen.set,
+            tested: &chosen.tested,
+            configured: &configured,
+            target,
+            unchanged: false,
+            messages,
+            measured: false,
+        },
+        output,
+    )
+    .map(drop)
+}
+
+/// The tools the release is made with of `asked`'s set built in its
+/// checkout, alone: what a run that took the set from the tests' store
+/// builds itself, since a tool's bytes hold the path of the checkout it was
+/// compiled in, where it reads its sources ([`store::Build`]). A tool never
+/// ships: that cargo resolves its features without the set's changes none
+/// of the programs a machine carries.
+///
+/// # Errors
+///
+/// The build failed.
+pub fn tools_built(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
+    let tools: Vec<set::Program> = asked
+        .set
+        .iter()
+        .filter(|program| program.kind == Kind::ReleaseTool)
+        .cloned()
+        .collect();
+    if tools.is_empty() {
+        return Ok(());
     }
+    compile(
+        &Asked {
+            set: &tools,
+            tested: &[],
+            unchanged: false,
+            ..*asked
+        },
+        output,
+    )
+    .map(drop)
+}
+
+/// The Desktop's tree gathered and its Manual built from the programs in
+/// `asked`'s target directory, where the set holds the Desktop's: laid
+/// anew every run, from the programs built or taken
+/// ([`super::store::take`]).
+///
+/// # Errors
+///
+/// The set holds the Desktop's programs and not the tool that lays them;
+/// the tree could not be gathered, or the Manual built.
+pub fn beside(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
     let desktop: Vec<&set::Program> = asked
         .set
         .iter()
@@ -1002,15 +1147,26 @@ pub fn chosen(root: &Path, request: &Request) -> Result<Chosen, Error> {
     }
 }
 
+/// What states the key of a part of the checkout at a path, its revision
+/// stated: the key, or why there is none, and the commit its working tree
+/// is, where it is one ([`store::keyed`]).
+pub type Keying = dyn Fn(
+    &Path,
+    store::Part,
+    &[(String, String)],
+) -> (Result<store::Key, store::Error>, Option<String>);
+
 /// `build programs` run in the checkout at `root` for what is `chosen`,
-/// the revision stated by `stated`: its status. Where the caller noted the
+/// the revision stated by `stated` and the key by `keyed`, the tests'
+/// store found at `places`: its status. Where the caller noted the
 /// signals, one ends the build with its process group, and the status is
 /// `128 + n`, as `build release`'s.
 pub fn main(
     output: &Output,
     root: &Path,
     (chosen, request): (&Chosen, &Request),
-    stated: &Stating,
+    (stated, keyed): (&Stating, &Keying),
+    places: &store::Places,
 ) -> std::process::ExitCode {
     let made = (|| {
         let stated = stated(root)?;
@@ -1021,19 +1177,17 @@ pub fn main(
         };
         let configured = configured(&stated, remaps.as_ref());
         let target = target_of(root, request.target.as_deref())?;
-        build(
-            &Asked {
-                root,
-                set: &chosen.set,
-                tested: &chosen.tested,
-                configured: &configured,
-                target: &target,
-                unchanged: request.unchanged,
-                messages: request.messages.as_deref(),
-                measured: request.measured,
-            },
-            output,
-        )?;
+        let asked = Asked {
+            root,
+            set: &chosen.set,
+            tested: &chosen.tested,
+            configured: &configured,
+            target: &target,
+            unchanged: request.unchanged,
+            messages: request.messages.as_deref(),
+            measured: request.measured,
+        };
+        provided(&asked, request, (&stated, keyed), places, output)?;
         Ok(target)
     })();
     match made {
@@ -1053,6 +1207,89 @@ pub fn main(
             output.error(&atomos_error::said(&error));
             std::process::ExitCode::FAILURE
         }
+    }
+}
+
+/// The programs `asked` names laid in its target directory, each said on a
+/// line of its own from which builds per key are counted, the key stated
+/// on every path: built for measuring, never from the store (`release:
+/// built <key>: <why>`); under `--unchanged`, a set taken from the tests'
+/// store held to its entry's sums ([`store::unchanged`], `release:
+/// unchanged <key>, as taken ...`), any other to cargo's word that it
+/// compiled nothing anew (`release: unchanged <key>, as cargo ...`), but in
+/// a run that publishes, which trusts nothing taken; otherwise taken from
+/// the store where the run may and the store holds or builds its key
+/// (`release: taken <key> <digest>`), or built by the run itself -- a run
+/// that publishes always ([`store::provided`]) -- (`release: built <key>:
+/// <why>`), what was taken before forgotten first; the Desktop's tree and
+/// the Manual laid beside either.
+///
+/// # Errors
+///
+/// A build failed; a set taken is no longer what its entry lists; what
+/// was taken could not be forgotten.
+fn provided(
+    asked: &Asked<'_>,
+    request: &Request,
+    (stated, keyed): (&[(String, String)], &Keying),
+    places: &store::Places,
+    output: &Output,
+) -> Result<(), Error> {
+    let part = store::Part::of(request.tested);
+    let (key, named) = keyed(asked.root, part, stated);
+    let name = key
+        .as_ref()
+        .map_or_else(|_| "(no key)".to_owned(), store::Key::name);
+    // Every build of the run's own said, with why: what was taken before
+    // is forgotten first, as the build lays other programs in its place.
+    let built = |why: &str| -> Result<(), Error> {
+        store::forget(asked.target, part).map_err(|error| Error::Store(Box::new(error)))?;
+        build(asked, output)?;
+        output.note(&format!("release: built {name}: {why}"));
+        Ok(())
+    };
+    if request.measured {
+        return built("a build for measuring keeps the source paths, and takes nothing");
+    }
+    // A run that publishes holds what is laid to cargo's word alone: a set
+    // taken is compiled anew, refused.
+    if request.unchanged && !store::publishing(places.tier.as_deref()) {
+        let taken = match &key {
+            Ok(key) => store::unchanged(asked.target, key),
+            Err(_) => Ok(None),
+        };
+        return match taken {
+            Ok(Some(entry)) => {
+                output.note(&format!(
+                    "release: unchanged {entry}, as taken from the tests' store"
+                ));
+                beside(asked, output)
+            }
+            Ok(None) => {
+                build(asked, output)?;
+                output.note(&format!(
+                    "release: unchanged {name}, as cargo compiled nothing anew"
+                ));
+                Ok(())
+            }
+            Err(untook) => Err(Error::Untaken(Box::new(untook))),
+        };
+    }
+    // The checkout as the driver found it, absolute: one that is not the
+    // unit cannot be asked of ([`store::speakable`]), and the run builds.
+    let asking = store::Asking {
+        places,
+        checkout: asked.root,
+        target: asked.target,
+        ask: &store::ask,
+    };
+    match store::provided(&asking, key.as_ref(), named.as_deref(), output) {
+        store::Provision::Taken(taken) => {
+            output.note(&format!("release: taken {} {}", taken.name, taken.digest));
+            tools_built(asked, output)?;
+            beside(asked, output)
+        }
+        store::Provision::Built { why, .. } => built(&why),
     }
 }
 
@@ -1129,6 +1366,7 @@ mod tests {
     };
     use crate::process::Program;
     use crate::release::set::{self, Kind};
+    use crate::release::store;
 
     /// The neutral paths, as the checkout this crate is in holds them
     /// ([`PLACES`]).
@@ -1543,9 +1781,13 @@ mod tests {
 
     /// Requirement: every build states the revision and, unless it is for
     /// measuring, writes the machine's paths as neutral ones, the standard
-    /// library's last, each a TOML string cargo reads back as written.
-    /// Technique: a statement and paths with a quote and a backslash.
-    /// Oracle: cargo's `--config` grammar, TOML's basic strings.
+    /// library's last, a directory of crates.io's crates as crates.io's
+    /// place in the neutral home, each a TOML string cargo reads back as
+    /// written. Technique: a statement and paths with a quote and a
+    /// backslash; a home with and without a directory of crates. Oracle:
+    /// cargo's `--config` grammar, TOML's basic strings, and the path
+    /// cargo 1.85 and later unpack crates.io's crates at (the decision 1
+    /// (a) on the second review of releasesetonce).
     #[test]
     fn a_build_states_the_revision_and_writes_the_machine_s_paths_as_neutral_ones() {
         let stated = vec![
@@ -1555,6 +1797,7 @@ mod tests {
         let remaps = Remaps {
             checkout: PathBuf::from("/home/a \"b\"/atomos"),
             cargo_home: PathBuf::from("/home/c\\d"),
+            crates: None,
             rustup_home: PathBuf::from("/home/r"),
             sysroot: PathBuf::from("/home/r/toolchains/x"),
             compiler: "0123".to_owned(),
@@ -1597,6 +1840,23 @@ mod tests {
             )
         );
         assert_eq!(written.len(), 6);
+        // A home that reads crates.io's crates from a directory writes it
+        // as crates.io's place in the neutral home, after the home itself
+        // and before rustup's.
+        let stored = Remaps {
+            crates: Some(PathBuf::from("/srv/work/crates")),
+            ..remaps.clone()
+        };
+        assert_eq!(
+            stored.flags(),
+            [
+                "--remap-path-prefix=/home/a \"b\"/atomos=/atomos",
+                "--remap-path-prefix=/home/c\\d=/cargo",
+                "--remap-path-prefix=/srv/work/crates=/cargo/registry/src/index.crates.io-1949cf8c6b5b557f",
+                "--remap-path-prefix=/home/r=/rustup",
+                "--remap-path-prefix=/home/r/toolchains/x/lib/rustlib/src/rust=/rustc/0123",
+            ]
+        );
         assert_eq!(
             super::toml_string("a\u{1}b"),
             "\"a\\u0001b\"",
@@ -1961,6 +2221,30 @@ mod tests {
         std::fs::copy(NEUTRAL, root.join(PLACES)).expect("the neutral paths");
     }
 
+    /// No key, as a checkout that is no repository has none.
+    fn unkeyed(
+        _: &Path,
+        _: store::Part,
+        _: &[(String, String)],
+    ) -> (Result<store::Key, store::Error>, Option<String>) {
+        (Err(store::Error::Nothing), None)
+    }
+
+    /// A tests' store, and its unit, that are not there.
+    fn nowhere_in(scratch: &Path) -> store::Places {
+        store::Places {
+            store: scratch.join("no store"),
+            at: scratch.join("no socket"),
+            tier: None,
+            owner: None,
+            within: (
+                std::time::Duration::ZERO,
+                std::time::Duration::ZERO,
+                std::time::Duration::ZERO,
+            ),
+        }
+    }
+
     /// Whether `bytes` hold `text`.
     fn holds(bytes: &[u8], text: &str) -> bool {
         bytes
@@ -2077,6 +2361,43 @@ mod tests {
         assert!(matches!(full, Error::Unkept { .. }), "{full:?}");
     }
 
+    /// Verifies: REQ-CI-6254. Technique: equivalence -- one workspace's
+    /// files at two paths of different lengths, each built as a release
+    /// builds it into the target directory beneath it, as every block
+    /// builds. Oracle: the program's bytes: the checkout's path, which the
+    /// build writes as a neutral one, is no part of the tests' store's key.
+    #[test]
+    fn a_set_built_at_two_paths_is_the_same_bytes() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let source = "fn main() {\n    println!(\"{}\", file!());\n}\n";
+        let set = [member("stand-in", RELEASE, Kind::Beside)];
+        let stated = [("ATOMOS_STAND_IN".to_owned(), "stated".to_owned())];
+        let output = Output::kept(false).0;
+        let mut built = Vec::new();
+        for checkout in ["one/checkout", "two/a/longer/checkout"] {
+            let root = scratch.path().join(checkout);
+            stand_in(&root, source);
+            let target = root.join("target");
+            let configured = configured(&stated, Some(&remaps(&root).expect("its paths")));
+            build(
+                &Asked {
+                    root: &root,
+                    set: &set,
+                    tested: &[],
+                    configured: &configured,
+                    target: &target,
+                    unchanged: false,
+                    messages: None,
+                    measured: false,
+                },
+                &output,
+            )
+            .expect("built");
+            built.push(std::fs::read(target.join("release/stand-in")).expect("the program"));
+        }
+        assert_eq!(built[0], built[1], "the same bytes at both paths");
+    }
+
     /// Verifies: REQ-CI-6190. Technique: scenario. Oracle: specification.
     ///
     /// `build programs` builds the set into the target directory asked,
@@ -2103,6 +2424,7 @@ mod tests {
             tested: Vec::new(),
         };
         let output = Output::kept(false).0;
+        let nowhere = nowhere_in(scratch.path());
         let stated = |_: &Path| -> Result<Vec<(String, String)>, Error> {
             Ok(vec![("ATOMOS_STAND_IN".to_owned(), "stated".to_owned())])
         };
@@ -2114,7 +2436,13 @@ mod tests {
             ..Request::default()
         };
         assert_eq!(
-            main(&output, &root, (&set, &request), &stated),
+            main(
+                &output,
+                &root,
+                (&set, &request),
+                (&stated, &unkeyed),
+                &nowhere
+            ),
             ExitCode::SUCCESS
         );
         assert!(
@@ -2138,7 +2466,13 @@ mod tests {
         // The tool alone: built for measuring, it is not started, as a run
         // that measures would count it.
         assert_eq!(
-            main(&output, &root, (&tool, &measured), &stated),
+            main(
+                &output,
+                &root,
+                (&tool, &measured),
+                (&stated, &unkeyed),
+                &nowhere
+            ),
             ExitCode::SUCCESS,
             "built for measuring"
         );
@@ -2149,7 +2483,13 @@ mod tests {
             Err(Error::Unstated(why)) if matches!(*why, crate::task::Error::Unstated { .. })
         ));
         assert_eq!(
-            main(&output, &root, (&set, &request), &super::stated),
+            main(
+                &output,
+                &root,
+                (&set, &request),
+                (&super::stated, &unkeyed),
+                &nowhere
+            ),
             ExitCode::FAILURE
         );
         let interrupted = |_: &Path| -> Result<Vec<(String, String)>, Error> {
@@ -2159,8 +2499,325 @@ mod tests {
             }))
         };
         assert_eq!(
-            main(&output, &root, (&set, &request), &interrupted),
+            main(
+                &output,
+                &root,
+                (&set, &request),
+                (&interrupted, &unkeyed),
+                &nowhere
+            ),
             ExitCode::from(143)
+        );
+    }
+
+    /// The set of the tests' runs: the release's tool and the Desktop's
+    /// stand-in.
+    fn tool_and_stand_in() -> Chosen {
+        Chosen {
+            set: vec![
+                member(RELEASE_TOOL, RELEASE, Kind::ReleaseTool),
+                member("stand-in", RELEASE, Kind::Desktop),
+            ],
+            tested: Vec::new(),
+        }
+    }
+
+    /// The bytes of the stand-in the store's entry holds.
+    const STORED_STAND_IN: &[u8] = b"the stand-in, as the store's unit built it";
+
+    /// A store of the test's in `scratch` holding one key's entry, of the
+    /// Desktop's stand-in alone, as its unit writes it: the key, and the
+    /// store's places, this account its owner.
+    fn stored_entry(scratch: &Path) -> (store::Key, store::Places) {
+        let key = store::Key {
+            part: store::Part::Set,
+            tree: "ab".repeat(20),
+            stated: Vec::new(),
+            compiler: Vec::new(),
+            cargo: "cargo".to_owned(),
+            crates: "crates.io".to_owned(),
+            sysroot: Vec::new(),
+            tools: Vec::new(),
+        };
+        let places = store::Places {
+            store: scratch.join("store"),
+            owner: Some(std::os::unix::fs::MetadataExt::uid(
+                &std::fs::metadata("/proc/self").expect("this process"),
+            )),
+            ..nowhere_in(scratch)
+        };
+        let entry = places.store.join(key.name());
+        std::fs::create_dir_all(&entry).expect("the entry's directory");
+        for made in [&places.store, &entry] {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "made here: the test's store, opened as the store's account makes it"
+            )]
+            std::fs::set_permissions(made, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .expect("as the store's account makes it");
+        }
+        let built = scratch.join("built/target");
+        let program = built.join("release/stand-in");
+        std::fs::create_dir_all(program.parent().expect("its profile's")).expect("made");
+        std::fs::write(&program, STORED_STAND_IN).expect("built");
+        store::written(
+            &key,
+            &[store::Executable {
+                path: program,
+                fresh: false,
+            }],
+            &store::Build {
+                checkout: scratch.join("built").as_path(),
+                target: &built,
+                tools: &[],
+            },
+            &entry,
+        )
+        .expect("the entry");
+        (key, places)
+    }
+
+    /// The key stated as `key`, of a named commit.
+    fn keyed_as(key: store::Key) -> Box<super::Keying> {
+        Box::new(move |_, _, _| (Ok(key.clone()), Some("cd".repeat(20))))
+    }
+
+    /// The revision a stand-in checkout's run states.
+    fn stated_stand_in() -> Box<super::Stating> {
+        Box::new(|_| Ok(vec![("ATOMOS_STAND_IN".to_owned(), "stated".to_owned())]))
+    }
+
+    /// Verifies: REQ-CI-6254. Technique: scenario on a workspace of the
+    /// test's own and a store holding its key's entry, of the Desktop's
+    /// program alone. Oracle: the two-path build of 2e09ef8e6bc, where the
+    /// release's tool alone held its checkout's path: the program is the
+    /// entry's bytes, the tool cargo's own build in the run's checkout, and
+    /// the Manual laid by it.
+    #[test]
+    fn a_run_that_takes_the_set_builds_the_release_s_tool_itself() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let root = scratch.path().join("checkout");
+        stand_in(&root, "fn main() {}\n");
+        let set = tool_and_stand_in();
+        let (key, places) = stored_entry(scratch.path());
+        let target = scratch.path().join("target");
+        let request = Request {
+            target: Some(target.clone()),
+            ..Request::default()
+        };
+        let (output, said) = Output::kept(false);
+        assert_eq!(
+            main(
+                &output,
+                &root,
+                (&set, &request),
+                (&*stated_stand_in(), &*keyed_as(key.clone())),
+                &places
+            ),
+            ExitCode::SUCCESS
+        );
+        assert!(
+            said.status()
+                .contains(&format!("release: taken {}", key.name())),
+            "{}",
+            said.status()
+        );
+        assert_eq!(
+            std::fs::read(target.join("release/stand-in")).expect("taken"),
+            STORED_STAND_IN,
+            "the entry's program, not built"
+        );
+        assert!(
+            target.join(RELEASE).join(RELEASE_TOOL).is_file(),
+            "the tool built by the run"
+        );
+        assert!(
+            target
+                .join(RELEASE)
+                .join(MANUAL)
+                .join(super::INDEX)
+                .is_file(),
+            "the manual laid by it"
+        );
+        // `--unchanged` after the take: held to the entry's sums, as taken;
+        // one byte changed, refused.
+        let unchanged = Request {
+            unchanged: true,
+            ..request.clone()
+        };
+        let again = |keyed: &super::Keying, target: &Path| {
+            let (output, said) = Output::kept(false);
+            let status = main(
+                &output,
+                &root,
+                (
+                    &set,
+                    &Request {
+                        target: Some(target.to_path_buf()),
+                        ..unchanged.clone()
+                    },
+                ),
+                (&*stated_stand_in(), keyed),
+                &places,
+            );
+            (status, said.status())
+        };
+        let (status, said) = again(&*keyed_as(key.clone()), &target);
+        assert_eq!(status, ExitCode::SUCCESS, "{said}");
+        assert!(
+            said.contains(&format!("release: unchanged {}, as taken", key.name())),
+            "{said}"
+        );
+        let laid = target.join("release/stand-in");
+        std::fs::remove_file(&laid).expect("removed");
+        std::fs::write(&laid, b"another program").expect("changed");
+        let (status, said) = again(&*keyed_as(key.clone()), &target);
+        assert_eq!(status, ExitCode::FAILURE, "{said}");
+        // No key, and the set the run's own build: cargo's word alone.
+        let own = scratch.path().join("own");
+        let (output, said) = Output::kept(false);
+        let built = Request {
+            target: Some(own.clone()),
+            ..request.clone()
+        };
+        let status = main(
+            &output,
+            &root,
+            (&set, &built),
+            (&*stated_stand_in(), &unkeyed),
+            &places,
+        );
+        assert_eq!(status, ExitCode::SUCCESS, "{}", said.status());
+        let (status, said) = again(&unkeyed, &own);
+        assert_eq!(status, ExitCode::SUCCESS, "{said}");
+        assert!(said.contains("as cargo compiled nothing anew"), "{said}");
+    }
+
+    /// Verifies: REQ-CI-6256. Technique: scenario on a workspace of the
+    /// test's own, its revision a stand-in's. Oracle: specification -- what
+    /// the store's unit builds an entry of is the set compiled as a release
+    /// compiles it, cargo's messages kept, the Manual not laid.
+    #[test]
+    fn the_store_s_build_compiles_the_set_alone_and_keeps_cargo_s_messages() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let root = scratch.path().join("checkout");
+        stand_in(&root, "fn main() {}\n");
+        std::fs::write(
+            root.join("ci/revision.py"),
+            "print('ATOMOS_COMMIT=0123abc')\nprint('ATOMOS_COMMIT_DATE=2026-12-31')\n",
+        )
+        .expect("a stand-in");
+        let target = scratch.path().join("target");
+        let messages = scratch.path().join("messages");
+        let chosen = Chosen {
+            set: vec![member("stand-in", RELEASE, Kind::Beside)],
+            tested: Vec::new(),
+        };
+        super::compiled(
+            &root,
+            &chosen,
+            &target,
+            Some(&messages),
+            &Output::kept(false).0,
+        )
+        .expect("compiled");
+        assert!(target.join("release/stand-in").is_file());
+        assert!(
+            !target.join(RELEASE).join(MANUAL).exists(),
+            "no Manual laid"
+        );
+        assert!(
+            std::fs::read_to_string(&messages)
+                .expect("kept")
+                .contains("compiler-artifact")
+        );
+        // A set without the release's tools: none to build beside it.
+        super::tools_built(
+            &Asked {
+                root: &root,
+                set: &chosen.set,
+                tested: &[],
+                configured: &[],
+                target: &target,
+                unchanged: false,
+                messages: None,
+                measured: false,
+            },
+            &Output::kept(false).0,
+        )
+        .expect("nothing to build");
+        assert!(!target.join(RELEASE).join(RELEASE_TOOL).exists());
+    }
+
+    /// Verifies: REQ-CI-6257. Technique: scenario on a workspace of the
+    /// test's own whose set was taken from a store holding its key: a run
+    /// of the release tier, then a build for measuring. Oracle: finding 2
+    /// of the review of releasesetonce: each builds its own, says `release:
+    /// built <key>: <why>` under its key as every build is counted, and
+    /// forgets what was taken before.
+    #[test]
+    fn a_run_that_publishes_or_measures_builds_its_own_and_says_so_under_its_key() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let root = scratch.path().join("checkout");
+        stand_in(&root, "fn main() {}\n");
+        let set = tool_and_stand_in();
+        let (key, places) = stored_entry(scratch.path());
+        let (stated, keyed) = (stated_stand_in(), keyed_as(key.clone()));
+        let target = scratch.path().join("target");
+        let request = Request {
+            target: Some(target.clone()),
+            ..Request::default()
+        };
+        let run = |chosen: &Chosen, request: &Request, places: &store::Places| {
+            let (output, said) = Output::kept(false);
+            let status = main(
+                &output,
+                &root,
+                (chosen, request),
+                (&*stated, &*keyed),
+                places,
+            );
+            (status, said.status())
+        };
+        assert_eq!(run(&set, &request, &places).0, ExitCode::SUCCESS, "taken");
+        let kept = target.join(RELEASE).join(store::TAKEN).join("set");
+        assert!(kept.is_dir(), "what was taken kept");
+        let publishing = store::Places {
+            tier: Some(crate::model::Tier::Release.word().to_owned()),
+            ..places.clone()
+        };
+        let (status, said) = run(&set, &request, &publishing);
+        assert_eq!(status, ExitCode::SUCCESS);
+        assert!(
+            said.contains(&format!(
+                "release: built {}: a run that publishes",
+                key.name()
+            )),
+            "{said}"
+        );
+        assert!(!kept.exists(), "what was taken forgotten");
+        assert_ne!(
+            std::fs::read(target.join("release/stand-in")).expect("built"),
+            STORED_STAND_IN,
+            "built by the run"
+        );
+        // The tool alone, built for measuring: not started.
+        let tool = Chosen {
+            set: set.set[..1].to_vec(),
+            tested: Vec::new(),
+        };
+        let measured = Request {
+            measured: true,
+            ..request.clone()
+        };
+        let (status, said) = run(&tool, &measured, &places);
+        assert_eq!(status, ExitCode::SUCCESS);
+        assert!(
+            said.contains(&format!(
+                "release: built {}: a build for measuring",
+                key.name()
+            )),
+            "{said}"
         );
     }
 
@@ -2257,10 +2914,13 @@ mod tests {
     }
 
     /// Requirement: cargo's and rustup's homes are their variables, or
-    /// their directories in the user's home; the compiler's commit is what
-    /// `rustc -vV` says, and refused where it says none. Technique:
-    /// equivalence classes. Oracle: cargo's and rustup's documentation,
-    /// rustc's answer.
+    /// their directories in the user's home, and the directory of
+    /// crates.io's crates cargo's home names is remapped with them; the
+    /// compiler's commit is what `rustc -vV` says, and refused where it
+    /// says none. Technique: equivalence classes -- a home reading
+    /// crates.io, the host's crate store, no TOML. Oracle: cargo's and
+    /// rustup's documentation, rustc's answer, finding 2 of the fourth
+    /// interdiff review of releasesetonce.
     #[test]
     fn the_homes_and_the_compiler_s_commit_are_read_as_the_tools_say_them() {
         let set = |name: &str| match name {
@@ -2277,6 +2937,39 @@ mod tests {
             super::homes(&home),
             (PathBuf::from("/h/.cargo"), PathBuf::from("/h/.rustup"))
         );
+        // The directory of crates.io's crates cargo's home names, where it
+        // names one: what the build writes as crates.io's neutral place.
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let cargo_home = scratch.path().join("cargo");
+        std::fs::create_dir(&cargo_home).expect("made");
+        let in_scratch = |name: &str| match name {
+            "CARGO_HOME" => Some(cargo_home.clone().into_os_string()),
+            _ => Some("/r".into()),
+        };
+        assert_eq!(
+            super::homes_and_crates(&in_scratch).expect("read"),
+            (cargo_home.clone(), None, PathBuf::from("/r")),
+            "a home that reads crates.io"
+        );
+        std::fs::write(
+            cargo_home.join("config.toml"),
+            super::store::crates_config(),
+        )
+        .expect("written");
+        assert_eq!(
+            super::homes_and_crates(&in_scratch).expect("read"),
+            (
+                cargo_home.clone(),
+                Some(PathBuf::from(super::store::CRATES)),
+                PathBuf::from("/r")
+            ),
+            "a home that reads the host's crate store"
+        );
+        std::fs::write(cargo_home.join("config.toml"), "[source\n").expect("written");
+        assert!(matches!(
+            super::homes_and_crates(&in_scratch),
+            Err(Error::Store(_))
+        ));
         assert_eq!(
             super::commit_of("rustc 1.101.0\ncommit-hash: 0123\nhost: x\n").expect("said"),
             "0123"
