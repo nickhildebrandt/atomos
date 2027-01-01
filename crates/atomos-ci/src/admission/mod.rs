@@ -99,7 +99,12 @@
 //! it held or reserved in mebibytes (`-` where neither was measured, where
 //! the kernel killed any process for want of memory in its groups or in
 //! the runner's own group while it ran, or where that is not known) and
-//! the seconds it waited for room. A test is told the file it names the
+//! the seconds it waited for room; and on a second line, after
+//! [`PEAK`], what the kernel counted as the most its two groups ever held
+//! (`memory.peak`, the page cache among it), added, in mebibytes -- said
+//! beside the held measure, which admits a test, never in its place, and
+//! both said in the run's log as each test ends, `<test>: held <n> MiB,
+//! kernel peak <n> MiB`. A test is told the file it names the
 //! case it ran in, `<results>/<test>.case` ([`CASE`]), and is handed what the
 //! stage and the driver placed for every test ([`PLACED`]): the run's
 //! records, its directory, the pinned programs, the tier and the
@@ -162,6 +167,12 @@ pub const OVERRAN: i32 = 124;
 /// The status a test whose program could not be started is written with:
 /// a shell's for a program it cannot run.
 pub const UNSTARTED: i32 = 127;
+
+/// The word the second line of a test's `<results>/<test>.done` begins
+/// with, before the kernel's most of its groups in mebibytes, `-` where it
+/// ran in none or one could not be read: what the stage's shell reads of
+/// the file, its first line alone, stays as it was.
+pub const PEAK: &str = "kernel-peak";
 
 /// The variable a test is told its group under `builds/` in, which
 /// `atomos_testkit::contention` reads.
@@ -404,6 +415,22 @@ impl Running {
         processes(self.groups.as_ref(), pid, host)
     }
 
+    /// The kernel's own most of its groups (`memory.peak`, cgroup-v2.rst),
+    /// added, in mebibytes: what they ever held, the page cache of files
+    /// among it, from their making to now -- said beside the most it held
+    /// ([`Running::peak`]), which admits it, never in its place (the
+    /// coordinator's ruling of 2026-12-31 09:42: the held measure stays).
+    /// None where it runs in no groups of its own, or where a group's
+    /// cannot be read.
+    fn kernel_peak(&self) -> Option<u64> {
+        let groups = self.groups.as_ref()?;
+        let mut sum = 0_u64;
+        for group in groups {
+            sum = sum.saturating_add(Group::at(group.as_path()).memory_peak().ok()?);
+        }
+        Some(sum >> 20)
+    }
+
     /// Its groups' memory read, the most kept.
     fn measured(&mut self) {
         if let Some(held) = self.holding() {
@@ -583,7 +610,7 @@ impl Runner<'_> {
                 use std::io::Write as _;
                 let mut file = file;
                 writeln!(file, "{}", atomos_error::said(&error)).map_err(unwritten)?;
-                return written(run, &test.name, &format!("{UNSTARTED} 0 - 0\n"));
+                return written(run, &test.name, &format!("{UNSTARTED} 0 - 0\n{PEAK} -\n"));
             }
         };
         let groups = run.scope.as_ref().map(|scope| {
@@ -918,12 +945,28 @@ impl Runner<'_> {
             (false, ..) | (true, None, 0) => "-".to_owned(),
             (true, peak, reserved) => peak.unwrap_or(0).max(reserved).to_string(),
         };
+        let kernel = running
+            .kernel_peak()
+            .map_or_else(|| "-".to_owned(), |peak| peak.to_string());
         let done = format!(
-            "{status} {:.3} {peak} {:.3}\n",
+            "{status} {:.3} {peak} {:.3}\n{PEAK} {kernel}\n",
             seconds.as_secs_f64(),
             waited.as_secs_f64()
         );
         written(self.run, &running.name, &done)?;
+        let known = |figure: &str| {
+            if figure == "-" {
+                "not known".to_owned()
+            } else {
+                format!("{figure} MiB")
+            }
+        };
+        self.output.note(&format!(
+            "{}: held {}, kernel peak {}",
+            running.name,
+            known(&peak),
+            known(&kernel)
+        ));
         if status != 0 {
             self.kept(&running.name, &running.name, &done);
         }
@@ -1080,7 +1123,7 @@ fn processes(groups: Option<&[PathBuf; 2]>, pid: Option<u32>, host: &room::Host)
     match groups {
         Some(groups) => groups
             .iter()
-            .filter_map(|group| control_groups::processes(group).ok())
+            .filter_map(|group| Group::at(group.as_path()).every_process().ok())
             .flatten()
             .collect(),
         None => pid.map_or_else(Vec::new, |pid| host.descendants(pid)),
