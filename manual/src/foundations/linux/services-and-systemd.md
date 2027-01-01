@@ -191,9 +191,11 @@ past is detectable with the verification key kept elsewhere. This is
   itself, as [Journal integrity](../../concepts/journal-integrity.md)
   explains.
 - A project never writes a unit: a service runs because a module that needs
-  it describes it.
-  [Run a Debian service](../../guides/services/run-a-debian-service.md) is
-  the guide to declaring one.
+  it describes it. [Choose where a program of your own
+  runs](../../guides/services/choose-where-a-program-runs.md) is the guide to
+  declaring a service of the project's, and [Workloads and the entries that
+  keep their data](../../concepts/workloads.md) explains the other way a
+  program of a project's runs, from an image in the cluster.
 
 ## Specifications
 

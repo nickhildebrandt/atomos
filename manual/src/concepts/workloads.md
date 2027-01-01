@@ -339,6 +339,7 @@ the statement that a machine is gone for good with its own row (M5.118).
 
 ## Related
 
+- [Choose where a program of your own runs](../guides/services/choose-where-a-program-runs.md)
 - [The management plane](the-management-plane.md)
 - [The velocity brake](the-velocity-brake.md)
 - [Updates and boot assessment](updates-and-boot-assessment.md)

@@ -7,9 +7,11 @@ area: services
 
 Make a service of the project's reachable from the networks you name and
 from no other. Two fields of the service's entry in the machine's file do
-it: `speaks` and `reachable_from`. A person's own software comes as a
-finished image ([Workloads and the entries that keep their
-data](../../concepts/workloads.md)).
+it: `speaks` and `reachable_from`. Whether a program of your own runs as
+a workload from an image in the site's cluster or as a native service of a
+machine is the subject of [Choose where a program of your own
+runs](choose-where-a-program-runs.md) and of [Workloads and the entries
+that keep their data](../../concepts/workloads.md).
 
 ## Before you begin
 
@@ -23,7 +25,9 @@ data](../../concepts/workloads.md)).
 
 `speaks` names the protocols the service answers in, such as `http`. Each
 protocol's standard gives its port, 80 for HTTP. A program that listens on
-another port says it after a slash, `http/8080`.
+another port says it after a slash, `http/8080`. Software that atomos's
+catalogue of protocols does not describe, such as a program of your own,
+says its transport and its port, `tcp/9123` or `udp/9123`.
 
 ## Decide from where it is reached
 

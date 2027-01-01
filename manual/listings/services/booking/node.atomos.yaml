@@ -1,0 +1,37 @@
+# node -- the machine the site's cluster runs on: a virtual machine with a
+# pool for what the cluster keeps, and a vault the hypervisor opens.
+
+target: vm
+keyboard: gb
+locale: en_GB.UTF-8
+sleep: never  # a server of the cluster works through the night
+file_cache: 50%  # of the memory left once what the machine runs has its share
+
+# A member of a cluster stands at an address of its own, which the others
+# know it by; the office's router is its way to the internet.
+networks:
+  - network: private
+    address: 192.168.10.20
+    gateway: 192.168.10.1
+
+# The resolvers it asks, as no machine of the project serves the office's
+# names.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+pools:
+  - name: data
+    capacity: 16GiB
+    disks: 1
+    encrypted: true
+
+vault:
+  unlock: hypervisor
+
+updates: { reachable_from: [private] }
+
+# What holds the build, with why it is right anyway.
+acknowledge:
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the cluster's objects follow from the project's lines, and the app keeps no data of its own
