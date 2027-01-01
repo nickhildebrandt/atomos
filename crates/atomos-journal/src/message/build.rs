@@ -646,6 +646,26 @@ messages! {
         finding: None,
     };
 
+    /// Intel's microcode the image lays, held to its kernel's table of the oldest acceptable microcode.
+    MICROCODE_HELD = {
+        id: "microcode-held",
+        message_id: 0x2207_8d1d_f517_480d_b3a0_6007_8edb_9408,
+        kind: Information,
+        category: Build,
+        title: "The microcode is as new as the kernel accepts",
+        explanation: "The kernel's step held Intel's microcode it lays to the \
+                      table of the oldest microcode the line's kernel \
+                      accepts, by which the kernel says `old_microcode` \
+                      of a processor: every processor and platform the \
+                      table names or an update serves is brought to its \
+                      revision. The line names both releases, how many \
+                      were judged, and how many of processors that cannot \
+                      have the line's processor level, which no atomos \
+                      image runs on, were not.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// A firmware release's licence table named a file the image does not hold.
     FIRMWARE_FILE_NOT_HELD = {
         id: "firmware-file-not-held",

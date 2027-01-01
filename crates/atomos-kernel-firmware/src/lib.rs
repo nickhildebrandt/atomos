@@ -12,6 +12,12 @@
 //!   the licence of each.
 //! - [`selection`]: what a set of modules asks of it, as far as the
 //!   project's consent admits (decision 0118).
+//! - [`microcode`]: the one reader of Intel's microcode updates, as the
+//!   kernel's early loader reads a file of them.
+//! - [`minimum`]: the one reader of the kernel's table of the oldest
+//!   acceptable microcode, and a set of updates judged against it as the
+//!   kernel judges a running processor (decision 0416 as amended
+//!   2027-01-01: no image carries microcode its own kernel calls old).
 //!
 //! ```
 //! use std::collections::BTreeMap;
@@ -52,12 +58,17 @@
 //!
 //! `WHENCE` is a format of its own, another project's, and the crate that
 //! owns a format reads it (§5a); the selection is the one place a module's
-//! firmware names become files, which the kernel step lays and its tests
-//! and claims read back. Of this project it depends on
-//! `atomos-kernel-modules` alone, for a module's name as kmod compares one.
+//! firmware names become files, which the kernel step lays and its tests and
+//! claims read back. Intel's microcode updates and the kernel's table of the
+//! oldest acceptable ones are two more formats of what the kernel loads as
+//! firmware, read here for the same step, which holds the microcode it lays
+//! to the table. Of this project it depends on `atomos-kernel-modules` alone,
+//! for a module's name as kmod compares one.
 
 #![forbid(unsafe_code)]
 
 pub mod families;
+pub mod microcode;
+pub mod minimum;
 pub mod selection;
 pub mod whence;
