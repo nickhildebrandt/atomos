@@ -487,6 +487,15 @@ pub enum Step {
         /// What it points to.
         target: String,
     },
+    /// Every program, library and object a C or C++ build but GN's
+    /// installed, and every member of each static library, held to its
+    /// variadic functions handing their floating-point arguments on: none
+    /// that LLVM compiled with a prologue that probes its stack in a loop,
+    /// which reads them as zero (measurement 0584; REQ-BUILD-795), as each
+    /// file's own debugging information and code say it, and no file of
+    /// code that no debugging information describes -- read before
+    /// [`Step::SeparateDebug`] takes the first away.
+    Variadic,
     /// The debug information of every ELF file installed separated into
     /// an artefact of its own, which is never shipped: the profile's `-g`,
     /// and what Rust's standard library carries into a static library.
@@ -583,6 +592,12 @@ impl fmt::Display for Step {
             Self::Unpack { file, into } => write!(formatter, "unpack {file} into {into}"),
             Self::Install { from, to, mode } => write!(formatter, "install {from} as {to} {mode}"),
             Self::Link { path, target } => write!(formatter, "link {path} -> {target}"),
+            Self::Variadic => write!(
+                formatter,
+                "hold every program, library and object under {DESTINATION} to debugging \
+                 information that describes its code and to no variadic function LLVM compiled \
+                 with a prologue that probes its stack in a loop"
+            ),
             Self::SeparateDebug => write!(
                 formatter,
                 "separate the debug information of every ELF file under {DESTINATION}"
@@ -976,6 +991,15 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
     // `strip = "symbols"` never reaches (zlib-rs's libz.so.1: 5.5 MB in
     // M24.2's evidence build).
     if shipped && !recipe.build.kernel_s_own() {
+        // What a C or C++ build compiled, read before its debugging
+        // information goes: LLVM's x86-64 backend loses a variadic
+        // function's floating-point arguments where its prologue probes in
+        // a loop (measurement 0584), and a recipe with such a function is
+        // built by GCC. GN's build, which takes its compiler and every
+        // flag from its own files, is not held (roadmap M24.115).
+        if recipe.build.language() == Language::C && !recipe.build.own_compiler() {
+            steps.push(Step::Variadic);
+        }
         steps.push(Step::SeparateDebug);
     }
     Plan {
@@ -2342,7 +2366,9 @@ tag_tree:
     /// written by its Python; thin LTO's cache passed off; and where the
     /// recipe holds a target's link to flags, what GN gives that link
     /// captured and held with the record (brief chromiumbuild; its review,
-    /// findings 3 and 4). Technique: one recipe of the kind, planned whole.
+    /// findings 3 and 4); and its variadic functions not held, as GN takes
+    /// its own flags (roadmap M24.115; the review of clangvariadic,
+    /// decision 2). Technique: one recipe of the kind, planned whole.
     /// Oracle: GN's `gn help gen`,
     /// `gn help args` (`--list --json`), `gn help desc` and ninja's `-C`.
     #[test]

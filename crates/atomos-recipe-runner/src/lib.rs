@@ -34,8 +34,10 @@
 //!   ([`SWITCHES`]), the configuration's log held to every run-check having
 //!   run its program, each program's symbols held to every string its link
 //!   was asked to set ([`symbols`]), the flags GN gives a target's link held
-//!   to each its recipe names ([`linked`]), the debug information separated
-//!   ([`debug`]).
+//!   to each its recipe names ([`linked`]), every program and library a C
+//!   or C++ build installed held to its variadic functions handing their
+//!   floating-point arguments on ([`variadic`]), the debug information
+//!   separated ([`debug`]).
 //!
 //! The first step that fails ends the build, named by its place in the plan
 //! and by what the plan prints of it ([`Failed`]).
@@ -83,6 +85,7 @@
 
 pub mod debug;
 pub mod unpack;
+pub mod variadic;
 
 use std::path::{Path, PathBuf};
 
@@ -359,6 +362,10 @@ pub enum Cause {
     /// The debug information could not be separated.
     #[error("the debug information could not be separated")]
     Debug(#[from] debug::Unseparated),
+    /// The programs and libraries installed do not each hand a variadic
+    /// function's floating-point arguments on.
+    #[error("the variadic functions installed do not hold")]
+    Variadic(#[from] variadic::Refused),
 }
 
 /// Every variable a program of `order` sees, in order: the facility's --
@@ -543,6 +550,7 @@ fn taken(
             let link = made_for(root, path)?;
             std::os::unix::fs::symlink(target, &link).map_err(unwritten(&link))
         }
+        Step::Variadic => Ok(variadic::held(root)?),
         Step::SeparateDebug => Ok(debug::separated(root, variables, start)?),
     }
 }

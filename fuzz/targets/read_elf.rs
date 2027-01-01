@@ -1,28 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-324, REQ-BUILD-703. Technique: property. Oracle: invariant.
+//! Verifies: REQ-IMAGE-1, REQ-IMAGE-2, REQ-IMAGE-3, REQ-IMAGE-324, REQ-BUILD-703, REQ-BUILD-795. Technique: property. Oracle: invariant.
 //!
-//! A program or a library as `atomos_elf` reads it: what it asks of
-//! the loader, the libraries it loads itself by its dlopen notes, its
-//! dynamic symbols and their versions, whether it keeps LLVM's coverage
-//! counters, how it was linked to be hard to exploit, its property note
-//! among it, whether it is a library or a program, a library's interface
-//! to a linker, whether its header alone says a relocatable object (of
-//! either class and byte order), and what its `.comment` section says
-//! made it -- what the build reads of every program it lays into an image
-//! and of each library one needs, and what a recipe's artefact's interface
-//! digest reads of a library (§7: every parser boundary). Whatever the
-//! bytes hold -- headers that point past their end, a count of sections the
-//! first header says, names past their table, a hash table's chain that
-//! never ends, versions that name one another, a file type no reader reads
-//! -- the reading ends in an answer or in a message, never in a panic; and
-//! what `read` refuses, every reader refuses for its reason, judged once.
+//! A program or a library as `atomos_elf` reads it: what it asks of the
+//! loader, the libraries it loads itself by its dlopen notes, its dynamic
+//! symbols and their versions, whether it keeps LLVM's coverage counters,
+//! how it was linked to be hard to exploit, its property note among it,
+//! whether it is a library or a program, a library's interface to a linker,
+//! whether its header alone says a relocatable object (of either class and
+//! byte order), what its `.comment` section says made it, and its variadic
+//! functions as its debugging information describes them -- what the build
+//! reads of every program it lays into an image and of each library one
+//! needs, what a recipe's artefact's interface digest reads of a library,
+//! and what the recipe runner holds a build's functions to (§7: every
+//! parser boundary). Whatever the bytes hold -- headers that point past
+//! their end, a count of sections the first header says, names past their
+//! table, a hash table's chain that never ends, versions that name one
+//! another, a file type no reader reads, debugging entries that name one
+//! another or a form no producer writes -- the reading ends in an answer or
+//! in a message, never in a panic; and what `read` refuses, every reader
+//! refuses for its reason, judged once. Among its seeds, `variadic-looped`
+//! and `variadic-object` are a static program and an object file Clang 19
+//! compiled with `-g` and `-fstack-clash-protection`, a variadic function's
+//! frame of 40 KiB probed in a loop, the object's debugging information
+//! relocated as it is read.
 //!
 //! Checksums: none.
 
 /// One run: the input read as a program, and asked whether it is measured,
-/// how it is hardened, what it loads itself, what its symbols are and what
-/// made it -- which a program read says the same of as anything else.
+/// how it is hardened, what it loads itself, what its symbols are, what
+/// made it and which of its functions are variadic -- which a program read
+/// says the same of as anything else.
 fn exercise(data: &[u8]) {
     let measured = atomos_elf::measured(data);
     let hardening = atomos_elf::hardening(data);
@@ -31,6 +39,7 @@ fn exercise(data: &[u8]) {
     let comments = atomos_elf::comments(data);
     let library = atomos_elf::library(data);
     let interface = atomos_elf::interface(data);
+    let variadic = atomos_elf::variadic(data);
     // An artefact holding it has an interface digest, a function of it,
     // whatever it is: a library read whole or anything else held whole.
     let mut artefact = atomos_recipe::artefact::Artefact::new();
@@ -77,14 +86,16 @@ fn exercise(data: &[u8]) {
             assert_eq!(interface, Err(error));
             // An object file (`ET_REL`, little-endian, as its bytes say,
             // never as what `read` said of it) is no program, but says what
-            // made it, and its sections, all the same; whatever else is no
-            // program is none to them either, for the same reason.
+            // made it, its sections and its variadic functions all the
+            // same; whatever else is no program is none to them either,
+            // for the same reason.
             let object_file = data.get(16..18) == Some(&[1, 0][..]);
             if error == atomos_elf::Error::NotProgram {
                 assert!(object_file, "no program, and no object file");
             } else {
                 assert_eq!(comments, Err(error));
                 assert_eq!(atomos_elf::section(data, b".comment"), Err(error));
+                assert_eq!(variadic.as_ref().err(), Some(&error));
             }
         }
     }
@@ -121,6 +132,21 @@ fn exercise(data: &[u8]) {
     }
     if let Err(error) = hardening {
         let _ = error.to_string();
+    }
+    match variadic {
+        // Each function's prologue read whatever its code holds.
+        Ok(functions) => {
+            for function in &functions {
+                let _ = function.exposed();
+            }
+        }
+        // Code refused as undescribed has no `.debug_info` to describe it.
+        Err(atomos_elf::Error::Undescribed) => {
+            assert_eq!(atomos_elf::section(data, b".debug_info"), Ok(None));
+        }
+        Err(error) => {
+            let _ = error.to_string();
+        }
     }
     match comments {
         // Each a string the section holds between its NULs, none empty.
