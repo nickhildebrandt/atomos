@@ -1138,6 +1138,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`revocation-part-unread`](#revocation-part-unread) | every program that verifies a TLS peer | A part of the revocation check did not read: the last that read answers |
 | [`revocation-source-ended`](#revocation-source-ended) | every program that verifies a TLS peer | The revocation source stopped renewing: newer lists are not taken |
 | [`revocation-list-current`](#revocation-list-current) | every program that verifies a TLS peer | The revocation list is current again |
+| [`database-notice`](#database-notice) | every service on a database | The database sent a notice |
 | [`golden-written`](#golden-written) | every test | A golden file was written |
 | [`microphones-not-listed`](#microphones-not-listed) | the Camera and the Sound Recorder | The microphones could not be listed |
 
@@ -14734,6 +14735,18 @@ The program, which had said its revocation list missing, late or unreadable, jud
 ### What to do
 
 Nothing: this is the end of the earlier warning.
+
+## database-notice
+
+**The database sent a notice.** · Said by every service on a database · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e5ea8486a05d4b2fa2c68b9a097863f1`
+
+### What it says
+
+PostgreSQL sent a notice on one of the service's connections, or libpq said one about the connection: something that did not stop the command, such as a deprecated setting, a name cut to its length, or a warning a function raised. The entry's text names the notice by its SQLSTATE, as notice of SQLSTATE 01000, or says notice of no SQLSTATE where it has none, as libpq's own notices have none; never the server's message, a peer's words, which the entry does not hold. ATOMOS_DATABASE_SEVERITY names its severity as the server does (WARNING, NOTICE, INFO or LOG) and ATOMOS_DATABASE_SQLSTATE its code, where it gives them. A notice of DEBUG is said as a debug line, at the detail of debug alone.
+
+### What to do
+
+Nothing, where the code is one the service's statements raise on purpose. A notice that recurs names by its code what the service's statements or its migrations should change: read the code in PostgreSQL's appendix of error codes.
 
 ## golden-written
 

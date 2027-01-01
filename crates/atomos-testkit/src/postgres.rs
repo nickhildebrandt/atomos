@@ -227,6 +227,14 @@ impl Postgres {
         format!("{initdb}\n{said}")
     }
 
+    /// The directory of the server's socket, which a client of libpq is
+    /// handed as its `host` (PostgreSQL 17's documentation, section 32.1.2:
+    /// a host that begins with a slash names the socket's directory).
+    #[must_use]
+    pub fn socket_directory(&self) -> &Path {
+        self.socket.path()
+    }
+
     /// The server's socket.
     fn path(&self) -> PathBuf {
         self.socket.path().join(".s.PGSQL.5432")
@@ -784,6 +792,25 @@ mod tests {
             lines: Mutex::new(mpsc::channel().1),
         };
         (server, listener)
+    }
+
+    /// Verifies: the directory a client of libpq is handed as its `host` is
+    /// the one that holds the socket the server listens on.
+    /// Technique: a worked example: the played server's directory.
+    /// Oracle: PostgreSQL 17's documentation, section 32.1.2: a host that
+    /// begins with a slash names the directory of the socket
+    /// `.s.PGSQL.<port>`.
+    #[test]
+    fn a_server_s_socket_directory_holds_the_socket_it_listens_on() {
+        let (server, _listener) = played();
+        let directory = server.socket_directory();
+        assert!(directory.is_absolute(), "{}", directory.display());
+        assert_eq!(directory.join(".s.PGSQL.5432"), server.path());
+        assert!(
+            directory.join(".s.PGSQL.5432").exists(),
+            "{}",
+            directory.display()
+        );
     }
 
     /// Verifies: a login sends the startup message, keeps the settings the

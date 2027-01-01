@@ -24,11 +24,15 @@
 //!   own type, bound within its bound and read in its type's form alone
 //!   (DAS-700 to DAS-702);
 //! - [`ledger`]: the ledger's tables in a service's database, its replica
-//!   append-only by privilege (DDS-101, DDS-801).
+//!   append-only by privilege (DDS-101, DDS-801);
+//! - [`connection`]: Diesel's connection over atomos's own binding of libpq
+//!   (`atomos-libpq`; decision 0422, D-20261227-1953-5): a start under a
+//!   deadline, statements prepared once by Diesel's cache, errors by their
+//!   SQLSTATE, Diesel's transactions kept to the server's, and every notice
+//!   said in the journal.
 //!
-//! The connection that runs these -- the pool, the migration runner and the
-//! service's wiring -- is the second part (roadmap M5.29), on atomos's own
-//! binding of libpq (D-20261227-1953-5).
+//! What runs these -- the pool, the migration runner and the service's
+//! wiring -- is the next part (roadmap M5.29).
 //!
 //! A service's migrations are made a set once, refused where one breaks a
 //! rule, and taken by phase for the planner's step:
@@ -53,6 +57,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod connection;
 pub mod document;
 pub mod failure;
 pub mod ledger;

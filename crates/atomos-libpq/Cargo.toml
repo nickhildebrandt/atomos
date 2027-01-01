@@ -1,0 +1,57 @@
+[package]
+name = "atomos-libpq"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+# The one crate that links libpq: cargo refuses a second.
+links = "pq"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "libpq, PostgreSQL's client library, through atomos's own binding (decision 0422): a connection started without blocking, commands sent and their results read only inside their rows and columns, every notice handed to the connection's receiver, a connection string read by libpq's own parser -- the one crate that links libpq"
+
+[package.metadata.atomos]
+domain = "machine"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A notice receiver's body contained, a foreign call's failure named, and
+# a text handed to C refused where it holds a NUL (decision 0422 section 5).
+atomos-foreign = { workspace = true }
+# The one wait on a descriptor, which a connection's start waits on its
+# socket by under its deadline (section 32.1 of PostgreSQL's documentation:
+# `connect_timeout` is ignored by the start that does not block).
+atomos-syscall = { workspace = true }
+# The kernel's error a failed wait answers.
+atomos-syscall-process = { workspace = true }
+# Its error type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A refusal said with every cause in the tests (§5d rule 39).
+atomos-error = { workspace = true }
+# The transaction status a server the test plays reports
+# (tests/stand_in.rs).
+atomos-pgwire = { workspace = true }
+# The sysroot's answer of its component libpq -- the release and the
+# SHA-256 of its pin -- which the binding's header names.
+atomos-sysroot = { workspace = true }
+# The oracle PostgreSQL the binding is held to, the server a test plays
+# in its place, and the properties' configuration (§5d rules 30 and 33).
+atomos-testkit = { workspace = true }
+# Any result's shape and values, any field's bytes (§7).
+proptest = { workspace = true }
+# The directory of a socket that takes a connection and never answers.
+tempfile = { workspace = true }
+
+[build-dependencies]
+# The pinned library of the project's sysroot, Debian's libpq5, held to
+# its pin and linked from there alone, never a host's
+# (docs/build/sysroot.md).
+atomos-sysroot = { workspace = true }
+
+[lints]
+workspace = true
