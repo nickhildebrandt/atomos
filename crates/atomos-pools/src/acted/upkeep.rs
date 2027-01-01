@@ -17,7 +17,9 @@ use atomos_zfs::Zfs;
 use atomos_zfs::dataset::Property;
 
 /// The room each dataset of `room` keeps on the pool `pool` set as its
-/// `reservation`, the journal's for `journals` journals: one refused for
+/// `reservation`, the journal's for `journals` journals -- and the one
+/// `bounded` names, the diagnostic record's where the image raises detail
+/// (decision 0352), also held to that room as its `quota`: one refused for
 /// room asked once more after the frees the pool defers are free
 /// ([`Zfs::settled`]), one the pool still has no room for said, and the
 /// unit failed, the rest set all the same.
@@ -28,7 +30,7 @@ use atomos_zfs::dataset::Property;
 pub(super) fn reserved(
     zfs: &Zfs,
     (pool, journals): (&str, u64),
-    room: &[(String, Room)],
+    (room, bounded): (&[(String, Room)], Option<&str>),
     told: &mut Told,
 ) -> Result<(), String> {
     let size = zfs.pool(pool).map_err(|why| said(&why))?.size();
@@ -44,6 +46,17 @@ pub(super) fn reserved(
                 &POOL_ROOM_NOT_RESERVED,
                 upkeep::unreserved(pool, one, bytes, (why.is_roomless(), &said(&why))),
             );
+        }
+        if bounded == Some(one.as_str()) {
+            let quota = zfs
+                .dataset(one)
+                .and_then(|dataset| dataset.set("quota", &bytes.to_string()));
+            if let Err(why) = quota {
+                told.fail(
+                    &POOL_ROOM_NOT_RESERVED,
+                    upkeep::unbounded(pool, one, bytes, &said(&why)),
+                );
+            }
         }
     }
     Ok(())

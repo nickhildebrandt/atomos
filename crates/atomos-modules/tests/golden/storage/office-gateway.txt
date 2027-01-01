@@ -208,6 +208,10 @@ profile "atomos-pool-reserve-system" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-pools mr,
+  # ReadWritePaths=/var/log/journal
+  /var/log/journal rwkl,
+  /var/log/journal/ rwkl,
+  /var/log/journal/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -705,6 +709,7 @@ Requires=atomos-pool-import-system.service
 Conflicts=shutdown.target
 After=atomos-pool-import-system.service
 Before=shutdown.target
+RequiresMountsFor=/var/log/journal
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
@@ -713,13 +718,14 @@ Slice=base-storage.slice
 OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools reserve system 4 system/atomos-journal journal system/atomos-keyring 67108864 system/atomos-kea 67108864 system/atomos-feeds 134217728 system/atomos-timesync 67108864 system/atomos-timers 67108864
+ExecStart=/usr/lib/atomos/atomos-pools reserve system 4 no-record system/atomos-journal journal system/atomos-keyring 67108864 system/atomos-kea 67108864 system/atomos-feeds 134217728 system/atomos-timesync 67108864 system/atomos-timers 67108864
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
 User=root
 Group=root
 PrivatePIDs=yes
+ReadWritePaths=/var/log/journal
 TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
