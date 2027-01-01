@@ -44,15 +44,17 @@
 //! `#[doc = "..."]`, and no plain comment, `////` among them, nor a string.
 //!
 //! What it guarantees, and what it does not: an item is found by its
-//! definition, as the lexer reads the file -- a comment names nothing --
-//! but not whether the definition is compiled, a `#[cfg]` aside; a mutated
-//! function and a tool's user's word are found as the import's rule finds
-//! a function, a whole word anywhere in the file's text ([`names`]), that
+//! definition, as the lexer reads the file -- a comment names nothing -- but
+//! not whether the definition is compiled, a `#[cfg]` aside; a mutated
+//! function and a tool's user's word are found as the import's rule finds a
+//! function, a whole word anywhere in the file's text ([`names`]; a function
+//! among the file's words read once, `words`, which answers alike), that
 //! the file names it, not that it defines it; a crate of a lock may stand
-//! there for another crate's sake. A file the item's row names that does
-//! not lex is said as no Rust the rule can read (fail closed).
+//! there for another crate's sake. A file the item's row names that does not
+//! lex is said as no Rust the rule can read (fail closed).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::ops::ControlFlow;
 
 use atomos_tsv::declaration::{Column, Declaration, WHY, declared};
 use atomos_tsv::list::rows;
@@ -204,9 +206,11 @@ fn last_segment(path: &str) -> Option<&str> {
     (depth == 0).then(|| &path[start..])
 }
 
-/// Whether `name` is a Rust identifier: a letter or `_`, then letters,
-/// digits and `_`.
-fn is_identifier(name: &str) -> bool {
+/// Whether `name` is a Rust identifier of ASCII: a letter or `_`, then
+/// letters, digits and `_` -- the one answer of the workspace's readers of
+/// Rust's names, the rules' and the CI's.
+#[must_use]
+pub fn is_identifier(name: &str) -> bool {
     name.bytes()
         .next()
         .is_some_and(|first| first.is_ascii_alphabetic() || first == b'_')
@@ -230,12 +234,22 @@ pub fn names(text: &str, word: &str) -> bool {
 }
 
 /// What a row's cells are resolved against: the tree, and the packages of
-/// its locks.
+/// its locks; and what a file names and defines, each read once a file,
+/// however many rows name it -- a list a program writes names one file in
+/// many rows.
 struct Resolver<'t> {
     /// The tree.
     tree: &'t Tree,
     /// Every package its locks hold, by name.
     packages: BTreeSet<String>,
+    /// The words of Rust of each file a row's function was looked up in
+    /// ([`words`]), by the file's path; none where the tree does not have
+    /// it.
+    words_by_file: HashMap<String, Option<HashSet<&'t [u8]>>>,
+    /// The items each file a row's item was looked up in defines
+    /// ([`definitions`]), or why it is no Rust the rule can read, by the
+    /// file's path; none where the tree does not have it.
+    definitions_by_file: HashMap<String, Option<Result<HashSet<String>, Finding>>>,
 }
 
 impl<'t> Resolver<'t> {
@@ -248,7 +262,12 @@ impl<'t> Resolver<'t> {
             .filter_map(|bytes| atomos_cargo::lock::read(&String::from_utf8_lossy(bytes)).ok())
             .flat_map(|lock| lock.packages.into_iter().map(|package| package.name))
             .collect();
-        Self { tree, packages }
+        Self {
+            tree,
+            packages,
+            words_by_file: HashMap::new(),
+            definitions_by_file: HashMap::new(),
+        }
     }
 
     /// Whether the tree holds `path`: a file, a link, or a directory with a
@@ -270,7 +289,7 @@ impl<'t> Resolver<'t> {
     /// Why `cell`, of the kind `kind`, names nothing the tree has, its row's
     /// other cells by their column `cells`; none where it does.
     fn unresolved(
-        &self,
+        &mut self,
         kind: &Kind,
         cell: &str,
         cells: &dyn Fn(&str) -> String,
@@ -288,26 +307,32 @@ impl<'t> Resolver<'t> {
             Kind::Item(column) => {
                 let file = cells(column);
                 let word = last_segment(cell).unwrap_or(cell);
-                match self.tree.file(&file) {
+                match self.definitions_of(&file) {
                     None => Some(format!(
                         "names `{cell}` in {file}, which the tree does not have"
                     )),
-                    Some(bytes) => match crate::syntax::lexed(&file, bytes, ID) {
-                        Err(unread) => Some(format!(
-                            "names `{cell}` in {file}, which {}",
-                            unread.message
-                        )),
-                        Ok((_, tokens)) => (!defines(tokens.stream(), word))
-                            .then(|| format!("names `{cell}`, which {file} no longer defines")),
-                    },
+                    Some(Err(unread)) => Some(format!(
+                        "names `{cell}` in {file}, which {}",
+                        unread.message
+                    )),
+                    Some(Ok(defined)) => (!defined.contains(word))
+                        .then(|| format!("names `{cell}`, which {file} no longer defines")),
                 }
             }
             Kind::Mutation(column) => {
                 let file = cells(column);
                 match mutated(cell) {
-                    Some(function) => {
-                        self.unnamed(&file, function, &format!("the function {function}"))
-                    }
+                    // An identifier, so a word of Rust in a text exactly
+                    // where it is one of the text's words ([`words`]).
+                    Some(function) => match self.words_of(&file) {
+                        None => Some(format!(
+                            "names the function {function} in {file}, which the tree does not \
+                             have"
+                        )),
+                        Some(words) => (!words.contains(function.as_bytes())).then(|| {
+                            format!("names the function {function}, which {file} no longer names")
+                        }),
+                    },
                     // A mutation whose function is no identifier is held as
                     // the import holds it: by its file alone.
                     None => (!self.holds(&file))
@@ -352,6 +377,35 @@ impl<'t> Resolver<'t> {
         }
     }
 
+    /// The words of Rust of the file at `file` ([`words`]), read the first
+    /// time a row asks; none where the tree does not have it.
+    fn words_of(&mut self, file: &str) -> Option<&HashSet<&'t [u8]>> {
+        let tree = self.tree;
+        self.words_by_file
+            .entry(file.to_owned())
+            .or_insert_with(|| tree.file(file).map(words))
+            .as_ref()
+    }
+
+    /// The items the file at `file` defines ([`definitions`]), lexed the
+    /// first time a row asks, or why it is no Rust the rule can read; none
+    /// where the tree does not have it.
+    fn definitions_of(&mut self, file: &str) -> Option<&Result<HashSet<String>, Finding>> {
+        let tree = self.tree;
+        self.definitions_by_file
+            .entry(file.to_owned())
+            .or_insert_with(|| {
+                tree.file(file).map(|bytes| {
+                    crate::syntax::lexed(file, bytes, ID).map(|(_, tokens)| {
+                        let mut defined = HashSet::new();
+                        definitions(tokens.stream(), &mut defined);
+                        defined
+                    })
+                })
+            })
+            .as_ref()
+    }
+
     /// Why the file at `file` does not name `word`, said as `said`; none
     /// where it does.
     fn unnamed(&self, file: &str, word: &str, said: &str) -> Option<String> {
@@ -367,29 +421,41 @@ impl<'t> Resolver<'t> {
     }
 }
 
-/// Whether `tokens`, at any depth, define an item named `word`: one of
-/// [`DEFINES`] and the name after it.
-fn defines(tokens: Stream<'_>, word: &str) -> bool {
+/// Every word of Rust of the file `bytes`: each run of ASCII letters,
+/// digits and `_`, as [`names`] bounds a word. An identifier is a word of
+/// Rust in a file's text exactly where it is one of these, so that every
+/// row of a file looks its function up here, the file read once. Read
+/// from the bytes, which hold the text's every letter, digit and `_` where
+/// [`names`] reads them -- a byte that is no character's, or one of a
+/// character beyond ASCII, is none of them either way.
+fn words(bytes: &[u8]) -> HashSet<&[u8]> {
+    bytes
+        .split(|byte| !(byte.is_ascii_alphanumeric() || *byte == b'_'))
+        .filter(|word| !word.is_empty())
+        .collect()
+}
+
+/// Every item `tokens` define, at any depth, added to `defined`: the name
+/// after each of [`DEFINES`].
+fn definitions(tokens: Stream<'_>, defined: &mut HashSet<String>) {
     let mut after_keyword = false;
     for token in tokens {
         match token {
             Token::Ident(ident) => {
                 let name = crate::syntax::unraw(&ident);
-                if after_keyword && name == word {
-                    return true;
+                let keyword = DEFINES.contains(&name.as_str());
+                if after_keyword {
+                    defined.insert(name);
                 }
-                after_keyword = DEFINES.contains(&name.as_str());
+                after_keyword = keyword;
             }
             Token::Group(group) => {
-                if defines(group.stream(), word) {
-                    return true;
-                }
+                definitions(group.stream(), defined);
                 after_keyword = false;
             }
             Token::Punct(_) | Token::Literal(_) => after_keyword = false,
         }
     }
-    false
 }
 
 /// What mends a row of the list at `path` whose subject is gone: a list a
@@ -423,7 +489,7 @@ fn named(declaration: &Declaration) -> Vec<&str> {
 /// Every row of the list at `path`, `text`, whose cells of a declared kind
 /// name nothing the tree has, and every kind the list's header declares
 /// that is none. A list whose declaration does not read is C-LISTS-1's.
-fn list_findings(path: &str, text: &str, resolver: &Resolver<'_>) -> Vec<Finding> {
+fn list_findings(path: &str, text: &str, resolver: &mut Resolver<'_>) -> Vec<Finding> {
     let Ok(declaration) = declared(text, open(path)) else {
         return Vec::new();
     };
@@ -488,75 +554,81 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
     }
 }
 
-/// Every word the documentation of the Rust sources of `tree` Clippy
-/// lints writes ([`LINTED`]): the runs of letters and digits of every
-/// `doc` attribute among a file's tokens. A file that does not lex writes
-/// none here; the compiler and the rules that read it refuse it.
-fn documented(tree: &Tree) -> BTreeSet<String> {
-    let mut words = BTreeSet::new();
+/// Of the words `listed`, those no documentation of the Rust sources of
+/// `tree` Clippy lints writes ([`LINTED`]) as a run of letters and digits
+/// of a `doc` attribute among a file's tokens ([`struck`]): each word
+/// struck from them as the first comment that writes it is read, and the
+/// reading stopped once none is left. A file that does not lex writes none
+/// here; the compiler and the rules that read it refuse it.
+fn unwritten<'w>(tree: &Tree, mut listed: HashSet<&'w str>) -> HashSet<&'w str> {
+    if listed.is_empty() {
+        return listed;
+    }
     for (path, bytes) in tree.under(LINTED) {
         if !crate::syntax::is_rust(path) {
             continue;
         }
-        if let Ok((_, tokens)) = crate::syntax::lexed(path, bytes, ID) {
-            documentation(tokens.stream(), &mut words);
+        if let Ok((_, tokens)) = crate::syntax::lexed(path, bytes, ID)
+            && struck(tokens.stream(), &mut listed).is_break()
+        {
+            break;
         }
     }
-    words
+    listed
 }
 
-/// The words of every `doc` attribute among `tokens`, at any depth, added
-/// to `words`: an attribute's `#`, an inner one's `!`, and its brackets
+/// `listed` without the words of every `doc` attribute among `tokens`, at
+/// any depth: an attribute's `#`, an inner one's `!`, and its brackets
 /// holding `doc = "<text>"` -- each documentation comment, as the lexer
 /// reads it, and one written so --, each run of letters and digits of its
-/// text.
-fn documentation(tokens: Stream<'_>, words: &mut BTreeSet<String>) {
-    let tokens: Vec<Token<'_>> = tokens.into_iter().collect();
-    for (index, token) in tokens.iter().enumerate() {
-        let Token::Group(group) = token else {
-            continue;
-        };
-        if group.delimiter() == Delimiter::Bracket
-            && is_attribute(&tokens[..index])
-            && let Some(text) = doc_text(group.stream())
-        {
-            words.extend(
-                text.split(|character: char| !character.is_ascii_alphanumeric())
-                    .filter(|word| !word.is_empty())
-                    .map(str::to_owned),
-            );
-            continue;
+/// text. The tokens are walked as they come, the two before a group kept
+/// to tell an attribute's, and the walk breaks off once no word is left.
+fn struck(tokens: Stream<'_>, listed: &mut HashSet<&str>) -> ControlFlow<()> {
+    let (mut before, mut last): (Option<Token<'_>>, Option<Token<'_>>) = (None, None);
+    for token in tokens {
+        if let Token::Group(group) = token {
+            let attribute = group.delimiter() == Delimiter::Bracket
+                && (is_punct(last.as_ref(), '#')
+                    || (is_punct(last.as_ref(), '!') && is_punct(before.as_ref(), '#')));
+            let documentation = if attribute {
+                doc_text(group.stream())
+            } else {
+                None
+            };
+            match documentation {
+                Some(text) => {
+                    for word in text
+                        .split(|character: char| !character.is_ascii_alphanumeric())
+                        .filter(|word| !word.is_empty())
+                    {
+                        listed.remove(word);
+                    }
+                }
+                None => struck(group.stream(), listed)?,
+            }
+            if listed.is_empty() {
+                return ControlFlow::Break(());
+            }
         }
-        documentation(group.stream(), words);
+        (before, last) = (last, Some(token));
     }
-}
-
-/// Whether the brackets after `before` are an attribute's: `#` before
-/// them, or an inner attribute's `#!`.
-fn is_attribute(before: &[Token<'_>]) -> bool {
-    match before {
-        [.., hash, bang] if is_punct(Some(bang), '!') => is_punct(Some(hash), '#'),
-        [.., hash] => is_punct(Some(hash), '#'),
-        [] => false,
-    }
+    ControlFlow::Continue(())
 }
 
 /// The text of an attribute whose tokens within its brackets are `body`,
-/// where it is `doc = "<text>"`, a string literal its value.
-fn doc_text<'a>(body: Stream<'a>) -> Option<&'a str> {
-    let body: Vec<Token<'a>> = body.into_iter().collect();
-    let [
-        Token::Ident(name),
-        Token::Punct(equals),
-        Token::Literal(literal),
-    ] = body.as_slice()
-    else {
-        return None;
-    };
-    if name.as_str() != "doc" || equals.as_char() != '=' {
-        return None;
+/// where it is `doc = "<text>"`, a string literal its value: its first
+/// four tokens read, no more.
+fn doc_text(body: Stream<'_>) -> Option<&str> {
+    let mut body = body.into_iter();
+    match (body.next(), body.next(), body.next(), body.next()) {
+        (
+            Some(Token::Ident(name)),
+            Some(Token::Punct(equals)),
+            Some(Token::Literal(literal)),
+            None,
+        ) if name.as_str() == "doc" && equals.as_char() == '=' => literal.value(),
+        _ => None,
     }
-    literal.value()
 }
 
 /// Every word of Clippy's `doc-valid-idents` no documentation comment
@@ -579,11 +651,18 @@ fn idents(tree: &Tree) -> Vec<Finding> {
     let Some(listed) = table.get(IDENTS).and_then(toml::Value::as_array) else {
         return Vec::new();
     };
-    let words = documented(tree);
+    let unwritten = unwritten(
+        tree,
+        listed
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .filter(|word| *word != DEFAULTS)
+            .collect(),
+    );
     listed
         .iter()
         .filter_map(toml::Value::as_str)
-        .filter(|word| *word != DEFAULTS && !words.contains(*word))
+        .filter(|word| unwritten.contains(word))
         .map(|word| {
             let quoted = format!("\"{word}\"");
             let line = text
@@ -605,10 +684,10 @@ fn idents(tree: &Tree) -> Vec<Finding> {
 /// Every row of a list of `tree` that names what the tree has not, and
 /// every word of Clippy's documentation no comment writes.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let resolver = Resolver::of(tree);
+    let mut resolver = Resolver::of(tree);
     let mut findings: Vec<Finding> = lists(tree)
         .into_iter()
-        .flat_map(|(path, text)| list_findings(path, &text, &resolver))
+        .flat_map(|(path, text)| list_findings(path, &text, &mut resolver))
         .collect();
     findings.extend(idents(tree));
     findings
@@ -819,7 +898,7 @@ const PASSERS: &[Case] = &[
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Kind, RULE, mutated, names};
+    use super::{Kind, RULE, is_identifier, mutated, names};
     use crate::Tree;
 
     /// What the rule says of `files`, each finding as the driver says it.
@@ -886,6 +965,25 @@ mod tests {
             ("replace + with - in a::", None),
         ] {
             assert_eq!(mutated(mutation), name, "{mutation}");
+        }
+    }
+
+    /// Verifies: REQ-CI-39, REQ-CI-6182. Technique: partition. Oracle:
+    /// specification -- the Rust reference's identifiers of ASCII: a
+    /// letter or `_`, then letters, digits and `_`.
+    #[test]
+    fn an_identifier_begins_with_a_letter_or_an_underscore() {
+        for (word, wanted) in [
+            ("_", true),
+            ("a1_b", true),
+            ("Store", true),
+            ("1a", false),
+            ("", false),
+            ("a-b", false),
+            ("::", false),
+            ("a\u{e9}", false),
+        ] {
+            assert_eq!(is_identifier(word), wanted, "{word}");
         }
     }
 
@@ -1240,6 +1338,161 @@ mod tests {
               the row goes with its subject, or names what the tree has (C-LISTS-3, \u{a7}10)"
             ]
         );
+    }
+
+    /// Verifies: REQ-CI-6182. Technique: partition of the rows of one
+    /// file, each looked up in the file read once -- one row held and one
+    /// stale, of a mutation's function and of an item, and two rows of a
+    /// file the tree does not have and of one that does not lex. Oracle:
+    /// specification -- each row said by its own subject at its own line,
+    /// as though it were the file's only row.
+    #[test]
+    fn each_row_of_a_file_read_once_is_held_by_its_own_subject() {
+        let source = "impl Daemon { fn linking() { git(); trafgen(); } }\n";
+        let mutations = |file: &str, functions: [&str; 2]| {
+            format!(
+                "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+                 # subjects:\tmutation: mutation in path\n\
+                 {file}\tdelete ! in {}\t1\t1:1\t2026-12-09\td3e45266\n\
+                 {file}\tdelete ! in {}\t1\t1:1\t2026-12-09\td3e45266\n",
+                functions[0], functions[1]
+            )
+        };
+        let items = |file: &str, cells: [&str; 2]| {
+            format!(
+                "# kind: data\n# columns:\tpath\tfunction\twhy\n\
+                 # subjects:\tfunction: item in path\n\
+                 {file}\t{}\ta pause\n{file}\t{}\ta pause\n",
+                cells[0], cells[1]
+            )
+        };
+        let mend =
+            "the row goes with its subject, or names what the tree has (C-LISTS-3, \u{a7}10)";
+        let strike = "the list's writer strikes the row: run `cargo xtask campaign prune`, never by hand \
+             (C-LISTS-3, \u{a7}10)";
+        let list = "ci/mutants-survived.tsv";
+        let lib = "crates/a/src/lib.rs";
+        assert_eq!(
+            said(&[
+                (list, mutations(lib, ["linking", "linked"]).as_str()),
+                (lib, source)
+            ]),
+            [format!(
+                "{list}:5:0: names the function linked, which {lib} no longer names: {strike}"
+            )]
+        );
+        assert_eq!(
+            said(&[
+                (list, mutations(lib, ["linked", "linking"]).as_str()),
+                (lib, source)
+            ]),
+            [format!(
+                "{list}:4:0: names the function linked, which {lib} no longer names: {strike}"
+            )]
+        );
+        let gone = "crates/a/src/gone.rs";
+        assert_eq!(
+            said(&[
+                (list, mutations(gone, ["linking", "linked"]).as_str()),
+                (lib, source)
+            ]),
+            [(4, "linking"), (5, "linked")].map(|(line, function)| {
+                format!(
+                    "{list}:{line}:0: names the function {function} in {gone}, which the tree \
+                     does not have: {strike}"
+                )
+            })
+        );
+        let pauses = "ci/pauses.tsv";
+        assert_eq!(
+            said(&[
+                (pauses, items(lib, ["Daemon::linking", "git"]).as_str()),
+                (lib, source)
+            ]),
+            [format!(
+                "{pauses}:5:0: names `git`, which {lib} no longer defines: {mend}"
+            )]
+        );
+        let unread = said(&[
+            (pauses, items(lib, ["linking", "linked"]).as_str()),
+            (lib, "fn linking( {"),
+        ]);
+        assert_eq!(unread.len(), 2, "{unread:?}");
+        for (finding, (line, cell)) in unread.iter().zip([(4, "linking"), (5, "linked")]) {
+            assert!(
+                finding.starts_with(&format!(
+                    "{pauses}:{line}:0: names `{cell}` in {lib}, which is no Rust the rule can read"
+                )),
+                "{finding}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-6182. Technique: partition of the bytes beside a
+    /// function's name in a file that is no UTF-8 -- a byte that is no
+    /// character's, either side, and one of a character beyond ASCII.
+    /// Oracle: [`names`] over the file's text as the rule read it before
+    /// it read a file's words once, `String::from_utf8_lossy`'s: a word
+    /// there is a word here.
+    #[test]
+    fn a_function_beside_bytes_of_no_character_is_a_word_as_the_text_has_it() {
+        let source: &[u8] = b"fn linking() {}\n// \xffgone\xc3x l\xc3\xa9\n";
+        let text = String::from_utf8_lossy(source);
+        for (function, held) in [
+            ("linking", true),
+            ("gone", true),
+            ("x", true),
+            ("l", true),
+            ("gonex", false),
+            ("linked", false),
+        ] {
+            assert_eq!(names(&text, function), held, "{function}");
+            let mut tree = Tree::new();
+            tree.insert(
+                "ci/mutants-survived.tsv",
+                format!(
+                    "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+                     # subjects:\tmutation: mutation in path\n\
+                     crates/a/src/lib.rs\tdelete ! in {function}\t1\t1:1\t2026-12-09\td3e45266\n"
+                ),
+            );
+            tree.insert("crates/a/src/lib.rs", source);
+            assert_eq!((RULE.check)(&tree).is_empty(), held, "{function}");
+        }
+    }
+
+    /// Verifies: REQ-CI-6182. Technique: partition of where the words of
+    /// `doc-valid-idents` are written among the files read in order -- each
+    /// in the first, one in the first and one only in the last, and one in
+    /// no file -- and of the list's entries, a word twice and `..`. Oracle:
+    /// specification -- a word is held by any file's documentation,
+    /// however late it is read, and said otherwise, once each time it is
+    /// listed.
+    #[test]
+    fn a_word_written_only_in_the_last_file_read_is_held() {
+        let found = |listed: &str, last: &str| {
+            said(&[
+                ("clippy.toml", listed),
+                ("crates/a/src/lib.rs", "//! The VirtualBox guest.\n"),
+                ("crates/b/src/lib.rs", "//! Nothing listed.\n"),
+                ("fuzz/targets/z.rs", last),
+            ])
+        };
+        let both = "doc-valid-idents = [\"VirtualBox\", \"PipeWire\", \"..\"]\n";
+        assert_eq!(found(both, "//! PipeWire's graph.\n"), Vec::<String>::new());
+        assert_eq!(
+            found(both, "/// PipeWire\nfn f() {}\n"),
+            Vec::<String>::new()
+        );
+        let unwritten = found(both, "// PipeWire\n");
+        assert_eq!(unwritten.len(), 1, "{unwritten:?}");
+        assert!(
+            unwritten[0].starts_with("clippy.toml:1:0: doc-valid-idents names PipeWire, which"),
+            "{unwritten:?}"
+        );
+        let twice = "doc-valid-idents = [\"PipeWire\", \"PipeWire\"]\n";
+        assert_eq!(found(twice, "// PipeWire\n").len(), 2);
+        assert_eq!(found(twice, "//! PipeWire\n"), Vec::<String>::new());
     }
 
     /// Verifies: REQ-CI-6182. Technique: equivalence partitioning of what
