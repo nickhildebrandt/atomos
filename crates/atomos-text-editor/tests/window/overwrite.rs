@@ -20,7 +20,7 @@ use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::translations;
-use atomos_desktop_testkit::wait::{completed, until_undrained};
+use atomos_desktop_testkit::wait::{completed, drained, ran_for, until_undrained};
 use atomos_journal::Priority;
 use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
 use atomos_text_editor::application;
@@ -31,9 +31,10 @@ use atomos_text_editor::window::Window;
 use atomos_text_editor_model::session::Stamp;
 
 use crate::editing::autosave;
+use crate::encodings::alert;
 use crate::pages::{
     added, draft_of, ended_slot, file_chooser, info_button, info_shown, info_stack, loaded,
-    page_alert, press, press_button, saving_as, started,
+    page_alert, press, press_button, saving_as, set_mode, started,
 };
 use crate::restoring::session_file::read_state;
 use crate::restoring::shown::{newest, page_of_file, read_file};
@@ -92,10 +93,50 @@ pub(super) fn overwrite_tests() -> Vec<Test> {
             "text_typed_while_a_save_asks_the_file_is_saved_with_it",
             typed_while_asked,
         ),
+        Test::new(
+            "discard_changes_and_reload_asks_first_where_there_are_changes",
+            reload_asked,
+        ),
+        Test::new(
+            "save_a_copy_of_a_text_showing_codes_asks_and_cancel_writes_nothing",
+            codes_copy_asked,
+        ),
     ]
     .into_iter()
     .chain(restored_tests())
+    .chain(moved_tests())
     .collect()
+}
+
+/// The tests of a file moved under its document.
+fn moved_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "a_file_renamed_in_its_folder_is_not_saved_again_at_its_old_name",
+            renamed,
+        ),
+        Test::new(
+            "a_file_moved_out_and_back_under_another_name_is_found_by_its_identity",
+            moved_unnamed,
+        ),
+        Test::new(
+            "a_file_moved_to_another_folder_is_saved_anew_as_a_removed_one",
+            moved_away,
+        ),
+        Test::new("the_document_s_own_saves_raise_no_move", own_saves_unmoved),
+        Test::new(
+            "discard_changes_and_reload_reads_a_moved_file_where_it_is_now",
+            moved_reloaded,
+        ),
+        Test::new(
+            "a_file_renamed_and_back_is_renamed_no_more_and_saved",
+            renamed_back,
+        ),
+        Test::new(
+            "a_file_renamed_twice_is_sought_under_its_newest_name",
+            renamed_twice,
+        ),
+    ]
 }
 
 /// The tests of a draft restored over its file.
@@ -269,8 +310,10 @@ fn saved_over_change_refused() {
     assert!(!saved_by_hand(&page), "a second save was said to succeed");
     assert_eq!(bytes(&path), SECOND_WRITER);
     assert!(says_refused(&page));
-    // The bar's own act reads the second writer's text.
-    press_button(&info_button(&page, "page.reload"));
+    // The bar's own act reads the second writer's text, once the person
+    // agreed to lose theirs.
+    press_button(&info_button(&page, "page.discard-changes"));
+    respond(&page_alert(&window), "_Discard");
     until("the file read again", || {
         text_of(&document) == "Von einem anderen Programm geschrieben." && !document.busy()
     });
@@ -595,7 +638,8 @@ fn refused_then_read_failed() {
     assert!(!saved_by_hand(&page));
     assert!(says_refused(&page));
     std::fs::remove_file(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    press_button(&info_button(&page, "page.reload"));
+    press_button(&info_button(&page, "page.discard-changes"));
+    respond(&page_alert(&window), "_Discard");
     until("the read failed", || {
         document.read_failed() && !document.busy()
     });
@@ -873,5 +917,446 @@ fn restored_never_saved() {
     assert!(!saved_by_hand(&page), "the save wrote over the file made");
     assert_eq!(bytes(&made), SECOND_WRITER);
     document.set_modified(false);
+    window.destroy();
+}
+
+/// Verifies: M22.833, R23.8. Technique: state-transition -- a typed line,
+/// another program's write, the bar's act answered Cancel, then Discard; a file
+/// with no change of the person's, the act taken through the page's action.
+/// Oracle: specification (the question's words, default and answers; the text
+/// and the file's bytes after each).
+///
+/// The changed bar's Discard Changes and Reload asks the one question the
+/// menu's Discard Changes asks, Cancel its default (clarity round 79, SV79-6:
+/// it discarded a typed line unasked): Cancel keeps the typed line and the bar,
+/// no save is written while it is asked, and Discard reads the other program's
+/// text; a text with nothing to lose is read again at once.
+fn reload_asked() {
+    let scratch = scratch();
+    let window = window();
+    let settings = autosave(true);
+    let (page, document) = edited(&window, scratch.path(), "brief.txt", "\nmine");
+    let path = scratch.path().join("brief.txt");
+    second_write(&path);
+    until("the change being noticed", || {
+        document.externally_modified() && info_shown(&page).as_deref() == Some("changed")
+    });
+    press_button(&info_button(&page, "page.discard-changes"));
+    let question = alert(&window);
+    assert_eq!(
+        question.heading().as_deref(),
+        Some("Discard Changes to \u{201c}brief.txt\u{201d}?")
+    );
+    assert_eq!(
+        question.body().as_str(),
+        "Unsaved changes will be permanently lost."
+    );
+    assert_eq!(question.default_response().as_deref(), Some("cancel"));
+    // No save while the person is asked: past twice the automatic save's
+    // pause, the file holds the other program's bytes still -- held by the
+    // question (`Page::hold_autosave`) and by the change the bar tells,
+    // over which no save by itself is made.
+    ran_for(
+        std::time::Duration::from_secs(u64::from(
+            settings.uint(atomos_text_editor::settings::keys::AUTO_SAVE_DELAY),
+        )) * 2,
+    );
+    assert_eq!(bytes(&path), SECOND_WRITER, "saved while asked");
+    respond(&question, "_Cancel");
+    assert_eq!(text_of(&document), "one\nmine", "Cancel discarded the text");
+    assert!(document.is_modified());
+    assert_eq!(info_shown(&page).as_deref(), Some("changed"));
+    press_button(&info_button(&page, "page.discard-changes"));
+    respond(&alert(&window), "_Discard");
+    until("the file read again", || {
+        text_of(&document) == "Von einem anderen Programm geschrieben." && !document.busy()
+    });
+    assert!(!document.is_modified());
+    assert_eq!(info_shown(&page), None);
+    // Nothing of the person's to lose: read again at once.
+    std::fs::write(&path, b"third\n").unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the second change being noticed", || {
+        document.externally_modified()
+    });
+    crate::activate(&page, "page.discard-changes");
+    assert!(
+        window.visible_dialog().is_none(),
+        "asked with nothing to lose"
+    );
+    until("the file read at once", || {
+        text_of(&document) == "third" && !document.busy()
+    });
+    window.destroy();
+    fresh_settings();
+}
+
+/// Verifies: M22.833. Technique: scenario, through GTK's own file chooser.
+/// Oracle: specification (`Page::codes_saved_as_asked`: its words, Cancel its
+/// default; the folder's files after).
+///
+/// Save a Copy of a text that shows bytes as their codes asks whether the codes
+/// are saved as text, Cancel the default, and Cancel writes no copy and leaves
+/// the file as it was (the coordinator's addendum of 2027-01-01: QA found the
+/// question untested).
+fn codes_copy_asked() {
+    let scratch = scratch();
+    let window = window();
+    let original = b"\xef\xbb\xbfcaf\xe9\x00\n";
+    let (page, _) = opened(&window, scratch.path(), "marked.txt", original);
+    let document = page.document();
+    assert!(document.shows_codes());
+    press_button(&info_button(&page, "page.save-as"));
+    let chooser = file_chooser(&window);
+    name_in_chooser(&chooser, "copy.txt");
+    press(&chooser, "_Save");
+    let question = alert(&window);
+    assert_eq!(
+        question.heading().as_deref(),
+        Some("Save the Codes as Text?")
+    );
+    assert_eq!(question.default_response().as_deref(), Some("cancel"));
+    assert_eq!(question.close_response().as_str(), "cancel");
+    respond(&question, "_Cancel");
+    // A write Cancel let through is begun by the answer itself, the
+    // document busy from then (`Document::save`): it is seen once what the
+    // answer made ready has run.
+    drained();
+    assert!(!document.busy());
+    assert!(
+        !scratch.path().join("copy.txt").exists(),
+        "a copy was written"
+    );
+    assert_eq!(bytes(&scratch.path().join("marked.txt")), original);
+    assert!(
+        document
+            .file()
+            .is_some_and(|file| file.equal(&gio::File::for_path(scratch.path().join("marked.txt")))),
+        "the document is the copy's"
+    );
+    window.destroy();
+}
+
+/// The changed bar's sentence that the file was renamed, where it shows one.
+fn renamed_said(page: &Page) -> Option<String> {
+    assert_eq!(info_shown(page).as_deref(), Some("changed"));
+    of_type::<gtk::Label>(page)
+        .into_iter()
+        .filter(WidgetExt::is_visible)
+        .map(|label| label.label().to_string())
+        .find(|label| label.starts_with("The file was renamed to "))
+}
+
+/// The names of the files in `folder`, in order.
+fn names_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .map(|entry| {
+            entry
+                .unwrap_or_else(|error| panic!("{}", said(&error)))
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+/// A folder of the scratch directory `scratch` of the test's own, so that
+/// the moves are the only files in it.
+fn folder_in(scratch: &Path) -> std::path::PathBuf {
+    let folder = scratch.join("folder");
+    std::fs::create_dir(&folder).unwrap_or_else(|error| panic!("{}", said(&error)));
+    folder
+}
+
+/// Moves what is at `from` to `to` as another program renames a file, by the
+/// one sanctioned move, never over anything already at `to`.
+fn moved_by_hand(from: &Path, to: &Path) {
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
+    moved(Name::path(from), Name::path(to), Existing::Refused)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// Verifies: M22.833. Technique: scenario -- another program renames the file
+/// within its folder; Save; Save a Copy. Oracle: specification (the folder's
+/// files and their bytes; the document's state and bar).
+///
+/// A file renamed within its folder is told renamed, naming its new name; Save
+/// writes nothing, the renamed file the one file there, with its own bytes, the
+/// text still modified; Save a Copy writes the person's text under the name
+/// they give (clarity round 57, V57-4: Save wrote a renamed file anew under its
+/// old name, the person left with two files, told nothing).
+fn renamed() {
+    let scratch = scratch();
+    let folder = folder_in(scratch.path());
+    let window = window();
+    let (page, document) = edited(&window, &folder, "alt.txt", "\nmine");
+    moved_by_hand(&folder.join("alt.txt"), &folder.join("neu.txt"));
+    // The folder searchable but not readable: the new name is known by the
+    // watch's rename alone, not by a search of the folder.
+    set_mode(&folder, 0o300);
+    until("the rename being noticed", || {
+        document
+            .renamed_to()
+            .is_some_and(|renamed| renamed.equal(&gio::File::for_path(folder.join("neu.txt"))))
+            && info_shown(&page).is_some()
+    });
+    assert_eq!(
+        renamed_said(&page).as_deref(),
+        Some("The file was renamed to \u{201c}neu.txt\u{201d} by another program.")
+    );
+    assert!(
+        !of_type::<gtk::Label>(&page)
+            .iter()
+            .any(|label| label.is_visible()
+                && label.label() == "The file has been changed by another program."),
+        "said changed as well as renamed"
+    );
+    assert!(
+        !saved_by_hand(&page),
+        "a save over a renamed file succeeded"
+    );
+    set_mode(&folder, 0o700);
+    assert_eq!(names_in(&folder), ["neu.txt"]);
+    assert_eq!(bytes(&folder.join("neu.txt")), b"one\n");
+    assert!(document.is_modified());
+    assert!(says_refused(&page));
+    assert!(renamed_said(&page).is_some(), "the refusal hid the rename");
+    assert_eq!(page.title(), "alt.txt", "the rename was followed");
+    press_button(&info_button(&page, "page.save-as"));
+    let chooser = file_chooser(&window);
+    name_in_chooser(&chooser, "copy.txt");
+    press(&chooser, "_Save");
+    let copy = gio::File::for_path(folder.join("copy.txt"));
+    until("the copy saved", || {
+        document.file().is_some_and(|file| file.equal(&copy))
+            && !document.is_modified()
+            && !document.busy()
+    });
+    assert_eq!(bytes(&folder.join("copy.txt")), b"one\nmine\n");
+    assert_eq!(names_in(&folder), ["copy.txt", "neu.txt"]);
+    assert_eq!(document.renamed_to(), None);
+    assert_eq!(info_shown(&page), None);
+    window.destroy();
+}
+
+/// Verifies: M22.833. Technique: fault-injection -- the file moved out of its
+/// folder and back in under another name, of which the watch names no place.
+/// Oracle: specification (the folder's files; the document's state).
+///
+/// A file that comes back to its folder under another name by moves no event
+/// names is found by its device and inode, and Save writes nothing.
+fn moved_unnamed() {
+    let scratch = scratch();
+    let folder = folder_in(scratch.path());
+    let window = window();
+    let (page, document) = edited(&window, &folder, "alt.txt", "\nmine");
+    let outside = scratch.path().join("outside.txt");
+    moved_by_hand(&folder.join("alt.txt"), &outside);
+    moved_by_hand(&outside, &folder.join("neu.txt"));
+    assert!(!saved_by_hand(&page), "a save over a moved file succeeded");
+    assert_eq!(names_in(&folder), ["neu.txt"]);
+    assert!(
+        document
+            .renamed_to()
+            .is_some_and(|moved| moved.equal(&gio::File::for_path(folder.join("neu.txt")))),
+        "{:?}",
+        document.renamed_to().map(|moved| moved.uri())
+    );
+    assert!(says_refused(&page));
+    document.set_modified(false);
+    window.destroy();
+}
+
+/// Verifies: M22.833, M22.737. Technique: partition -- a move to another
+/// folder, as to the trash. Oracle: specification (the file written anew with
+/// the person's text).
+///
+/// A file moved to another folder is no file of its folder under another name:
+/// it is gone, and Save writes it anew, as a removed file.
+fn moved_away() {
+    let scratch = scratch();
+    let folder = folder_in(scratch.path());
+    let window = window();
+    let (page, document) = edited(&window, &folder, "alt.txt", "\nmine");
+    let trash = scratch.path().join("trash");
+    std::fs::create_dir(&trash).unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved_by_hand(&folder.join("alt.txt"), &trash.join("alt.txt"));
+    assert!(saved_by_hand(&page), "the save was refused");
+    assert_eq!(bytes(&folder.join("alt.txt")), b"one\nmine\n");
+    assert_eq!(bytes(&trash.join("alt.txt")), b"one\n");
+    assert!(!document.is_modified());
+    assert_eq!(document.renamed_to(), None);
+    assert_eq!(info_shown(&page), None);
+    window.destroy();
+}
+
+/// Verifies: M22.833. Technique: scenario, two saves of the document's own,
+/// each through GIO's temporary file renamed onto the file, with the watch's
+/// events run between. Oracle: specification (no change or move told).
+///
+/// The document's own saves, which rename a temporary file onto its name, raise
+/// no move and no change: a rename onto the document's name is a change, told
+/// by the stamps, not a move.
+fn own_saves_unmoved() {
+    let scratch = scratch();
+    let folder = folder_in(scratch.path());
+    let window = window();
+    let (page, document) = edited(&window, &folder, "alt.txt", "\nmine");
+    // A watch of the test's own, as the document's watches, made after it:
+    // GIO hands each event to the document's first.
+    let file = gio::File::for_path(folder.join("alt.txt"));
+    let watch = file
+        .monitor_file(
+            gio::FileMonitorFlags::WATCH_HARD_LINKS | gio::FileMonitorFlags::WATCH_MOVES,
+            gio::Cancellable::NONE,
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let events = std::rc::Rc::new(std::cell::Cell::new(0_usize));
+    watch.connect_changed({
+        let events = std::rc::Rc::clone(&events);
+        move |_, _, _, _| events.set(events.get() + 1)
+    });
+    for typed in ["\nmore", "\nand more"] {
+        document.insert_at_cursor(typed);
+        let before = events.get();
+        assert!(saved_by_hand(&page), "the save was refused");
+        // The save's events reached the document's watch, and its check's
+        // query, asked before this one, has answered.
+        until("the save's events", || events.get() > before);
+        completed(
+            "a query after the watch's",
+            file.query_info_future(
+                "etag::value",
+                gio::FileQueryInfoFlags::NONE,
+                glib::Priority::DEFAULT,
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        assert_eq!(document.renamed_to(), None);
+        assert!(!document.externally_modified());
+        assert_eq!(info_shown(&page), None);
+    }
+    assert_eq!(names_in(&folder), ["alt.txt"]);
+    window.destroy();
+}
+
+/// Verifies: M22.833. Technique: partition -- the file renamed, then the bar's
+/// Discard Changes and Reload answered Discard: a file in UTF-8, which
+/// GtkSourceView's loader reads, and one in the legacy set, read converted;
+/// then another program's write to the new name. Oracle: specification (the
+/// text and file of the document after; the change told).
+///
+/// Discard Changes and Reload after a rename reads the file under its new
+/// name, which is the document's from then on, watched there, whichever way
+/// its bytes are read.
+fn moved_reloaded() {
+    // Each file's bytes, its text, and the bar it shows once read: the
+    // legacy set's read is said by the encoding bar.
+    for (contents, read, bar) in [
+        (&b"one\n"[..], "one", None),
+        (&b"caf\xe9\n"[..], "caf\u{e9}", Some("encoding")),
+    ] {
+        let scratch = scratch();
+        let folder = folder_in(scratch.path());
+        let window = window();
+        let (page, _) = opened(&window, &folder, "alt.txt", contents);
+        let document = page.document();
+        assert_eq!(text_of(&document), read);
+        document.place_cursor(&document.end_iter());
+        document.insert_at_cursor("mine");
+        moved_by_hand(&folder.join("alt.txt"), &folder.join("neu.txt"));
+        until("the rename being noticed", || {
+            document.renamed_to().is_some()
+        });
+        press_button(&info_button(&page, "page.discard-changes"));
+        respond(&alert(&window), "_Discard");
+        let renamed = gio::File::for_path(folder.join("neu.txt"));
+        until("the renamed file read", || {
+            document.file().is_some_and(|file| file.equal(&renamed)) && !document.busy()
+        });
+        assert_eq!(text_of(&document), read);
+        assert!(!document.is_modified());
+        assert_eq!(document.renamed_to(), None);
+        assert_eq!(info_shown(&page).as_deref(), bar);
+        assert_eq!(page.title(), "neu.txt");
+        second_write(&folder.join("neu.txt"));
+        until("the change under the new name being told", || {
+            document.externally_modified() && info_shown(&page).as_deref() == Some("changed")
+        });
+        window.destroy();
+    }
+}
+
+/// Verifies: M22.833. Technique: scenario -- the file renamed, noticed; renamed
+/// again by the other program, which the watch of the old name does not see;
+/// Save. Oracle: specification (the folder's files; the bar's new name).
+///
+/// A file renamed twice is sought under its newest name: the name the watch
+/// was told is tried first and, holding no such file, the folder is searched;
+/// Save writes nothing, and the bar names the newest name.
+fn renamed_twice() {
+    let scratch = scratch();
+    let folder = folder_in(scratch.path());
+    let window = window();
+    let (page, document) = edited(&window, &folder, "alt.txt", "\nmine");
+    moved_by_hand(&folder.join("alt.txt"), &folder.join("neu.txt"));
+    until("the rename being noticed", || {
+        document
+            .renamed_to()
+            .is_some_and(|renamed| renamed.equal(&gio::File::for_path(folder.join("neu.txt"))))
+    });
+    moved_by_hand(&folder.join("neu.txt"), &folder.join("drei.txt"));
+    assert!(
+        !saved_by_hand(&page),
+        "a save over a renamed file succeeded"
+    );
+    assert_eq!(names_in(&folder), ["drei.txt"]);
+    assert_eq!(bytes(&folder.join("drei.txt")), b"one\n");
+    assert!(
+        document
+            .renamed_to()
+            .is_some_and(|renamed| renamed.equal(&gio::File::for_path(folder.join("drei.txt")))),
+        "{:?}",
+        document.renamed_to().map(|renamed| renamed.uri())
+    );
+    assert_eq!(
+        renamed_said(&page).as_deref(),
+        Some("The file was renamed to \u{201c}drei.txt\u{201d} by another program.")
+    );
+    assert!(says_refused(&page));
+    document.set_modified(false);
+    window.destroy();
+}
+
+/// Verifies: M22.833. Technique: state-transition -- the file renamed, then
+/// renamed back by the other program; Save. Oracle: specification (the
+/// document's state, the bar's sentence, the file's bytes).
+///
+/// A file renamed and then given its name again is renamed no more: the bar
+/// names no new name, and Save, the file as it was read, writes the person's
+/// text.
+fn renamed_back() {
+    let scratch = scratch();
+    let folder = folder_in(scratch.path());
+    let window = window();
+    let (page, document) = edited(&window, &folder, "alt.txt", "\nmine");
+    moved_by_hand(&folder.join("alt.txt"), &folder.join("neu.txt"));
+    until("the rename being noticed", || {
+        document.renamed_to().is_some()
+    });
+    moved_by_hand(&folder.join("neu.txt"), &folder.join("alt.txt"));
+    until("the name given back being noticed", || {
+        document.renamed_to().is_none()
+    });
+    assert_eq!(renamed_said(&page), None);
+    assert!(
+        saved_by_hand(&page),
+        "a save over the file as it was read was refused"
+    );
+    assert_eq!(names_in(&folder), ["alt.txt"]);
+    assert_eq!(bytes(&folder.join("alt.txt")), b"one\nmine\n");
+    assert_eq!(info_shown(&page), None);
     window.destroy();
 }

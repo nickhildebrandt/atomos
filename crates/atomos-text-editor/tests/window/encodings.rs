@@ -25,6 +25,7 @@ use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::completed;
 use atomos_text_editor::consent::Consent;
 use atomos_text_editor::document::Document;
+use atomos_text_editor::messages;
 use atomos_text_editor::page::Page;
 use atomos_text_editor::properties::Properties;
 use atomos_text_editor::window::Window;
@@ -95,6 +96,18 @@ pub(super) fn encoding_tests() -> Vec<Test> {
             "a_consent_to_read_again_holds_for_its_own_unchanged_document_alone",
             consent_held,
         ),
+        Test::new(
+            "a_file_read_in_the_legacy_set_says_so_until_it_is_saved_in_another",
+            legacy_said,
+        ),
+        Test::new(
+            "the_legacy_set_s_bar_is_drawn_and_named_in_english_and_german",
+            legacy_bar_drawn,
+        ),
+        Test::new(
+            "a_text_file_with_a_zero_byte_says_what_it_holds_and_opens_in_utf_16",
+            zero_byte,
+        ),
     ]
 }
 
@@ -115,10 +128,11 @@ const NOTES: &[u8] = b"\xff\xfeG\x00r\x00\xfc\x00\xdf\x00e\x00\n\x00z\x00w\x00e\
 
 /// The German letter in Windows-1252 is read in it, the legacy set of the
 /// test's locale (C.UTF-8, which Windows gives no code page, read as
-/// Windows-1252), without a bar; the properties say "Read as", and "Saved
-/// as" once it is saved. Oracle: the WHATWG encoding standard's
-/// index-windows-1252, 0x80 U+20AC, 0x84 U+201E, 0x92 U+2019, 0x93
-/// U+201C, 0x96 U+2013.
+/// Windows-1252), which the bar says, as the step that chose it
+/// (texteditorguard item 2); the properties say "Read as", and "Saved as"
+/// once it is saved, the bar still saying it. Oracle: the WHATWG encoding
+/// standard's index-windows-1252, 0x80 U+20AC, 0x84 U+201E, 0x92 U+2019,
+/// 0x93 U+201C, 0x96 U+2013.
 fn windows_1252() {
     let scratch = scratch();
     let window = window();
@@ -133,6 +147,11 @@ fn windows_1252() {
     );
     assert_eq!(document.charset(), "WINDOWS-1252");
     assert!(!document.had_error());
+    assert_eq!(
+        document.reading(),
+        Some((encoding::Step::Legacy, "WINDOWS-1252".to_owned()))
+    );
+    assert_eq!(super::pages::info_shown(&page).as_deref(), Some("encoding"));
     let properties = properties_of(&window);
     assert_eq!(
         properties.encoding_name(),
@@ -149,6 +168,11 @@ fn windows_1252() {
         bytes(&scratch.path().join("letter.txt")),
         LETTER,
         "the letter saved unchanged is not the letter read"
+    );
+    assert_eq!(
+        super::pages::info_shown(&page).as_deref(),
+        Some("encoding"),
+        "a save in the set read ended what the bar says"
     );
     window.destroy();
 }
@@ -181,7 +205,10 @@ fn utf16_cut() {
     assert_eq!(text_of(&document), "\\FF\\FEh\\00i\\00=");
     assert_eq!(document.charset(), "UTF-8");
     assert!(document.shows_codes());
-    assert!(!document.last_resort());
+    assert_eq!(
+        document.reading(),
+        Some((encoding::Step::Codes, "UTF-8".to_owned()))
+    );
     assert_eq!(super::pages::info_shown(&page).as_deref(), Some("encoding"));
     document.set_modified(false);
     let reading = document.clone();
@@ -376,10 +403,12 @@ fn not_documents() {
         assert!(!retried, "Retry offered for {}", path.display());
     }
     let (failure, retried) = failure_of(&window, &picture);
-    assert!(
-        failure.starts_with("This file is not text (")
-            && failure != "This file is not text (unknown type)",
-        "{failure}"
+    assert_eq!(
+        failure,
+        messages::filled(
+            messages::NOT_TEXT,
+            &[&gio::content_type_get_description("image/png")]
+        )
     );
     assert!(!retried, "Retry offered for a picture");
     for (path, said_of) in [
@@ -444,7 +473,10 @@ fn every_byte_kept() {
         .zip(EVERY_BYTE_IN_LEGACY)
     {
         let legacy = encoding::legacy(locale);
-        let Some(encoding::Reading::Converted(first)) = encoding::reading(sniffed, false, legacy)
+        let Some(encoding::Choice {
+            reading: encoding::Reading::Converted(first),
+            step: encoding::Step::Legacy,
+        }) = encoding::reading(sniffed, false, legacy)
         else {
             panic!("{locale}: not converted from its legacy set")
         };
@@ -456,7 +488,11 @@ fn every_byte_kept() {
         // Refused by its legacy set, the file is read in the last resort,
         // ISO 8859-1, each byte the character of its value, and written
         // back so: Unicode's first 256 code points are ISO 8859-1's.
-        let encoding::Reading::Converted(last) = encoding::after(sniffed) else {
+        let encoding::Choice {
+            reading: encoding::Reading::Converted(last),
+            step: encoding::Step::LastResort,
+        } = encoding::after(sniffed)
+        else {
             panic!("{locale}: no last resort")
         };
         assert_eq!(last.charset, encoding::ISO_8859_1.charset);
@@ -473,7 +509,10 @@ fn every_byte_kept() {
     let (page, _) = opened(&window, scratch.path(), "every.bin.txt", &every);
     let document = page.document();
     assert_eq!(document.charset(), "ISO-8859-1");
-    assert!(document.last_resort());
+    assert_eq!(
+        document.reading(),
+        Some((encoding::Step::LastResort, "ISO-8859-1".to_owned()))
+    );
     assert!(!document.shows_codes());
     assert_eq!(
         properties_of(&window).encoding_name(),
@@ -605,7 +644,10 @@ fn last_resort_read_only() {
          write any file): the read-only state cannot be tested here"
     );
     assert!(document.read_only());
-    assert!(document.last_resort());
+    assert_eq!(
+        document.reading().map(|(step, _)| step),
+        Some(encoding::Step::LastResort)
+    );
     assert_eq!(super::pages::info_shown(&page).as_deref(), Some("encoding"));
     assert_eq!(revealed_banners(&page), Vec::<String>::new());
     let labels: Vec<gtk::Label> = super::descendants(page.upcast_ref())
@@ -674,6 +716,35 @@ fn archives_refused() {
     let (failure, retried) = failure_of(&window, &archive);
     assert!(failure.starts_with("This file is not text ("), "{failure}");
     assert!(!retried);
+    // An encoding of Unicode chosen reads no archive either.
+    let document = Document::for_file(
+        &scratch.path().join("drafts"),
+        &gio::File::for_path(&archive),
+    );
+    let reading = document.clone();
+    let Err(failure) = completed("the archive read in UTF-16", async move {
+        reading
+            .load_in(super::pages::consented(&reading), None, Some("UTF-16"))
+            .await
+    }) else {
+        panic!("an archive read in UTF-16 chosen")
+    };
+    let kind = gio::File::for_path(&archive)
+        .query_info(
+            gio::FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE,
+            gio::FileQueryInfoFlags::NONE,
+            gio::Cancellable::NONE,
+        )
+        .ok()
+        .and_then(|info| info.content_type())
+        .unwrap_or_else(|| panic!("the archive has no content type"));
+    assert_eq!(
+        failure.message(),
+        messages::filled(
+            messages::NOT_TEXT,
+            &[&gio::content_type_get_description(&kind)]
+        )
+    );
     for page in window.pages() {
         page.document().set_modified(false);
     }
@@ -701,8 +772,9 @@ fn gzipped(text: &[u8]) -> Vec<u8> {
 }
 
 /// Two letters in UTF-16 without a byte order mark hold a NUL each, and
-/// are refused as not text; chosen as UTF-16LE by the person, they read.
-/// Oracle: UTF-16LE's code units, `h` 0x68 0x00 and `i` 0x69 0x00.
+/// are refused, the file's type text (its name's), as holding a zero byte;
+/// chosen as UTF-16LE by the person, they read. Oracle: UTF-16LE's code
+/// units, `h` 0x68 0x00 and `i` 0x69 0x00.
 fn unmarked_utf16() {
     let scratch = scratch();
     let path = scratch.path().join("unmarked.txt");
@@ -714,11 +786,7 @@ fn unmarked_utf16() {
     }) else {
         panic!("UTF-16 without its mark read as text unchosen")
     };
-    assert!(
-        failure.message().starts_with("This file is not text ("),
-        "{}",
-        failure.message()
-    );
+    assert_eq!(failure.message(), messages::translated(messages::ZERO_BYTE));
     let reading = document.clone();
     completed("the read in UTF-16LE", async move {
         reading
@@ -972,5 +1040,258 @@ fn read_only() {
     page.view().emit_insert_at_cursor("typed ");
     assert_eq!(text_of(&document), "typed fixed");
     document.set_modified(false);
+    window.destroy();
+}
+
+/// The sentences the info bar's shown state says, each label that is
+/// visible in it.
+fn bar_said(page: &Page) -> Vec<String> {
+    let shown = super::pages::info_stack(page)
+        .visible_child()
+        .unwrap_or_else(|| panic!("the info bar shows nothing"));
+    super::of_type::<gtk::Label>(&shown)
+        .into_iter()
+        .filter(|label| label.is_visible() && label.is_child_visible())
+        .map(|label| label.label().to_string())
+        .collect()
+}
+
+/// What the encoding bar says of a file read in the legacy set of the
+/// test's session, Windows-1252.
+const LEGACY_SAID: &str = "Read as Western European (Windows-1252): this file is not UTF-8.";
+
+/// Verifies: M22.833. Technique: partition over files as they are written --
+/// UTF-8 with one stray byte and with two (Windows' `FF FE`), ISO 8859-1 and
+/// Windows-1252 from Python's codecs; UTF-8 without and with its mark, and
+/// UTF-16 with its mark; a file of every byte but NUL, which Windows-1252 does
+/// not read whole -- and a state transition, a save in another encoding.
+/// Oracle: specification (the reading order's step, the bar's state, sentence
+/// and act).
+///
+/// A file read in the legacy set of the person's language is said in the
+/// encoding bar, naming the set, with Reopen With Encoding (clarity round 35,
+/// root V: a UTF-8 file with two stray bytes was read whole in the legacy set
+/// without a word); a file read by its byte order mark or as UTF-8 shows no
+/// bar; a file no legacy set reads whole says the last resort's sentence alone;
+/// a file saved in another encoding holds the text as the person saved it, and
+/// the bar goes, where a save in the set read keeps it.
+fn legacy_said() {
+    let scratch = scratch();
+    let window = window();
+    let mut one = "Stra\u{df}e Nr. 5 \u{2026} Ende \u{e4}\n"
+        .as_bytes()
+        .to_vec();
+    one.insert(10, 0xff);
+    let mut two = one.clone();
+    two.insert(11, 0xfe);
+    for (name, contents) in [
+        ("one-stray.txt", one.as_slice()),
+        ("two-stray.txt", two.as_slice()),
+        ("latin-1.txt", b"Stra\xdfe \xe4\n".as_slice()),
+        ("windows-1252.txt", LETTER),
+    ] {
+        let (page, _) = opened(&window, scratch.path(), name, contents);
+        let document = page.document();
+        assert_eq!(
+            document.reading(),
+            Some((encoding::Step::Legacy, "WINDOWS-1252".to_owned())),
+            "{name}"
+        );
+        assert_eq!(
+            super::pages::info_shown(&page).as_deref(),
+            Some("encoding"),
+            "{name}"
+        );
+        assert!(
+            bar_said(&page).contains(&LEGACY_SAID.to_owned()),
+            "{name}: {:?}",
+            bar_said(&page)
+        );
+        assert!(
+            super::pages::info_button(&page, "page.reopen-with-encoding").is_visible(),
+            "{name}"
+        );
+    }
+    for (name, contents, step) in [
+        (
+            "utf-8.txt",
+            "Stra\u{df}e\n".as_bytes(),
+            encoding::Step::Utf8,
+        ),
+        (
+            "utf-8-marked.txt",
+            b"\xef\xbb\xbfStra\xc3\x9fe\n".as_slice(),
+            encoding::Step::ByteOrderMark,
+        ),
+        ("utf-16.txt", NOTES, encoding::Step::ByteOrderMark),
+    ] {
+        let (page, _) = opened(&window, scratch.path(), name, contents);
+        assert_eq!(
+            page.document().reading().map(|(step, _)| step),
+            Some(step),
+            "{name}"
+        );
+        assert_eq!(super::pages::info_shown(&page), None, "{name}");
+    }
+    let (page, _) = opened(&window, scratch.path(), "every.bin.txt", &every_byte());
+    assert_eq!(
+        page.document().reading().map(|(step, _)| step),
+        Some(encoding::Step::LastResort)
+    );
+    let last = messages::filled(messages::LAST_RESORT, &["Western European (ISO-8859-1)"]);
+    let sentences = bar_said(&page);
+    assert!(sentences.contains(&last), "{sentences:?}");
+    assert!(
+        !sentences.contains(&LEGACY_SAID.to_owned()),
+        "both said: {sentences:?}"
+    );
+    // Saved in the set read, the file is still not UTF-8; saved in UTF-8,
+    // it holds the text as the person saved it.
+    let (page, file) = opened(&window, scratch.path(), "resaved.txt", b"Stra\xdfe\n");
+    let document = page.document();
+    let saving = document.clone();
+    completed("the save in Windows-1252", async move {
+        saving.save(None).await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(super::pages::info_shown(&page).as_deref(), Some("encoding"));
+    document.set_charset(encoding::UTF_8.charset.to_owned());
+    let saving = document.clone();
+    completed("the save in UTF-8", async move { saving.save(None).await })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let path = file
+        .path()
+        .unwrap_or_else(|| panic!("the scratch file has no path"));
+    assert_eq!(bytes(&path), "Stra\u{df}e\n".as_bytes());
+    assert_eq!(document.reading(), None);
+    assert_eq!(super::pages::info_shown(&page), None);
+    for page in window.pages() {
+        page.document().set_modified(false);
+    }
+    window.destroy();
+}
+
+/// Verifies: M22.833, R9.5. Technique: partition, English and German. Oracle:
+/// approved (`tests/golden/legacy-read` and `tests/golden/legacy-read-german`).
+///
+/// The encoding bar of a file read in the legacy set, in English and in German,
+/// drawn, and its text named to a screen reader: the bar alone, whose words are
+/// the requirement.
+fn legacy_bar_drawn() {
+    let compiled = super::translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    for (locale, topic, sentence) in [
+        (
+            Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY),
+            "legacy-read",
+            LEGACY_SAID,
+        ),
+        (
+            compiled.path(),
+            "legacy-read-german",
+            "Als Westeurop\u{e4}isch (Windows-1252) gelesen: Diese Datei ist nicht in UTF-8 kodiert.",
+        ),
+    ] {
+        atomos_text_editor::application::PROGRAM.translate_from(locale);
+        let scratch = scratch();
+        let window = window();
+        let (page, _) = opened(&window, scratch.path(), "letter.txt", LETTER);
+        until("the bar revealed", || {
+            super::of_type::<gtk::Revealer>(&page)
+                .iter()
+                .any(gtk::Revealer::is_child_revealed)
+        });
+        assert!(
+            bar_said(&page).contains(&sentence.to_owned()),
+            "{topic}: {:?}",
+            bar_said(&page)
+        );
+        let bar = super::pages::info_stack(&page)
+            .visible_child()
+            .unwrap_or_else(|| panic!("the info bar shows nothing"));
+        super::drawn_and_named(&bar, topic);
+        window.destroy();
+    }
+    atomos_text_editor::application::PROGRAM
+        .translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+}
+
+/// What a text file of a zero byte is refused with in a German session:
+/// the German catalogue's row of `messages::ZERO_BYTE`.
+const ZERO_BYTE_GERMAN: &str = "Diese Datei enth\u{e4}lt ein Null-Byte, das in einem Text in UTF-8 oder einer \u{e4}lteren Zeichenkodierung nie vorkommt. Ein Text in UTF-16 oder UTF-32 ohne seine Bytereihenfolge-Markierung enth\u{e4}lt solche Bytes und l\u{e4}sst sich \u{f6}ffnen, wenn diese Zeichenkodierung im Dialog \u{201e}\u{d6}ffnen\u{201c} ausgew\u{e4}hlt wird.";
+
+/// Verifies: M22.833. Technique: partition -- a file of a text type with a zero
+/// byte, in English and German, and read in UTF-16 chosen; a PNG picture, whose
+/// first bytes hold zero bytes too. Oracle: specification (the catalogue's
+/// sentence; GIO's description of the picture's type; the text UTF-16LE's code
+/// units make).
+///
+/// A file whose type is text and whose first bytes hold a zero byte is refused
+/// with what it holds and how such a file opens, not as no text of a text type
+/// (clarity round 79, SV79-7: a `.txt` file of `Hallo\x00Welt` was refused as
+/// "not text (Plain text document)"); chosen as UTF-16, it is read. A picture
+/// is still refused as no text of its own type.
+fn zero_byte() {
+    let scratch = scratch();
+    let window = window();
+    let path = scratch.path().join("brief.txt");
+    std::fs::write(&path, b"Hallo\x00Welt").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (failure, retried) = failure_of(&window, &path);
+    assert_eq!(failure, messages::translated(messages::ZERO_BYTE));
+    assert_eq!(
+        failure,
+        "This file holds a zero byte, which no text in UTF-8 or a legacy encoding holds. A text in UTF-16 or UTF-32 without its byte order mark holds such bytes, and opens when that encoding is chosen in the Open dialog."
+    );
+    assert!(!retried, "Retry offered for a file that reads alike again");
+    // A picture's first bytes hold zero bytes too: refused by the type GIO
+    // gives the file itself, not as a text with a zero byte.
+    let picture = scratch.path().join("picture.png");
+    std::fs::write(
+        &picture,
+        [
+            0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, b'I', b'H', b'D', b'R',
+        ],
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let (failure, retried) = failure_of(&window, &picture);
+    assert_eq!(
+        failure,
+        messages::filled(
+            messages::NOT_TEXT,
+            &[&gio::content_type_get_description("image/png")]
+        )
+    );
+    assert!(!retried, "Retry offered for a picture");
+    let compiled = super::translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    atomos_text_editor::application::PROGRAM.translate_from(compiled.path());
+    let german = messages::translated(messages::ZERO_BYTE);
+    atomos_text_editor::application::PROGRAM
+        .translate_from(Path::new(atomos_desktop_kit::program::LOCALE_DIRECTORY));
+    assert_eq!(german, ZERO_BYTE_GERMAN);
+    let document = Document::for_file(&scratch.path().join("drafts"), &gio::File::for_path(&path));
+    let reading = document.clone();
+    completed("the read in UTF-16", async move {
+        reading
+            .load_in(super::pages::consented(&reading), None, Some("UTF-16LE"))
+            .await
+    })
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(
+        text_of(&document),
+        "\u{6148}\u{6c6c}\u{006f}\u{6557}\u{746c}",
+        "not read as UTF-16LE's code units"
+    );
+    for page in window.pages() {
+        page.document().set_modified(false);
+    }
     window.destroy();
 }
