@@ -322,6 +322,16 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
         to: "atomos-encoding",
         why: "the harness's camera-record claim reads the encoder the Camera recorded a video by from its journal's line by the one table that writes it, and finds the video by the formats that table writes, never a copy of either (roadmap M22.299; decision 0330)",
     },
+    NamedEdge {
+        from: "atomos-cli",
+        to: "atomos-pdf-write",
+        why: "the emergency sheet and the cold-start card are printed from a file of PDF, and everything atomos writes as PDF goes through the one writer (decision 0254 section 6; roadmap M18.28)",
+    },
+    NamedEdge {
+        from: "atomos-cli",
+        to: "atomos-pdf-syntax",
+        why: "the papers' file says the day it was made as PDF's date, by the one reader's type of it, which the one writer takes (decision 0254 section 6; roadmap M18.28)",
+    },
 ];
 
 /// The domain of the table named `name`.

@@ -194,6 +194,7 @@
   - [Copies and the planned move](concepts/copies-and-the-planned-move.md)
   - [Continuity objectives in a project](concepts/continuity-objectives.md)
   - [Planned operations and outages](concepts/planned-operations-and-outages.md)
+  - [When everything was off](concepts/when-everything-was-off.md)
   - [Router pairs](concepts/router-pairs.md)
 - [How atomos builds](concepts/how-atomos-builds.md)
   - [Debian underneath](concepts/debian-underneath.md)

@@ -1394,7 +1394,7 @@ pub(crate) fn of_the_machine(
         crate::material::keep_file(
             directory,
             MACHINE_VAULT_KEPT,
-            &witnessed_as(&compartment, identity),
+            witnessed_as(&compartment, identity),
             0o644,
         )?;
     }

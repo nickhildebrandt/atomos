@@ -503,7 +503,10 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
     assert!(
         ok && said.contains("Recovery key would be made")
             && says_whole(&said, "Made by ada")
-            && says_whole(&said, &format!("Blank sheet written to {sheet_text}")),
+            && says_whole(
+                &said,
+                &format!("Emergency sheet written to {sheet_text}, and its print recorded")
+            ),
         "{said}"
     );
     assert_eq!(files_of(&at), before, "{said}");
@@ -602,7 +605,7 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
     assert!(ok, "{said}");
 }
 
-/// Partition of the files a recovery key's words and blank sheet go to
+/// Partition of the files a recovery key's words and emergency sheet go to
 /// (class P): one file named for both is refused before anything is
 /// written or asked.
 #[test]
@@ -626,8 +629,8 @@ fn one_file_for_the_words_and_the_blank_sheet_is_refused_before_anything_is_writ
     );
     assert!(
         !ok && said.contains(
-            "--recovery-key-file and --blank-sheet-output name one file: the words and the blank \
-             sheet go to two"
+            "--recovery-key-file and --blank-sheet-output name one file: the words and the \
+             emergency sheet go to two"
         ),
         "{said}"
     );

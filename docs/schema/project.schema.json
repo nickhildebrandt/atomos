@@ -1173,6 +1173,69 @@
       ],
       "additionalProperties": false
     },
+    "Printed": {
+      "type": "object",
+      "description": "One print of the emergency sheet: the record the signature of the administrator who printed it makes.",
+      "properties": {
+        "on": {
+          "description": "The day it was printed.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "by": {
+          "description": "The administrator who printed it: one who holds `full`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "key": {
+          "description": "The fingerprint of the recovery key it is the paper of, `SHA256:…`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "name": {
+          "description": "The project's name it says.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        },
+        "domain": {
+          "description": "The project's domain it says, where the project named one.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none: the project named no domain"
+        },
+        "root": {
+          "description": "The fingerprint of the project's root it says, where the project had one: the SHA-256 of its certificate, as a browser shows it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none: the project had no root yet"
+        },
+        "signature": {
+          "description": "Their signature over the print, armoured as `ssh-keygen -Y sign -n atomos-recovery-sheet` writes it.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "Refused: written by atomos's admin commands and signed; never by hand"
+        }
+      },
+      "required": [
+        "on",
+        "by",
+        "key",
+        "name",
+        "signature"
+      ],
+      "additionalProperties": false
+    },
     "Project": {
       "type": "object",
       "description": "The project file.",
@@ -1805,6 +1868,19 @@
           },
           "x-atomos-kind": "record",
           "x-atomos-absent": "none: the first recovery key"
+        },
+        "printed": {
+          "description": "Every print of its emergency sheet, oldest first.",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Printed"
+              }
+            ]
+          },
+          "x-atomos-kind": "record",
+          "x-atomos-absent": "none: no emergency sheet printed"
         }
       },
       "required": [

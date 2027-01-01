@@ -31,6 +31,7 @@
 pub(crate) mod appointment;
 pub(crate) mod recovery;
 pub(crate) mod renew;
+pub(crate) mod sheet;
 
 use std::path::{Path, PathBuf};
 

@@ -550,6 +550,7 @@ fn what_the_operation_met_cannot_be_acknowledged() {
     for id in [
         "archive-not-asked",
         "recovery-key-used",
+        "emergency-sheet-outdated",
         "administrator-key-expiring",
         "not-tested",
         "vault-entry-unused",

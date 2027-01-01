@@ -3375,6 +3375,17 @@ recovery:
         -----BEGIN SSH SIGNATURE-----
         ...
         -----END SSH SIGNATURE-----
+  printed:
+    - on: 2026-12-12
+      by: ada
+      key: SHA256:WuwjAHPd4CL85E1jluoJVuwr2OV9itnO3dHdZqoArcw
+      name: office
+      domain: office.example
+      root: 3F:A0:...:9C
+      signature: |
+        -----BEGIN SSH SIGNATURE-----
+        ...
+        -----END SSH SIGNATURE-----
 ```
 
 | Field | What it says |
@@ -3386,6 +3397,7 @@ recovery:
 | `used` | Every use, oldest first, as `atomos admin add --recovery` writes it: `on`, the day; `admitted`, the administrator it admitted, whose entry says `by: recovery`; `fingerprint`, their key's; `admission`, the digest of the admission's signature; and `signature`, the recovery key's over the five, as `ssh-keygen -Y sign -n atomos-recovery-use` writes it -- by the current key, or by one of `rotated` whose replacement covers the use |
 | `used.confirmed` | Another administrator's word that the use is known, as `atomos admin confirm` writes it: `by`, their name -- an administrator the list admits independently of the use: not the one it admitted, nor one whose admission leads back through them or through another use nobody independent confirmed; `because`, why it was right, on one line; and `signature`, theirs over the use and the reason (`atomos-recovery-confirmation`). Until it is written, `validate`, `build` and `test` say the use ([`recovery-key-used`](../warnings/recovery-key-used.md)) |
 | `rotated` | The keys it replaced, oldest first, as `atomos key rotate recovery` writes them: each its `key`, `created`, `scope`, `replaced` -- the day the next was made -- `uses`, how many uses stood then, `by`, the administrator who replaced it, and `signature`, theirs over the key and its scope, the next and the digest of those uses (`atomos-recovery-rotation`). What a key replaced signs is taken only where its replacement covers it |
+| `printed` | Every print of the key's emergency sheet, oldest first, as `--blank-sheet-output <file>` of the commands that make the key writes it (roadmap M18.28): `on`, the day; `by`, the administrator who printed it, one who holds `full`; `key`, the fingerprint of the recovery key it is the paper of; `name`, `domain` and `root`, the project's name, its domain where it names one and its root's fingerprint where it was made, as the sheet says them; and `signature`, theirs over the print (`atomos-recovery-sheet`). Never refused: the last print of the current key that is not their signature, or says another name, domain or root than the project, is said as [`emergency-sheet-outdated`](../warnings/emergency-sheet-outdated.md) |
 
 Each is refused at its field: a key that is no Ed25519 key, or is an
 administrator's or in the block twice; a day the calendar does not have, or

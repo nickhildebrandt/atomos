@@ -593,6 +593,14 @@ it is one of a closed set, `block` where it holds others.
 | `recovery.rotated.uses` | record | count | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated.by` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
 | `recovery.rotated.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.printed` | record | list of block | none: no emergency sheet printed |
+| `recovery.printed.on` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.printed.by` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.printed.key` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.printed.name` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `recovery.printed.domain` | record | text | none: the project named no domain |
+| `recovery.printed.root` | record | text | none: the project had no root yet |
+| `recovery.printed.signature` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
 | `host_keys` | list | list of block | none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does |
 | `host_keys.machine` | fact | text | Refused: the single machine, or the pair's member, whose key it is |
 | `host_keys.key` | fact | text | Refused: the machine's Ed25519 host key, as the machine made it; `atomos ssh admit` writes it, vouched for by its fingerprint on the machine's console (decision 0268) |
