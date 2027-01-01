@@ -883,6 +883,43 @@ fn a_cluster_of_one_server_lets_its_pods_reach_each_other_and_no_other_member() 
     assert!(!rules.contains("other members' API servers"), "{rules}");
 }
 
+/// Verifies: REQ-FIREWALL-39. Technique: partition, metamorphic. Oracle: reference.
+///
+/// A member of a cluster of three on a network the internet is behind and
+/// does not reach into (realuse-r26-1): each port of the cluster's is
+/// opened to each other member's address alone (decision 0148), which lies
+/// within the subnet -- every claim of an accept within the subnet, or of
+/// none from beyond it, asked of nft's own listing of the ruleset its image
+/// loads: held, failed once broken by its own breaker, held again once
+/// mended, a claim of each port for each of the two others.
+#[test]
+#[ignore = "an oracle: needs the pinned nft, and unshare, and the mechanism stage runs it"]
+fn a_member_holds_its_claims_of_each_other_member_s_accept_on_the_loaded_ruleset() {
+    let mut machines = common::cluster_asking();
+    let member = common::built_assembled(machines.swap_remove(0));
+    let claims: Vec<_> = atomos_config::expectations::derive(&member.config)
+        .into_iter()
+        .filter(|claim| {
+            claim.id.starts_with("firewall:within") || claim.id.starts_with("firewall:not_beyond")
+        })
+        .collect();
+    let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+    for port in ["tcp/6443", "tcp/2379", "tcp/2380", "tcp/10250", "udp/51820"] {
+        for peer in ["10.9.1.12", "10.9.1.13"] {
+            let id = format!("firewall:within/lab/{port}/{peer}");
+            assert!(ids.contains(&id.as_str()), "{id}: {ids:?}");
+        }
+        let beyond = format!("firewall:not_beyond/lab/{port}");
+        assert!(ids.contains(&beyond.as_str()), "{beyond}: {ids:?}");
+    }
+    let said = common::oracle::held_broken_mended(&common::files::rules(&member.image), &claims);
+    assert_eq!(
+        said.lines().collect::<Vec<_>>(),
+        common::oracle::each_held_broken_mended(&claims),
+        "{said}"
+    );
+}
+
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_pod_sends_only_from_its_own_members_subnet() {
