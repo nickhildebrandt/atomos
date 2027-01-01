@@ -812,7 +812,7 @@ fn ended(
         // they skipped; cargo knows no skip.
         let skips =
             (work.is_own() || matches!(work, Work::Legacy { .. })).then_some(slot.skips.as_path());
-        let outcome = reasoned(outcome_of(exit, skips, asked), work, &slot.log);
+        let outcome = reasoned(outcome_of(exit, skips, asked), exit, work, &slot.log);
         let judging = slot.judging.take().filter(|_| {
             !ending
                 && matches!(
@@ -946,17 +946,32 @@ fn outcome_of(exit: Exit, skips: Option<&Path>, asked: bool) -> Outcome {
     }
 }
 
-/// `outcome`, and where a job of the driver's own failed, what it said
-/// last of why ([`crate::replay::job_s_last_words`]) -- that the summary
-/// names what failed, as the job said it (decision 0154).
-fn reasoned(outcome: Outcome, work: &Work, log: &Path) -> Outcome {
+/// `outcome`, and where a job of the driver's own failed, what it said of
+/// why -- that the summary names what failed, as the job said it
+/// (decision 0154; REQ-CI-6235): where it `exit`ed 1, as such a job fails
+/// by its own word, the verdict it wrote last
+/// ([`crate::replay::job_verdict`]); otherwise
+/// -- it panicked, was ended, or wrote no verdict -- its log's last words
+/// ([`crate::replay::last_words`]). A program the job ran says its own
+/// panics in the same log -- a test's that panics on purpose among them --
+/// and is no word of the job's on itself.
+fn reasoned(outcome: Outcome, exit: Exit, work: &Work, log: &Path) -> Outcome {
     match outcome {
         Outcome::Failed(how) if work.is_own() => {
             let said = std::fs::read_to_string(log).unwrap_or_default();
-            let words = crate::replay::job_s_last_words(&said);
-            match words.strip_prefix("error: ").unwrap_or(&words) {
-                "" => Outcome::Failed(how),
-                why => Outcome::Failed(format!("{how}: {why}")),
+            let verdict = if exit == Exit::Code(1) {
+                crate::replay::job_verdict(&said)
+            } else {
+                None
+            };
+            let words = verdict.unwrap_or_else(|| {
+                let words = crate::replay::last_words(&said);
+                words.strip_prefix("error: ").unwrap_or(&words).to_owned()
+            });
+            if words.is_empty() {
+                Outcome::Failed(how)
+            } else {
+                Outcome::Failed(format!("{how}: {words}"))
             }
         }
         other => other,
@@ -1753,26 +1768,88 @@ mod tests {
             "it ended with status 1: 1 finding(s) of the repository's rules".to_owned(),
         );
         assert_eq!(
-            super::reasoned(failed(), &Work::Rules(Set::Lint), &log),
+            super::reasoned(failed(), Exit::Code(1), &Work::Rules(Set::Lint), &log),
             reasoned
         );
-        assert_eq!(super::reasoned(failed(), &Work::Replay, &log), reasoned);
+        assert_eq!(
+            super::reasoned(failed(), Exit::Code(1), &Work::Replay, &log),
+            reasoned
+        );
         // The shell script's stage says its own in its log, above.
         let legacy = Work::Legacy {
             arguments: Vec::new(),
         };
-        assert_eq!(super::reasoned(failed(), &legacy, &log), failed());
+        assert_eq!(
+            super::reasoned(failed(), Exit::Code(1), &legacy, &log),
+            failed()
+        );
         // A log that says nothing, and an outcome that is no failure.
         let silent = directory.path().join("silent.log");
         std::fs::write(&silent, "").expect("written");
         assert_eq!(
-            super::reasoned(failed(), &Work::Rules(Set::Lint), &silent),
+            super::reasoned(failed(), Exit::Code(1), &Work::Rules(Set::Lint), &silent),
             failed()
         );
         assert_eq!(
-            super::reasoned(Outcome::Passed, &Work::Rules(Set::Lint), &log),
+            super::reasoned(
+                Outcome::Passed,
+                Exit::Code(0),
+                &Work::Rules(Set::Lint),
+                &log
+            ),
             Outcome::Passed
         );
+    }
+
+    /// Verifies: REQ-CI-6235. Technique: partitions of how the job ended
+    /// (exit 1, its own failure; 101, its panic; a signal) over the logs of
+    /// the sanitizers' job and of the replay, as each writes them, with a
+    /// breaker each: what the other rule says of the same log. Oracle:
+    /// `atomos_output::Output::error`'s form, which a job that fails by its
+    /// own word writes last before it exits 1 (assurance-r4-2: the
+    /// sanitizers' job, red by four finds, was said by a test's `on
+    /// purpose`; the replay's verdict keeps its target's panic). Escape:
+    /// ESC-61.
+    #[test]
+    fn a_failed_job_of_the_driver_s_own_is_said_by_its_verdict_over_a_program_s_panic() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = directory.path().join("job.log");
+        let said = |exit: Exit, work: &Work, text: &str| {
+            std::fs::write(&log, text).expect("written");
+            let how = Outcome::Failed("it ended with status 1".to_owned());
+            // No failure is said as nothing, which no partition expects.
+            super::reasoned(how, exit, work, &log)
+                .failure()
+                .unwrap_or_default()
+                .replacen("it ended with status 1: ", "", 1)
+        };
+        let sanitizer = Work::Sanitizer(crate::sanitizers::selection::Sanitizer::Address);
+        let panic = "thread 'session::tests::a_job' (7) panicked at \
+                     crates/atomos-archive-manager/src/session/mod.rs:587:74:\non purpose\n";
+        let on_purpose = "panicked at crates/atomos-archive-manager/src/session/mod.rs:587:74: \
+                          on purpose";
+        let verdict = "1 report(s) of the sanitizer, 1 find(s): stack-overflow at \
+                       crates/atomos-jinja/src/compiler/codegen.rs:448 in fuzz/render_template";
+        let sanitizers = format!("{panic}test session::tests::a_job ... ok\nerror: {verdict}\n");
+        assert_eq!(said(Exit::Code(1), &sanitizer, &sanitizers), verdict);
+        // The breaker: the job ended otherwise, its last words name the
+        // test's panic.
+        assert_eq!(said(Exit::Signal(9), &sanitizer, &sanitizers), on_purpose);
+        // The replay's own form: its verdict names its target's panic.
+        let crash = "fuzz target \"read_tar\" on fuzz/corpus/read_tar/x crashes: it exited 101: \
+                     panicked at targets/read_tar.rs:12:5: boom";
+        let replay = format!(
+            "  FAIL  {crash}; reproduce it: cargo run --manifest-path fuzz/Cargo.toml --bin \
+             read_tar < fuzz/corpus/read_tar/x\nerror: 1 finding(s) of the fuzz targets and their \
+             corpora: {crash}\n"
+        );
+        assert_eq!(
+            said(Exit::Code(1), &Work::Replay, &replay),
+            format!("1 finding(s) of the fuzz targets and their corpora: {crash}")
+        );
+        // The job's own panic below cargo's `error:` line: the panic.
+        let cargo = format!("error: test failed, to rerun pass `-p atomos-x --lib`\n{panic}");
+        assert_eq!(said(Exit::Code(101), &sanitizer, &cargo), on_purpose);
     }
 
     // Requirement: each job's processor time is kept beside its wall time
