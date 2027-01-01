@@ -9,11 +9,14 @@
 //! does not, and without the pair -- the breaker, the constraint taken away
 //! -- both do.
 
+use std::path::Path;
+
 use atomos_cryptography::certificate::{self, Certificate, ExtendedKeyUsage, Issuer, Verification};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_pki::domain::ProjectDomain;
 use atomos_pki::organisation::{Authority, Constrained, Refused, STRENGTH, Unkept};
 use atomos_pki::profile::{self, BACKDATING, DAY, Profile};
+use atomos_testkit::decision_table::{Condition, judge};
 use proptest::prelude::*;
 
 /// 2026-12-22 00:00:00 UTC.
@@ -104,10 +107,7 @@ fn verifies(
 }
 
 /// Whether `GnuTLS`'s verifier takes `chain`, its leaf first, for `name` at
-/// [`NOW`], trusting the certificates of `trusted` -- the bundle as every
-/// program of `GnuTLS` reads it, glib-networking's and wget's among them,
-/// each taking the first trusted certificate on the way up as its anchor
-/// (`certtool --verify`).
+/// [`NOW`], trusting the certificates of `trusted` ([`certtool_takes`]).
 fn gnutls_verifies(chain: &[&Certificate], trusted: &[&Certificate], name: &str) -> bool {
     let directory = tempfile::tempdir().expect("a directory");
     let write = |file: &str, certificates: &[&Certificate]| {
@@ -119,21 +119,12 @@ fn gnutls_verifies(chain: &[&Certificate], trusted: &[&Certificate], name: &str)
     };
     write("trusted.pem", trusted);
     write("chain.pem", chain);
-    atomos_testkit::run::command("certtool")
-        .args([
-            "--verify",
-            "--load-ca-certificate",
-            "trusted.pem",
-            "--infile",
-            "chain.pem",
-            &format!("--verify-hostname={name}"),
-            &format!("--attime=@{NOW}"),
-        ])
-        .current_dir(directory.path())
-        .output()
-        .expect("certtool runs")
-        .status
-        .success()
+    certtool_takes(
+        directory.path(),
+        "trusted.pem",
+        "chain.pem",
+        Asked::Host(name),
+    )
 }
 
 /// What `pem` is refused with, said.
@@ -419,7 +410,6 @@ fn a_kept_pair_is_read_back_as_its_authority_s_and_another_is_refused() {
         .expect("an anchor");
         let cross = profile::issue(
             &Profile::CrossCertificate {
-                domain: &office(),
                 of: &organisation.0,
                 constraints,
             },
@@ -555,7 +545,6 @@ fn a_cross_certificate_beyond_its_authority_s_days_is_refused() {
     let crossed = |from: i64, until: i64| {
         profile::issue(
             &Profile::CrossCertificate {
-                domain: &office(),
                 of: &root,
                 constraints: held.der(),
             },
@@ -680,7 +669,6 @@ fn crossed_by_its_own(organisation: &Certificate) -> (Certificate, Certificate) 
     .expect("an anchor");
     let unheld = profile::issue(
         &Profile::CrossCertificate {
-            domain: &office(),
             of: organisation,
             constraints: organisation
                 .name_constraints()
@@ -769,6 +757,804 @@ fn an_authority_whose_own_constraints_leave_nothing_of_the_domain_is_refused() {
         said.contains("its own name constraints permit no name within office.example.com"),
         "{said}"
     );
+}
+
+/// What a leaf of the decision table is asked for beside its chain, as a
+/// program asks a verifier: nothing, a host's name, a mailbox, an address.
+#[derive(Debug, Clone, Copy)]
+enum Asked<'a> {
+    /// Its chain alone.
+    Nothing,
+    /// A host's name: `-verify_hostname`, `--verify-hostname`.
+    Host(&'a str),
+    /// A mailbox: `-verify_email`, `--verify-email`.
+    Mail(&'a str),
+    /// An address: `-verify_ip`, and `GnuTLS`'s `--verify-hostname`.
+    Address(&'a str),
+}
+
+/// One form of name an end entity of the organisation's authority can
+/// carry -- a row of the decision table -- and what each library does with
+/// it under the pair: whether OpenSSL takes it, whether `GnuTLS` does.
+struct Form {
+    /// The row, as a finding names it.
+    name: &'static str,
+    /// Its subject, as `openssl req -subj` writes one.
+    subject: &'static str,
+    /// Its `subjectAltName`, as OpenSSL's configuration writes one.
+    names: Option<&'static str>,
+    /// What a program asks of it.
+    asked: Asked<'static>,
+    /// Whether OpenSSL takes it through the pair, in every way of trusting
+    /// it.
+    openssl: bool,
+    /// Whether `GnuTLS` takes it through the pair, in every way.
+    gnutls: bool,
+}
+
+/// The decision table of name forms under the pair (RFC 5280, 4.2.1.10;
+/// RFC 8398, 6; RFC 9525, 7.6), each outcome as the two libraries'
+/// documented rules give it and as measured on OpenSSL 3.5.10 and `GnuTLS`
+/// 3.8.9 (projectroots2's probes 3 to 5, 2027-01-01): what
+/// the pair holds to the domain -- DNS names, a common name with a dot,
+/// addresses, URIs in OpenSSL, mailboxes in the subject's alternative names
+/// and its `emailAddress`, an `SmtpUTF8Mailbox` in OpenSSL -- refused
+/// outside it and taken within; what neither holds to any subtree -- a
+/// common name without a dot in OpenSSL, the subject's name, an SRV-ID,
+/// another `otherName`, a URI and an `SmtpUTF8Mailbox` in `GnuTLS` --
+/// taken wherever it points, as decision 0391's record says; and two
+/// refusals within: `GnuTLS`'s of a common name that is no name of the
+/// domain, where no DNS name stands beside it, held to the DNS subtree,
+/// and OpenSSL's of a URI of no host.
+const FORMS: [Form; 30] = [
+    Form {
+        name: "a DNS name within",
+        subject: "/CN=wiki.office.example.com",
+        names: Some("DNS:wiki.office.example.com"),
+        asked: Asked::Host("wiki.office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a DNS name outside",
+        subject: "/CN=www.example.org",
+        names: Some("DNS:www.example.org"),
+        asked: Asked::Host("www.example.org"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "a DNS name whose text ends in the domain's, a label apart",
+        subject: "/CN=xoffice.example.com",
+        names: Some("DNS:xoffice.example.com"),
+        asked: Asked::Host("xoffice.example.com"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "the DNS name the domain lies below",
+        subject: "/CN=example.com",
+        names: Some("DNS:example.com"),
+        asked: Asked::Host("example.com"),
+        openssl: false,
+        gnutls: false,
+    },
+    // x509-limbo's rfc5280::nc::nc-permits-invalid-dns-san: a DNS name of
+    // a leading dot, no host's name, which both take as text within.
+    Form {
+        name: "a DNS name of a leading dot within",
+        subject: "/O=Example",
+        names: Some("DNS:.office.example.com"),
+        asked: Asked::Nothing,
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a DNS name of a leading dot outside",
+        subject: "/O=Example",
+        names: Some("DNS:.example.org"),
+        asked: Asked::Nothing,
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "a common name with a dot within, no alternative name",
+        subject: "/CN=wiki.office.example.com",
+        names: None,
+        asked: Asked::Host("wiki.office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a common name with a dot outside, no alternative name",
+        subject: "/CN=www.example.org",
+        names: None,
+        asked: Asked::Host("www.example.org"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "a common name without a dot, no alternative name",
+        subject: "/CN=intranet",
+        names: None,
+        asked: Asked::Host("intranet"),
+        openssl: true,
+        gnutls: false,
+    },
+    Form {
+        name: "a common name that is an address, no alternative name",
+        subject: "/CN=192.0.2.1",
+        names: None,
+        asked: Asked::Nothing,
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "an IPv4 address",
+        subject: "/O=Example",
+        names: Some("IP:192.0.2.1"),
+        asked: Asked::Address("192.0.2.1"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "an IPv6 address",
+        subject: "/O=Example",
+        names: Some("IP:2001:db8::1"),
+        asked: Asked::Address("2001:db8::1"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "a URI of the domain's host",
+        subject: "/O=Example",
+        names: Some("URI:https://office.example.com/"),
+        asked: Asked::Nothing,
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a URI of a host below the domain",
+        subject: "/O=Example",
+        names: Some("URI:https://wiki.office.example.com/"),
+        asked: Asked::Nothing,
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a URI outside",
+        subject: "/O=Example",
+        names: Some("URI:https://www.example.org/"),
+        asked: Asked::Nothing,
+        openssl: false,
+        gnutls: true,
+    },
+    Form {
+        name: "a URI of a host whose text ends in the domain's, a label apart",
+        subject: "/O=Example",
+        names: Some("URI:https://xoffice.example.com/"),
+        asked: Asked::Nothing,
+        openssl: false,
+        gnutls: true,
+    },
+    Form {
+        name: "a URI of no host",
+        subject: "/O=Example",
+        names: Some("URI:urn:uuid:0b1a2c3d-0000-4000-8000-000000000000"),
+        asked: Asked::Nothing,
+        openssl: false,
+        gnutls: true,
+    },
+    Form {
+        name: "a mailbox at the domain's host",
+        subject: "/O=Example",
+        names: Some("email:ada@office.example.com"),
+        asked: Asked::Mail("ada@office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a mailbox at a host below the domain",
+        subject: "/O=Example",
+        names: Some("email:ada@mail.office.example.com"),
+        asked: Asked::Mail("ada@mail.office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a mailbox outside",
+        subject: "/O=Example",
+        names: Some("email:ada@evil.example.org"),
+        asked: Asked::Mail("ada@evil.example.org"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "a mailbox at a host whose text ends in the domain's, a label apart",
+        subject: "/O=Example",
+        names: Some("email:ada@xoffice.example.com"),
+        asked: Asked::Mail("ada@xoffice.example.com"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "a mailbox within in the subject's emailAddress, no alternative name",
+        subject: "/O=Example/emailAddress=ada@office.example.com",
+        names: None,
+        asked: Asked::Mail("ada@office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a mailbox outside in the subject's emailAddress, no alternative name",
+        subject: "/O=Example/emailAddress=ada@evil.example.org",
+        names: None,
+        asked: Asked::Mail("ada@evil.example.org"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "an SmtpUTF8Mailbox within",
+        subject: "/O=Example",
+        names: Some("otherName:1.3.6.1.5.5.7.8.9;UTF8:\u{fc}@office.example.com"),
+        asked: Asked::Nothing,
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "an SmtpUTF8Mailbox outside",
+        subject: "/O=Example",
+        names: Some("otherName:1.3.6.1.5.5.7.8.9;UTF8:\u{fc}@evil.example.org"),
+        asked: Asked::Nothing,
+        openssl: false,
+        gnutls: true,
+    },
+    Form {
+        name: "an SRV-ID within",
+        subject: "/O=Example",
+        names: Some("otherName:1.3.6.1.5.5.7.8.7;IA5STRING:_xmpp-client.office.example.com"),
+        asked: Asked::Nothing,
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "an SRV-ID outside",
+        subject: "/O=Example",
+        names: Some("otherName:1.3.6.1.5.5.7.8.7;IA5STRING:_xmpp-client.example.org"),
+        asked: Asked::Nothing,
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "an XmppAddr outside",
+        subject: "/O=Example",
+        names: Some("otherName:1.3.6.1.5.5.7.8.5;UTF8:ada@evil.example.org"),
+        asked: Asked::Nothing,
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a subject's name of another organisation beside a DNS name within",
+        subject: "/C=DE/O=Some Bank AG/CN=wiki.office.example.com",
+        names: Some("DNS:wiki.office.example.com"),
+        asked: Asked::Host("wiki.office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a person's common name beside a mailbox within",
+        subject: "/CN=Ada Lovelace",
+        names: Some("email:ada@office.example.com"),
+        asked: Asked::Mail("ada@office.example.com"),
+        openssl: true,
+        gnutls: false,
+    },
+];
+
+/// How a library is given the certificates it trusts: the pair, in each
+/// way a program meets it, or the organisation's authority itself -- the
+/// breaker, the constraint taken away, and the oracle of what the
+/// authority's own constraints hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verifier {
+    /// OpenSSL trusting the anchor, the cross-certificate beside the chain.
+    OpensslAnchor,
+    /// OpenSSL trusting both, as a store of the machine's.
+    OpensslStore,
+    /// OpenSSL trusting the cross-certificate alone, a partial chain.
+    OpensslPartial,
+    /// `GnuTLS` trusting both, as a store of the machine's.
+    GnutlsStore,
+    /// `GnuTLS` trusting the anchor, the cross-certificate in the chain.
+    GnutlsAnchor,
+    /// OpenSSL trusting the organisation's authority itself.
+    OpensslAuthority,
+    /// `GnuTLS` trusting the organisation's authority itself.
+    GnutlsAuthority,
+}
+
+impl Verifier {
+    /// Every way, those of the pair first.
+    const ALL: [Self; 7] = [
+        Self::OpensslAnchor,
+        Self::OpensslStore,
+        Self::OpensslPartial,
+        Self::GnutlsStore,
+        Self::GnutlsAnchor,
+        Self::OpensslAuthority,
+        Self::GnutlsAuthority,
+    ];
+
+    /// The ways of the pair alone.
+    const PAIR: [Self; 5] = [
+        Self::OpensslAnchor,
+        Self::OpensslStore,
+        Self::OpensslPartial,
+        Self::GnutlsStore,
+        Self::GnutlsAnchor,
+    ];
+
+    /// What it is, as a finding names it.
+    const fn said(self) -> &'static str {
+        match self {
+            Self::OpensslAnchor => "OpenSSL trusting the anchor, the cross-certificate beside",
+            Self::OpensslStore => "OpenSSL trusting both, as the machine's store",
+            Self::OpensslPartial => "OpenSSL trusting the cross-certificate alone",
+            Self::GnutlsStore => "GnuTLS trusting both, as the machine's store",
+            Self::GnutlsAnchor => "GnuTLS trusting the anchor, the cross-certificate in the chain",
+            Self::OpensslAuthority => "OpenSSL trusting the authority itself",
+            Self::GnutlsAuthority => "GnuTLS trusting the authority itself",
+        }
+    }
+
+    /// Whether it is OpenSSL's.
+    const fn openssl(self) -> bool {
+        matches!(
+            self,
+            Self::OpensslAnchor
+                | Self::OpensslStore
+                | Self::OpensslPartial
+                | Self::OpensslAuthority
+        )
+    }
+
+    /// The same library trusting the authority itself.
+    const fn authority(self) -> Self {
+        if self.openssl() {
+            Self::OpensslAuthority
+        } else {
+            Self::GnutlsAuthority
+        }
+    }
+}
+
+/// Whether `GnuTLS`'s verifier takes the chain in `directory`'s file
+/// `chain`, its leaf first, at [`NOW`], asked for `asked`, trusting the
+/// certificates of the file `trusted` -- as every program of `GnuTLS`
+/// reads the bundle, glib-networking's and wget's among them, each taking
+/// the first trusted certificate on the way up as its anchor (`certtool
+/// --verify`).
+fn certtool_takes(directory: &Path, trusted: &str, chain: &str, asked: Asked<'_>) -> bool {
+    let mut arguments: Vec<String> = [
+        "--verify",
+        "--load-ca-certificate",
+        trusted,
+        "--infile",
+        chain,
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    arguments.push(format!("--attime=@{NOW}"));
+    match asked {
+        Asked::Host(name) | Asked::Address(name) => {
+            arguments.push(format!("--verify-hostname={name}"));
+        }
+        Asked::Mail(mailbox) => arguments.push(format!("--verify-email={mailbox}")),
+        Asked::Nothing => {}
+    }
+    atomos_testkit::run::command("certtool")
+        .args(&arguments)
+        .current_dir(directory)
+        .output()
+        .expect("certtool runs")
+        .status
+        .success()
+}
+
+/// Whether OpenSSL's verifier (`openssl verify -x509_strict`) takes the
+/// leaf in `directory`'s file `leaf` at [`NOW`], asked for `asked`, given
+/// the certificates `given` names.
+fn openssl_takes(directory: &Path, given: &[&str], leaf: &str, asked: Asked<'_>) -> bool {
+    let mut arguments: Vec<String> = ["verify", "-x509_strict", "-attime"]
+        .map(str::to_owned)
+        .to_vec();
+    arguments.push(NOW.to_string());
+    arguments.extend(given.iter().map(|&word| word.to_owned()));
+    let question = match asked {
+        Asked::Host(name) => Some(("-verify_hostname", name)),
+        Asked::Mail(mailbox) => Some(("-verify_email", mailbox)),
+        Asked::Address(address) => Some(("-verify_ip", address)),
+        Asked::Nothing => None,
+    };
+    if let Some((flag, value)) = question {
+        arguments.extend([flag.to_owned(), value.to_owned()]);
+    }
+    arguments.push(leaf.to_owned());
+    atomos_testkit::run::command("openssl")
+        .args(&arguments)
+        .current_dir(directory)
+        .output()
+        .expect("openssl runs")
+        .status
+        .success()
+}
+
+/// Runs the `openssl` command in `directory` with `arguments`, and holds it
+/// to succeed.
+fn openssl_in(directory: &Path, arguments: &[&str]) {
+    let done = atomos_testkit::run::command("openssl")
+        .args(arguments)
+        .current_dir(directory)
+        .output()
+        .expect("openssl runs");
+    assert!(
+        done.status.success(),
+        "openssl {arguments:?}: {}",
+        String::from_utf8_lossy(&done.stderr)
+    );
+}
+
+/// An organisation's authority made by the `openssl` command -- P-256, as
+/// no profile makes one, its key at hand to issue what no profile issues
+/// -- under `office.example.com`, with its own `nameConstraints` where
+/// `own` gives them, and the pair that holds it there, kept in a directory
+/// with the leaves issued into it: `root.pem`, `anchor.pem`, `cross.pem`,
+/// and both as a store, `bundle.pem`.
+struct Organisation {
+    directory: tempfile::TempDir,
+    cross: String,
+}
+
+impl Organisation {
+    /// The authority, its pair and the directory.
+    fn made(own: Option<&str>) -> Self {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path();
+        let constraints = own.map(|own| format!("nameConstraints=critical,{own}"));
+        let mut arguments = vec![
+            "req",
+            "-x509",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:P-256",
+            "-nodes",
+            "-keyout",
+            "key.pem",
+            "-out",
+            "root.pem",
+            "-subj",
+            "/O=Example/CN=Example Office Root",
+            "-not_before",
+            "20261201000000Z",
+            "-not_after",
+            "20271201000000Z",
+            "-addext",
+            "basicConstraints=critical,CA:TRUE",
+            "-addext",
+            "keyUsage=critical,keyCertSign,cRLSign",
+        ];
+        if let Some(constraints) = &constraints {
+            arguments.extend(["-addext", constraints]);
+        }
+        openssl_in(path, &arguments);
+        let root = std::fs::read_to_string(path.join("root.pem")).expect("written");
+        let authority = Authority::read(&root, NOW).expect("an authority");
+        let pair = authority.constrained(&office(), NOW).expect("a pair");
+        let anchor = pair.anchor().pem().expect("PEM");
+        let cross = pair.cross().pem().expect("PEM");
+        for (file, text) in [
+            ("anchor.pem", anchor.clone()),
+            ("cross.pem", cross.clone()),
+            ("bundle.pem", format!("{anchor}{cross}")),
+        ] {
+            std::fs::write(path.join(file), text).expect("written");
+        }
+        Self { directory, cross }
+    }
+
+    /// `form`'s leaf, issued by the authority as `leaf.pem`, and the chain
+    /// of it and the cross-certificate as `leaf-chain.pem`.
+    fn issue(&self, leaf: &str, form: &Form) {
+        let path = self.directory.path();
+        let names = form
+            .names
+            .map_or_else(String::new, |names| format!("subjectAltName={names}\n"));
+        let extensions = format!(
+            "[e]\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n\
+             extendedKeyUsage=serverAuth,clientAuth,emailProtection\n\
+             subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n{names}",
+        );
+        let (configuration, key, request) = (
+            format!("{leaf}.cnf"),
+            format!("{leaf}.key"),
+            format!("{leaf}.csr"),
+        );
+        std::fs::write(path.join(&configuration), extensions).expect("written");
+        openssl_in(
+            path,
+            &[
+                "req",
+                "-new",
+                "-newkey",
+                "ec",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-256",
+                "-nodes",
+                "-keyout",
+                &key,
+                "-subj",
+                form.subject,
+                "-out",
+                &request,
+            ],
+        );
+        let issued = format!("{leaf}.pem");
+        openssl_in(
+            path,
+            &[
+                "x509",
+                "-req",
+                "-in",
+                &request,
+                "-CA",
+                "root.pem",
+                "-CAkey",
+                "key.pem",
+                "-not_before",
+                "20261215000000Z",
+                "-not_after",
+                "20270115000000Z",
+                "-extfile",
+                &configuration,
+                "-extensions",
+                "e",
+                "-out",
+                &issued,
+            ],
+        );
+        let pem = std::fs::read_to_string(path.join(&issued)).expect("written");
+        std::fs::write(
+            path.join(format!("{leaf}-chain.pem")),
+            format!("{pem}{}", self.cross),
+        )
+        .expect("written");
+    }
+
+    /// Whether `verifier` takes the leaf `leaf`, asked for `asked`.
+    fn takes(&self, leaf: &str, verifier: Verifier, asked: Asked<'_>) -> bool {
+        let path = self.directory.path();
+        let (single, chain) = (format!("{leaf}.pem"), format!("{leaf}-chain.pem"));
+        match verifier {
+            Verifier::OpensslAnchor => openssl_takes(
+                path,
+                &["-CAfile", "anchor.pem", "-untrusted", "cross.pem"],
+                &single,
+                asked,
+            ),
+            Verifier::OpensslStore => {
+                openssl_takes(path, &["-CAfile", "bundle.pem"], &single, asked)
+            }
+            Verifier::OpensslPartial => openssl_takes(
+                path,
+                &["-partial_chain", "-CAfile", "cross.pem"],
+                &single,
+                asked,
+            ),
+            Verifier::OpensslAuthority => {
+                openssl_takes(path, &["-CAfile", "root.pem"], &single, asked)
+            }
+            Verifier::GnutlsStore => certtool_takes(path, "bundle.pem", &single, asked),
+            Verifier::GnutlsAnchor => certtool_takes(path, "anchor.pem", &chain, asked),
+            Verifier::GnutlsAuthority => certtool_takes(path, "root.pem", &single, asked),
+        }
+    }
+}
+
+/// The question a rule of a table asks: `asked` where its level is the
+/// second, "its name", else nothing.
+fn question(level: usize, asked: Asked<'static>) -> Asked<'static> {
+    if level == 1 { asked } else { Asked::Nothing }
+}
+
+/// Verifies: held by its pair, an organisation's authority of no name
+/// constraints of its own counts for the project's domain alone in every
+/// form of name OpenSSL or `GnuTLS` holds to a subtree, and in the forms
+/// neither holds as the record of decision 0391 says -- every cell of the
+/// table of [`FORMS`], asked for nothing and for its name, by every way a
+/// verifier is given the pair; the breaker, the authority itself trusted,
+/// takes every form. Technique: decision table (CONTRIBUTING §7a rule 6),
+/// its rules every form, every question and every verifier. Oracle: RFC
+/// 5280, 4.2.1.10, RFC 8398, 6, and the libraries' documented rules, as
+/// each [`Form`] writes them; OpenSSL's and `GnuTLS`'s own verifiers the
+/// code under test.
+#[test]
+fn the_pair_holds_every_form_of_name_a_constraint_holds_and_the_table_says_the_rest() {
+    let organisation = Organisation::made(None);
+    for (index, form) in FORMS.iter().enumerate() {
+        organisation.issue(&format!("leaf{index}"), form);
+    }
+    let forms: Vec<&str> = FORMS.iter().map(|form| form.name).collect();
+    let verifiers: Vec<&str> = Verifier::ALL.iter().map(|way| way.said()).collect();
+    let conditions = [
+        Condition {
+            name: "the form",
+            levels: &forms,
+        },
+        Condition {
+            name: "what is asked",
+            levels: &["nothing", "its name, where a verifier is asked one"],
+        },
+        Condition {
+            name: "the verifier",
+            levels: &verifiers,
+        },
+    ];
+    let judged = judge(
+        &conditions,
+        |rule| {
+            let asked = question(rule[1], FORMS[rule[0]].asked);
+            organisation.takes(&format!("leaf{}", rule[0]), Verifier::ALL[rule[2]], asked)
+        },
+        |rule| {
+            let (form, way) = (&FORMS[rule[0]], Verifier::ALL[rule[2]]);
+            match way {
+                Verifier::OpensslAuthority | Verifier::GnutlsAuthority => true,
+                _ if way.openssl() => form.openssl,
+                _ => form.gnutls,
+            }
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(judged.rules(), FORMS.len() * 2 * Verifier::ALL.len());
+}
+
+/// The leaves of the table of an authority whose own constraints narrow
+/// the domain: each within the domain, inside its own subtrees or beside
+/// them, in the forms they name.
+const NARROWED: [Form; 8] = [
+    Form {
+        name: "a DNS name below the domain",
+        subject: "/CN=wiki.office.example.com",
+        names: Some("DNS:wiki.office.example.com"),
+        asked: Asked::Host("wiki.office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "the domain's own DNS name",
+        subject: "/CN=office.example.com",
+        names: Some("DNS:office.example.com"),
+        asked: Asked::Host("office.example.com"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "a URI of its own host",
+        subject: "/O=Example",
+        names: Some("URI:https://api.office.example.com/"),
+        asked: Asked::Nothing,
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a URI of another host below the domain",
+        subject: "/O=Example",
+        names: Some("URI:https://wiki.office.example.com/"),
+        asked: Asked::Nothing,
+        openssl: false,
+        gnutls: true,
+    },
+    Form {
+        name: "a URI of the domain's host",
+        subject: "/O=Example",
+        names: Some("URI:https://office.example.com/"),
+        asked: Asked::Nothing,
+        openssl: false,
+        gnutls: true,
+    },
+    Form {
+        name: "a mailbox at a host below the domain",
+        subject: "/O=Example",
+        names: Some("email:ada@mail.office.example.com"),
+        asked: Asked::Mail("ada@mail.office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+    Form {
+        name: "a mailbox at the domain's host",
+        subject: "/O=Example",
+        names: Some("email:ada@office.example.com"),
+        asked: Asked::Mail("ada@office.example.com"),
+        openssl: false,
+        gnutls: false,
+    },
+    Form {
+        name: "a mailbox of its own exactly",
+        subject: "/O=Example",
+        names: Some("email:grace@hr.office.example.com"),
+        asked: Asked::Mail("grace@hr.office.example.com"),
+        openssl: true,
+        gnutls: true,
+    },
+];
+
+/// Verifies: an authority's own name constraints narrower than the domain
+/// -- the names below it alone, a DNS subtree written with a leading dot as
+/// x509-limbo's `rfc5280::nc::invalid-dnsname-leading-period` has it; a
+/// URI of one host; mailboxes below it and one mailbox beside -- hold
+/// through the pair exactly as they hold with the authority itself
+/// trusted, by each library, each form: what `ProjectDomain::held` writes
+/// is what the authority's own constraints take within the domain, and no
+/// more. The verdicts on the rules where its own refuse are asked apart,
+/// so that the table compares something. Technique: decision table, its
+/// rules every leaf, every question and every way of the pair.
+/// Oracle: differential -- the same library trusting the authority itself,
+/// which reads its own constraints.
+#[test]
+fn an_authority_s_own_constraints_hold_through_the_pair_as_through_itself() {
+    let organisation = Organisation::made(Some(
+        "permitted;DNS:.office.example.com,permitted;URI:api.office.example.com,\
+         permitted;email:.office.example.com,permitted;email:grace@hr.office.example.com",
+    ));
+    for (index, form) in NARROWED.iter().enumerate() {
+        organisation.issue(&format!("narrow{index}"), form);
+    }
+    let leaves: Vec<&str> = NARROWED.iter().map(|form| form.name).collect();
+    let verifiers: Vec<&str> = Verifier::PAIR.iter().map(|way| way.said()).collect();
+    let conditions = [
+        Condition {
+            name: "the leaf",
+            levels: &leaves,
+        },
+        Condition {
+            name: "what is asked",
+            levels: &["nothing", "its name, where a verifier is asked one"],
+        },
+        Condition {
+            name: "the verifier",
+            levels: &verifiers,
+        },
+    ];
+    let takes = |rule: &[usize], way: Verifier| {
+        let asked = question(rule[1], NARROWED[rule[0]].asked);
+        organisation.takes(&format!("narrow{}", rule[0]), way, asked)
+    };
+    judge(
+        &conditions,
+        |rule| takes(rule, Verifier::PAIR[rule[2]]),
+        |rule| takes(rule, Verifier::PAIR[rule[2]].authority()),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // What each library's reading of the authority's own constraints is,
+    // as the rows write it: the oracle refuses where they say.
+    for (index, form) in NARROWED.iter().enumerate() {
+        let leaf = format!("narrow{index}");
+        for way in [Verifier::OpensslAuthority, Verifier::GnutlsAuthority] {
+            let expected = if way.openssl() {
+                form.openssl
+            } else {
+                form.gnutls
+            };
+            assert_eq!(
+                organisation.takes(&leaf, way, Asked::Nothing),
+                expected,
+                "{}: {}",
+                form.name,
+                way.said()
+            );
+        }
+    }
 }
 
 /// Labels of a host's name: a letter, then letters and digits.

@@ -2,12 +2,12 @@
 
 **Date:** 2026-12-25 · **Status:** proposed 2026-12-25 (projectroots), for
 the coordinator's intake; amended 2026-12-26 after its review (the
-coordinator's rulings 1 to 8) · **Paragraphs:** §3 (cryptography's one crate),
-§11b (the surface is curated) · roadmap M18.50 · the owner's
-D-20261223-0652-4 and D-20261224-1413-11,
+coordinator's rulings 1 to 8); amended 2027-01-01 (projectroots2: every form
+of name a constraint holds, and what none holds) · **Paragraphs:** §3
+(cryptography's one crate), §11b (the surface is curated) · roadmap M18.50 ·
+the owner's D-20261223-0652-4 and D-20261224-1413-11,
 [Q-568](../QUESTIONS.md#settled), decisions
-[0040](0040-openssl-everywhere.md),
-[0074](0074-the-cryptography-crate.md),
+[0040](0040-openssl-everywhere.md), [0074](0074-the-cryptography-crate.md),
 [0261](0261-atomos-openssl-the-one-openssl-boundary.md),
 [0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md),
 [0346](0346-certificate-profiles-one-encoder-the-profile-chosen-by-purpose.md)
@@ -104,8 +104,70 @@ roots alone and never a customer's (Q-568).
   pair kept is refused, naming its file, where it is not the authority's
   and domain's.
 - The organisation can read the encrypted traffic of the names it counts
-  for on these machines, and of no other names. The plan says so; the
-  warning `authority-ending` names it sixty days before it ends, as the
-  claim `trust:authority_lasts` fails then on the machine; the sentence on
-  the Settings page is roadmap M22.438, with the block that builds that
-  page.
+  for on these machines, and, in every form of name a constraint holds, of
+  no other names; what no constraint holds -- a common name without a dot
+  in OpenSSL's programs, the subject's own name, an SRV-ID or another
+  `otherName`, a URI or an `SmtpUTF8Mailbox` in GnuTLS's -- the amendment
+  of 2027-01-01 names. The plan says so; the warning `authority-ending`
+  names it sixty days before it ends, as the claim `trust:authority_lasts`
+  fails then on the machine; the sentence on the Settings page is roadmap
+  M22.438, with the block that builds that page.
+
+## Amendment (2027-01-01, block projectroots2): every form of name a constraint holds, and what none holds
+
+A constraint holds only the forms of name it lists (RFC 5280, 4.2.1.10;
+RFC 9525, 7.6), and the pair listed DNS names, the one host of a URI and
+no address: OpenSSL took a mailbox outside the domain, and refused a URI
+of a host below it that the DNS subtree permits (norms-r31, 2026-12-31).
+The anchor and the cross-certificate now permit the domain in every form
+of name OpenSSL 3.5 or GnuTLS 3.8 holds to a subtree, each the same set of
+names: its DNS subtree; the hosts of URIs and of mailboxes (`rfc822Name`)
+at the domain and below it, each written as the domain and, with a leading
+dot, the hosts below it; and no address. The authority's own constraints
+narrow each form apart (`atomos_pki::domain::ProjectDomain::held`); one of
+its own subtrees that a verifier matches no name under -- a maximum or a
+minimum other than nought (OpenSSL's `nc_minmax_valid`: a minimum of
+nought is matched as if left out, which a subtree of it holds alike; GnuTLS
+reads neither), a host written with a final dot, an empty URI or mailbox
+-- holds nothing in common. `atomos-pki` writes the constraint of every
+certificate its profiles issue, and the encoder carries it as given; the
+project's own root keeps decision 0346's, a URI of its one host, the
+SPIFFE trust domain.
+
+Measured form by form on 2027-01-01 (OpenSSL 3.5.10, GnuTLS 3.8.9; the
+tables are `atomos-pki`'s tests of the pair, `tests/organisation.rs`):
+
+- **Held by both:** DNS names; a common name with a dot where no DNS name
+  stands beside it; addresses; a mailbox in the alternative names and in
+  the subject's `emailAddress`.
+- **Held by OpenSSL alone:** a URI's host; an `SmtpUTF8Mailbox`, which it
+  holds to the mailbox subtrees (RFC 8398, 6). GnuTLS holds neither to any
+  subtree.
+- **Held by GnuTLS alone:** a common name without a dot (`CN=intranet`),
+  which GnuTLS holds to the DNS subtree and OpenSSL takes for a host's
+  name unconstrained where no DNS name stands beside it. Whether a program
+  takes a common name for a host's name at all is its own call to OpenSSL
+  (`X509_CHECK_FLAG_NEVER_CHECK_SUBJECT`): no command of OpenSSL's
+  configuration file sets it (SSL_CONF_cmd(3); libssl 3.5.10 knows
+  `VerifyMode`, `VerifyCAFile`, `VerifyCAPath`, `VerifyCAStore` and no
+  other of verification), so no configuration of the machine's closes it.
+- **Held by neither:** the subject's own name (`directoryName`), which a
+  subtree could hold only by naming the organisation's own naming of its
+  people and machines, refusing every other subject; an SRV-ID, which a
+  subtree of its own (RFC 4985) makes OpenSSL refuse within the domain too,
+  as a form it does not support; and every other `otherName`, XMPP's
+  `XmppAddr` among them. A program that trusts a certificate by one of
+  these trusts the authority's for whatever it names, as Java does for
+  every name.
+- **Refused within:** GnuTLS refuses a certificate whose common name is no
+  name of the domain and that carries no DNS name -- a person's, for mail
+  -- holding that common name to the DNS subtree; OpenSSL refuses a URI of
+  no host (`urn:`, `mailto:`) under any URI subtree, as the pair before
+  did; and webpki, by its source (rustls-webpki 0.103, `subject_name`),
+  refuses every certificate that carries a URI or a mailbox under a
+  subtree of that form, which it does not support -- a certificate with a
+  mailbox among its names included, where the pair before held no mailbox.
+
+The plan and the trust module's page say each. What a constraint cannot
+hold is no refusal: a name without a dot is no name of the project's
+domain, and the authority's certificates are the organisation's.

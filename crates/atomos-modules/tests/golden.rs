@@ -1069,8 +1069,10 @@ fn a_root_without_a_last_line_break_is_written_with_one_and_is_the_bundle_s_memb
 /// The organisation's authority of these tests, as the project names it
 /// under `office.example.com`, with the anchor and cross-certificate a build
 /// made for it bound: fixtures the `openssl` command made with the
-/// profiles' extensions -- the anchor's name aside, which the module does
-/// not read -- so that the golden stays one.
+/// profiles' extensions -- their name constraints the profiles' own, which
+/// `the_fixture_pair_carries_the_constraint_the_profiles_write` holds;
+/// the anchor's name aside, which the module does not read -- so that the
+/// golden stays one.
 fn organisation() -> atomos_config::project::authorities::Authority {
     let certificate = include_str!("fixtures/trust/organisation-root.pem");
     let read = atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
@@ -1086,6 +1088,29 @@ fn organisation() -> atomos_config::project::authorities::Authority {
         names: vec!["office.example.com".to_owned()],
         entered: atomos_config::error::Location { line: 4, column: 5 },
         constrained: Some(include_str!("fixtures/trust/organisation-pair.pem").to_owned()),
+    }
+}
+
+/// Verifies: the fixture pair carries, on the anchor and on the
+/// cross-certificate alike, the name constraints `atomos-pki`'s profiles
+/// write for an authority of no constraints of its own under its domain
+/// (decision 0391 and its amendment of 2027-01-01), so that the golden
+/// shows the pair a build lays. Technique: specification-based. Oracle:
+/// `ProjectDomain::anchored`.
+#[test]
+fn the_fixture_pair_carries_the_constraint_the_profiles_write() {
+    let domain = atomos_pki::domain::ProjectDomain::read("office.example.com").expect("a domain");
+    let held = domain.anchored();
+    let pair = atomos_cryptography::certificate::Certificate::read_pem_chain(
+        include_str!("fixtures/trust/organisation-pair.pem").as_bytes(),
+    )
+    .expect("two certificates");
+    assert_eq!(pair.len(), 2);
+    for certificate in &pair {
+        assert_eq!(
+            certificate.name_constraints().expect("read"),
+            Some(held.der())
+        );
     }
 }
 
