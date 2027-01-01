@@ -93,7 +93,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-graph` | the one engine of every graph atomos reads ([decision 0159](0159-the-dependency-model-s-engine.md)), on which the driver reads cargo's graph: what a crate's test build is built from, what its library ships, and the reverse (amendment of 2026-12-29) | `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-journal-export` | systemd's Journal Export Format, read once in both its forms, by which the hardware record names what drew a machine's frames from the session's entries journalctl exports (amendment of 2026-12-30, roadmap M7.114) | `thiserror` |
-| `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
+| `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-secret`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-arguments`, `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-quantity-notation`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
 | `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table; the words of the one build of every program, declared once and read by the one reader of command lines (amendment of 2026-12-29, the command spelled by the standard); each program's settings declared beside it (amendment of 2026-12-30) | `atomos-arguments`, `atomos-namespace`, `atomos-preferences-model`; `thiserror` |
 | `atomos-preferences-model` | every setting of an atomos program declared once with its deciding level, a person's values, both settings files' forms and the one resolution of a value and its source, with no input or output (amendment of 2026-12-30; roadmap M22.617) | `atomos-cbor`, `atomos-gettext`, `atomos-hexadecimal`; `thiserror` |
@@ -1611,3 +1611,13 @@ recipe with that refusal, and no test ran (QA's open-reds row
   from the pipe is out of it until it is written back, and a program
   ended by `SIGKILL` writes nothing. The run goes on with as many fewer
   tokens (measured by the test of the server, 2027-01-01).
+
+## Amendment of 2027-01-01: atomos's one JSON wipes what it copies (M3.104, block jsonstreamplace)
+
+`atomos-json` wipes what its readers copy and drop -- the scratch a text
+is unescaped into, a member's value a second of its name replaces, what
+was read before a refusal -- so that no copy of a secret a document
+carries is left in memory given back, by the one wipe of decision 0156,
+`atomos-secret`'s. The driver links `atomos-secret` already, through
+`atomos-cryptography`, and its row stands above: nothing more is built or
+linked than before.
