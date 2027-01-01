@@ -28,7 +28,14 @@
 //!   `judge --replay <history> <tier>` -- the judge of times
 //!   ([`crate::judge`]), on the clock, of a run on a tree, with a run's
 //!   records of its QEMU tests the phase that grew named and each test's
-//!   phases kept in the history `phases`;
+//!   phases kept in the history `phases`, and where the run names the
+//!   store of the landed run's records (`ATOMOS_CI_LANDED_RECORDS`) each
+//!   such test's time split against its landed record's
+//!   ([`crate::records`]);
+//! - `cargo xtask records keep <records> <store> <commit>` and `records
+//!   compare <landed> <records> [<test>...]` -- a run's QEMU tests' records
+//!   kept as the landed run's, and a run's compared with them, each test's
+//!   difference split ([`crate::records`]);
 //! - `cargo xtask job <stage>/<name> [<argument>...]` -- the driver's own
 //!   work of a job of a run's plan ([`crate::plan::own`]), which the run
 //!   starts as a program of its own: a stage's set of the repository's
@@ -300,6 +307,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
         "recipes" => crate::recipes::main(rest, output),
         crate::pdf_corpus::NAME => crate::pdf_corpus::main(rest, &Program::cargo(), output),
+        "records" => crate::records::main(rest, output),
         "claims" => claims::claims(rest, output),
         JOB => job(rest, output),
         "gating" => gating(rest, output),

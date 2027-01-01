@@ -50,7 +50,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    crate; or why they cannot be said\n\
     \x20 judge <history> <tier> <tree> [<records> <phases>], judge --replay <history> <tier>\n\
     \x20                    a run's times on a tree judged against a machine's history, and\n\
-    \x20                    with its QEMU tests' records the phase that grew named\n\
+    \x20                    with its QEMU tests' records the phase that grew named, and\n\
+    \x20                    with ATOMOS_CI_LANDED_RECORDS where its time went against them\n\
+    \x20 records keep <records> <store> <commit>, records compare <landed> <records> [<test>...]\n\
+    \x20                    a run's QEMU tests' records kept as the landed run's, and a\n\
+    \x20                    run's compared with them: each test's difference split\n\
     \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
     \x20                    the acceptance tests' recipes built before them, and held after\n\
     \x20 pdf-corpus readers, pdf-corpus lay <history> <kept> [<tier>]\n\

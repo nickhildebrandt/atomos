@@ -5,7 +5,9 @@
 //! failed (roadmap M0.268), in one directory a test -- [`Evidence`]:
 //!
 //! - [`TIMELINE`]: the test's phases, in the Trace Event Format, each span
-//!   of its time a complete event of the [`Activity`] it was spent on;
+//!   of its time a complete event of the [`Activity`] it was spent on, and
+//!   where it ran and the load it met: a metadata event, [`RECORD`], and
+//!   counter events, [`HOST_WAITED`], [`TEST_WAITED`] and [`BESIDE`];
 //! - [`PROGRAMS`]`/<n>.json`: the timeline of the `n`th program the test
 //!   ran to its end, where it wrote one;
 //! - [`KEPT_CONSOLES`]`/<n>-<name>.gz`: each console of its machines;
@@ -97,6 +99,24 @@ pub const VERSION: u32 = 2;
 /// How the line a kept console holds where the evidence cut it begins:
 /// what stands before it is the console's head, what after it its tail.
 pub const CONSOLE_CUT: &str = "[the record leaves out ";
+
+/// The metadata event of a test's [`TIMELINE`] that says where it ran:
+/// `host`, the host's name; `package`, the package whose test it is;
+/// `processors`, those the test could run on; and `workspace`, its path.
+pub const RECORD: &str = "record";
+
+/// The counter event of how long the host's tasks waited since the
+/// reading before, in microseconds: `processors`, `disks` and `memory`,
+/// each where the kernel said it.
+pub const HOST_WAITED: &str = "the host's tasks waited";
+
+/// The counter event of how long the test and its machines waited, in a
+/// run, as [`HOST_WAITED`] says the host's.
+pub const TEST_WAITED: &str = "the test's tasks waited";
+
+/// The counter event of the run's other tests and their builds beside the
+/// test: `tests` and `builds`.
+pub const BESIDE: &str = "beside the test";
 
 /// A QEMU test's evidence: the directory it is kept in, and where in it
 /// each part is.

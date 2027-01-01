@@ -30,6 +30,14 @@
 //! - in `args`, the `route` it is a step of, the `outcome` -- `ran`,
 //!   `cached`, `unanswered` or `failed` ([`crate::StepOutcome::word`]) --
 //!   and, for a step of a build's plan, the `module` that does it.
+//!
+//! Beside them, two kinds of event the format has for what is no span of
+//! work: a *counter event* (`"ph": "C"`, [`Timeline::counter`]), a series of
+//! whole numbers at a moment -- which the format's viewers draw as a graph,
+//! one for each name, a line for each of its values -- and a *metadata
+//! event* (`"ph": "M"`, [`Timeline::described`]) that says a fact of the
+//! whole timeline, a name with its values, which a viewer that does not know
+//! the name passes over.
 
 use std::io::Write as _;
 use std::path::Path;
@@ -69,6 +77,16 @@ impl Timed {
             module: None,
         }
     }
+}
+
+/// A value a metadata event says ([`Timeline::described`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum Described<'a> {
+    /// A text, written as a JSON string.
+    Text(&'a str),
+    /// A whole number.
+    Count(u64),
 }
 
 /// The track the spans of the next thread that opens one are drawn on: a
@@ -150,7 +168,7 @@ impl Timeline {
             name: "thread_name",
             ph: "M",
             pid: self.process,
-            tid: track,
+            tid: Some(track),
             ts: None,
         });
         (track, named)
@@ -181,7 +199,7 @@ impl Timeline {
             name,
             ph: "X",
             pid: self.process,
-            tid: track,
+            tid: Some(track),
             ts: Some(self.micros(since)),
         })
     }
@@ -204,8 +222,47 @@ impl Timeline {
             name: title,
             ph: "X",
             pid: self.process,
-            tid: track,
+            tid: Some(track),
             ts: Some(self.micros(since)),
+        })
+    }
+
+    /// A counter event: the whole numbers `values`, each by its name, of the
+    /// series `name` at the moment `at` -- in the order given, which is the
+    /// order a viewer draws them in.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::step`].
+    pub fn counter(&self, name: &str, at: Instant, values: &[(&str, u64)]) -> Result<(), Error> {
+        self.write(&Event {
+            args: Some(Args::Counted(Values(values))),
+            cat: None,
+            dur: None,
+            name,
+            ph: "C",
+            pid: self.process,
+            tid: None,
+            ts: Some(self.micros(at)),
+        })
+    }
+
+    /// A metadata event of the name `name`: a fact of the whole timeline,
+    /// its `values` each by its name, in the order given.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::step`].
+    pub fn described(&self, name: &str, values: &[(&str, Described<'_>)]) -> Result<(), Error> {
+        self.write(&Event {
+            args: Some(Args::Described(Values(values))),
+            cat: None,
+            dur: None,
+            name,
+            ph: "M",
+            pid: self.process,
+            tid: None,
+            ts: None,
         })
     }
 
@@ -219,7 +276,7 @@ impl Timeline {
             name,
             ph: "X",
             pid: self.process,
-            tid: THREAD.with(|track| *track),
+            tid: Some(THREAD.with(|track| *track)),
             ts: Some(self.micros(since)),
         })
     }
@@ -256,8 +313,9 @@ impl Timeline {
     }
 }
 
-/// One event of the Trace Event Format: a complete event (`"ph": "X"`) or
-/// a track's name (`"ph": "M"`). Its members are declared in their names'
+/// One event of the Trace Event Format: a complete event (`"ph": "X"`), a
+/// counter event (`"ph": "C"`) or a metadata event (`"ph": "M"`), a track's
+/// name or a fact of the whole timeline. Its members are declared in their names'
 /// order, the order a JSON object's members were written in when an event
 /// was a map, so that the bytes are the same; a member an event has none
 /// of is left out.
@@ -274,12 +332,13 @@ struct Event<'a> {
     dur: Option<u64>,
     /// Its name.
     name: &'a str,
-    /// Its kind: `X` complete, `M` a track's name.
+    /// Its kind: `X` complete, `C` a counter, `M` metadata.
     ph: &'static str,
     /// The command's process.
     pid: u32,
-    /// Its track.
-    tid: u64,
+    /// Its track: none for a counter or a fact of the whole timeline.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tid: Option<u64>,
     /// When it began, in microseconds since the command began.
     #[serde(skip_serializing_if = "Option::is_none")]
     ts: Option<u64>,
@@ -309,6 +368,21 @@ enum Args<'a> {
         /// The target.
         target: &'a str,
     },
+    /// A counter's whole numbers, each by its name.
+    Counted(Values<'a, u64>),
+    /// A fact's values, each by its name.
+    Described(Values<'a, Described<'a>>),
+}
+
+/// The values of a counter or of a fact, each by its name: written as one
+/// JSON object whose members keep the order given -- the order a viewer
+/// draws a counter's lines in -- which a map of names, sorted, would not.
+struct Values<'a, V>(&'a [(&'a str, V)]);
+
+impl<V: Serialize> Serialize for Values<'_, V> {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_map(self.0.iter().map(|(name, value)| (name, value)))
+    }
 }
 
 /// `took` in whole microseconds, the format's unit.
@@ -624,6 +698,72 @@ mod tests {
         assert_eq!(resolved.len(), 1, "{read:?}");
         assert_eq!(resolved[0]["cat"], "span");
         assert_eq!(resolved[0]["args"]["target"], "atomos_engine::run");
+    }
+
+    #[test]
+    fn a_counter_and_a_fact_are_the_format_s_counter_and_metadata_events() {
+        // Technique: partition. Oracle: the format's counter event ("ph":
+        // "C", its values in args, ts in microseconds, no tid) and its
+        // metadata event ("ph": "M", its values in args), each read back by
+        // `atomos_json` as it was given, beside a step of a route.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("timeline.json");
+        let began = std::time::Instant::now();
+        // The counter's moment, its subject: what its ts says.
+        let at = 2_500_000;
+        let timeline = super::Timeline::create(&path, began).expect("made");
+        let (track, named) = timeline.track("a test");
+        named.expect("named");
+        timeline
+            .described(
+                "record",
+                &[
+                    ("host", super::Described::Text("build\"21")),
+                    ("processors", super::Described::Count(64)),
+                ],
+            )
+            .expect("written");
+        timeline
+            .counter(
+                "the host's tasks waiting",
+                began + std::time::Duration::from_micros(at),
+                &[("processors", 7), ("disks", 0)],
+            )
+            .expect("written");
+        timeline
+            .counter("nothing", began, &[])
+            .expect("a counter of no values");
+        timeline
+            .step(
+                ("a test", track),
+                ("start 1 of gw01", Timed::phase("start")),
+                (began, std::time::Duration::ZERO),
+                StepOutcome::Done,
+            )
+            .expect("written");
+        let read = events(&path);
+        assert_eq!(read.len(), 5, "{read:?}");
+        assert_eq!(
+            read[1],
+            atomos_json::json!({
+                "args": {"host": "build\"21", "processors": 64},
+                "name": "record",
+                "ph": "M",
+                "pid": std::process::id(),
+            })
+        );
+        assert_eq!(
+            read[2],
+            atomos_json::json!({
+                "args": {"processors": 7, "disks": 0},
+                "name": "the host's tasks waiting",
+                "ph": "C",
+                "pid": std::process::id(),
+                "ts": at,
+            })
+        );
+        assert_eq!(read[3]["args"], atomos_json::json!({}));
+        assert_eq!(read[4]["ph"], "X");
     }
 
     proptest! {
