@@ -107,6 +107,19 @@ very high) and their dependencies -- never an organisation's downtime;
 principle. What a workload must survive (`survives:`) and its `replicas`
 are derived from these objectives and printed, no longer written.
 
+> **Note (2026-12-29, the coordinator's reading, D-20261229-2222):** BSI
+> 200-2 §8.2.1 gives its table of protection-need categories as an example
+> an institution adapts. atomos fixes its bounds for availability after
+> that example -- more than 24 hours tolerated `normal`, one hour to 24
+> `high`, under one hour `very_high` -- and derives the need from
+> `tolerable_downtime` by them. The sentence above stands as written.
+
+> **Note (2026-12-30, the coordinator's reading of Q-442,
+> D-20261230-1927-8):** BSI 200-4 ch. 7 and ISO 22300:2025 §3.1.58 ask the
+> recovery time objective to be shorter than the maximum tolerable period
+> of disruption; a `recovery_time` equal to `tolerable_downtime` is an
+> error too. The sentence above stands as written.
+
 **The project carries its context**: per site the people who work from it
 (`people`), its working hours (`hours`, a weekly time), and its country,
 which exists already; the number of sites is derived. A fact without a

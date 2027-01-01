@@ -46,14 +46,17 @@ not written. The recovery begins only once the loss is acted on, and a
 lost machine's workloads are replaced no sooner than 85 seconds after it
 is lost -- the node-monitor grace period of Kubernetes and its period of
 looking, 55 seconds, and the 30 seconds atomos lets a replaceable workload
-wait on a machine that is not ready. A written recovery time longer than
-the tolerable downtime is refused, naming both lines: a recovery that
-ends after the harm became unacceptable is a plan to fail.
+wait on a machine that is not ready. A written recovery time that is not
+shorter than the tolerable downtime is refused, naming both lines: a
+recovery that ends no sooner than the harm becomes unacceptable is a plan
+to fail, and BSI 200-4 and ISO 22300 ask the recovery time to be shorter.
 
-**Availability's protection need** is never written. BSI 200-2 defines it
-by the tolerable downtime -- more than 24 hours tolerated is `normal`, one
-hour to 24 is `high`, less than one hour is `very_high` -- so writing it as
-well would say one fact twice.
+**Availability's protection need** is never written. BSI 200-2 gives its
+categories of protection need as an example an organisation adapts;
+atomos fixes the bounds for availability after that example and derives
+the need from the tolerable downtime by them -- more than 24 hours
+tolerated is `normal`, one hour to 24 is `high`, less than one hour is
+`very_high` -- so writing it as well would say one fact twice.
 
 ## What is not written
 
