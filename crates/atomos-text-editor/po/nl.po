@@ -206,8 +206,8 @@ msgid "Save _Automatically"
 msgstr "_Automatisch opslaan"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Documenten die een bestand hebben, twee seconden na elke wijziging opslaan en wanneer het venster de focus verliest"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Documenten die een bestand hebben, opslaan twee seconden nadat het typen stopt en wanneer het venster de focus verliest. Concepten bewaren hoe dan ook elke wijziging binnen twee seconden"
 
 msgid "_Restore Session"
 msgstr "Sessie he_rstellen"
@@ -1361,8 +1361,8 @@ msgid "Save Automatically"
 msgstr "Automatisch opslaan"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Of een document dat een bestand heeft, daarin wordt opgeslagen wanneer het concept na de laatste wijziging wordt geschreven (auto-save-delay) en wanneer het venster de focus verliest. Concepten worden hoe dan ook bewaard."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Of een document dat een bestand heeft, daarin wordt opgeslagen wanneer auto-save-delay is verstreken sinds de laatste wijziging en wanneer het venster de focus verliest. Concepten worden hoe dan ook bewaard, elk binnen auto-save-delay na een wijziging geschreven."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

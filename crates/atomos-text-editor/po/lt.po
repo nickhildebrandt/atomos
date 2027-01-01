@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "Įrašyti _automatiškai"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Įrašyti dokumentus, kurie turi failą, praėjus dviem sekundėms po kiekvieno pakeitimo ir kai langas praranda fokusą"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Įrašyti dokumentus, kurie turi failą, praėjus dviem sekundėms po to, kai nustojama rašyti, ir kai langas praranda fokusą. Juodraščiai vis tiek išsaugo kiekvieną pakeitimą per dvi sekundes"
 
 msgid "_Restore Session"
 msgstr "At_kurti seansą"
@@ -1362,8 +1362,8 @@ msgid "Save Automatically"
 msgstr "Įrašyti automatiškai"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Ar dokumentas, turintis failą, į jį įrašomas, kai po paskutinio pakeitimo įrašomas jo juodraštis (auto-save-delay) ir kai jo langas praranda fokusą. Juodraščiai išsaugomi bet kuriuo atveju."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Ar dokumentas, turintis failą, į jį įrašomas, kai nuo paskutinio jo pakeitimo praeina auto-save-delay, ir kai jo langas praranda fokusą. Juodraščiai išsaugomi bet kuriuo atveju, kiekvienas įrašomas per auto-save-delay po pakeitimo."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

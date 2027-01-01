@@ -719,68 +719,76 @@ impl Session {
         }
     }
 
-    /// Writes `document`'s draft once its text has rested for the
-    /// preferences' delay, the program held until it is written, and again
-    /// a delay later where the write failed, until one succeeds; never
-    /// after the document's read failed, which would write the text it
-    /// held, not the file's, over a draft that may hold the person's, nor
-    /// while it is being read -- read again through a slow address, say --,
-    /// whose end replaces the text.
+    /// Writes `document`'s draft the preferences' delay after the first
+    /// edit its last draft does not hold (R22.13): the timer is armed at
+    /// that edit, to the millisecond, and later edits move it not, so that
+    /// typing without a pause is drafted all along (`keeping`); the program
+    /// held until the draft is written, and again a delay later where the
+    /// write failed, until one succeeds. Never after the document's read
+    /// failed, which would write the text it held, not the file's, over a
+    /// draft that may hold the person's, nor while it is being read -- read
+    /// again through a slow address, say --, whose end replaces the text.
     fn queue_draft(&self, document: &Document) {
-        let imp = self.imp();
         if !self.kept() || document.loading() || document.read_failed() {
             return;
         }
         let id = document.draft_id();
-        if imp.draft_timeouts.borrow().contains_key(&id) {
-            return;
-        }
-        let delay = crate::settings::auto_save_delay(&self.settings()).as_secs();
         let weak = document.downgrade();
         let session = self.downgrade();
         let key = id.clone();
-        let source = glib::timeout_add_seconds_local_once(
-            u32::try_from(delay).unwrap_or(u32::MAX),
-            move || {
-                let Some(session) = session.upgrade() else {
-                    return;
-                };
-                session.imp().draft_timeouts.borrow_mut().remove(&key);
-                // A read that failed in the meantime keeps the draft too; one
-                // that runs writes nothing, and queues the draft again as it
-                // ends where its text is due one (`Self::reading_changed`).
-                let Some(document) = weak
-                    .upgrade()
-                    .filter(|document| !document.read_failed() && !document.loading())
-                else {
-                    return;
-                };
-                let hold = session.application().map(|application| application.hold());
-                glib::spawn_future_local(async move {
-                    session.list_first_draft(&document).await;
-                    let failed_before = document.draft_failure().is_some();
-                    if let Err(error) = document.write_draft().await {
-                        // Said once as it begins to fail; the banner over
-                        // the page says it until a write succeeds.
-                        if !failed_before {
-                            atomos_journal::say(
-                                atomos_journal::Priority::Warning,
-                                &TEXT_EDITOR_DRAFT_NOT_WRITTEN,
-                                format_args!(
-                                    "the draft of a document could not be written: {}",
-                                    atomos_desktop_kit::journal::said(&error)
-                                ),
-                            );
-                        }
-                        // Tried again a delay later, with no edit needed:
-                        // the text is kept as soon as the store takes it.
-                        session.queue_draft(&document);
+        self.arm_draft(id, move || {
+            let Some(session) = session.upgrade() else {
+                return;
+            };
+            session.imp().draft_timeouts.borrow_mut().remove(&key);
+            // A read that failed in the meantime keeps the draft too;
+            // one that runs writes nothing, and queues the draft again
+            // as it ends where its text is due one
+            // (`Self::reading_changed`).
+            let Some(document) = weak
+                .upgrade()
+                .filter(|document| !document.read_failed() && !document.loading())
+            else {
+                return;
+            };
+            let hold = session.application().map(|application| application.hold());
+            glib::spawn_future_local(async move {
+                session.list_first_draft(&document).await;
+                let failed_before = document.draft_failure().is_some();
+                if let Err(error) = document.write_draft().await {
+                    // Said once as it begins to fail; the banner over
+                    // the page says it until a write succeeds.
+                    if !failed_before {
+                        atomos_journal::say(
+                            atomos_journal::Priority::Warning,
+                            &TEXT_EDITOR_DRAFT_NOT_WRITTEN,
+                            format_args!(
+                                "the draft of a document could not be written: {}",
+                                atomos_desktop_kit::journal::said(&error)
+                            ),
+                        );
                     }
-                    drop(hold);
-                });
-            },
-        );
-        imp.draft_timeouts.borrow_mut().insert(id, source);
+                    // Tried again a delay later, with no edit needed:
+                    // the text is kept as soon as the store takes it.
+                    session.queue_draft(&document);
+                }
+                drop(hold);
+            });
+        });
+    }
+
+    /// Arms the timer of the draft `id` where none is armed: GLib's precise
+    /// one (`crate::keeping::timer`), due the preferences' delay from now,
+    /// the first edit no draft holds, which runs `run`; a timer armed
+    /// already moves not, and `run` is dropped (`keeping`).
+    fn arm_draft(&self, id: String, run: impl FnOnce() + 'static) {
+        let delay = crate::settings::auto_save_delay(&self.settings());
+        self.imp()
+            .draft_timeouts
+            .borrow_mut()
+            .entry(id)
+            .or_default()
+            .arm_from_first_edit(delay, |wait| crate::keeping::timer(wait, run));
     }
 
     /// Before the first draft of `document` is written, the session file
@@ -886,12 +894,13 @@ impl Session {
 
     /// Cancels the pending write of `document`'s draft, if any.
     fn cancel_queued_draft(&self, document: &Document) {
-        if let Some(source) = self
+        let armed = self
             .imp()
             .draft_timeouts
             .borrow_mut()
             .remove(&document.draft_id())
-        {
+            .and_then(|mut keeping| keeping.take());
+        if let Some(source) = armed {
             source.remove();
         }
     }
@@ -1865,6 +1874,71 @@ mod tests {
         (0..recents.n_items())
             .filter_map(|index| recents.item(index).and_downcast::<Recent>())
             .collect()
+    }
+
+    /// A value whose drop sets its flag: the work of a timer, dropped once
+    /// no timer holds it.
+    struct Dropped(Rc<Cell<bool>>);
+
+    impl Drop for Dropped {
+        fn drop(&mut self) {
+            self.0.set(true);
+        }
+    }
+
+    /// Verifies: R22.13. Technique: boundary. Oracle: GLib's main context,
+    /// which says the moment a timer runs at, on the clock it reads.
+    ///
+    /// The session arms a draft's timer (`arm_draft`, which `queue_draft`
+    /// arms at every edit by) on GLib's precise timer, due the delay after
+    /// the edit to the microsecond GLib counts in -- the whole-second
+    /// timer's moment would be a whole second of GLib's own -- and a second
+    /// edit moves it not: the one timer the session holds for the draft is
+    /// still due the delay after the first, whose work it holds, and the
+    /// second's work is dropped unrun as soon as it is handed over; removing
+    /// the timer drops the first's.
+    #[test]
+    fn a_draft_s_timer_is_due_the_delay_after_the_first_edit_to_the_microsecond() {
+        let scratch = scratch();
+        on_default_context(|| {
+            let session = kept_session(scratch.path(), false);
+            let delay = crate::settings::auto_save_delay(&settings());
+            let delay_micros = i64::try_from(delay.as_micros())
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let first = Rc::new(Cell::new(false));
+            let second = Rc::new(Cell::new(false));
+            let before = glib::monotonic_time();
+            let held = Dropped(first.clone());
+            session.arm_draft(PAGE_DRAFT.to_owned(), move || drop(held));
+            let after = glib::monotonic_time();
+            let held = Dropped(second.clone());
+            session.arm_draft(PAGE_DRAFT.to_owned(), move || drop(held));
+            assert!(second.get(), "a second edit's work is held by a timer");
+            assert!(!first.get(), "the first edit's work is held by no timer");
+            let source = session
+                .imp()
+                .draft_timeouts
+                .borrow_mut()
+                .remove(PAGE_DRAFT)
+                .and_then(|mut keeping| keeping.take())
+                .unwrap_or_else(|| panic!("the edit armed no draft timer"));
+            assert!(session.imp().draft_timeouts.borrow().is_empty());
+            let due = glib::MainContext::default()
+                .find_source_by_id(&source)
+                .map_or_else(
+                    || panic!("the timer is not on the default context"),
+                    |armed| armed.ready_time(),
+                );
+            assert!(
+                due >= before.saturating_add(delay_micros)
+                    && due <= after.saturating_add(delay_micros),
+                "due at {due}, not {delay_micros} microseconds after the first edit, made \
+                 between {before} and {after}"
+            );
+            source.remove();
+            assert!(first.get(), "the timer removed still holds its work");
+            finished(&session);
+        });
     }
 
     /// A write of the session file asked while another runs waits for it,

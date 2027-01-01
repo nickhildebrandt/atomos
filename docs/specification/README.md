@@ -3439,6 +3439,7 @@ not the decision tables or the mutants.
 | crates/atomos-text-editor-model/src/defaults.rs | major | M22.3 | a language's default settings |
 | crates/atomos-text-editor-model/src/editorconfig/ | major | M22.3 | EditorConfig files read, bounded, from the person's directories |
 | crates/atomos-text-editor-model/src/encoding/ | major | M22.706 | the encoding a file is read in, what is not text, and what a save cannot hold |
+| crates/atomos-text-editor-model/src/keeping.rs | major | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23; M12.22 | major by 0259 section 6 as amended 2026-12-23, as the session's drafts beside it (an app's own state between runs, not a person's file): when the Text Editor's draft and its save by itself are due, so an error writes a draft later than R22.13 asks, which loses text only where the program ends in between, or saves a file at another moment than the preference says |
 | crates/atomos-text-editor-model/src/lib.rs | major | M22.3 | declares the modules |
 | crates/atomos-text-editor-model/src/modeline.rs | major | M22.3 | a document's modelines read, bounded |
 | crates/atomos-text-editor-model/src/path.rs | major | M22.3 | a path written short |
@@ -3459,6 +3460,7 @@ not the decision tables or the mutants.
 | crates/atomos-text-editor/src/encoding_dialog/ | major | M22.3 | chooses the character set a document is read in |
 | crates/atomos-text-editor/src/file_actions.rs | major | M22.312 | the actions apps offer on the file shown, in the main menu |
 | crates/atomos-text-editor/src/folder_pane/ | major | M22.3 | the folder pane; a fault is a wrong listing, visible |
+| crates/atomos-text-editor/src/keeping.rs | major | M12.22 | the main loop's timer of a document's draft and of its save by itself, GLib's precise one; a fault writes a draft later than R22.13 asks, or saves a file at another moment than the preference says |
 | crates/atomos-text-editor/src/keys.rs | major | M22.3 | the keys' table |
 | crates/atomos-text-editor/src/language_dialog/ | major | M22.3 | chooses a document's language |
 | crates/atomos-text-editor/src/lib.rs | major | M22.3 | declares the modules |
