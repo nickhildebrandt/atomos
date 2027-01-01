@@ -1,6 +1,6 @@
 # 0335 — Every app's long work runs in one operations service of the person's, each job in a helper confined to the folders the app handed over
 
-**Date:** 2026-12-24 · **Status:** amended; accepted (the owner, D-20261224-0145-2 and Q-629; the coordinator's R45-2) · **Amends:** [decision 0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) and [decision 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) · **Amended** 2026-12-29 (grantproofs): the rule a folder is granted to an app by is one function, the write proof's access mode read whole, cutting granted to the run that goes on within a file alone (§3, §4) · **Amended by:** [0350](0350-where-a-function-several-programs-need-lives.md) (2026-12-29: the copy's helper started as every helper)
+**Date:** 2026-12-24 · **Status:** amended; accepted (the owner, D-20261224-0145-2 and Q-629; the coordinator's R45-2) · **Amends:** [decision 0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) and [decision 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) · **Amended** 2026-12-29 (grantproofs): the rule a folder is granted to an app by is one function, the write proof's access mode read whole, cutting granted to the run that goes on within a file alone (§3, §4) · **Amended** 2026-12-24 (fileservicegrants, laid after grantproofs): each right beneath the destination proven by an item the app made, renamed and removed there, each helper granted what its operation takes of it, the proofs kept and judged again (§3, §4, §6) · **Amended by:** [0350](0350-where-a-function-several-programs-need-lives.md) (2026-12-29: the copy's helper started as every helper)
 
 ## Context
 
@@ -48,8 +48,8 @@ privilege kept by construction.
    what the app itself may do there.** The app opens the destination
    folder and each folder its sources are in for reading
    (`O_RDONLY | O_DIRECTORY`) and hands them with the call: one per
-   folder, 251 at the most, as one message carries 253 descriptors
-   (`SCM_MAX_FD`). A folder opened so is one the app's own confinement
+   folder, 249 at the most (251 before the amendment of 2026-12-24
+   below), as one message carries 253 descriptors (`SCM_MAX_FD`). A folder opened so is one the app's own confinement
    let it read; one opened as a path alone (`O_PATH`), which no
    confinement refuses, is refused. The app proves that it may write
    beneath the destination by a file it made there: unnamed (`O_TMPFILE`,
@@ -88,6 +88,71 @@ privilege kept by construction.
    the whole grant. This is an accepted, named residual (the coordinator,
    2026-12-29): a boundary an app draws inside its own unit is not
    atomos's to guard, as the app's own grant is never passed.
+
+   **Amended 2026-12-24 (fileservicegrants, laid after grantproofs):
+   what the app proves, one right at a time.** The unnamed file proved
+   writing alone, yet the helper was granted removing, linking across
+   folders and cutting besides: an app confined to make files and not
+   remove or cut them could have had the person's file removed by a copy
+   that replaces, or cut (the block's first point). The kernel judges an
+   app's access as the app acts, by the person's permissions and by the
+   app's own confinement: Landlock checks each right at the act, in the
+   app's own domain, which no other process can ask. So the app shows
+   each right by doing it, and the service reads the deed from what is
+   left of it (`crates/atomos-operations/src/proof.rs`):
+
+   - a folder opened for reading proves listing it;
+   - a file the app made in the destination, opened for reading and
+     writing -- its access mode read whole, as above, so that the mode `3`
+     proves neither --, renamed there to `.atomos-proof-<inode>` and
+     removed, proves reading, writing, making and removing files there --
+     and cutting them, the one right the kernel keeps with the file opened
+     (Landlock's `TRUNCATE`, held at the open), so that the service,
+     cutting the proof to the length it has, which changes nothing, is
+     judged as the app;
+   - a folder made, renamed and removed so proves making and removing
+     folders; a link so, making links.
+
+   The kernel names a removed item by the name it last had, with
+   ` (deleted)` after it, in the folder it was in: the service reads that
+   name from its own `/proc/self/fd`, holds it to the destination's name
+   and to the item's inode, and refuses a proof removed elsewhere or
+   under another name, still named, on another file system, a file proof
+   not open to read and write or that may not be cut, and two of a kind.
+   The file proof is needed, in place of the unnamed file; the folder's
+   and the link's are handed where the app may make them, three proofs at
+   the most. A right Landlock grants beneath a folder holds beneath every
+   folder in it, so a right shown in the destination holds wherever the
+   work goes beneath it. Each helper is granted what its operation takes
+   of what was proven, and no more (§4).
+
+   What the proofs cannot tie to the destination holds by the one rule of
+   the amendment above (`FolderGrant`, REQ-PERM-288), and until roadmap
+   M22.3, its part 3, lays an app's view of the files on the work's helper
+   no app such a view confines is served (the coordinator's ruling of
+   2026-12-30): reading the files beneath a source folder, which a folder
+   opened for reading does not show; a file proof opened in another
+   folder and moved in (Landlock's `REFER`), whose reading, writing and
+   cutting were fixed where it was opened, and nothing the kernel keeps
+   says where that was; and a folder renamed while the service reads the
+   names, which it reads one after another, so that a proof removed in a
+   sibling folder may then read as the destination's. Each is a limit of
+   the design, not of the code. The comparison by name also holds only
+   while the app cannot mount: Landlock refuses every mount to a confined
+   process, so that no folder of the app's own reads as another's path.
+   The proofs are the destination's form until roadmap M22.3's part 3
+   alone: once that part lays the app's view on the helper, the kernel
+   judges each of the helper's opens as the app's, and part 3 removes
+   `proof.rs` and its callers -- the proofs the calls carry, the service
+   keeps and judges again, and the helper's grant of what they proved --
+   in the change that lays the view, so that the two forms never live
+   side by side (the coordinator's word of 2027-01-01). No image starts
+   the service before roadmap M22.396 closes; what holds it today is only
+   that no module lays the service's unit or its file on the session bus,
+   though every desktop carries the program.
+   Mount flags and the person's permissions need no rule: the helper
+   reaches the folders through the app's own descriptors, read-only binds
+   and all, as the same person.
 4. **Each job runs in a confined helper**: the service's own program
    started again (`atomos-operations copy <count> <service>`), holding
    the job's journal, open for appending, and the folders, and nothing
@@ -115,7 +180,19 @@ privilege kept by construction.
    read starts no helper: its run is broken. Beneath each source folder
    the helper is granted the rule an app's confinement grants a folder
    for reading by (`FolderGrant::Reading`), which the build asserts is
-   what a copy does there and no more.
+   what a copy does there and no more. **Amended 2026-12-24
+   (fileservicegrants, laid after grantproofs):** what the service grants
+   a run beneath the destination is what the run's operation takes, of
+   what the app proved (§3), cutting as above; the helper is started as
+   its operation's (`atomos-operations copy|clean <count> <service>
+   <granted>`, `running::Operation`): a copy makes, writes, reads back,
+   cuts and removes beneath the destination and gives each root its name
+   by a rename within it, needing no right to move between folders
+   (`REFER`, granted before, is not), and reads beneath each source
+   folder; a run that only removes what an ended work staged lists and
+   removes beneath the destination, and is granted nothing beneath a
+   source. A request of another operation than the helper was started
+   for ends it.
 5. **Each piece of work has a journal** in
    `$XDG_STATE_HOME/atomos/operations`, made before the app is answered:
    framed records (length, CRC-32C, payload), a torn tail cut at the last
@@ -141,7 +218,15 @@ privilege kept by construction.
    folder's after it -- until the work is gone, and hands them back after
    the service's crash; the service knows each by its name, as the store
    keeps no order and hands them back newest first. A work kept in part
-   has what was kept let go, and waits for the person. Each folder is opened again
+   has what was kept let go, and waits for the person. **Amended
+   2026-12-24 (fileservicegrants):** the proofs (§3) are kept after the
+   folders, each as the app handed it -- only the app's own description
+   proves what the app may --, and judged again as they are handed back:
+   a work whose proofs prove nothing then has what was kept let go, and
+   waits for the person. A proof is one work's alone: as the store keeps
+   one description once, a proof two works held would be missing from
+   the second's set, which would go on proving less than it was handed;
+   a call that hands a proof another work holds is refused. Each folder is opened again
    through itself before it is kept, as a description of its own: the
    store keeps one description once alone, and the same folder handed
    twice -- a copy within one folder, or two works -- would be missing. At its start the service
@@ -233,7 +318,7 @@ stops with its window, as 0140 says.
   each goes on by itself once (Q-629), and a second crash asks the
   person. The kill of app, service and both under systemd, and power cut
   in QEMU, are opservice3's (OPS-7).
-- A folder handed is the grant: a work whose sources lie in more than 251
+- A folder handed is the grant: a work whose sources lie in more than 249
   folders is refused, and the app splits it. The bus lets a message carry
   that many descriptors only into a connection whose outbox is empty
   beyond its 64.
@@ -241,6 +326,12 @@ stops with its window, as 0140 says.
   file; whether its server takes `RENAME_NOREPLACE` and `RENAME_EXCHANGE`
   is measured with the real portal in QEMU (opservice3); where it does
   not, publishing there fails saying so rather than replace unasked.
+  **Amended 2026-12-24 (fileservicegrants):** a destination where a
+  removed file that is still open keeps a name -- NFS's `.nfs*`, a FUSE
+  server without `hard_remove` (`.fuse_hidden*`) -- or where the app may
+  make nothing beside a document, as in the store's views, proves
+  nothing (§3) and is refused today, as the unnamed file was; how such a
+  destination is proven is opservice3's (M12.98).
 - The copy's speed against `cp` is [measurement 0333](../measurements/0333-the-operations-service-s-copy-against-cp.md);
   on ZFS it is OPS-8's.
 - Reversing it means every kind back in its app, and the crash promise
