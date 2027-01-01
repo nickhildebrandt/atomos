@@ -12,8 +12,9 @@
 //! sealed by its installation ([`device`], D-20261224-0120); a person's
 //! one record on a machine, sealed under their password and this TPM,
 //! which their store key and their files' key derive from ([`person`],
-//! decision 0316 point 4, D-20261230-0108-4); and the NV indices of
-//! decision 0094's table ([`nv`]), each held to its Name. And
+//! decision 0316 point 4, D-20261230-0108-4); the NV indices of
+//! decision 0094's table ([`nv`]), each held to its Name, and a log's
+//! anchor among them, read, begun and raised ([`anchor`]). And
 //! the device's identity, as proposed for M18.4: its endorsement key
 //! ([`endorsement`]), the attestation key ([`attestation`]), a verifier's
 //! credential activated ([`credential`]), the usage keys under two approvals
