@@ -902,7 +902,7 @@ about something not built yet, or asked once a unit's start is over
 | `leased` | Kea's answers dropped as they leave the network's device, from 67, at nftables' `egress` hook in a `netdev` table of the breaker's own: Kea hears a client on a packet socket, which a frame reaches before any ingress or input rule ([measurement 0095](../measurements/0095-what-a-packet-socket-sees-before-the-filters.md)) | `silent`: no answer |
 | `exposed` | A port more than the ones named answered from the network, by the breaker's own listener, ahead of atomos's own rules | `otherwise`: another answer |
 | `exposed-not` | The first port named answered from the network, by the breaker's own listener, ahead of atomos's own rules | `otherwise`: another answer |
-| `encrypted` | Its port answered in the clear, by the breaker's own listener, ahead of atomos's own rules | `otherwise`: another answer |
+| `encrypted` | Its port answered by the breaker's own listener, ahead of atomos's own rules, which closes each connection as it takes it, the client's hello unanswered | `refused`: a refusal |
 | `latency` | Dropped on its way in at the port from the network it is asked from, in a table of the breaker's own | `silent`: no answer |
 | `not-echoed` | Its echo let through ahead of atomos's own rules | `otherwise`: another answer |
 | `answers-not-for` | Answered for after all, by a proxy entry for the address | `otherwise`: another answer |
