@@ -86,7 +86,7 @@ acknowledge:
     because: the wiki's lines are checked now, and run once atomos runs its images and providers
   - warning: unlock-key-without-escrow
     digest: e1feb4749ffac80dc0dc3ed94d54adebe527897f45724461fe89b34ae0e6e1e5
-    because: "remove when copying: `atomos init` makes your project's recovery key"
+    because: "take it out once `atomos key create recovery` has made the project's recovery key"
 
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
