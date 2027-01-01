@@ -12,6 +12,8 @@
 
 mod common;
 
+use std::fmt::Write as _;
+
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modulekit::download::{Downloads, Entry};
 use atomos_modulekit::facility::Facility;
@@ -60,6 +62,44 @@ fn faces_steps(source: &str) -> Vec<(String, String, Vec<String>)> {
             (planned.module.to_string(), declared, downloads)
         })
         .collect()
+}
+
+/// The downloads the steps laying the faces for the machine plan, each as
+/// the plan holds it -- its name, its address, the most bytes it takes,
+/// its SHA-256 and, for one object of a Git repository, the tag, the
+/// commit, the path and the object -- a line each, after a line naming
+/// `source`'s machine as `what`.
+fn planned_downloads(what: &str, source: &str) -> String {
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(&common::on("", source), &registry, &Auxiliary::new()).expect("a plan");
+    let mut text = format!("== {what}\n");
+    for planned in plan
+        .steps
+        .iter()
+        .filter(|planned| atomos_modules::fonts::lays(&planned.step))
+    {
+        for download in &planned.step.downloads {
+            let wanted = &download.wanted;
+            let git = wanted.git.map_or_else(
+                || "-".to_owned(),
+                |object| {
+                    format!(
+                        "tag {} commit {} path {} object {}",
+                        object.tag, object.commit, object.path, object.object
+                    )
+                },
+            );
+            let _ = writeln!(
+                text,
+                "{}\t{}\t{}\t{}\t{git}",
+                wanted.name,
+                wanted.template,
+                wanted.most,
+                wanted.sha256.unwrap_or("-")
+            );
+        }
+    }
+    text
 }
 
 /// Every download the step laying the faces `shown` takes asks for: every
@@ -216,8 +256,7 @@ fn a_download_refused_or_a_face_not_laid_ends_the_step_saying_which() {
 /// No package an image that lays the library's faces installs -- a
 /// desktop's, its compositor's, a kiosk's browser's -- is one of Debian's
 /// packages of Noto, which would lay a second face of a family the library
-/// lays: the emoji's alone, which the library names itself, lays a family
-/// it does not.
+/// lays.
 #[test]
 fn no_image_that_lays_the_faces_installs_debian_s_noto() {
     let noto: Vec<&str> = atomos_modules::desktop::PACKAGES
@@ -240,34 +279,48 @@ fn installs(source: &str) -> Vec<String> {
         .collect()
 }
 
-/// Verifies: R9.7. Technique: partition. Oracle: specification (the
-/// coordinator's ruling of 2026-12-30: the emoji are Debian's package of
-/// them, through the lock list as every package).
+/// Verifies: R9.7, REQ-BUILD-796. Technique: partition. Oracle: approved.
 ///
 /// Wherever the faces are laid -- a desktop, a kiosk on its graphical
-/// display -- the emoji's package is installed; where nothing is shown on a
-/// screen, it is not; and its file is the package's, beside the library's.
+/// display -- the emoji are a face of the library, laid with the others
+/// (D-20261226-1702: colour emoji in the desktop's image, in the vector
+/// form the owner was shown; D-20261230-2239: one object of noto-emoji's
+/// repository, fetched by Git's protocol): the plan's downloads, held to
+/// the golden `desktop/faces-downloads`, take the face itself, one object
+/// of noto-emoji's repository pinned by its tag, commit, path, name and
+/// SHA-256; and no step installs Debian's bitmap build of it; where
+/// nothing is shown on a screen, neither.
 #[test]
-fn the_emoji_are_debian_s_package_wherever_the_faces_are_laid() {
-    for shown in [DESKTOP, KIOSK] {
+fn the_emoji_are_the_library_s_vector_face_wherever_the_faces_are_laid() {
+    // The plan's downloads of the desktop's and the kiosk's faces, the
+    // emoji's Git object among them, held to the golden.
+    common::golden_text(
+        "desktop/faces-downloads",
+        &format!(
+            "{}{}",
+            planned_downloads("a desktop session", DESKTOP),
+            planned_downloads("a kiosk on its graphical display", KIOSK)
+        ),
+    );
+    assert_eq!(EMOJI.entry, None, "the download is the face");
+    for shown in [DESKTOP, KIOSK, "", CONSOLE_KIOSK] {
         assert!(
-            installs(shown)
+            !installs(shown)
                 .iter()
-                .any(|package| package == EMOJI.package),
+                .any(|package| package == "fonts-noto-color-emoji"),
             "{shown}"
         );
     }
-    for unshown in ["", CONSOLE_KIOSK] {
+    for (_, _, downloads) in faces_steps(DESKTOP).into_iter().chain(faces_steps(KIOSK)) {
         assert!(
-            !installs(unshown)
-                .iter()
-                .any(|package| package == EMOJI.package),
-            "{unshown}"
+            downloads.iter().any(|name| name == EMOJI.download.name),
+            "{downloads:?}"
         );
     }
-    assert!(
-        EMOJI.path.starts_with("/usr/share/fonts/")
-            && !EMOJI.path.starts_with(atomos_modules::fonts::DIRECTORY)
+    let image = common::build(KIOSK, &Recording::default());
+    assert_eq!(
+        image.read(&EMOJI.path()),
+        Some(face(EMOJI.download.name).as_slice())
     );
 }
 

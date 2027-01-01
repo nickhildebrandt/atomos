@@ -1160,6 +1160,137 @@ fn a_wait_hears_its_files_and_their_host_and_is_credited_once_its_last_thread_en
     );
 }
 
+/// Verifies: REQ-BUILD-796. Technique: partition. Oracle: observation.
+///
+/// An exchange sends its headers, and its body as a POST, and hands its
+/// answer's body to its reader as it arrives -- held to its limit, and
+/// ended where the reader refuses what came; the host's own record of what
+/// it was asked decides.
+#[test]
+fn an_exchange_sends_its_body_and_hands_its_answer_to_its_reader_as_it_arrives() {
+    use atomos_testkit::http::{Answer, Server, Settings as Serving};
+
+    use super::Exchange;
+
+    let echoing = Server::start(
+        |asked: &atomos_testkit::http::Asked<'_>| {
+            let request = asked.request();
+            let mut body = format!(
+                "{} {} {}\n",
+                request.method(),
+                request.fields().text("Git-Protocol").unwrap_or("-"),
+                request.fields().text("Content-Type").unwrap_or("-"),
+            )
+            .into_bytes();
+            body.extend_from_slice(asked.body());
+            Answer::new(200).with_body(body)
+        },
+        Serving::closing("the exchanges"),
+    );
+    let url = format!("http://{}/repository/git-upload-pack", echoing.address());
+    let fetcher = Fetcher::alone(unchecked());
+    let read_whole = |exchange: &Exchange<'_>| {
+        let mut answered = Vec::new();
+        fetcher
+            .exchange(exchange, &mut |body| {
+                answered.clear();
+                body.read_to_end(&mut answered).map(|_| ())
+            })
+            .map(|()| answered)
+    };
+    let headers = [("Git-Protocol", "version=2")];
+    let get = Exchange {
+        url: &url,
+        headers: &headers,
+        body: None,
+        limit: 64,
+    };
+    assert_eq!(read_whole(&get).expect("answered"), b"GET version=2 -\n");
+    let post = Exchange {
+        body: Some(("application/x-git-upload-pack-request", b"0000")),
+        ..get
+    };
+    assert_eq!(
+        read_whole(&post).expect("answered"),
+        b"POST version=2 application/x-git-upload-pack-request\n0000"
+    );
+    let small = Exchange { limit: 8, ..post };
+    let refused = read_whole(&small);
+    assert!(
+        matches!(&refused, Err(Error::Unfetched { why, .. }) if why == "longer than the 8 bytes it may be"),
+        "{refused:?}"
+    );
+    let unread = fetcher.exchange(&get, &mut |_| {
+        Err(std::io::Error::other("a pack of two objects"))
+    });
+    assert!(
+        matches!(&unread, Err(Error::NotNamed { why, .. }) if why == "a pack of two objects"),
+        "{unread:?}"
+    );
+}
+
+/// Verifies: REQ-BUILD-796. Technique: fault-injection. Oracle: observation.
+///
+/// An exchange's answer cut once is asked again and handed to its reader
+/// anew, from its start; one the host refuses is that status, said.
+#[test]
+fn an_exchange_cut_is_asked_again_from_its_start_and_one_refused_said() {
+    use super::Exchange;
+
+    let fetcher = Fetcher::alone(unchecked());
+    let hosted = Hosted::start();
+    hosted.host(
+        "/repository/info/refs",
+        b"0000".repeat(4096),
+        Fault {
+            cut_after: Some(1000),
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    hosted.host(
+        "/gone",
+        Vec::new(),
+        Fault {
+            status: Some(404),
+            ..Fault::default()
+        },
+    );
+    let cut = hosted.url("/repository/info/refs");
+    let mut calls = 0;
+    let mut answered = Vec::new();
+    fetcher
+        .exchange(
+            &Exchange {
+                url: &cut,
+                headers: &[],
+                body: None,
+                limit: 1 << 20,
+            },
+            &mut |body| {
+                calls += 1;
+                answered.clear();
+                body.read_to_end(&mut answered).map(|_| ())
+            },
+        )
+        .expect("answered the second time");
+    assert_eq!((calls, answered.len()), (2, 16384));
+    let gone = hosted.url("/gone");
+    let refused = fetcher.exchange(
+        &Exchange {
+            url: &gone,
+            headers: &[],
+            body: None,
+            limit: 64,
+        },
+        &mut |_| Ok(()),
+    );
+    assert!(
+        matches!(&refused, Err(Error::Refused { status: 404, .. })),
+        "{refused:?}"
+    );
+}
+
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
