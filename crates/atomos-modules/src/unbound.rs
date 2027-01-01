@@ -472,11 +472,10 @@ const GLIBC_TUNABLES: atomos_program_manifest::Variable =
 pub const FRONT_ARENAS: &str = "glibc.malloc.arena_max=8";
 
 /// The variable that names the zone of the C library's clock.
-const ZONE: atomos_program_manifest::Variable =
-    match atomos_program_manifest::Variable::new("TZ") {
-        Ok(variable) => variable,
-        Err(_) => panic!("TZ is a variable a unit sets"),
-    };
+const ZONE: atomos_program_manifest::Variable = match atomos_program_manifest::Variable::new("TZ") {
+    Ok(variable) => variable,
+    Err(_) => panic!("TZ is a variable a unit sets"),
+};
 
 /// The front's zone: UTC, whatever the machine's. The front says no local
 /// time -- its journal's entries carry the journal's own stamps -- but
