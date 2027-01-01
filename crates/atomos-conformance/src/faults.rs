@@ -661,27 +661,6 @@ impl Kind {
                 | Self::Field
         )
     }
-
-    /// Whether the kind generates the cases of a whole class, so that an
-    /// escape's remedy may be one of it: the generators of the class table
-    /// ([`FaultClass::remedy`]) and those that reach a class as well --
-    /// the long run, an update's path, the hardware tests over every app.
-    #[must_use]
-    pub fn is_generator(self) -> bool {
-        matches!(
-            self,
-            Self::Property
-                | Self::FaultInjection
-                | Self::Model
-                | Self::Breaker
-                | Self::Flakes
-                | Self::Fuzz
-                | Self::Endurance
-                | Self::Update
-                | Self::Budget
-                | Self::Hardware
-        )
-    }
 }
 
 /// What an escape's block added for the whole class, never for the one
@@ -690,8 +669,8 @@ impl Kind {
 /// or a construction that leaves the class no way to be written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Remedy {
-    /// A generator of the class's cases, of the kinds
-    /// [`Kind::is_generator`] names.
+    /// A generator of the class's cases, of the kinds [`Remedy::ALL`]
+    /// names.
     Generator(Kind),
     /// A decision table over a whole policy, every rule of it (§7a rule 6's
     /// `decision-table`).
@@ -1015,19 +994,6 @@ mod tests {
         for class in FaultClass::ALL {
             assert!(Remedy::ALL.contains(&class.remedy()), "{class:?}");
         }
-        for remedy in Remedy::ALL {
-            if let Remedy::Generator(kind) = remedy {
-                assert!(kind.is_generator(), "{kind:?}");
-            }
-        }
-        let generators = Kind::ALL.iter().filter(|kind| kind.is_generator()).count();
-        assert_eq!(
-            generators,
-            Remedy::ALL
-                .iter()
-                .filter(|remedy| matches!(remedy, Remedy::Generator(_)))
-                .count()
-        );
     }
 
     /// Verifies: REQ-CI-6125. Technique: exhaustive over the remedies.

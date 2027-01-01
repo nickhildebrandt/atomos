@@ -35,7 +35,6 @@ fn why_no_weekly_time(text: &str) -> String {
 #[test]
 fn always_is_the_whole_week() {
     let always = read_as_weekly_time("always");
-    assert!(always.is_always());
     assert_eq!(always.minutes().get(), WEEK);
     assert_eq!(WEEK, 7 * 24 * HOUR);
     assert_eq!(always, WeeklyTime::always());
@@ -55,7 +54,6 @@ fn a_single_window_holds_its_days_from_its_first_time_to_its_second() {
         ("thursday 09:00-17:00", 8 * HOUR),
     ] {
         let hours = read_as_weekly_time(text);
-        assert!(!hours.is_always(), "{text}");
         assert_eq!(hours.minutes().get(), minutes, "{text}");
         assert_eq!(hours.to_string(), text);
     }
@@ -226,7 +224,6 @@ proptest! {
             prop_assert_eq!(hours.to_string(), text.clone());
             prop_assert_eq!(read(&hours.to_string()), Ok(hours.clone()));
             prop_assert!(hours.minutes().get() < WEEK);
-            prop_assert!(!hours.is_always());
         }
     }
 

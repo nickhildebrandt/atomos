@@ -1007,7 +1007,7 @@ fn a_conversion_is_its_own_outage_and_an_invisible_migration_adds_none() {
 
 /// Verifies: REQ-MIGRATIONS-66, REQ-MIGRATIONS-67. Technique: partition. Oracle: specification.
 #[test]
-fn a_migration_s_run_is_measured_declared_or_up_to_the_admission_s_limit() {
+fn a_migration_s_run_is_declared_or_up_to_the_admission_s_limit() {
     let (observed, modules) = pair(
         rules(Skipping::Free, Mixed::n_minus(1)),
         vec![expand(1, 2, "widen")],
@@ -1023,9 +1023,6 @@ fn a_migration_s_run_is_measured_declared_or_up_to_the_admission_s_limit() {
         .iter()
         .find(|instance| matches!(instance.act, Act::Expand(_)))
         .expect("an expand");
-    let Act::Expand(migration) = expand.act.clone() else {
-        unreachable!("found as an expand")
-    };
     // Declared: its one step's ten minutes.
     let declared = Costs::declared(LIMITS, Declared::new(&modules));
     assert_eq!(declared.of(expand), Estimate::declared(600));
@@ -1042,10 +1039,10 @@ fn a_migration_s_run_is_measured_declared_or_up_to_the_admission_s_limit() {
     // trial and rejoining, its repair up to the repair's limit.
     assert_eq!(declared.window(Unit(0)), Estimate::declared(1800));
     assert_eq!(declared.repair(Unit(0)), Estimate::declared(1200));
-    // Measured in the rehearsal: what was measured.
+    // Measured: from the fewest seconds measured to the most.
     let rehearsed = Estimate::measured([40, 25, 70], Source::Rehearsal).expect("samples");
     assert_eq!(
-        declared.with_migration(migration, rehearsed).of(expand),
+        rehearsed,
         Estimate::new(25, 70, Source::Rehearsal).expect("a range")
     );
     // Declared by no module the costs know: up to the admission's limit.

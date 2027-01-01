@@ -9,7 +9,9 @@
 //! in its reader of it in December 2026.
 //!
 //! What is read is written again as the same bytes and reads back as
-//! itself; each instance, made again from its parts, is the same.
+//! itself; each instance, made again from its parts, is the same -- one
+//! named alone, which no product code makes, by its parts written as the
+//! option carries them and read.
 //!
 //! Its seeds are a router's own resolver, a name alone and two resolvers,
 //! one of DNS over HTTPS. Its input comes from: any server on the segment,
@@ -28,15 +30,30 @@ fn exercise(data: &[u8]) {
     assert_eq!(written, data);
     assert_eq!(dnr::read(&written).as_ref(), Ok(&instances));
     for instance in &instances {
-        let again = match instance.parameters() {
-            None => Instance::name_only(instance.priority(), instance.name().clone()),
-            Some(parameters) => Instance::new(
-                instance.priority(),
-                instance.name().clone(),
-                instance.addresses().to_vec(),
-                parameters.clone(),
-            ),
+        let Some(parameters) = instance.parameters() else {
+            // Named alone: its parts written as option 162 carries them
+            // (RFC 9463 section 5.1), read as itself.
+            let name = instance.name().wire();
+            let length = u16::try_from(name.len() + 3).expect("a name of a byte's length");
+            let again = [
+                &length.to_be_bytes()[..],
+                &instance.priority().to_be_bytes(),
+                &[u8::try_from(name.len()).expect("a name of a byte's length")],
+                name,
+            ]
+            .concat();
+            assert_eq!(
+                dnr::read(&again).as_deref(),
+                Ok(std::slice::from_ref(instance))
+            );
+            continue;
         };
+        let again = Instance::new(
+            instance.priority(),
+            instance.name().clone(),
+            instance.addresses().to_vec(),
+            parameters.clone(),
+        );
         assert_eq!(again.as_ref(), Ok(instance));
     }
 }

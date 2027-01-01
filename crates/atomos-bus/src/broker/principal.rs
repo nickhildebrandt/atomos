@@ -161,8 +161,14 @@ mod tests {
         use atomos_testkit::descriptors::room_for;
 
         use crate::broker::tests::{Bus, asking_with_fds, call_with_fds, first_text, member};
-        use crate::broker::{CONNECTION_DESCRIPTORS, PeerId};
+        use crate::broker::{Broker, CONNECTION_DESCRIPTORS, Peer, PeerId};
         use crate::identity::Identity;
+
+        /// The descriptors that came from `peer` that no message took yet;
+        /// `None` for a connection that is gone.
+        fn waiting(broker: &Broker, peer: PeerId) -> Option<usize> {
+            broker.peers.get(&peer).map(Peer::waiting_fds)
+        }
 
         /// Verifies: REQ-BUS-114. Technique: state transition -- the holder
         /// taken and never let go, the unit's part spent, the holder gone.
@@ -199,8 +205,7 @@ mod tests {
             assert_eq!(bus.broker.receive(sibling, &other[..16], fds), Ok(()));
             assert!(!bus.broker.admits_read(sibling));
             assert_eq!(
-                [holder, sibling, PeerId::new(999)]
-                    .map(|peer| bus.broker.descriptors_waiting(peer)),
+                [holder, sibling, PeerId::new(999)].map(|peer| waiting(&bus.broker, peer)),
                 [Some(MAX_DESCRIPTORS), Some(MAX_DESCRIPTORS), None]
             );
             // The user's other app, and its program of no unit: each read, a
@@ -309,7 +314,7 @@ mod tests {
                 unit: "app-a.service".to_owned(),
             });
             bus.broker.identify(late, Ok(Identity { unit }));
-            assert_eq!(bus.broker.descriptors_waiting(late), Some(5));
+            assert_eq!(waiting(&bus.broker, late), Some(5));
             assert_eq!(bus.broker.descriptors_of(1000), 2 + reserve + 5);
             assert_eq!(bus.broker.descriptors_held(), 3 + 8 + 5);
         }

@@ -462,13 +462,14 @@ mod tests {
                 "{name}"
             );
         }
-        // And written and read back, it is the same tree.
+        // And written and read back, it is the same tree: its soft
+        // dependencies as an image writes them, and its weak one, which no
+        // image writes, kept.
         let read_back = Tree::new(
             dependencies::read(&restricted.dependencies().written()).expect("modules.dep"),
             soft::read(&format!(
-                "{}{}",
-                restricted.soft().softdeps_written(),
-                restricted.soft().weakdeps_written()
+                "{}weakdep vfat ext4\n",
+                restricted.soft().softdeps_written()
             ))
             .expect("modules.softdep"),
             aliases::read(&restricted.aliases().written()).expect("modules.alias"),
@@ -484,6 +485,12 @@ mod tests {
             kept,
             BTreeSet::from(["crc16".to_owned(), "fat".to_owned(), "vfat".to_owned()])
         );
-        assert_eq!(restricted.soft().weakdep_lines().count(), 1);
+        assert_eq!(
+            restricted
+                .soft()
+                .weakdeps(&Name::new("vfat"))
+                .collect::<Vec<_>>(),
+            ["ext4"]
+        );
     }
 }

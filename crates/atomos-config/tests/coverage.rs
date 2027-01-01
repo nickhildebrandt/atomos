@@ -462,7 +462,11 @@ fn a_test_that_asks_what_a_derived_claim_asks_repeats_it_and_is_said_as_informat
         .filter(|warning| warning.id() == "test-repeats-a-claim")
         .collect();
     assert_eq!(notes.len(), 3);
-    assert!(notes.iter().all(warnings::Warning::is_information));
+    assert!(
+        notes
+            .iter()
+            .all(|note| note.entry.kind == atomos_catalogue::Kind::Information)
+    );
     assert!(
         notes[0].text.contains("\"releases-runs\"")
             && notes[0].text.contains("services:running/releases"),

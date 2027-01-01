@@ -412,14 +412,15 @@ fn a_singular_query_reaches_one_node_or_nothing() {
 }
 
 /// Equivalence partition of a singular query (RFC 9535, section
-/// 2.3.5.1): names and indexes alone, each in a child segment, no blank
-/// inside a bracket; a wildcard, a slice, a descendant segment, two
-/// selectors in one bracket, or a blank inside one make a query that is
-/// none.
+/// 2.3.5.1), the one query a comparison takes: names and indexes alone,
+/// each in a child segment, no blank inside a bracket; a wildcard, a
+/// slice, a descendant segment, two selectors in one bracket, or a blank
+/// inside one make a query that is none, which a comparison refuses.
 #[test]
-fn a_query_is_singular_of_names_and_indexes_alone() {
+fn a_comparison_takes_a_singular_query_of_names_and_indexes_alone() {
+    let compared = |query: &str| Query::read(&format!("$[?{query} == 0]"));
     for singular in ["$", "$.a", "$['a'][0][-1]", "$ .a [0]", "$[\"a\"]"] {
-        assert!(query(singular).is_singular(), "{singular}");
+        assert!(compared(singular).is_ok(), "{singular}");
     }
     for plural in [
         "$.*",
@@ -430,7 +431,7 @@ fn a_query_is_singular_of_names_and_indexes_alone() {
         "$[0 ]",
         "$[?@]",
     ] {
-        assert!(!query(plural).is_singular(), "{plural}");
+        assert!(compared(plural).is_err(), "{plural}");
     }
 }
 

@@ -24,7 +24,7 @@ use atomos_cryptography::tls::Server;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, LARGEST_TRANSFER};
 use atomos_forecasts::interface::Request;
-use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER, SERVICE_UNIT};
+use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER};
 use atomos_forecasts::service::{Answer, Service};
 use atomos_forecasts_interface::forecast::{LARGEST, STEPS};
 use atomos_json::{Value, json};
@@ -36,6 +36,9 @@ use common::{Moved, PATH, Said, cache_in, oslo_answer, packed, unchecked};
 /// The variable that makes this test binary the service whose memory is
 /// measured, naming the directory the two share.
 const CHILD: &str = "ATOMOS_FORECASTS_MEMORY_CHILD";
+
+/// The service's unit, whose memory ceiling the measurement is held to.
+const SERVICE_UNIT: &str = include_str!("../data/atomos-forecasts.service");
 
 /// The test, by the name the child is started with.
 const NAME: &str = "as_many_fetches_of_the_largest_answer_at_once_as_answered_stay_under_the_unit_s_memory_ceiling";

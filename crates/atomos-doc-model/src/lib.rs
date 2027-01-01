@@ -19,9 +19,6 @@
 //!   canonical JSON, [`atomos_json::canonical`], for the integers and
 //!   strings the model holds -- no floating-point number anywhere, so the
 //!   form is exact by construction.
-//! - [`Document::design_digest`]: the SHA-512 of the design part, which the
-//!   plan the approvers sign will carry (Q-358) once roadmap M9.16 builds
-//!   that plan.
 //! - [`Count`], [`Level`], [`Language`] and [`Sha512`]: the values narrower
 //!   than a text or an integer, each holding only what its kind admits.
 //!

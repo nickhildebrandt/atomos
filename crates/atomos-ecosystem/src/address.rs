@@ -124,7 +124,7 @@ mod tests {
     /// sections 2 and 3.2.
     #[test]
     fn an_address_over_https_on_the_registry_or_a_declared_host_is_admitted() {
-        let none = Admitted::registry_alone();
+        let none = Admitted::new([], Platform::BUILD);
         let declared = Admitted::new(["NPM.example.org."], Platform::BUILD);
         for (url, admitting) in [
             ("https://registry.npmjs.org/a/-/a-1.0.0.tgz", &none),
@@ -162,7 +162,7 @@ mod tests {
             ("https://[2001:db8::1]:443/a.tgz", Refusal::Unaddressable),
             ("https:///a.tgz", Refusal::Unaddressable),
         ];
-        let none = Admitted::registry_alone();
+        let none = Admitted::new([], Platform::BUILD);
         for (url, refusal) in refused {
             assert_eq!(
                 admitted(url, REGISTRY, &none),
@@ -199,7 +199,7 @@ mod tests {
     /// decision 0326 point 9: no refusal says a credential.
     #[test]
     fn an_address_that_does_not_read_is_refused_by_why_alone() {
-        let none = Admitted::registry_alone();
+        let none = Admitted::new([], Platform::BUILD);
         for (url, fault, offset) in [
             ("https://./a.tgz", Fault::EmptyLabel, 8),
             (

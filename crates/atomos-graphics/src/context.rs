@@ -58,7 +58,6 @@ pub struct Context {
     version: String,
     gles: (u32, u32),
     reset: Option<raw::ResetQuery>,
-    parallel: bool,
     floor: Floor,
     maximum_texture: u32,
     maximum_renderbuffer: u32,
@@ -85,9 +84,9 @@ impl Context {
         // of the context than it was made with.
         let gles = gles_version(&version).unwrap_or(GLES_FLOOR);
         let extensions = raw::gl_string(khronos::GL_EXTENSIONS).unwrap_or_default();
-        let parallel = raw::compiler_threads(&extensions)
-            .map(raw::CompilerThreads::unlimited)
-            .is_some();
+        raw::compiler_threads(&extensions)
+            .into_iter()
+            .for_each(raw::CompilerThreads::unlimited);
         raw::first_texture_unit();
         raw::enable(khronos::GL_SCISSOR_TEST);
         raw::enable(khronos::GL_BLEND);
@@ -100,7 +99,6 @@ impl Context {
             maximum_texture: positive(raw::gl_integer(khronos::GL_MAX_TEXTURE_SIZE)),
             maximum_renderbuffer: positive(raw::gl_integer(khronos::GL_MAX_RENDERBUFFER_SIZE)),
             maximum_attributes: positive(raw::gl_integer(khronos::GL_MAX_VERTEX_ATTRIBS)),
-            parallel,
             egl: context,
             version,
             gles,
@@ -136,14 +134,6 @@ impl Context {
     #[must_use]
     pub fn is_software(&self) -> bool {
         crate::gbm::is_software(&self.name)
-    }
-
-    /// Whether the driver compiles and links programs on threads of its
-    /// own, so that a program is waited for only when it is needed
-    /// (`GL_KHR_parallel_shader_compile`).
-    #[must_use]
-    pub fn compiles_in_parallel(&self) -> bool {
-        self.parallel
     }
 
     /// What of atomos's floor of a graphics unit the display offers beside

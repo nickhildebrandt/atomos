@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure"
+description = "The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, and its JSON Schema 2020-12 generated from the types -- pure"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,8 +15,6 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# The design part's SHA-512 (decision 0074, Q-363).
-atomos-cryptography = { workspace = true }
 # The model's canonical JSON (RFC 8785), written and read back exactly:
 # atomos's one canonical JSON, and the values its schema is built of.
 atomos-json = { workspace = true }

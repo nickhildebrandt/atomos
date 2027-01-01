@@ -908,12 +908,6 @@ where
         }
     }
 
-    /// Where the machine's tracefs is.
-    #[must_use]
-    pub fn tracefs_root(&self) -> PathBuf {
-        self.machine.path(tracefs::ROOT)
-    }
-
     /// The devices, locked.
     fn devices(&self) -> MutexGuard<'_, Devices<M::Made>> {
         locked(&self.devices)
@@ -1943,7 +1937,7 @@ mod tests {
     fn the_recorder_writes_into_the_machine_s_tracefs() {
         let (_directory, machine) = machine();
         let mut hardware = Hardware::new(&machine, Keeping::default(), Counting::default());
-        let root = hardware.tracefs_root();
+        let root = machine.path(atomos_frametrace::tracefs::ROOT);
         // The kernel's default delay: the interrupt goes off.
         let delay = machine.path(VBLANK_OFF_DELAY);
         std::fs::create_dir_all(delay.parent().expect("a directory")).expect("laid out");

@@ -97,9 +97,11 @@ impl fmt::Display for StreamId {
     }
 }
 
-/// Why a stream or the connection ends: RFC 9113 section 7's error codes,
-/// and any code another endpoint sends, kept as it came (an unknown code
-/// is taken as `INTERNAL_ERROR` would be, never refused, section 7).
+/// Why a stream or the connection ends: those of RFC 9113 section 7's
+/// error codes this machine sends or tells apart, and any code another
+/// endpoint sends, kept as it came and named by [`ErrorCode::word`] (an
+/// unknown code is taken as `INTERNAL_ERROR` would be, never refused,
+/// section 7).
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ErrorCode(u32);
 
@@ -112,8 +114,6 @@ impl ErrorCode {
     pub const INTERNAL_ERROR: Self = Self(2);
     /// Flow control was broken.
     pub const FLOW_CONTROL_ERROR: Self = Self(3);
-    /// SETTINGS were not acknowledged in time.
-    pub const SETTINGS_TIMEOUT: Self = Self(4);
     /// A frame came on a stream half closed.
     pub const STREAM_CLOSED: Self = Self(5);
     /// A frame of a size it may not have.
@@ -129,10 +129,6 @@ impl ErrorCode {
     pub const CONNECT_ERROR: Self = Self(10);
     /// The peer behaves in a way that costs more than it may.
     pub const ENHANCE_YOUR_CALM: Self = Self(11);
-    /// The transport's security is below what HTTP/2 requires.
-    pub const INADEQUATE_SECURITY: Self = Self(12);
-    /// The endpoint requires HTTP/1.1 for the request.
-    pub const HTTP_1_1_REQUIRED: Self = Self(13);
 
     /// The code `value` says.
     pub(crate) fn of(value: u32) -> Self {
@@ -741,10 +737,10 @@ mod tests {
         // Ports h2 0.4.21: src/frame/reason.rs (no tests; its names, each
         // one case).
         assert_eq!(ErrorCode::NO_ERROR.to_string(), "NO_ERROR");
-        assert_eq!(
-            ErrorCode::HTTP_1_1_REQUIRED.to_string(),
-            "HTTP_1_1_REQUIRED"
-        );
+        // The codes this machine never sends, named as they are received.
+        assert_eq!(ErrorCode::of(4).to_string(), "SETTINGS_TIMEOUT");
+        assert_eq!(ErrorCode::of(12).to_string(), "INADEQUATE_SECURITY");
+        assert_eq!(ErrorCode::of(13).to_string(), "HTTP_1_1_REQUIRED");
         assert_eq!(format!("{:?}", ErrorCode::CANCEL), "CANCEL");
         assert_eq!(ErrorCode::of(0x1f).to_string(), "error code 0x1f");
         assert_eq!(ErrorCode::of(0x1f).word(), None);
@@ -754,7 +750,7 @@ mod tests {
             ErrorCode::PROTOCOL_ERROR,
             ErrorCode::INTERNAL_ERROR,
             ErrorCode::FLOW_CONTROL_ERROR,
-            ErrorCode::SETTINGS_TIMEOUT,
+            ErrorCode::of(4),
             ErrorCode::STREAM_CLOSED,
             ErrorCode::FRAME_SIZE_ERROR,
             ErrorCode::REFUSED_STREAM,
@@ -762,8 +758,8 @@ mod tests {
             ErrorCode::COMPRESSION_ERROR,
             ErrorCode::CONNECT_ERROR,
             ErrorCode::ENHANCE_YOUR_CALM,
-            ErrorCode::INADEQUATE_SECURITY,
-            ErrorCode::HTTP_1_1_REQUIRED,
+            ErrorCode::of(12),
+            ErrorCode::of(13),
         ]
         .into_iter()
         .enumerate()

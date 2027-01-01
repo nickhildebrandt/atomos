@@ -10,10 +10,18 @@
 //! (§7).
 
 use atomos_forecasts::cache::HELD_FOR;
-use atomos_forecasts::program::{SERVICE_UNIT, SOCKET_UNIT, TIMER_UNIT};
+use atomos_forecasts::program::SOCKET_UNIT;
 use atomos_forecasts_interface::SOCKET;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+
+/// The service unit the socket starts: a user of the moment, its cache
+/// directory, the hardening baseline of every atomos unit and the network.
+const SERVICE_UNIT: &str = include_str!("../data/atomos-forecasts.service");
+
+/// The timer unit that starts it hourly, so that a forecast a person last
+/// asked for a day ago is taken away within the hour after.
+const TIMER_UNIT: &str = include_str!("../data/atomos-forecasts.timer");
 
 /// Whether `unit` has the line `line`.
 fn has(unit: &str, line: &str) -> bool {

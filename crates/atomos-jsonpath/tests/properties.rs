@@ -313,7 +313,9 @@ proptest! {
             let again = Query::read(&path).map_err(|error| atomos_error::said(&error));
             prop_assert!(again.is_ok(), "{}: {:?}", path, again.as_ref().err());
             let again = again.unwrap_or_else(|_| query("$"));
-            prop_assert!(again.is_singular(), "{}", path);
+            // Singular: a comparison, which takes a singular query alone,
+            // takes it.
+            prop_assert!(Query::read(&format!("$[?{path} == 0]")).is_ok(), "{}", path);
             let found = again.select(&document).unwrap_or_default();
             prop_assert_eq!(found.len(), 1, "{}", path);
             prop_assert!(std::ptr::eq(found[0].value, node.value), "{}", path);

@@ -131,7 +131,14 @@ fn a_file_and_a_directory_are_found_by_their_paths_in_any_case_and_none_else() {
     let bytes = volume();
     let reader = bytes.opened();
     assert!(format!("{reader:?}").starts_with("Reader {"));
-    assert_eq!(reader.state(), atomos_fat::boot::State::CLEAN);
+    assert_eq!(
+        reader.state(),
+        atomos_fat::boot::State {
+            held_for_writing: false,
+            shut_down_uncleanly: false,
+            disk_error: false,
+        }
+    );
     assert_eq!(
         reader.file("docs/notes.TXT", 100).expect("read"),
         Some(b"notes".to_vec())

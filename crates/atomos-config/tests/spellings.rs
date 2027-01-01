@@ -504,7 +504,9 @@ fn a_removed_key_is_a_key_of_no_block_but_as_its_refusal() {
     // refusing block takes beside it (`Removal::BESIDE`).
     let mut refusals = 0;
     for ((file, path), row) in common::fields::rows() {
-        let removed = atomos_config::schema::removed::is_removed_at(&file, &path);
+        let removed = atomos_config::schema::removed::REMOVALS
+            .iter()
+            .any(|removal| removal.paths.contains(&(file.as_str(), path.as_str())));
         assert_eq!(
             removed,
             row.kind == "removed",

@@ -323,26 +323,6 @@ impl Inventory {
         text
     }
 
-    /// A machine known to have the capabilities `had` and no other, and
-    /// nothing more -- no memory, processor, disk or port, its flaws not
-    /// reported: what a place that holds a version to a machine it has not
-    /// read takes that machine to have, the fields it knows filled in after
-    /// (`atomos publish`, which takes a machine to carry what it pushes).
-    /// Nothing a machine's own reading is judged by is made so.
-    #[must_use]
-    pub fn having(had: &BTreeSet<Capability>) -> Self {
-        Self {
-            capabilities: Capability::ALL
-                .into_iter()
-                .map(|capability| {
-                    let there = had.contains(&capability);
-                    (capability, Reading::Known(Known::read(there)))
-                })
-                .collect(),
-            ..Self::default()
-        }
-    }
-
     /// The capabilities it is known to have.
     #[must_use]
     pub fn had(&self) -> BTreeSet<Capability> {

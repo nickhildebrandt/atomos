@@ -138,14 +138,6 @@ pub fn card_device(name: &str) -> Option<String> {
         .map(|device| format!("{device}.device"))
 }
 
-/// The drop-in by which the card `name`'s device upholds the card's unit
-/// ([`card_instance`]), as [`upholding`] is a network's: none where
-/// `name` is no card's name ([`card_device`]).
-#[must_use]
-pub fn card_upholding(name: &str) -> Option<String> {
-    card_device(name).map(|device| format!("/etc/systemd/system/{device}.d/10-atomos-upholds.conf"))
-}
-
 /// The status a card's run ends with where no card is its socket yet: a
 /// card a bond is taking, which carries another card's address and not
 /// yet, in its `bonding_slave`, the one it came with -- the one failure of
@@ -192,8 +184,8 @@ pub fn network_words(verb: &str, attachment: &Attachment, cards: &[String]) -> V
 #[cfg(test)]
 mod tests {
     use super::{
-        card_alias, card_device, card_instance, card_name, card_named, card_socket, card_upholding,
-        device, instance, network_words, upholding,
+        card_alias, card_device, card_instance, card_name, card_named, card_socket, device,
+        instance, network_words, upholding,
     };
 
     /// Verifies: REQ-FIREWALL-219. Technique: partition. Oracle: specification.
@@ -247,13 +239,6 @@ mod tests {
             card_device("lan-ber-2").as_deref(),
             Some("sys-subsystem-net-atomos\\x2dcards-lan\\x2dber\\x2d2.device")
         );
-        assert_eq!(
-            card_upholding("lan-2").as_deref(),
-            Some(
-                "/etc/systemd/system/sys-subsystem-net-atomos\\x2dcards-lan\\x2d2.device.d/\
-                 10-atomos-upholds.conf"
-            )
-        );
         // What is no card's name names no card's device, whatever systemd
         // would make of its alias: a space, a `\`, a byte beyond ASCII, a
         // part of a path, a socket, no number, a number from 0 or written
@@ -270,7 +255,6 @@ mod tests {
         ] {
             assert_eq!(card_named(name), None, "{name:?}");
             assert_eq!(card_device(name), None, "{name:?}");
-            assert_eq!(card_upholding(name), None, "{name:?}");
         }
         assert_eq!(card_named("lan-ber-12"), Some(("lan-ber", 12)));
     }

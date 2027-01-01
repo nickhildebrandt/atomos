@@ -33,9 +33,6 @@ use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
-/// The kernel the root holds, as `uname -r` would say it.
-pub(crate) const KERNEL: &str = "6.12.0-atomos-amd64";
-
 /// The suite the test archive publishes.
 const SUITE: &str = "dists/trixie";
 

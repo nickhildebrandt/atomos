@@ -56,24 +56,6 @@ impl Orientation {
         Self::new(turns, self.mirrored != next.mirrored)
     }
 
-    /// This orientation turned a quarter clockwise (`Ctrl+R`).
-    #[must_use]
-    pub fn turned_right(self) -> Self {
-        self.then(Self::new(1, false))
-    }
-
-    /// This orientation turned a quarter anticlockwise (`Ctrl+Shift+R`).
-    #[must_use]
-    pub fn turned_left(self) -> Self {
-        self.then(Self::new(3, false))
-    }
-
-    /// This orientation flipped left to right (`Shift+H`).
-    #[must_use]
-    pub fn flipped_horizontally(self) -> Self {
-        self.then(Self::new(0, true))
-    }
-
     /// This orientation flipped top to bottom (`Shift+V`).
     #[must_use]
     pub fn flipped_vertically(self) -> Self {
@@ -142,13 +124,14 @@ mod tests {
 
     #[test]
     fn turns_and_flips_compose_as_the_square_does() {
-        let right = Orientation::UPRIGHT.turned_right();
+        let right = Orientation::UPRIGHT.then(Orientation::new(1, false));
         assert_eq!(right.quarter_turns(), 1);
         assert!(!right.mirrored());
-        assert_eq!(right.turned_left(), Orientation::UPRIGHT);
+        assert_eq!(right.then(Orientation::new(3, false)), Orientation::UPRIGHT);
         let flipped = Orientation::UPRIGHT.flipped_vertically();
         assert_eq!(flipped, Orientation::new(2, true));
-        assert_eq!(right.flipped_horizontally().flipped_horizontally(), right);
+        let mirror = Orientation::new(0, true);
+        assert_eq!(right.then(mirror).then(mirror), right);
         assert!(right.transposes());
         assert!(!flipped.transposes());
     }
