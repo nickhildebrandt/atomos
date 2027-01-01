@@ -226,6 +226,8 @@ fn each_scope_hands_cargo_mutants_its_own_selection() {
             "--no-shuffle",
             "--timeout-multiplier",
             "5",
+            "--jobserver-tasks",
+            "2",
             "--output",
             "/w/out",
         ]
