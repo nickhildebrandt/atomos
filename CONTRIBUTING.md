@@ -252,6 +252,15 @@ or of 2.7 times the files
 A shipped program is not concerned: the release profile strips its debug
 sections. gdb, lldb and perf read compressed sections as they are.
 
+What runs while the workspace is built -- the build scripts, the
+procedural macros and what they link -- keeps the same lines
+(`[profile.dev.build-override] debug = "line-tables-only"`, in both
+manifests): Cargo builds it without debug information by default, so that
+a crate a test program links and a procedural macro links too -- syn's and
+serde's dependencies -- was built twice, once with its lines and once
+without, and every crate above it with each
+([measurement 0598](docs/measurements/0598-the-build-scripts-debug-information.md)).
+
 A debugger that should show one crate's variables and types -- ours or a
 dependency's -- is given that crate's whole debug information for the one
 command, which rebuilds it and what links it, and nothing else -- on the
@@ -267,7 +276,10 @@ targets', does not say `debug = "line-tables-only"`; where any other table
 of the profiles a test program is built by -- `[profile.test]`, a
 package's table under either, `[profile.dev]` beside its `debug` -- says
 `debug`, `strip` or `split-debuginfo`, so that the debug information is
-said in one place; or where `.cargo/config.toml`, read by its one
+said in one place; where a manifest's `[profile.dev.build-override]`, the
+one other place, does not say the debug profile's `debug =
+"line-tables-only"`, or it or `[profile.test.build-override]` says any
+other of those keys; or where `.cargo/config.toml`, read by its one
 reader (`atomos-cargo`'s `configuration`), gives rustc no `-C
 link-arg=-Wl,--compress-debug-sections=zlib`; that reader passes on that
 argument of the linker's and one more, the symbols' hash table in GNU's
