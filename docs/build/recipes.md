@@ -3408,6 +3408,103 @@ The line's systemd recipe sets `default-user-shell` to `/bin/sh` and
 `nologin-path` to `/usr/sbin/nologin`, the defaults the databases are
 written with.
 
+## What an image takes of the line
+
+A module states what its step's work uses as typed needs (CONTRIBUTING
+§5a, "What a module's work uses is a typed need") and never names a
+recipe; which recipe's output meets a need is read from what every recipe
+declares it installs (roadmap M24.21; [decision
+0300](../decisions/0300-the-exit-from-debian.md)). Every image build draws
+the line's recipes (`atomos_engine::needs::listed`), the base's tree
+(`atomos_engine::edges::draw`, on a base laid from the recipes) and every
+step's needs into one composition, and asks it what meets each
+(`atomos_engine::needs::resolved`):
+
+- **A need the base meets takes nothing.** On a base laid from the
+  recipes, a need the base's own recipes meet is met there, whatever else
+  of the line would meet it too.
+- **One the base does not meet is met by the recipes of the line whose
+  outputs meet it,** and each such recipe's runtime part is laid by the
+  build above the base, once, whichever steps need it
+  (`atomos_engine::taken`): a file with the mode its recipe declares, a
+  link to its declared target, a directory installed whole with what the
+  build put in it, each owned by the image's account of the name its
+  output gives. What is laid is what the line built: the build is handed
+  the line's build of each recipe (`taken::Line`), held to the recipe's
+  declarations by the holding the base's lay holds a recipe with
+  (`base::held`) -- the development part and what the recipe leaves out
+  never laid, anything undeclared refused. Nothing is compiled for an
+  image: a recipe a need resolves to whose build was not handed refuses
+  the build, naming the recipe, the need and the step. A path the image
+  holds already -- its base's, a step's -- or that two recipes would lay is
+  refused naming both, whichever order the recipes come in. The outputs
+  are laid once every step has run and atomos has laid its own programs,
+  before the audit reads the image.
+- **One nothing meets is refused** at the module and the configuration's
+  line that state it, naming the need and each interface that leaves it
+  unmet.
+
+What a recipe provides is read from its declarations, before anything is
+built: a directory installed whole provides its own path, never the
+files the build put in it, which no declaration names -- a need on one of
+those is met by nothing until the recipe declares it. Where several
+recipes meet one need -- a soname two ship in two searched directories --
+each is laid: the composition names them all, and the loader takes the
+first it finds.
+
+**A linking need is met by one base** (D-20261231-2152). On a base laid
+from the recipes every need is asked of them. On a base laid from
+Debian's packages, whose files the composition does not draw, a need on
+what a program loads or starts -- a library by its soname, a feature, a
+plugin's role or element, a unit, a name on the system bus -- is Debian's
+packages', which the step names beside the need (REQ-IMAGE-349); only a
+need on what a program reads -- a path, a text domain's catalogue -- is
+asked of the line -- and where the line does not meet it, it is met by
+the tree the steps left only where that tree holds the path or a
+catalogue of the domain, and refused at its step otherwise -- and the
+output that meets it is read by the one ELF reader and refused where a
+file of it names a loader, is a library or needs one: above Debian's
+packages a step lays only outputs that link nothing, data either base's
+programs read alike (the converted console keymaps, 04-modulesrecipes2)
+or a program that needs no loader. The cluster member's k3s stack is no
+exception until check 1 of the coordinator's ruling of 2026-12-30 17:40
+stands on a booted image (the coordinator, 2027-01-01; check 1's claim is
+06-k3sfromrecipes', and the claim of a taken file on a booted image, with
+the manifest's digest, is 04-modulesrecipes2's). On a base laid from the
+recipes, whatever of the line links is held to load only the line's own
+files laid in the same image -- its loader and each library the loader's
+search would open (ld.so(8)), by the whole search (the interpreter,
+`DT_RUNPATH`, the trusted directories) over the whole image, each file it
+opens one a recipe of the base declares or one taken
+(`taken::Refused::Foreign` otherwise). A path the image holds already is
+refused naming who laid it: the base's recipe, the Debian package whose
+file list in dpkg's database names it, or else a step of the image or
+atomos's own.
+
+**The record.** The image's record names what it took (`Manifest::taken`,
+`"taken"` in the JSON, left out where nothing was): each recipe by its
+name and version, each file by its place, the SHA-256 of the bytes the
+image holds there and the runtime output that declared it -- itself, or
+the directory installed whole it is below -- and each link by its target,
+so that a claim can ask where a file came from. The bill of materials
+names each such recipe as a library at its version supplied by atomos
+(`taken-<recipe>`, `pkg:generic/atomos/<recipe>@<version>`), each file
+and link within it naming the output that declared it. The scan
+([scan.md](scan.md)) holds such a recipe to Debian's feeds as the source
+package Debian packages its upstream as, at the recipe's version in
+upstream's order -- the line's glibc as `glibc`, beside Debian's `libc6`
+of the same source -- and names one whose upstream it knows no source
+package of not assessed, said apart from the packages atomos built
+([`not-assessed`](../warnings/not-assessed.md)), never passing over it.
+
+**Who hands the line's builds.** `atomos build` hands the line atomos
+carries with no build of it (`taken::Line::carried`): no module's need
+resolves to a recipe's output on today's images, whose base is Debian's
+and whose modules' needs are linking ones. The command that runs the line
+from the release's store (01-buildpath3) hands each recipe's build as the
+line keeps it; how a person's machine receives those builds is the
+delivery format's (artifactformat), not this.
+
 ## The recipe list
 
 The base's first list of sources was the images' package closures, and it

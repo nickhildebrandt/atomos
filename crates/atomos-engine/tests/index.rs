@@ -275,6 +275,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             tooling: atomos_engine::manifest::Tooling::default(),
             laid: Vec::new(),
             accounts: atomos_engine::manifest::Accounts::default(),
+            taken: Vec::new(),
             copied: Vec::new(),
             documents: Vec::new(),
             warnings: Vec::new(),

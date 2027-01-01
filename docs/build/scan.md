@@ -131,6 +131,20 @@ release's address, the one its module pins by its digest
 (`atomos_scan::upstream::KNOWN`); a test of the command holds every module
 that builds a package to one the scan knows.
 
+A recipe of the base line an image took above its base
+(`pkg:generic/atomos/<recipe>@<version>`, roadmap M24.21; [What an image
+takes of the line](recipes.md#what-an-image-takes-of-the-line)) is matched
+the same way: as the source package Debian packages its upstream as, at the
+recipe's version, placed as below -- the line's `glibc` at `2.41` is
+`glibc` at `2.41` with `the GNU C Library` as its upstream, beside Debian's
+own `libc6` of source `glibc` at its Debian version, so that an image
+holding both C libraries has both watched -- the cluster member's once its
+k3s stack is taken beside Debian's packages, whose watch on an image is
+06-k3sfromrecipes'; no image takes the line's glibc today. Which recipe is
+which source package is `atomos_scan::upstream::LINE`; a recipe it does not
+name is not assessed, said apart from the packages atomos built, and one
+named with no version is not assessed either, with why.
+
 An upstream release is not a Debian version, so it is placed among
 Debian's versions of its source package as **Debian's first upload of it**
 would stand -- `2.4.5-1`, no patch of Debian's -- the epoch put aside, which
@@ -628,7 +642,7 @@ that are urgent (`urgent`), the `vulnerabilities`, the `maintenance`
 `unmaintained`, `notice`), `status`, `fixed`, the `rating` a mirror of
 GitHub's gives it, `description` and `sources` -- and what is
 `unassessed` -- each `component` with its `reason` (`no_source`,
-`no_version`, `no_feed`, `unknown_upstream`, `unknown_crates`) and `why` -- and its `browsers`: each its `browser`, `package`, `version`, Google's `channel`, its `newest` release (`version`, `day`), the day the listing is `of`, and where it is `behind`, the first release it lacks (`since`), the `days`, whether they are `at_least` that, how many `releases` and `milestones`, the day it was `due`, the `urgent` findings that make it due at once, and its `level`. A vulnerability is:
+`no_version`, `no_feed`, `unknown_upstream`, `unknown_line`, `unknown_crates`) and `why` -- and its `browsers`: each its `browser`, `package`, `version`, Google's `channel`, its `newest` release (`version`, `day`), the day the listing is `of`, and where it is `behind`, the first release it lacks (`since`), the `days`, whether they are `at_least` that, how many `releases` and `milestones`, the day it was `due`, the `urgent` findings that make it due at once, and its `level`. A vulnerability is:
 
 | Member | |
 | --- | --- |

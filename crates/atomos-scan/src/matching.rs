@@ -13,7 +13,11 @@
 //! (`pkg:deb/atomos/...`, Q-084) is the upstream release it was built from,
 //! matched as the source package Debian packages that upstream as, in
 //! upstream's order of versions ([`crate::upstream`]); one built from a
-//! release of no upstream the scan knows is not assessed. A crate of Rust's
+//! release of no upstream the scan knows is not assessed. A recipe of
+//! atomos's base line an image took (`pkg:generic/atomos/...`, roadmap
+//! M24.21) is matched the same way, at the recipe's version, as the source
+//! package Debian packages its upstream as ([`crate::upstream::LINE`]); one
+//! of no upstream the scan knows is not assessed. A crate of Rust's
 //! registry (`pkg:cargo/...`), within a program atomos laid, is a [`Crate`]
 //! of its own, with the programs it is built into (roadmap M4.117).
 //!
@@ -111,6 +115,10 @@ pub enum Reason {
     /// A package atomos built from a release of no upstream the scan knows
     /// ([`upstream::KNOWN`]).
     UnknownUpstream,
+    /// A recipe of atomos's line an image took above its base whose
+    /// upstream the scan knows no Debian source package of
+    /// ([`upstream::LINE`]): no package atomos built, and said apart.
+    UnknownLine,
     /// A program atomos laid whose bill names none of the crates it is
     /// built from: it was handed with no list of them.
     UnknownCrates,
@@ -196,6 +204,10 @@ pub fn subjects(bill: &Document) -> Result<Subjects, Error> {
         };
         if purl.kind == "cargo" {
             unassessed.extend(held_crate(&mut crates, component, purl));
+            continue;
+        }
+        if purl.kind == "generic" && purl.namespace == ["atomos"] {
+            unassessed.extend(line_recipe(&mut found, component, purl));
             continue;
         }
         let built = purl.kind == "deb" && purl.namespace == ["atomos"];
@@ -481,6 +493,41 @@ fn held<'a>(
             binaries: BTreeSet::new(),
             carried_by: BTreeSet::new(),
         })
+}
+
+/// A recipe of atomos's line an image took, `component` of the bill, named
+/// by `purl`, held in `found` as the source package Debian packages its
+/// upstream as, at the recipe's version; else why it is not assessed.
+fn line_recipe(
+    found: &mut Held,
+    component: &Component,
+    purl: &atomos_security_documents::purl::Purl,
+) -> Option<Unassessed> {
+    let unassessed = |reason, why: String| Unassessed {
+        component: component.name.clone(),
+        reason,
+        why,
+    };
+    let Some(version) = purl.version.as_deref() else {
+        return Some(unassessed(
+            Reason::NoVersion,
+            "a recipe of atomos's line named with no version".to_owned(),
+        ));
+    };
+    let Some(lined) = upstream::lined(&purl.name) else {
+        return Some(unassessed(
+            Reason::UnknownLine,
+            format!(
+                "the recipe {} of atomos's line, whose upstream a scan knows no Debian source \
+                 package of",
+                purl.name
+            ),
+        ));
+    };
+    held(found, lined.debian, version, Some(lined.project))
+        .binaries
+        .insert(component.name.clone());
+    None
 }
 
 /// What of a component of no package URL is not assessed. A file the build
@@ -1452,6 +1499,62 @@ mod tests {
         assert!(unassessed[0].0 == "a-module" && unassessed[0].1.contains("M4.82"));
         assert!(unassessed[1].0 == "old" && unassessed[1].1.contains("names no source"));
         assert!(unassessed[2].0 == "unversioned" && unassessed[2].1.contains("no version"));
+    }
+
+    /// Verifies: REQ-IMAGE-348. Technique: partition. Oracle: specification.
+    /// D-20261231-2152's check 4, both C libraries in the watch: a bill of
+    /// Debian's libc6 and of the line's glibc an image took holds both as
+    /// glibc, Debian's at its version, the line's at its release in
+    /// upstream's order; a recipe of the line of no upstream the scan knows,
+    /// and one named with no version, are not assessed. The line's C
+    /// library left out of the bill, or passed over by the scan, fails it.
+    #[test]
+    fn a_recipe_of_the_line_is_watched_as_debian_s_source_of_its_upstream() {
+        let taken = |name: &str, version: Option<&str>| {
+            let version = version.map_or_else(String::new, |version| format!("@{version}"));
+            format!(
+                "{{\"type\": \"library\", \"name\": \"{name}\", \
+                 \"purl\": \"pkg:generic/atomos/{name}{version}\"}}"
+            )
+        };
+        let source = &[("source", "pkg:deb/debian/glibc@2.41-12?arch=source")][..];
+        let found = subjects(&bill_of(
+            &[("libc6", "trixie", source)],
+            &[
+                taken("glibc", Some("2.41")),
+                taken("k3s", Some("1.37.4+k3s1")),
+                taken("unversioned", None),
+            ],
+        ))
+        .expect("subjects");
+        let named: Vec<(&str, &str, Option<&str>, Vec<&str>)> = (found.subjects.iter())
+            .map(|subject| {
+                (
+                    subject.name.as_str(),
+                    subject.version.as_str(),
+                    subject.upstream.as_deref(),
+                    subject.binaries.iter().map(String::as_str).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("glibc", "2.41", Some("the GNU C Library"), vec!["glibc"]),
+                ("glibc", "2.41-12", None, vec!["libc6"]),
+            ]
+        );
+        let unassessed: Vec<(&str, super::Reason)> = (found.unassessed.iter())
+            .map(|unassessed| (unassessed.component.as_str(), unassessed.reason))
+            .filter(|(component, _)| *component != "a-module")
+            .collect();
+        assert_eq!(
+            unassessed,
+            [
+                ("k3s", super::Reason::UnknownLine),
+                ("unversioned", super::Reason::NoVersion),
+            ]
+        );
     }
 
     #[test]

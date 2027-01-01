@@ -6755,15 +6755,38 @@ registries and notes, `atomos_engine::edges`), never written in the
 module. A package a module names is a root of its intent ("the desktop
 runs PipeWire"), never a dependency of something else. A check that holds
 a need — decision 0065's barrier holds `systemd::tpm_stack` — asks the
-step's needs, never a list of packages. Until the modules are on the
-recipes (roadmap M24.21), nothing resolves a need to Debian's packages:
-those that meet a need in an image laid from Debian's are named once,
-beside the needs they meet, and given to the step with them by one
-function — `systemd::using_the_tpm` gives `systemd::tpm_stack` and
-`systemd::TPM_STACK` together, and the barrier refuses a step that has
-the needs without the packages, so a step that reaches the TPM takes that
-function, never `Step::using` alone; `desktop::ALARMS_PACKAGES` stands
-beside `desktop::alarms_needs`.
+step's needs, never a list of packages.
+
+**A need met by a recipe's output, the one way** (roadmap M24.21;
+[decision 0300](docs/decisions/0300-the-exit-from-debian.md)). Every
+image build draws the line's recipes, the base's tree and every step's
+needs into one composition and asks it what meets each
+(`atomos_engine::needs::resolved`): a need the base meets takes nothing;
+one it does not is met by the recipes of the line whose outputs meet it,
+whose runtime part the build lays above the base from what the line built
+(`atomos_engine::taken`) — held to the recipe's declarations by the
+holding `base::lay` holds a base with, a path two would lay refused
+naming both, each file named in the image's record with its recipe, the
+recipe's version and the output that declared it (`Manifest::taken`) —
+and a need nothing meets is refused at the module and the configuration's
+line that state it. Nothing is compiled for an image: a recipe whose
+build the build was not handed is refused by its name. A module never
+names a recipe, and nothing else lays a recipe's output. **A linking need
+is met by one base** (D-20261231-2152): above a base laid from Debian's
+packages a need on what a program loads or starts — a library, a feature,
+a plugin's role or element, a unit, a name on the bus — is Debian's
+packages', and only a need on what a program reads — a path, a text
+domain's catalogue — is asked of the line, whose output is then held to
+link nothing, the cluster member's k3s stack's too until its check 1
+stands on a booted image (the coordinator, 2027-01-01; check 1's claim is
+06-k3sfromrecipes', and the claim of a taken file on a booted image, with
+the manifest's digest, is 04-modulesrecipes2's). The Debian packages that
+meet a linking need there are named once, beside the needs they meet, and
+given to the step with them by one function — `systemd::using_the_tpm`
+gives `systemd::tpm_stack` and `systemd::TPM_STACK` together, and the
+barrier refuses a step that has the needs without the packages, so a step
+that reaches the TPM takes that function, never `Step::using` alone;
+`desktop::ALARMS_PACKAGES` stands beside `desktop::alarms_needs`.
 
 ### Worked shape
 

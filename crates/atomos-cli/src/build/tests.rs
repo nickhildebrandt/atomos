@@ -2103,6 +2103,7 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
         init: Vec::new(),
         manual: None,
         desktop: None,
+        line: atomos_engine::taken::Line::default(),
     };
     let beside = [
         atomos_programs::UPDATE.name,
@@ -2144,6 +2145,7 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
         init: Vec::new(),
         manual: None,
         desktop: Some(asked.programs.desktop().expect("the desktop laid")),
+        line: atomos_engine::taken::Line::default(),
     };
     let lists = super::built_from(&asked, (&with_its_desktop, &taken(&[]))).expect("read");
     assert_eq!(
@@ -2198,6 +2200,7 @@ fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
         init: Vec::new(),
         manual: None,
         desktop: None,
+        line: atomos_engine::taken::Line::default(),
     };
     // Every one taken that a build takes: the init always, the test
     // daemon never.

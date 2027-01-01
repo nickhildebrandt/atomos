@@ -32,13 +32,39 @@
 //! of the files the base's build made ([`crate::edges::draw`]), each
 //! file's features owned by its recipe's upstream project ([`owner`]), a
 //! role through the registries.
+//!
+//! **The composition's producer at build** ([`resolved`]; roadmap M24.21):
+//! every image build draws the line's recipes, the base's tree and every
+//! step's needs ([`atomos_modulekit::step::Step::uses`]) into one
+//! composition and asks it what meets each need. A need the base meets
+//! takes nothing; one it does not is met by the recipes of the line whose
+//! outputs meet it, each laid above the base by the build
+//! ([`crate::taken`]); one nothing meets is refused at the module and the
+//! configuration's line that state it, naming the need and each interface
+//! that leaves it unmet. **A linking need is met by one base**
+//! (D-20261231-2152): on a base laid from the recipes every need is asked
+//! of them; on a base laid from Debian's packages only a need on what a
+//! program reads -- a path, a text domain's catalogue -- is asked of the
+//! line, whose output then links nothing ([`crate::taken`] holds it so),
+//! and a need on what a program loads or starts -- a library, a feature, a
+//! plugin's role or element, a unit, a name on the bus -- is Debian's
+//! packages', which the step names beside it (REQ-IMAGE-349), the cluster
+//! member's k3s module's too until its stack's check 1 stands (the
+//! coordinator, 2027-01-01).
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_composition::{
-    Builder, Component, Derivation, Family, File, Intent, Interface, Need, Node, Reason, Slot, Tree,
+    Builder, Component, Composition, Derivation, Family, File, Intent, Interface, Need, Node,
+    Provision, Reason, Slot, Tree,
 };
 use atomos_elf::Loader;
 use atomos_graph::{Relation, Strength};
-use atomos_objects::{Bus, BusName, DbusName, NormalPath, UnitName, Unspelled};
+use atomos_modulekit::module::ModuleId;
+use atomos_modulekit::rootfs::{LastComponent, Rootfs};
+use atomos_modulekit::step::Step;
+use atomos_objects::Unspelled;
+use atomos_objects::{Bus, BusName, DbusName, NormalPath, RecipeName, RecipeVersion, UnitName};
 use atomos_recipe::BASE;
 use atomos_recipe::Recipe;
 use atomos_recipe::outputs::Kind;
@@ -62,21 +88,24 @@ pub fn component(recipe: &Recipe) -> Component {
 }
 
 /// What the file at `path` of a tree laid from `recipes` belongs to
-/// ([`crate::edges::Owner`]): the recipe whose runtime output it is, as its
-/// component, and the upstream project the recipe declares, which owns the
-/// features the file's dlopen notes name -- so that a recipe split from
-/// one release, or renamed, keeps meeting a need on the feature. None for
-/// a file no recipe ships.
+/// ([`crate::edges::Owner`]): the recipe whose runtime output it is, or is
+/// below as a directory installed whole, as its component, and the upstream
+/// project the recipe declares, which owns the features the file's dlopen
+/// notes name -- so that a recipe split from one release, or renamed, keeps
+/// meeting a need on the feature. None for a file no recipe ships.
 #[must_use]
 pub fn owner(recipes: &[Recipe], path: &str) -> Option<Owner> {
     recipes
         .iter()
         .find(|recipe| {
-            recipe
-                .outputs
-                .runtime
-                .iter()
-                .any(|output| output.path.to_string() == path)
+            recipe.outputs.runtime.iter().any(|output| {
+                let declared = output.path.to_string();
+                declared == path
+                    || (matches!(output.kind, Kind::Directory)
+                        && path
+                            .strip_prefix(declared.as_str())
+                            .is_some_and(|below| below.starts_with('/')))
+            })
         })
         .map(|recipe| Owner {
             component: component(recipe),
@@ -259,8 +288,272 @@ pub fn needed<'a>(
     }
 }
 
+/// A step's typed needs as the producer reads them: the module that states
+/// them, and the step -- its needs ([`Step::uses`]), its summary, and the
+/// configuration's line that asked for it.
+#[derive(Debug, Clone, Copy)]
+pub struct Stated<'a> {
+    /// The module.
+    pub module: ModuleId,
+    /// The step.
+    pub step: &'a Step,
+}
+
+/// What an image's base is, as the composition draws it.
+#[derive(Debug, Clone, Copy)]
+pub enum Base<'a> {
+    /// Laid from the line's recipes ([`crate::base::lay`]): its tree,
+    /// whose files are the outputs of the recipes it names, each drawn
+    /// with the edges its files draw ([`crate::edges::draw`]).
+    Recipes {
+        /// The tree.
+        tree: &'a Rootfs,
+        /// The recipes laid, by name, with their versions.
+        laid: &'a BTreeMap<RecipeName, RecipeVersion>,
+    },
+    /// Laid from Debian's packages (decision 0055, until M24.29), whose
+    /// files the composition does not draw: a need on what a program loads
+    /// or starts is theirs there ([`Need`]'s kinds, [`links`]); one on what
+    /// a program reads that the line does not meet is met by the tree or
+    /// by nothing.
+    Debian {
+        /// The tree, as the steps left it.
+        tree: &'a Rootfs,
+    },
+}
+
+/// What meets one need of a step.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Meeting {
+    /// The base's recipes, by name: nothing is laid for it.
+    Base(BTreeSet<String>),
+    /// The recipes of the line the base did not lay whose outputs meet it,
+    /// by name: each laid above the base ([`crate::taken`]).
+    Taken(BTreeSet<String>),
+    /// Debian's packages, on a base laid from them: a need on what a
+    /// program loads or starts, or one no output of the line meets
+    /// (D-20261231-2152); the step names the packages beside the need
+    /// (REQ-IMAGE-349).
+    Debian,
+}
+
+/// One need of one step, and what meets it.
+#[derive(Debug, Clone)]
+pub struct Met<'a> {
+    /// Who states it.
+    pub stated: Stated<'a>,
+    /// The need.
+    pub need: &'a Need,
+    /// What meets it.
+    pub by: Meeting,
+}
+
+/// A need the producer refuses, or a composition it cannot make.
+#[derive(Debug, thiserror::Error)]
+pub enum Unmet {
+    /// A need nothing of the image or the line meets.
+    #[error(
+        "the {module} module's step \"{summary}\"{} needs {need}, which nothing the image's base \
+         or the line's recipes ship meets: {}",
+        crate::plan::declared_as(.declared.as_deref()),
+        .interfaces.join(", ")
+    )]
+    Unmet {
+        /// The module.
+        module: ModuleId,
+        /// The step's summary.
+        summary: String,
+        /// Where the configuration asked for the step.
+        declared: Option<Box<atomos_modulekit::step::Declared>>,
+        /// The need, as its text.
+        need: String,
+        /// Each interface that leaves it unmet, as its text.
+        interfaces: Vec<String>,
+    },
+    /// A recipe's output whose path is no path in its one spelling.
+    #[error("the line's recipes")]
+    Unspelled(#[source] Unspelled),
+    /// A composition its grammar refuses.
+    #[error("the image's composition")]
+    Composed(#[source] Box<atomos_composition::Error>),
+}
+
+/// Whether `need` is on what a program loads or starts -- a library, a
+/// feature's libraries, a plugin's role or element, a unit, a name on the
+/// bus -- rather than on what it reads: a path, a text domain's catalogue.
+/// A linking need is met by one base (D-20261231-2152).
+#[must_use]
+pub fn links(need: &Need) -> bool {
+    !matches!(
+        need.interface(),
+        Interface::Path(_)
+            | Interface::Slot(Slot {
+                family: Family::Gettext,
+                ..
+            })
+    )
+}
+
+/// What meets each need each of `stated` states, on `base`, with `line` the
+/// base line's recipes, in the order stated, each step's needs in theirs:
+/// what the base meets takes nothing; what it does not, the recipes of
+/// `line` whose outputs meet it, one composition of them, the base's tree
+/// and every step's needs asked ([`Composition::resolve`]); on a base laid
+/// from Debian's packages, a need on what a program loads or starts is
+/// Debian's ([`links`]).
+///
+/// # Errors
+///
+/// [`Unmet`]: the first need, in the order stated, that nothing meets; or
+/// a composition that cannot be made of the recipes and the tree.
+pub fn resolved<'a>(
+    line: &[Recipe],
+    base: Base<'_>,
+    stated: &[Stated<'a>],
+) -> Result<Vec<Met<'a>>, Unmet> {
+    let steps = || stated.iter().map(|stated| (*stated, &stated.step.uses));
+    // No need stated, nothing to compose.
+    if steps().all(|(_, needs)| needs.is_empty()) {
+        return Ok(Vec::new());
+    }
+    // The image's own composition -- what its base's recipes ship and its
+    // tree draws -- and the line's, the base's tree in it too.
+    let (own, tree, laid) = match base {
+        Base::Recipes { tree, laid } => {
+            let recipes: Vec<Recipe> = line
+                .iter()
+                .filter(|recipe| laid.contains_key(recipe.name.recipe_name()))
+                .cloned()
+                .collect();
+            (
+                Some(composed(&recipes, Some(tree), line, steps())?),
+                Some(tree),
+                laid.keys().map(ToString::to_string).collect(),
+            )
+        }
+        Base::Debian { .. } => (None, None, BTreeSet::new()),
+    };
+    let whole = composed(line, tree, line, steps())?;
+    let mut met = Vec::new();
+    for (stated, needs) in steps() {
+        for need in needs {
+            let debian_s = matches!(base, Base::Debian { .. }) && links(need);
+            let by = if debian_s {
+                Meeting::Debian
+            } else if let Some(Provision::Met(providers)) =
+                own.as_ref().map(|composition| composition.resolve(need))
+            {
+                Meeting::Base(recipes_among(&providers))
+            } else {
+                match whole.resolve(need) {
+                    // What the base lays of it is there: the rest is laid.
+                    Provision::Met(providers) => Meeting::Taken(
+                        recipes_among(&providers)
+                            .difference(&laid)
+                            .cloned()
+                            .collect(),
+                    ),
+                    // What a program reads that the line does not ship
+                    // is met by Debian's packages only where the tree
+                    // holds it.
+                    Provision::Unmet(_) if matches!(base, Base::Debian { tree } if in_the_tree(tree, need)) => {
+                        Meeting::Debian
+                    }
+                    Provision::Unmet(interfaces) => {
+                        return Err(Unmet::Unmet {
+                            module: stated.module,
+                            summary: stated.step.summary.clone(),
+                            declared: stated.step.declared.clone().map(Box::new),
+                            need: need.text(),
+                            interfaces: interfaces
+                                .into_iter()
+                                .map(|interface| Node::Interface(interface).to_string())
+                                .collect(),
+                        });
+                    }
+                }
+            };
+            met.push(Met { stated, need, by });
+        }
+    }
+    Ok(met)
+}
+
+/// The recipes among `providers`, by name: a component of another kind --
+/// a package of Debian's, which no composition of the producer draws -- is
+/// none.
+fn recipes_among(providers: &BTreeSet<Node>) -> BTreeSet<String> {
+    let recipe = |provider: &Node| match provider {
+        Node::Component(Component::Local(recipe)) => Some(recipe.name.to_string()),
+        _ => None,
+    };
+    providers.iter().filter_map(recipe).collect()
+}
+
+/// Whether `tree` holds what `need`, one on what a program reads
+/// ([`links`] says it is none other), asks for: the file or directory at
+/// its path, every link on the way followed; a catalogue of its text
+/// domain in a language's messages, where gettext looks
+/// (`/usr/share/locale/<language>/LC_MESSAGES/<domain>.mo`). A need of
+/// another kind is none the tree is asked for.
+fn in_the_tree(tree: &Rootfs, need: &Need) -> bool {
+    match need.interface() {
+        Interface::Path(path) => tree
+            .resolve(&path.to_string(), LastComponent::Follow)
+            .is_ok_and(|resolved| tree.entry(&format!("/{}", resolved.holder())).is_some()),
+        Interface::Slot(Slot {
+            family: Family::Gettext,
+            key,
+        }) => {
+            let catalogue = format!("/LC_MESSAGES/{key}.mo");
+            (tree.entries().range("usr/share/locale/".to_owned()..))
+                .take_while(|(path, _)| path.starts_with("usr/share/locale/"))
+                .any(|(path, _)| {
+                    path.strip_prefix("usr/share/locale/")
+                        .and_then(|rest| rest.strip_suffix(&catalogue))
+                        .is_some_and(|language| !language.is_empty() && !language.contains('/'))
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The composition of `recipes`' outputs ([`listed`]), of the edges
+/// `tree`'s files draw where there is one, each owned by the recipe of
+/// `line` that ships it ([`owner`], [`crate::edges::draw`]), and of each
+/// step's needs, each step's module a root of intent ([`needed`]).
+fn composed<'a>(
+    recipes: &[Recipe],
+    tree: Option<&Rootfs>,
+    line: &[Recipe],
+    steps: impl Iterator<Item = (Stated<'a>, &'a BTreeSet<Need>)>,
+) -> Result<Composition, Unmet> {
+    let mut builder = Builder::new();
+    listed(recipes, &mut builder).map_err(Unmet::Unspelled)?;
+    if let Some(tree) = tree {
+        let owned = |path: &str| owner(line, path);
+        // What a file does not say draws no edge, and a need through it
+        // reads unmet, said by its interface.
+        crate::edges::draw(tree, &Tree::System, &owned, &mut builder);
+    }
+    for (stated, needs) in steps {
+        needed(
+            &Intent::Module(stated.module.word().to_owned()),
+            &format!(
+                "the {} module's step \"{}\"",
+                stated.module, stated.step.summary
+            ),
+            needs,
+            &mut builder,
+        );
+    }
+    builder
+        .build()
+        .map_err(|why| Unmet::Composed(Box::new(why)))
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! A typed need met by the recipe whose declared runtime outputs
     //! provide its interface, never by a recipe a module names (roadmap
     //! M15.65 as the exit from Debian points it, the brief's correction of
@@ -279,14 +572,15 @@ mod tests {
     use atomos_recipe::Recipe;
     use atomos_testkit::elf::Builder as Object;
 
-    use super::{component, listed, located, needed, owner};
+    use super::{Base, Meeting, Stated, component, links, listed, located};
+    use super::{Unmet, in_the_tree, needed, owner, recipes_among, resolved};
 
-    fn line() -> Vec<Recipe> {
+    pub(crate) fn line() -> Vec<Recipe> {
         atomos_base_line::recipes()
             .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)))
     }
 
-    fn recipe<'a>(recipes: &'a [Recipe], name: &str) -> &'a Recipe {
+    pub(crate) fn recipe<'a>(recipes: &'a [Recipe], name: &str) -> &'a Recipe {
         recipes
             .iter()
             .find(|recipe| recipe.name.as_str() == name)
@@ -296,7 +590,7 @@ mod tests {
     /// A recipe of the line's form named `name`, of the project of its
     /// name, whose runtime part is `runtime`, each output a line
     /// `<kind>: <path>`, a file's mode 0644.
-    fn shipping(name: &str, runtime: &[&str]) -> Recipe {
+    pub(crate) fn shipping(name: &str, runtime: &[&str]) -> Recipe {
         let mut shipping = recipe(&line(), "xz").clone();
         shipping.name = atomos_yaml::read(name)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -313,7 +607,7 @@ mod tests {
         shipping
     }
 
-    fn path(text: &str) -> NormalPath {
+    pub(crate) fn path(text: &str) -> NormalPath {
         NormalPath::read(text).expect("a path")
     }
 
@@ -652,6 +946,168 @@ mod tests {
                     .clone()])),
                 by(&[&short])
             ]
+        );
+    }
+
+    /// Verifies: REQ-IMAGE-348. Technique: partition. Oracle: specification.
+    /// Each kind of need; a linking need and a data need above Debian's
+    /// packages, met by a recipe's output and by none, of any module's step
+    /// and of the k3s module's alike: a linking need is met by one base
+    /// (D-20261231-2152), above Debian's packages only a need on what a
+    /// program reads asked of the line, none excepted until the k3s stack's
+    /// check 1 stands (the coordinator, 2027-01-01); one on what a program
+    /// reads that neither the line nor the tree holds -- a path, a text
+    /// domain -- met by nothing.
+    #[test]
+    fn a_linking_need_is_met_by_one_base() {
+        use atomos_modulekit::limit::Limit;
+        use atomos_modulekit::module::ModuleId;
+        use atomos_modulekit::step::Step;
+
+        for need in [
+            Need::soname("libgcrypt.so.20"),
+            Need::feature("systemd", "tpm"),
+            Need::element("oggdemux"),
+            Need::bus_name(BusName::read("org.freedesktop.login1").expect("a bus name")),
+        ] {
+            assert!(links(&need), "{}", need.text());
+        }
+        for need in [
+            Need::path(path("/usr/bin/loadkeys")),
+            Need::text_domain("kbd"),
+        ] {
+            assert!(!links(&need), "{}", need.text());
+        }
+        let recipes = line();
+        let needs = [
+            Need::soname("libgcrypt.so.20"),
+            Need::path(path("/usr/lib/libgcrypt.so.20")),
+            Need::path(path("/usr/share/nothing")),
+        ];
+        let keyring =
+            Step::new(ModuleId::new("keyring"), "seal", Limit::minutes(1)).using(needs.clone());
+        let k3s = Step::new(ModuleId::new("k3s"), "run the cluster", Limit::minutes(1))
+            .using(needs.clone());
+        let stated = [
+            Stated {
+                module: keyring.module,
+                step: &keyring,
+            },
+            Stated {
+                module: k3s.module,
+                step: &k3s,
+            },
+        ];
+        let gcrypt = Meeting::Taken(BTreeSet::from(["libgcrypt".to_owned()]));
+        // What Debian's packages laid: the path the line does not ship, and
+        // a catalogue of a domain of theirs.
+        let mut tree = Rootfs::new();
+        for file in [
+            "/usr/share/nothing",
+            "/usr/share/locale/de/LC_MESSAGES/debian-only.mo",
+        ] {
+            tree.write(file, b"Debian's", 0o644).expect("a file");
+        }
+        let debian = Base::Debian { tree: &tree };
+        let met: Vec<(String, String, Meeting)> = resolved(&recipes, debian, &stated)
+            .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)))
+            .into_iter()
+            .map(|met| (met.stated.module.to_string(), met.need.text(), met.by))
+            .collect();
+        let expected: Vec<(String, String, Meeting)> = [
+            // Each step's needs in their order: paths before sonames.
+            ("keyring", &needs[1], gcrypt.clone()),
+            ("keyring", &needs[2], Meeting::Debian),
+            ("keyring", &needs[0], Meeting::Debian),
+            ("k3s", &needs[1], gcrypt.clone()),
+            ("k3s", &needs[2], Meeting::Debian),
+            ("k3s", &needs[0], Meeting::Debian),
+        ]
+        .into_iter()
+        .map(|(module, need, by)| (module.to_owned(), need.text(), by))
+        .collect();
+        assert_eq!(met, expected);
+        assert_eq!(
+            resolved(&recipes, debian, &[]).map(|met| met.len()).ok(),
+            Some(0)
+        );
+        // What a program reads: the tree's where the line does not ship it,
+        // refused where the tree does not hold it either.
+        for (need, held) in [
+            (Need::text_domain("debian-only"), true),
+            (Need::text_domain("nowhere"), false),
+            (Need::path(path("/usr/share/nowhere")), false),
+            (Need::path(path("/usr/share/locale/de/LC_MESSAGES")), true),
+        ] {
+            let reads = Step::new(
+                ModuleId::new("keyboard"),
+                "write the keymap",
+                Limit::minutes(1),
+            )
+            .using([need.clone()]);
+            let stated = [Stated {
+                module: reads.module,
+                step: &reads,
+            }];
+            match resolved(&recipes, debian, &stated) {
+                Ok(met) => {
+                    assert!(held, "{} met", need.text());
+                    assert_eq!(met[0].by, Meeting::Debian, "{}", need.text());
+                }
+                Err(refused) => {
+                    let text = atomos_error::said(&refused);
+                    assert!(
+                        !held
+                            && matches!(&refused, Unmet::Unmet { need: named, .. } if *named == need.text()),
+                        "{text}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// Verifies: REQ-IMAGE-348. Technique: partition, boundary. Oracle: specification.
+    /// What a file is of and what the tree is asked, at the edges of their
+    /// partitions: a file below a directory a recipe installs whole is that
+    /// recipe's, one beside it or whose name only begins as the directory's
+    /// is not; a need on what a program loads is none the tree is asked for,
+    /// whatever it holds; a package of Debian's among the providers is no
+    /// recipe.
+    #[test]
+    fn a_file_below_a_whole_directory_is_its_recipe_s_and_a_package_is_no_recipe() {
+        let recipes = [shipping(
+            "greeting-data",
+            &["directory: /usr/share/greeting"],
+        )];
+        for (file, of) in [
+            ("/usr/share/greeting", true),
+            ("/usr/share/greeting/hello.txt", true),
+            ("/usr/share/greeting/more/hi.txt", true),
+            ("/usr/share/greetings/hello.txt", false),
+            ("/usr/share/hello.txt", false),
+        ] {
+            assert_eq!(owner(&recipes, file).is_some(), of, "{file}");
+        }
+        let mut tree = Rootfs::new();
+        tree.write("/usr/lib/libgreeting.so.1", b"a library", 0o644)
+            .expect("a file");
+        assert!(in_the_tree(
+            &tree,
+            &Need::path(path("/usr/lib/libgreeting.so.1"))
+        ));
+        assert!(!in_the_tree(&tree, &Need::soname("libgreeting.so.1")));
+        let package = atomos_composition::Package {
+            name: "greeting".to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+        };
+        let providers = BTreeSet::from([
+            Node::Component(component(&recipes[0])),
+            Node::Component(atomos_composition::Component::Debian(package)),
+        ]);
+        assert_eq!(
+            recipes_among(&providers),
+            BTreeSet::from(["greeting-data".to_owned()])
         );
     }
 }
