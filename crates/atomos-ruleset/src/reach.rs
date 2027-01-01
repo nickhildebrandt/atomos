@@ -205,9 +205,14 @@ pub(crate) fn answered(
 /// What `evaluation` answers each of `questions`, in order, the questions
 /// asked as one class, the smallest cube that holds every one's first
 /// packets, and each answered by its own part of what became of it: the
-/// evaluation writes only a packet's connection state and mark, never where
-/// it arrives, whence, whither or what it carries, so a question's outcomes
-/// are the class's cut to its classes as they were asked ([`asked`]).
+/// evaluation writes a packet's connection state and mark, never where it
+/// arrives, whence or what it carries, so a question's outcomes are the
+/// class's cut to its classes as they were asked ([`asked`]). Whither it
+/// writes once: a redirect turns a crossing packet to the machine
+/// ([`crate::rules::Verdict::Redirect`]). Such a packet is no answer to a
+/// question across, which it never crosses -- what is left of that
+/// question is unreached --, and it meets a question to the machine on its
+/// interface and port as the machine's own does.
 ///
 /// # Errors
 ///

@@ -8,9 +8,11 @@
 //!   each network's, the loopback's aside, and every interface the plan
 //!   does not name -- a new conversation crossing the machine is accepted
 //!   in some run-time state exactly where a crossing of the intent permits
-//!   it: never where none does, whatever the run-time sets hold and however
-//!   loaded the limits are; and, below every limit, in some state of the
-//!   sets wherever one does.
+//!   it -- what it carries, less what it withholds ([`Withheld`]: what no
+//!   router forwards, a port denied, a question the machine answers
+//!   itself): never where none does, whatever the run-time sets hold and
+//!   however loaded the limits are; and, below every limit, in some state
+//!   of the sets wherever one does.
 //! - **V2, the administrators' way in.** Every packet of an administrator's
 //!   way in -- its new connection and what follows on it, from every
 //!   address the plan lets an administrator come from -- is accepted below
@@ -183,9 +185,28 @@ pub struct Crossing {
     pub sources: Option<Vec<Interval>>,
     /// The IPv4 destinations it is to, where it is to some alone.
     pub destinations: Option<Vec<Interval>>,
+    /// What the plan withholds of what it carries: no packet of these
+    /// crosses, and the ruleset must drop or turn every one of them aside.
+    pub withheld: Vec<Withheld>,
     /// Why it is permitted, as a refutation says it: `firewall.routes,
     /// private to uplink`.
     pub because: String,
+}
+
+/// What a crossing withholds of what it carries.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Withheld {
+    /// What is to or from these IPv4 addresses: those no router forwards
+    /// (RFC 3927 section 7, RFC 6890).
+    Addresses(Vec<Interval>),
+    /// What is to these ports of a transport protocol: a port the plan
+    /// denies, or one whose questions the machine answers itself.
+    Ports {
+        /// The protocol, [`protocols::TCP`] or [`protocols::UDP`].
+        protocol: u128,
+        /// The ports.
+        ports: Vec<u16>,
+    },
 }
 
 /// What a crossing carries.
@@ -436,6 +457,27 @@ fn boundaries(intent: &Intent) -> Boundaries {
                     .push((Dimension::DestinationPort, Interval::of((*port).into())));
             }
         }
+        for withheld in &crossing.withheld {
+            match withheld {
+                Withheld::Addresses(addresses) => {
+                    for address in addresses {
+                        cut.intervals.extend([
+                            (Dimension::Ipv4Source, *address),
+                            (Dimension::Ipv4Destination, *address),
+                        ]);
+                    }
+                }
+                Withheld::Ports { protocol, ports } => {
+                    cut.intervals
+                        .push((Dimension::Protocol, Interval::of(*protocol)));
+                    cut.intervals.extend(
+                        ports
+                            .iter()
+                            .map(|port| (Dimension::DestinationPort, Interval::of((*port).into()))),
+                    );
+                }
+            }
+        }
     }
     for way in &intent.ways_in {
         cut.names.push(way.interface.clone());
@@ -588,10 +630,47 @@ impl Prover<'_> {
                 })
                 .collect::<Result<_, Inconsistent>>()?,
         };
-        Ok(carried
+        let withheld = self.withheld(crossing)?;
+        let mut permitted = Vec::new();
+        for class in carried {
+            permitted.extend(class.without_all(&withheld)?);
+        }
+        Ok(permitted
             .into_iter()
             .filter(|class| !class.is_empty())
             .collect())
+    }
+
+    /// The classes a crossing withholds ([`Withheld`]), of any state.
+    fn withheld(&self, crossing: &Crossing) -> Result<Vec<Class>, Inconsistent> {
+        let ipv4 = self.space.everything().narrowed(
+            Dimension::Family,
+            &self.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
+        )?;
+        let mut out = Vec::new();
+        for withheld in &crossing.withheld {
+            match withheld {
+                Withheld::Addresses(addresses) => {
+                    for dimension in [Dimension::Ipv4Source, Dimension::Ipv4Destination] {
+                        out.push(
+                            ipv4.clone()
+                                .narrowed(dimension, &self.covering(dimension, addresses))?,
+                        );
+                    }
+                }
+                Withheld::Ports { protocol, ports } => {
+                    let ports: Vec<Interval> = ports
+                        .iter()
+                        .map(|port| Interval::of((*port).into()))
+                        .collect();
+                    let over = self.covering(Dimension::Protocol, &[Interval::of(*protocol)]);
+                    let ports = self.covering(Dimension::DestinationPort, &ports);
+                    let carried = ipv4.clone().narrowed(Dimension::Protocol, &over)?;
+                    out.push(carried.narrowed(Dimension::DestinationPort, &ports)?);
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// V1: what is accepted across never exceeds what the crossings
@@ -632,10 +711,13 @@ impl Prover<'_> {
         // One finding for each place that accepts what no crossing permits,
         // its root cause, with every pair of interfaces it opens.
         let mut opened: Vec<(Vec<(Interface, Interface)>, Finding)> = Vec::new();
-        for outcome in outcomes
-            .iter()
-            .filter(|outcome| outcome.fate == Fate::Accepted)
-        {
+        // What a redirect turned to the machine itself leaves by no
+        // interface: it crosses nothing, and the input chain judged it.
+        let addressed = self.space.only(Dimension::OutputInterface, NO_INTERFACE);
+        for outcome in outcomes.iter().filter(|outcome| {
+            outcome.fate == Fate::Accepted
+                && *outcome.class.atoms(Dimension::OutputInterface) != addressed
+        }) {
             let decided = self.evaluation.decision(outcome).to_string();
             for piece in outcome.class.without_all(&permitted)? {
                 let pairs = self.pairs(&piece);
@@ -703,18 +785,22 @@ impl Prover<'_> {
             }
             let outcomes = self.evaluation.arriving(&first, Load::Within)?;
             *classes += outcomes.len();
+            // What a redirect turned to the machine did not cross: it is
+            // refused the crossing as a drop is.
+            let addressed = self.space.only(Dimension::OutputInterface, NO_INTERFACE);
+            let crossed = |outcome: &&Outcome| {
+                outcome.fate == Fate::Accepted
+                    && *outcome.class.atoms(Dimension::OutputInterface) != addressed
+            };
             let accepted: Vec<Class> = outcomes
                 .iter()
-                .filter(|outcome| outcome.fate == Fate::Accepted)
+                .filter(crossed)
                 .map(|outcome| outcome.class.clone())
                 .collect();
             // Every packet of `first` meets a fate, so what no state accepts
             // lies in an outcome that is refused.
             let mut refused = None;
-            for outcome in outcomes
-                .iter()
-                .filter(|outcome| outcome.fate != Fate::Accepted)
-            {
+            for outcome in outcomes.iter().filter(|outcome| !crossed(outcome)) {
                 if let Some(missing) = outcome.class.without_all(&accepted)?.into_iter().next() {
                     refused = Some((outcome, missing));
                     break;

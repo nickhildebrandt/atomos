@@ -2041,7 +2041,10 @@ fn flushed() -> Breaker {
 /// on the office gateway's ruleset with 20,000 prefixes beside it).
 const RULESET: [&str; 4] = ["nft", "-t", "list", "ruleset"];
 
-fn nft_ruleset() -> Vec<String> {
+/// `RULESET` as a claim's argument vector, without a shell: the one
+/// listing every claim about the loaded rules asks, the egress claims'
+/// containment signals among them.
+pub(super) fn nft_ruleset() -> Vec<String> {
     RULESET.map(str::to_owned).to_vec()
 }
 

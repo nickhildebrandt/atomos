@@ -7,6 +7,9 @@
 //! test that only asked one of them would let them drift apart.
 
 mod common;
+// A router's defaults the kernel is asked for (REQ-SEC-284), on every image.
+#[path = "hardening/router_defaults.rs"]
+mod router_defaults;
 
 use std::collections::{BTreeMap, BTreeSet};
 

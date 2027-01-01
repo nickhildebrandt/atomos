@@ -837,6 +837,15 @@ impl<'t> Reader<'t> {
                 }
                 Term::Verdict(Verdict::Reset)
             }
+            "redirect" => {
+                // To a port of its own, or a range of addresses: a
+                // translation of the port the evaluation does not follow.
+                if self.peek_word("to") {
+                    let (_, line) = self.word("`to`")?;
+                    return Err(unmodelled(line, "redirect to"));
+                }
+                Term::Verdict(Verdict::Redirect)
+            }
             "synproxy" => {
                 self.synproxy()?;
                 Term::Verdict(Verdict::Synproxy)

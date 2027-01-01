@@ -80,6 +80,12 @@ fn why_asking(
     Ok(())
 }
 
+/// Where a question is asked to tell whether the machine's firewall turns
+/// this computer's questions to its own resolver (roadmap M5.61): an
+/// address of the block reserved for future use (RFC 1112 section 4), which
+/// nobody answers at and no router forwards (RFC 6890).
+const NOWHERE: Ipv4Addr = Ipv4Addr::new(240, 0, 0, 53);
+
 /// A question of a kind about a name, put to a resolver.
 type Resolver = fn(SocketAddrV4, &Name, Kind) -> Result<Answer, asked::Error>;
 
@@ -261,6 +267,11 @@ struct Heard {
     versions: Vec<(Feed, Version)>,
     /// A resolver's answer it asks upstream, or why none could be asked.
     upstream: Result<Reply, String>,
+    /// Whether a question to [`NOWHERE`] was answered too, where a
+    /// resolver answered upstream: which only a firewall turning every
+    /// question to port 53 to a resolver of its own does -- the machine's,
+    /// whose answer the upstream one then was (roadmap M5.61).
+    redirected: bool,
     /// The addresses of the upstream answer Feodo Tracker lists now, or
     /// why it could not be asked.
     listed: Result<Vec<Ipv4Addr>, String>,
@@ -292,6 +303,10 @@ enum Verdict {
     /// NXDOMAIN, recursion said available, and no resolver upstream could
     /// say whether the name exists.
     Unsure,
+    /// NXDOMAIN, recursion said available, and what answered upstream was
+    /// the machine itself, which the firewall turned the question to: no
+    /// resolver beyond it could say whether the name exists.
+    Redirected,
     /// It answered another code, which no feed answers with.
     Failed(Code),
     /// It could not be asked, for this reason.
@@ -307,6 +322,7 @@ fn verdict(heard: &Heard) -> Verdict {
     match answer.code {
         Code::Answered => Verdict::Answered(answer.addresses.clone()),
         Code::Nonexistent if answer.authoritative && !answer.recursion => Verdict::ByName,
+        Code::Nonexistent if heard.redirected => Verdict::Redirected,
         Code::Nonexistent => match heard.upstream.as_ref().map(|reply| reply.answer.code) {
             Ok(Code::Answered) => Verdict::ByAddress,
             Ok(Code::Nonexistent) => Verdict::Nonexistent,
@@ -373,7 +389,7 @@ fn explained(
     );
     summary.row(["Refused".to_owned(), refused]);
     summary.row(["Machine".to_owned(), said(&heard.machine)]);
-    summary.row(["Upstream".to_owned(), said(&heard.upstream)]);
+    summary.row(["Upstream".to_owned(), upstream_said(machine, &heard)]);
     if wanted {
         summary.row([
             "Let it through".to_owned(),
@@ -499,6 +515,14 @@ fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &
         ),
     };
     let upstream = route.ask(asking_upstream, || asking.first(&upstream, name, Kind::A));
+    // Nothing answers at NOWHERE and no router forwards to it; the
+    // machine's firewall turns a question to it, as to any address but its
+    // own, to its resolver before its forward chain drops it. So an answer
+    // from there proves the question was turned, whoever the upstream is --
+    // another atomos machine of the project, which relays this machine's own
+    // names and addresses, among them.
+    let beyond = SocketAddrV4::new(NOWHERE, atomos_dns::PORT);
+    let redirected = upstream.is_ok() && (asking.resolver)(beyond, name, Kind::A).is_ok();
     let addresses = upstream
         .as_ref()
         .map_or_else(|_| Vec::new(), |reply| reply.answer.addresses.clone());
@@ -507,6 +531,7 @@ fn heard(name: &Name, config: &Config, feeds: &[Feed], asking: &Asking, route: &
         machine,
         versions,
         upstream,
+        redirected,
         listed,
     }
 }
@@ -575,6 +600,24 @@ fn said(reply: &Result<Reply, String>) -> String {
         let _ = write!(said, ": {}", listed(&answer.addresses));
     }
     said
+}
+
+/// What the resolver asked upstream said, and whether it was `machine`
+/// answering in its place: the firewall of a machine that serves a
+/// network's DNS turns every question its clients send to port 53 to its
+/// own resolver (roadmap M5.61), and this computer may be one of them.
+fn upstream_said(machine: impl std::fmt::Display, heard: &Heard) -> String {
+    let said = said(&heard.upstream);
+    if heard.redirected {
+        format!(
+            "{said} -- redirected: a question to {NOWHERE}, where nothing answers and to which no \
+             router forwards, was answered too, so this was {machine}'s own answer, its firewall \
+             turning the question of this computer, a client of a network it serves, to its own \
+             resolver"
+        )
+    } else {
+        said
+    }
 }
 
 /// What a line calls `feed`: its provider's name, or the project's
@@ -660,6 +703,13 @@ fn refused(
             format!(
                 "NXDOMAIN: refused for an address in its answer, or no such name -- no resolver \
                  {machine} asks upstream could be asked to tell"
+            ),
+            true,
+        ),
+        Verdict::Redirected => (
+            format!(
+                "NXDOMAIN: refused for an address in its answer, or no such name -- {upstream} \
+                 answered as {machine} itself, so no resolver beyond it could be asked to tell"
             ),
             true,
         ),
@@ -796,7 +846,7 @@ mod tests {
     use atomos_testkit::published::{Document, Published};
 
     use super::{
-        Asking, Heard, Reply, Settled, Standing, Verdict, Version, explained, feed_said,
+        Asking, Heard, NOWHERE, Reply, Settled, Standing, Verdict, Version, explained, feed_said,
         feodo_listed, lines, refused, said, scoped, served, served_addresses, settled_rows,
         standing, verdict, version,
     };
@@ -946,13 +996,10 @@ mod tests {
     }
 
     /// The router, which refuses a name by name and says its version is
-    /// withdrawn; upstream, the name answered.
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "a resolver, as Asking holds one, which may fail"
-    )]
+    /// withdrawn; upstream, the name answered; nothing at [`NOWHERE`].
     fn refusing_a_name(server: SocketAddrV4, _: &Name, kind: Kind) -> Result<Answer, asked::Error> {
         match (server.ip().to_string().as_str(), kind) {
+            _ if *server.ip() == NOWHERE => Err(unanswered(server)),
             (ROUTER, Kind::Txt) => Ok(answer(
                 Code::Answered,
                 true,
@@ -974,12 +1021,67 @@ mod tests {
         }
     }
 
-    /// Everybody answers the name with an address nobody lists.
+    /// Every resolver answered by the router, which the router's firewall
+    /// turns every question to, [`NOWHERE`] among them: NXDOMAIN, recursion
+    /// said available, the version of Feodo Tracker it keeps, and its own
+    /// name with its address on the network it serves.
     #[expect(
         clippy::unnecessary_wraps,
         reason = "a resolver, as Asking holds one, which may fail"
     )]
-    fn answering(_: SocketAddrV4, _: &Name, _: Kind) -> Result<Answer, asked::Error> {
+    fn redirecting(_: SocketAddrV4, asked: &Name, kind: Kind) -> Result<Answer, asked::Error> {
+        Ok(as_the_router(asked, kind))
+    }
+
+    /// The router answers as itself; upstream, a head office's atomos
+    /// gateway of the same project answers, which keeps Feodo Tracker too
+    /// and forwards the project's domain to the router, relaying its own
+    /// name with its own address; nothing at [`NOWHERE`], no firewall
+    /// turning the question there.
+    fn beside_a_forwarding_head_office(
+        server: SocketAddrV4,
+        asked: &Name,
+        kind: Kind,
+    ) -> Result<Answer, asked::Error> {
+        if *server.ip() == NOWHERE {
+            return Err(unanswered(server));
+        }
+        Ok(as_the_router(asked, kind))
+    }
+
+    /// What the router's view answers: the version of Feodo Tracker it
+    /// keeps, its own name with its address on the network it serves, and
+    /// NXDOMAIN, recursion said available, to every other question.
+    fn as_the_router(asked: &Name, kind: Kind) -> Answer {
+        keeping_feodo(asked, kind).unwrap_or_else(|| {
+            if kind == Kind::A && *asked == named("gw01.lan.office.example.com") {
+                answer(Code::Answered, true, true, &[ROUTER], &[])
+            } else {
+                answer(Code::Nonexistent, false, true, &[], &[])
+            }
+        })
+    }
+
+    /// The answer of a resolver that keeps a version of Feodo Tracker, to
+    /// the question of it -- none to any other.
+    fn keeping_feodo(asked: &Name, kind: Kind) -> Option<Answer> {
+        (kind == Kind::Txt && *asked == Feed::Feodo.version()).then(|| {
+            answer(
+                Code::Answered,
+                true,
+                true,
+                &[],
+                &[&format!("since={SINCE} entries=312")],
+            )
+        })
+    }
+
+    /// Everybody answers the name with an address nobody lists; nothing
+    /// answers at [`NOWHERE`].
+    fn answering(server: SocketAddrV4, _: &Name, _: Kind) -> Result<Answer, asked::Error> {
+        if *server.ip() == NOWHERE {
+            return Err(unanswered(server));
+        }
         Ok(answer(Code::Answered, false, true, &["1.1.1.1"], &[]))
     }
 
@@ -1208,6 +1310,7 @@ mod tests {
             machine,
             versions: Vec::new(),
             upstream,
+            redirected: false,
             listed: Ok(Vec::new()),
         };
         let upstream_answers = reply(
@@ -1246,8 +1349,17 @@ mod tests {
             Verdict::Nonexistent
         );
         assert_eq!(
-            verdict(&heard(refused_here, Err("gone".to_owned()))),
+            verdict(&heard(refused_here.clone(), Err("gone".to_owned()))),
             Verdict::Unsure
+        );
+        // What answered upstream was the machine, which the firewall
+        // turned the question to: it cannot tell the two apart.
+        assert_eq!(
+            verdict(&Heard {
+                redirected: true,
+                ..heard(refused_here.clone(), refused_here)
+            }),
+            Verdict::Redirected
         );
         assert_eq!(
             verdict(&heard(
@@ -1350,6 +1462,7 @@ mod tests {
                 "9.9.9.9",
                 answer(Code::Answered, false, true, &["45.33.32.156"], &[]),
             ),
+            redirected: false,
             listed,
         };
         let listing = heard(Ok(vec![address("45.33.32.156")]));
@@ -1429,6 +1542,7 @@ mod tests {
                 "9.9.9.9",
                 answer(Code::Answered, false, true, &["45.33.32.156"], &[]),
             ),
+            redirected: false,
             listed,
         };
         let none = heard(Ok(Vec::new()));
@@ -1512,6 +1626,7 @@ mod tests {
                 "9.9.9.9",
                 answer(Code::Answered, false, true, &["45.33.32.156"], &[]),
             ),
+            redirected: false,
             listed,
         };
         let listing = heard(Ok(vec![address("45.33.32.156")]));
@@ -1581,6 +1696,7 @@ mod tests {
                 "9.9.9.9",
                 answer(Code::Answered, false, true, upstream, &[]),
             ),
+            redirected: false,
             listed,
         };
         let kept = |entries| Version::Kept {
@@ -1722,6 +1838,103 @@ mod tests {
                     .to_owned()
             )
         );
+    }
+
+    /// Verifies: REQ-NET-610. Technique: scenario, a router whose resolver
+    /// upstream is a head office's atomos gateway of the same project, which
+    /// keeps the same feed and forwards the project's domain to the router,
+    /// relaying the router's own name with its own address. Oracle:
+    /// specification (redirected only where the machine answered in the
+    /// upstream's place, which a question to where nothing answers and no
+    /// router forwards tells: the review of 2027-01-01, decision 2 (a)).
+    #[test]
+    fn a_head_office_upstream_that_relays_the_machine_s_own_address_is_not_said_redirected() {
+        // What fooled the check by the machine's own name: the head office
+        // answers it with the router's own address on the network it serves.
+        let relayed = beside_a_forwarding_head_office(
+            SocketAddrV4::new(address("9.9.9.9"), 53),
+            &named("gw01.lan.office.example.com"),
+            Kind::A,
+        )
+        .expect("answered");
+        assert_eq!(relayed.addresses, [address(ROUTER)]);
+        let published = feodo();
+        let asking = asking(
+            &published,
+            "/ipblocklist_recommended.txt",
+            beside_a_forwarding_head_office,
+        );
+        let (summary, _) = explained(
+            &router(Path::new(OFFICE)),
+            &named("c2.example.net"),
+            &asking,
+            &Output::new(false),
+        )
+        .expect("explained");
+        let said = format!("{summary:?}");
+        assert!(
+            said.contains("no: c2.example.net does not exist -- 9.9.9.9 answers NXDOMAIN too"),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                "9.9.9.9 answered NXDOMAIN, without authority, recursion said available\""
+            ),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-NET-610. Technique: scenario. Oracle: specification.
+    #[test]
+    fn an_answer_the_firewall_turned_to_the_machine_is_said_redirected() {
+        let published = feodo();
+        let asking = asking(&published, "/ipblocklist_recommended.txt", redirecting);
+        let (summary, lines) = explained(
+            &router(Path::new(OFFICE)),
+            &named("c2.example.net"),
+            &asking,
+            &Output::new(false),
+        )
+        .expect("explained");
+        let display = format!("{OFFICE}/gw01.atomos.yaml");
+        let project = format!("{OFFICE}/atomos.project.yaml");
+        let mut expected = Summary::new("c2.example.net on gw01");
+        expected.row(["File", display.as_str()]);
+        expected.row([
+            "Refused",
+            "NXDOMAIN: refused for an address in its answer, or no such name -- 9.9.9.9 answered \
+             as gw01 itself, so no resolver beyond it could be asked to tell",
+        ]);
+        expected.row([
+            "Machine",
+            "192.168.10.1 answered NXDOMAIN, without authority, recursion said available",
+        ]);
+        expected.row([
+            "Upstream",
+            "9.9.9.9 answered NXDOMAIN, without authority, recursion said available -- \
+             redirected: a question to 240.0.0.53, where nothing answers and to which no router \
+             forwards, was answered too, so this was gw01's own answer, its firewall turning \
+             the question of this computer, a client of a network it serves, to its own resolver",
+        ]);
+        expected.row([
+            "Let it through".to_owned(),
+            format!(
+                "with the lines below, in the project's file {project}, its reason in your own \
+                 words: they let it through on this machine alone, until their `machines` line goes"
+            ),
+        ]);
+        expected.row([
+            "Its journal",
+            "on gw01, `journalctl --unit=unbound.service --grep 'c2.example.net'` shows each \
+             refusal of it, under the feed's word: `rpz: applied [<feed>] ...`",
+        ]);
+        expected.section("Each feed, as gw01 keeps it");
+        expected.row([
+            "abuse.ch Feodo Tracker",
+            "kept since 2026-12-15T00:00:00Z, 312 entries; now, no upstream address to look for",
+        ]);
+        assert_eq!(summary, expected);
+        assert!(lines.is_some(), "the lines that let it through");
     }
 
     #[test]

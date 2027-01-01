@@ -82,6 +82,28 @@ const TRACKER: i32 = -200;
 /// checksum it calls invalid.
 pub const UNTRACKED_ICMPV6: [u128; 8] = [130, 131, 132, 133, 134, 135, 136, 143];
 
+/// The states of a connection the kernel translates a packet of, as a
+/// redirect asks ([`Verdict::Redirect`]): its first packet, new, and every
+/// one after it, established or related. One the tracker finds invalid or
+/// leaves untracked has no connection to translate by. An established or
+/// related one may also belong to a connection whose first packet never
+/// met the redirect -- one the tracker kept from before the ruleset was
+/// loaded -- and goes on untranslated: both are followed.
+const TRANSLATED_STATES: [Interval; 3] = [
+    Interval {
+        first: states::NEW,
+        last: states::NEW,
+    },
+    Interval {
+        first: states::ESTABLISHED,
+        last: states::ESTABLISHED,
+    },
+    Interval {
+        first: states::RELATED,
+        last: states::RELATED,
+    },
+];
+
 /// The priority at which the kernel reassembles fragments on the
 /// prerouting hook, which the connection tracker has it do: a chain below
 /// it sees each fragment, one above it whole packets alone.
@@ -641,10 +663,9 @@ impl Evaluation {
             for (index, chain) in declared.chains.iter().enumerate() {
                 let Some(base) = chain.base else { continue };
                 // On the output hook, what the machine sends is translated
-                // to another destination, and routed again.
-                if base.kind == ChainKind::Nat
-                    && matches!(base.hook, Hook::Prerouting | Hook::Output)
-                {
+                // to another destination, and routed again: not followed.
+                // On the prerouting hook a redirect is ([`Verdict::Redirect`]).
+                if base.kind == ChainKind::Nat && base.hook == Hook::Output {
                     return Err(Unmodelled::Construct {
                         line: chain.line,
                         what: "a translation of destinations".to_owned(),
@@ -1261,6 +1282,28 @@ impl Evaluation {
                         fate: Fate::Dropped(place.clone()),
                         trail: assumed,
                     }),
+                    Term::Verdict(Verdict::Redirect) => {
+                        // What the tracker gives a connection: translated,
+                        // addressed to the machine and on to the next chain;
+                        // all but a first packet may also be of a
+                        // connection the redirect never met, and goes on to
+                        // the next rule as what the kernel never translates
+                        // does ([`TRANSLATED_STATES`]).
+                        let tracked = self.space.covering(Dimension::State, &TRANSLATED_STATES);
+                        let translated = class.clone().narrowed(Dimension::State, &tracked)?;
+                        if !translated.is_empty() {
+                            let mut trail = assumed.clone();
+                            trail.accepted_by.push(place.clone());
+                            accepted.push((self.redirected(translated)?, trail));
+                        }
+                        let first = self
+                            .space
+                            .covering(Dimension::State, &[Interval::of(states::NEW)]);
+                        let rest = class.narrowed(Dimension::State, &first.complement())?;
+                        if !rest.is_empty() {
+                            next.push((rest, assumed));
+                        }
+                    }
                     Term::Verdict(Verdict::Synproxy) => taken(
                         (&class, assumed),
                         &self.proxied()?,
@@ -1426,6 +1469,24 @@ impl Evaluation {
             Dimension::State,
             &[states::NEW, states::ESTABLISHED, states::RELATED],
             false,
+        )
+    }
+
+    /// `class` redirected ([`Verdict::Redirect`]): addressed to the machine,
+    /// at its address on the interface it came in on -- of which the plan
+    /// names none, so any -- and leaving by no interface.
+    fn redirected(&self, class: Class) -> Result<Class, Inconsistent> {
+        let space = &self.space;
+        let arrival = space.covering(
+            Dimension::Destination,
+            &[Interval::of(destination::ARRIVAL)],
+        );
+        let nowhere = space.only(Dimension::OutputInterface, NO_INTERFACE);
+        let addressed = class.set(Dimension::Destination, arrival)?;
+        let kept = addressed.set(Dimension::OutputInterface, nowhere)?;
+        kept.set(
+            Dimension::Ipv4Destination,
+            space.all(Dimension::Ipv4Destination),
         )
     }
 
@@ -2604,6 +2665,13 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
             refused(
                 "a reset outside the input, forward and output hooks, or in a chain of type nat",
             )
+        }
+        Term::Verdict(Verdict::Redirect)
+            if base.is_none_or(|base| {
+                base.hook != Hook::Prerouting || base.kind != ChainKind::Nat
+            }) =>
+        {
+            refused("a redirect outside a chain of type nat on the prerouting hook")
         }
         _ => Ok(()),
     }

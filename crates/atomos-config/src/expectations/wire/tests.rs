@@ -1615,6 +1615,19 @@ fn a_vlan_s_host_asking_the_port_s_network_is_the_vlan_and_then_the_network() {
     );
 }
 
+/// Verifies: REQ-NET-609. Technique: equivalence class, one network.
+/// Oracle: docs/boot/testd.md's kind `proxy-untold`, as the daemon reads
+/// it.
+#[test]
+fn a_network_told_of_no_proxy_is_its_name_alone() {
+    assert!(
+        write(&[claim(Check::ProxyUntold {
+            network: "lan".to_owned(),
+        })])
+        .ends_with("\tproxy-untold\tlan\n")
+    );
+}
+
 #[test]
 fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
     let port = crate::schema::firewall::Port::tcp(443);
@@ -2444,6 +2457,9 @@ fn met_from_outside() -> Vec<Check> {
             from: String::new(),
             served: String::new(),
         },
+        Check::ProxyUntold {
+            network: String::new(),
+        },
         Check::BogonRefused {
             network: String::new(),
             port: crate::schema::firewall::Port::tcp(443),
@@ -2600,6 +2616,7 @@ fn asked_by_the_operator() -> Vec<Check> {
         address: None,
         dnssec: false,
         answered,
+        at: None,
     };
     let page = |answered: bool| crate::expectations::PageFrom {
         network: String::new(),
