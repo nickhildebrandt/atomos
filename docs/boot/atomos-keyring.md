@@ -623,11 +623,24 @@ takes it or the keyring's unit has ended without it, however long a first
 start takes to create and import its pools -- on the TPM's way the seal is
 opened once a start, and a key given up by a timer would leave the vault
 shut until the next. The early unit is bound to the keyring
-(`BindsTo=atomos-keyring.service`, systemd.unit(5)): a keyring that fails or
-is stopped stops it at once, the key with it. A start job given up
-without the unit having run stops nothing where there is no order after
-it, which here would be a cycle; the keyring's unit requires nothing
-(`Wants=` alone), so no failed dependency gives up its start. The way
+(`BindsTo=atomos-keyring.service`, systemd.unit(5)): a keyring that runs
+and then fails or is stopped, or whose own start fails, stops it at once,
+the key with it. A keyring whose start ends with its state unchanged --
+cut short by a unit it needs, its job cancelled, or skipped by a
+condition -- stops nothing so: `atomos-early-handed.target`, which
+`multi-user.target` wants, requires the keyring running (`Requisite=`) and
+fails then, and its failure starts `atomos-early-ended.target`, which
+conflicts with the early unit and stops it (archreview-r173 R173-7 (c)).
+The emergency target conflicts with it too: a start whose local
+filesystems failed reaches it with those jobs cancelled. Stopped, the
+early unit ends by `SIGTERM`'s default action, and the kernel zeroes the
+pages of its keys as it frees them (`init_on_free=1`). The keyring starts
+after the early unit on every way that writes one, never beside a key it
+still holds. A boot that never reaches `multi-user.target` --
+`rescue.target` -- starts no early unit where nothing else asks for it,
+as on a machine whose TPM opens the vault and whose first pool is not
+encrypted, and the vault stays shut there: that is wanted, as no console
+of any machine offers a login (D-20261226-1715). The way
 the early unit holds the unlock key on is the way the keyring's unit is
 shown its socket and the way it is bound: on every way. A key that does not open is said as a vault that does
 not open is, and ends its unit without giving it, which keeps shut the
