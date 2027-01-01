@@ -60,6 +60,8 @@ use atomos_error::said;
 use atomos_http::{Error, Head as _, Limits, Request, RequestLine, Response, Unreceived};
 use atomos_testd::values::{Exception, Served};
 
+use crate::answer::Failing;
+
 /// How long one connection, and each read or write on it, may take.
 pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 
@@ -67,9 +69,9 @@ pub(crate) const WITHIN: Duration = Duration::from_secs(10);
 /// each read and write on it, which no signal ends sooner -- a stop and a
 /// continue of the checker is no finding: a server that takes it and says
 /// nothing fails the claim then, as one that is not there fails it at once.
-pub(crate) fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, String> {
+pub(crate) fn connected(address: SocketAddrV4) -> Result<Uninterrupted<TcpStream>, Failing> {
     let stream = TcpStream::connect_timeout(&address.into(), WITHIN)
-        .map_err(|error| format!("{address}: {}", said(&error)))?;
+        .map_err(|error| Failing::of(Some(error.kind()), format!("{address}: {}", said(&error))))?;
     Ok(Uninterrupted::new(stream, WITHIN))
 }
 
@@ -129,10 +131,11 @@ fn asked_by_alpn(served: Served) -> Option<&'static [u8]> {
 /// `audit-tls ADDRESS PORT NAME ROOT SERVED EXCEPTION`: what the server at
 /// `address` shows a client for `name`, trusting `root` where one is named,
 /// met as `served` says and a classical client let in where `exception`
-/// says the project's declared exception does, said finding by finding.
+/// says the project's declared exception does, said finding by finding --
+/// or, where its first connection was not made, how and why, on the line
+/// the prober reads it from ([`Failing::written`]): turned away or
+/// unanswered is no audit (M3.226).
 #[expect(
-    clippy::disallowed_macros,
-    clippy::print_stderr,
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
@@ -142,42 +145,38 @@ pub(crate) fn audit(
     root: Option<&Path>,
     (served, exception): (Served, Exception),
 ) -> ExitCode {
-    match findings(
+    let found = match findings(
         address,
         name,
         root,
         (served, exception == Exception::Excepted),
     ) {
-        Ok(found) => {
-            for finding in &found {
-                println!("{finding}");
-            }
-            if found.is_empty() {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
-            }
+        Ok(found) => found,
+        Err(unconnected) => {
+            println!("{}", unconnected.written());
+            return ExitCode::FAILURE;
         }
-        // Not audited, said as `audit-ssh` says it: on standard error,
-        // which fails a claim either way round.
-        Err(why) => {
-            eprintln!("audit-tls: {why}");
-            ExitCode::FAILURE
-        }
+    };
+    for finding in &found {
+        println!("{finding}");
+    }
+    if found.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 
 /// Each finding of the server at `address` for `name`, trusting `root` where
 /// one is held, met as what it `served` says, a classical client let in
-/// where `excepted` -- or, where no connection to
-/// it is made, why: a server nothing reaches is not audited, so nothing is
-/// found of it, weak or not.
+/// where `excepted` -- or, where its first connection was not made, why: no
+/// audit, and no finding.
 fn findings(
     address: SocketAddrV4,
     name: &str,
     root: Option<&Path>,
     (served, excepted): (Served, bool),
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, Failing> {
     let offered = |offer: &Offer<'_>| -> Result<Met, String> {
         let stream = connected(address)?;
         handshake(stream, name, offer).map_err(|error| said(&error))
@@ -545,6 +544,17 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{Exception, Served, findings, named, strict};
+    use crate::answer::{Failing, Outcome};
+
+    /// What the checker finds of the server at `at`, which it reaches.
+    fn found_at(
+        at: SocketAddrV4,
+        name: &str,
+        root: Option<&Path>,
+        served: (Served, bool),
+    ) -> Vec<String> {
+        findings(at, name, root, served).expect("the server is reached")
+    }
 
     /// A directory of the test's own, gone when the test is.
     fn directory(name: &str) -> tempfile::TempDir {
@@ -796,21 +806,19 @@ mod tests {
         // Its certificate its own root.
         let root = at.join("server.crt");
         assert_eq!(
-            findings(server.at(), "site.test", Some(&root), (Served::Bare, false)),
-            Ok(Vec::new())
+            found_at(server.at(), "site.test", Some(&root), (Served::Bare, false)),
+            Vec::<String>::new()
         );
         // Unrooted, the same: what the prober does not hold is not asked.
         assert_eq!(
-            findings(server.at(), "site.test", None, (Served::Bare, false)),
-            Ok(Vec::new())
+            found_at(server.at(), "site.test", None, (Served::Bare, false)),
+            Vec::<String>::new()
         );
         // As a page, its headers are asked: `s_server -www` answers in
         // HTTP/1.0 (`HTTP/1.0 200 ok`), which is read as none of 1.1.
         assert_eq!(
-            findings(server.at(), "site.test", Some(&root), (Served::Page, false)),
-            Ok(vec![
-                "the answer to / is in a version of HTTP other than 1.1".to_owned()
-            ])
+            found_at(server.at(), "site.test", Some(&root), (Served::Page, false)),
+            ["the answer to / is in a version of HTTP other than 1.1"]
         );
         // As the prober runs it, `audit-tls`: passed where it found nothing,
         // and failed where it found something, each finding said.
@@ -825,13 +833,12 @@ mod tests {
         assert_eq!(told(Served::Bare), std::process::ExitCode::SUCCESS);
         assert_eq!(told(Served::Page), std::process::ExitCode::FAILURE);
         // Asked for another name.
-        let other = findings(
+        let other = found_at(
             server.at(),
             "other.test",
             Some(&root),
             (Served::Bare, false),
-        )
-        .expect("an audit");
+        );
         assert!(
             other
                 .iter()
@@ -867,13 +874,12 @@ mod tests {
                 "X25519MLKEM768:X25519:ffdhe2048",
             ],
         );
-        let found = findings(
+        let found = found_at(
             server.at(),
             "site.test",
             Some(&at.join("server.crt")),
             (Served::Bare, false),
-        )
-        .expect("an audit");
+        );
         for expected in [
             "the certificate's key is RSA of 2048 bits",
             "the certificate of site.test is signed with sha1WithRSAEncryption",
@@ -909,8 +915,7 @@ mod tests {
         let root = at.join("server.crt");
         let found = |groups: &str| {
             let server = Server::start(at, &["-tls1_3", "-groups", groups]);
-            findings(server.at(), "site.test", Some(&root), (Served::Bare, false))
-                .expect("an audit")
+            found_at(server.at(), "site.test", Some(&root), (Served::Bare, false))
         };
         assert_eq!(found(SERVING), Vec::<String>::new());
         // The middle level alone: a client that asks for the highest does
@@ -963,8 +968,7 @@ mod tests {
         let root = at.join("server.crt");
         let found = |alpn: &[&str]| {
             let server = Server::start(at, &[&["-tls1_3", "-groups", SERVING], alpn].concat());
-            findings(server.at(), "clock.test", Some(&root), (Served::Nts, false))
-                .expect("an audit")
+            found_at(server.at(), "clock.test", Some(&root), (Served::Nts, false))
         };
         assert_eq!(found(&["-alpn", "ntske/1"]), Vec::<String>::new());
         // A server that speaks no protocol by ALPN: it completes the
@@ -1036,7 +1040,7 @@ mod tests {
                 Server::start(at, &["-groups", "SecP384r1MLKEM1024:X25519MLKEM768/X25519"]);
             let relay = Prefaced::start(server.1, preface.to_vec());
             let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, relay.port());
-            findings(at, "site.test", Some(&root), (Served::Bare, false)).expect("an audit")
+            found_at(at, "site.test", Some(&root), (Served::Bare, false))
         };
         // TLS 1.2 agreed is found, and the classical group it agrees in,
         // and nothing else is: the hybrids agreed from behind either, and
@@ -1104,16 +1108,19 @@ mod tests {
     }
 
     #[test]
-    fn a_server_that_is_not_there_is_not_audited() {
-        // No finding, weak or not, of what no connection reached: said as
-        // why it was not audited, which fails a claim either way round --
-        // `holds: false` as much as `holds: true` -- where a finding would
-        // let the turned-round claim hold on silence.
+    fn a_server_that_is_not_there_turns_the_audit_away_and_finds_nothing() {
+        // A port nothing listens on, which the kernel answers with a reset:
+        // no audit, and the checker says it was turned away, on the line
+        // the prober reads as a refusal (M3.226).
         let (_held, nobody) = listening::refusing();
-        let why = findings(nobody, "site.test", None, (Served::Page, false))
-            .expect_err("no audit of a server that is not there");
-        assert!(why.starts_with(&format!("{nobody}: ")), "{why}");
-        // As the prober runs it, it fails, saying why on its standard error.
+        let unconnected = findings(nobody, "site.test", None, (Served::Page, false))
+            .expect_err("nothing is reached");
+        assert_eq!(unconnected.outcome, Outcome::Refused, "{unconnected:?}");
+        assert!(
+            unconnected.why.starts_with(&nobody.to_string()),
+            "{unconnected:?}"
+        );
+        // And as `audit-tls` is told it, which says how and fails.
         assert_eq!(
             super::audit(
                 nobody,
@@ -1123,6 +1130,21 @@ mod tests {
             ),
             std::process::ExitCode::FAILURE
         );
+    }
+
+    #[test]
+    fn a_connection_that_nothing_answers_is_no_answer() {
+        // Requirement: M3.226. Technique: error guessing -- an address
+        // of TEST-NET-1 (RFC 5737), which nothing answers, its wait cut to
+        // nothing. Oracle: the outcome rules: a wait run out is no answer.
+        let at = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 443);
+        let error = std::io::Error::from(std::io::ErrorKind::TimedOut);
+        let failing = Failing::of(
+            Some(error.kind()),
+            format!("{at}: {}", atomos_error::said(&error)),
+        );
+        assert_eq!(failing.outcome, Outcome::Silent);
+        assert_eq!(String::from(failing), "192.0.2.1:443: timed out");
     }
 
     #[test]
@@ -1137,8 +1159,7 @@ mod tests {
             std::net::SocketAddr::V6(at) => panic!("{at} is no IPv4 address"),
         };
         let started = std::time::Instant::now();
-        let found =
-            findings(at, "site.test", None, (Served::Page, false)).expect("a connection made");
+        let found = found_at(at, "site.test", None, (Served::Page, false));
         assert!(
             started.elapsed() < super::WITHIN * 3,
             "given up after {:?}",

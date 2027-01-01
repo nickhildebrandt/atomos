@@ -5,6 +5,7 @@
 use atomos_config::error::Location;
 use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
 use atomos_config::schema::firewall::{Port, Protocol};
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -155,9 +156,8 @@ fn a_security_key_is_claimed_accepted_and_only_when_touched() {
             .iter()
             .find(|expectation| expectation.id == id)
             .expect("the claim");
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
-            panic!("a breaker of commands: {:?}", claim.breaker);
-        };
+        let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+        assert_eq!(outcome, Outcome::Otherwise);
         assert_eq!(
             breaks,
             "mv /etc/ssh/sshd_config /run/atomos-broken-sshd.conf && grep -E \
@@ -330,9 +330,8 @@ fn root_is_claimed_refused_unless_the_block_lets_it_in_by_key() {
             }
         );
         assert_eq!(logs_in.level, Level::Four);
-        let Breaker::Commands { breaks, mends } = &logs_in.breaker else {
-            panic!("{logs_in:?}");
-        };
+        let (breaks, mends, outcome) = crate::common::claims::commands(&logs_in.breaker);
+        assert_eq!(outcome, Outcome::Refused);
         assert_eq!(
             breaks,
             &format!("mv /etc/atomos/ssh/{name} /etc/atomos/ssh/{name}.broken")
@@ -414,9 +413,8 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
                 Some(4)
             )
         );
-        let Breaker::Commands { breaks, .. } = &within.breaker else {
-            panic!("{id} broken by a command");
-        };
+        let (breaks, _, outcome) = crate::common::claims::commands(&within.breaker);
+        assert_eq!(outcome, Outcome::Otherwise);
         // atomos's table taken away, and no other: a cluster member's k3s
         // keeps its own.
         assert!(
@@ -441,9 +439,8 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
             Some(3)
         )
     );
-    let Breaker::Commands { breaks, mends } = &beyond.breaker else {
-        panic!("the absence broken by a command");
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&beyond.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.ends_with(&format!(
             "nft add rule inet atomos input {everywhere}broken '{{ ip saddr }}' accept"
@@ -589,11 +586,10 @@ fn a_sealed_key_is_on_the_esp_and_this_boot_s_key_is_the_tpm_s() {
         .find(|claim| claim.id == "ssh:host_key_sealed")
         .expect("claimed");
     assert_eq!(claim.level, Level::Three);
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
-        panic!("a breaker of commands: {:?}", claim.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(
-        (breaks.as_str(), mends.as_str()),
+        (breaks, mends),
         (
             "mv /efi/EFI/ATOMOS/ssh/host.tpm /efi/EFI/ATOMOS/ssh/host.tpm.aside",
             "mv /efi/EFI/ATOMOS/ssh/host.tpm.aside /efi/EFI/ATOMOS/ssh/host.tpm"
@@ -728,7 +724,7 @@ fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed()
         atomos_config::expectations::SSH_HOST_KEY_SEALED_NOW,
         "/run/atomos-ssh-host-key-seal/host.tpm"
     );
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+    let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
         panic!("a breaker of commands: {:?}", claim.breaker);
     };
     assert_eq!(
@@ -871,11 +867,10 @@ fn the_moment_that_opens_a_sealed_key_is_over_by_the_time_the_claims_are_asked()
         .find(|claim| claim.id == "ssh:sealed_moment_closed")
         .expect("claimed");
     assert_eq!(claim.level, Level::Three);
-    let Breaker::Commands { breaks, mends } = &claim.breaker else {
-        panic!("a breaker of commands: {:?}", claim.breaker);
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&claim.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(
-        (breaks.as_str(), mends.as_str()),
+        (breaks, mends),
         (
             "mkdir -p '/run/systemd/system/systemd-pcrphase-sysinit.service.d' && printf %s \
              '[Unit]\nFailureAction=none\n' > \
@@ -1375,7 +1370,9 @@ fn the_agent_s_claim_is_broken_by_stopping_it_and_sshd_left_running() {
     // asked: nothing is started before it is started again.
     assert_eq!(
         agent.breaker,
-        Breaker::Stopped(Stopped::units(["atomos-ssh-host-key-agent.service"]).alone())
+        Breaker::Stopped(
+            Stopped::units(["atomos-ssh-host-key-agent.service"], Outcome::Otherwise).alone()
+        )
     );
 }
 
@@ -1386,9 +1383,8 @@ fn the_withheld_claim_is_broken_by_giving_sshd_a_credential_until_the_boot_ends(
     let expectations = derive(&letting_ada_in(""));
     let withheld = claim(&expectations, "ssh:host_key_withheld");
     assert_eq!(withheld.level, Level::Three);
-    let Breaker::Commands { breaks, mends } = &withheld.breaker else {
-        panic!("broken by a command");
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&withheld.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     let drop_in = "'/run/systemd/system/ssh.service.d/atomos-broken.conf'";
     assert_eq!(
         breaks,
@@ -1466,7 +1462,13 @@ fn a_certified_machine_is_claimed_taken_by_its_certificate_and_an_uncertified_on
             Some(30)
         )
     );
-    assert!(matches!(taken_claim.breaker, Breaker::Commands { .. }));
+    assert!(matches!(
+        taken_claim.breaker,
+        Breaker::Commands {
+            outcome: Outcome::Otherwise,
+            ..
+        }
+    ));
     let Check::CommandSucceeds { argv } = &taken_claim.check else {
         panic!("a yes or no");
     };
@@ -1498,9 +1500,8 @@ fn a_certified_machine_is_claimed_taken_by_its_certificate_and_an_uncertified_on
         where_said(refused_claim),
         (String::new(), "host_keys.machine", None)
     );
-    let Breaker::Commands { breaks, mends } = &refused_claim.breaker else {
-        panic!("the module's breaker");
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&refused_claim.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("sed 's/^127.0.0.1 /gw.home.arpa /'"),
         "{breaks}"
@@ -1547,11 +1548,10 @@ fn every_key_revoked_is_claimed_refused_by_the_list_the_client_reads() {
             Some(40)
         )
     );
-    let Breaker::Commands { breaks, mends } = &revoked_claim.breaker else {
-        panic!("the module's breaker");
-    };
+    let (breaks, mends, outcome) = crate::common::claims::commands(&revoked_claim.breaker);
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(
-        (breaks.as_str(), mends.as_str()),
+        (breaks, mends),
         (
             "mv /etc/atomos/ssh-revoked-hosts.krl /etc/atomos/ssh-revoked-hosts.krl.aside",
             "mv /etc/atomos/ssh-revoked-hosts.krl.aside /etc/atomos/ssh-revoked-hosts.krl"

@@ -7,6 +7,7 @@
 
 use atomos_config::expectations::{Breaker, Check, Level, PathKind, under_its_ceiling};
 use atomos_config::media::{CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, sound_units};
+use atomos_test_world::answer::Outcome;
 
 use super::common::claims::{claim, claims, claims_on};
 
@@ -203,6 +204,7 @@ fn realtime_is_claimed_asked_by_every_configuration_that_loads_module_rt() {
                 Breaker::Commands {
                     breaks: format!("mv {drop_in} {aside}"),
                     mends: format!("mv {aside} {drop_in}"),
+                    outcome: Outcome::Otherwise,
                 }
             );
             assert_eq!(asked.level, Level::Three);
@@ -276,6 +278,7 @@ fn each_sound_unit_s_realtime_limit_is_claimed_as_the_system_s_manager_reads_it(
                      '[Service]\\nLimitRTPRIO=1\\n' > {drop_in} && systemctl daemon-reload"
                 ),
                 mends: format!("rm {drop_in} && systemctl daemon-reload"),
+                outcome: Outcome::Otherwise,
             }
         );
     }
@@ -321,6 +324,7 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
             Breaker::Commands {
                 breaks: format!("mv {CLOCK_DROP_IN} /run/atomos-broken-61-atomos-clock.conf"),
                 mends: format!("mv /run/atomos-broken-61-atomos-clock.conf {CLOCK_DROP_IN}"),
+                outcome: Outcome::Otherwise,
             }
         );
     }
@@ -338,6 +342,7 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
         Breaker::Commands {
             breaks: format!("mv {SILENCE_DROP_IN} /run/atomos-broken-61-atomos-silence.conf"),
             mends: format!("mv /run/atomos-broken-61-atomos-silence.conf {SILENCE_DROP_IN}"),
+            outcome: Outcome::Otherwise,
         }
     );
 }
@@ -380,6 +385,7 @@ fn a_desktop_session_claims_gstreamer_s_plugins_at_its_line() {
         Breaker::Commands {
             breaks: format!("mv {PLUGINS}/libgstgtk4.so /run/atomos-broken-libgstgtk4.so"),
             mends: format!("mv /run/atomos-broken-libgstgtk4.so {PLUGINS}/libgstgtk4.so"),
+            outcome: Outcome::Otherwise,
         }
     );
 }

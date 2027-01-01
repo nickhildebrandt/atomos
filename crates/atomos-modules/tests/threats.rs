@@ -801,7 +801,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
     // The operator's test of a listed name, broken as `atomos test` breaks
     // it: answered from `lan`'s view, before the feeds' zones are asked
     // (unbound.md, "The names the machine answers from its own data").
-    let Some(atomos_config::expectations::Breaker::Commands { breaks, mends }) =
+    let Some(atomos_config::expectations::Breaker::Commands { breaks, mends, .. }) =
         atomos_config::expectations::derive(&config)
             .into_iter()
             .find(|claim| claim.id == "tests:files-refused")

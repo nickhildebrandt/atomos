@@ -23,6 +23,6 @@ pub(super) fn succeeded(argv: &[&str]) -> Answer {
             let ended = ended(&format!("exited with {status}"), &said);
             Answer::Failed(with_command(&ended, argv))
         }
-        Err(why) => Answer::Failed(why),
+        Err(why) => why.into(),
     }
 }

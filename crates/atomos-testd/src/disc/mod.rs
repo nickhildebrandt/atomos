@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use atomos_mounts::Mount;
 
-use crate::answer::{Answer, output_within};
+use crate::answer::{Answer, Unran, output_within};
 
 /// The kind it answers.
 pub(crate) const KIND: &str = "udf-read-only";
@@ -50,8 +50,10 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     }
 }
 
-/// How a mount is made: `mount` and `umount` run, each with its words.
-type Mounting<'a> = &'a dyn Fn(&[&str]) -> Result<Outcome, String>;
+/// How a mount is made: `mount` and `umount` run, each with its words --
+/// or why they said nothing: not started, or not ended within their
+/// patience.
+type Mounting<'a> = &'a dyn Fn(&[&str]) -> Result<Outcome, Unran>;
 
 /// How the kernel's table of this process's mounts is read.
 type Table<'a> = &'a dyn Fn() -> Result<Vec<Mount>, atomos_mounts::Error>;
@@ -75,7 +77,7 @@ fn unread_table(error: &atomos_mounts::Error) -> String {
 /// The machine's own `mount` and `umount`, by their words, in the C
 /// locale: the refusal is known by util-linux's own words, which a
 /// machine's language would translate.
-fn mount(argv: &[&str]) -> Result<Outcome, String> {
+fn mount(argv: &[&str]) -> Result<Outcome, Unran> {
     let argv: Vec<&str> = ["env", "LC_ALL=C"].iter().chain(argv).copied().collect();
     output_within(&argv, PATIENCE).map(|ran| Outcome {
         worked: ran.worked,
@@ -89,17 +91,20 @@ fn asked(run: &Path, mounting: Mounting<'_>, table: Table<'_>) -> Answer {
     let place = run.join(format!("atomos-testd-udf-{}", std::process::id()));
     let disc = place.join("disc.iso");
     let at = place.join("mounted");
-    let answer = std::fs::create_dir_all(&at)
+    let written = std::fs::create_dir_all(&at)
         .and_then(|()| std::fs::File::create(&disc))
-        .and_then(|file| image::windows_style().write_to(&file))
-        .map_err(|error| {
+        .and_then(|file| image::windows_style().write_to(&file));
+    let answer = match written {
+        Ok(()) => mounted(&disc, &at, mounting, table),
+        Err(error) => Answer::failed_by(
+            error.kind(),
             format!(
                 "{} could not be written: {}",
                 disc.display(),
                 atomos_error::said(&error)
-            )
-        })
-        .map_or_else(Answer::Failed, |()| mounted(&disc, &at, mounting, table));
+            ),
+        ),
+    };
     // Taken away whatever happened, and said where it could not be: a
     // disc nobody wrote, or a place never made, is no leftover.
     let kept: Vec<String> = [
@@ -121,10 +126,12 @@ fn asked(run: &Path, mounting: Mounting<'_>, table: Table<'_>) -> Answer {
         return answer;
     }
     let kept = kept.join("; ");
-    Answer::Failed(match answer {
-        Answer::Failed(earlier) => format!("{earlier}; and {kept}"),
-        _ => kept,
-    })
+    // Said after what came before, which failed as it failed.
+    if answer.fails() {
+        answer.reworded(|earlier| format!("{earlier}; and {kept}"))
+    } else {
+        Answer::Failed(kept)
+    }
 }
 
 /// How many mounts the claim makes at its place, at most: the one read
@@ -136,13 +143,15 @@ const MOUNTS: usize = 2;
 /// mounted there.
 fn mounted(disc: &Path, at: &Path, mounting: Mounting<'_>, table: Table<'_>) -> Answer {
     let answer = tried(disc, at, mounting, table);
-    let Err(why) = swept(at, mounting, table) else {
+    let Err(unswept) = swept(at, mounting, table) else {
         return answer;
     };
-    Answer::Failed(match answer {
-        Answer::Failed(earlier) => format!("{earlier}; and {why}"),
-        _ => why,
-    })
+    // Said after what came before, which failed as it failed.
+    if answer.fails() {
+        answer.reworded(|earlier| format!("{earlier}; and {}", unswept.detail()))
+    } else {
+        unswept
+    }
 }
 
 /// The two mounts asked for and the read-only one read back, mounts left
@@ -170,7 +179,7 @@ fn tried(disc: &Path, at: &Path, mounting: Mounting<'_>, table: Table<'_>) -> An
                 ran.said
             ));
         }
-        Err(why) => return Answer::Failed(why),
+        Err(why) => return why.into(),
     };
     match mounting(&words("--read-only")) {
         Ok(ran) if ran.worked => {}
@@ -180,7 +189,7 @@ fn tried(disc: &Path, at: &Path, mounting: Mounting<'_>, table: Table<'_>) -> An
                 ran.said
             ));
         }
-        Err(why) => return Answer::Failed(why),
+        Err(why) => return why.into(),
     }
     match table()
         .map_err(|error| unread_table(&error))
@@ -196,24 +205,27 @@ fn tried(disc: &Path, at: &Path, mounting: Mounting<'_>, table: Table<'_>) -> An
 /// Every mount at `at` undone, the last first, as the kernel's `table`
 /// shows them: what the claim made, and what a mount that ran past its
 /// patience made all the same.
-fn swept(at: &Path, mounting: Mounting<'_>, table: Table<'_>) -> Result<(), String> {
+fn swept(at: &Path, mounting: Mounting<'_>, table: Table<'_>) -> Result<(), Answer> {
     let shown = at.to_string_lossy();
     for _ in 0..=MOUNTS {
         let mounts = table().map_err(|error| {
-            format!(
+            Answer::Failed(format!(
                 "whether {shown} is still mounted is unknown: {}",
                 unread_table(&error)
-            )
+            ))
         })?;
         if !mounts.iter().any(|mount| mount.point == at) {
             return Ok(());
         }
         let ran = mounting(&["umount", &shown])?;
         if !ran.worked {
-            return Err(format!("{shown} could not be unmounted: {}", ran.said));
+            return Err(Answer::Failed(format!(
+                "{shown} could not be unmounted: {}",
+                ran.said
+            )));
         }
     }
-    Err(format!("{shown} is still mounted"))
+    Err(Answer::Failed(format!("{shown} is still mounted")))
 }
 
 /// What the disc mounted at `at` holds, and how `mounts` -- the
@@ -290,7 +302,7 @@ mod tests {
     use atomos_mounts::Mount;
 
     use super::{KIND, Outcome, about, asked, image, mount, read_back};
-    use crate::answer::Answer;
+    use crate::answer::{Answer, Unran};
 
     /// A kernel's mounts, as the claim sees them: each `mount` answered as
     /// its field says and each `umount` as `unmount` does, and the table
@@ -299,9 +311,9 @@ mod tests {
     /// undone where an unmount worked. A read-only mount lays the disc's
     /// files where it is made.
     struct Kernel {
-        read_write: Result<Outcome, String>,
-        read_only: Result<Outcome, String>,
-        unmount: Result<Outcome, String>,
+        read_write: Result<Outcome, Unran>,
+        read_only: Result<Outcome, Unran>,
+        unmount: Result<Outcome, Unran>,
         mounts: RefCell<Vec<(String, &'static str)>>,
         asked: RefCell<Vec<String>>,
     }
@@ -319,10 +331,10 @@ mod tests {
             }
         }
 
-        fn run(&self, argv: &[&str]) -> Result<Outcome, String> {
+        fn run(&self, argv: &[&str]) -> Result<Outcome, Unran> {
             self.asked.borrow_mut().push(argv.join(" "));
             let made =
-                |answer: &Result<Outcome, String>| answer.as_ref().map_or(true, |ran| ran.worked);
+                |answer: &Result<Outcome, Unran>| answer.as_ref().map_or(true, |ran| ran.worked);
             match argv {
                 ["mount", "--read-write", .., at] => {
                     if made(&self.read_write) {
@@ -351,7 +363,7 @@ mod tests {
                     }
                     self.unmount.clone()
                 }
-                other => Err(format!("not asked for: {other:?}")),
+                other => Err(Unran::Unstarted(format!("not asked for: {other:?}"))),
             }
         }
 
@@ -558,21 +570,24 @@ mod tests {
     #[test]
     fn every_way_mounting_fails_is_said_and_undone() {
         let refused = || Ok(ended(false, "is write-protected"));
+        let failed = |why: &str| Answer::Failed(why.to_owned());
         for (kernel, said) in [
             (
                 Kernel {
-                    read_write: Err("mount could not be run".to_owned()),
+                    read_write: Err(Unran::Unstarted("mount could not be run".to_owned())),
                     ..Kernel::linux()
                 },
-                "mount could not be run",
+                failed("mount could not be run"),
             ),
             (
                 Kernel {
                     read_write: Ok(ended(false, "unknown filesystem type 'udf'")),
                     ..Kernel::linux()
                 },
-                "the read-and-written mount failed, but not as write-protected: \
-                 unknown filesystem type 'udf'",
+                failed(
+                    "the read-and-written mount failed, but not as write-protected: \
+                     unknown filesystem type 'udf'",
+                ),
             ),
             (
                 Kernel {
@@ -580,20 +595,21 @@ mod tests {
                     read_only: Ok(ended(false, "no udf")),
                     ..Kernel::linux()
                 },
-                "the kernel did not mount it read-only either: no udf",
+                failed("the kernel did not mount it read-only either: no udf"),
             ),
             (
-                // Past its patience, and mounted all the same: undone.
+                // Past its patience, and mounted all the same: undone, and
+                // no answer (M3.226).
                 Kernel {
                     read_write: refused(),
-                    read_only: Err("timed out".to_owned()),
+                    read_only: Err(Unran::Unanswered("timed out".to_owned())),
                     ..Kernel::linux()
                 },
-                "timed out",
+                Answer::Silent("timed out".to_owned()),
             ),
         ] {
             let (answer, run) = asked_of(&kernel);
-            assert_eq!(answer, Answer::Failed(said.to_owned()));
+            assert_eq!(answer, said);
             nothing_left(&kernel, &run);
         }
         // Where the disc cannot be written, nothing is mounted.
@@ -619,7 +635,7 @@ mod tests {
                 "could not be unmounted: target is busy",
             ),
             (
-                Err("umount could not be run".to_owned()),
+                Err(Unran::Unstarted("umount could not be run".to_owned())),
                 "umount could not be run",
             ),
         ] {

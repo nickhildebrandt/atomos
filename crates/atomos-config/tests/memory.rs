@@ -621,6 +621,7 @@ fn every_image_claims_its_kernel_backs_only_advised_memory_with_huge_pages() {
         breaker: Breaker::Commands {
             breaks: format!("echo always > {setting}"),
             mends: format!("echo madvise > {setting}"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
         id: "memory:huge_pages_asked".to_owned(),
         level: Level::Two,

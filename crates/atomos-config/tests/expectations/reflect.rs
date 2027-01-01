@@ -27,6 +27,7 @@
 
 use atomos_config::expectations::{Announced, Breaker, Check, Discovery, Level, Why};
 use atomos_config::schema::firewall::Port;
+use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -257,9 +258,13 @@ fn a_route_to_every_port_announces_at_ipp_s_and_withholds_nothing() {
     );
     // Broken by the whole of every port narrowed to one the claim does not
     // announce at.
-    let Breaker::Commands { breaks, .. } = &mdns.breaker else {
+    let Breaker::Commands {
+        breaks, outcome, ..
+    } = &mdns.breaker
+    else {
         panic!("{:?}", mdns.breaker);
     };
+    assert_eq!(*outcome, Outcome::Silent);
     assert!(
         breaks.starts_with(
             "sed 's#\"every\"#[\"tcp/632\"]#g' '/usr/lib/atomos/reflect/table.json' > "
@@ -306,10 +311,17 @@ fn each_claim_is_broken_by_its_reflector_s_table_laid_over_without_what_it_annou
         &["tcp/631", "tcp/632"],
     ));
     let commands = |id: &str| match &claim(&claims, id).breaker {
-        Breaker::Commands { breaks, mends } => (breaks.clone(), mends.clone()),
+        Breaker::Commands {
+            breaks,
+            mends,
+            outcome,
+        } => (breaks.clone(), mends.clone(), *outcome),
         other => panic!("{id}: {other:?}"),
     };
-    let (breaks, mends) = commands("reflect:mdns/printers/office");
+    // Its port passed in place of the seen one is the one the claim holds
+    // unseen: another answer, what is to be withheld passed.
+    let (breaks, mends, outcome) = commands("reflect:mdns/printers/office");
+    assert_eq!(outcome, Outcome::Otherwise);
     assert_eq!(
         breaks,
         "sed 's#\"tcp/631\"#\"tcp/633\"#g' '/usr/lib/atomos/reflect/table.json' > \
@@ -327,13 +339,15 @@ fn each_claim_is_broken_by_its_reflector_s_table_laid_over_without_what_it_annou
          daemon-reload && rm -f '/run/atomos-broken-reflect-mdns.json' && systemctl restart \
          'atomos-reflect@mdns.service'"
     );
-    let (breaks, _) = commands("reflect:ssdp/printers/office");
+    let (breaks, _, outcome) = commands("reflect:ssdp/printers/office");
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.contains("'/run/atomos-broken-reflect-ssdp.json'")
             && breaks.ends_with("systemctl restart 'atomos-reflect@ssdp.service'"),
         "{breaks}"
     );
-    let (breaks, _) = commands("reflect:one_way/printers/office");
+    let (breaks, _, outcome) = commands("reflect:one_way/printers/office");
+    assert_eq!(outcome, Outcome::Otherwise);
     assert!(
         breaks.starts_with(
             "sed 's#\"pairs\": \\[#\"pairs\": [{\"announcer\": \"office\", \"listener\": \
@@ -345,7 +359,9 @@ fn each_claim_is_broken_by_its_reflector_s_table_laid_over_without_what_it_annou
         breaks.contains("grep -qF '\"announcer\": \"office\", \"listener\": \"printers\"'"),
         "{breaks}"
     );
-    let (breaks, _) = commands("reflect:rate/printers");
+    // Nothing of the flood passed: no answer.
+    let (breaks, _, outcome) = commands("reflect:rate/printers");
+    assert_eq!(outcome, Outcome::Silent);
     assert!(
         breaks.starts_with("sed 's#\"tcp/631\"#\"tcp/633\"#g' "),
         "{breaks}"
