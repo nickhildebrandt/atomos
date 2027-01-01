@@ -101,26 +101,28 @@ pub fn line_holds(shown: &str, said: &str) -> bool {
     parts_hold(&parts(shown.trim_end()), said.trim_end())
 }
 
-/// Where what a transcript shows stops holding of what was printed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Mismatch {
-    /// A line the transcript shows that was not printed where it stands:
-    /// its number in the transcript's output, from 1, and the line.
-    #[error("its line {number}, `{line}`, is not printed where it stands")]
-    NotPrinted {
-        /// The line's number in the output shown, from 1.
-        number: usize,
-        /// The line, as the transcript shows it.
-        line: String,
-    },
-    /// The program printed more after the transcript's last line, and the
-    /// transcript does not leave it out with a line of
-    /// [`LINES_LEFT_OUT`](atomos_terminal_text::transcript::LINES_LEFT_OUT).
-    #[error("the program prints `{line}` after the last line it shows, and it leaves nothing out")]
-    PrintsMore {
-        /// The first line printed after the last the transcript shows.
-        line: String,
-    },
+atomos_error::error! {
+    /// Where what a transcript shows stops holding of what was printed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Mismatch {
+        /// A line the transcript shows that was not printed where it stands:
+        /// its number in the transcript's output, from 1, and the line.
+        #[error("its line {number}, `{line}`, is not printed where it stands")]
+        NotPrinted {
+            /// The line's number in the output shown, from 1.
+            number: usize,
+            /// The line, as the transcript shows it.
+            line: String,
+        },
+        /// The program printed more after the transcript's last line, and the
+        /// transcript does not leave it out with a line of
+        /// [`LINES_LEFT_OUT`](atomos_terminal_text::transcript::LINES_LEFT_OUT).
+        #[error("the program prints `{line}` after the last line it shows, and it leaves nothing out")]
+        PrintsMore {
+            /// The first line printed after the last the transcript shows.
+            line: String,
+        },
+    }
 }
 
 /// Whether the output a transcript shows, `shown`, holds of what the

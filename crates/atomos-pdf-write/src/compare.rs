@@ -53,18 +53,20 @@ pub struct Changes {
     pub trailer: BTreeMap<Vec<u8>, Object>,
 }
 
-/// Why two revisions could not be compared.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Uncompared {
-    /// An object one of them names could not be read.
-    #[error("an object of the {which} revision could not be read")]
-    Unread {
-        /// `earlier` or `later`.
-        which: &'static str,
-        /// Why.
-        #[source]
-        source: Unread,
-    },
+atomos_error::error! {
+    /// Why two revisions could not be compared.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Uncompared {
+        /// An object one of them names could not be read.
+        #[error("an object of the {which} revision could not be read")]
+        Unread {
+            /// `earlier` or `later`.
+            which: &'static str,
+            /// Why.
+            #[source]
+            source: Unread,
+        },
+    }
 }
 
 /// The trailer's keys each section writes for itself.

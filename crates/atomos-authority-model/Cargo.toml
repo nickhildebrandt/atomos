@@ -35,7 +35,6 @@ atomos-xml = { workspace = true }
 # The compiled table, written by the build and read by the authority as
 # JSON: one format between the two.
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

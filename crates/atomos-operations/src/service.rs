@@ -285,15 +285,17 @@ fn again(folder: &OwnedFd) -> Result<OwnedFd, io::Error> {
     )?)
 }
 
-/// A step of a work that could not be recorded in its journal.
-#[derive(Debug, thiserror::Error)]
-#[error("recording in {}", .path.display())]
-struct Unrecorded {
-    /// The journal.
-    path: PathBuf,
-    /// What the kernel said.
-    #[source]
-    source: io::Error,
+atomos_error::error! {
+    /// A step of a work that could not be recorded in its journal.
+    #[error("recording in {}", path.display())]
+    #[derive(Debug)]
+    struct Unrecorded {
+        /// The journal.
+        path: PathBuf,
+        /// What the kernel said.
+        #[source]
+        source: io::Error,
+    }
 }
 
 /// A piece of work the service holds.

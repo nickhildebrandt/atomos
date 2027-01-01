@@ -53,10 +53,12 @@ pub struct Draft {
     pub codes: bool,
 }
 
-/// The drafts' list is full: a new draft is not listed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the session lists {MOST_DRAFTS} drafts, the most it lists")]
-pub struct Full;
+atomos_error::error! {
+    /// The drafts' list is full: a new draft is not listed.
+    #[error("the session lists {MOST_DRAFTS} drafts, the most it lists")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Full;
+}
 
 /// The drafts a session lists, in the order they were first stashed: each
 /// identifier once, at most [`MOST_DRAFTS`] of them.

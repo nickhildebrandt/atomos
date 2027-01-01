@@ -116,15 +116,17 @@ impl fmt::Display for Change {
     }
 }
 
-/// Why a change cannot be written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A table's or a set's name `nf_tables` does not hold.
-    #[error(transparent)]
-    Name(#[from] sets::Refusal),
-    /// A value longer than an attribute's length can say.
-    #[error(transparent)]
-    Overlong(#[from] Overlong),
+atomos_error::error! {
+    /// Why a change cannot be written.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A table's or a set's name `nf_tables` does not hold.
+        #[error(transparent)]
+        Name(#[from] sets::Refusal),
+        /// A value longer than an attribute's length can say.
+        #[error(transparent)]
+        Overlong(#[from] Overlong),
+    }
 }
 
 /// A batch being written on a socket's numbers: its beginning framed,
@@ -462,24 +464,26 @@ impl Transaction {
     }
 }
 
-/// Why a transaction was not committed.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The kernel refused the batch as a whole -- its privilege, its
-    /// commit -- or its answer could not be read.
-    #[error("nf_tables refused the transaction as a whole")]
-    Whole(#[source] Error),
-    /// The kernel refused one change, and so the whole.
-    #[error("nf_tables refused the transaction at its change {index}, {change}")]
-    At {
-        /// Where the change stands in the batch, from nought.
-        index: usize,
-        /// What it changes.
-        change: Change,
-        /// The kernel's refusal.
-        #[source]
-        error: Error,
-    },
+atomos_error::error! {
+    /// Why a transaction was not committed.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The kernel refused the batch as a whole -- its privilege, its
+        /// commit -- or its answer could not be read.
+        #[error("nf_tables refused the transaction as a whole")]
+        Whole(#[source] Error),
+        /// The kernel refused one change, and so the whole.
+        #[error("nf_tables refused the transaction at its change {index}, {change}")]
+        At {
+            /// Where the change stands in the batch, from nought.
+            index: usize,
+            /// What it changes.
+            change: Change,
+            /// The kernel's refusal.
+            #[source]
+            error: Error,
+        },
+    }
 }
 
 impl Refused {

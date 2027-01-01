@@ -246,34 +246,36 @@ impl Timetable {
     }
 }
 
-/// Why no timetable exists at all, whatever the deadline.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unplannable {
-    /// A unit's windows from now on hold no window as long as its
-    /// isolation.
-    #[error("no maintenance window of {unit} from now on holds its isolated window of {seconds} s")]
-    Window {
-        /// The unit.
-        unit: Unit,
-        /// Its isolated window's most, in seconds.
-        seconds: u64,
-    },
-    /// What waits is refused with nothing else running: units that the
-    /// budgets or caps never let out together -- an exclusive pass at a
-    /// site capped below its members, or members of a second group that
-    /// cannot spare them all.
-    #[error(
-        "{} can never leave together: {} refuse{} them with nothing else out",
-        words(units),
-        words(refused),
-        if refused.len() == 1 { "s" } else { "" }
-    )]
-    Refused {
-        /// The units waiting.
-        units: Vec<Unit>,
-        /// What refuses them.
-        refused: Vec<Constraint>,
-    },
+atomos_error::error! {
+    /// Why no timetable exists at all, whatever the deadline.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unplannable {
+        /// A unit's windows from now on hold no window as long as its
+        /// isolation.
+        #[error("no maintenance window of {unit} from now on holds its isolated window of {seconds} s")]
+        Window {
+            /// The unit.
+            unit: Unit,
+            /// Its isolated window's most, in seconds.
+            seconds: u64,
+        },
+        /// What waits is refused with nothing else running: units that the
+        /// budgets or caps never let out together -- an exclusive pass at a
+        /// site capped below its members, or members of a second group that
+        /// cannot spare them all.
+        #[error(
+            "{} can never leave together: {} refuse{} them with nothing else out",
+            words(units),
+            words(refused),
+            if refused.len() == 1 { "s" } else { "" }
+        )]
+        Refused {
+            /// The units waiting.
+            units: Vec<Unit>,
+            /// What refuses them.
+            refused: Vec<Constraint>,
+        },
+    }
 }
 
 /// `items`, said one after the other.

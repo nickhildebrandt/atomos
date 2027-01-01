@@ -40,7 +40,7 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_brake::clock::Reading;
 use atomos_brake::decision::{Act, Consent, Decided, Judgement, Stage, judged};
 use atomos_brake::ledger::Ledger;

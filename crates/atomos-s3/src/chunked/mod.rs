@@ -116,143 +116,145 @@ impl Limits {
     }
 }
 
-/// Why a body was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A decoder asked for with a chain where the form is unsigned, or
-    /// without one where it is signed.
-    #[error("a body of {} is decoded with a chain where it is signed and without one where it is not", .form.word())]
-    Chain {
-        /// The form.
-        form: Streaming,
-    },
-    /// A trailer declared for a form that has none.
-    #[error("a body of {} declares a trailer, which its form has not", .form.word())]
-    DeclaredTrailer {
-        /// The form.
-        form: Streaming,
-    },
-    /// A declared trailer name that is no lower-case header name, a name
-    /// declared twice, or the trailer's signature.
-    #[error(
-        "x-amz-trailer declares {name}, which is no lower-case header name, a name declared twice, or the trailer's signature"
-    )]
-    Declaration {
-        /// The name.
-        name: String,
-    },
-    /// A limit was asked for that no body is decoded under.
-    #[error("a signed chunk may be held up to {MOST_SIGNED_CHUNK} bytes, not {bytes}")]
-    Limit {
-        /// The bytes asked for.
-        bytes: usize,
-    },
-    /// A size line is not a size in hexadecimal, with a chunk's signature
-    /// at most, ended by CRLF.
-    #[error(
-        "a chunk's size line is not a size in hexadecimal and at most its signature, ended by CRLF"
-    )]
-    SizeLine,
-    /// A chunk without its signature in a signed body.
-    #[error("a chunk of a signed body carries no signature")]
-    MissingChunkSignature,
-    /// A chunk's signature in an unsigned body, which nothing could verify.
-    #[error("a chunk of an unsigned body carries a signature")]
-    UnexpectedChunkSignature,
-    /// A signed chunk larger than the limit.
-    #[error("a signed chunk of {declared} bytes is larger than the {most} bytes one may be")]
-    ChunkSize {
-        /// Its declared size.
-        declared: u64,
-        /// The limit.
-        most: usize,
-    },
-    /// A chunk that makes the body longer than declared.
-    #[error(
-        "a chunk of {declared} bytes makes the body longer than the {remaining} bytes it has left of its declared length"
-    )]
-    Longer {
-        /// The chunk's declared size.
-        declared: u64,
-        /// What the declared length has left.
-        remaining: u64,
-    },
-    /// The completion chunk before the declared length came.
-    #[error("the body ends {remaining} bytes short of its declared length")]
-    Shorter {
-        /// What the declared length has left.
-        remaining: u64,
-    },
-    /// A chunk's data not followed by CRLF.
-    #[error("a chunk's data is not followed by CRLF")]
-    ChunkEnd,
-    /// A chunk whose signature did not hold.
-    #[error("chunk {chunk}'s signature does not hold")]
-    ChunkSignature {
-        /// The chunk's place in the body, the first at 0.
-        chunk: u64,
-    },
-    /// The key would not sign.
-    #[error("the key would not sign a chunk")]
-    Signing {
-        /// Why.
-        #[from]
-        why: crate::signature::Unkeyed,
-    },
-    /// A trailer line that is no header.
-    #[error("a trailer line is no header of a name and a value of visible ASCII, ended by CRLF")]
-    Trailer,
-    /// A trailer header given twice.
-    #[error("the trailer gives {name} twice")]
-    DuplicateTrailer {
-        /// Its name.
-        name: String,
-    },
-    /// More trailer headers than the limit.
-    #[error("the trailer has more than the {most} headers it may have")]
-    TrailerHeaders {
-        /// The limit.
-        most: usize,
-    },
-    /// A trailer section longer than the limit.
-    #[error("the trailer is longer than the {most} bytes it may be")]
-    TrailerSize {
-        /// The limit.
-        most: usize,
-    },
-    /// A trailer where the request declares none.
-    #[error("the body has a trailer its request declares none of")]
-    UnexpectedTrailer,
-    /// A trailer header the request does not declare.
-    #[error("the trailer gives {name}, which x-amz-trailer does not declare")]
-    UndeclaredTrailer {
-        /// Its name.
-        name: String,
-    },
-    /// A declared trailer header the trailer does not give.
-    #[error("the trailer lacks {name}, which x-amz-trailer declares")]
-    MissingTrailer {
-        /// Its name.
-        name: String,
-    },
-    /// A signed trailer without its signature.
-    #[error("the trailer carries no x-amz-trailer-signature")]
-    UnsignedTrailer,
-    /// A trailer signature in an unsigned body.
-    #[error("the trailer of an unsigned body carries a signature")]
-    SignedTrailer,
-    /// A trailer whose signature did not hold.
-    #[error("the trailer's signature does not hold")]
-    TrailerSignature,
-    /// A byte after the body's end.
-    #[error("bytes follow the body's end")]
-    AfterEnd,
-    /// The input ended before the body did.
-    #[error("the input ends before the body does")]
-    Incomplete,
-    /// A call after a refusal.
-    #[error("the body was refused before")]
-    Stopped,
+atomos_error::error! {
+    /// Why a body was refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A decoder asked for with a chain where the form is unsigned, or
+        /// without one where it is signed.
+        #[error("a body of {} is decoded with a chain where it is signed and without one where it is not", form.word())]
+        Chain {
+            /// The form.
+            form: Streaming,
+        },
+        /// A trailer declared for a form that has none.
+        #[error("a body of {} declares a trailer, which its form has not", form.word())]
+        DeclaredTrailer {
+            /// The form.
+            form: Streaming,
+        },
+        /// A declared trailer name that is no lower-case header name, a name
+        /// declared twice, or the trailer's signature.
+        #[error(
+            "x-amz-trailer declares {name}, which is no lower-case header name, a name declared twice, or the trailer's signature"
+        )]
+        Declaration {
+            /// The name.
+            name: String,
+        },
+        /// A limit was asked for that no body is decoded under.
+        #[error("a signed chunk may be held up to {MOST_SIGNED_CHUNK} bytes, not {bytes}")]
+        Limit {
+            /// The bytes asked for.
+            bytes: usize,
+        },
+        /// A size line is not a size in hexadecimal, with a chunk's signature
+        /// at most, ended by CRLF.
+        #[error(
+            "a chunk's size line is not a size in hexadecimal and at most its signature, ended by CRLF"
+        )]
+        SizeLine,
+        /// A chunk without its signature in a signed body.
+        #[error("a chunk of a signed body carries no signature")]
+        MissingChunkSignature,
+        /// A chunk's signature in an unsigned body, which nothing could verify.
+        #[error("a chunk of an unsigned body carries a signature")]
+        UnexpectedChunkSignature,
+        /// A signed chunk larger than the limit.
+        #[error("a signed chunk of {declared} bytes is larger than the {most} bytes one may be")]
+        ChunkSize {
+            /// Its declared size.
+            declared: u64,
+            /// The limit.
+            most: usize,
+        },
+        /// A chunk that makes the body longer than declared.
+        #[error(
+            "a chunk of {declared} bytes makes the body longer than the {remaining} bytes it has left of its declared length"
+        )]
+        Longer {
+            /// The chunk's declared size.
+            declared: u64,
+            /// What the declared length has left.
+            remaining: u64,
+        },
+        /// The completion chunk before the declared length came.
+        #[error("the body ends {remaining} bytes short of its declared length")]
+        Shorter {
+            /// What the declared length has left.
+            remaining: u64,
+        },
+        /// A chunk's data not followed by CRLF.
+        #[error("a chunk's data is not followed by CRLF")]
+        ChunkEnd,
+        /// A chunk whose signature did not hold.
+        #[error("chunk {chunk}'s signature does not hold")]
+        ChunkSignature {
+            /// The chunk's place in the body, the first at 0.
+            chunk: u64,
+        },
+        /// The key would not sign.
+        #[error("the key would not sign a chunk")]
+        Signing {
+            /// Why.
+            #[from]
+            why: crate::signature::Unkeyed,
+        },
+        /// A trailer line that is no header.
+        #[error("a trailer line is no header of a name and a value of visible ASCII, ended by CRLF")]
+        Trailer,
+        /// A trailer header given twice.
+        #[error("the trailer gives {name} twice")]
+        DuplicateTrailer {
+            /// Its name.
+            name: String,
+        },
+        /// More trailer headers than the limit.
+        #[error("the trailer has more than the {most} headers it may have")]
+        TrailerHeaders {
+            /// The limit.
+            most: usize,
+        },
+        /// A trailer section longer than the limit.
+        #[error("the trailer is longer than the {most} bytes it may be")]
+        TrailerSize {
+            /// The limit.
+            most: usize,
+        },
+        /// A trailer where the request declares none.
+        #[error("the body has a trailer its request declares none of")]
+        UnexpectedTrailer,
+        /// A trailer header the request does not declare.
+        #[error("the trailer gives {name}, which x-amz-trailer does not declare")]
+        UndeclaredTrailer {
+            /// Its name.
+            name: String,
+        },
+        /// A declared trailer header the trailer does not give.
+        #[error("the trailer lacks {name}, which x-amz-trailer declares")]
+        MissingTrailer {
+            /// Its name.
+            name: String,
+        },
+        /// A signed trailer without its signature.
+        #[error("the trailer carries no x-amz-trailer-signature")]
+        UnsignedTrailer,
+        /// A trailer signature in an unsigned body.
+        #[error("the trailer of an unsigned body carries a signature")]
+        SignedTrailer,
+        /// A trailer whose signature did not hold.
+        #[error("the trailer's signature does not hold")]
+        TrailerSignature,
+        /// A byte after the body's end.
+        #[error("bytes follow the body's end")]
+        AfterEnd,
+        /// The input ended before the body did.
+        #[error("the input ends before the body does")]
+        Incomplete,
+        /// A call after a refusal.
+        #[error("the body was refused before")]
+        Stopped,
+    }
 }
 
 /// Where in the body the decoder is.

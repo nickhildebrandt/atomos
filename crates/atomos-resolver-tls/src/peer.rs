@@ -44,16 +44,18 @@ pub const ASKED_AGAIN_AFTER: Duration = Duration::from_millis(1);
 /// Unbound slow to accept is asked a few times a second, never in a loop.
 pub const ASKED_AT_LEAST_EVERY: Duration = Duration::from_millis(128);
 
-/// Why a connection's other end is not taken for Unbound's.
-#[derive(Debug, thiserror::Error)]
-pub enum Unproven {
-    /// No process of Unbound's account took it within its time: another
-    /// account's did, by the uid the kernel said last, or nobody did.
-    #[error("no process of Unbound's account took the connection in its time ({})", held(*.0))]
-    Untaken(Option<u32>),
-    /// Whose the other end is could not be said.
-    #[error("whose the other end is could not be said")]
-    Unasked(#[source] Unheld),
+atomos_error::error! {
+    /// Why a connection's other end is not taken for Unbound's.
+    #[derive(Debug)]
+    pub enum Unproven {
+        /// No process of Unbound's account took it within its time: another
+        /// account's did, by the uid the kernel said last, or nobody did.
+        #[error("no process of Unbound's account took the connection in its time ({})", held(*.0))]
+        Untaken(Option<u32>),
+        /// Whose the other end is could not be said.
+        #[error("whose the other end is could not be said")]
+        Unasked(#[source] Unheld),
+    }
 }
 
 /// Who the kernel said last held the other end: an account by its uid, or

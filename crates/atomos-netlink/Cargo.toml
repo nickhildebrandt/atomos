@@ -22,6 +22,7 @@ harness = false
 name = "owned"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The prefixes and families the route family's objects are said in, the
 # plan's own, so that what the kernel has and what the plan wants are
 # compared in one vocabulary (decisions 0121, 0364).
@@ -31,11 +32,8 @@ atomos-network-plan = { workspace = true }
 # A WireGuard device's private key and a peer's preshared key, read and
 # written in the one secret type (decision 0156).
 atomos-secret = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, as every program says it.
-atomos-error = { workspace = true }
 # What iproute2's `ip -json` and `bridge -json` show of a namespace, which
 # the route family's readers are held to (`tests/kernel.rs`).
 atomos-json = { workspace = true }

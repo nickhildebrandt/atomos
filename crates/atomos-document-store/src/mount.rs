@@ -43,39 +43,41 @@ pub const DEVICE: &str = "/dev/fuse";
 /// What the store's mounts say they are, where the kernel lists mounts.
 pub const SOURCE: &str = "atomos-document-store";
 
-/// Why a namespace or a mount could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The user and mount namespaces could not be entered.
-    #[error("the store's own user and mount namespaces could not be entered")]
-    Namespaces(#[source] Errno),
-    /// A map of the user namespace could not be written.
-    #[error("{file} could not be written")]
-    Map {
-        /// The map's file.
-        file: &'static str,
-        /// What the kernel answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The capabilities could not be let go.
-    #[error("the store's capabilities but CAP_SYS_ADMIN could not be let go")]
-    Capabilities(#[source] Errno),
-    /// No new privilege, or no dump, could be asked of the kernel.
-    #[error("the store could not be kept from new privileges and from being dumped")]
-    Hardened(#[source] Errno),
-    /// The FUSE device could not be opened.
-    #[error("{DEVICE} could not be opened")]
-    Device(#[source] Errno),
-    /// The file system could not be made or mounted.
-    #[error("a FUSE file system could not be mounted at {step}")]
-    Mount {
-        /// The step: `fsopen`, an option's name, `create` or `fsmount`.
-        step: &'static str,
-        /// Why.
-        #[source]
-        source: Errno,
-    },
+atomos_error::error! {
+    /// Why a namespace or a mount could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The user and mount namespaces could not be entered.
+        #[error("the store's own user and mount namespaces could not be entered")]
+        Namespaces(#[source] Errno),
+        /// A map of the user namespace could not be written.
+        #[error("{file} could not be written")]
+        Map {
+            /// The map's file.
+            file: &'static str,
+            /// What the kernel answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The capabilities could not be let go.
+        #[error("the store's capabilities but CAP_SYS_ADMIN could not be let go")]
+        Capabilities(#[source] Errno),
+        /// No new privilege, or no dump, could be asked of the kernel.
+        #[error("the store could not be kept from new privileges and from being dumped")]
+        Hardened(#[source] Errno),
+        /// The FUSE device could not be opened.
+        #[error("{DEVICE} could not be opened")]
+        Device(#[source] Errno),
+        /// The file system could not be made or mounted.
+        #[error("a FUSE file system could not be mounted at {step}")]
+        Mount {
+            /// The step: `fsopen`, an option's name, `create` or `fsmount`.
+            step: &'static str,
+            /// Why.
+            #[source]
+            source: Errno,
+        },
+    }
 }
 
 /// The calling process, which must have no other thread, in a user

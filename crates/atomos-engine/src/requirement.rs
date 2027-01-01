@@ -22,23 +22,25 @@ use std::cmp::Ordering;
 use atomos_debian::version;
 use atomos_recipe::toolchain::{Requirement, Toolchain};
 
-/// A requirement the environment does not meet: what is asked, and the
-/// package's version as laid, none where the package is not laid.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{} asks for {} {} at least ({}), and the environment's {} is {}",
-    requirement.recipe,
-    requirement.tool,
-    requirement.at_least,
-    cited(requirement),
-    requirement.package,
-    laid.as_deref().unwrap_or("not laid")
-)]
-pub struct Unmet {
-    /// What the release asks.
-    pub requirement: Requirement,
-    /// The package's version as laid.
-    pub laid: Option<String>,
+atomos_error::error! {
+    /// A requirement the environment does not meet: what is asked, and the
+    /// package's version as laid, none where the package is not laid.
+    #[error(
+        "{} asks for {} {} at least ({}), and the environment's {} is {}",
+        requirement.recipe,
+        requirement.tool,
+        requirement.at_least,
+        cited(requirement),
+        requirement.package,
+        laid.as_deref().unwrap_or("not laid")
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unmet {
+        /// What the release asks.
+        pub requirement: Requirement,
+        /// The package's version as laid.
+        pub laid: Option<String>,
+    }
 }
 
 /// Where the release says it, as its citations are written.

@@ -91,72 +91,76 @@ pub struct Received<T> {
     pub descriptors: Vec<OwnedFd>,
 }
 
-/// Why the seam failed: the surface ends the engine host on every one.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The channel failed, or a record broke its bounds.
-    #[error("the seam's channel failed")]
-    Channel(#[source] channel::Error),
-    /// A message to send breaks the schema.
-    #[error("a message that cannot be written")]
-    Unwritable(#[source] Unwritable),
-    /// A record received is no message of the protocol.
-    #[error("a record that is no message of the protocol")]
-    Malformed(#[source] Malformed),
-    /// The descriptors beside a message are not as many as it names.
-    #[error("{came} descriptors beside a message that names {named}")]
-    Descriptors {
-        /// How many the message names.
-        named: usize,
-        /// How many came, or are to be sent.
-        came: usize,
-    },
-    /// A descriptor the message names as a sealed memory file is no
-    /// memory file sealed with every seal.
-    #[error("descriptor {index}, named as a sealed memory file, is not one")]
-    Unsealed {
-        /// Its index among the message's descriptors.
-        index: usize,
-        /// What the check found.
-        #[source]
-        source: sealed::Error,
-    },
-    /// A descriptor the message names as a socket is none.
-    #[error("descriptor {index}, named as a socket, is none")]
-    NoSocket {
-        /// Its index among the message's descriptors.
-        index: usize,
-        /// What the check found.
-        #[source]
-        source: channel::Error,
-    },
-    /// The peer's first message is no hello of this schema.
-    #[error("the peer's first message is {0}")]
-    Greeting(Greeting),
-    /// The peer closed its end.
-    #[error("the peer closed the seam")]
-    Closed,
-    /// A message sent or received before the greeting has passed.
-    #[error("a message before the greeting")]
-    Ungreeted,
-    /// A step of the greeting taken out of its turn: twice, or after the
-    /// greeting passed.
-    #[error("a step of the greeting out of its turn, the end being {0:?}")]
-    OutOfTurn(Stage),
-    /// The end's greeting failed: it is done with.
-    #[error("the seam was refused at its greeting")]
-    Refused,
+atomos_error::error! {
+    /// Why the seam failed: the surface ends the engine host on every one.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The channel failed, or a record broke its bounds.
+        #[error("the seam's channel failed")]
+        Channel(#[source] channel::Error),
+        /// A message to send breaks the schema.
+        #[error("a message that cannot be written")]
+        Unwritable(#[source] Unwritable),
+        /// A record received is no message of the protocol.
+        #[error("a record that is no message of the protocol")]
+        Malformed(#[source] Malformed),
+        /// The descriptors beside a message are not as many as it names.
+        #[error("{came} descriptors beside a message that names {named}")]
+        Descriptors {
+            /// How many the message names.
+            named: usize,
+            /// How many came, or are to be sent.
+            came: usize,
+        },
+        /// A descriptor the message names as a sealed memory file is no
+        /// memory file sealed with every seal.
+        #[error("descriptor {index}, named as a sealed memory file, is not one")]
+        Unsealed {
+            /// Its index among the message's descriptors.
+            index: usize,
+            /// What the check found.
+            #[source]
+            source: sealed::Error,
+        },
+        /// A descriptor the message names as a socket is none.
+        #[error("descriptor {index}, named as a socket, is none")]
+        NoSocket {
+            /// Its index among the message's descriptors.
+            index: usize,
+            /// What the check found.
+            #[source]
+            source: channel::Error,
+        },
+        /// The peer's first message is no hello of this schema.
+        #[error("the peer's first message is {0}")]
+        Greeting(Greeting),
+        /// The peer closed its end.
+        #[error("the peer closed the seam")]
+        Closed,
+        /// A message sent or received before the greeting has passed.
+        #[error("a message before the greeting")]
+        Ungreeted,
+        /// A step of the greeting taken out of its turn: twice, or after the
+        /// greeting passed.
+        #[error("a step of the greeting out of its turn, the end being {0:?}")]
+        OutOfTurn(Stage),
+        /// The end's greeting failed: it is done with.
+        #[error("the seam was refused at its greeting")]
+        Refused,
+    }
 }
 
-/// What the peer's first message was instead of a hello of this schema.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Greeting {
-    /// Another message.
-    #[error("another message than a hello")]
-    Other,
-    /// A hello of another schema: the peer was built from another one.
-    #[error("a hello of another schema")]
-    Schema,
+atomos_error::error! {
+    /// What the peer's first message was instead of a hello of this schema.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Greeting {
+        /// Another message.
+        #[error("another message than a hello")]
+        Other,
+        /// A hello of another schema: the peer was built from another one.
+        #[error("a hello of another schema")]
+        Schema,
+    }
 }
 
 /// A seam's two ends: the surface's, and the engine host's it hands down.

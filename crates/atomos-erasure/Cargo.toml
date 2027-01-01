@@ -22,7 +22,7 @@ name = "budgets"
 
 [dependencies]
 # Its error, derived as every library's (CONTRIBUTING.md §5d rule 22).
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The CRC-32 the golden vectors keep of the widest generators, by the one

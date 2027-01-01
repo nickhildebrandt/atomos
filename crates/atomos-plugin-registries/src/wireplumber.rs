@@ -102,88 +102,90 @@ pub enum Kind {
     Virtual,
 }
 
-/// Why a text is no configuration WirePlumber reads as it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No SPA JSON.
-    #[error(transparent)]
-    Json(#[from] spa_json::Error),
-    /// A file of WirePlumber 0.4, which WirePlumber refuses (`conf.c:195-234`).
-    #[error("a file of WirePlumber 0.4: it holds config/lua")]
-    Old,
-    /// A section's name that is no string (`conf.c:277-288`).
-    #[error("the section's name {0:?} is no string")]
-    SectionName(String),
-    /// A section in PipeWire's reading.
-    #[error(transparent)]
-    Pipewire(#[from] pipewire::Error),
-    /// Two values of a section that cannot be merged, after which
-    /// WirePlumber has neither (`conf.c:458-470`).
-    #[error("{0}: values that cannot be merged")]
-    Merge(String),
-    /// No profile of the name, or one that is no object (`icl.c:852-881`).
-    #[error("no profile {0}")]
-    NoProfile(String),
-    /// A profile's `inherits` that is no array of names, which WirePlumber
-    /// passes by (`icl.c:883-908`), or a profile reached through more than
-    /// 64.
-    #[error("the profile {0}'s inherits is no array of names, or one too deep")]
-    Inherits(String),
-    /// A feature's state other than `required`, `optional` and `disabled`,
-    /// which WirePlumber reads as `optional` (`icl.c:72-89`).
-    #[error("the feature {feature}'s state {state:?} is none WirePlumber knows")]
-    State {
-        /// The feature.
-        feature: String,
-        /// Its state as written.
-        state: String,
-    },
-    /// A component that is no object, or one without a type
-    /// (`icl.c:169-193`).
-    #[error("component {0} is no object with a type")]
-    NoType(usize),
-    /// A type no loader of WirePlumber 0.5.21 loads
-    /// (`component-loader.c:174-179`).
-    #[error("component {entry}: no loader loads the type {kind:?}")]
-    Type {
-        /// The component, from 0.
-        entry: usize,
-        /// Its type.
-        kind: String,
-    },
-    /// A module without a name, or a name with a directory.
-    #[error("component {0}: no module's name without a directory")]
-    Name(usize),
-    /// A list of features that is no array of names, or a feature provided
-    /// that is no name, which WirePlumber reads as the text written
-    /// (`icl.c:199-201`).
-    #[error("component {0}: provides is no name, or requires or wants no array of names")]
-    Features(usize),
-    /// A feature that no component provides (`icl.c:451-488`).
-    #[error("no component provides {0}")]
-    Unprovided(String),
-    /// A disabled feature a required component requires (`icl.c:463-469`).
-    #[error("{0} is disabled, and a required component requires it")]
-    Disabled(String),
-    /// A key written twice in one object, of which WirePlumber reads the
-    /// first (`spa-json.c:903-940`) and a person the last.
-    #[error("the key {0} is written twice in one object")]
-    Twice(String),
-    /// A component of type `profile` or `array`, a list of components of
-    /// its own, which this reader does not read
-    /// (`internal-comp-loader.c:926-968`).
-    #[error("component {entry}: a {kind} of components, which is not read here")]
-    Nested {
-        /// The component, from 0.
-        entry: usize,
-        /// Its type.
-        kind: String,
-    },
-    /// A rule this reader cannot apply: one that is no object of `matches`
-    /// and `actions`, an action other than `merge` and `override`, or a
-    /// pattern where the rule changes what is loaded.
-    #[error("component rule {0} is none this reader applies")]
-    Rule(usize),
+atomos_error::error! {
+    /// Why a text is no configuration WirePlumber reads as it is written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No SPA JSON.
+        #[error(transparent)]
+        Json(#[from] spa_json::Error),
+        /// A file of WirePlumber 0.4, which WirePlumber refuses (`conf.c:195-234`).
+        #[error("a file of WirePlumber 0.4: it holds config/lua")]
+        Old,
+        /// A section's name that is no string (`conf.c:277-288`).
+        #[error("the section's name {0:?} is no string")]
+        SectionName(String),
+        /// A section in PipeWire's reading.
+        #[error(transparent)]
+        Pipewire(#[from] pipewire::Error),
+        /// Two values of a section that cannot be merged, after which
+        /// WirePlumber has neither (`conf.c:458-470`).
+        #[error("{0}: values that cannot be merged")]
+        Merge(String),
+        /// No profile of the name, or one that is no object (`icl.c:852-881`).
+        #[error("no profile {0}")]
+        NoProfile(String),
+        /// A profile's `inherits` that is no array of names, which WirePlumber
+        /// passes by (`icl.c:883-908`), or a profile reached through more than
+        /// 64.
+        #[error("the profile {0}'s inherits is no array of names, or one too deep")]
+        Inherits(String),
+        /// A feature's state other than `required`, `optional` and `disabled`,
+        /// which WirePlumber reads as `optional` (`icl.c:72-89`).
+        #[error("the feature {feature}'s state {state:?} is none WirePlumber knows")]
+        State {
+            /// The feature.
+            feature: String,
+            /// Its state as written.
+            state: String,
+        },
+        /// A component that is no object, or one without a type
+        /// (`icl.c:169-193`).
+        #[error("component {0} is no object with a type")]
+        NoType(usize),
+        /// A type no loader of WirePlumber 0.5.21 loads
+        /// (`component-loader.c:174-179`).
+        #[error("component {entry}: no loader loads the type {kind:?}")]
+        Type {
+            /// The component, from 0.
+            entry: usize,
+            /// Its type.
+            kind: String,
+        },
+        /// A module without a name, or a name with a directory.
+        #[error("component {0}: no module's name without a directory")]
+        Name(usize),
+        /// A list of features that is no array of names, or a feature provided
+        /// that is no name, which WirePlumber reads as the text written
+        /// (`icl.c:199-201`).
+        #[error("component {0}: provides is no name, or requires or wants no array of names")]
+        Features(usize),
+        /// A feature that no component provides (`icl.c:451-488`).
+        #[error("no component provides {0}")]
+        Unprovided(String),
+        /// A disabled feature a required component requires (`icl.c:463-469`).
+        #[error("{0} is disabled, and a required component requires it")]
+        Disabled(String),
+        /// A key written twice in one object, of which WirePlumber reads the
+        /// first (`spa-json.c:903-940`) and a person the last.
+        #[error("the key {0} is written twice in one object")]
+        Twice(String),
+        /// A component of type `profile` or `array`, a list of components of
+        /// its own, which this reader does not read
+        /// (`internal-comp-loader.c:926-968`).
+        #[error("component {entry}: a {kind} of components, which is not read here")]
+        Nested {
+            /// The component, from 0.
+            entry: usize,
+            /// Its type.
+            kind: String,
+        },
+        /// A rule this reader cannot apply: one that is no object of `matches`
+        /// and `actions`, an action other than `merge` and `override`, or a
+        /// pattern where the rule changes what is loaded.
+        #[error("component rule {0} is none this reader applies")]
+        Rule(usize),
+    }
 }
 
 /// A feature's state in a profile.

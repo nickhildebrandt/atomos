@@ -38,97 +38,99 @@ use super::{RECORDINGS, ROLE, Read, Recorded, Recording, Row, TEST};
 use crate::run::{command, ended, ended_with_its_group, orphanless};
 use crate::timeout::Timeout;
 
-/// Why a row or a peer was not recorded, or the recordings' disk not read.
-#[derive(Debug, thiserror::Error)]
-pub(super) enum Error {
-    /// A program could not be started, or waited for.
-    #[error("{program} could not be run")]
-    Unstarted {
-        /// The program.
-        program: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program ended other than well.
-    #[error("{program} ended {status}")]
-    Failed {
-        /// The program.
-        program: String,
-        /// How it ended.
-        status: std::process::ExitStatus,
-    },
-    /// A file, a socket or the line to the capture could not be reached.
-    #[error("{what} could not be reached")]
-    Unreached {
-        /// What.
-        what: &'static str,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A wait for the capture could not be made.
-    #[error("{what} could not be waited for")]
-    Unwaited {
-        /// What was waited for.
-        what: &'static str,
-        /// What the kernel said.
-        #[source]
-        source: atomos_syscall_process::Errno,
-    },
-    /// The capture did not connect or greet within its time.
-    #[error("the capture did not {what} within {within:?}")]
-    Unheard {
-        /// What it did not do.
-        what: &'static str,
-        /// The time it had.
-        within: Duration,
-    },
-    /// The capture greeted with other bytes, or ended first.
-    #[error("the capture greeted with {0:?}")]
-    Misgreeted(Option<Vec<u8>>),
-    /// What was awaited did not come.
-    #[error("{awaited} did not come within {within:?}; came: {came}")]
-    Unanswered {
-        /// The bytes awaited, in hexadecimal.
-        awaited: String,
-        /// The time they had.
-        within: Duration,
-        /// What came instead, in hexadecimal.
-        came: String,
-    },
-    /// The capture's line ended, its peer with it.
-    #[error("the capture ended before {awaited} came, its peer with it; came: {came}")]
-    Gone {
-        /// The bytes awaited, in hexadecimal.
-        awaited: String,
-        /// What came, in hexadecimal.
-        came: String,
-    },
-    /// Keys in a row were lost: the peer no longer hears them.
-    #[error("the rest not recorded: {lost} keys in a row lost, the last {mode} {input}")]
-    GivenUp {
-        /// How many.
-        lost: u32,
-        /// The mode.
-        mode: &'static str,
-        /// The last key lost.
-        input: String,
-    },
-    /// A peer that is drawn named without its compositor.
-    #[error("a terminal emulator was started without its compositor")]
-    Undrawn,
-    /// The recordings' disk holds nothing the recorder wrote.
-    #[error("the recordings' disk holds no recordings: the recorder wrote nothing")]
-    Unwritten,
-    /// The recordings' disk ends before what it says it holds.
-    #[error("the recordings' disk ends {0} bytes short")]
-    Short(usize),
-    /// A text of the recordings is no UTF-8: where, said by the place it
-    /// was read from, not by the bytes, which a recording of a paste may
-    /// hold.
-    #[error("a text of the recordings is no UTF-8 from its byte {0} on")]
-    NotText(usize),
+atomos_error::error! {
+    /// Why a row or a peer was not recorded, or the recordings' disk not read.
+    #[derive(Debug)]
+    pub(super) enum Error {
+        /// A program could not be started, or waited for.
+        #[error("{program} could not be run")]
+        Unstarted {
+            /// The program.
+            program: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program ended other than well.
+        #[error("{program} ended {status}")]
+        Failed {
+            /// The program.
+            program: String,
+            /// How it ended.
+            status: std::process::ExitStatus,
+        },
+        /// A file, a socket or the line to the capture could not be reached.
+        #[error("{what} could not be reached")]
+        Unreached {
+            /// What.
+            what: &'static str,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A wait for the capture could not be made.
+        #[error("{what} could not be waited for")]
+        Unwaited {
+            /// What was waited for.
+            what: &'static str,
+            /// What the kernel said.
+            #[source]
+            source: atomos_syscall_process::Errno,
+        },
+        /// The capture did not connect or greet within its time.
+        #[error("the capture did not {what} within {within:?}")]
+        Unheard {
+            /// What it did not do.
+            what: &'static str,
+            /// The time it had.
+            within: Duration,
+        },
+        /// The capture greeted with other bytes, or ended first.
+        #[error("the capture greeted with {0:?}")]
+        Misgreeted(Option<Vec<u8>>),
+        /// What was awaited did not come.
+        #[error("{awaited} did not come within {within:?}; came: {came}")]
+        Unanswered {
+            /// The bytes awaited, in hexadecimal.
+            awaited: String,
+            /// The time they had.
+            within: Duration,
+            /// What came instead, in hexadecimal.
+            came: String,
+        },
+        /// The capture's line ended, its peer with it.
+        #[error("the capture ended before {awaited} came, its peer with it; came: {came}")]
+        Gone {
+            /// The bytes awaited, in hexadecimal.
+            awaited: String,
+            /// What came, in hexadecimal.
+            came: String,
+        },
+        /// Keys in a row were lost: the peer no longer hears them.
+        #[error("the rest not recorded: {lost} keys in a row lost, the last {mode} {input}")]
+        GivenUp {
+            /// How many.
+            lost: u32,
+            /// The mode.
+            mode: &'static str,
+            /// The last key lost.
+            input: String,
+        },
+        /// A peer that is drawn named without its compositor.
+        #[error("a terminal emulator was started without its compositor")]
+        Undrawn,
+        /// The recordings' disk holds nothing the recorder wrote.
+        #[error("the recordings' disk holds no recordings: the recorder wrote nothing")]
+        Unwritten,
+        /// The recordings' disk ends before what it says it holds.
+        #[error("the recordings' disk ends {0} bytes short")]
+        Short(usize),
+        /// A text of the recordings is no UTF-8: where, said by the place it
+        /// was read from, not by the bytes, which a recording of a paste may
+        /// hold.
+        #[error("a text of the recordings is no UTF-8 from its byte {0} on")]
+        NotText(usize),
+    }
 }
 
 /// `error` as a header says it, every cause under it.

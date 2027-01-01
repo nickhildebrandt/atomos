@@ -92,16 +92,18 @@ pub fn pool_key_as(pool: &str) -> String {
     format!("{POOL_KEY}{pool}")
 }
 
-/// A line of a table that is not one.
-#[derive(Debug, thiserror::Error)]
-#[error("{file}, line {line}: {why}")]
-pub struct Malformed {
-    /// The file it is in.
-    pub file: String,
-    /// Its number, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// A line of a table that is not one.
+    #[error("{file}, line {line}: {why}")]
+    #[derive(Debug)]
+    pub struct Malformed {
+        /// The file it is in.
+        pub file: String,
+        /// Its number, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 impl Table {
@@ -320,31 +322,35 @@ pub struct Server<'a> {
     pub names: &'a [String],
 }
 
-/// A unit's credential given twice.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{unit}'s credential {credential} is given twice")]
-pub struct GivenTwice {
-    /// The unit.
-    pub unit: String,
-    /// The credential.
-    pub credential: String,
+atomos_error::error! {
+    /// A unit's credential given twice.
+    #[error("{unit}'s credential {credential} is given twice")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct GivenTwice {
+        /// The unit.
+        pub unit: String,
+        /// The credential.
+        pub credential: String,
+    }
 }
 
-/// A name that no unit or credential can be called.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unnamed {
-    /// No unit's name.
-    #[error("{name:?} is no unit's name")]
-    Unit {
-        /// The name.
-        name: String,
-    },
-    /// No credential's name.
-    #[error("{name:?} is no credential's name")]
-    Credential {
-        /// The name.
-        name: String,
-    },
+atomos_error::error! {
+    /// A name that no unit or credential can be called.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unnamed {
+        /// No unit's name.
+        #[error("{name:?} is no unit's name")]
+        Unit {
+            /// The name.
+            name: String,
+        },
+        /// No credential's name.
+        #[error("{name:?} is no credential's name")]
+        Credential {
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 impl Table {

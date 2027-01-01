@@ -47,14 +47,16 @@ const DEFAULT_NAMESPACE: &str = "library";
 /// The tag a reference without one means.
 const DEFAULT_TAG: &str = "latest";
 
-/// Why a reference cannot be used.
-#[derive(Debug, thiserror::Error)]
-#[error("{reference:?} is not a usable image reference: {why}")]
-pub struct Error {
-    /// The reference as it was written.
-    pub reference: String,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a reference cannot be used.
+    #[error("{reference:?} is not a usable image reference: {why}")]
+    #[derive(Debug)]
+    pub struct Error {
+        /// The reference as it was written.
+        pub reference: String,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 impl Reference {

@@ -17,17 +17,19 @@ use crate::{
     frame,
 };
 
-/// A peer's breach of the protocol, as a connection is closed for it: its
-/// code, the frame that broke it and a reason for a person.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}", message(*code, *frame, reason))]
-pub struct Error {
-    /// What was broken, as RFC 9000 section 20.1 names it.
-    pub code: Code,
-    /// The type of the frame that broke it, where a frame did.
-    pub frame: Option<frame::FrameType>,
-    /// What was broken, for a person.
-    pub reason: String,
+atomos_error::error! {
+    /// A peer's breach of the protocol, as a connection is closed for it: its
+    /// code, the frame that broke it and a reason for a person.
+    #[error("{}", message(*code, *frame, reason))]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What was broken, as RFC 9000 section 20.1 names it.
+        pub code: Code,
+        /// The type of the frame that broke it, where a frame did.
+        pub frame: Option<frame::FrameType>,
+        /// What was broken, for a person.
+        pub reason: String,
+    }
 }
 
 /// The error's text: its code's, the frame's type where one broke the

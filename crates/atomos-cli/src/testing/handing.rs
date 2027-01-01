@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, anyhow, bail};
+use atomos_error::{Context as _, Error};
 use atomos_config::schema::secret_floor::{SAE_PASSPHRASE, SecretField, TSIG_SECRET};
 use atomos_config::schema::vault::Unlock;
 use atomos_output::Output;
@@ -55,11 +55,9 @@ fn provided(
     display: &str,
 ) -> Result<atomos_engine::world::Provided, Error> {
     let Some(shadow) = shadow else {
-        bail!(
-            "{display} keeps {} with a provider whose secret is in a vault the test does not \
+        return Err(Error::message(format!("{display} keeps {} with a provider whose secret is in a vault the test does not \
              open: the image opens none at boot",
-            keeper.domain
-        );
+            keeper.domain)));
     };
     let secret = shadow.vault.get(&keeper.entry).with_context(|| {
         format!(
@@ -96,11 +94,9 @@ fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Opti
             continue;
         };
         let Some(shadow) = shadow else {
-            bail!(
-                "{display} fetches {} with abuse.ch's key from a vault the test does not open: \
+            return Err(Error::message(format!("{display} fetches {} with abuse.ch's key from a vault the test does not open: \
                  the image opens none at boot",
-                fed.feed.word()
-            );
+                fed.feed.word())));
         };
         let key = shadow.vault.get(entry).with_context(|| {
             format!(
@@ -109,7 +105,7 @@ fn fed(carried: &Carried, shadow: Option<&Shadow>, display: &str) -> Result<Opti
             )
         })?;
         let key = std::str::from_utf8(key.expose_secret())
-            .map_err(|_| anyhow!("abuse.ch's key, {entry:?} in the vault, is not text"))?;
+            .map_err(|_| Error::message(format!("abuse.ch's key, {entry:?} in the vault, is not text")))?;
         lines.push_str(&fed.page(key.trim()));
     }
     Ok(Some(lines))
@@ -154,11 +150,9 @@ pub(super) fn aired(
         .map(|aerial| {
             let radio = &aerial.radio;
             let shadow = shadow.ok_or_else(|| {
-                anyhow!(
-                    "the WLAN {} is joined with a passphrase from a vault the test does not \
+                Error::message(format!("the WLAN {} is joined with a passphrase from a vault the test does not \
                      open",
-                    radio.network
-                )
+                    radio.network))
             })?;
             let secret = shadow.vault.get(&radio.entry).with_context(|| {
                 format!(
@@ -253,10 +247,8 @@ pub(super) fn devices(
         let text = std::fs::read_to_string(&file)
             .with_context(|| format!("reading {}", file.display()))?;
         let joining = atomos_engine::peers::read(&text).map_err(|_| {
-            anyhow!(
-                "{} is no file a device joins with, as the build writes one",
-                file.display()
-            )
+            Error::message(format!("{} is no file a device joins with, as the build writes one",
+                file.display()))
         })?;
         let _ = writeln!(
             lines,
@@ -314,19 +306,15 @@ fn lent(
     } = borrowed;
     let said = || format!("--peer {network}/{name}={}", file.display());
     if !tunnels.iter().any(|tunnel| &tunnel.network == network) {
-        bail!(
-            "{}: the image has no network {network:?} of its own that WireGuard makes, which a \
+        return Err(Error::message(format!("{}: the image has no network {network:?} of its own that WireGuard makes, which a \
              device's file stands on",
-            said()
-        );
+            said())));
     }
     let text = std::fs::read_to_string(file).with_context(|| format!("{}: reading it", said()))?;
     let joining = atomos_engine::peers::read(&text).map_err(|_| {
-        anyhow!(
-            "{}: no file a device joins with -- wg-quick's, with its [Interface]'s key and \
+        Error::message(format!("{}: no file a device joins with -- wg-quick's, with its [Interface]'s key and \
              address and its [Peer]'s key, endpoint and what goes through",
-            said()
-        )
+            said()))
     })?;
     // What the machine's tunnel holds for the device, as its claim asks it
     // of the kernel: its level, its origin, the kind `wireguard-peer`, the
@@ -343,27 +331,21 @@ fn lent(
             }
         })
         .ok_or_else(|| {
-            anyhow!(
-                "{}: the image lets in no device {name:?} on {network:?}",
-                said()
-            )
+            Error::message(format!("{}: the image lets in no device {name:?} on {network:?}",
+                said()))
         })?;
     let made = atomos_engine::material::WireGuardPair::kept(name, joining.private.expose_secret())
         .with_context(|| format!("{}: its private key", said()))?;
     if made.public() != declared.0 {
-        bail!(
-            "{}: its key is not the one the image lets in for {name}, whose public half is {}",
+        return Err(Error::message(format!("{}: its key is not the one the image lets in for {name}, whose public half is {}",
             said(),
-            declared.0
-        );
+            declared.0)));
     }
     if declared.1 != format!("{}/32", joining.address) {
-        bail!(
-            "{}: its address is {}, and the image lets {name} in at {}",
+        return Err(Error::message(format!("{}: its address is {}, and the image lets {name} in at {}",
             said(),
             joining.address,
-            declared.1
-        );
+            declared.1)));
     }
     Ok((
         format!("{network}\t{name}\t{}\n", joining.handed().expose_secret()),
@@ -399,19 +381,15 @@ pub(super) fn copied(
         .transpose()?;
     if let Some(aerial) = carried.radios.first() {
         if shadow.is_none() {
-            bail!(
-                "{display} joins the WLAN {}, whose passphrase is in a vault the test does not \
+            return Err(Error::message(format!("{display} joins the WLAN {}, whose passphrase is in a vault the test does not \
                  open: the image opens none at boot",
-                aerial.radio.network
-            );
+                aerial.radio.network)));
         }
         if carried.fitted {
-            bail!(
-                "{display} joins the WLAN {}, whose access point the test lays only into an \
+            return Err(Error::message(format!("{display} joins the WLAN {}, whose access point the test lays only into an \
                  image it makes for a test, and this one is fitted for a test already: test the \
                  image as it ships, or its configuration",
-                aerial.radio.network
-            );
+                aerial.radio.network)));
         }
     }
     Ok(shadow)
@@ -447,13 +425,11 @@ fn shadow(
             .project_keys
             .and_then(crate::vault::of_the_project_keys)
             .map_or_else(|| "<file>".to_owned(), |vault| vault.display().to_string());
-        bail!(
-            "{display} opens its vault at boot by its {}, and {how}: name the vault it was built \
+        return Err(Error::message(format!("{display} opens its vault at boot by its {}, and {how}: name the vault it was built \
              with -- the project's, --vault {vault}, from which your administrator key opens the \
              machine's, or the machine's own in a file of its own -- or test the configuration \
              it is beside",
-            way.word()
-        );
+            way.word())));
     };
     let of = (
         built_with,
@@ -864,13 +840,13 @@ mod tests {
     fn copied_gw(
         asked: &super::Asked<'_>,
         carried: &super::Carried,
-    ) -> Result<Option<super::Shadow>, anyhow::Error> {
+    ) -> Result<Option<super::Shadow>, atomos_error::Error> {
         super::copied(asked, carried, ("gw", &atomos_output::Output::new(false)))
     }
 
     /// What `copied` refused with, said; a copy where it was to refuse is
     /// the test's failure.
-    fn refused(copied: Result<Option<super::Shadow>, anyhow::Error>) -> String {
+    fn refused(copied: Result<Option<super::Shadow>, atomos_error::Error>) -> String {
         match copied {
             Err(error) => atomos_error::said(error.as_ref()),
             Ok(copy) => panic!("copied, not refused: a copy {}", copy.is_some()),
@@ -1293,7 +1269,7 @@ mod tests {
             file
         };
         let own = written("camera.conf", camera.private(), 0);
-        let lent = |file: &Path| -> Result<Option<String>, anyhow::Error> {
+        let lent = |file: &Path| -> Result<Option<String>, atomos_error::Error> {
             devices(
                 (None, None),
                 (&world.tunnels, &claims),

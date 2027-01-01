@@ -21,7 +21,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_config::name::MachineName;
 
 use crate::reading::Place;
@@ -109,12 +109,10 @@ pub(crate) fn assigned<'a>(
         given.first(),
         places.iter().find(|place| matches!(place, Place::File(_))),
     ) {
-        anyhow::bail!(
-            "--settings {} binds a configuration as it is built, and {} is an image built \
+        return Err(Error::message(format!("--settings {} binds a configuration as it is built, and {} is an image built \
              already, bound by the settings its build was given",
             path.display(),
-            image.display()
-        );
+            image.display())));
     }
     let mut settings: Vec<Option<&'a Path>> = vec![None; places.len()];
     for path in given {
@@ -126,24 +124,20 @@ pub(crate) fn assigned<'a>(
             },
             None => match places {
                 [_] => 0,
-                _ => anyhow::bail!(
-                    "{} names no machine -- it has no `hostname` -- and this command binds \
+                _ => return Err(Error::message(format!("{} names no machine -- it has no `hostname` -- and this command binds \
                      several: {}. Name the machine in it by its `hostname`; a class's device's \
                      settings name none (Q-273), and where several machines are bound a class \
                      is bound by the `socket:` its own file names (Q-119)",
                     path.display(),
-                    built(places)
-                ),
+                    built(places)))),
             },
         };
         if let Some(first) = settings[at].replace(path) {
-            anyhow::bail!(
-                "{} and {} are both the settings of {}, and a machine is bound by one: give \
+            return Err(Error::message(format!("{} and {} are both the settings of {}, and a machine is bound by one: give \
                  --settings one file for each machine",
                 first.display(),
                 path.display(),
-                crate::testing::named(&places[at])
-            );
+                crate::testing::named(&places[at]))));
         }
     }
     Ok(Assignment { places, settings })
@@ -180,20 +174,16 @@ fn unbuilt(path: &Path, hostname: &str, places: &[Place]) -> Error {
         .and_then(|project| crate::reading::places(Some(project)).ok())
         .is_some_and(|every| every.iter().any(|place| named(place, hostname)));
     if of_the_project {
-        anyhow::anyhow!(
-            "{} is the settings of {hostname}, as its `hostname` says: a machine of the project \
+        Error::message(format!("{} is the settings of {hostname}, as its `hostname` says: a machine of the project \
              that this command does not build -- it builds and binds {} alone. Give --settings \
              the files of the machines it builds, or name {hostname} among them",
             path.display(),
-            built(places)
-        )
+            built(places)))
     } else {
-        anyhow::anyhow!(
-            "{} is the settings of {hostname}, as its `hostname` says, and the project has no \
+        Error::message(format!("{} is the settings of {hostname}, as its `hostname` says, and the project has no \
              machine of that name: this command binds {}",
             path.display(),
-            built(places)
-        )
+            built(places)))
     }
 }
 

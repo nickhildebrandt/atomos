@@ -24,7 +24,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary, Verbatim};
 use atomos_yaml_edit::{self as edit, Replacement};
 
@@ -63,11 +63,9 @@ pub(crate) fn init(
         &vault,
     );
     if !held.is_empty() {
-        anyhow::bail!(
-            "{} holds a configuration already -- {} -- and init makes the first one",
+        return Err(Error::message(format!("{} holds a configuration already -- {} -- and init makes the first one",
             directory.display(),
-            held.join(", ")
-        );
+            held.join(", "))));
     }
     let name = named(&absolute)?;
     // An AGENTS.md that cannot be read refuses the project before anything
@@ -276,11 +274,9 @@ fn named(directory: &Path) -> Result<String, Error> {
         .collect();
     let name = name.trim_end_matches('-').to_owned();
     if !atomos_dns::name::is_name(&name, atomos_brake::kept::NAME) {
-        anyhow::bail!(
-            "{} gives no name a project can have -- letters, digits and hyphens, a letter \
+        return Err(Error::message(format!("{} gives no name a project can have -- letters, digits and hyphens, a letter \
              first: run init in a directory named for the project",
-            directory.display()
-        );
+            directory.display())));
     }
     Ok(name)
 }
@@ -297,11 +293,8 @@ fn administrator_named(given: Option<&str>, login: Option<String>) -> Result<Str
             .map(|character| character.to_ascii_lowercase())
             .collect(),
     };
-    anyhow::ensure!(
-        atomos_dns::name::is_name(&name, atomos_brake::kept::NAME),
-        "{name:?} is no name an administrator can have -- letters, digits and hyphens, a letter \
-         first: say yours with --administrator"
-    );
+    if !atomos_dns::name::is_name(&name, atomos_brake::kept::NAME) { return Err(Error::message(format!("{name:?} is no name an administrator can have -- letters, digits and hyphens, a letter \
+         first: say yours with --administrator"))); }
     Ok(name)
 }
 
@@ -813,7 +806,7 @@ mod tests {
         let guard = Some(Guard::taken(&project).expect("taken"));
         let said = format!(
             "{:#}",
-            taken_back(files, "ada", guard, anyhow::anyhow!("cannot finish"))
+            taken_back(files, "ada", guard, Error::message("cannot finish"))
         );
         assert_eq!(said, "cannot finish");
         assert!(
@@ -827,7 +820,7 @@ mod tests {
         let guard = Some(Guard::taken(&project).expect("taken"));
         std::fs::write(beside(&project), "another's\n").expect("made meanwhile");
         let said = atomos_error::said(
-            taken_back(files, "ada", guard, anyhow::anyhow!("cannot finish")).as_ref(),
+            taken_back(files, "ada", guard, Error::message("cannot finish")).as_ref(),
         );
         assert!(
             said.contains("what init made could not be taken back out")

@@ -67,26 +67,30 @@ pub enum Database {
     Group,
 }
 
-/// What makes a line no entry of its database.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The line is no entry of passwd(5).
-    #[error("it is no entry of passwd(5)")]
-    Passwd(#[source] passwd::Error),
-    /// The line is no entry of group(5).
-    #[error("it is no entry of group(5)")]
-    Group(#[source] group::Error),
+atomos_error::error! {
+    /// What makes a line no entry of its database.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The line is no entry of passwd(5).
+        #[error("it is no entry of passwd(5)")]
+        Passwd(#[source] passwd::Error),
+        /// The line is no entry of group(5).
+        #[error("it is no entry of group(5)")]
+        Group(#[source] group::Error),
+    }
 }
 
-/// A database's text that holds a line that is no entry.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("its line {line} is no entry")]
-pub struct Malformed {
-    /// The line's number, counted from one.
-    pub line: usize,
-    /// Why it is none.
-    #[source]
-    pub source: Error,
+atomos_error::error! {
+    /// A database's text that holds a line that is no entry.
+    #[error("its line {line} is no entry")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line's number, counted from one.
+        pub line: usize,
+        /// Why it is none.
+        #[source]
+        pub source: Error,
+    }
 }
 
 impl Database {

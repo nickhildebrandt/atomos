@@ -41,29 +41,31 @@ impl From<tls::Level> for Level {
     }
 }
 
-/// A handshake that failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Failed {
-    /// OpenSSL ended it: with the TLS alert it sent, which QUIC sends as
-    /// the transport error `0x0100` plus it (RFC 9001 section 4.8).
-    #[error("the link's TLS handshake failed: {why}")]
-    Tls {
-        /// The alert.
-        alert: Option<u8>,
-        /// What OpenSSL said.
-        why: Refused,
-    },
-    /// It completed in a way the link's profile refuses: no key exchange,
-    /// another group or suite, no pre-shared key, or a certificate.
-    #[error("the link's TLS handshake completed outside its profile: {0}")]
-    Profile(&'static str),
-    /// OpenSSL refused to make its session or one of its keys.
-    #[error(transparent)]
-    Refused(#[from] Refused),
-    /// It had failed before: a failed handshake reads nothing more and
-    /// answers no key.
-    #[error("the link's TLS handshake failed before")]
-    Ended,
+atomos_error::error! {
+    /// A handshake that failed.
+    #[derive(Debug)]
+    pub enum Failed {
+        /// OpenSSL ended it: with the TLS alert it sent, which QUIC sends as
+        /// the transport error `0x0100` plus it (RFC 9001 section 4.8).
+        #[error("the link's TLS handshake failed: {why}")]
+        Tls {
+            /// The alert.
+            alert: Option<u8>,
+            /// What OpenSSL said.
+            why: Refused,
+        },
+        /// It completed in a way the link's profile refuses: no key exchange,
+        /// another group or suite, no pre-shared key, or a certificate.
+        #[error("the link's TLS handshake completed outside its profile: {0}")]
+        Profile(&'static str),
+        /// OpenSSL refused to make its session or one of its keys.
+        #[error(transparent)]
+        Refused(#[from] Refused),
+        /// It had failed before: a failed handshake reads nothing more and
+        /// answers no key.
+        #[error("the link's TLS handshake failed before")]
+        Ended,
+    }
 }
 
 impl Failed {

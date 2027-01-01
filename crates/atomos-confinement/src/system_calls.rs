@@ -76,50 +76,52 @@ use atomos_syscall::seccomp::{
     X32_SYSTEM_CALL_BIT,
 };
 
-/// A list that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A name no system call has.
-    #[error("line {line} names no system call")]
-    Unknown {
-        /// The line, from 1.
-        line: usize,
-        /// The name.
-        #[source]
-        source: Unknown,
-    },
-    /// A call listed twice.
-    #[error("line {line} lists {call} again")]
-    Twice {
-        /// The line of the second, from 1.
-        line: usize,
-        /// The call.
-        call: SystemCall,
-    },
-    /// A call followed by something that is no reason.
-    #[error("line {line} holds more than a call and its reason: a reason begins with `#`")]
-    Malformed {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A call with a `#` and nothing after it.
-    #[error("line {line} gives {call} a reason with no words in it")]
-    Reasonless {
-        /// The line, from 1.
-        line: usize,
-        /// The call.
-        call: SystemCall,
-    },
-    /// A call no helper's list may hold ([`REFUSED`]).
-    #[error("line {line} lists {call}, which no helper may make: {why}")]
-    Refused {
-        /// The line, from 1.
-        line: usize,
-        /// The call.
-        call: SystemCall,
-        /// Why no helper may make it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// A list that does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A name no system call has.
+        #[error("line {line} names no system call")]
+        Unknown {
+            /// The line, from 1.
+            line: usize,
+            /// The name.
+            #[source]
+            source: Unknown,
+        },
+        /// A call listed twice.
+        #[error("line {line} lists {call} again")]
+        Twice {
+            /// The line of the second, from 1.
+            line: usize,
+            /// The call.
+            call: SystemCall,
+        },
+        /// A call followed by something that is no reason.
+        #[error("line {line} holds more than a call and its reason: a reason begins with `#`")]
+        Malformed {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A call with a `#` and nothing after it.
+        #[error("line {line} gives {call} a reason with no words in it")]
+        Reasonless {
+            /// The line, from 1.
+            line: usize,
+            /// The call.
+            call: SystemCall,
+        },
+        /// A call no helper's list may hold ([`REFUSED`]).
+        #[error("line {line} lists {call}, which no helper may make: {why}")]
+        Refused {
+            /// The line, from 1.
+            line: usize,
+            /// The call.
+            call: SystemCall,
+            /// Why no helper may make it.
+            why: &'static str,
+        },
+    }
 }
 
 /// The calls no helper's list holds, whatever its trace shows, each with
@@ -405,50 +407,52 @@ impl Restriction {
     }
 }
 
-/// Why restrictions were not laid on a list.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Restricted {
-    /// A restriction of a call the list does not hold, which would allow
-    /// what the list does not.
-    #[error("{0} is restricted, and the list does not hold it")]
-    Unlisted(SystemCall),
-    /// A call restricted twice, or both restricted and said unrestricted.
-    #[error("{0} is restricted twice")]
-    Twice(SystemCall),
-    /// A call said unrestricted that is no call of [`COMMANDED`], which
-    /// runs whatever its arguments without saying so.
-    #[error("{0} is said unrestricted, and its meaning lies in no command")]
-    Uncommanded(SystemCall),
-    /// A call said unrestricted with no reason.
-    #[error("{0} is said unrestricted with no reason")]
-    Unreasoned(SystemCall),
-    /// A restriction with no condition, or a condition with no value: the
-    /// first allows the call as the list does, the second never.
-    #[error("{0} is restricted by a condition that holds always or never")]
-    Empty(SystemCall),
-    /// An argument held to values twice in one restriction.
-    #[error("{call} holds its {argument:?} argument to values twice")]
-    ArgumentTwice {
-        /// The call.
-        call: SystemCall,
-        /// The argument.
-        argument: Argument,
-    },
-    /// `clone`, which the list itself lets run only as a thread is made.
-    #[error("clone is restricted by the list itself, to a thread's flags")]
-    Clone,
-    /// A call of [`PROTECTING`], which the list itself lets run only with
-    /// a protection that makes nothing runnable.
-    #[error("{0} is restricted by the list itself, to protections that make nothing runnable")]
-    Protecting(SystemCall),
-    /// `restart_syscall`, which every filter lets run before it reads a
-    /// restriction.
-    #[error("restart_syscall runs in every filter, before any restriction is read")]
-    Always,
-    /// A restriction whose instructions are more than a jump past them
-    /// reaches, 255.
-    #[error("{0}'s restriction holds more values than one filter's jump passes")]
-    TooLong(SystemCall),
+atomos_error::error! {
+    /// Why restrictions were not laid on a list.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Restricted {
+        /// A restriction of a call the list does not hold, which would allow
+        /// what the list does not.
+        #[error("{0} is restricted, and the list does not hold it")]
+        Unlisted(SystemCall),
+        /// A call restricted twice, or both restricted and said unrestricted.
+        #[error("{0} is restricted twice")]
+        Twice(SystemCall),
+        /// A call said unrestricted that is no call of [`COMMANDED`], which
+        /// runs whatever its arguments without saying so.
+        #[error("{0} is said unrestricted, and its meaning lies in no command")]
+        Uncommanded(SystemCall),
+        /// A call said unrestricted with no reason.
+        #[error("{0} is said unrestricted with no reason")]
+        Unreasoned(SystemCall),
+        /// A restriction with no condition, or a condition with no value: the
+        /// first allows the call as the list does, the second never.
+        #[error("{0} is restricted by a condition that holds always or never")]
+        Empty(SystemCall),
+        /// An argument held to values twice in one restriction.
+        #[error("{call} holds its {argument:?} argument to values twice")]
+        ArgumentTwice {
+            /// The call.
+            call: SystemCall,
+            /// The argument.
+            argument: Argument,
+        },
+        /// `clone`, which the list itself lets run only as a thread is made.
+        #[error("clone is restricted by the list itself, to a thread's flags")]
+        Clone,
+        /// A call of [`PROTECTING`], which the list itself lets run only with
+        /// a protection that makes nothing runnable.
+        #[error("{0} is restricted by the list itself, to protections that make nothing runnable")]
+        Protecting(SystemCall),
+        /// `restart_syscall`, which every filter lets run before it reads a
+        /// restriction.
+        #[error("restart_syscall runs in every filter, before any restriction is read")]
+        Always,
+        /// A restriction whose instructions are more than a jump past them
+        /// reaches, 255.
+        #[error("{0}'s restriction holds more values than one filter's jump passes")]
+        TooLong(SystemCall),
+    }
 }
 
 /// What a trace says of a list: the calls it showed that the list does not

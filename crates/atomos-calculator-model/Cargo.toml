@@ -28,6 +28,7 @@ atomos-arguments = { workspace = true }
 # The answers helper of the shell's search started confined, by the
 # desktop's one mechanism for its helpers (decision 0139).
 atomos-confinement = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one printf-style filler of a message's placeholders, which
 # the program fills translations with too: Apache-licensed and GTK-free, so
 # the engine stays free of GTK.
@@ -44,11 +45,8 @@ atomos-syscall = { workspace = true }
 # The file of kept windows replaced whole, the one way
 # (atomos_syscall_process::replacement::replace).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # Debian's Giac, which the algebra's printed commands are handed to and its
 # answers read from in the round-trip tests (decision 0204): only ever a
 # development dependency, as the model never links Giac.

@@ -29,33 +29,35 @@ use atomos_security_documents::evidence::{Digest, Integrity};
 
 use crate::manifest::{Attached, Copied, LaidFile, LaidLink, digest};
 
-/// Why what a copy brought in cannot be recorded.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A tree a copy takes cannot be read from where the configuration
-    /// names it.
-    #[error("reading the tree {0:?} a copy takes")]
-    Tree(String, #[source] Box<sources::Error>),
-    /// A document attached to a copy cannot be read from where the
-    /// configuration names it.
-    #[error("reading the security document {0:?} attached to a copy")]
-    Unread(String, #[source] Unread),
-    /// A document attached to a copy is none the build reads: it changed
-    /// since the configuration was checked.
-    #[error("reading the security document {0:?} attached to a copy")]
-    Unreadable(String, #[source] attachment::Error),
-    /// A document attached to a copy names the SHA-256 of other bytes than
-    /// the finished tree holds of it: it changed, or the copy did, since
-    /// the configuration was checked.
-    #[error(
-        "the security document {0:?} attached to a copy names sha256:{1}, and the image holds \
-         other bytes there"
-    )]
-    OtherBytes(String, String),
-    /// A file a copy took is not in the finished tree: a later step took
-    /// it out.
-    #[error("{0} was copied into the image, and the finished tree does not hold it")]
-    Gone(String),
+atomos_error::error! {
+    /// Why what a copy brought in cannot be recorded.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A tree a copy takes cannot be read from where the configuration
+        /// names it.
+        #[error("reading the tree {0:?} a copy takes")]
+        Tree(String, #[source] Box<sources::Error>),
+        /// A document attached to a copy cannot be read from where the
+        /// configuration names it.
+        #[error("reading the security document {0:?} attached to a copy")]
+        Unread(String, #[source] Unread),
+        /// A document attached to a copy is none the build reads: it changed
+        /// since the configuration was checked.
+        #[error("reading the security document {0:?} attached to a copy")]
+        Unreadable(String, #[source] attachment::Error),
+        /// A document attached to a copy names the SHA-256 of other bytes than
+        /// the finished tree holds of it: it changed, or the copy did, since
+        /// the configuration was checked.
+        #[error(
+            "the security document {0:?} attached to a copy names sha256:{1}, and the image holds \
+             other bytes there"
+        )]
+        OtherBytes(String, String),
+        /// A file a copy took is not in the finished tree: a later step took
+        /// it out.
+        #[error("{0} was copied into the image, and the finished tree does not hold it")]
+        Gone(String),
+    }
 }
 
 /// Every copy of `config`'s, in its order, as the finished tree `rootfs`

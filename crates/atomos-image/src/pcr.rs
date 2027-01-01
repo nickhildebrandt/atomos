@@ -144,44 +144,46 @@ impl Pcr {
     }
 }
 
-/// What can go wrong working out or signing an image's policy.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The image is not one whose sections can be read.
-    #[error(transparent)]
-    Uki(#[from] uki::Error),
-    /// A section is larger loaded than the file holds of it.
-    #[error(
-        "pcr: the section {word} is {loaded} bytes loaded and the file holds {stored} of it; the \
-         stub would measure noughts nobody wrote, and an image of atomos's has no such section"
-    )]
-    Padded {
-        /// The section's name.
-        word: &'static str,
-        /// Its size loaded.
-        loaded: u32,
-        /// What the file holds of it.
-        stored: usize,
-    },
-    /// The stub is not systemd 257's, or does not say whose it is.
-    #[error(
-        "pcr: the image's stub is {found}, and what a stub measures is worked out for systemd \
-         {STUB_RELEASE}'s: another release measures other sections, and a policy signed for the \
-         wrong ones opens nothing"
-    )]
-    Stub {
-        /// What its `.sdmagic` says, or that it has none.
-        found: String,
-    },
-    /// A PCR no PC's TPM has was named.
-    #[error(
-        "pcr: PCR {index} is none of the {PCRS} a PC's TPM has; a selection or a policy of it \
-         would bind fewer PCRs than it was asked to"
-    )]
-    Pcr {
-        /// The number named.
-        index: u8,
-    },
+atomos_error::error! {
+    /// What can go wrong working out or signing an image's policy.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The image is not one whose sections can be read.
+        #[error(transparent)]
+        Uki(#[from] uki::Error),
+        /// A section is larger loaded than the file holds of it.
+        #[error(
+            "pcr: the section {word} is {loaded} bytes loaded and the file holds {stored} of it; the \
+             stub would measure noughts nobody wrote, and an image of atomos's has no such section"
+        )]
+        Padded {
+            /// The section's name.
+            word: &'static str,
+            /// Its size loaded.
+            loaded: u32,
+            /// What the file holds of it.
+            stored: usize,
+        },
+        /// The stub is not systemd 257's, or does not say whose it is.
+        #[error(
+            "pcr: the image's stub is {found}, and what a stub measures is worked out for systemd \
+             {STUB_RELEASE}'s: another release measures other sections, and a policy signed for the \
+             wrong ones opens nothing"
+        )]
+        Stub {
+            /// What its `.sdmagic` says, or that it has none.
+            found: String,
+        },
+        /// A PCR no PC's TPM has was named.
+        #[error(
+            "pcr: PCR {index} is none of the {PCRS} a PC's TPM has; a selection or a policy of it \
+             would bind fewer PCRs than it was asked to"
+        )]
+        Pcr {
+            /// The number named.
+            index: u8,
+        },
+    }
 }
 
 /// `pcr` of the SHA-256 bank extended with `digest`: SHA-256 of the old

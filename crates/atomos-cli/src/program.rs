@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context, Error};
+use atomos_error::{Context, Error};
 use atomos_directories::{Base, Directories};
 use atomos_engine::actions::Seat;
 use atomos_modulekit::sources::Sources;
@@ -108,16 +108,12 @@ fn timed(output: &Output) -> Result<(), Error> {
 /// its record -- refused where `machines` are built.
 fn one_machine_where_asked(machines: usize, named: bool, recorded: bool) -> Result<(), Error> {
     if machines > 1 && named {
-        anyhow::bail!(
-            "--output names one machine's files, and this builds {machines} of them: name the \
-             machine, or leave --output out and each is named after itself"
-        );
+        return Err(Error::message(format!("--output names one machine's files, and this builds {machines} of them: name the \
+             machine, or leave --output out and each is named after itself")));
     }
     if machines > 1 && recorded {
-        anyhow::bail!(
-            "--from-record names one machine's record, and this builds {machines} of them: name \
-             the machine the record is of"
-        );
+        return Err(Error::message(format!("--from-record names one machine's record, and this builds {machines} of them: name \
+             the machine the record is of")));
     }
     Ok(())
 }
@@ -241,11 +237,9 @@ fn named_only_where_a_name_confirms(cli: &Cli) -> Result<(), Error> {
             },
         )
         | (None, _) => Ok(()),
-        (Some(name), _) => anyhow::bail!(
-            "--yes={name} names a device to write over, a machine whose vault is deleted or an \
+        (Some(name), _) => return Err(Error::message(format!("--yes={name} names a device to write over, a machine whose vault is deleted or an \
              infrastructure machine to lock, and this command confirms none of these: --yes \
-             alone says nobody is there"
-        ),
+             alone says nobody is there"))),
     }
 }
 
@@ -594,10 +588,8 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
     let asking = vault::Asking::new(yes);
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     if !breaking && !unbroken.is_empty() {
-        anyhow::bail!(
-            "--unbroken names claims the breaking run does not break, and --leave-out breaking \
-             leaves the run out: give one or the other"
-        );
+        return Err(Error::message("--unbroken names claims the breaking run does not break, and --leave-out breaking \
+             leaves the run out: give one or the other"));
     }
     sarif::reported(
         (
@@ -789,9 +781,7 @@ fn findings_asked(
     test: Option<bool>,
 ) -> Result<Option<&std::path::Path>, Error> {
     if let Some(report) = reports.iter().find(|report| !report.format.of_findings()) {
-        anyhow::ensure!(
-            test == Some(true),
-            "--report {}={} is a report of a test, and {}: --report sarif=<file> writes the \
+        if test != Some(true) { return Err(Error::message(format!("--report {}={} is a report of a test, and {}: --report sarif=<file> writes the \
              findings{}",
             report.format.word(),
             report.file.display(),
@@ -802,17 +792,14 @@ fn findings_asked(
             match test {
                 None => "",
                 Some(_) => ", with or without --test",
-            },
-        );
+            }))); }
     }
     let mut findings = reports.iter().filter(|report| report.format.of_findings());
     let first = findings.next();
     if let (Some(first), Some(second)) = (first, findings.next()) {
-        anyhow::bail!(
-            "--report sarif= is given twice, {} and {}: the findings are written once",
+        return Err(Error::message(format!("--report sarif= is given twice, {} and {}: the findings are written once",
             first.file.display(),
-            second.file.display()
-        );
+            second.file.display())));
     }
     Ok(first.map(|report| report.file.as_path()))
 }
@@ -999,7 +986,7 @@ fn built(
         recipes_only,
     } = asked
     else {
-        anyhow::bail!("atomos build was not asked for");
+        return Err(Error::message("atomos build was not asked for"));
     };
     // A record is read before the project, whose every file is then
     // resolved as the record names its variables (Q-328).
@@ -1332,7 +1319,7 @@ mod tests {
         let mut asked = 0;
         let failed = each_tested(&machines, Ok(vec![1, 2, 3]), |_, made| {
             asked += 1;
-            anyhow::ensure!(*made != 2, "the second failed");
+            if *made == 2 { return Err(Error::message("the second failed")); }
             Ok(())
         })
         .expect_err("a test failed");
@@ -1342,7 +1329,7 @@ mod tests {
         );
         let unbuilt = each_tested(
             &machines,
-            Err::<Vec<u8>, _>(anyhow::anyhow!("a build failed")),
+            Err::<Vec<u8>, _>(Error::message("a build failed")),
             |_, _| panic!("nothing built is tested"),
         )
         .expect_err("the build's failure");

@@ -62,35 +62,44 @@ pub const INTERFACE: ReverseDomainName =
 /// Its version.
 pub const VERSION: u32 = 1;
 
-/// Why a file was not trashed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The call carries no descriptor of the index it names.
-    #[error("the call carries no descriptor of the index it names")]
-    Undescribed,
-    /// The descriptor's flags or status could not be read.
-    #[error("the descriptor could not be looked at")]
-    Descriptor(#[source] Errno),
-    /// `O_PATH` with `O_NOFOLLOW`: a link itself.
-    #[error("the descriptor is a link itself (O_PATH with O_NOFOLLOW)")]
-    Link,
-    /// Opened for writing alone.
-    #[error("the descriptor is opened for writing alone")]
-    WriteOnly,
-    /// The caller may not write the file.
-    #[error("{0} may not write the file it handed over")]
-    Unwritable(App),
-    /// The kernel names no path of the file the portal can reach.
-    #[error("the file has no path the portal reaches")]
-    Unresolved,
-    /// The file's directory could not be opened, or its name there is no
-    /// longer the file: said without the path, a person's file (§12d).
-    #[error("the file's name is no longer the file handed over, or its directory cannot be opened")]
-    Moved(PathBuf),
-    /// The trash did not take the file: its file system keeps none, the
-    /// trash is unusable, or the record or the move failed.
-    #[error("the trash did not take the file")]
-    Trash(#[source] atomos_trash::Error),
+atomos_error::error! {
+    /// Why a file was not trashed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The call carries no descriptor of the index it names.
+        Undescribed,
+        /// The descriptor's flags or status could not be read.
+        Descriptor(#[source] Errno),
+        /// `O_PATH` with `O_NOFOLLOW`: a link itself.
+        Link,
+        /// Opened for writing alone.
+        WriteOnly,
+        /// The caller may not write the file.
+        Unwritable(App),
+        /// The kernel names no path of the file the portal can reach.
+        Unresolved,
+        /// The file's directory could not be opened, or its name there is no
+        /// longer the file: said without the path, a person's file (§12d).
+        Moved(PathBuf),
+        /// The trash did not take the file: its file system keeps none, the
+        /// trash is unusable, or the record or the move failed.
+        Trash(#[source] atomos_trash::Error),
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Undescribed => formatter.write_str("the call carries no descriptor of the index it names"),
+            Self::Descriptor(..) => formatter.write_str("the descriptor could not be looked at"),
+            Self::Link => formatter.write_str("the descriptor is a link itself (O_PATH with O_NOFOLLOW)"),
+            Self::WriteOnly => formatter.write_str("the descriptor is opened for writing alone"),
+            Self::Unwritable(app) => write!(formatter, "{app} may not write the file it handed over"),
+            Self::Unresolved => formatter.write_str("the file has no path the portal reaches"),
+            Self::Moved(..) => formatter.write_str("the file's name is no longer the file handed over, or its directory cannot be opened"),
+            Self::Trash(..) => formatter.write_str("the trash did not take the file"),
+        }
+    }
 }
 
 impl Error {

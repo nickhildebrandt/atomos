@@ -27,15 +27,17 @@ struct Pool {
     unreadable: bool,
 }
 
-/// Why the pool in memory refused a call.
-#[derive(Debug, thiserror::Error)]
-enum Refused {
-    /// The record was not read.
-    #[error("not read")]
-    NotRead,
-    /// The record was not written: the power lost.
-    #[error("not written")]
-    NotWritten,
+atomos_error::error! {
+    /// Why the pool in memory refused a call.
+    #[derive(Debug)]
+    enum Refused {
+        /// The record was not read.
+        #[error("not read")]
+        NotRead,
+        /// The record was not written: the power lost.
+        #[error("not written")]
+        NotWritten,
+    }
 }
 
 impl Store for Pool {
@@ -81,10 +83,12 @@ struct Keyring {
     silent: bool,
 }
 
-/// Why the keyring did not answer.
-#[derive(Debug, thiserror::Error)]
-#[error("the keyring did not answer")]
-struct Silent;
+atomos_error::error! {
+    /// Why the keyring did not answer.
+    #[error("the keyring did not answer")]
+    #[derive(Debug)]
+    struct Silent;
+}
 
 impl Maker for Keyring {
     type Error = Silent;

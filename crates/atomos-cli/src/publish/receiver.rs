@@ -18,7 +18,7 @@ use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{self, Pin, Pinned, Stream, Uninterrupted};
 use atomos_terminal_text::Foreign;
@@ -177,7 +177,7 @@ impl Link for Receiver<'_> {
                 Error::new(error).context(said)
             })?;
         tls.close();
-        anyhow::ensure!(!said.is_empty(), "{} said no report", self.machine);
+        if said.is_empty() { return Err(Error::message(format!("{} said no report", self.machine))); }
         // A machine that carries another's publication refuses this one at
         // once, in the one line a refusal is said in (decision 0098,
         // amended 2026-12-26): its words shown as every text of another is
@@ -185,11 +185,9 @@ impl Link for Receiver<'_> {
         if let Some(Verdict::Refused { said }) =
             std::str::from_utf8(&said).ok().and_then(Verdict::read)
         {
-            anyhow::bail!(
-                "{} refused {principal}: {}",
+            return Err(Error::message(format!("{} refused {principal}: {}",
                 self.machine,
-                Foreign::new(said.as_bytes()).quoted()
-            );
+                Foreign::new(said.as_bytes()).quoted())));
         }
         Ok(said)
     }
@@ -201,9 +199,9 @@ impl Link for Receiver<'_> {
         let verdict = push::answered(&mut conversation, files).map_err(|error| match error {
             push::Error::Asked(ref asked) => {
                 let said = self.unread(&principal, asked);
-                anyhow::Error::new(error).context(said)
+                atomos_error::Error::new(error).context(said)
             }
-            error => anyhow::Error::new(error),
+            error => atomos_error::Error::new(error),
         })?;
         let mut tls = conversation.into_inner();
         let _ = tls.flush();

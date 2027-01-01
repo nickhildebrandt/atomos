@@ -197,7 +197,6 @@ serde = { features = ["derive"], workspace = true }
 # The directory the index's files are written to for Cargo and the tools
 # of the deps stage, out of the repository and removed when the job ends.
 tempfile = { workspace = true }
-thiserror = { workspace = true }
 # cargo-deny's configuration, the manifests' Debian package and Rust's
 # channel manifest, read as TOML (decision 0200, slice CI-4).
 toml = { workspace = true }

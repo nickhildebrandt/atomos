@@ -84,12 +84,14 @@ pub const ISSUED_AGAIN_WITHIN: i64 = policy::INTERNAL_CERTIFICATES.issuing_again
 /// never on a machine whose updates come.
 pub const LAGGING_WITHIN: i64 = 30;
 
-/// What could not be made or read.
-#[derive(Debug, thiserror::Error)]
-#[error("the internal CA: {what}: {why}")]
-pub struct Error {
-    what: &'static str,
-    why: String,
+atomos_error::error! {
+    /// What could not be made or read.
+    #[error("the internal CA: {what}: {why}")]
+    #[derive(Debug)]
+    pub struct Error {
+        what: &'static str,
+        why: String,
+    }
 }
 
 /// An authority: the domain it vouches for, its certificate and its key.

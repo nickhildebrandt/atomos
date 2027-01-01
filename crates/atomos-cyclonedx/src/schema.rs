@@ -258,12 +258,14 @@ pub fn budget(document: &Value) -> u64 {
     values.saturating_mul(PER_VALUE).max(BUDGET)
 }
 
-/// A document whose check would take more steps than its [`budget`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the document could not be checked within {steps} steps of the schema")]
-pub struct Exhausted {
-    /// The steps it was given.
-    pub steps: u64,
+atomos_error::error! {
+    /// A document whose check would take more steps than its [`budget`].
+    #[error("the document could not be checked within {steps} steps of the schema")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Exhausted {
+        /// The steps it was given.
+        pub steps: u64,
+    }
 }
 
 impl Schema {

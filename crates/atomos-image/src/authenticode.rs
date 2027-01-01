@@ -36,33 +36,35 @@ const PKCS_SIGNED_DATA: u16 = 0x0002;
 /// format's "The Attribute Certificate Table (Image Only)").
 const QUADWORD: usize = 8;
 
-/// What could not be signed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not a PE image whose headers say where everything is.
-    #[error("authenticode: not an image a signature can cover: {0}")]
-    NotAnImage(String),
+atomos_error::error! {
+    /// What could not be signed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not a PE image whose headers say where everything is.
+        #[error("authenticode: not an image a signature can cover: {0}")]
+        NotAnImage(String),
 
-    /// A certificate table is there already.
-    #[error(
-        "authenticode: the image is signed already; a UKI is made from the unsigned stub and \
-         signed once, whole"
-    )]
-    Signed,
+        /// A certificate table is there already.
+        #[error(
+            "authenticode: the image is signed already; a UKI is made from the unsigned stub and \
+             signed once, whole"
+        )]
+        Signed,
 
-    /// No signature where one is looked for.
-    #[error("authenticode: the image is not signed")]
-    Unsigned,
+        /// No signature where one is looked for.
+        #[error("authenticode: the image is not signed")]
+        Unsigned,
 
-    /// With its signature, the image would be past what its headers can say.
-    #[error(
-        "authenticode: signed, the image would be {size} bytes and the limit is \
-         {MAX_IMAGE_SIZE}, what a PE image's 32-bit offsets can say"
-    )]
-    TooLarge {
-        /// The size it would have had.
-        size: u64,
-    },
+        /// With its signature, the image would be past what its headers can say.
+        #[error(
+            "authenticode: signed, the image would be {size} bytes and the limit is \
+             {MAX_IMAGE_SIZE}, what a PE image's 32-bit offsets can say"
+        )]
+        TooLarge {
+            /// The size it would have had.
+            size: u64,
+        },
+    }
 }
 
 /// An image read for signing: padded as the signature will find it, with the

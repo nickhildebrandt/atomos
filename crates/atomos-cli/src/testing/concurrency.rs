@@ -53,7 +53,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 use atomos_qemu::machine::Display;
 use atomos_qemu::reservation::needed;
@@ -716,7 +716,7 @@ mod tests {
             tested.lock().expect("not poisoned").push(index);
             match index {
                 1 => Ok(()),
-                _ => Err(anyhow::anyhow!("test {index} failed")),
+                _ => Err(Error::message(format!("test {index} failed"))),
             }
         });
         assert_eq!(
@@ -731,12 +731,12 @@ mod tests {
             "each tested whether another failed or not"
         );
         // One alone, the machine's memory not asked for.
-        let unread = || Err(anyhow::anyhow!("no memory said"));
+        let unread = || Err(Error::message("no memory said"));
         let alone = super::tested(&tests[1..2], (None, unread), &output, |_| Ok(()));
         assert!(alone.is_ok());
         // Several, where it cannot be said: none tested.
         let refused = super::tested(&tests, (None, unread), &output, |_| {
-            Err(anyhow::anyhow!("tested"))
+            Err(Error::message("tested"))
         });
         assert_eq!(
             refused.map_err(|error| error.to_string()),

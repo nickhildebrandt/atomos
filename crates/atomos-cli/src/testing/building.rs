@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, bail};
+use atomos_error::{Context as _, Error};
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
 use atomos_cache::usage::Reference;
@@ -375,13 +375,11 @@ fn own_keys(config: &Path) -> Result<PathBuf, Error> {
         .filter(|file| std::fs::symlink_metadata(keys.join(file)).is_err())
         .collect();
     if !missing.is_empty() {
-        bail!(
-            "{} holds no {}: not the set of keys the prober is built with. They are its own \
+        return Err(Error::message(format!("{} holds no {}: not the set of keys the prober is built with. They are its own \
              and trusted by nothing else: remove {} and the next test makes them again",
             keys.display(),
             missing.join(" and no "),
-            keys.display()
-        );
+            keys.display())));
     }
     Ok(keys)
 }
@@ -774,12 +772,10 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
     let at = image.with_extension("manifest.json");
     if !at.exists() {
-        bail!(
-            "no record beside {}, so what it keeps is not known: a test lays atomos-testd over \
+        return Err(Error::message(format!("no record beside {}, so what it keeps is not known: a test lays atomos-testd over \
              it only where {} says the image keeps every library it is linked against",
             image.display(),
-            at.display()
-        );
+            at.display())));
     }
     let record =
         std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
@@ -792,13 +788,11 @@ pub(super) fn keeps_what_testd_links(image: &Path) -> Result<(), Error> {
     if lacking.is_empty() {
         return Ok(());
     }
-    bail!(
-        "{}: atomos-testd, which a test lays over it, is linked against {}, which the image \
+    return Err(Error::message(format!("{}: atomos-testd, which a test lays over it, is linked against {}, which the image \
          does not keep, as {} says: no test can be asked of it",
         image.display(),
         lacking.join(", "),
-        at.display()
-    )
+        at.display())))
 }
 
 /// The image a test boots, made from the UKI that ships
@@ -1019,7 +1013,7 @@ pub(super) mod tests {
         let failed = a_run("failed");
         let said = super::finished(
             &failed,
-            Err(anyhow::anyhow!("2 of 9 claims do not hold")),
+            Err(Error::message("2 of 9 claims do not hold")),
             Some(into.clone().into_os_string()),
         )
         .expect_err("failed as tested");
@@ -2002,7 +1996,7 @@ pub(super) mod tests {
                 let record = command.root().join("prober.manifest.json");
                 drop(crate::cache::Caching::opened(command, false, &record).expect("opened"));
                 if failing {
-                    anyhow::bail!("the build's own error");
+                    return Err(Error::message("the build's own error"));
                 }
                 Ok(crate::build::Made {
                     measured: crate::testing::measuring::Measured::default(),
@@ -2087,12 +2081,10 @@ pub(super) mod tests {
             Option<&atomos_engine::actions::Seat<'_>>,
         )| {
             let config = machine.place().file();
-            anyhow::bail!(
-                "{:?} {:?} {}",
+            return Err(Error::message(format!("{:?} {:?} {}",
                 std::fs::read_to_string(config).ok(),
                 std::fs::read_to_string(config.with_file_name("prober.inputs")).ok(),
-                crate::lock::kept_beside(config).exists()
-            )
+                crate::lock::kept_beside(config).exists())))
         };
         let said = super::prober_made(
             (root, &at),

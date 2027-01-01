@@ -158,24 +158,26 @@ pub struct Split {
     pub drift: i64,
 }
 
-/// Why a resume was not split.
-#[derive(Debug, thiserror::Error)]
-pub enum Unsplit {
-    /// The recorder failed.
-    #[error("the recorder failed")]
-    Recorder(#[source] recorder::Error),
-    /// The trace does not read.
-    #[error("its trace does not read")]
-    Unread(#[source] trace::Error),
-    /// The trace lost events.
-    #[error("its trace lost {0} events")]
-    Lost(u64),
-    /// The trace holds no mark of the wall clock.
-    #[error("its trace holds no mark of the wall clock")]
-    Unmarked,
-    /// The trace holds no step the split needs.
-    #[error("its trace holds no {0} after the sleep")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// Why a resume was not split.
+    #[derive(Debug)]
+    pub enum Unsplit {
+        /// The recorder failed.
+        #[error("the recorder failed")]
+        Recorder(#[source] recorder::Error),
+        /// The trace does not read.
+        #[error("its trace does not read")]
+        Unread(#[source] trace::Error),
+        /// The trace lost events.
+        #[error("its trace lost {0} events")]
+        Lost(u64),
+        /// The trace holds no mark of the wall clock.
+        #[error("its trace holds no mark of the wall clock")]
+        Unmarked,
+        /// The trace holds no step the split needs.
+        #[error("its trace holds no {0} after the sleep")]
+        Missing(&'static str),
+    }
 }
 
 /// The resume in `trace` split against the wall clock's `alarm` and

@@ -216,27 +216,29 @@ pub struct Header {
     pub seen: Seen,
 }
 
-/// Why bytes are no batch, or a batch's entries no entries.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Not CBOR as the reader admits it.
-    #[error("not a batch's CBOR")]
-    Cbor(#[source] atomos_cbor::Error),
-    /// A part that is not what the form says stands there.
-    #[error("the batch's {part} is not what its form says")]
-    Part {
-        /// The part.
-        part: &'static str,
-    },
-    /// Another version of the format.
-    #[error("the batch is of the format's version {version}, and this reader reads 1")]
-    Version {
-        /// The version it names.
-        version: u64,
-    },
-    /// A wrap by a suite not on the list.
-    #[error(transparent)]
-    Unlisted(#[from] Unlisted),
+atomos_error::error! {
+    /// Why bytes are no batch, or a batch's entries no entries.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Not CBOR as the reader admits it.
+        #[error("not a batch's CBOR")]
+        Cbor(#[source] atomos_cbor::Error),
+        /// A part that is not what the form says stands there.
+        #[error("the batch's {part} is not what its form says")]
+        Part {
+            /// The part.
+            part: &'static str,
+        },
+        /// Another version of the format.
+        #[error("the batch is of the format's version {version}, and this reader reads 1")]
+        Version {
+            /// The version it names.
+            version: u64,
+        },
+        /// A wrap by a suite not on the list.
+        #[error(transparent)]
+        Unlisted(#[from] Unlisted),
+    }
 }
 
 /// The part `part` where it is not what it should be.
@@ -254,18 +256,20 @@ pub struct Signed {
     entries: Vec<Value>,
 }
 
-/// A batch's signature could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// The composite key did not sign.
-    #[error("the batch was not signed")]
-    Signed(#[from] atomos_cryptography::signature::Unsigned),
-    /// It would be longer than one entry of the log holds.
-    #[error("the batch is {length} bytes, and an entry of the log holds {LONGEST}")]
-    Long {
-        /// How long it would be.
-        length: usize,
-    },
+atomos_error::error! {
+    /// A batch's signature could not be made.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// The composite key did not sign.
+        #[error("the batch was not signed")]
+        Signed(#[from] atomos_cryptography::signature::Unsigned),
+        /// It would be longer than one entry of the log holds.
+        #[error("the batch is {length} bytes, and an entry of the log holds {LONGEST}")]
+        Long {
+            /// How long it would be.
+            length: usize,
+        },
+    }
 }
 
 impl Signed {

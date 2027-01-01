@@ -137,26 +137,28 @@ const FREE: std::ops::Range<u8> = 1..33;
 /// was taken.
 const FREE_NAMES: &str = "every name of wayland-1 to wayland-32";
 
-/// Why a socket was not bound in its directory, named by the directory and
-/// the name the compositor asked for.
-#[derive(Debug, thiserror::Error)]
-pub enum Unbound {
-    /// The socket's lock file could not be made in the directory: the
-    /// directory is not there, or is not the process's to write in.
-    #[error("the lock file of a socket could not be made in {}", .0.display())]
-    Unwritable(PathBuf),
-    /// The name is held by another compositor, whose lock is on its file.
-    #[error("{0} is held by another compositor")]
-    Taken(String),
-    /// The socket itself could not be bound, or an old one removed.
-    #[error("{} could not be bound", .path.display())]
-    Io {
-        /// The socket's path.
-        path: PathBuf,
-        /// What the kernel answered.
-        #[source]
-        source: io::Error,
-    },
+atomos_error::error! {
+    /// Why a socket was not bound in its directory, named by the directory and
+    /// the name the compositor asked for.
+    #[derive(Debug)]
+    pub enum Unbound {
+        /// The socket's lock file could not be made in the directory: the
+        /// directory is not there, or is not the process's to write in.
+        #[error("the lock file of a socket could not be made in {}", .0.display())]
+        Unwritable(PathBuf),
+        /// The name is held by another compositor, whose lock is on its file.
+        #[error("{0} is held by another compositor")]
+        Taken(String),
+        /// The socket itself could not be bound, or an old one removed.
+        #[error("{} could not be bound", path.display())]
+        Io {
+            /// The socket's path.
+            path: PathBuf,
+            /// What the kernel answered.
+            #[source]
+            source: io::Error,
+        },
+    }
 }
 
 impl ListeningSocketSource {

@@ -45,63 +45,69 @@ pub enum Answer {
     },
 }
 
-/// Why a call was not answered as its [`Answer`] said, or the listener
-/// could not go on.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// The listener has no answer for the call.
-    #[error("{call} is no call this listener answers")]
-    NotAnswered {
-        /// The call, by its name.
-        call: &'static str,
-    },
-    /// The caller's memory could not be opened.
-    #[error("the memory of process {pid}, which waits in {call}, could not be opened")]
-    Opened {
-        /// The call.
-        call: &'static str,
-        /// The caller, in the listener's PID namespace.
-        pid: u32,
-        /// Why not.
-        source: std::io::Error,
-    },
-    /// The caller no longer waited once its memory was opened.
-    #[error("process {pid} no longer waits in {call}")]
-    Gone {
-        /// The call.
-        call: &'static str,
-        /// The caller.
-        pid: u32,
-        /// What the kernel answered.
-        source: Errno,
-    },
-    /// What the call returns could not be written into the caller's buffer.
-    #[error("the buffer process {pid} gave {call} could not be written")]
-    Unwritten {
-        /// The call.
-        call: &'static str,
-        /// The caller.
-        pid: u32,
-        /// Why not.
-        source: std::io::Error,
-    },
-    /// The answer was refused.
-    #[error("the answer to process {pid}'s {call} was refused")]
-    Refused {
-        /// The call.
-        call: &'static str,
-        /// The caller.
-        pid: u32,
-        /// What the kernel answered.
-        source: Errno,
-    },
-    /// The thread that answers could not confine itself.
-    #[error("the thread that answers could not confine itself")]
-    Confined(#[source] Errno),
-    /// The listener refused to hand over a call or to take an answer: no
-    /// call is answered from here on.
-    #[error("the listener could not be read")]
-    Listener(#[source] Errno),
+atomos_error::error! {
+    /// Why a call was not answered as its [`Answer`] said, or the listener
+    /// could not go on.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// The listener has no answer for the call.
+        #[error("{call} is no call this listener answers")]
+        NotAnswered {
+            /// The call, by its name.
+            call: &'static str,
+        },
+        /// The caller's memory could not be opened.
+        #[error("the memory of process {pid}, which waits in {call}, could not be opened")]
+        Opened {
+            /// The call.
+            call: &'static str,
+            /// The caller, in the listener's PID namespace.
+            pid: u32,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The caller no longer waited once its memory was opened.
+        #[error("process {pid} no longer waits in {call}")]
+        Gone {
+            /// The call.
+            call: &'static str,
+            /// The caller.
+            pid: u32,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// What the call returns could not be written into the caller's buffer.
+        #[error("the buffer process {pid} gave {call} could not be written")]
+        Unwritten {
+            /// The call.
+            call: &'static str,
+            /// The caller.
+            pid: u32,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The answer was refused.
+        #[error("the answer to process {pid}'s {call} was refused")]
+        Refused {
+            /// The call.
+            call: &'static str,
+            /// The caller.
+            pid: u32,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// The thread that answers could not confine itself.
+        #[error("the thread that answers could not confine itself")]
+        Confined(#[source] Errno),
+        /// The listener refused to hand over a call or to take an answer: no
+        /// call is answered from here on.
+        #[error("the listener could not be read")]
+        Listener(#[source] Errno),
+    }
 }
 
 /// What became of a call [`answer_one`] took.

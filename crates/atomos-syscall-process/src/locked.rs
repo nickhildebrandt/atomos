@@ -82,16 +82,25 @@ pub fn opened(path: &Path, make: bool) -> Result<File, std::io::Error> {
 #[derive(Debug)]
 pub struct Locked(File);
 
-/// Why a lock was not taken at once.
-#[derive(Debug, thiserror::Error)]
-pub enum Untaken {
-    /// Another holds it, or a lock it does not share: `file` is handed back,
-    /// to wait for it or to say so.
-    #[error("the lock is held by another")]
-    Held(File),
-    /// The kernel refused it.
-    #[error("the lock could not be taken")]
-    Failed(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a lock was not taken at once.
+    #[derive(Debug)]
+    pub enum Untaken {
+        /// Another holds it, or a lock it does not share: `file` is handed back,
+        /// to wait for it or to say so.
+        Held(File),
+        /// The kernel refused it.
+        Failed(#[source] std::io::Error),
+    }
+}
+
+impl std::fmt::Display for Untaken {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Held(..) => formatter.write_str("the lock is held by another"),
+            Self::Failed(..) => formatter.write_str("the lock could not be taken"),
+        }
+    }
 }
 
 #[expect(
@@ -206,22 +215,31 @@ impl Locked {
     }
 }
 
-/// Why a lock was not taken by its deadline ([`Locked::exclusive_by`],
-/// [`Locked::shared_by`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unwaited {
-    /// Another held it until the deadline: `file` is handed back, to say
-    /// so.
-    #[error("the lock is held by another")]
-    Held(File),
-    /// Another held it, and no thread could be started to wait for it in:
-    /// what the system said of the thread.
-    #[error("the lock is held by another, and no thread could be started to wait for it")]
-    Unthreaded(#[source] std::io::Error),
-    /// The kernel refused the lock, or the file's description of the wait's
-    /// own.
-    #[error("the lock could not be taken")]
-    Failed(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a lock was not taken by its deadline ([`Locked::exclusive_by`],
+    /// [`Locked::shared_by`]).
+    #[derive(Debug)]
+    pub enum Unwaited {
+        /// Another held it until the deadline: `file` is handed back, to say
+        /// so.
+        Held(File),
+        /// Another held it, and no thread could be started to wait for it in:
+        /// what the system said of the thread.
+        Unthreaded(#[source] std::io::Error),
+        /// The kernel refused the lock, or the file's description of the wait's
+        /// own.
+        Failed(#[source] std::io::Error),
+    }
+}
+
+impl std::fmt::Display for Unwaited {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Held(..) => formatter.write_str("the lock is held by another"),
+            Self::Unthreaded(..) => formatter.write_str("the lock is held by another, and no thread could be started to wait for it"),
+            Self::Failed(..) => formatter.write_str("the lock could not be taken"),
+        }
+    }
 }
 
 /// How a lock is held.

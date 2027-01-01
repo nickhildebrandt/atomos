@@ -132,43 +132,45 @@ pub enum Source {
     Variable,
 }
 
-/// Why an argument vector asks nothing.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}", String::from_utf8_lossy(&self.text()))]
-pub enum Refusal {
-    /// The scanner's refusal, as glibc words it.
-    Scan(Refused),
-    /// A flag taken only whole, given by a prefix (GNU's `rm`: "you may not
-    /// abbreviate the --no-preserve-root option").
-    Abbreviated(&'static str),
-    /// A word where a command is named that names none.
-    UnknownCommand {
-        /// The word.
-        word: OsString,
-        /// The command whose name is nearest, where one is near.
-        nearest: Option<&'static str>,
-    },
-    /// No command named where one must be.
-    MissingCommand,
-    /// An operand missing.
-    MissingOperand(&'static str),
-    /// A word no operand takes.
-    ExtraOperand(OsString),
-    /// An argument its flag, variable or operand cannot read.
-    InvalidArgument {
-        /// The flag (`--sort`), variable or operand (`MACHINE`).
-        of: String,
-        /// The word.
-        word: OsString,
-        /// Why.
-        why: Why,
-    },
-    /// Two flags given together that never go together.
-    Conflict(String, String),
-    /// A flag given without one it needs.
-    Requires(String, String),
-    /// None of the flags of which one must be given.
-    Missing(Vec<String>),
+atomos_error::error! {
+    /// Why an argument vector asks nothing.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    #[error("{}", String::from_utf8_lossy(&self.text()))]
+    pub enum Refusal {
+        /// The scanner's refusal, as glibc words it.
+        Scan(Refused),
+        /// A flag taken only whole, given by a prefix (GNU's `rm`: "you may not
+        /// abbreviate the --no-preserve-root option").
+        Abbreviated(&'static str),
+        /// A word where a command is named that names none.
+        UnknownCommand {
+            /// The word.
+            word: OsString,
+            /// The command whose name is nearest, where one is near.
+            nearest: Option<&'static str>,
+        },
+        /// No command named where one must be.
+        MissingCommand,
+        /// An operand missing.
+        MissingOperand(&'static str),
+        /// A word no operand takes.
+        ExtraOperand(OsString),
+        /// An argument its flag, variable or operand cannot read.
+        InvalidArgument {
+            /// The flag (`--sort`), variable or operand (`MACHINE`).
+            of: String,
+            /// The word.
+            word: OsString,
+            /// Why.
+            why: Why,
+        },
+        /// Two flags given together that never go together.
+        Conflict(String, String),
+        /// A flag given without one it needs.
+        Requires(String, String),
+        /// None of the flags of which one must be given.
+        Missing(Vec<String>),
+    }
 }
 
 /// Why an argument was refused.
@@ -185,18 +187,20 @@ pub enum Why {
     Unreadable(Unreadable),
 }
 
-/// A refused argument vector: what was refused, under which command, and
-/// the status the program exits with.
-#[derive(Debug, Clone, thiserror::Error)]
-#[error("{refusal}")]
-pub struct Error {
-    /// The root and the commands named before the refusal, whose help the
-    /// report points to.
-    pub path: Vec<&'static Command>,
-    /// What was refused.
-    pub refusal: Refusal,
-    /// The program's usage status.
-    pub status: u8,
+atomos_error::error! {
+    /// A refused argument vector: what was refused, under which command, and
+    /// the status the program exits with.
+    #[error("{refusal}")]
+    #[derive(Debug, Clone)]
+    pub struct Error {
+        /// The root and the commands named before the refusal, whose help the
+        /// report points to.
+        pub path: Vec<&'static Command>,
+        /// What was refused.
+        pub refusal: Refusal,
+        /// The program's usage status.
+        pub status: u8,
+    }
 }
 
 impl Error {

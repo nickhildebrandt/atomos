@@ -21,28 +21,30 @@ use gstreamer::prelude::*;
 use crate::devices::Devices;
 use crate::recording::Recording;
 
-/// Why a recording could not be played.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `GStreamer` could not start.
-    #[error("GStreamer could not start")]
-    Started(#[source] glib::Error),
-    /// An element could not be made: its plugin is missing.
-    #[error("GStreamer could not make the element {element}")]
-    Element {
-        /// The element's factory.
-        element: &'static str,
-        /// What `GStreamer` said.
-        #[source]
-        source: glib::BoolError,
-    },
-    /// The pipeline failed while it played.
-    #[error("the player failed")]
-    Stream {
-        /// What `GStreamer` said.
-        #[source]
-        source: glib::Error,
-    },
+atomos_error::error! {
+    /// Why a recording could not be played.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `GStreamer` could not start.
+        #[error("GStreamer could not start")]
+        Started(#[source] glib::Error),
+        /// An element could not be made: its plugin is missing.
+        #[error("GStreamer could not make the element {element}")]
+        Element {
+            /// The element's factory.
+            element: &'static str,
+            /// What `GStreamer` said.
+            #[source]
+            source: glib::BoolError,
+        },
+        /// The pipeline failed while it played.
+        #[error("the player failed")]
+        Stream {
+            /// What `GStreamer` said.
+            #[source]
+            source: glib::Error,
+        },
+    }
 }
 
 glib::wrapper! {

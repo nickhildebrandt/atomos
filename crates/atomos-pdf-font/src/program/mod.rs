@@ -191,40 +191,42 @@ const MOST_UNITS_PER_EM: u16 = 16384;
 /// millions of records costs no more to judge.
 const MOST_RECORDS_DRAWN: usize = skrifa::raw::limits::MAX_COMPOSITE_EDGES;
 
-/// Why a font program is not read, each condition a variant; its words
-/// ([`Error::cause`]) are the cause its diagnostic says, naming nothing of
-/// the document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Error {
-    /// The document's budget stopped the decode of the program's stream.
-    #[error("{}", self.cause())]
-    DecodeStopped,
-    /// `skrifa` reads no font in the bytes: why, by the format their first
-    /// bytes give ([`unread_cause`]).
-    #[error("{}", self.cause())]
-    Unread(&'static str),
-    /// `head`'s `unitsPerEm` lies outside 16 to 16384.
-    #[error("{}", self.cause())]
-    UnitsPerEm,
-    /// `head`'s `indexToLocFormat` is neither 0 nor 1, and `loca`'s length
-    /// fits neither format ([`loca_is_long`]).
-    #[error("{}", self.cause())]
-    LocaFitsNoFormat,
-    /// `head`'s `indexToLocFormat` is neither 0 nor 1, and `maxp`, whose
-    /// count of glyphs `loca`'s length is judged by, cannot be read.
-    #[error("{}", self.cause())]
-    LocaUnmeasured,
-    /// `head`'s `indexToLocFormat` is neither 0 nor 1, `loca` holds long
-    /// offsets, and the repair could not rewrite them.
-    #[error("{}", self.cause())]
-    LocaUnrewritten,
-    /// A TrueType font's program is no SFNT.
-    #[error("{}", self.cause())]
-    NoSfnt,
-    /// A Type 1 program's clear text holds a value its reader cannot hold
-    /// ([`cleartext::refusal`]).
-    #[error("{}", self.cause())]
-    Type1(cleartext::Refusal),
+atomos_error::error! {
+    /// Why a font program is not read, each condition a variant; its words
+    /// ([`Error::cause`]) are the cause its diagnostic says, naming nothing of
+    /// the document.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum Error {
+        /// The document's budget stopped the decode of the program's stream.
+        DecodeStopped,
+        /// `skrifa` reads no font in the bytes: why, by the format their first
+        /// bytes give ([`unread_cause`]).
+        Unread(&'static str),
+        /// `head`'s `unitsPerEm` lies outside 16 to 16384.
+        UnitsPerEm,
+        /// `head`'s `indexToLocFormat` is neither 0 nor 1, and `loca`'s length
+        /// fits neither format ([`loca_is_long`]).
+        LocaFitsNoFormat,
+        /// `head`'s `indexToLocFormat` is neither 0 nor 1, and `maxp`, whose
+        /// count of glyphs `loca`'s length is judged by, cannot be read.
+        LocaUnmeasured,
+        /// `head`'s `indexToLocFormat` is neither 0 nor 1, `loca` holds long
+        /// offsets, and the repair could not rewrite them.
+        LocaUnrewritten,
+        /// A TrueType font's program is no SFNT.
+        NoSfnt,
+        /// A Type 1 program's clear text holds a value its reader cannot hold
+        /// ([`cleartext::refusal`]).
+        Type1(cleartext::Refusal),
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DecodeStopped | Self::Unread(..) | Self::UnitsPerEm | Self::LocaFitsNoFormat | Self::LocaUnmeasured | Self::LocaUnrewritten | Self::NoSfnt | Self::Type1(..) => write!(formatter, "{}", self.cause()),
+        }
+    }
 }
 
 impl Error {

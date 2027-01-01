@@ -18,20 +18,22 @@ use std::cmp::Ordering;
 use atomos_dns::message::{self, Message, OPCODE_QUERY, Question, RCODE_NOERROR};
 use atomos_dns::name::Name;
 
-/// Why a datagram is no mDNS message to read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It is no DNS message, as atomos-dns's one reader reads one.
-    #[error("no DNS message")]
-    Wire(#[from] atomos_dns::Error),
-    /// Its operation is not a standard query, which every receiver ignores
-    /// (RFC 6762 section 18.3).
-    #[error("the operation {0}, which every receiver ignores (RFC 6762, section 18.3)")]
-    Operation(u8),
-    /// It says a response code, which every receiver ignores (RFC 6762
-    /// section 18.11).
-    #[error("the response code {0}, which every receiver ignores (RFC 6762, section 18.11)")]
-    ResponseCode(u8),
+atomos_error::error! {
+    /// Why a datagram is no mDNS message to read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It is no DNS message, as atomos-dns's one reader reads one.
+        #[error("no DNS message")]
+        Wire(#[from] atomos_dns::Error),
+        /// Its operation is not a standard query, which every receiver ignores
+        /// (RFC 6762 section 18.3).
+        #[error("the operation {0}, which every receiver ignores (RFC 6762, section 18.3)")]
+        Operation(u8),
+        /// It says a response code, which every receiver ignores (RFC 6762
+        /// section 18.11).
+        #[error("the response code {0}, which every receiver ignores (RFC 6762, section 18.11)")]
+        ResponseCode(u8),
+    }
 }
 
 /// The mDNS message `input` is (CONTRIBUTING §5d rule 17).

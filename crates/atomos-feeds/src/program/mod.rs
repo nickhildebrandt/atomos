@@ -266,100 +266,100 @@ fn resolved(name: &str) -> Vec<IpAddr> {
     )
 }
 
-/// Why a feed's version was not kept.
-#[derive(Debug, thiserror::Error)]
-enum Failure {
-    /// abuse.ch's key could not be read.
-    #[error("abuse.ch's key, the credential {CREDENTIAL}, could not be read")]
-    Key(#[source] atomos_secret::credential::Error),
-    /// abuse.ch's key is none it issues.
-    #[error("abuse.ch's key, the credential {CREDENTIAL}")]
-    NoKey(#[from] feed::NoKey),
-    /// The version could not be fetched.
-    #[error(transparent)]
-    Fetch(#[from] fetch::Error),
-    /// A provider's zone that does not read.
-    #[error("what was fetched is no response policy zone of blocked names")]
-    Zone(#[from] rpz::Error),
-    /// A list of addresses that does not read.
-    #[error("what was fetched is no list of addresses")]
-    Addresses(#[from] addresses::Error),
-    /// A list of networks that does not read.
-    #[error("what was fetched is no list of networks")]
-    Networks(#[from] networks::Error),
-    /// A database of countries that does not read.
-    #[error("what was fetched is no database of countries")]
-    Countries(#[from] countries::Error),
-    /// A database of countries that lost one a service is narrowed to: a
-    /// set of countries then holds nothing of it.
-    #[error("what was fetched locates no range in {country}, which a service is narrowed to")]
-    Lost {
-        /// The country.
-        country: Country,
-    },
-    /// Nothing at the feed's address.
-    #[error("there is nothing at {address} (404)")]
-    Absent {
-        /// The address, as a line may say it.
-        address: String,
-    },
-    /// A version that read, and is refused.
-    #[error("what was fetched is refused")]
-    Refused(#[from] kept::Refusal),
-    /// The collection's credentials could not be read.
-    #[error(
-        "the collection's credentials, the credential {}, could not be read",
-        collection::CREDENTIAL
-    )]
-    Credentials(#[source] atomos_secret::credential::Error),
-    /// The collection's credentials are none HTTP Basic sends.
-    #[error(
-        "the collection's credentials, the credential {}",
-        collection::CREDENTIAL
-    )]
-    NoCredentials(#[from] collection::NoCredentials),
-    /// The collection fetched, and its URL not in the settings.
-    #[error("the settings name the collection, and not its URL")]
-    Unlocated,
-    /// A page of the collection that is no envelope.
-    #[error("page {pages} of the collection")]
-    Page {
-        /// How many pages were fetched, this one among them.
-        pages: usize,
-        /// Why.
-        #[source]
-        source: stix::Error,
-    },
-    /// A page that says more is to be had, and not how it is asked.
-    #[error(
-        "page {pages} of the collection says it has more, and names neither a `next` nor a \
-         moment after its last object, other than the page before's, to ask it by"
-    )]
-    Unpaged {
-        /// How many pages were fetched.
-        pages: usize,
-    },
-    /// More pages than a collection is ever asked in.
-    #[error(
-        "the collection still says it has more after {} pages, the most it is asked in",
-        collection::MOST_PAGES
-    )]
-    Endless,
-    /// Pages that take longer together than one version may.
-    #[error(
-        "the collection's pages took longer than the {} seconds one version may",
-        fetch::WHOLE.as_secs()
-    )]
-    Slow,
-    /// Pages that weigh more together than a version may.
-    #[error(
-        "the collection's pages weigh more than the {} bytes a version may",
-        feed::HEAVIEST
-    )]
-    Heavy,
-    /// What is kept could not be read or written.
-    #[error("the version kept")]
-    Kept(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a feed's version was not kept.
+    #[derive(Debug)]
+    enum Failure {
+        /// abuse.ch's key could not be read.
+        #[error("abuse.ch's key, the credential {CREDENTIAL}, could not be read")]
+        Key(#[source] atomos_secret::credential::Error),
+        /// abuse.ch's key is none it issues.
+        #[error("abuse.ch's key, the credential {CREDENTIAL}")]
+        NoKey(#[from] feed::NoKey),
+        /// The version could not be fetched.
+        #[error(transparent)]
+        Fetch(#[from] fetch::Error),
+        /// A provider's zone that does not read.
+        #[error("what was fetched is no response policy zone of blocked names")]
+        Zone(#[from] rpz::Error),
+        /// A list of addresses that does not read.
+        #[error("what was fetched is no list of addresses")]
+        Addresses(#[from] addresses::Error),
+        /// A list of networks that does not read.
+        #[error("what was fetched is no list of networks")]
+        Networks(#[from] networks::Error),
+        /// A database of countries that does not read.
+        #[error("what was fetched is no database of countries")]
+        Countries(#[from] countries::Error),
+        /// A database of countries that lost one a service is narrowed to: a
+        /// set of countries then holds nothing of it.
+        #[error("what was fetched locates no range in {country}, which a service is narrowed to")]
+        Lost {
+            /// The country.
+            country: Country,
+        },
+        /// Nothing at the feed's address.
+        #[error("there is nothing at {address} (404)")]
+        Absent {
+            /// The address, as a line may say it.
+            address: String,
+        },
+        /// A version that read, and is refused.
+        #[error("what was fetched is refused")]
+        Refused(#[from] kept::Refusal),
+        /// The collection's credentials could not be read.
+        #[error(
+            "the collection's credentials, the credential {}, could not be read", collection::CREDENTIAL
+        )]
+        Credentials(#[source] atomos_secret::credential::Error),
+        /// The collection's credentials are none HTTP Basic sends.
+        #[error(
+            "the collection's credentials, the credential {}", collection::CREDENTIAL
+        )]
+        NoCredentials(#[from] collection::NoCredentials),
+        /// The collection fetched, and its URL not in the settings.
+        #[error("the settings name the collection, and not its URL")]
+        Unlocated,
+        /// A page of the collection that is no envelope.
+        #[error("page {pages} of the collection")]
+        Page {
+            /// How many pages were fetched, this one among them.
+            pages: usize,
+            /// Why.
+            #[source]
+            source: stix::Error,
+        },
+        /// A page that says more is to be had, and not how it is asked.
+        #[error(
+            "page {pages} of the collection says it has more, and names neither a `next` nor a \
+             moment after its last object, other than the page before's, to ask it by"
+        )]
+        Unpaged {
+            /// How many pages were fetched.
+            pages: usize,
+        },
+        /// More pages than a collection is ever asked in.
+        #[error(
+            "the collection still says it has more after {} pages, the most it is asked in",
+            collection::MOST_PAGES
+        )]
+        Endless,
+        /// Pages that take longer together than one version may.
+        #[error(
+            "the collection's pages took longer than the {} seconds one version may",
+            fetch::WHOLE.as_secs()
+        )]
+        Slow,
+        /// Pages that weigh more together than a version may.
+        #[error(
+            "the collection's pages weigh more than the {} bytes a version may",
+            feed::HEAVIEST
+        )]
+        Heavy,
+        /// What is kept could not be read or written.
+        #[error("the version kept")]
+        Kept(#[source] std::io::Error),
+    }
 }
 
 /// What became of a feed whose publisher was asked.

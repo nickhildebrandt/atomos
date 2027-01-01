@@ -153,9 +153,11 @@ mod tests {
     /// once.
     #[test]
     fn a_chain_is_said_by_the_caller_s_words_for_each_error() {
-        #[derive(Debug, thiserror::Error)]
-        #[error("the file could not be read")]
-        struct Unread(#[source] std::io::Error);
+        atomos_error::error! {
+            #[error("the file could not be read")]
+            #[derive(Debug)]
+            struct Unread(#[source] std::io::Error);
+        }
         let error = Unread(std::io::Error::other("/home/ada/quillwort.txt is gone"));
         let withheld = |cause: &(dyn std::error::Error + 'static)| {
             if cause.is::<std::io::Error>() {

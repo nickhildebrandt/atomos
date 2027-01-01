@@ -14,22 +14,24 @@
 
 use crate::paragraph::{self, Paragraph};
 
-/// Why a text is not a release file.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is not a control file's paragraphs.
-    #[error("not a control file's paragraphs")]
-    Paragraph(#[source] paragraph::Error),
-    /// Not one paragraph: none, or more.
-    #[error("{0} paragraphs, where a release file is one")]
-    Paragraphs(usize),
-    /// A field of one line that is more.
-    #[error("its {0} is more than one line")]
-    NotSimple(&'static str),
-    /// A line of `SHA256` that is not a hash, a size and a path, or a
-    /// first line with something on it.
-    #[error("{0:?} is not a line of SHA256: a hash of 64 hexadecimal digits, a size and a path")]
-    Listed(String),
+atomos_error::error! {
+    /// Why a text is not a release file.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is not a control file's paragraphs.
+        #[error("not a control file's paragraphs")]
+        Paragraph(#[source] paragraph::Error),
+        /// Not one paragraph: none, or more.
+        #[error("{0} paragraphs, where a release file is one")]
+        Paragraphs(usize),
+        /// A field of one line that is more.
+        #[error("its {0} is more than one line")]
+        NotSimple(&'static str),
+        /// A line of `SHA256` that is not a hash, a size and a path, or a
+        /// first line with something on it.
+        #[error("{0:?} is not a line of SHA256: a hash of 64 hexadecimal digits, a size and a path")]
+        Listed(String),
+    }
 }
 
 /// A file the release lists: its SHA-256, its size and its path under the

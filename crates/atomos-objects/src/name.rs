@@ -18,17 +18,19 @@ use std::fmt;
 
 use atomos_fnmatch::Flags;
 
-/// Why a text is no value of one of the vocabulary's validated types: what
-/// it was read as and what is wrong with it, never the text, which may be
-/// a secret written in the wrong place (C-SECRET-1, D-20261225-0413-6): the
-/// reader that read it says where.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the value is no {what}: {why}")]
-pub struct Invalid {
-    /// What it was read as: "unit name", "line".
-    pub what: &'static str,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a text is no value of one of the vocabulary's validated types: what
+    /// it was read as and what is wrong with it, never the text, which may be
+    /// a secret written in the wrong place (C-SECRET-1, D-20261225-0413-6): the
+    /// reader that read it says where.
+    #[error("the value is no {what}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Invalid {
+        /// What it was read as: "unit name", "line".
+        pub what: &'static str,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 /// The text and its `Display` of a validated type holding a `String`.

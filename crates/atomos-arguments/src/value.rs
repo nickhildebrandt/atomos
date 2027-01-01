@@ -9,13 +9,15 @@ use std::num::{NonZeroU8, NonZeroU16, NonZeroU32, NonZeroU64, NonZeroUsize};
 use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
-/// Why a word is no value of a type, in a few words the refusal appends
-/// after the word and what it was given to.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{reason}")]
-pub struct Unreadable {
-    /// Why, as a phrase: `not a decimal number`.
-    pub reason: String,
+atomos_error::error! {
+    /// Why a word is no value of a type, in a few words the refusal appends
+    /// after the word and what it was given to.
+    #[error("{reason}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unreadable {
+        /// Why, as a phrase: `not a decimal number`.
+        pub reason: String,
+    }
 }
 
 impl Unreadable {

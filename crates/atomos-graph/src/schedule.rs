@@ -55,35 +55,55 @@ use crate::graph::{Graph, Node};
 use crate::order::Cyclic;
 use crate::relation::Relation;
 
-/// A node that asks more of a resource than there is of it: it could never
-/// start.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{node} holds {demand} of {resource} while it runs, and there are only {capacity}")]
-pub struct Exceeds<'g, N: fmt::Display> {
-    /// The node.
-    pub node: &'g N,
-    /// The resource, by its name ([`Capacity::resource`]).
-    pub resource: &'static str,
-    /// What the node holds of it.
-    pub demand: u64,
-    /// What there is of it.
-    pub capacity: u64,
+atomos_error::error! {
+    /// A node that asks more of a resource than there is of it: it could never
+    /// start.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Exceeds<'g, N: fmt::Display> {
+        /// The node.
+        pub node: &'g N,
+        /// The resource, by its name ([`Capacity::resource`]).
+        pub resource: &'static str,
+        /// What the node holds of it.
+        pub demand: u64,
+        /// What there is of it.
+        pub capacity: u64,
+    }
 }
 
-/// Why a graph has no [`Schedule`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unschedulable<'g, N, E>
-where
-    N: fmt::Display,
-    E: fmt::Display,
-{
-    /// The relations followed go round.
-    #[error(transparent)]
-    Cyclic(Cyclic<'g, N, E>),
+impl<'g, N: fmt::Display> fmt::Display for Exceeds<'g, N> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { node, resource, demand, capacity } = self;
+        write!(formatter, "{node} holds {demand} of {resource} while it runs, and there are only {capacity}")
+    }
+}
 
-    /// A node asks more of a resource than there is.
-    #[error(transparent)]
-    Exceeds(Exceeds<'g, N>),
+atomos_error::error! {
+    /// Why a graph has no [`Schedule`].
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unschedulable<'g, N, E>
+    where
+        N: fmt::Display,
+        E: fmt::Display,
+    {
+        /// The relations followed go round.
+        #[error(transparent)]
+        Cyclic(Cyclic<'g, N, E>),
+
+        /// A node asks more of a resource than there is.
+        #[error(transparent)]
+        Exceeds(Exceeds<'g, N>),
+    }
+}
+
+impl<'g, N, E> fmt::Display for Unschedulable<'g, N, E> where
+    N: fmt::Display,
+    E: fmt::Display, {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Cyclic(inner) | Self::Exceeds(inner) => fmt::Display::fmt(inner, formatter),
+        }
+    }
 }
 
 /// A resource and what there is of it.

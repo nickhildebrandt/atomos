@@ -98,23 +98,25 @@ pub struct Pinned {
 /// whose entry is kept.
 pub type Crates = BTreeMap<(String, String), Pinned>;
 
-/// Why a checkout gives a refresh no adopted crates or no Rust release.
-#[derive(Debug, thiserror::Error)]
-pub enum Unpinned {
-    /// The checkout's record of adopted code could not be read.
-    #[error("the checkout's adopted code could not be read")]
-    Unrecorded(#[source] crate::adopted::Error),
-    /// `rust-toolchain.toml` pins no release, or says more than the one
-    /// reader of the pin reads: why, as it says it. A file not there, or
-    /// not read, names none.
-    #[error("{} pins no release", .pins.display())]
-    Unreleased {
-        /// The file.
-        pins: PathBuf,
-        /// Why the reader refused it.
-        #[source]
-        why: atomos_toolchain_file::Malformed,
-    },
+atomos_error::error! {
+    /// Why a checkout gives a refresh no adopted crates or no Rust release.
+    #[derive(Debug)]
+    pub enum Unpinned {
+        /// The checkout's record of adopted code could not be read.
+        #[error("the checkout's adopted code could not be read")]
+        Unrecorded(#[source] crate::adopted::Error),
+        /// `rust-toolchain.toml` pins no release, or says more than the one
+        /// reader of the pin reads: why, as it says it. A file not there, or
+        /// not read, names none.
+        #[error("{} pins no release", pins.display())]
+        Unreleased {
+            /// The file.
+            pins: PathBuf,
+            /// Why the reader refused it.
+            #[source]
+            why: atomos_toolchain_file::Malformed,
+        },
+    }
 }
 
 /// The crates `text`, a Cargo.lock, names, as the workspace's one reader of

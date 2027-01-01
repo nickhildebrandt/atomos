@@ -63,40 +63,42 @@ pub enum Address {
     Object(Bucket, Key),
 }
 
-/// Why a request's address cannot be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// `Host` given more than once (s3s pull request 942).
-    #[error("the request gives Host more than once")]
-    DuplicateHost,
-    /// A `Host` that is no host name, or not of visible ASCII.
-    #[error("the request's Host is no host name")]
-    Host,
-    /// A `Host` that is no authority (RFC 3986 section 3.2), as atomos-uri's
-    /// one reader of an authority refused it.
-    #[error("the request's Host is no host and port")]
-    Authority(#[source] atomos_uri::Error),
-    /// A path that does not begin with `/`.
-    #[error("the request's path does not begin with a slash")]
-    Path,
-    /// A bucket's name S3's rules do not allow.
-    #[error("the bucket's name is not one S3 allows")]
-    BucketName,
-    /// A key with a `%` not followed by two hexadecimal digits.
-    #[error("the object's key has a broken percent escape")]
-    Escape,
-    /// A key that is not UTF-8 once decoded.
-    #[error("the object's key is not UTF-8")]
-    Utf8,
-    /// An empty key.
-    #[error("the object's key is empty")]
-    EmptyKey,
-    /// A key longer than [`LONGEST_KEY`] bytes.
-    #[error("the object's key is longer than the {LONGEST_KEY} bytes S3 stores")]
-    LongKey,
-    /// A domain the service is configured with that is no host name.
-    #[error("the domain is no host name")]
-    Domain,
+atomos_error::error! {
+    /// Why a request's address cannot be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// `Host` given more than once (s3s pull request 942).
+        #[error("the request gives Host more than once")]
+        DuplicateHost,
+        /// A `Host` that is no host name, or not of visible ASCII.
+        #[error("the request's Host is no host name")]
+        Host,
+        /// A `Host` that is no authority (RFC 3986 section 3.2), as atomos-uri's
+        /// one reader of an authority refused it.
+        #[error("the request's Host is no host and port")]
+        Authority(#[source] atomos_uri::Error),
+        /// A path that does not begin with `/`.
+        #[error("the request's path does not begin with a slash")]
+        Path,
+        /// A bucket's name S3's rules do not allow.
+        #[error("the bucket's name is not one S3 allows")]
+        BucketName,
+        /// A key with a `%` not followed by two hexadecimal digits.
+        #[error("the object's key has a broken percent escape")]
+        Escape,
+        /// A key that is not UTF-8 once decoded.
+        #[error("the object's key is not UTF-8")]
+        Utf8,
+        /// An empty key.
+        #[error("the object's key is empty")]
+        EmptyKey,
+        /// A key longer than [`LONGEST_KEY`] bytes.
+        #[error("the object's key is longer than the {LONGEST_KEY} bytes S3 stores")]
+        LongKey,
+        /// A domain the service is configured with that is no host name.
+        #[error("the domain is no host name")]
+        Domain,
+    }
 }
 
 /// A bucket's name, held to S3's rules for general purpose buckets: 3 to

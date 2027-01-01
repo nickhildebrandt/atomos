@@ -42,15 +42,17 @@ pub struct Symbols {
     pub data: BTreeSet<String>,
 }
 
-/// Why a symbol table is not one: its line, counting from one, and what
-/// is wrong there.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("go tool nm's symbols, line {line}: {what}")]
-pub struct Unread {
-    /// The line.
-    pub line: usize,
-    /// What is wrong there.
-    pub what: &'static str,
+atomos_error::error! {
+    /// Why a symbol table is not one: its line, counting from one, and what
+    /// is wrong there.
+    #[error("go tool nm's symbols, line {line}: {what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The line.
+        pub line: usize,
+        /// What is wrong there.
+        pub what: &'static str,
+    }
 }
 
 /// The kind `go tool nm` gives a symbol that is data the program holds.
@@ -111,20 +113,21 @@ pub fn read(text: &str) -> Result<Symbols, Unread> {
     Ok(symbols)
 }
 
-/// Why the strings a Go build's link sets are not held.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A symbol table that is not one.
-    #[error("a program's symbols cannot be read")]
-    Unread(#[from] Unread),
-    /// Strings the link set to no variable of any program.
-    #[error(
-        "the link set no variable of these strings, which name none of the programs' -- {}: \
-         the release's variables are named as its own build names them, and a string of none \
-         is no switch",
-        .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
-    )]
-    Unset(Vec<Unset>),
+atomos_error::error! {
+    /// Why the strings a Go build's link sets are not held.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A symbol table that is not one.
+        #[error("a program's symbols cannot be read")]
+        Unread(#[from] Unread),
+        /// Strings the link set to no variable of any program.
+        #[error(
+            "the link set no variable of these strings, which name none of the programs' -- {}: \
+             the release's variables are named as its own build names them, and a string of none \
+             is no switch", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; ")
+        )]
+        Unset(Vec<Unset>),
+    }
 }
 
 /// A string the link was asked to set that names no variable.

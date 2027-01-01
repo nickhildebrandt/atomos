@@ -112,10 +112,12 @@ impl Format {
     }
 }
 
-/// A content type that names no format the editor knows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the content type names no picture format the editor knows")]
-pub struct Unknown;
+atomos_error::error! {
+    /// A content type that names no format the editor knows.
+    #[error("the content type names no picture format the editor knows")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unknown;
+}
 
 /// The photo as opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -241,16 +243,25 @@ impl Plan {
     }
 }
 
-/// Why there is nothing to save.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The edit changes nothing, so Save would write the same photo.
-    #[error("the photo is unchanged")]
-    Unchanged,
-    /// The format is not one the editor writes yet; Export writes the
-    /// photo in another.
-    #[error("the format is not written by the editor")]
-    Format(Format),
+atomos_error::error! {
+    /// Why there is nothing to save.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The edit changes nothing, so Save would write the same photo.
+        Unchanged,
+        /// The format is not one the editor writes yet; Export writes the
+        /// photo in another.
+        Format(Format),
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unchanged => formatter.write_str("the photo is unchanged"),
+            Self::Format(..) => formatter.write_str("the format is not written by the editor"),
+        }
+    }
 }
 
 /// The plan for `action` on `original`, whose metadata the one reader

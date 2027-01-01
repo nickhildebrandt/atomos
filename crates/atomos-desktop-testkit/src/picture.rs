@@ -33,158 +33,163 @@ use crate::wait;
 /// the same picture.
 pub const TOLERANCE: u8 = 8;
 
-/// What went wrong drawing or comparing a picture.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The window did not settle in time: the frames it drew by then, and
-    /// where the last two differed first, so that what kept
-    /// changing is named.
-    #[error(
-        "the window did not settle within {bound:?}: {frames} frames drawn{}",
-        .difference.as_ref().map_or_else(String::new, |at| format!(", the last two differing first at {at}"))
-    )]
-    Undrawn {
-        /// The bound.
-        bound: Duration,
-        /// The frames drawn.
-        frames: u32,
-        /// Where the last two frames drawn differed first.
-        difference: Option<String>,
-    },
-    /// No frame drew the widget in time.
-    #[error("no frame drew the widget within {0:?}")]
-    Unpainted(Duration),
-    /// The dialog did not open in time: it never took the focus.
-    #[error("the dialog did not open within {0:?}: it never took the focus")]
-    Unopened(Duration),
-    /// The widget drew nothing: it is hidden, has no size, or is drawn as
-    /// part of another -- a dialog, by its window.
-    #[error(
-        "the widget drew nothing of its own: it is hidden, has no size, or is drawn by another (a dialog by its window)"
-    )]
-    Empty,
-    /// The renderer could not be started.
-    #[error("GTK's Cairo renderer could not be started")]
-    Renderer(#[source] glib::Error),
-    /// GTK chose no renderer for the widget's surface.
-    #[error("GTK chose no renderer for the widget's surface")]
-    Unchosen,
-    /// The view could not be recorded as a reference of the look.
-    #[error("the view could not be recorded as a reference of the look")]
-    Reference(#[source] crate::reference::Error),
-    /// There is no reference, and the run does not bless; the reference
-    /// could not be read, or, blessing, written.
-    #[error(transparent)]
-    Golden(golden::Error),
-    /// GDK cannot read the reference as a picture.
-    #[error("GDK cannot read the reference {path} as a picture; {REMEDY}")]
-    Undecodable {
-        /// The reference.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: glib::Error,
-    },
-    /// The pictures differ in size.
-    #[error("the widget is {drawn:?} and its reference {path} is {reference:?}; {REMEDY}")]
-    Size {
-        /// The reference.
-        path: PathBuf,
-        /// The rendering's width and height.
-        drawn: (i32, i32),
-        /// The reference's width and height.
-        reference: (i32, i32),
-        /// Where the pictures are kept.
-        #[source]
-        kept: Kept,
-    },
-    /// The pictures differ.
-    #[error(
-        "the widget differs from {path} in {pixels} pixel(s) within {region}, by up to {largest} \
-         in a channel; {REMEDY}"
-    )]
-    Differs {
-        /// The reference.
-        path: PathBuf,
-        /// How many pixels differ by more than the tolerance.
-        pixels: usize,
-        /// The largest difference of a channel.
-        largest: u8,
-        /// Where they differ, and how the first pixel that differs does:
-        /// boxed, as the error passes through every comparison's result.
-        region: Box<Region>,
-        /// Where the pictures are kept.
-        #[source]
-        kept: Kept,
-    },
+atomos_error::error! {
+    /// What went wrong drawing or comparing a picture.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The window did not settle in time: the frames it drew by then, and
+        /// where the last two differed first, so that what kept
+        /// changing is named.
+        #[error(
+            "the window did not settle within {bound:?}: {frames} frames drawn{}",
+            difference.as_ref().map_or_else(String::new, |at| format!(", the last two differing first at {at}"))
+        )]
+        Undrawn {
+            /// The bound.
+            bound: Duration,
+            /// The frames drawn.
+            frames: u32,
+            /// Where the last two frames drawn differed first.
+            difference: Option<String>,
+        },
+        /// No frame drew the widget in time.
+        #[error("no frame drew the widget within {0:?}")]
+        Unpainted(Duration),
+        /// The dialog did not open in time: it never took the focus.
+        #[error("the dialog did not open within {0:?}: it never took the focus")]
+        Unopened(Duration),
+        /// The widget drew nothing: it is hidden, has no size, or is drawn as
+        /// part of another -- a dialog, by its window.
+        #[error(
+            "the widget drew nothing of its own: it is hidden, has no size, or is drawn by another (a dialog by its window)"
+        )]
+        Empty,
+        /// The renderer could not be started.
+        #[error("GTK's Cairo renderer could not be started")]
+        Renderer(#[source] glib::Error),
+        /// GTK chose no renderer for the widget's surface.
+        #[error("GTK chose no renderer for the widget's surface")]
+        Unchosen,
+        /// The view could not be recorded as a reference of the look.
+        #[error("the view could not be recorded as a reference of the look")]
+        Reference(#[source] crate::reference::Error),
+        /// There is no reference, and the run does not bless; the reference
+        /// could not be read, or, blessing, written.
+        #[error(transparent)]
+        Golden(golden::Error),
+        /// GDK cannot read the reference as a picture.
+        #[error("GDK cannot read the reference {path} as a picture; {REMEDY}", path = path.display())]
+        Undecodable {
+            /// The reference.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: glib::Error,
+        },
+        /// The pictures differ in size.
+        #[error("the widget is {drawn:?} and its reference {path} is {reference:?}; {REMEDY}", path = path.display())]
+        Size {
+            /// The reference.
+            path: PathBuf,
+            /// The rendering's width and height.
+            drawn: (i32, i32),
+            /// The reference's width and height.
+            reference: (i32, i32),
+            /// Where the pictures are kept.
+            #[source]
+            kept: Kept,
+        },
+        /// The pictures differ.
+        #[error(
+            "the widget differs from {path} in {pixels} pixel(s) within {region}, by up to {largest} \
+             in a channel; {REMEDY}", path = path.display()
+        )]
+        Differs {
+            /// The reference.
+            path: PathBuf,
+            /// How many pixels differ by more than the tolerance.
+            pixels: usize,
+            /// The largest difference of a channel.
+            largest: u8,
+            /// Where they differ, and how the first pixel that differs does:
+            /// boxed, as the error passes through every comparison's result.
+            region: Box<Region>,
+            /// Where the pictures are kept.
+            #[source]
+            kept: Kept,
+        },
+    }
 }
 
-/// Where the pictures of a comparison that failed are kept: the picture
-/// drawn, a copy of its reference, and -- of one size -- where they
-/// differ, side by side as `<name>.drawn.png`, `<name>.reference.png` and
-/// `<name>.difference.png` (Playwright's actual, expected and diff). A
-/// picture that differs only under a gate's load is read after the fact
-/// from what was kept, or not at all.
-///
-/// It is the comparison's error's source, said after it, and its own
-/// source is why the pictures could not be kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Kept {
-    /// The picture drawn, at this path, the others beside it.
-    #[error(
-        "the picture drawn is kept at {}, beside its reference and, of one size, where they differ",
-        .0.display()
-    )]
-    At(PathBuf),
-    /// Not kept: they could not be written.
-    #[error("the pictures could not be kept")]
-    Not(#[source] Unwritten),
-    /// Not kept: the run holds the pictures of as many failed comparisons,
-    /// or as many bytes, as it keeps ([`RUN_BOUND`]); this one is counted
-    /// beyond them, by a line of `list`.
-    #[error(
-        "the pictures are not kept: a run keeps those of its first {} failed comparisons, \
-         {} MiB at most, and holds {kept} in {} KiB; {beyond} comparison(s) beyond that so far, \
-         each a line of {}",
-        RUN_BOUND.comparisons,
-        RUN_BOUND.bytes >> 20,
-        bytes >> 10,
-        list.display()
-    )]
-    Beyond {
-        /// How many comparisons' pictures the run holds.
-        kept: usize,
-        /// How many bytes they are.
-        bytes: u64,
-        /// How many comparisons were counted beyond the bound, this one
-        /// among them.
-        beyond: usize,
-        /// The list that names each.
-        list: PathBuf,
-    },
-    /// Not kept: the comparison ran outside a run of the CI driver.
-    #[error(
-        "the pictures are not kept outside a run of the CI driver: set ATOMOS_CI_RUN to a \
-         directory to keep them there"
-    )]
-    Unasked,
+atomos_error::error! {
+    /// Where the pictures of a comparison that failed are kept: the picture
+    /// drawn, a copy of its reference, and -- of one size -- where they
+    /// differ, side by side as `<name>.drawn.png`, `<name>.reference.png` and
+    /// `<name>.difference.png` (Playwright's actual, expected and diff). A
+    /// picture that differs only under a gate's load is read after the fact
+    /// from what was kept, or not at all.
+    ///
+    /// It is the comparison's error's source, said after it, and its own
+    /// source is why the pictures could not be kept.
+    #[derive(Debug)]
+    pub enum Kept {
+        /// The picture drawn, at this path, the others beside it.
+        #[error(
+            "the picture drawn is kept at {}, beside its reference and, of one size, where they differ", .0.display()
+        )]
+        At(PathBuf),
+        /// Not kept: they could not be written.
+        #[error("the pictures could not be kept")]
+        Not(#[source] Unwritten),
+        /// Not kept: the run holds the pictures of as many failed comparisons,
+        /// or as many bytes, as it keeps ([`RUN_BOUND`]); this one is counted
+        /// beyond them, by a line of `list`.
+        #[error(
+            "the pictures are not kept: a run keeps those of its first {} failed comparisons, \
+             {} MiB at most, and holds {kept} in {} KiB; {beyond} comparison(s) beyond that so far, \
+             each a line of {}",
+            RUN_BOUND.comparisons,
+            RUN_BOUND.bytes >> 20,
+            bytes >> 10,
+            list.display()
+        )]
+        Beyond {
+            /// How many comparisons' pictures the run holds.
+            kept: usize,
+            /// How many bytes they are.
+            bytes: u64,
+            /// How many comparisons were counted beyond the bound, this one
+            /// among them.
+            beyond: usize,
+            /// The list that names each.
+            list: PathBuf,
+        },
+        /// Not kept: the comparison ran outside a run of the CI driver.
+        #[error(
+            "the pictures are not kept outside a run of the CI driver: set ATOMOS_CI_RUN to a \
+             directory to keep them there"
+        )]
+        Unasked,
+    }
 }
 
-/// Why a picture of a comparison that failed could not be kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// Its directory could not be made.
-    #[error("its directory could not be made")]
-    Directory(#[source] std::io::Error),
-    /// GDK could not write it.
-    #[error("GDK could not write it as a PNG file")]
-    Png(#[source] glib::BoolError),
-    /// Its reference could not be copied beside it.
-    #[error("its reference could not be copied beside it")]
-    Copy(#[source] std::io::Error),
-    /// Beyond the run's bound, it could not be counted in the list.
-    #[error("it is beyond the run's bound, and could not be counted in its list")]
-    Counted(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a picture of a comparison that failed could not be kept.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// Its directory could not be made.
+        #[error("its directory could not be made")]
+        Directory(#[source] std::io::Error),
+        /// GDK could not write it.
+        #[error("GDK could not write it as a PNG file")]
+        Png(#[source] glib::BoolError),
+        /// Its reference could not be copied beside it.
+        #[error("its reference could not be copied beside it")]
+        Copy(#[source] std::io::Error),
+        /// Beyond the run's bound, it could not be counted in the list.
+        #[error("it is beyond the run's bound, and could not be counted in its list")]
+        Counted(#[source] std::io::Error),
+    }
 }
 
 /// Presents a window and returns once it has settled: drawn, and drawn

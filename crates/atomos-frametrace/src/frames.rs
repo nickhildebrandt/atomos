@@ -100,40 +100,42 @@ pub struct Output {
     pub unreturned: u64,
 }
 
-/// Why no output's frames are made of a trace.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// More than one CRTC flipped.
-    #[error(
-        "CRTCs {first} and {second} both flipped, and the trace does not say which plane is \
-         whose; a reference animation runs on one output"
-    )]
-    SeveralOutputs {
-        /// One CRTC.
-        first: u32,
-        /// Another.
-        second: u32,
-    },
-    /// More than one CRTC had vertical blanks and none flipped.
-    #[error("CRTCs {first} and {second} both had blanks and neither flipped")]
-    SeveralIdle {
-        /// One CRTC.
-        first: u32,
-        /// Another.
-        second: u32,
-    },
-    /// The CRTC's blanks or flips go back, or span half the counter's
-    /// range or more: no counter of the kernel's does in a recording.
-    #[error(
-        "sequence {after} follows {before} on the CRTC, back or half the counter's range on, \
-         which a recording's blanks and flips never are"
-    )]
-    Sequences {
-        /// The sequence it went from: the one before, or the first.
-        before: u32,
-        /// The sequence it went to.
-        after: u32,
-    },
+atomos_error::error! {
+    /// Why no output's frames are made of a trace.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refused {
+        /// More than one CRTC flipped.
+        #[error(
+            "CRTCs {first} and {second} both flipped, and the trace does not say which plane is \
+             whose; a reference animation runs on one output"
+        )]
+        SeveralOutputs {
+            /// One CRTC.
+            first: u32,
+            /// Another.
+            second: u32,
+        },
+        /// More than one CRTC had vertical blanks and none flipped.
+        #[error("CRTCs {first} and {second} both had blanks and neither flipped")]
+        SeveralIdle {
+            /// One CRTC.
+            first: u32,
+            /// Another.
+            second: u32,
+        },
+        /// The CRTC's blanks or flips go back, or span half the counter's
+        /// range or more: no counter of the kernel's does in a recording.
+        #[error(
+            "sequence {after} follows {before} on the CRTC, back or half the counter's range on, \
+             which a recording's blanks and flips never are"
+        )]
+        Sequences {
+            /// The sequence it went from: the one before, or the first.
+            before: u32,
+            /// The sequence it went to.
+            after: u32,
+        },
+    }
 }
 
 /// A commit seen in the trace, in force.

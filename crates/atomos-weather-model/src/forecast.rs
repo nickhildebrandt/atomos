@@ -152,38 +152,40 @@ pub enum Fault {
     },
 }
 
-/// Why the answer is no forecast.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// `NotHeld`: the service holds no forecast of the cell, which a
-    /// search asks for alone.
-    #[error("the forecast service holds no forecast of the place")]
-    NotHeld,
-    /// `Unavailable`: none is held, and none could be fetched.
-    #[error("the forecast service has no forecast of the place, and could fetch none: {cause}")]
-    Unavailable {
-        /// Why.
-        cause: Cause,
-    },
-    /// `TooMany`: the service serves or fetches as many as it holds.
-    #[error("the forecast service is serving and fetching as much as it may")]
-    TooMany,
-    /// An error the interface does not declare, such as Varlink's own.
-    #[error(
-        "the forecast service answered the error {error:?}, which its interface does not declare"
-    )]
-    Undeclared {
-        /// The error's name, its first characters.
-        error: String,
-    },
-    /// An answer that is not the interface's.
-    #[error("the forecast service's answer is malformed: {at} {fault}")]
-    Malformed {
-        /// The field, by its path: `forecast.steps[3].periods[0].symbol`.
-        at: String,
-        /// What is wrong with it.
-        fault: Fault,
-    },
+atomos_error::error! {
+    /// Why the answer is no forecast.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// `NotHeld`: the service holds no forecast of the cell, which a
+        /// search asks for alone.
+        #[error("the forecast service holds no forecast of the place")]
+        NotHeld,
+        /// `Unavailable`: none is held, and none could be fetched.
+        #[error("the forecast service has no forecast of the place, and could fetch none: {cause}")]
+        Unavailable {
+            /// Why.
+            cause: Cause,
+        },
+        /// `TooMany`: the service serves or fetches as many as it holds.
+        #[error("the forecast service is serving and fetching as much as it may")]
+        TooMany,
+        /// An error the interface does not declare, such as Varlink's own.
+        #[error(
+            "the forecast service answered the error {error:?}, which its interface does not declare"
+        )]
+        Undeclared {
+            /// The error's name, its first characters.
+            error: String,
+        },
+        /// An answer that is not the interface's.
+        #[error("the forecast service's answer is malformed: {at} {fault}")]
+        Malformed {
+            /// The field, by its path: `forecast.steps[3].periods[0].symbol`.
+            at: String,
+            /// What is wrong with it.
+            fault: Fault,
+        },
+    }
 }
 
 impl Length {

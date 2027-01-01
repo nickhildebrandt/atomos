@@ -55,12 +55,14 @@ impl fmt::Display for Country {
     }
 }
 
-/// A word that is no country's code.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} is no country: two capital letters, as ISO 3166 writes them")]
-pub struct NoCountry {
-    /// The word, cut to 20 characters.
-    pub word: String,
+atomos_error::error! {
+    /// A word that is no country's code.
+    #[error("{word:?} is no country: two capital letters, as ISO 3166 writes them")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoCountry {
+        /// The word, cut to 20 characters.
+        pub word: String,
+    }
 }
 
 impl FromStr for Country {
@@ -89,16 +91,18 @@ pub struct Located {
     pub country: Country,
 }
 
-/// Why a version is no database of countries.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}, {text:?}, is no range of a country: {why}")]
-pub struct Error {
-    /// Its number, from one.
-    pub line: usize,
-    /// What it says, cut to 80 characters.
-    pub text: String,
-    /// What about it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a version is no database of countries.
+    #[error("line {line}, {text:?}, is no range of a country: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// Its number, from one.
+        pub line: usize,
+        /// What it says, cut to 80 characters.
+        pub text: String,
+        /// What about it.
+        pub why: &'static str,
+    }
 }
 
 /// The IPv4 ranges `text` locates, in order, a range that follows one of

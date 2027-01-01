@@ -22,10 +22,12 @@ use common::{
     member, person, publish, published, taken,
 };
 
-/// The store's own failure.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the connection was lost")]
-struct Lost;
+atomos_error::error! {
+    /// The store's own failure.
+    #[error("the connection was lost")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Lost;
+}
 
 /// A store in memory whose reads fail from the one after the first
 /// `reads` on, and whose write fails where `writes` is false; its published

@@ -540,72 +540,70 @@ fn impacts(text: &str, findings: &mut Vec<Finding>) {
     }
 }
 
-/// Why a cell of an entry does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Error {
-    /// A part of the escape classes names none, or the whole where its
-    /// parentheses do not pair.
-    #[error(
-        "\"{0}\" names no escape class (one of: {classes}), each perhaps followed by why in \
-         parentheses, \"; \" between them",
-        classes = EscapeClass::words()
-    )]
-    NoEscapeClass(String),
-    /// A clause of what an entry added that is neither added nor open.
-    #[error(
-        "\"{0}\" is no clause of what it added: write \"added: <remedies> by <rows>\" or \
-         \"open: <remedies> by <rows>\", what else it says after \" -- \""
-    )]
-    NoClause(String),
-    /// A clause that names no rows.
-    #[error("\"{0}\" names no rows: write \"by\" and the roadmap rows that carry its remedies")]
-    NoRows(String),
-    /// A remedy that is a kind of test, but no generator of its class's
-    /// cases: the instance's test.
-    #[error(
-        "\"{word}\" names a test of the instance, no remedy of its class (\u{a7}7a rule 8): name \
-         the generator or construction that reaches every fault of the class -- one of: \
-         {remedies} -- and tell the instance's test after \" -- \", as its seed",
-        word = .0.word(),
-        remedies = Remedy::words()
-    )]
-    Instance(Kind),
-    /// A remedy that is no word of the vocabulary.
-    #[error("\"{0}\" is no remedy of the vocabulary (one of: {remedies})", remedies = Remedy::words())]
-    NoRemedy(String),
-    /// A remedy that runs the whole product, said of no class: the run that
-    /// found the fault again ([`Remedy::needs_reach`]).
-    #[error(
-        "\"{word}\" runs the whole product, and said of no class it is the run that found the \
-         fault again: write \"{word} (<the class it reaches beyond its instance>)\"",
-        word = .0.word()
-    )]
-    NoReach(Remedy),
-    /// What an entry added, its parentheses unpaired, which could hide a
-    /// clause.
-    #[error("\"{0}\": its parentheses do not pair, which could hide a clause or a remedy")]
-    Unpaired(String),
-    /// A level that is no level of rule 10 followed by what it rests on.
-    #[error(
-        "\"{0}\" is no level: write \"<critical, major or minor>: <the requirements the defect \
-         violated>\", or, where none asked for the behaviour, \"<level>: no requirement, <the \
-         path of the code mended>\""
-    )]
-    NoLevel(String),
-    /// A seen-in that names no commit, or says no mend.
-    #[error(
-        "\"{0}\" is no seen-in: write \"<what it was seen in, a commit named>; mended by \
-         <commits or roadmap rows>\" or \"...; not mended yet, by <rows>\", and \"not recorded \
-         (<why>)\" where no commit was kept"
-    )]
-    NoSeen(String),
-    /// A red that is none of the four forms.
-    #[error(
-        "\"{0}\" is no red: write \"red: `<test>`, ... on <the commit it was red on>\", \"red: \
-         `<test>`, ... not run on <the mend's parent> (<why>) by <rows>\", \"red: no test \
-         (<why>) by <rows>\" or \"red: not runnable by a lane (<why>)\""
-    )]
-    NoRed(String),
+atomos_error::error! {
+    /// Why a cell of an entry does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Error {
+        /// A part of the escape classes names none, or the whole where its
+        /// parentheses do not pair.
+        #[error(
+            "\"{0}\" names no escape class (one of: {classes}), each perhaps followed by why in \
+             parentheses, \"; \" between them", .0, classes = EscapeClass::words()
+        )]
+        NoEscapeClass(String),
+        /// A clause of what an entry added that is neither added nor open.
+        #[error(
+            "\"{0}\" is no clause of what it added: write \"added: <remedies> by <rows>\" or \
+             \"open: <remedies> by <rows>\", what else it says after \" -- \""
+        )]
+        NoClause(String),
+        /// A clause that names no rows.
+        #[error("\"{0}\" names no rows: write \"by\" and the roadmap rows that carry its remedies")]
+        NoRows(String),
+        /// A remedy that is a kind of test, but no generator of its class's
+        /// cases: the instance's test.
+        #[error(
+            "\"{word}\" names a test of the instance, no remedy of its class (\u{a7}7a rule 8): name \
+             the generator or construction that reaches every fault of the class -- one of: \
+             {remedies} -- and tell the instance's test after \" -- \", as its seed", word = .0.word(), remedies = Remedy::words()
+        )]
+        Instance(Kind),
+        /// A remedy that is no word of the vocabulary.
+        #[error("\"{0}\" is no remedy of the vocabulary (one of: {remedies})", .0, remedies = Remedy::words())]
+        NoRemedy(String),
+        /// A remedy that runs the whole product, said of no class: the run that
+        /// found the fault again ([`Remedy::needs_reach`]).
+        #[error(
+            "\"{word}\" runs the whole product, and said of no class it is the run that found the \
+             fault again: write \"{word} (<the class it reaches beyond its instance>)\"", word = .0.word()
+        )]
+        NoReach(Remedy),
+        /// What an entry added, its parentheses unpaired, which could hide a
+        /// clause.
+        #[error("\"{0}\": its parentheses do not pair, which could hide a clause or a remedy")]
+        Unpaired(String),
+        /// A level that is no level of rule 10 followed by what it rests on.
+        #[error(
+            "\"{0}\" is no level: write \"<critical, major or minor>: <the requirements the defect \
+             violated>\", or, where none asked for the behaviour, \"<level>: no requirement, <the \
+             path of the code mended>\""
+        )]
+        NoLevel(String),
+        /// A seen-in that names no commit, or says no mend.
+        #[error(
+            "\"{0}\" is no seen-in: write \"<what it was seen in, a commit named>; mended by \
+             <commits or roadmap rows>\" or \"...; not mended yet, by <rows>\", and \"not recorded \
+             (<why>)\" where no commit was kept"
+        )]
+        NoSeen(String),
+        /// A red that is none of the four forms.
+        #[error(
+            "\"{0}\" is no red: write \"red: `<test>`, ... on <the commit it was red on>\", \"red: \
+             `<test>`, ... not run on <the mend's parent> (<why>) by <rows>\", \"red: no test \
+             (<why>) by <rows>\" or \"red: not runnable by a lane (<why>)\""
+        )]
+        NoRed(String),
+    }
 }
 
 /// `text` split at each `separator` that stands outside parentheses; none

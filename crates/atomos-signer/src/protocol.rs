@@ -637,66 +637,68 @@ fn field(record: &mut Vec<u8>, bytes: &[u8], largest: usize) -> Result<(), Unrea
     Ok(())
 }
 
-/// Why a record is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// It is longer than any record.
-    #[error("a record of {0} bytes, more than the {LARGEST} any is")]
-    Large(usize),
-    /// Its version is another.
-    #[error("a record of the protocol's version {0}, not {VERSION}")]
-    Version(u8),
-    /// It ends before its fields do.
-    #[error("a record that ends before its fields do")]
-    Short,
-    /// Bytes follow its last field.
-    #[error("{0} bytes after a record's last field")]
-    Trailing(usize),
-    /// It names no operation.
-    #[error("no operation is named by the purpose {purpose} and the operation {operation}")]
-    Operation {
-        /// The purpose's byte.
-        purpose: u8,
-        /// The operation's byte.
-        operation: u8,
-    },
-    /// A field is longer than it may be.
-    #[error("a field of {length} bytes, more than the {largest} it may be")]
-    Long {
-        /// Its length.
-        length: usize,
-        /// The most it may be.
-        largest: usize,
-    },
-    /// An answer is neither done nor refused.
-    #[error("an answer marked {0}, neither done (0) nor refused (1)")]
-    Done(u8),
-    /// A curve is none of the two.
-    #[error("a curve marked {0}, neither P-256 (0) nor P-384 (1)")]
-    Curve(u8),
-    /// A refusal's reason is not UTF-8.
-    #[error("a refusal whose reason is not UTF-8")]
-    Reason,
-    /// A checkpoint names extension lines atomos does not write.
-    #[error(
-        "a checkpoint whose extensions are marked {0:#04x}, where bit 0 marks `anchored`, bit 1 \
-         `pruned`, and no other is set"
-    )]
-    Extensions(u8),
-    /// A checkpoint pruned above its size, which no reader of the log takes.
-    #[error("a checkpoint pruned below index {pruned}, above its size {size}")]
-    Pruned {
-        /// The pruned minimum.
-        pruned: u64,
-        /// The tree's size.
-        size: u64,
-    },
-    /// A quote's selection names no PCR, or one beyond the highest.
-    #[error(
-        "a selection of PCRs that names none, or one beyond PCR {}",
-        Pcrs::HIGHEST
-    )]
-    Pcrs,
+atomos_error::error! {
+    /// Why a record is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// It is longer than any record.
+        #[error("a record of {0} bytes, more than the {LARGEST} any is")]
+        Large(usize),
+        /// Its version is another.
+        #[error("a record of the protocol's version {0}, not {VERSION}")]
+        Version(u8),
+        /// It ends before its fields do.
+        #[error("a record that ends before its fields do")]
+        Short,
+        /// Bytes follow its last field.
+        #[error("{0} bytes after a record's last field")]
+        Trailing(usize),
+        /// It names no operation.
+        #[error("no operation is named by the purpose {purpose} and the operation {operation}")]
+        Operation {
+            /// The purpose's byte.
+            purpose: u8,
+            /// The operation's byte.
+            operation: u8,
+        },
+        /// A field is longer than it may be.
+        #[error("a field of {length} bytes, more than the {largest} it may be")]
+        Long {
+            /// Its length.
+            length: usize,
+            /// The most it may be.
+            largest: usize,
+        },
+        /// An answer is neither done nor refused.
+        #[error("an answer marked {0}, neither done (0) nor refused (1)")]
+        Done(u8),
+        /// A curve is none of the two.
+        #[error("a curve marked {0}, neither P-256 (0) nor P-384 (1)")]
+        Curve(u8),
+        /// A refusal's reason is not UTF-8.
+        #[error("a refusal whose reason is not UTF-8")]
+        Reason,
+        /// A checkpoint names extension lines atomos does not write.
+        #[error(
+            "a checkpoint whose extensions are marked {0:#04x}, where bit 0 marks `anchored`, bit 1 \
+             `pruned`, and no other is set"
+        )]
+        Extensions(u8),
+        /// A checkpoint pruned above its size, which no reader of the log takes.
+        #[error("a checkpoint pruned below index {pruned}, above its size {size}")]
+        Pruned {
+            /// The pruned minimum.
+            pruned: u64,
+            /// The tree's size.
+            size: u64,
+        },
+        /// A quote's selection names no PCR, or one beyond the highest.
+        #[error(
+            "a selection of PCRs that names none, or one beyond PCR {}",
+            Pcrs::HIGHEST
+        )]
+        Pcrs,
+    }
 }
 
 /// A record read from the front, each field where the one before ended.

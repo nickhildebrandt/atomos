@@ -135,10 +135,12 @@ impl<K: Kind> Event<K> {
     }
 }
 
-/// Only a use is acknowledged.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("only a use of a recovery code is acknowledged, and this event is `{}`", .0.word())]
-pub struct NotAUse(pub Act);
+atomos_error::error! {
+    /// Only a use is acknowledged.
+    #[error("only a use of a recovery code is acknowledged, and this event is `{}`", .0.word())]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct NotAUse(pub Act);
+}
 
 /// Where the events of a code of the kind `K` are recorded: kept by the
 /// kind's record's owner, for one scope.

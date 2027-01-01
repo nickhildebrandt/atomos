@@ -63,25 +63,27 @@ pub const READ_UNFOLLOWED: u32 =
     (libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC)
         .cast_unsigned();
 
-/// What [`regular`] found in the place of a file to be read as a key or a
-/// vault: anything but a regular file, refused before a byte of it is read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Irregular {
-    /// A symbolic link at the path's end, never followed.
-    #[error("it is a symbolic link, not a regular file")]
-    Link,
-    /// A directory.
-    #[error("it is a directory, not a regular file")]
-    Directory,
-    /// A named pipe, never waited on.
-    #[error("it is a named pipe, not a regular file")]
-    NamedPipe,
-    /// A socket.
-    #[error("it is a socket, not a regular file")]
-    Socket,
-    /// A device, one a driver serves or one none does.
-    #[error("it is a device, not a regular file")]
-    Device,
+atomos_error::error! {
+    /// What [`regular`] found in the place of a file to be read as a key or a
+    /// vault: anything but a regular file, refused before a byte of it is read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Irregular {
+        /// A symbolic link at the path's end, never followed.
+        #[error("it is a symbolic link, not a regular file")]
+        Link,
+        /// A directory.
+        #[error("it is a directory, not a regular file")]
+        Directory,
+        /// A named pipe, never waited on.
+        #[error("it is a named pipe, not a regular file")]
+        NamedPipe,
+        /// A socket.
+        #[error("it is a socket, not a regular file")]
+        Socket,
+        /// A device, one a driver serves or one none does.
+        #[error("it is a device, not a regular file")]
+        Device,
+    }
 }
 
 impl Irregular {

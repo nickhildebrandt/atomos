@@ -45,40 +45,42 @@ impl Admitted {
     }
 }
 
-/// Why a key does not sign for the project.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// No administrator the project admits holds the key.
-    #[error("the key {fingerprint} is no administrator's the project admits")]
-    NotAdmitted {
-        /// The key's fingerprint.
-        fingerprint: String,
-    },
+atomos_error::error! {
+    /// Why a key does not sign for the project.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// No administrator the project admits holds the key.
+        #[error("the key {fingerprint} is no administrator's the project admits")]
+        NotAdmitted {
+            /// The key's fingerprint.
+            fingerprint: String,
+        },
 
-    /// The administrator holding it is not granted the right on the whole
-    /// project.
-    #[error(
-        "{name} holds no `{right}` on the whole project, and signing this is `{right}`'s \
-         (decision 0096)"
-    )]
-    LacksRight {
-        /// The administrator.
-        name: String,
-        /// The right the act uses.
-        right: Right,
-    },
+        /// The administrator holding it is not granted the right on the whole
+        /// project.
+        #[error(
+            "{name} holds no `{right}` on the whole project, and signing this is `{right}`'s \
+             (decision 0096)"
+        )]
+        LacksRight {
+            /// The administrator.
+            name: String,
+            /// The right the act uses.
+            right: Right,
+        },
 
-    /// The administrator's key does not sign on the day: before the day it
-    /// was made, or from the day it expires (Q-389). The key's own refusal,
-    /// [`Error::Expired`], is the source and says its days.
-    #[error("{name} is admitted, and their key does not sign on the day it is asked to")]
-    Expired {
-        /// The administrator.
-        name: String,
-        /// Why the key does not sign on the day: [`Error::Expired`].
-        #[source]
-        expired: Error,
-    },
+        /// The administrator's key does not sign on the day: before the day it
+        /// was made, or from the day it expires (Q-389). The key's own refusal,
+        /// [`Error::Expired`], is the source and says its days.
+        #[error("{name} is admitted, and their key does not sign on the day it is asked to")]
+        Expired {
+            /// The administrator.
+            name: String,
+            /// Why the key does not sign on the day: [`Error::Expired`].
+            #[source]
+            expired: Error,
+        },
+    }
 }
 
 /// The administrator among `admitted` whose key `key` is, where their

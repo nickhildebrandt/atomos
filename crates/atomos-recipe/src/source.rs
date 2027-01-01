@@ -292,45 +292,47 @@ struct RawUnsigned {
     announced: Https,
 }
 
-/// Why a source as written is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsound {
-    /// An unsigned source that does not say why.
-    #[error(
-        "an unsigned source, or one of a branch's commit, says why its project's word is not had"
-    )]
-    Unexplained,
-    /// An address that names no file, said as [`Https::said`] says it.
-    #[error("{} names no file", .0.said())]
-    Fileless(Https),
-    /// None, or more than one, of the four kinds.
-    #[error(
-        "a source is authenticated in one way: signature, checksums, tag, commit or unsigned -- \
-         exactly one of them"
-    )]
-    NotOneWay,
-    /// A branch's commit pinned by its archive's bytes, or another kind's
-    /// file not pinned by them.
-    #[error(
-        "{}",
-        if *commit {
-            "a branch's commit is pinned by its content, tree and content, not by the bytes of \
-             an archive its host makes anew each time: no sha256 or size"
-        } else {
-            "a release's file is pinned by its sha256 and its size"
-        }
-    )]
-    Pinned {
-        /// Whether the source is a branch's commit.
-        commit: bool,
-    },
-    /// A revision beside a signed tag or a branch's commit, which name
-    /// their own.
-    #[error(
-        "a source of a signed tag or of a branch's commit names its commit in its kind alone: \
-         tag.commit, commit.commit, never a revision beside it"
-    )]
-    CommitTwice,
+atomos_error::error! {
+    /// Why a source as written is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsound {
+        /// An unsigned source that does not say why.
+        #[error(
+            "an unsigned source, or one of a branch's commit, says why its project's word is not had"
+        )]
+        Unexplained,
+        /// An address that names no file, said as [`Https::said`] says it.
+        #[error("{} names no file", .0.said())]
+        Fileless(Https),
+        /// None, or more than one, of the four kinds.
+        #[error(
+            "a source is authenticated in one way: signature, checksums, tag, commit or unsigned -- \
+             exactly one of them"
+        )]
+        NotOneWay,
+        /// A branch's commit pinned by its archive's bytes, or another kind's
+        /// file not pinned by them.
+        #[error(
+            "{}",
+            if *commit {
+                "a branch's commit is pinned by its content, tree and content, not by the bytes of \
+                 an archive its host makes anew each time: no sha256 or size"
+            } else {
+                "a release's file is pinned by its sha256 and its size"
+            }
+        )]
+        Pinned {
+            /// Whether the source is a branch's commit.
+            commit: bool,
+        },
+        /// A revision beside a signed tag or a branch's commit, which name
+        /// their own.
+        #[error(
+            "a source of a signed tag or of a branch's commit names its commit in its kind alone: \
+             tag.commit, commit.commit, never a revision beside it"
+        )]
+        CommitTwice,
+    }
 }
 
 impl TryFrom<RawSource> for Source {

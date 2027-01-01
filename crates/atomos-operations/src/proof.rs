@@ -91,53 +91,55 @@ pub const FOLDER: AccessFs = AccessFs::MAKE_DIR.union(AccessFs::REMOVE_DIR);
 /// What a link proof proves beneath the destination.
 pub const LINK: AccessFs = AccessFs::MAKE_SYM.union(AccessFs::REMOVE_FILE);
 
-/// Why a descriptor a call hands is not taken: it does not show that the
-/// app itself may do there what the work does.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unproven {
-    /// A descriptor's flags could not be read.
-    #[error("a handed descriptor's flags could not be read")]
-    Flags(#[source] Errno),
-    /// A descriptor could not be looked at.
-    #[error("a handed descriptor could not be looked at")]
-    Looked(#[source] Errno),
-    /// A descriptor's name could not be read.
-    #[error("a handed descriptor's name could not be read")]
-    Unnamed(#[source] Errno),
-    /// A folder opened as a path alone.
-    #[error(
-        "a folder handed as a path alone (O_PATH), which says nothing of what the app may read there"
-    )]
-    PathAlone,
-    /// A file handed as a folder.
-    #[error("a file handed as a folder")]
-    NoFolder,
-    /// No file proof: the app has shown nothing it may write.
-    #[error("the destination is not proven writable: no file was made and removed there")]
-    NoFile,
-    /// A proof that is neither a file, a folder nor a link.
-    #[error("a proof is neither a file, a folder nor a link")]
-    NoProof,
-    /// Two proofs of one kind.
-    #[error("two proofs of a {0} are handed")]
-    Twice(&'static str),
-    /// A proof still named, or on another file system than the
-    /// destination.
-    #[error("a proof of a {0} is still named, or is on another file system")]
-    Kept(&'static str),
-    /// A proof removed under another name or in another folder.
-    #[error(
-        "a proof of a {0} was not removed as {NAME}<its inode> in the destination, and proves nothing there"
-    )]
-    Elsewhere(&'static str),
-    /// The file proof is not open for reading and writing.
-    #[error("the file proof is not open for reading and writing")]
-    NotReadWrite,
-    /// The file proof may not be cut.
-    #[error(
-        "the file proof may not be cut: the app may write files in the destination and not cut them, as a copy that goes on cuts one"
-    )]
-    Uncut(#[source] Errno),
+atomos_error::error! {
+    /// Why a descriptor a call hands is not taken: it does not show that the
+    /// app itself may do there what the work does.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unproven {
+        /// A descriptor's flags could not be read.
+        #[error("a handed descriptor's flags could not be read")]
+        Flags(#[source] Errno),
+        /// A descriptor could not be looked at.
+        #[error("a handed descriptor could not be looked at")]
+        Looked(#[source] Errno),
+        /// A descriptor's name could not be read.
+        #[error("a handed descriptor's name could not be read")]
+        Unnamed(#[source] Errno),
+        /// A folder opened as a path alone.
+        #[error(
+            "a folder handed as a path alone (O_PATH), which says nothing of what the app may read there"
+        )]
+        PathAlone,
+        /// A file handed as a folder.
+        #[error("a file handed as a folder")]
+        NoFolder,
+        /// No file proof: the app has shown nothing it may write.
+        #[error("the destination is not proven writable: no file was made and removed there")]
+        NoFile,
+        /// A proof that is neither a file, a folder nor a link.
+        #[error("a proof is neither a file, a folder nor a link")]
+        NoProof,
+        /// Two proofs of one kind.
+        #[error("two proofs of a {0} are handed")]
+        Twice(&'static str),
+        /// A proof still named, or on another file system than the
+        /// destination.
+        #[error("a proof of a {0} is still named, or is on another file system")]
+        Kept(&'static str),
+        /// A proof removed under another name or in another folder.
+        #[error(
+            "a proof of a {0} was not removed as {NAME}<its inode> in the destination, and proves nothing there"
+        )]
+        Elsewhere(&'static str),
+        /// The file proof is not open for reading and writing.
+        #[error("the file proof is not open for reading and writing")]
+        NotReadWrite,
+        /// The file proof may not be cut.
+        #[error(
+            "the file proof may not be cut: the app may write files in the destination and not cut them, as a copy that goes on cuts one"
+        )]
+        Uncut(#[source] Errno),
+    }
 }
 
 /// The kinds of proof.

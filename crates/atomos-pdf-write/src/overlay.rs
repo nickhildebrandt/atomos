@@ -244,11 +244,13 @@ impl AsRef<[u8]> for Prefix {
     }
 }
 
-/// Why no number was handed out: the document has as many objects as
-/// Annex C's limits allow.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the document has 8,388,607 objects, the most a PDF reader is required to read")]
-pub struct Exhausted;
+atomos_error::error! {
+    /// Why no number was handed out: the document has as many objects as
+    /// Annex C's limits allow.
+    #[error("the document has 8,388,607 objects, the most a PDF reader is required to read")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Exhausted;
+}
 
 /// An object as the overlay says it is over `document`: the overlay's,
 /// else the file's.

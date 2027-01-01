@@ -386,26 +386,28 @@ impl Report {
     }
 }
 
-/// Why a report does not read.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not text.
-    #[error("the machine's report is not text")]
-    Text,
-    /// A first line that is not the format's name.
-    #[error("line 1 of the machine's report is not {FIRST_LINE:?}")]
-    Name,
-    /// A line that is not the one expected there.
-    #[error("line {line} of the machine's report is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
-    /// More than its lines.
-    #[error("the machine's report goes on after its last line")]
-    Longer,
+atomos_error::error! {
+    /// Why a report does not read.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// Not text.
+        #[error("the machine's report is not text")]
+        Text,
+        /// A first line that is not the format's name.
+        #[error("line 1 of the machine's report is not {FIRST_LINE:?}")]
+        Name,
+        /// A line that is not the one expected there.
+        #[error("line {line} of the machine's report is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+        /// More than its lines.
+        #[error("the machine's report goes on after its last line")]
+        Longer,
+    }
 }
 
 /// The report `bytes` hold.

@@ -47,30 +47,32 @@ pub const MAX_LENGTH: usize = 4096;
 /// every address written in brackets fits in as well.
 pub const MAX_HOST: usize = 253;
 
-/// Why a text is no location.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// It is longer than [`MAX_LENGTH`].
-    #[error("the location is longer than {MAX_LENGTH} bytes")]
-    TooLong,
-    /// It is no `file://` URI.
-    #[error("the location is no file URI")]
-    NotFile,
-    /// Its host is longer than [`MAX_HOST`] or holds a character no host
-    /// name or address has.
-    #[error("the location's host is no host name")]
-    Host,
-    /// Its path is not absolute.
-    #[error("the location's path is not absolute")]
-    Relative,
-    /// It holds a control character, a query or a fragment, an escape
-    /// that is not two hexadecimal digits, or one that decodes to NUL or
-    /// to a slash.
-    #[error("the location holds what no path may")]
-    Character,
-    /// Its path climbs out of a directory (`..`).
-    #[error("the location's path climbs out of a directory")]
-    Climbs,
+atomos_error::error! {
+    /// Why a text is no location.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// It is longer than [`MAX_LENGTH`].
+        #[error("the location is longer than {MAX_LENGTH} bytes")]
+        TooLong,
+        /// It is no `file://` URI.
+        #[error("the location is no file URI")]
+        NotFile,
+        /// Its host is longer than [`MAX_HOST`] or holds a character no host
+        /// name or address has.
+        #[error("the location's host is no host name")]
+        Host,
+        /// Its path is not absolute.
+        #[error("the location's path is not absolute")]
+        Relative,
+        /// It holds a control character, a query or a fragment, an escape
+        /// that is not two hexadecimal digits, or one that decodes to NUL or
+        /// to a slash.
+        #[error("the location holds what no path may")]
+        Character,
+        /// Its path climbs out of a directory (`..`).
+        #[error("the location's path climbs out of a directory")]
+        Climbs,
+    }
 }
 
 /// A working directory as a shell reported it.

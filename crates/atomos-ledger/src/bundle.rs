@@ -9,27 +9,29 @@ use crate::tile::WIDTH;
 /// The longest entry a bundle holds.
 pub const LONGEST: usize = u16::MAX as usize;
 
-/// Why bytes are not a bundle.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An entry's length runs past the end.
-    #[error("the bundle's entry at byte {offset} runs past its end")]
-    Cut {
-        /// Where the entry's length begins.
-        offset: usize,
-    },
-    /// An entry is longer than a bundle holds.
-    #[error("an entry of {length} bytes is longer than the {LONGEST} a bundle holds")]
-    Long {
-        /// How long it is.
-        length: usize,
-    },
-    /// It holds no entry, or more than a tile has leaves.
-    #[error("the bundle holds {entries} entries, and a bundle holds 1 to 256")]
-    Count {
-        /// How many it holds.
-        entries: usize,
-    },
+atomos_error::error! {
+    /// Why bytes are not a bundle.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// An entry's length runs past the end.
+        #[error("the bundle's entry at byte {offset} runs past its end")]
+        Cut {
+            /// Where the entry's length begins.
+            offset: usize,
+        },
+        /// An entry is longer than a bundle holds.
+        #[error("an entry of {length} bytes is longer than the {LONGEST} a bundle holds")]
+        Long {
+            /// How long it is.
+            length: usize,
+        },
+        /// It holds no entry, or more than a tile has leaves.
+        #[error("the bundle holds {entries} entries, and a bundle holds 1 to 256")]
+        Count {
+            /// How many it holds.
+            entries: usize,
+        },
+    }
 }
 
 /// `entries` written as a bundle, after `bundle`'s.

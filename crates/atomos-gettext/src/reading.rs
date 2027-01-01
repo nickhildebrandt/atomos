@@ -6,79 +6,81 @@
 
 use crate::{Catalogue, Entry};
 
-/// Why a PO file was refused. Every variant names the line, counted from one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The file is not UTF-8.
-    #[error("the catalogue is not UTF-8 at byte {offset}")]
-    Encoding {
-        /// Where the first byte that is not was found, counted from nought.
-        offset: usize,
-    },
-    /// The header declares another charset than UTF-8.
-    #[error("the catalogue's header declares the charset {charset}, and only UTF-8 is read")]
-    Charset {
-        /// What the header's `Content-Type` names.
-        charset: String,
-    },
-    /// A line is neither a keyword, a quoted string nor a comment.
-    #[error("line {line}: {word} is no keyword of a PO file")]
-    Keyword {
-        /// The line.
-        line: usize,
-        /// What starts it.
-        word: String,
-    },
-    /// A string is not quoted, or its quote is not closed.
-    #[error("line {line}: a string is not enclosed in double quotes")]
-    Unquoted {
-        /// The line.
-        line: usize,
-    },
-    /// A backslash is followed by what no escape is.
-    #[error("line {line}: \\{sequence} is no escape of a PO file")]
-    Escape {
-        /// The line.
-        line: usize,
-        /// What follows the backslash.
-        sequence: char,
-    },
-    /// An escape makes bytes that are not UTF-8.
-    #[error("line {line}: an escaped string is not UTF-8")]
-    EscapedEncoding {
-        /// The line.
-        line: usize,
-    },
-    /// A keyword or a string comes where the entry does not take it: a
-    /// translation before its original, a string with nothing to continue,
-    /// a field said twice.
-    #[error("line {line}: {what} comes out of order")]
-    Order {
-        /// The line.
-        line: usize,
-        /// What came.
-        what: &'static str,
-    },
-    /// The forms of a plural translation are not numbered 0, 1, 2 in turn,
-    /// or a plural form is given to a message that has none, or one form to
-    /// a message that has several.
-    #[error("line {line}: the translation's forms do not match the message's")]
-    Forms {
-        /// The line.
-        line: usize,
-    },
-    /// An entry ends without its translation.
-    #[error("line {line}: the entry has no msgstr")]
-    Incomplete {
-        /// The line the entry began on.
-        line: usize,
-    },
-    /// Two entries have one key.
-    #[error("line {line}: the message is defined twice")]
-    Duplicate {
-        /// The line of the second.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a PO file was refused. Every variant names the line, counted from one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The file is not UTF-8.
+        #[error("the catalogue is not UTF-8 at byte {offset}")]
+        Encoding {
+            /// Where the first byte that is not was found, counted from nought.
+            offset: usize,
+        },
+        /// The header declares another charset than UTF-8.
+        #[error("the catalogue's header declares the charset {charset}, and only UTF-8 is read")]
+        Charset {
+            /// What the header's `Content-Type` names.
+            charset: String,
+        },
+        /// A line is neither a keyword, a quoted string nor a comment.
+        #[error("line {line}: {word} is no keyword of a PO file")]
+        Keyword {
+            /// The line.
+            line: usize,
+            /// What starts it.
+            word: String,
+        },
+        /// A string is not quoted, or its quote is not closed.
+        #[error("line {line}: a string is not enclosed in double quotes")]
+        Unquoted {
+            /// The line.
+            line: usize,
+        },
+        /// A backslash is followed by what no escape is.
+        #[error("line {line}: \\{sequence} is no escape of a PO file")]
+        Escape {
+            /// The line.
+            line: usize,
+            /// What follows the backslash.
+            sequence: char,
+        },
+        /// An escape makes bytes that are not UTF-8.
+        #[error("line {line}: an escaped string is not UTF-8")]
+        EscapedEncoding {
+            /// The line.
+            line: usize,
+        },
+        /// A keyword or a string comes where the entry does not take it: a
+        /// translation before its original, a string with nothing to continue,
+        /// a field said twice.
+        #[error("line {line}: {what} comes out of order")]
+        Order {
+            /// The line.
+            line: usize,
+            /// What came.
+            what: &'static str,
+        },
+        /// The forms of a plural translation are not numbered 0, 1, 2 in turn,
+        /// or a plural form is given to a message that has none, or one form to
+        /// a message that has several.
+        #[error("line {line}: the translation's forms do not match the message's")]
+        Forms {
+            /// The line.
+            line: usize,
+        },
+        /// An entry ends without its translation.
+        #[error("line {line}: the entry has no msgstr")]
+        Incomplete {
+            /// The line the entry began on.
+            line: usize,
+        },
+        /// Two entries have one key.
+        #[error("line {line}: the message is defined twice")]
+        Duplicate {
+            /// The line of the second.
+            line: usize,
+        },
+    }
 }
 
 /// What the field a quoted string continues is.

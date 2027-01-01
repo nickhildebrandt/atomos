@@ -14,28 +14,30 @@ use atomos_clocks_model::record;
 use atomos_clocks_model::schedule::Schedule;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
-/// Why the file could not be read or written. The file is named by its
-/// role, never by its path, which is below the person's home and which the
-/// journal does not hold (CONTRIBUTING §12d).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read.
-    #[error("the alarms' store could not be read")]
-    Read {
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is not an `(aa{sv}aa{sv})` in its normal form.
-    #[error("the alarms' store is no (aa{{sv}}aa{{sv}}) in GVariant's normal form")]
-    NotNormal,
-    /// The file could not be written.
-    #[error("the alarms' store could not be written")]
-    Written {
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the file could not be read or written. The file is named by its
+    /// role, never by its path, which is below the person's home and which the
+    /// journal does not hold (CONTRIBUTING §12d).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read.
+        #[error("the alarms' store could not be read")]
+        Read {
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is not an `(aa{sv}aa{sv})` in its normal form.
+        #[error("the alarms' store is no (aa{{sv}}aa{{sv}}) in GVariant's normal form")]
+        NotNormal,
+        /// The file could not be written.
+        #[error("the alarms' store could not be written")]
+        Written {
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The value of the file at `path`; none where there is no file.

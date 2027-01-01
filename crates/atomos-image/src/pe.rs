@@ -263,86 +263,88 @@ impl fmt::Display for Part {
     }
 }
 
-/// Why bytes are no PE image whose headers can be read: each a sentence
-/// about "it", for a message that names the file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A part of the headers runs past the end of the input.
-    #[error("its {part} is cut short at byte {at}")]
-    Short {
-        /// The part.
-        part: Part,
-        /// Where what was read of it begins: a field, the optional header,
-        /// a section header.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why bytes are no PE image whose headers can be read: each a sentence
+    /// about "it", for a message that names the file.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A part of the headers runs past the end of the input.
+        #[error("its {part} is cut short at byte {at}")]
+        Short {
+            /// The part.
+            part: Part,
+            /// Where what was read of it begins: a field, the optional header,
+            /// a section header.
+            at: usize,
+        },
 
-    /// It does not begin with "MZ".
-    #[error("no DOS header: it does not begin with \"MZ\"")]
-    NoDosHeader,
+        /// It does not begin with "MZ".
+        #[error("no DOS header: it does not begin with \"MZ\"")]
+        NoDosHeader,
 
-    /// The DOS header points past the end for the PE signature.
-    #[error(
-        "its DOS header points past its end for the PE signature, at byte {at}: the file is \
-         truncated, or it is no PE image"
-    )]
-    SignatureOutside {
-        /// Where it points.
-        at: usize,
-    },
+        /// The DOS header points past the end for the PE signature.
+        #[error(
+            "its DOS header points past its end for the PE signature, at byte {at}: the file is \
+             truncated, or it is no PE image"
+        )]
+        SignatureOutside {
+            /// Where it points.
+            at: usize,
+        },
 
-    /// No PE signature where the DOS header points.
-    #[error("no PE signature where its DOS header points, at byte {at}")]
-    NoSignature {
-        /// Where it points.
-        at: usize,
-    },
+        /// No PE signature where the DOS header points.
+        #[error("no PE signature where its DOS header points, at byte {at}")]
+        NoSignature {
+            /// Where it points.
+            at: usize,
+        },
 
-    /// An optional header of neither kind.
-    #[error("an optional header of kind {magic:#x}, neither PE32's 0x10b nor PE32+'s 0x20b")]
-    UnknownKind {
-        /// Its magic number.
-        magic: u16,
-    },
+        /// An optional header of neither kind.
+        #[error("an optional header of kind {magic:#x}, neither PE32's 0x10b nor PE32+'s 0x20b")]
+        UnknownKind {
+            /// Its magic number.
+            magic: u16,
+        },
 
-    /// The file header gives the optional header fewer bytes than its own
-    /// fields take.
-    #[error(
-        "its {kind} optional header is {size} bytes long by its file header, fewer than the \
-         {} its own fields take",
-        .kind.fields()
-    )]
-    OptionalHeaderSmall {
-        /// Its kind.
-        kind: Kind,
-        /// The length the file header gives it.
-        size: u16,
-    },
+        /// The file header gives the optional header fewer bytes than its own
+        /// fields take.
+        #[error(
+            "its {kind} optional header is {size} bytes long by its file header, fewer than the \
+             {} its own fields take",
+            kind.fields()
+        )]
+        OptionalHeaderSmall {
+            /// Its kind.
+            kind: Kind,
+            /// The length the file header gives it.
+            size: u16,
+        },
 
-    /// More data directories than the optional header has room for.
-    #[error(
-        "its optional header says it has {count} data directories, and is long enough for {room}"
-    )]
-    DirectoriesBeyond {
-        /// `NumberOfRvaAndSizes`.
-        count: u32,
-        /// How many fit in the optional header.
-        room: usize,
-    },
+        /// More data directories than the optional header has room for.
+        #[error(
+            "its optional header says it has {count} data directories, and is long enough for {room}"
+        )]
+        DirectoriesBeyond {
+            /// `NumberOfRvaAndSizes`.
+            count: u32,
+            /// How many fit in the optional header.
+            room: usize,
+        },
 
-    /// A section's data runs past the end of the input.
-    #[error(
-        "section {index} runs past the file: its data ends at byte {end}, past the end of the \
-         file, which has {length} bytes: it was cut short"
-    )]
-    SectionOutside {
-        /// The section's index in the table, from nought.
-        index: usize,
-        /// Where its data ends.
-        end: u64,
-        /// The input's length.
-        length: usize,
-    },
+        /// A section's data runs past the end of the input.
+        #[error(
+            "section {index} runs past the file: its data ends at byte {end}, past the end of the \
+             file, which has {length} bytes: it was cut short"
+        )]
+        SectionOutside {
+            /// The section's index in the table, from nought.
+            index: usize,
+            /// Where its data ends.
+            end: u64,
+            /// The input's length.
+            length: usize,
+        },
+    }
 }
 
 /// The headers of the PE image `input`.

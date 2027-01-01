@@ -45,33 +45,35 @@ pub fn list(directory: &Path, name: &str) -> PathBuf {
     directory.join(DIRECTORY).join(name)
 }
 
-/// Why a list is no list of crates.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is not four words.
-    #[error("line {line} is no crate's name, version, SHA-256 and scope")]
-    Fields {
-        /// Its number, from 1.
-        line: usize,
-    },
-    /// A SHA-256 that is not 64 lower-case hexadecimal digits.
-    #[error("line {line} names no SHA-256 of 64 lower-case hexadecimal digits")]
-    Digest {
-        /// Its number, from 1.
-        line: usize,
-    },
-    /// A scope that is neither of CycloneDX's two.
-    #[error("line {line} names a scope of neither `required` nor `excluded`")]
-    Scope {
-        /// Its number, from 1.
-        line: usize,
-    },
-    /// A crate at a version named twice.
-    #[error("line {line} names a crate at a version an earlier line names")]
-    Twice {
-        /// Its number, from 1.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a list is no list of crates.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is not four words.
+        #[error("line {line} is no crate's name, version, SHA-256 and scope")]
+        Fields {
+            /// Its number, from 1.
+            line: usize,
+        },
+        /// A SHA-256 that is not 64 lower-case hexadecimal digits.
+        #[error("line {line} names no SHA-256 of 64 lower-case hexadecimal digits")]
+        Digest {
+            /// Its number, from 1.
+            line: usize,
+        },
+        /// A scope that is neither of CycloneDX's two.
+        #[error("line {line} names a scope of neither `required` nor `excluded`")]
+        Scope {
+            /// Its number, from 1.
+            line: usize,
+        },
+        /// A crate at a version named twice.
+        #[error("line {line} names a crate at a version an earlier line names")]
+        Twice {
+            /// Its number, from 1.
+            line: usize,
+        },
+    }
 }
 
 /// The crates the list `text` names, in name and version order.

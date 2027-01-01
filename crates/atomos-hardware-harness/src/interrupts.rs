@@ -9,21 +9,23 @@
 //! or one count for the machine-wide `ERR` and `MIS` -- and then the
 //! source's description, which is not read.
 
-/// Why `/proc/interrupts` does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The first line names no processor.
-    #[error("the first line names no processor")]
-    NoProcessors,
-    /// A line has no colon after its source's name.
-    #[error("line {0} names no source")]
-    NoSource(usize),
-    /// A line has no count.
-    #[error("line {0} has no count")]
-    NoCount(usize),
-    /// The counts of a line, or of all, are more than 64 bits hold.
-    #[error("line {0} counts more than 64 bits hold")]
-    Overflow(usize),
+atomos_error::error! {
+    /// Why `/proc/interrupts` does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The first line names no processor.
+        #[error("the first line names no processor")]
+        NoProcessors,
+        /// A line has no colon after its source's name.
+        #[error("line {0} names no source")]
+        NoSource(usize),
+        /// A line has no count.
+        #[error("line {0} has no count")]
+        NoCount(usize),
+        /// The counts of a line, or of all, are more than 64 bits hold.
+        #[error("line {0} counts more than 64 bits hold")]
+        Overflow(usize),
+    }
 }
 
 /// What `/proc/interrupts` says.

@@ -13,21 +13,23 @@ use atomos_varlink::message::Message;
 use crate::family::Family;
 use crate::wire::{Problem, Read, Replies, described, listed, read as read_replies, replies};
 
-/// Why a record is none.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A message that is no reply.
-    #[error("a message is no reply")]
-    Message(#[from] atomos_varlink::message::Error),
-    /// A call where a reply is kept.
-    #[error("a call is kept where a reply is")]
-    Call,
-    /// It ends before its last reply, or past it.
-    #[error("it ends before its last reply, or holds more past it")]
-    Unended,
-    /// Its replies are no reading: why.
-    #[error(transparent)]
-    Problem(#[from] Problem),
+atomos_error::error! {
+    /// Why a record is none.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A message that is no reply.
+        #[error("a message is no reply")]
+        Message(#[from] atomos_varlink::message::Error),
+        /// A call where a reply is kept.
+        #[error("a call is kept where a reply is")]
+        Call,
+        /// It ends before its last reply, or past it.
+        #[error("it ends before its last reply, or holds more past it")]
+        Unended,
+        /// Its replies are no reading: why.
+        #[error(transparent)]
+        Problem(#[from] Problem),
+    }
 }
 
 /// `families` as their record.

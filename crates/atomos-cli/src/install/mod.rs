@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_gettext::Message;
 use atomos_installer::install::{Destination, SETTINGS_ON_THE_ESP, Target};
 use atomos_installer::installation::{Disks, FrontEnd, Here, Image, Settings};
@@ -56,7 +56,7 @@ pub(crate) fn command(
         sector_size,
     } = asked
     else {
-        anyhow::bail!("atomos install was not asked for");
+        return Err(Error::message("atomos install was not asked for"));
     };
     // Root writes disks and never builds: building and writing are two
     // privileges, and the project's keys are their owner's.
@@ -66,10 +66,8 @@ pub(crate) fn command(
     )?;
     let places = reading::places(config.as_deref())?;
     let [place] = places.as_slice() else {
-        anyhow::bail!(
-            "an installation is of one machine, and this names {}: name the machine",
-            places.len()
-        );
+        return Err(Error::message(format!("an installation is of one machine, and this names {}: name the machine",
+            places.len())));
     };
     // A machine of a project, and its settings held to it as every command
     // that builds holds them: the machine they name is the one installed.
@@ -126,10 +124,8 @@ pub(crate) fn command(
 pub(super) fn of_a_project(place: &reading::Place) -> Result<(&reading::Resolution, &str), Error> {
     match place {
         reading::Place::Machine { project, name, .. } => Ok((project, name)),
-        reading::Place::File(file) => anyhow::bail!(
-            "{} is no machine of a project: an installation is of a project's machine",
-            file.display()
-        ),
+        reading::Place::File(file) => return Err(Error::message(format!("{} is no machine of a project: an installation is of a project's machine",
+            file.display()))),
     }
 }
 
@@ -233,12 +229,10 @@ pub(crate) fn install(
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
     if config.target.value == atomos_config::schema::Target::Vm {
-        anyhow::bail!(
-            "{name} is a virtual machine, which is installed onto no disk: its disk is written \
+        return Err(Error::message(format!("{name} is a virtual machine, which is installed onto no disk: its disk is written \
              into a file as the one raw image every hypervisor imports -- `atomos installer \
              write {name}.img {}` -- and nothing has been built or written",
-            place.file().display()
-        );
+            place.file().display())));
     }
     keyed_by_setup_alone(name, &config)?;
     let settings_at = assigned
@@ -621,7 +615,7 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
             .filter(|(serial, path)| !serial.is_empty() && !path.is_empty())
             .with_context(|| format!("--disk {one:?}: it is <serial>=<path>"))?;
         if out.insert(serial.to_owned(), PathBuf::from(path)).is_some() {
-            anyhow::bail!("--disk names {serial} twice");
+            return Err(Error::message(format!("--disk names {serial} twice")));
         }
     }
     Ok(out)
@@ -681,7 +675,7 @@ fn typed_by(
 ) -> Result<(), Error> {
     let confirmed = output.suspended(|| ask(question, hostname))?;
     if !confirmed {
-        anyhow::bail!("not confirmed, and nothing has been written");
+        return Err(Error::message("not confirmed, and nothing has been written"));
     }
     Ok(())
 }

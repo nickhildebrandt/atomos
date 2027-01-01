@@ -231,56 +231,58 @@ pub enum Change<'a> {
     },
 }
 
-/// Why a change could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file is none the editor edits.
-    #[error("reading the project's file to change it")]
-    Unreadable(#[source] edit::Error),
-    /// No administrator of that name is listed.
-    #[error("the project's file lists nobody called {name:?}")]
-    Unlisted {
-        /// The name.
-        name: String,
-    },
-    /// The file has no recovery key.
-    #[error("the project's file has no recovery key")]
-    NoRecoveryKey,
-    /// The recovery key has no such use, or no such replacement.
-    #[error("the project's recovery key has no {what} {index}, counted from nought")]
-    Uncounted {
-        /// "use" or "replacement".
-        what: &'static str,
-        /// The place asked for.
-        index: usize,
-    },
-    /// A single value to be set is not written there.
-    #[error("{whose} has no {key}")]
-    Unwritten {
-        /// Whose it is: "the entry of \"nick\"".
-        whose: String,
-        /// Its key.
-        key: &'static str,
-    },
-    /// A value to be set is one a variable fills.
-    #[error(
-        "{whose}: its {key}, {path}, is filled by `{expression}`, and atomos never writes a \
-         value over what a variable fills -- write the value there by hand, or change what the \
-         variable says, and run this again"
-    )]
-    Substituted {
-        /// Whose it is.
-        whose: String,
-        /// Its key.
-        key: &'static str,
-        /// Its path in the file.
-        path: String,
-        /// The expression that fills it.
-        expression: String,
-    },
-    /// The editor refused the change.
-    #[error(transparent)]
-    Refused(edit::Error),
+atomos_error::error! {
+    /// Why a change could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file is none the editor edits.
+        #[error("reading the project's file to change it")]
+        Unreadable(#[source] edit::Error),
+        /// No administrator of that name is listed.
+        #[error("the project's file lists nobody called {name:?}")]
+        Unlisted {
+            /// The name.
+            name: String,
+        },
+        /// The file has no recovery key.
+        #[error("the project's file has no recovery key")]
+        NoRecoveryKey,
+        /// The recovery key has no such use, or no such replacement.
+        #[error("the project's recovery key has no {what} {index}, counted from nought")]
+        Uncounted {
+            /// "use" or "replacement".
+            what: &'static str,
+            /// The place asked for.
+            index: usize,
+        },
+        /// A single value to be set is not written there.
+        #[error("{whose} has no {key}")]
+        Unwritten {
+            /// Whose it is: "the entry of \"nick\"".
+            whose: String,
+            /// Its key.
+            key: &'static str,
+        },
+        /// A value to be set is one a variable fills.
+        #[error(
+            "{whose}: its {key}, {path}, is filled by `{expression}`, and atomos never writes a \
+             value over what a variable fills -- write the value there by hand, or change what the \
+             variable says, and run this again"
+        )]
+        Substituted {
+            /// Whose it is.
+            whose: String,
+            /// Its key.
+            key: &'static str,
+            /// Its path in the file.
+            path: String,
+            /// The expression that fills it.
+            expression: String,
+        },
+        /// The editor refused the change.
+        #[error(transparent)]
+        Refused(edit::Error),
+    }
 }
 
 /// `source`, the project's file, with every one of `changes` made, in

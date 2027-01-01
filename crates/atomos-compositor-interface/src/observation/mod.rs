@@ -172,15 +172,17 @@ pub enum Event {
     Attached(String),
 }
 
-/// Why an observer's reply could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Not one field given, or more, or one of no event's name.
-    #[error("the compositor's reply carries no one event")]
-    Shape,
-    /// A field of an event missing, of another type, or out of its bounds.
-    #[error("the compositor's event has no valid {0}")]
-    Field(&'static str),
+atomos_error::error! {
+    /// Why an observer's reply could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Not one field given, or more, or one of no event's name.
+        #[error("the compositor's reply carries no one event")]
+        Shape,
+        /// A field of an event missing, of another type, or out of its bounds.
+        #[error("the compositor's event has no valid {0}")]
+        Field(&'static str),
+    }
 }
 
 /// Whether `word` is within [`WORD_MOST`] and holds no control character:

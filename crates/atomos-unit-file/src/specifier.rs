@@ -33,12 +33,14 @@ pub const UNKNOWN: char = '\0';
 /// `%%` aside, which the walk itself reads ([`specified`]).
 const SPECIFIERS: &str = "aAbBCdDEfgGhHiIjJlLmMnNopPqsStTuUvVwWyY";
 
-/// A specifier systemd does not know: the word that holds it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} holds a specifier systemd does not know")]
-pub struct Unknown {
-    /// The word, as written.
-    pub word: String,
+atomos_error::error! {
+    /// A specifier systemd does not know: the word that holds it.
+    #[error("{word:?} holds a specifier systemd does not know")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The word, as written.
+        pub word: String,
+    }
 }
 
 /// The unit a word is of, as its specifiers need it.

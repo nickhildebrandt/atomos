@@ -238,7 +238,6 @@ proptest = { workspace = true }
 # every crate that uses it, and the fuzz targets', so this is in no program
 # an image ships either.
 tempfile = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A stand-in machine's transcript appended to by the one leaf of the append

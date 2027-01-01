@@ -101,17 +101,19 @@ impl Datagram<'_> {
     }
 }
 
-/// Why bytes are no UDP datagram.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than the header.
-    #[error("{0} bytes are shorter than UDP's header of 8")]
-    Short(usize),
-    /// A length below the header's: the header as read, for a reader that
-    /// says such a datagram rather than passing it over -- whose data is
-    /// then whatever follows the header.
-    #[error("a UDP datagram of {} bytes in all, shorter than its header of 8", .0.length)]
-    Length(Header),
+atomos_error::error! {
+    /// Why bytes are no UDP datagram.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer bytes than the header.
+        #[error("{0} bytes are shorter than UDP's header of 8")]
+        Short(usize),
+        /// A length below the header's: the header as read, for a reader that
+        /// says such a datagram rather than passing it over -- whose data is
+        /// then whatever follows the header.
+        #[error("a UDP datagram of {} bytes in all, shorter than its header of 8", .0.length)]
+        Length(Header),
+    }
 }
 
 /// The UDP datagram `bytes` begin with.

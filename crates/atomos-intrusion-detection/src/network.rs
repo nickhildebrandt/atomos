@@ -175,10 +175,12 @@ pub struct Networks {
     networks: Vec<Network>,
 }
 
-/// More networks than a [`NetworkId`] numbers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("more than 65,536 networks to watch")]
-pub struct TooManyNetworks;
+atomos_error::error! {
+    /// More networks than a [`NetworkId`] numbers.
+    #[error("more than 65,536 networks to watch")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct TooManyNetworks;
+}
 
 impl Networks {
     /// None yet.

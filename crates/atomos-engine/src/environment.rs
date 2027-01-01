@@ -184,56 +184,58 @@ pub struct Environment {
     pub warnings: Vec<Warning>,
 }
 
-/// What can go wrong laying an environment.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The archive's state could not be had.
-    #[error(transparent)]
-    Archive(Box<crate::build::Error>),
-    /// The archive gave no answer that verified, and none was remembered.
-    #[error("{asked}: no answer that verified, and none from before: {why}")]
-    Unasked {
-        /// What was asked, in words.
-        asked: String,
-        /// Why there is no answer.
-        why: String,
-    },
-    /// The indexes could not be read.
-    #[error(transparent)]
-    Indexes(crate::index::Error),
-    /// The packages could not be chosen.
-    #[error("the {variant} environment of {names}")]
-    Unresolved {
-        /// The variant.
-        variant: &'static str,
-        /// The names asked for, apart by spaces.
-        names: String,
-        /// Why.
-        #[source]
-        why: crate::resolve::Error,
-    },
-    /// The root could not be laid, or the store, its recipes served only,
-    /// holds none ([`crate::facility::recipe`]).
-    #[error("laying the Debian environment")]
-    Unlaid(#[from] atomos_modulekit::module::Error),
-    /// The root holds a package its list does not name.
-    #[error(
-        "the environment holds {0}, which the list of its packages does not name: it would be \
-         kept under a key that leaves out what made it"
-    )]
-    Unlisted(String),
-    /// The root lacks a package its list names.
-    #[error(
-        "the environment lacks {0}, which the list of its packages names: it would be kept \
-         under a key that names what it does not hold"
-    )]
-    Missing(String),
-    /// The root is not what its lock list pins.
-    #[error(transparent)]
-    Unlocked(crate::lock::Unlocked),
-    /// The root's dpkg database does not read.
-    #[error("the environment's dpkg database")]
-    Database(#[source] atomos_debian::status::Error),
+atomos_error::error! {
+    /// What can go wrong laying an environment.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The archive's state could not be had.
+        #[error(transparent)]
+        Archive(Box<crate::build::Error>),
+        /// The archive gave no answer that verified, and none was remembered.
+        #[error("{asked}: no answer that verified, and none from before: {why}")]
+        Unasked {
+            /// What was asked, in words.
+            asked: String,
+            /// Why there is no answer.
+            why: String,
+        },
+        /// The indexes could not be read.
+        #[error(transparent)]
+        Indexes(crate::index::Error),
+        /// The packages could not be chosen.
+        #[error("the {variant} environment of {names}")]
+        Unresolved {
+            /// The variant.
+            variant: &'static str,
+            /// The names asked for, apart by spaces.
+            names: String,
+            /// Why.
+            #[source]
+            why: crate::resolve::Error,
+        },
+        /// The root could not be laid, or the store, its recipes served only,
+        /// holds none ([`crate::facility::recipe`]).
+        #[error("laying the Debian environment")]
+        Unlaid(#[from] atomos_modulekit::module::Error),
+        /// The root holds a package its list does not name.
+        #[error(
+            "the environment holds {0}, which the list of its packages does not name: it would be \
+             kept under a key that leaves out what made it"
+        )]
+        Unlisted(String),
+        /// The root lacks a package its list names.
+        #[error(
+            "the environment lacks {0}, which the list of its packages names: it would be kept \
+             under a key that names what it does not hold"
+        )]
+        Missing(String),
+        /// The root is not what its lock list pins.
+        #[error(transparent)]
+        Unlocked(crate::lock::Unlocked),
+        /// The root's dpkg database does not read.
+        #[error("the environment's dpkg database")]
+        Database(#[source] atomos_debian::status::Error),
+    }
 }
 
 /// Every package of an environment of `variant` with `names` installed into

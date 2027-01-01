@@ -23,15 +23,13 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 atomos-archive-methods = { workspace = true }
 # The one CRC-32 (decision 0234), which every ZIP entry is written with.
 atomos-checksum = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The reader the writers' tests read back what they wrote with: a
 # development dependency only, in no build of this crate, so the writers
 # still link no reader (decision 0135, amended 2026-12-24).
 atomos-archive-read = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # GNU tar, bsdtar, Info-ZIP's unzip and 7-Zip, pinned and laid over the
 # machine's in a namespace of the oracle test's own (decision 0077).
 atomos-testkit = { workspace = true }

@@ -91,9 +91,6 @@ atomos-uefi-variables = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-# Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
-# built, and nothing in the program.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What writes the command line this reads the verified root from (decision

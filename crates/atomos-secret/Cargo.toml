@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A credential that cannot be read, said as every crate of atomos says its
+# errors (§5d rule 22).
+atomos-error = { workspace = true }
 # The secret memory every secret is kept in, memfd_secret(2)'s, made in the
 # one place beneath atomos-syscall that may say `unsafe` for it (decision
 # 0156, its amendment of 2026-12-27; §3); and a credential opened by
@@ -23,9 +26,6 @@ kind = "own"
 # atomos-syscall names (§3, decision 0125), so that the open needs no look
 # at the name before it (decision 0156, its amendment of 2026-12-28).
 atomos-syscall-process = { workspace = true }
-# A credential that cannot be read, said as every crate of atomos says its
-# errors (§5d rule 22).
-thiserror = { workspace = true }
 # A secret's memory wiped when it goes, by volatile writes the compiler
 # keeps: what `SecretBox` is built on (decision 0156).
 zeroize = { workspace = true }

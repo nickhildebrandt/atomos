@@ -78,107 +78,109 @@ pub mod attribute {
     pub const SIGN: u32 = 1 << 18;
 }
 
-/// What the TPM, or the stack in front of it, answered where a command did
-/// not do its work.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No TPM could be reached on the device named.
-    #[error("no TPM could be reached on {device} ({why})")]
-    Unreached {
-        /// The device, as [`Device`] says it.
-        device: String,
-        /// What the stack said.
-        why: String,
-    },
-    /// A policy the command's session was walked through does not hold
-    /// for the TPM's state: a PCR holds another value than the one bound,
-    /// or the signature of an approved policy is not the key's
-    /// (`TPM_RC_POLICY_FAIL`, `TPM_RC_VALUE`, `TPM_RC_SIGNATURE`).
-    #[error("the TPM refused the policy, {0}: the moment it is bound to is not this one")]
-    PolicyRefused(String),
-    /// The authorization value given is not the object's
-    /// (`TPM_RC_AUTH_FAIL`, `TPM_RC_BAD_AUTH`): a failure the TPM counts
-    /// against its dictionary-attack protection, unless the object is
-    /// `noDA`.
-    #[error("the TPM refused {0}: the authorization value is not the object's")]
-    Unauthorised(&'static str),
-    /// The TPM's dictionary-attack protection refuses every authorization
-    /// of an object that is not `noDA` until enough time has passed, or its
-    /// lockout authorization resets it (`TPM_RC_LOCKOUT`).
-    #[error(
-        "the TPM refused {0}: it is in dictionary-attack lockout, and tries no authorization \
-         value of an object until its recovery time has passed"
-    )]
-    LockedOut(&'static str),
-    /// The object is not this TPM's: its private part fails the integrity
-    /// check under the parent it is loaded under (`TPM_RC_INTEGRITY`,
-    /// TPM 2.0 Part 1, §22.6: checked before anything is decrypted) -- the
-    /// parent's seed is another TPM's, or this TPM's from before it was
-    /// cleared. The TPM's own answer about the object, never about the
-    /// TPM's state.
-    #[error(
-        "the TPM refused {0}: the object is not this TPM's -- another TPM made it, or this one \
-         before it was cleared"
-    )]
-    Foreign(&'static str),
-    /// A PCR was measured while the policy session was open, which fails
-    /// the session whatever the PCR (`TPM_RC_PCR_CHANGED`), each of the
-    /// times the command authorised by it was asked, each time in a new
-    /// session: the command, by its name in TPM 2.0 Part 3, and how many
-    /// times.
-    #[error(
-        "a PCR was measured during each of {1} attempts at {0}, each in a session of its own; \
-         the TPM was too busy to ask"
-    )]
-    PcrsChanged(&'static str, usize),
-    /// Nothing is at a persistent handle, or an NV index's, the command
-    /// named.
-    #[error("nothing is kept at the TPM's handle {0:#010x}")]
-    Empty(u32),
-    /// The NV index at a handle the command named is another than the one
-    /// named: its Name, which its attributes and its policy make, is not
-    /// the one the caller holds it to.
-    #[error(
-        "the NV index at {handle:#010x} is named {}, not {}: it was defined by another, or of \
-         other attributes or another policy, and nothing is asked of it",
-        atomos_hexadecimal::encode(found),
-        atomos_hexadecimal::encode(expected)
-    )]
-    Renamed {
-        /// The handle.
-        handle: u32,
-        /// The Name the TPM gives the index there.
-        found: Vec<u8>,
-        /// The Name the caller holds it to.
-        expected: Vec<u8>,
-    },
-    /// The TPM could not do the command for now -- it limits its rate of NV
-    /// writes (`TPM_RC_NV_RATE`), its NV memory is not available
-    /// (`TPM_RC_NV_UNAVAILABLE`), it tests itself, asks to be asked again
-    /// or yielded -- and may later.
-    #[error("the TPM could not do {command} for now: {answer}")]
-    Busy {
-        /// The command, by its name in TPM 2.0 Part 3.
-        command: &'static str,
-        /// The TPM's answer.
-        answer: String,
-    },
-    /// The TPM refused the command for another reason, in its words.
-    #[error("the TPM refused {command}: {answer}")]
-    Refused {
-        /// The command, by its name in TPM 2.0 Part 3; or the TPM stack's
-        /// call that failed without one sent, by its name in the TCG ESAPI.
-        command: &'static str,
-        /// The TPM's or the stack's answer.
-        answer: String,
-    },
-    /// Bytes the caller handed in are no marshalled structure of the kind
-    /// named.
-    #[error("the bytes given as {0} are not one")]
-    Unmarshalled(&'static str),
-    /// A value the caller handed in is outside what the TPM takes.
-    #[error("{0}")]
-    Unfit(String),
+atomos_error::error! {
+    /// What the TPM, or the stack in front of it, answered where a command did
+    /// not do its work.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// No TPM could be reached on the device named.
+        #[error("no TPM could be reached on {device} ({why})")]
+        Unreached {
+            /// The device, as [`Device`] says it.
+            device: String,
+            /// What the stack said.
+            why: String,
+        },
+        /// A policy the command's session was walked through does not hold
+        /// for the TPM's state: a PCR holds another value than the one bound,
+        /// or the signature of an approved policy is not the key's
+        /// (`TPM_RC_POLICY_FAIL`, `TPM_RC_VALUE`, `TPM_RC_SIGNATURE`).
+        #[error("the TPM refused the policy, {0}: the moment it is bound to is not this one")]
+        PolicyRefused(String),
+        /// The authorization value given is not the object's
+        /// (`TPM_RC_AUTH_FAIL`, `TPM_RC_BAD_AUTH`): a failure the TPM counts
+        /// against its dictionary-attack protection, unless the object is
+        /// `noDA`.
+        #[error("the TPM refused {0}: the authorization value is not the object's")]
+        Unauthorised(&'static str),
+        /// The TPM's dictionary-attack protection refuses every authorization
+        /// of an object that is not `noDA` until enough time has passed, or its
+        /// lockout authorization resets it (`TPM_RC_LOCKOUT`).
+        #[error(
+            "the TPM refused {0}: it is in dictionary-attack lockout, and tries no authorization \
+             value of an object until its recovery time has passed"
+        )]
+        LockedOut(&'static str),
+        /// The object is not this TPM's: its private part fails the integrity
+        /// check under the parent it is loaded under (`TPM_RC_INTEGRITY`,
+        /// TPM 2.0 Part 1, §22.6: checked before anything is decrypted) -- the
+        /// parent's seed is another TPM's, or this TPM's from before it was
+        /// cleared. The TPM's own answer about the object, never about the
+        /// TPM's state.
+        #[error(
+            "the TPM refused {0}: the object is not this TPM's -- another TPM made it, or this one \
+             before it was cleared"
+        )]
+        Foreign(&'static str),
+        /// A PCR was measured while the policy session was open, which fails
+        /// the session whatever the PCR (`TPM_RC_PCR_CHANGED`), each of the
+        /// times the command authorised by it was asked, each time in a new
+        /// session: the command, by its name in TPM 2.0 Part 3, and how many
+        /// times.
+        #[error(
+            "a PCR was measured during each of {1} attempts at {0}, each in a session of its own; \
+             the TPM was too busy to ask"
+        )]
+        PcrsChanged(&'static str, usize),
+        /// Nothing is at a persistent handle, or an NV index's, the command
+        /// named.
+        #[error("nothing is kept at the TPM's handle {0:#010x}")]
+        Empty(u32),
+        /// The NV index at a handle the command named is another than the one
+        /// named: its Name, which its attributes and its policy make, is not
+        /// the one the caller holds it to.
+        #[error(
+            "the NV index at {handle:#010x} is named {}, not {}: it was defined by another, or of \
+             other attributes or another policy, and nothing is asked of it",
+            atomos_hexadecimal::encode(found),
+            atomos_hexadecimal::encode(expected)
+        )]
+        Renamed {
+            /// The handle.
+            handle: u32,
+            /// The Name the TPM gives the index there.
+            found: Vec<u8>,
+            /// The Name the caller holds it to.
+            expected: Vec<u8>,
+        },
+        /// The TPM could not do the command for now -- it limits its rate of NV
+        /// writes (`TPM_RC_NV_RATE`), its NV memory is not available
+        /// (`TPM_RC_NV_UNAVAILABLE`), it tests itself, asks to be asked again
+        /// or yielded -- and may later.
+        #[error("the TPM could not do {command} for now: {answer}")]
+        Busy {
+            /// The command, by its name in TPM 2.0 Part 3.
+            command: &'static str,
+            /// The TPM's answer.
+            answer: String,
+        },
+        /// The TPM refused the command for another reason, in its words.
+        #[error("the TPM refused {command}: {answer}")]
+        Refused {
+            /// The command, by its name in TPM 2.0 Part 3; or the TPM stack's
+            /// call that failed without one sent, by its name in the TCG ESAPI.
+            command: &'static str,
+            /// The TPM's or the stack's answer.
+            answer: String,
+        },
+        /// Bytes the caller handed in are no marshalled structure of the kind
+        /// named.
+        #[error("the bytes given as {0} are not one")]
+        Unmarshalled(&'static str),
+        /// A value the caller handed in is outside what the TPM takes.
+        #[error("{0}")]
+        Unfit(String),
+    }
 }
 
 /// The binding's error said as the command's, in the stack's words.

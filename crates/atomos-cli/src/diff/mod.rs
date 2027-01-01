@@ -34,7 +34,7 @@ mod compared;
 
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_modulekit::proofs::Kept;
 use atomos_output::envelope::{self, Finding};
 use atomos_output::{Output, Summary};
@@ -109,11 +109,8 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
             Member::Refused(refused) => Some(refused.machine.as_str()),
         })
         .collect();
-    anyhow::ensure!(
-        refused.is_empty(),
-        "{} not compared: each is said with what refused it, and every other machine was compared",
-        refused.join(", ")
-    );
+    if !refused.is_empty() { return Err(Error::message(format!("{} not compared: each is said with what refused it, and every other machine was compared",
+        refused.join(", ")))); }
     Ok(())
 }
 
@@ -127,12 +124,10 @@ fn whole(named: &Path) -> Result<(), Error> {
     if named.is_dir() || named.file_name() == Some(atomos_config::project::FILE.as_ref()) {
         return Ok(());
     }
-    anyhow::bail!(
-        "{} is no project: `atomos diff` compares two projects, each named by its directory or \
+    return Err(Error::message(format!("{} is no project: `atomos diff` compares two projects, each named by its directory or \
          its {}, and `-m` names a machine of them",
         named.display(),
-        atomos_config::project::FILE
-    )
+        atomos_config::project::FILE)))
 }
 
 /// What is said of the project's administrators' keys and its recovery
@@ -297,14 +292,12 @@ fn paired<'a>(
         .iter()
         .find(|machine| !pairs.iter().any(|(name, _, _)| name == *machine))
     {
-        anyhow::bail!(
-            "neither the project nor its baseline has a machine called {unknown:?}; theirs are {}",
+        return Err(Error::message(format!("neither the project nor its baseline has a machine called {unknown:?}; theirs are {}",
             pairs
                 .iter()
                 .map(|(name, _, _)| name.as_str())
                 .collect::<Vec<_>>()
-                .join(", ")
-        );
+                .join(", "))));
     }
     if !machines.is_empty() {
         pairs.retain(|(name, _, _)| machines.contains(name));
@@ -600,7 +593,7 @@ mod tests {
     /// and in the answer, apart from a compared machine's members.
     #[test]
     fn a_side_refused_is_said_with_what_refused_it() {
-        let refused = super::Refused::of("gw", (Some(anyhow::anyhow!("no field formerly")), None));
+        let refused = super::Refused::of("gw", (Some(Error::message("no field formerly")), None));
         let mut expected = Summary::new("Changes to gw");
         expected
             .row(["Baseline", "refused: no field formerly"])
@@ -609,7 +602,7 @@ mod tests {
                 "not compared: a side that does not read under this atomos is no image to compare",
             ]);
         assert_eq!(super::Member::Refused(refused).summary(), expected);
-        let refused = super::Refused::of("gw", (None, Some(anyhow::anyhow!("unreadable"))));
+        let refused = super::Refused::of("gw", (None, Some(Error::message("unreadable"))));
         assert_eq!(
             atomos_json::to_value(&refused).expect("JSON"),
             atomos_json::json!({"machine": "gw", "refused": {"project": "unreadable"}})

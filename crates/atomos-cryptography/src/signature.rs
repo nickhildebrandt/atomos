@@ -220,110 +220,118 @@ impl Namespace {
     }
 }
 
-/// OpenSSL refused to make a key from a seed.
-#[derive(Debug, thiserror::Error)]
-#[error("the composite signing key could not be made from its seed: {why}")]
-pub struct Unmade {
-    /// What OpenSSL said.
-    pub why: crate::Refused,
-}
-
-/// OpenSSL refused to sign.
-#[derive(Debug, thiserror::Error)]
-#[error("the composite signature could not be made: {why}")]
-pub struct Unsigned {
-    /// What OpenSSL said.
-    pub why: crate::Refused,
-}
-
-/// Why bytes are no composite public key.
-#[derive(Debug, thiserror::Error)]
-pub enum Unreadable {
-    /// Not [`PUBLIC_KEY_LEN`] bytes.
-    #[error("a composite public key is {PUBLIC_KEY_LEN} bytes, and these are {length}")]
-    Length {
-        /// How many there are.
-        length: usize,
-    },
-    /// The P-384 point is not written uncompressed.
-    #[error(
-        "the P-384 point of a composite public key is written uncompressed, beginning with \
-         0x04, and this one begins with {first:#04x}"
-    )]
-    Compressed {
-        /// The byte it begins with.
-        first: u8,
-    },
-    /// OpenSSL refused a half: a point not on the curve.
-    #[error("a half of the composite public key is no key: {why}")]
-    Refused {
+atomos_error::error! {
+    /// OpenSSL refused to make a key from a seed.
+    #[error("the composite signing key could not be made from its seed: {why}")]
+    #[derive(Debug)]
+    pub struct Unmade {
         /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// Not RFC 10073's `SubjectPublicKeyInfo` of this composite.
-    #[error(
-        "a composite SubjectPublicKeyInfo is {PUBLIC_KEY_INFO_LEN} bytes of DER beginning with \
-         the composite's algorithm, and these {length} bytes are not one"
-    )]
-    Info {
-        /// How many bytes there are.
-        length: usize,
-    },
-    /// No PEM block OpenSSL reads.
-    #[error("no PEM block: {why}")]
-    Pem {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// A PEM block of another label than a public key's.
-    #[error("a composite public key's PEM block is labelled PUBLIC KEY, and this one {label:?}")]
-    Label {
-        /// Its label.
-        label: String,
-    },
-    /// A PEM file longer than any key's, refused unread.
-    #[error(
-        "a composite public key's PEM file is at most {PEM_LONGEST} bytes, and this one is \
-         {length}"
-    )]
-    Oversized {
-        /// How many bytes there are.
-        length: usize,
-    },
-    /// A PEM block with header lines, which a public key's has none of.
-    #[error("a composite public key's PEM block has no header lines, and this one has")]
-    Header,
-    /// Not the base64 of a `SubjectPublicKeyInfo` as it is written.
-    #[error(
-        "a composite public key's text is its SubjectPublicKeyInfo in base64, padded, on one \
-         line, and this is not"
-    )]
-    Text,
+        pub why: crate::Refused,
+    }
 }
 
-/// Why bytes are no composite signature.
-#[derive(Debug, thiserror::Error)]
-pub enum Malformed {
-    /// Not of a composite signature's length.
-    #[error(
-        "a composite signature is {SIGNATURE_MIN} to {SIGNATURE_MAX} bytes, and this one is \
-         {length}"
-    )]
-    Length {
-        /// How many bytes there are.
-        length: usize,
-    },
-    /// More bytes than any composite signature has: a reader stops there.
-    #[error("a composite signature is at most {SIGNATURE_MAX} bytes, and this one is longer")]
-    Longer,
-    /// Not the base64 of a signature as it is written.
-    #[error(
-        "a composite signature's text is its bytes in base64, padded, on one line, and this is not"
-    )]
-    Text,
-    /// Its file could not be read.
-    #[error("the composite signature could not be read")]
-    Unread(#[source] std::io::Error),
+atomos_error::error! {
+    /// OpenSSL refused to sign.
+    #[error("the composite signature could not be made: {why}")]
+    #[derive(Debug)]
+    pub struct Unsigned {
+        /// What OpenSSL said.
+        pub why: crate::Refused,
+    }
+}
+
+atomos_error::error! {
+    /// Why bytes are no composite public key.
+    #[derive(Debug)]
+    pub enum Unreadable {
+        /// Not [`PUBLIC_KEY_LEN`] bytes.
+        #[error("a composite public key is {PUBLIC_KEY_LEN} bytes, and these are {length}")]
+        Length {
+            /// How many there are.
+            length: usize,
+        },
+        /// The P-384 point is not written uncompressed.
+        #[error(
+            "the P-384 point of a composite public key is written uncompressed, beginning with \
+             0x04, and this one begins with {first:#04x}"
+        )]
+        Compressed {
+            /// The byte it begins with.
+            first: u8,
+        },
+        /// OpenSSL refused a half: a point not on the curve.
+        #[error("a half of the composite public key is no key: {why}")]
+        Refused {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// Not RFC 10073's `SubjectPublicKeyInfo` of this composite.
+        #[error(
+            "a composite SubjectPublicKeyInfo is {PUBLIC_KEY_INFO_LEN} bytes of DER beginning with \
+             the composite's algorithm, and these {length} bytes are not one"
+        )]
+        Info {
+            /// How many bytes there are.
+            length: usize,
+        },
+        /// No PEM block OpenSSL reads.
+        #[error("no PEM block: {why}")]
+        Pem {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// A PEM block of another label than a public key's.
+        #[error("a composite public key's PEM block is labelled PUBLIC KEY, and this one {label:?}")]
+        Label {
+            /// Its label.
+            label: String,
+        },
+        /// A PEM file longer than any key's, refused unread.
+        #[error(
+            "a composite public key's PEM file is at most {PEM_LONGEST} bytes, and this one is \
+             {length}"
+        )]
+        Oversized {
+            /// How many bytes there are.
+            length: usize,
+        },
+        /// A PEM block with header lines, which a public key's has none of.
+        #[error("a composite public key's PEM block has no header lines, and this one has")]
+        Header,
+        /// Not the base64 of a `SubjectPublicKeyInfo` as it is written.
+        #[error(
+            "a composite public key's text is its SubjectPublicKeyInfo in base64, padded, on one \
+             line, and this is not"
+        )]
+        Text,
+    }
+}
+
+atomos_error::error! {
+    /// Why bytes are no composite signature.
+    #[derive(Debug)]
+    pub enum Malformed {
+        /// Not of a composite signature's length.
+        #[error(
+            "a composite signature is {SIGNATURE_MIN} to {SIGNATURE_MAX} bytes, and this one is \
+             {length}"
+        )]
+        Length {
+            /// How many bytes there are.
+            length: usize,
+        },
+        /// More bytes than any composite signature has: a reader stops there.
+        #[error("a composite signature is at most {SIGNATURE_MAX} bytes, and this one is longer")]
+        Longer,
+        /// Not the base64 of a signature as it is written.
+        #[error(
+            "a composite signature's text is its bytes in base64, padded, on one line, and this is not"
+        )]
+        Text,
+        /// Its file could not be read.
+        #[error("the composite signature could not be read")]
+        Unread(#[source] std::io::Error),
+    }
 }
 
 /// A composite signing key, made from a seed. It is printed as nothing

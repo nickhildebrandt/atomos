@@ -28,7 +28,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_code_coverage::{Coverage, lcov};
 use atomos_config::coverage::record::{Measured as Recorded, Outcome, Share};
 use atomos_lexical_path::lexically_normal;
@@ -574,9 +574,7 @@ mod tests {
             )
             .join("\n")),
             Ok("TESTD round 2".to_owned()),
-            Err(anyhow::anyhow!(
-                "image did not get as far as an answer in 5 min\nit said last:\n  [ 3.1] x"
-            )),
+            Err(Error::message("image did not get as far as an answer in 5 min\nit said last:\n  [ 3.1] x")),
         ]
         .into_iter();
         let answers = asked(
@@ -987,7 +985,7 @@ mod tests {
         let route = output.route("Test web.atomos.yaml");
         assert_eq!(step(&route, None), None);
         let mut times = 0;
-        let mut told = |_: &str, _, _: &dyn Fn(&str) -> bool| -> Result<String, anyhow::Error> {
+        let mut told = |_: &str, _, _: &dyn Fn(&str) -> bool| -> Result<String, atomos_error::Error> {
             times += 1;
             Ok(atomos_test_world::coverage::unrecorded(
                 "greeter.service",

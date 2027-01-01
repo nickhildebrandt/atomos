@@ -13,7 +13,7 @@
 
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_config::schema::administrators::change::{self, Admission, Change};
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::rights::{Grant, Grants, Right, Scope};
@@ -59,10 +59,8 @@ pub(crate) fn granted(spec: &str) -> Result<Grant, Error> {
     let scope = match (kind, scope.contains('=')) {
         ("machines", true) => Scope::Machines(names),
         ("sites", true) => Scope::Sites(names),
-        _ => anyhow::bail!(
-            "--right {spec:?} is held on {kind:?}: a right is held on `machines=` or `sites=` and \
-             their names, or on every machine with neither"
-        ),
+        _ => return Err(Error::message(format!("--right {spec:?} is held on {kind:?}: a right is held on `machines=` or `sites=` and \
+             their names, or on every machine with neither"))),
     };
     Ok(Grant { right, scope })
 }
@@ -73,11 +71,8 @@ pub(crate) fn granted(spec: &str) -> Result<Grant, Error> {
 ///
 /// None given, one that names nothing, or grants the catalogue refuses.
 pub(crate) fn grants(specs: &[String]) -> Result<Grants, Error> {
-    anyhow::ensure!(
-        !specs.is_empty(),
-        "an administrator holds a right or more: name each with --right -- `--right full` for \
-         an owner, `--right diagnostics` or `--right lock:sites=berlin` for less (decision 0096)"
-    );
+    if specs.is_empty() { return Err(Error::message("an administrator holds a right or more: name each with --right -- `--right full` for \
+         an owner, `--right diagnostics` or `--right lock:sites=berlin` for less (decision 0096)")); }
     let grants = specs
         .iter()
         .map(|spec| granted(spec))
@@ -283,21 +278,15 @@ fn anew<'a>(
         .iter()
         .find(|entry| entry.name.value == name)
         .with_context(|| format!("{display} lists nobody called {name:?}"))?;
-    anyhow::ensure!(
-        entry.admitted.is_some(),
-        "{name} asks to be admitted, and holds no right yet: `atomos admin add {name} --right …` \
-         admits them"
-    );
+    if entry.admitted.is_none() { return Err(Error::message(format!("{name} asks to be admitted, and holds no right yet: `atomos admin add {name} --right …` \
+         admits them"))); }
     let was = before.appointment(display, entry)?;
     let appointment = Appointment {
         rights: grants(specs)?,
         external: external.unwrap_or(was.external),
         ..was.clone()
     };
-    anyhow::ensure!(
-        appointment != was,
-        "{name} is appointed so already: nothing was changed"
-    );
+    if appointment == was { return Err(Error::message(format!("{name} is appointed so already: nothing was changed"))); }
     Ok((entry, was, appointment))
 }
 
@@ -320,17 +309,14 @@ fn losing_full(read: &atomos_config::project::Project, name: &str) -> Result<(),
         })
         .map(|other| other.name.value.as_str())
         .collect();
-    anyhow::ensure!(
-        admitted.is_empty(),
-        "{name} admitted {}, and an admission stands on its admitter's `full`: `atomos admin \
+    if !admitted.is_empty() { return Err(Error::message(format!("{name} admitted {}, and an admission stands on its admitter's `full`: `atomos admin \
          remove {name}` admits them again by you, and `atomos admin add {name} --right …` \
          admits {name} anew with what they keep (decision 0096)",
         admitted
             .iter()
             .map(|other| if *other == name { "themselves" } else { other })
             .collect::<Vec<_>>()
-            .join(", ")
-    );
+            .join(", ")))); }
     Ok(())
 }
 

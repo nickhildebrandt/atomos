@@ -16,29 +16,31 @@
 
 use crate::{Exported, Field};
 
-/// Why a datagram is not one entry's whole fields.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It holds no byte.
-    #[error("the datagram holds no byte")]
-    Empty,
-    /// An empty line, or a field journalctl would begin an entry with
-    /// after another's, parts it into several entries.
-    #[error("the datagram holds {entries} entries, not one")]
-    Several {
-        /// How many.
-        entries: usize,
-    },
-    /// Not every byte of it is a whole field's: a field cut short, or a
-    /// binary value its line's end does not follow -- the datagram's
-    /// first field among them, which leaves no field whole.
-    #[error("only {framed} of the datagram's {length} bytes are whole fields")]
-    Unframed {
-        /// The bytes its whole fields frame.
-        framed: usize,
-        /// The datagram's bytes.
-        length: usize,
-    },
+atomos_error::error! {
+    /// Why a datagram is not one entry's whole fields.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// It holds no byte.
+        #[error("the datagram holds no byte")]
+        Empty,
+        /// An empty line, or a field journalctl would begin an entry with
+        /// after another's, parts it into several entries.
+        #[error("the datagram holds {entries} entries, not one")]
+        Several {
+            /// How many.
+            entries: usize,
+        },
+        /// Not every byte of it is a whole field's: a field cut short, or a
+        /// binary value its line's end does not follow -- the datagram's
+        /// first field among them, which leaves no field whole.
+        #[error("only {framed} of the datagram's {length} bytes are whole fields")]
+        Unframed {
+            /// The bytes its whole fields frame.
+            framed: usize,
+            /// The datagram's bytes.
+            length: usize,
+        },
+    }
 }
 
 /// The entry `datagram`, said to journald by its native protocol, holds:

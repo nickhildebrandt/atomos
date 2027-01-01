@@ -29,11 +29,13 @@
 use std::fmt;
 use std::time::Duration;
 
-/// Why a text is no pressure file this reader can take: the kernel never
-/// writes it so, and a test or a fuzzer may.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct Error(String);
+atomos_error::error! {
+    /// Why a text is no pressure file this reader can take: the kernel never
+    /// writes it so, and a test or a fuzzer may.
+    #[error("{0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error(String);
+}
 
 /// The resources pressure is kept for, each a file of its own, in the
 /// kernel's order.

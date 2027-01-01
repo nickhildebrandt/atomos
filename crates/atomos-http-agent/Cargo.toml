@@ -21,6 +21,8 @@ atomos-archive-decoder = { workspace = true }
 # A request's body coded by the method its caller names, by the one
 # encoder (atomos-http's `coding`).
 atomos-archive-encoder = { workspace = true }
+# A failure said as every library's error is (§5d rule 22).
+atomos-error = { workspace = true }
 # HTTP/1.1 itself: every request written and every answer read by its
 # client machine (decisions 0336 and 0395); a body's content coding by its
 # one table.
@@ -31,8 +33,6 @@ atomos-secret = { workspace = true }
 # A redirect's `Location` read and resolved against the address it came
 # from: the one reader of URI references (RFC 3986, decision 0405).
 atomos-uri = { workspace = true }
-# A failure said as every library's error is (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The compression methods' names, the one type of each, which the encoder
@@ -45,8 +45,6 @@ atomos-cryptography = { workspace = true }
 # The interfaces of IPP over USB a device is simulated on, as the kernel's
 # usbfs hands them to a program (the links' tests).
 atomos-device-simulator = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The eSCL scanner the links' tests ask, on those interfaces.
 atomos-escl-simulator = { workspace = true }
 # The workspace's one seeded stream, which a test's incompressible body is

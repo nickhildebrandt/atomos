@@ -29,7 +29,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddrV4};
 use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_config::error::Location;
 use atomos_config::schema::Config;
 use atomos_config::schema::networks::Served;
@@ -536,7 +536,7 @@ fn feodo_listed(
 
 /// An error, with every cause it has, as the command line says one.
 fn chain(error: impl std::error::Error + Send + Sync + 'static) -> String {
-    format!("{:#}", anyhow::Error::new(error))
+    format!("{:#}", atomos_error::Error::new(error))
 }
 
 /// Addresses, as a list says them.

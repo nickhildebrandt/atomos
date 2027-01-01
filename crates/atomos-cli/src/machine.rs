@@ -14,7 +14,7 @@
 //! rules -- the socket rule, a socket in one bond -- rather than to a second copy
 //! of it. A network is bound in one place: the configuration or the file.
 
-use anyhow::Context as _;
+use atomos_error::Context as _;
 use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile, Subsystem};
 use atomos_config::schema::networks::{Addressing, Carried};
@@ -317,7 +317,7 @@ fn settings_file(config: &Config) -> String {
 ///
 /// The refusal, where a network is bound to no socket; a networks file
 /// that cannot be written or read back.
-pub(crate) fn unbound_for_a_test(display: &str, config: &Config) -> Result<(), anyhow::Error> {
+pub(crate) fn unbound_for_a_test(display: &str, config: &Config) -> Result<(), atomos_error::Error> {
     use atomos_config::expectations::wire;
     let written = wire::networks(config).context("writing the networks file")?;
     let bindings = wire::bindings(&written).context("reading the networks file back")?;
@@ -334,13 +334,11 @@ pub(crate) fn unbound_for_a_test(display: &str, config: &Config) -> Result<(), a
     } else {
         (format!("the networks {} are", unbound.join(", ")), "them")
     };
-    anyhow::bail!(
-        "{display}: {them} bound to no socket -- on the machine its installer binds {it} -- and a \
+    return Err(atomos_error::Error::message(format!("{display}: {them} bound to no socket -- on the machine its installer binds {it} -- and a \
          test boots a machine only with each network on the card or radio that carries it, so \
          it would not boot this one: give `--settings` {}, whose `networks` bind each to its \
          socket, or each a `socket:` at its entry in {display}",
-        settings_file(config)
-    )
+        settings_file(config))))
 }
 
 /// The refusal of the settings file given for the machine `display`
@@ -349,17 +347,15 @@ pub(crate) fn unbound_for_a_test(display: &str, config: &Config) -> Result<(), a
 /// binds it, or the configuration's own. Any other refusal as it is; and
 /// without a file (`from_a_file` false) there is none of this kind, as only a
 /// file's bindings have to bind every network.
-fn unbound_in(error: anyhow::Error, display: &str, from_a_file: bool) -> anyhow::Error {
+fn unbound_in(error: atomos_error::Error, display: &str, from_a_file: bool) -> atomos_error::Error {
     match (
         error.downcast_ref::<atomos_settings::Unbound>(),
         from_a_file,
     ) {
-        (Some(atomos_settings::Unbound::NotBound(network)), true) => anyhow::anyhow!(
-            "the network {network} is declared, and the settings do not say which socket it is \
+        (Some(atomos_settings::Unbound::NotBound(network)), true) => atomos_error::Error::message(format!("the network {network} is declared, and the settings do not say which socket it is \
              on: every network is bound, or the machine comes up without it -- bind it in their \
              `networks` (`- network: {network}` with the `socket:` it is on), or by a `socket:` \
-             at its entry in {display}"
-        ),
+             at its entry in {display}")),
         _ => error,
     }
 }
@@ -391,13 +387,11 @@ pub(crate) fn bound(
     display: &str,
     config: &mut Config,
     file: Option<&std::path::Path>,
-) -> Result<(), anyhow::Error> {
+) -> Result<(), atomos_error::Error> {
     let previewed = Subsystem::of(config) == Subsystem::AtomosNetworkManager;
     if previewed && file.is_none() && config.networks.is_empty() {
-        anyhow::bail!(
-            "{display}: --network-manager-preview has the atomos Network Manager own the \
-             machine's networks by its plan, and it declares none"
-        );
+        return Err(atomos_error::Error::message(format!("{display}: --network-manager-preview has the atomos Network Manager own the \
+             machine's networks by its plan, and it declares none")));
     }
     let named = Some(naming(config));
     let file = file
@@ -416,11 +410,9 @@ pub(crate) fn bound(
     every_network_is_bound(display, config, settings.as_ref())?;
     let Some(settings) = settings else {
         if previewed {
-            anyhow::bail!(
-                "{display}: --network-manager-preview writes the network plan at the build, \
+            return Err(atomos_error::Error::message(format!("{display}: --network-manager-preview writes the network plan at the build, \
                  every network bound, and the configuration names no socket and was handed no \
-                 settings: name each network's socket, or give --settings"
-            );
+                 settings: name each network's socket, or give --settings")));
         }
         return Ok(());
     };
@@ -463,7 +455,7 @@ pub(crate) fn bound(
 /// # Errors
 ///
 /// The first of them the machine has, named with its row.
-fn held_by_the_preview(display: &str, config: &Config) -> Result<(), anyhow::Error> {
+fn held_by_the_preview(display: &str, config: &Config) -> Result<(), atomos_error::Error> {
     use atomos_config::schema::dns::Resolution;
     use atomos_config::schema::networks::Network;
 
@@ -512,11 +504,9 @@ fn held_by_the_preview(display: &str, config: &Config) -> Result<(), anyhow::Err
         (config.dyndns.is_some(), "a dynamic name", later),
     ];
     match not_yet.iter().find(|(has, ..)| *has) {
-        Some((_, what, row)) => anyhow::bail!(
-            "{display}: --network-manager-preview cannot hold {what} yet: the atomos Network \
+        Some((_, what, row)) => return Err(atomos_error::Error::message(format!("{display}: --network-manager-preview cannot hold {what} yet: the atomos Network \
              Manager builds it with a later row ({row}), and NetworkManager, which would, is not \
-             in the image"
-        ),
+             in the image"))),
         None => Ok(()),
     }
 }
@@ -530,7 +520,7 @@ pub(crate) fn bind(
     config: &mut Config,
     settings: &Settings,
     every: bool,
-) -> Result<(), anyhow::Error> {
+) -> Result<(), atomos_error::Error> {
     // A WireGuard network of its own is on no socket, so it is bound
     // whichever networks the settings put where (Q-132).
     let declared: Vec<Declared> = declared(config)
@@ -619,7 +609,7 @@ pub(crate) fn bind(
 pub(crate) fn installed(
     path: &std::path::Path,
     entry: &str,
-) -> Result<(Settings, String), anyhow::Error> {
+) -> Result<(Settings, String), atomos_error::Error> {
     let settings = crate::reading::settings_read(path, None)?;
     let called = settings
         .hostname
@@ -652,7 +642,7 @@ pub(crate) fn file_fits(
     path: &std::path::Path,
     config: &Config,
     file: &Settings,
-) -> Result<(), anyhow::Error> {
+) -> Result<(), atomos_error::Error> {
     file.check_with(&declared(config))
         .with_context(|| format!("{}, for this configuration", path.display()))
 }
@@ -847,14 +837,11 @@ pub(crate) fn check(
     path: &std::path::Path,
     (expectations, plan): (bool, bool),
     output: &atomos_output::Output,
-) -> Result<(), anyhow::Error> {
-    anyhow::ensure!(
-        !expectations && !plan,
-        "--{} lists what a build of a configuration expects and does, and {} is a settings \
+) -> Result<(), atomos_error::Error> {
+    if !(!expectations && !plan) { return Err(atomos_error::Error::message(format!("--{} lists what a build of a configuration expects and does, and {} is a settings \
          file alone: name the configuration it is for",
         if expectations { "expectations" } else { "plan" },
-        path.display()
-    );
+        path.display()))); }
     let route = output.route(format!("Check {}", path.display()));
     let reading = route.add("Read settings and check them for contradictions");
     route.plan();
@@ -875,8 +862,8 @@ pub(crate) fn checked_each(
     paths: &[std::path::PathBuf],
     shown: (bool, bool),
     output: &atomos_output::Output,
-) -> Result<(), anyhow::Error> {
-    let mut refused: Vec<anyhow::Error> = paths
+) -> Result<(), atomos_error::Error> {
+    let mut refused: Vec<atomos_error::Error> = paths
         .iter()
         .filter_map(|path| check(path, shown, output).err())
         .collect();
@@ -1866,7 +1853,7 @@ mod tests {
     fn read_for(
         text: &str,
         config: &atomos_config::schema::Config,
-    ) -> Result<Settings, anyhow::Error> {
+    ) -> Result<Settings, atomos_error::Error> {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-settings-")
             .tempdir()

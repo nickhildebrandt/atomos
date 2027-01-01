@@ -32,6 +32,7 @@ atomos-cargo = { workspace = true }
 # A hash as npm's lock writes it, Subresource Integrity's base64, read by
 # the policy's one reader of base64 (decision 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # A pin's hash in hexadecimal, as a digest and npm's cache name it, by the
 # workspace's one writer of it (decision 0053).
 atomos-hexadecimal = { workspace = true }
@@ -43,14 +44,11 @@ atomos-uri = { workspace = true }
 # The lock's entries read into typed records, every other field left
 # unread.
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's crates packed as Cargo packs one, a tar inside gzip, by the
 # workspace's one encoder.
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

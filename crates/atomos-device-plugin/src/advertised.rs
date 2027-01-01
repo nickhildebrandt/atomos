@@ -90,11 +90,13 @@ impl fmt::Display for Identifier {
     }
 }
 
-/// A text that is no identifier of an advertised device: what the kubelet
-/// asked for and the plugin never advertised.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no device this plugin advertises")]
-pub struct Error(String);
+atomos_error::error! {
+    /// A text that is no identifier of an advertised device: what the kubelet
+    /// asked for and the plugin never advertised.
+    #[error("{0:?} is no device this plugin advertises")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error(String);
+}
 
 impl FromStr for Identifier {
     type Err = Error;

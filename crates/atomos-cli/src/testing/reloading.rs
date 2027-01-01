@@ -17,7 +17,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_config::expectations::NAMES_RELOADED;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
 
@@ -42,9 +42,7 @@ pub(crate) fn names_reloaded(claims: &str) -> Result<BTreeMap<String, String>, E
             continue;
         }
         let [id, _, _, _, _, name, _] = fields[..] else {
-            anyhow::bail!(
-                "a claim of the kind {NAMES_RELOADED} is not of its seven fields: {line:?}"
-            );
+            return Err(Error::message(format!("a claim of the kind {NAMES_RELOADED} is not of its seven fields: {line:?}")));
         };
         names.insert(id.to_owned(), name.to_owned());
     }

@@ -71,13 +71,15 @@ pub const BANKS: &str = "sha256,sha384";
 /// which no TPM can be called.
 pub const MANUFACTURER: &str = "tpm-manufacturer";
 
-/// A name a TPM cannot be given.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a TPM cannot be called {0:?}: its name is a file's in its directory, without a slash, \
-     not its manufacturer's, and swtpm takes no comma in an option"
-)]
-pub struct Unnamed(pub String);
+atomos_error::error! {
+    /// A name a TPM cannot be given.
+    #[error(
+        "a TPM cannot be called {0:?}: its name is a file's in its directory, without a slash, \
+         not its manufacturer's, and swtpm takes no comma in an option"
+    )]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unnamed(pub String);
+}
 
 /// A machine's TPM: its state, a directory, and the socket QEMU connects
 /// to, both in one directory and named after it.

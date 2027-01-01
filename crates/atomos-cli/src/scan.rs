@@ -30,7 +30,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_cache::collection::Policy;
 use atomos_cache::lease::Lease;
 use atomos_cache::roots::{Anchor, Registration};
@@ -196,11 +196,8 @@ fn machine(arguments: &ScanArguments, output: &Output) -> Result<Option<Machine>
         return Ok(None);
     };
     let bills = arguments.bills.len();
-    anyhow::ensure!(
-        bills == 1,
-        "a machine is named for one image, and {bills} bills of materials are given: name \
-         one machine and its image's bill"
-    );
+    if bills != 1 { return Err(Error::message(format!("a machine is named for one image, and {bills} bills of materials are given: name \
+         one machine and its image's bill"))); }
     let places = crate::reading::places(arguments.project.as_deref())?;
     let place = crate::reading::chosen(places, std::slice::from_ref(name))?
         .into_iter()

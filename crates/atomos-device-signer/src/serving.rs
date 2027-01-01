@@ -291,33 +291,35 @@ fn answered_unread(connection: &mut Uninterrupted<UnixStream>, said: &Answer) {
     while matches!(connection.read(&mut [0; 1]), Ok(1..)) {}
 }
 
-/// Why a request or the image's admissions could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection brought no record.
-    #[error("nothing could be received")]
-    Unreceived(#[source] std::io::Error),
-    /// Its record is no request of the protocol.
-    #[error(transparent)]
-    Unread(#[from] atomos_signer::protocol::Unread),
-    /// The image's admissions could not be read.
-    #[error("{} could not be read", path.display())]
-    Unopened {
-        /// Where they are kept.
-        path: PathBuf,
-        /// What the kernel said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The image's admissions are no list of admissions.
-    #[error("{} is no list of admissions", path.display())]
-    Unlisted {
-        /// Where they are kept.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: atomos_signer::admission::Refused,
-    },
+atomos_error::error! {
+    /// Why a request or the image's admissions could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection brought no record.
+        #[error("nothing could be received")]
+        Unreceived(#[source] std::io::Error),
+        /// Its record is no request of the protocol.
+        #[error(transparent)]
+        Unread(#[from] atomos_signer::protocol::Unread),
+        /// The image's admissions could not be read.
+        #[error("{} could not be read", path.display())]
+        Unopened {
+            /// Where they are kept.
+            path: PathBuf,
+            /// What the kernel said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The image's admissions are no list of admissions.
+        #[error("{} is no list of admissions", path.display())]
+        Unlisted {
+            /// Where they are kept.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: atomos_signer::admission::Refused,
+        },
+    }
 }
 
 /// The admissions the image keeps at `path`, where it keeps any.

@@ -53,18 +53,28 @@ pub struct Cycle<'g, N, E> {
     pub path: Vec<Step<'g, N, E>>,
 }
 
-/// Why a graph has no order: its cycles, and what waits for them.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}", sentence(.cycles, .waiting))]
-pub struct Cyclic<'g, N, E>
-where
+atomos_error::error! {
+    /// Why a graph has no order: its cycles, and what waits for them.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Cyclic<'g, N, E>
+    where
+        N: fmt::Display,
+        E: fmt::Display,
+    {
+        /// Each cycle, in the order of its first node.
+        pub cycles: Vec<Cycle<'g, N, E>>,
+        /// The nodes on no cycle that depend on one, in order.
+        pub waiting: Vec<&'g N>,
+    }
+}
+
+impl<'g, N, E> fmt::Display for Cyclic<'g, N, E> where
     N: fmt::Display,
-    E: fmt::Display,
-{
-    /// Each cycle, in the order of its first node.
-    pub cycles: Vec<Cycle<'g, N, E>>,
-    /// The nodes on no cycle that depend on one, in order.
-    pub waiting: Vec<&'g N>,
+    E: fmt::Display, {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self { cycles, waiting } = self;
+        write!(formatter, "{}", sentence(cycles, waiting))
+    }
 }
 
 /// A cycle and what waits, as one sentence.

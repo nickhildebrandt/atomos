@@ -15,6 +15,9 @@ domain = "desktop/session/login"
 kind = "own"
 
 [dependencies]
+# Its error type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+atomos-error = { workspace = true }
 # A conversation's answers -- a password among them -- wiped when they go,
 # on this side of the library as on PAM's (DQ-12), and never printed
 # (decision 0156).
@@ -24,9 +27,6 @@ bitflags = { workspace = true }
 # The C library's `malloc` and `free`, whose memory PAM takes the
 # conversation's answers in and frees (PAM-4).
 libc = { workspace = true }
-# Its error type (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
-# built, and nothing in the program.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one configuration every property test runs by: its cases, its seed

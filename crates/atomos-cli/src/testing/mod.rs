@@ -50,7 +50,7 @@ use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::{Context as _, Error, anyhow, bail};
+use atomos_error::{Context as _, Error};
 use atomos_config::expectations::wire::Provider;
 use atomos_config::schema::vault::Unlock;
 use atomos_config::warnings::{self, Warning};
@@ -292,12 +292,10 @@ pub(crate) fn recording(
         .iter()
         .find(|report| report.format.of_code() && !coverage)
     {
-        bail!(
-            "--report {}={} reports the code a coverage run measured: only `atomos test \
+        return Err(Error::message(format!("--report {}={} reports the code a coverage run measured: only `atomos test \
              --coverage` writes it",
             report.format.word(),
-            report.file.display()
-        );
+            report.file.display())));
     }
     // The findings are the command's, written from what it said, never
     // from the record of the run.
@@ -656,14 +654,12 @@ pub(crate) fn test(machine: Assigned<'_>, asked: &Asked<'_>, output: &Output) ->
     // file begins with ([`crate::reading::located`]); a coverage run of one
     // is refused before anything is asked of this machine.
     if let (crate::reading::Place::File(image), true) = (place, asked.coverage) {
-        bail!(measuring::unmeasurable(&image.display().to_string()));
+        return Err(Error::from(measuring::unmeasurable(&image.display().to_string())));
     }
     let missing = needed::missing();
     if !missing.is_empty() {
-        bail!(
-            "this machine cannot start the machines a test needs:\n  {}",
-            missing.join("\n  ")
-        );
+        return Err(Error::message(format!("this machine cannot start the machines a test needs:\n  {}",
+            missing.join("\n  "))));
     }
     let crate::reading::Place::File(path) = place else {
         return built_then_tested(machine, asked, output);
@@ -701,13 +697,11 @@ pub(crate) fn beside_its_uki(file: &Path) -> Result<(), Error> {
     if !uki.is_file() {
         return Ok(());
     }
-    bail!(
-        "test {}, {}; {} is {}",
+    return Err(Error::message(format!("test {}, {}; {} is {}",
         uki.display(),
         crate::placing::File::Uki.what(),
         file.display(),
-        which.what()
-    );
+        which.what())));
 }
 
 /// The project's keys directory of an image whose machine's keys directory
@@ -740,11 +734,9 @@ pub(crate) fn image_s_project_keys(keys: Option<&PathBuf>) -> Option<PathBuf> {
 /// already. Refused rather than ignored.
 fn built_already(path: &Path, asked: &Asked<'_>) -> Result<(), Error> {
     if asked.preview.is_some() {
-        bail!(
-            "--network-manager-preview builds the image a test boots; {} is an image, built \
+        return Err(Error::message(format!("--network-manager-preview builds the image a test boots; {} is an image, built \
              already with what it carries",
-            path.display()
-        );
+            path.display())));
     }
     Ok(())
 }
@@ -823,12 +815,10 @@ fn built_for_a_test(
     // Refused rather than ignored: the vault a configuration's image carries
     // is the one beside it, which its build reads.
     if asked.vault.is_some() {
-        bail!(
-            "--vault names the vault of an image; {} is a configuration, whose vault is the one \
+        return Err(Error::message(format!("--vault names the vault of an image; {} is a configuration, whose vault is the one \
              beside it, {}",
             path.display(),
-            crate::vault::beside(path).display()
-        );
+            crate::vault::beside(path).display())));
     }
     let vault = crate::vault::beside(path);
     let keys = asked.places.keys.cloned().unwrap_or_else(|| place.keys());
@@ -930,7 +920,7 @@ impl Built {
         let own = carried(&self.made.uki)?;
         let theirs = run_beside(&neighbours)?;
         let unrun: Vec<&str> = atomos_config::expectations::wire::Network::all(&own.networks)
-            .map_err(|why| anyhow!("{}: its networks, {why}", self.made.uki.display()))?
+            .map_err(|why| Error::message(format!("{}: its networks, {why}", self.made.uki.display())))?
             .into_iter()
             .map(|network| network.name)
             .filter(|network| !theirs.contains(network))
@@ -1006,10 +996,8 @@ pub(crate) fn project(
 ) -> Result<(), Error> {
     let missing = needed::missing();
     if !missing.is_empty() {
-        bail!(
-            "this machine cannot start the machines a test needs:\n  {}",
-            missing.join("\n  ")
-        );
+        return Err(Error::message(format!("this machine cannot start the machines a test needs:\n  {}",
+            missing.join("\n  "))));
     }
     // One hold on the cache for every machine of the project, and one
     // collection once the test ends, whether it passed or not.
@@ -1030,10 +1018,8 @@ fn built_and_tested(
     let mut machines = Vec::with_capacity(assignment.places().len());
     for machine in assignment.each() {
         let crate::reading::Place::Machine { name, .. } = machine.place() else {
-            bail!(
-                "{} is no machine of a project",
-                machine.place().file().display()
-            );
+            return Err(Error::message(format!("{} is no machine of a project",
+                machine.place().file().display())));
         };
         names.push(name.as_str());
         machines.push(machine);
@@ -1176,11 +1162,9 @@ pub(crate) fn at_its_version(
 ) -> Result<AtItsVersion, Error> {
     use crate::publish::field::{self, Field};
     let crate::reading::Place::Machine { project, name, .. } = place else {
-        bail!(
-            "{} is an image, at its own version: a machine's configuration is what is started \
+        return Err(Error::message(format!("{} is an image, at its own version: a machine's configuration is what is started \
              at the version it runs in the field",
-            place.file().display()
-        );
+            place.file().display())));
     };
     let own = keys.cloned().unwrap_or_else(|| place.keys());
     match field::of(&project.project().name.value, name, &own)
@@ -1192,7 +1176,7 @@ pub(crate) fn at_its_version(
             root: place.root_in(keys),
         }),
         Field::NotAsked(why) => {
-            bail!("{name}: no version of it in the field is asked, to start it at: {why}")
+            return Err(Error::message(format!("{name}: no version of it in the field is asked, to start it at: {why}")))
         }
     }
 }
@@ -1210,19 +1194,15 @@ fn field_version_asked(
     (vault, coverage): (bool, bool),
 ) -> Result<(), Error> {
     if vault {
-        bail!(
-            "--vault names the vault of an image; {} is a configuration, whose vault is the one \
+        return Err(Error::message(format!("--vault names the vault of an image; {} is a configuration, whose vault is the one \
              beside it, {}",
             place.file().display(),
-            crate::vault::beside(place.home()).display()
-        );
+            crate::vault::beside(place.home()).display())));
     }
     if coverage {
-        bail!(
-            "--coverage measures a machine the test builds from its configuration, and \
+        return Err(Error::message(format!("--coverage measures a machine the test builds from its configuration, and \
              --field-version builds none: it starts {} at the finished build its store keeps",
-            named(place)
-        );
+            named(place))));
     }
     Ok(())
 }
@@ -1249,10 +1229,8 @@ pub(crate) fn at_its_field_version(
     let at = at_its_version(place, asked.building.keys)?;
     let missing = needed::missing();
     if !missing.is_empty() {
-        bail!(
-            "this machine cannot start the machines a test needs:\n  {}",
-            missing.join("\n  ")
-        );
+        return Err(Error::message(format!("this machine cannot start the machines a test needs:\n  {}",
+            missing.join("\n  "))));
     }
     let uki = &at.former.uki;
     output.note(&format!(
@@ -1639,9 +1617,9 @@ fn held(image: &mut read::Image) -> Result<Vec<atomos_pool_members::members::Lis
         return Ok(Vec::new());
     };
     let text = std::str::from_utf8(bytes)
-        .map_err(|_| anyhow!("the list of its pools' members is not text"))?;
+        .map_err(|_| Error::message("the list of its pools' members is not text"))?;
     let listed = atomos_pool_members::members::read(text)
-        .map_err(|why| anyhow!("the list of its pools' members, {why}"))?;
+        .map_err(|why| Error::message(format!("the list of its pools' members, {why}")))?;
     // The reader takes a line for each member, in their order.
     let (lines, own): (String, Vec<_>) = text
         .lines()
@@ -1677,7 +1655,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     // The members the disk carries itself, as one `atomos install` wrote
     // does: none is stood in for them, and the list the machine starts from
     // keeps only theirs of the image's (Q-370).
-    let own = held(&mut image).map_err(|why| anyhow!("{display}: {why}"))?;
+    let own = held(&mut image).map_err(|why| Error::message(format!("{display}: {why}")))?;
     // The least memory its build recorded beside it, where it did -- a
     // member of a cluster needs k3s's beside the system's (decision 0148)
     // -- and the system's alone where no record is: a record there that
@@ -1692,9 +1670,9 @@ fn carried(path: &Path) -> Result<Carried, Error> {
         .and_then(|needs| std::num::NonZeroU32::new(needs.minimum.cores))
         .unwrap_or(std::num::NonZeroU32::MIN);
     let bindings = atomos_config::expectations::wire::bindings(&networks)
-        .map_err(|why| anyhow!("{display}: its networks, {why}"))?;
+        .map_err(|why| Error::message(format!("{display}: its networks, {why}")))?;
     let stood_in = atomos_config::expectations::wire::world_read(&world)
-        .map_err(|why| anyhow!("{display}: its world, {why}"))?;
+        .map_err(|why| Error::message(format!("{display}: its world, {why}")))?;
     let (floor, nvme) = stood_in
         .floor
         .map_or((0, 0), |floor| (floor.memory, floor.nvme));
@@ -1710,9 +1688,9 @@ fn carried(path: &Path) -> Result<Carried, Error> {
             .iter()
             .any(|radio| radio.network == binding.network)
     });
-    let mut wires = plan::wires(&on_wires).map_err(|why| anyhow!("{display}: {why}"))?;
+    let mut wires = plan::wires(&on_wires).map_err(|why| Error::message(format!("{display}: {why}")))?;
     let radios = plan::radios(&stood_in.radios, &on_radios, &mut wires)
-        .map_err(|why| anyhow!("{display}: {why}"))?;
+        .map_err(|why| Error::message(format!("{display}: {why}")))?;
     // A virtual machine's pools are partitions of the disk laid around its
     // UKI; a disk -- one the installer wrote -- holds its own.
     let partitions = if system.is_some() {
@@ -1748,7 +1726,7 @@ fn carried(path: &Path) -> Result<Carried, Error> {
                 let address = address
                     .map(|address| {
                         address.parse().map_err(|_| {
-                            anyhow!("{display}: its world names {name} at {address:?}, no address")
+                            Error::message(format!("{display}: its world names {name} at {address:?}, no address"))
                         })
                     })
                     .transpose()?;

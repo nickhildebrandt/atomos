@@ -102,36 +102,38 @@ impl Referenced {
     }
 }
 
-/// Why a document is not one a subject's documents are read as.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is none of the formats read.
-    #[error("it is no document of a format atomos reads beside a subject ({FORMATS}): {why}")]
-    Unknown {
-        /// What it was found to be.
-        why: String,
-    },
-    /// It is CycloneDX, and does not read.
-    #[error("it is no CycloneDX document atomos reads")]
-    CycloneDx(#[source] cyclonedx::Error),
-    /// It is OpenVEX, and does not read.
-    #[error("it is no OpenVEX document atomos reads")]
-    OpenVex(#[source] openvex::Error),
-    /// It is SARIF, and does not read.
-    #[error("it is no SARIF log atomos reads")]
-    Sarif(#[source] sarif::Error),
-    /// It says of nothing what it is about: a CycloneDX bill without
-    /// `metadata.component`, or a CycloneDX document of no component and
-    /// no vulnerability.
-    #[error(
-        "it names no subject: a CycloneDX document says what it describes by \
-         `metadata.component`, or what its statements are about by each vulnerability's \
-         `affects`"
-    )]
-    Subjectless,
-    /// The SHA-256 it names of what it describes is no digest.
-    #[error("the SHA-256 it names of what it describes, `{0}`, is no digest")]
-    Digest(String),
+atomos_error::error! {
+    /// Why a document is not one a subject's documents are read as.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is none of the formats read.
+        #[error("it is no document of a format atomos reads beside a subject ({FORMATS}): {why}")]
+        Unknown {
+            /// What it was found to be.
+            why: String,
+        },
+        /// It is CycloneDX, and does not read.
+        #[error("it is no CycloneDX document atomos reads")]
+        CycloneDx(#[source] cyclonedx::Error),
+        /// It is OpenVEX, and does not read.
+        #[error("it is no OpenVEX document atomos reads")]
+        OpenVex(#[source] openvex::Error),
+        /// It is SARIF, and does not read.
+        #[error("it is no SARIF log atomos reads")]
+        Sarif(#[source] sarif::Error),
+        /// It says of nothing what it is about: a CycloneDX bill without
+        /// `metadata.component`, or a CycloneDX document of no component and
+        /// no vulnerability.
+        #[error(
+            "it names no subject: a CycloneDX document says what it describes by \
+             `metadata.component`, or what its statements are about by each vulnerability's \
+             `affects`"
+        )]
+        Subjectless,
+        /// The SHA-256 it names of what it describes is no digest.
+        #[error("the SHA-256 it names of what it describes, `{0}`, is no digest")]
+        Digest(String),
+    }
 }
 
 /// What a document's first members say it is.

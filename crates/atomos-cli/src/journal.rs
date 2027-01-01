@@ -32,7 +32,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_config::schema::Config;
 use atomos_config::unbuilt::journal_seal;
 use atomos_output::Output;
@@ -123,7 +123,7 @@ fn machine(
         return Ok(None);
     }
     let [Place::Machine { project, name, .. }] = located.places.as_slice() else {
-        anyhow::bail!("a journal is a machine's of a project: name the project or one machine");
+        return Err(Error::message("a journal is a machine's of a project: name the project or one machine"));
     };
     Ok(Some((
         project.file().to_owned(),

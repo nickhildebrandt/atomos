@@ -232,48 +232,50 @@ struct Answering {
     answers: Sender<Vec<u8>>,
 }
 
-/// A run that did not come to its end.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The program, or a pipe it was to be given, could not be made.
-    #[error("`{ran}` could not be started")]
-    NotStarted {
-        /// The program and its arguments.
-        ran: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What the program said, or its end, could not be read.
-    #[error("`{ran}` could not be followed to its end")]
-    NotFollowed {
-        /// The program and its arguments.
-        ran: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The program, or a process of its group that held its output, had not
-    /// ended at the deadline: the whole group was sent `SIGKILL`.
-    #[error(
-        "`{ran}` did not end within {:?} of its own time (Timeout::{within:?}), or {:?} by \
-         the clock: {overrun}; and its process group was killed; what it had said until \
-         then:\n{said}",
-        within.duration(),
-        ceiling(within.duration())
-    )]
-    TimedOut {
-        /// The program and its arguments.
-        ran: String,
-        /// The deadline it was given.
-        within: Timeout,
-        /// How the time went that it took, held apart: it is the largest of
-        /// what the error says.
-        overrun: Box<Overrun>,
-        /// What it had said: standard output, then standard error where the
-        /// two were apart.
-        said: String,
-    },
+atomos_error::error! {
+    /// A run that did not come to its end.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The program, or a pipe it was to be given, could not be made.
+        #[error("`{ran}` could not be started")]
+        NotStarted {
+            /// The program and its arguments.
+            ran: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What the program said, or its end, could not be read.
+        #[error("`{ran}` could not be followed to its end")]
+        NotFollowed {
+            /// The program and its arguments.
+            ran: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The program, or a process of its group that held its output, had not
+        /// ended at the deadline: the whole group was sent `SIGKILL`.
+        #[error(
+            "`{ran}` did not end within {:?} of its own time (Timeout::{within:?}), or {:?} by \
+             the clock: {overrun}; and its process group was killed; what it had said until \
+             then:\n{said}",
+            within.duration(),
+            ceiling(within.duration())
+        )]
+        TimedOut {
+            /// The program and its arguments.
+            ran: String,
+            /// The deadline it was given.
+            within: Timeout,
+            /// How the time went that it took, held apart: it is the largest of
+            /// what the error says.
+            overrun: Box<Overrun>,
+            /// What it had said: standard output, then standard error where the
+            /// two were apart.
+            said: String,
+        },
+    }
 }
 
 impl Run {

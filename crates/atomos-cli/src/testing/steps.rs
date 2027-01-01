@@ -43,7 +43,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Error, anyhow, bail};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Outcome, Output, Route};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
@@ -671,10 +671,8 @@ fn tests_of(
 /// one reader of them reads them.
 fn read(claims: &str, display: &str) -> Result<Vec<Steps>, Error> {
     atomos_test_world::steps::read(claims).map_err(|refused| {
-        anyhow!(
-            "{display}: its claims file's steps: {}",
-            atomos_error::said(&refused)
-        )
+        Error::message(format!("{display}: its claims file's steps: {}",
+            atomos_error::said(&refused)))
     })
 }
 
@@ -870,7 +868,7 @@ fn said_of(line: &str, speaker: Speaker, id: &str) -> bool {
 fn marked_by(image: &mut dyn Asked) -> Result<(), Error> {
     let line = image.told("mark", MARKING, &|line| marked(line).is_some())?;
     match marked(&line) {
-        Some(Err(why)) => bail!("its journal could not be marked: {why}"),
+        Some(Err(why)) => return Err(Error::message(format!("its journal could not be marked: {why}"))),
         _ => Ok(()),
     }
 }
@@ -928,7 +926,7 @@ mod tests {
     use std::sync::{Condvar, Mutex, PoisonError};
     use std::time::Duration;
 
-    use anyhow::{Error, anyhow};
+    use atomos_error::Error;
     use atomos_monotonic::{Clock, Moved};
     use atomos_output::{Outcome, Route};
     use atomos_test_world::answer::Speaker;
@@ -993,7 +991,7 @@ mod tests {
                     verdict.trim_end_matches("-unasked"),
                     Speaker::Machine,
                 )),
-                _ => Err(anyhow!("nothing answered {id} within 11 minutes")),
+                _ => Err(Error::message(format!("nothing answered {id} within 11 minutes"))),
             }
         }
 
@@ -1777,7 +1775,7 @@ mod tests {
             if enough(&self.said) {
                 Ok(self.said.clone())
             } else {
-                Err(anyhow!("{waiting_for}: not said"))
+                Err(Error::message(format!("{waiting_for}: not said")))
             }
         }
 
@@ -1793,7 +1791,7 @@ mod tests {
                 .lines()
                 .find(|line| answered(line))
                 .map(str::to_owned)
-                .ok_or_else(|| anyhow!("{line}: not answered"))
+                .ok_or_else(|| Error::message(format!("{line}: not answered")))
         }
 
         fn clock(&self) -> &dyn Clock {
@@ -1860,7 +1858,7 @@ mod tests {
 
         fn room(&self) -> Result<Room, Error> {
             if self.unmeasured {
-                return Err(anyhow!("the host's room could not be read"));
+                return Err(Error::message("the host's room could not be read"));
             }
             let idle = Spent {
                 host: atomos_syscall_process::processor_ticks::Ticks {
@@ -1890,7 +1888,7 @@ mod tests {
             taken: impl FnOnce(&mut Booted<'_>) -> Result<T, Error>,
         ) -> Result<T, Error> {
             if self.failing.is_some_and(|name| at.ends_with(name)) {
-                return Err(anyhow!("the machine did not start"));
+                return Err(Error::message("the machine did not start"));
             }
             self.booted
                 .lock()

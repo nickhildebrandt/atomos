@@ -16,24 +16,26 @@
 /// What the verified root's identifier begins with, before the root hash.
 pub const PREFIX: &str = "ATOMOS-VERITY-";
 
-/// Why what the kernel shows as a mapping's identifier gives no root hash.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not one line, ended: none ended, or more than one.
-    #[error("the kernel shows a mapping's identifier as one line, and this is not one")]
-    NotOneLine,
-    /// None: a mapping made without one, which `atomos-init` never makes.
-    #[error("the mapping has no identifier, and atomos-init makes the verified root with one")]
-    Unnamed,
-    /// Another subsystem's, or none of atomos's.
-    #[error(
-        "{0:?} is not the identifier atomos-init makes the verified root with, {PREFIX} and the \
-         root hash"
-    )]
-    Foreign(String),
-    /// [`PREFIX`], and then no root hash.
-    #[error("{0:?} is {PREFIX} followed by other than 64 lower-case hexadecimal digits")]
-    Digest(String),
+atomos_error::error! {
+    /// Why what the kernel shows as a mapping's identifier gives no root hash.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Not one line, ended: none ended, or more than one.
+        #[error("the kernel shows a mapping's identifier as one line, and this is not one")]
+        NotOneLine,
+        /// None: a mapping made without one, which `atomos-init` never makes.
+        #[error("the mapping has no identifier, and atomos-init makes the verified root with one")]
+        Unnamed,
+        /// Another subsystem's, or none of atomos's.
+        #[error(
+            "{0:?} is not the identifier atomos-init makes the verified root with, {PREFIX} and the \
+             root hash"
+        )]
+        Foreign(String),
+        /// [`PREFIX`], and then no root hash.
+        #[error("{0:?} is {PREFIX} followed by other than 64 lower-case hexadecimal digits")]
+        Digest(String),
+    }
 }
 
 /// The root hash the verified root's table was loaded with, as the kernel

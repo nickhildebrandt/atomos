@@ -79,28 +79,30 @@ pub struct Quote {
     pub signature: Vec<u8>,
 }
 
-/// Why bytes are no attestation object of the `tpm` format.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// They are no CBOR the reader admits.
-    #[error("the attestation object is no CBOR it admits")]
-    Cbor(#[source] atomos_cbor::Error),
-    /// A member is of another type than its definition's.
-    #[error("`{0}` is not of its type")]
-    Type(&'static str),
-    /// A member the object must hold is missing.
-    #[error("`{0}` is missing")]
-    Missing(&'static str),
-    /// A member no definition of the object holds: said by what the
-    /// object holds, never by the name read (C-SECRET-1).
-    #[error("a member is none a `tpm` attestation holds")]
-    Unknown,
-    /// The statement's format is not `tpm`.
-    #[error("the statement's format is not tpm")]
-    Format,
-    /// The TPM statement's version is not "2.0".
-    #[error("the TPM statement's version is not 2.0")]
-    Version,
+atomos_error::error! {
+    /// Why bytes are no attestation object of the `tpm` format.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// They are no CBOR the reader admits.
+        #[error("the attestation object is no CBOR it admits")]
+        Cbor(#[source] atomos_cbor::Error),
+        /// A member is of another type than its definition's.
+        #[error("`{0}` is not of its type")]
+        Type(&'static str),
+        /// A member the object must hold is missing.
+        #[error("`{0}` is missing")]
+        Missing(&'static str),
+        /// A member no definition of the object holds: said by what the
+        /// object holds, never by the name read (C-SECRET-1).
+        #[error("a member is none a `tpm` attestation holds")]
+        Unknown,
+        /// The statement's format is not `tpm`.
+        #[error("the statement's format is not tpm")]
+        Format,
+        /// The TPM statement's version is not "2.0".
+        #[error("the TPM statement's version is not 2.0")]
+        Version,
+    }
 }
 
 /// What the reader admits: maps in maps in a list of byte strings, no tag

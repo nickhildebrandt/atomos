@@ -129,10 +129,12 @@ impl Cadence {
     }
 }
 
-/// A word that is no cadence class.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no cadence class: point, series or major")]
-pub struct Uncadenced(pub String);
+atomos_error::error! {
+    /// A word that is no cadence class.
+    #[error("{0:?} is no cadence class: point, series or major")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Uncadenced(pub String);
+}
 
 impl std::str::FromStr for Cadence {
     type Err = Uncadenced;

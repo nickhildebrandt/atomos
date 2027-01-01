@@ -620,10 +620,12 @@ fn a_collection_begins_once_and_a_reseal_of_one_not_begun_makes_its_first_genera
 #[derive(Debug)]
 struct Refusing;
 
-/// Why a record is no [`Refusing`] content: none is.
-#[derive(Debug, thiserror::Error)]
-#[error("no record is this content")]
-struct NotContent;
+atomos_error::error! {
+    /// Why a record is no [`Refusing`] content: none is.
+    #[error("no record is this content")]
+    #[derive(Debug)]
+    struct NotContent;
+}
 
 impl Content for Refusing {
     type Malformed = NotContent;

@@ -117,58 +117,60 @@ pub const WORDS: [&str; 50] = [
     "angle_radian",
 ];
 
-/// Why a text is no [`Input`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The text holds a zero byte, at which Giac would stop reading it.
-    #[error("the text holds a zero byte at byte {position}, where Giac would stop reading it")]
-    ZeroByte {
-        /// Where the first zero byte is.
-        position: usize,
-    },
-    /// The text is longer than [`LONGEST_INPUT`].
-    #[error("the text is {length} bytes long, more than the {LONGEST_INPUT} Giac is handed")]
-    TooLong {
-        /// Its length in bytes.
-        length: usize,
-    },
-    /// A character is none of the grammar's.
-    #[error("the text holds {character:?} at byte {position}, which no input to Giac holds")]
-    Character {
-        /// Where it is.
-        position: usize,
-        /// The character.
-        character: char,
-    },
-    /// A name is neither a symbol nor one of [`WORDS`].
-    #[error("the text names {name:?}, which is no symbol and none of the words Giac is asked")]
-    Name {
-        /// The name.
-        name: String,
-    },
-    /// An `=` stands elsewhere than directly in the arguments of one of
-    /// [`EQUATION_WORDS`], where Giac may take it as an assignment, or is
-    /// the second in one of their arguments, which no command reads.
-    #[error(
-        "the text has an = at byte {position} outside the arguments of solve or series, where Giac may assign, or a second in one, which no command reads"
-    )]
-    Assignment {
-        /// Where the `=` is.
-        position: usize,
-    },
-    /// A bracket is closed that was not opened, or opened and never
-    /// closed, which Giac's parser would close by itself.
-    #[error("the text's bracket at byte {position} is not matched")]
-    Bracket {
-        /// Where the unmatched bracket is.
-        position: usize,
-    },
-    /// Brackets nest deeper than [`DEEPEST_INPUT`].
-    #[error("the text nests brackets deeper than {DEEPEST_INPUT} at byte {position}")]
-    Nesting {
-        /// Where the bracket too deep is.
-        position: usize,
-    },
+atomos_error::error! {
+    /// Why a text is no [`Input`].
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The text holds a zero byte, at which Giac would stop reading it.
+        #[error("the text holds a zero byte at byte {position}, where Giac would stop reading it")]
+        ZeroByte {
+            /// Where the first zero byte is.
+            position: usize,
+        },
+        /// The text is longer than [`LONGEST_INPUT`].
+        #[error("the text is {length} bytes long, more than the {LONGEST_INPUT} Giac is handed")]
+        TooLong {
+            /// Its length in bytes.
+            length: usize,
+        },
+        /// A character is none of the grammar's.
+        #[error("the text holds {character:?} at byte {position}, which no input to Giac holds")]
+        Character {
+            /// Where it is.
+            position: usize,
+            /// The character.
+            character: char,
+        },
+        /// A name is neither a symbol nor one of [`WORDS`].
+        #[error("the text names {name:?}, which is no symbol and none of the words Giac is asked")]
+        Name {
+            /// The name.
+            name: String,
+        },
+        /// An `=` stands elsewhere than directly in the arguments of one of
+        /// [`EQUATION_WORDS`], where Giac may take it as an assignment, or is
+        /// the second in one of their arguments, which no command reads.
+        #[error(
+            "the text has an = at byte {position} outside the arguments of solve or series, where Giac may assign, or a second in one, which no command reads"
+        )]
+        Assignment {
+            /// Where the `=` is.
+            position: usize,
+        },
+        /// A bracket is closed that was not opened, or opened and never
+        /// closed, which Giac's parser would close by itself.
+        #[error("the text's bracket at byte {position} is not matched")]
+        Bracket {
+            /// Where the unmatched bracket is.
+            position: usize,
+        },
+        /// Brackets nest deeper than [`DEEPEST_INPUT`].
+        #[error("the text nests brackets deeper than {DEEPEST_INPUT} at byte {position}")]
+        Nesting {
+            /// Where the bracket too deep is.
+            position: usize,
+        },
+    }
 }
 
 /// A text Giac may be handed.

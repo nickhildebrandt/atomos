@@ -53,10 +53,17 @@ mod tests {
     use super::{FAILED, ended};
     use crate::Priority;
 
-    /// An error of a test's own, its side as it is made.
-    #[derive(Debug, thiserror::Error)]
-    #[error("the connection ended")]
-    struct Ended(Side);
+    atomos_error::error! {
+        /// An error of a test's own, its side as it is made.
+        #[derive(Debug)]
+        struct Ended(Side);
+    }
+
+    impl std::fmt::Display for Ended {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("the connection ended")
+        }
+    }
 
     impl Sided for Ended {
         fn side(&self) -> Side {

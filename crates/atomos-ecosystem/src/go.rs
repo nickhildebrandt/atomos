@@ -47,38 +47,40 @@ const EMPTY_GO_MOD: &str = "h1:G7mAYYxgmS0lVkHyy2hEOLQCFB0DlQFTMLWggykrydY=";
 /// The suffix of a version whose line pins the module's `go.mod` alone.
 const GO_MOD: &str = "/go.mod";
 
-/// Why a lock could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Larger than [`LARGEST`].
-    #[error("{file} is {length} bytes, more than the {LARGEST} atomos reads")]
-    TooLarge {
-        /// `go.sum` or `go.mod`.
-        file: &'static str,
-        /// Its length, in bytes.
-        length: usize,
-    },
-    /// Not UTF-8, as `go` writes both.
-    #[error("{file} is not text in UTF-8, as go writes it")]
-    NotText {
-        /// `go.sum` or `go.mod`.
-        file: &'static str,
-        /// Why not.
-        #[source]
-        source: std::str::Utf8Error,
-    },
-    /// A line `go` would not read.
-    #[error("{file}, line {line}, {text:?}, is {form}")]
-    Line {
-        /// `go.sum` or `go.mod`.
-        file: &'static str,
-        /// Which, counting from one.
-        line: usize,
-        /// What it says.
-        text: String,
-        /// What it is.
-        form: &'static str,
-    },
+atomos_error::error! {
+    /// Why a lock could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Larger than [`LARGEST`].
+        #[error("{file} is {length} bytes, more than the {LARGEST} atomos reads")]
+        TooLarge {
+            /// `go.sum` or `go.mod`.
+            file: &'static str,
+            /// Its length, in bytes.
+            length: usize,
+        },
+        /// Not UTF-8, as `go` writes both.
+        #[error("{file} is not text in UTF-8, as go writes it")]
+        NotText {
+            /// `go.sum` or `go.mod`.
+            file: &'static str,
+            /// Why not.
+            #[source]
+            source: std::str::Utf8Error,
+        },
+        /// A line `go` would not read.
+        #[error("{file}, line {line}, {text:?}, is {form}")]
+        Line {
+            /// `go.sum` or `go.mod`.
+            file: &'static str,
+            /// Which, counting from one.
+            line: usize,
+            /// What it says.
+            text: String,
+            /// What it is.
+            form: &'static str,
+        },
+    }
 }
 
 /// One line of `go.sum`.
@@ -524,19 +526,21 @@ fn tokens(line: &str) -> Option<Vec<String>> {
     }
 }
 
-/// Why a module's zip has no `h1:`.
-#[derive(Debug, thiserror::Error)]
-pub enum Unhashed {
-    /// It does not read within its bounds, or a file of it does not: one
-    /// named twice, encrypted, or of another method than stored or deflated
-    /// among them.
-    #[error("the module's zip does not read")]
-    Unread(#[source] atomos_archive_read::zip::Error),
-    /// A file whose name a line of the hash cannot hold.
-    #[error(
-        "the module's zip holds {0:?}, whose name has a line break, which no line of h1: holds"
-    )]
-    LineBreak(String),
+atomos_error::error! {
+    /// Why a module's zip has no `h1:`.
+    #[derive(Debug)]
+    pub enum Unhashed {
+        /// It does not read within its bounds, or a file of it does not: one
+        /// named twice, encrypted, or of another method than stored or deflated
+        /// among them.
+        #[error("the module's zip does not read")]
+        Unread(#[source] atomos_archive_read::zip::Error),
+        /// A file whose name a line of the hash cannot hold.
+        #[error(
+            "the module's zip holds {0:?}, whose name has a line break, which no line of h1: holds"
+        )]
+        LineBreak(String),
+    }
 }
 
 /// The `h1:` of the files the module's zip `bytes` holds, as `go` hashes

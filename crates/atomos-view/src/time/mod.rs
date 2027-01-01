@@ -136,47 +136,49 @@ pub use frames::{Feedback, Frame, SIXTY_HERTZ_US, Surface};
 pub(crate) use schedule::Schedule;
 pub use schedule::{Cancelled, Period, Task, Timer, Work};
 
-/// What a window's loop fails with.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The window's runtime refused a flush (a fault of the program, which
-    /// it keeps).
-    #[error("the window's runtime refused")]
-    Runtime(#[from] crate::Error),
-    /// The loop failed, or ended.
-    #[error("the window's loop failed")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// A thread of the loop's -- a worker that work waited for, or the
-    /// watchdog's -- could not be started, or the loop's own not named.
-    #[error("a thread of the window's loop could not be started")]
-    Thread(#[source] io::Error),
-    /// The monotonic clock could not be read.
-    #[error("the monotonic clock could not be read")]
-    Clock(#[source] Errno),
-    /// The window was shown on a surface already: a window has one, for
-    /// as long as its loop runs.
-    #[error("the window is shown on a surface already")]
-    Shown,
-    /// A wait under a second -- a timer's ([`WriteContext::after`]) or a
-    /// task's ([`Tasked::after`]) -- was asked outside an input handler: by
-    /// a timer's handler, a worker's value, a task past its first wait or
-    /// the program's own start. A wait that short answers a person's input
-    /// -- a long press, a double click, a pause in typing --; asked again
-    /// from its own end it wakes the window at rest many times a second,
-    /// and a value that changes faster than once a second is motion, which
-    /// the frame clock draws (the desktop's rulebook R22.5, U28).
-    ///
-    /// The refused wait alone is not taken in: what the handlers asked
-    /// besides is, every handler of the turn's input runs, and the turn
-    /// ends with the first refusal once its input is done. A timer whose
-    /// handle is dropped before the loop takes it in is not judged.
-    #[error(
-        "a wait of {after:?} was asked outside an input handler: a wait under a second answers a person's input, never a timer's handler, a worker's value, a task past its first wait or the program's start; a value that changes faster than once a second is motion, which the frame clock draws (the desktop's rulebook, R22.5)"
-    )]
-    Hurried {
-        /// How long the wait was.
-        after: Duration,
-    },
+atomos_error::error! {
+    /// What a window's loop fails with.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The window's runtime refused a flush (a fault of the program, which
+        /// it keeps).
+        #[error("the window's runtime refused")]
+        Runtime(#[from] crate::Error),
+        /// The loop failed, or ended.
+        #[error("the window's loop failed")]
+        Loop(#[from] atomos_event_loop::Error),
+        /// A thread of the loop's -- a worker that work waited for, or the
+        /// watchdog's -- could not be started, or the loop's own not named.
+        #[error("a thread of the window's loop could not be started")]
+        Thread(#[source] io::Error),
+        /// The monotonic clock could not be read.
+        #[error("the monotonic clock could not be read")]
+        Clock(#[source] Errno),
+        /// The window was shown on a surface already: a window has one, for
+        /// as long as its loop runs.
+        #[error("the window is shown on a surface already")]
+        Shown,
+        /// A wait under a second -- a timer's ([`WriteContext::after`]) or a
+        /// task's ([`Tasked::after`]) -- was asked outside an input handler: by
+        /// a timer's handler, a worker's value, a task past its first wait or
+        /// the program's own start. A wait that short answers a person's input
+        /// -- a long press, a double click, a pause in typing --; asked again
+        /// from its own end it wakes the window at rest many times a second,
+        /// and a value that changes faster than once a second is motion, which
+        /// the frame clock draws (the desktop's rulebook R22.5, U28).
+        ///
+        /// The refused wait alone is not taken in: what the handlers asked
+        /// besides is, every handler of the turn's input runs, and the turn
+        /// ends with the first refusal once its input is done. A timer whose
+        /// handle is dropped before the loop takes it in is not judged.
+        #[error(
+            "a wait of {after:?} was asked outside an input handler: a wait under a second answers a person's input, never a timer's handler, a worker's value, a task past its first wait or the program's start; a value that changes faster than once a second is motion, which the frame clock draws (the desktop's rulebook, R22.5)"
+        )]
+        Hurried {
+            /// How long the wait was.
+            after: Duration,
+        },
+    }
 }
 
 /// Input the platform hands the window: run on its runtime in the turn's

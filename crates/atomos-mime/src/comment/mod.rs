@@ -48,15 +48,17 @@ impl Spaces for Space {
     }
 }
 
-/// Why a type's document could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Undescribed {
-    /// It is no XML the reader takes.
-    #[error("the type's document could not be read")]
-    Unread(#[source] atomos_xml::Error),
-    /// Its root is no `mime-type` element of shared-mime-info's namespace.
-    #[error("the type's document is rooted in `{0}`, where shared-mime-info's `mime-type` is read")]
-    Rooted(String),
+atomos_error::error! {
+    /// Why a type's document could not be read.
+    #[derive(Debug)]
+    pub enum Undescribed {
+        /// It is no XML the reader takes.
+        #[error("the type's document could not be read")]
+        Unread(#[source] atomos_xml::Error),
+        /// Its root is no `mime-type` element of shared-mime-info's namespace.
+        #[error("the type's document is rooted in `{0}`, where shared-mime-info's `mime-type` is read")]
+        Rooted(String),
+    }
 }
 
 /// The path of the document of `mime_type` below the database's

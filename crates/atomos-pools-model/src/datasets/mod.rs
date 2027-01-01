@@ -198,19 +198,21 @@ pub struct Record {
     datasets: BTreeMap<String, Stage>,
 }
 
-/// Why a record was not read: what it holds that a record does not.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the record of the pool {pool}'s datasets, its root's {PROPERTY}, holds {text:?}, which is \
-     no record of its: {why}"
-)]
-pub struct Unreadable {
-    /// The pool.
-    pub pool: String,
-    /// What the property holds.
-    pub text: String,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// Why a record was not read: what it holds that a record does not.
+    #[error(
+        "the record of the pool {pool}'s datasets, its root's {PROPERTY}, holds {text:?}, which is \
+         no record of its: {why}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unreadable {
+        /// The pool.
+        pub pool: String,
+        /// What the property holds.
+        pub text: String,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// Whether `key` is a key of the record of `pool`'s: a dataset of the pool

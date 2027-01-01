@@ -50,36 +50,38 @@ pub use jiff::civil::Weekday;
 /// The character set every domain's messages are handed over in.
 const CODESET: &CStr = c"UTF-8";
 
-/// Why a domain could not be bound.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The domain is empty or holds a zero byte.
-    #[error(
-        "{domain:?} names no message domain: a domain is a name of at least one byte with no zero byte in it"
-    )]
-    Domain {
-        /// The domain.
-        domain: String,
-    },
-    /// The directory's path holds a zero byte.
-    #[error("the directory {directory:?} holds a zero byte, which the C library cannot be told")]
-    Directory {
-        /// The directory.
-        directory: PathBuf,
-    },
-    /// The C library refused, for want of memory.
-    #[error("the C library's {call} refused to bind {domain:?} to {directory:?}")]
-    Refused {
-        /// The function that refused.
-        call: &'static str,
-        /// The domain.
-        domain: String,
-        /// The directory.
-        directory: PathBuf,
-        /// What the C library said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a domain could not be bound.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The domain is empty or holds a zero byte.
+        #[error(
+            "{domain:?} names no message domain: a domain is a name of at least one byte with no zero byte in it"
+        )]
+        Domain {
+            /// The domain.
+            domain: String,
+        },
+        /// The directory's path holds a zero byte.
+        #[error("the directory {directory:?} holds a zero byte, which the C library cannot be told")]
+        Directory {
+            /// The directory.
+            directory: PathBuf,
+        },
+        /// The C library refused, for want of memory.
+        #[error("the C library's {call} refused to bind {domain:?} to {directory:?}")]
+        Refused {
+            /// The function that refused.
+            call: &'static str,
+            /// The domain.
+            domain: String,
+            /// The directory.
+            directory: PathBuf,
+            /// What the C library said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// Binds `domain` to `directory` -- the directory the C library finds

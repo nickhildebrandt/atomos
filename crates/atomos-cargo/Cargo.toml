@@ -19,6 +19,7 @@ kind = "own"
 # The resolved features' inputs hashed by the workspace's one FNV-1a
 # (roadmap M0.296): a leaf on nothing.
 atomos-checksum = { workspace = true }
+atomos-error = { workspace = true }
 # The checksum file of a crate laid as a directory source written as JSON
 # by the workspace's one JSON writer, never by hand.
 atomos-json = { workspace = true }
@@ -26,11 +27,8 @@ atomos-json = { workspace = true }
 # by the one reader of tab-separated values, its columns declared once
 # (roadmap M0.296): a leaf of thiserror alone, so this crate stays one.
 atomos-tsv = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The baseline the build hands the configuration's reader (decision 0301),
 # which the tests hold it to; never a dependency, as the CI's driver links
 # this crate and nothing of the product (decision 0200).

@@ -13,39 +13,41 @@ use atomos_journal::message::journal::CONNECTION_SEVERED;
 use atomos_journal::{Priority, Said};
 use atomos_syscall_process::Errno;
 
-/// The step of a connection that failed, and so severed it: what its
-/// thread's handling of it came to where it could not go on.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Severed {
-    /// The kernel could not say which user connected over a Unix socket.
-    #[error("its peer's user could not be named")]
-    Unnamed(#[source] atomos_peer::Refusal),
-    /// The kernel named a TCP peer by no address of IPv4 or IPv6.
-    #[error("its peer has no address of IPv4 or IPv6")]
-    Unaddressed(#[source] Errno),
-    /// Its TLS session could not be begun.
-    #[error("its TLS session could not be begun")]
-    Session(#[source] nonblocking::Error),
-    /// Its TLS handshake failed.
-    #[error("its TLS handshake failed")]
-    Handshake(#[source] nonblocking::Error),
-    /// Reading it failed: the peer reset it, or its TLS records were
-    /// refused.
-    #[error("reading it failed")]
-    Read(#[source] io::Error),
-    /// Sending to it failed: the peer reset it, or reads no more.
-    #[error("sending to it failed")]
-    Send(#[source] io::Error),
-    /// Its thread's loop could not watch it.
-    #[error("its thread's event loop could not watch it")]
-    Watch(#[source] atomos_event_loop::Error),
-    /// Its sending could not be shut, as its close lingers.
-    #[error("its sending could not be shut")]
-    Shut(#[source] Errno),
-    /// It hung up, or was reset, while it waited for a block of its
-    /// thread's pool, reading nothing.
-    #[error("it hung up while it waited for memory")]
-    HungUp,
+atomos_error::error! {
+    /// The step of a connection that failed, and so severed it: what its
+    /// thread's handling of it came to where it could not go on.
+    #[derive(Debug)]
+    pub(crate) enum Severed {
+        /// The kernel could not say which user connected over a Unix socket.
+        #[error("its peer's user could not be named")]
+        Unnamed(#[source] atomos_peer::Refusal),
+        /// The kernel named a TCP peer by no address of IPv4 or IPv6.
+        #[error("its peer has no address of IPv4 or IPv6")]
+        Unaddressed(#[source] Errno),
+        /// Its TLS session could not be begun.
+        #[error("its TLS session could not be begun")]
+        Session(#[source] nonblocking::Error),
+        /// Its TLS handshake failed.
+        #[error("its TLS handshake failed")]
+        Handshake(#[source] nonblocking::Error),
+        /// Reading it failed: the peer reset it, or its TLS records were
+        /// refused.
+        #[error("reading it failed")]
+        Read(#[source] io::Error),
+        /// Sending to it failed: the peer reset it, or reads no more.
+        #[error("sending to it failed")]
+        Send(#[source] io::Error),
+        /// Its thread's loop could not watch it.
+        #[error("its thread's event loop could not watch it")]
+        Watch(#[source] atomos_event_loop::Error),
+        /// Its sending could not be shut, as its close lingers.
+        #[error("its sending could not be shut")]
+        Shut(#[source] Errno),
+        /// It hung up, or was reset, while it waited for a block of its
+        /// thread's pool, reading nothing.
+        #[error("it hung up while it waited for memory")]
+        HungUp,
+    }
 }
 
 /// The steps a connection fails at, by which a thread counts the connections it

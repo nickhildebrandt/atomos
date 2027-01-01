@@ -217,15 +217,17 @@ pub struct Network {
     pub uuid: String,
 }
 
-/// What the check could not ask of the bus or NetworkManager, and why.
-#[derive(Debug, thiserror::Error)]
-#[error("{asking}")]
-pub struct Unasked {
-    /// What was being asked: the step the journal names.
-    pub asking: &'static str,
-    /// How the bus failed it.
-    #[source]
-    pub error: Error,
+atomos_error::error! {
+    /// What the check could not ask of the bus or NetworkManager, and why.
+    #[error("{asking}")]
+    #[derive(Debug)]
+    pub struct Unasked {
+        /// What was being asked: the step the journal names.
+        pub asking: &'static str,
+        /// How the bus failed it.
+        #[source]
+        pub error: Error,
+    }
 }
 
 /// The step `asking`, for `map_err`.
@@ -233,18 +235,20 @@ fn at(asking: &'static str) -> impl FnOnce(Error) -> Unasked {
     move |error| Unasked { asking, error }
 }
 
-/// Why the words of `networks held` are none it takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Asked {
-    /// No network.
-    #[error("no network to check")]
-    Nothing,
-    /// A word that is not `<network>:<uuid>`.
-    #[error("{0:?} is no network and its profile's uuid, `<network>:<uuid>`")]
-    Unread(String),
-    /// A network named twice.
-    #[error("{0} is named twice")]
-    Twice(String),
+atomos_error::error! {
+    /// Why the words of `networks held` are none it takes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Asked {
+        /// No network.
+        #[error("no network to check")]
+        Nothing,
+        /// A word that is not `<network>:<uuid>`.
+        #[error("{0:?} is no network and its profile's uuid, `<network>:<uuid>`")]
+        Unread(String),
+        /// A network named twice.
+        #[error("{0} is named twice")]
+        Twice(String),
+    }
 }
 
 /// The networks `words` names: `<network>:<uuid>`, apart by commas, as the

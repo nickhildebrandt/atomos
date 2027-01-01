@@ -68,81 +68,85 @@ const HEADER: &str = "\
 # repository. Not edited by hand.
 ";
 
-/// Why a lock list does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is not one a lock list has.
-    #[error("line {line}: {why}")]
-    Malformed {
-        /// Which, counting from one.
-        line: usize,
-        /// What is wrong with it.
-        why: Malformed,
-    },
-    /// The state it names is not the one its release files make.
-    #[error(
-        "the archive's state the lock list names, {named}, is not the one its release files make, \
-         {made}: it was changed by hand"
-    )]
-    State {
-        /// The state its `archive` line names.
-        named: String,
-        /// The state its release files make.
-        made: String,
-    },
-    /// A line that is not where atomos writes it, or not as.
-    #[error(
-        "line {line} is not as atomos writes it: a lock list is written in one order, sorted, \
-         so that a change of what it pins is a change of its lines and nothing else"
-    )]
-    Unordered {
-        /// Which, counting from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a lock list does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is not one a lock list has.
+        #[error("line {line}: {why}")]
+        Malformed {
+            /// Which, counting from one.
+            line: usize,
+            /// What is wrong with it.
+            why: Malformed,
+        },
+        /// The state it names is not the one its release files make.
+        #[error(
+            "the archive's state the lock list names, {named}, is not the one its release files make, \
+             {made}: it was changed by hand"
+        )]
+        State {
+            /// The state its `archive` line names.
+            named: String,
+            /// The state its release files make.
+            made: String,
+        },
+        /// A line that is not where atomos writes it, or not as.
+        #[error(
+            "line {line} is not as atomos writes it: a lock list is written in one order, sorted, \
+             so that a change of what it pins is a change of its lines and nothing else"
+        )]
+        Unordered {
+            /// Which, counting from one.
+            line: usize,
+        },
+    }
 }
 
-/// What is wrong with a line of a lock list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line no lock list has.
-    #[error(
-        "a line that is none of `archive`, `release`, `index`, `download`, `package` and \
-         `account`"
-    )]
-    Unknown,
-    /// A field that is empty, or holds white space or a control character.
-    #[error("a field that is empty, or holds white space or a control character")]
-    Field,
-    /// A SHA-256 that is not one.
-    #[error("a SHA-256 that is not sixty-four lower-case hexadecimal digits")]
-    Digest,
-    /// A number that is not one.
-    #[error("a number that is not one")]
-    Number,
-    /// A download's name that is no word of lower-case letters, digits and
-    /// hyphens.
-    #[error("a download's name that is not lower-case letters, digits and hyphens")]
-    Name,
-    /// A download's address that is not HTTPS.
-    #[error("a download's address that is not https://")]
-    Address,
-    /// A release file's or a package's path that is no path below the root
-    /// of Debian's archives: an address, or a name that leaves the archive.
-    #[error(
-        "a release file's or a package's place that is no path below the root of Debian's \
-         archives (`debian/...`, `debian-security/...`): the lock list names no host"
-    )]
-    Path,
-    /// An index before any release file.
-    #[error("an index before the release file that names it")]
-    Orphan,
-    /// The archive's state said twice.
-    #[error("an `archive` line said a second time")]
-    Twice,
-    /// The archive's state with no release file to make it, or release files
-    /// with no state.
-    #[error("the archive's state and its release files are not both there")]
-    Unstated,
+atomos_error::error! {
+    /// What is wrong with a line of a lock list.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line no lock list has.
+        #[error(
+            "a line that is none of `archive`, `release`, `index`, `download`, `package` and \
+             `account`"
+        )]
+        Unknown,
+        /// A field that is empty, or holds white space or a control character.
+        #[error("a field that is empty, or holds white space or a control character")]
+        Field,
+        /// A SHA-256 that is not one.
+        #[error("a SHA-256 that is not sixty-four lower-case hexadecimal digits")]
+        Digest,
+        /// A number that is not one.
+        #[error("a number that is not one")]
+        Number,
+        /// A download's name that is no word of lower-case letters, digits and
+        /// hyphens.
+        #[error("a download's name that is not lower-case letters, digits and hyphens")]
+        Name,
+        /// A download's address that is not HTTPS.
+        #[error("a download's address that is not https://")]
+        Address,
+        /// A release file's or a package's path that is no path below the root
+        /// of Debian's archives: an address, or a name that leaves the archive.
+        #[error(
+            "a release file's or a package's place that is no path below the root of Debian's \
+             archives (`debian/...`, `debian-security/...`): the lock list names no host"
+        )]
+        Path,
+        /// An index before any release file.
+        #[error("an index before the release file that names it")]
+        Orphan,
+        /// The archive's state said twice.
+        #[error("an `archive` line said a second time")]
+        Twice,
+        /// The archive's state with no release file to make it, or release files
+        /// with no state.
+        #[error("the archive's state and its release files are not both there")]
+        Unstated,
+    }
 }
 
 /// One package the lock list pins.
@@ -941,10 +945,12 @@ pub struct Locking {
     pub mode: Mode,
 }
 
-/// Why a build cannot take its inputs as the lock list names them.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not as locked: {0}")]
-pub struct Unlocked(pub String);
+atomos_error::error! {
+    /// Why a build cannot take its inputs as the lock list names them.
+    #[error("not as locked: {0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unlocked(pub String);
+}
 
 /// What a build held to the lock list lets its programs install: every
 /// package it pins for the image, by the SHA-256 of its `.deb`.

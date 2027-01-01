@@ -32,7 +32,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, anyhow};
+use atomos_error::{Context as _, Error};
 use atomos_config::coverage::record::Connection;
 use atomos_config::expectations::traffic::{self, Card};
 use atomos_config::expectations::wire::Network;
@@ -139,7 +139,7 @@ impl Windows {
         networks: &str,
     ) -> Result<Vec<Connection>, Error> {
         let networks =
-            Network::all(networks).map_err(|why| anyhow!("{machine}: its networks, {why}"))?;
+            Network::all(networks).map_err(|why| Error::message(format!("{machine}: its networks, {why}")))?;
         let mut out = Vec::new();
         for (index, (file, wire)) in self.files.iter().zip(wires).enumerate() {
             let card: Card = wire.card.parse()?;
@@ -147,7 +147,7 @@ impl Windows {
             let capture =
                 std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
             let read =
-                traffic::read(&capture).map_err(|why| anyhow!("{}: {why}", file.display()))?;
+                traffic::read(&capture).map_err(|why| Error::message(format!("{}: {why}", file.display())))?;
             for taken in traffic::taken(&read, card, prober) {
                 let Some(network) = carried(wire, taken.vlan, &networks) else {
                     continue;
@@ -591,8 +591,8 @@ pub(crate) mod tests {
             []
         );
         // A test that could not be asked draws no window, and says why.
-        let failed = kept.around("tests:other", || -> Result<(), anyhow::Error> {
-            anyhow::bail!("the prober is gone")
+        let failed = kept.around("tests:other", || -> Result<(), atomos_error::Error> {
+            return Err(Error::message("the prober is gone"))
         });
         assert!(failed.is_err());
         assert_eq!(kept.asked.len(), 2);
