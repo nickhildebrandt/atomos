@@ -120,8 +120,9 @@ fn said(root: &str, unit: &str, package: &str, module: Option<ModuleId>) -> Stri
 
 /// Every unit of `shipping` that asks to be linked in and the image's
 /// presets disable: its file's `[Install]` section names a unit or an alias
-/// to link it into -- a template's with an instance to enable it by -- and
-/// it is not masked. In the order of their names; none where the presets
+/// to link it into -- a template's with an instance to enable it by. One
+/// systemd loads no file of ([`preset::unit_file`]), a mask among them, is
+/// none. In the order of their names; none where the presets
 /// cannot be read, which no build that applied them reaches.
 fn left_disabled(image: &Rootfs, shipping: &BTreeMap<String, String>) -> Vec<String> {
     let Ok(presets) = Presets::of_image(image) else {
@@ -133,15 +134,13 @@ fn left_disabled(image: &Rootfs, shipping: &BTreeMap<String, String>) -> Vec<Str
             let Some((_, text)) = preset::unit_file(image, unit) else {
                 return false;
             };
-            // A unit systemd loads nothing of links nothing: applying the
-            // presets refuses it before.
+            // A unit systemd loads no file of, a mask among them, links
+            // nothing; one whose file it cannot read, applying the presets
+            // refuses before.
             Install::read(&text).is_ok_and(|install| {
                 let instanced =
                     preset::split_instance(unit).is_none_or(|_| install.default_instance.is_some());
-                install.links()
-                    && instanced
-                    && !preset::masked(image, unit)
-                    && presets.verdict(unit) == Verdict::Disable
+                install.links() && instanced && presets.verdict(unit) == Verdict::Disable
             })
         })
         .cloned()
