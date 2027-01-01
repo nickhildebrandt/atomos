@@ -994,7 +994,7 @@ pub fn importable(
     machine: &Machine,
     (pool, external): (&str, bool),
 ) -> Result<(u64, Vec<String>), Unanswered> {
-    let esp = record::place(&machine.places.esp)?;
+    let esp = record::read_place(&machine.places.esp)?;
     let Some(guid) = record::recorded(&esp, pool)? else {
         return Err(Unanswered::Unknown {
             pool: pool.to_owned(),

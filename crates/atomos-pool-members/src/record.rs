@@ -30,7 +30,7 @@ use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_syscall_process::kept::{Directory, Reader};
+use atomos_syscall_process::kept::{Directory, Reader, Reading};
 use atomos_syscall_process::replacement::{Attributes, Existing};
 
 /// The record's name in atomos's own directory on the ESP
@@ -144,17 +144,35 @@ pub fn read(text: &str) -> Result<Vec<(&str, u64)>, Malformed> {
 ///
 /// [`Unrecorded::NoEsp`]: it cannot be opened -- no ESP is mounted there.
 pub fn place(esp: &Path) -> Result<Directory, Unrecorded> {
-    Directory::on_esp(esp).map_err(|source| Unrecorded::NoEsp {
+    Directory::on_esp(esp).map_err(no_esp(esp))
+}
+
+/// atomos's own directory on the ESP mounted at `esp`, where the record is
+/// kept, held to read the record alone ([`Reading`]): by its path, no
+/// reading of the directory itself, which the import's profile does not
+/// grant.
+///
+/// # Errors
+///
+/// [`Unrecorded::NoEsp`]: it cannot be opened -- no ESP is mounted there.
+pub fn read_place(esp: &Path) -> Result<Directory<Reading>, Unrecorded> {
+    Directory::reading_on_esp(esp).map_err(no_esp(esp))
+}
+
+/// atomos's directory on the ESP mounted at `esp` not opened, as
+/// [`Unrecorded::NoEsp`].
+fn no_esp(esp: &Path) -> impl FnOnce(std::io::Error) -> Unrecorded + '_ {
+    move |source| Unrecorded::NoEsp {
         directory: esp
             .join(atomos_syscall_process::kept::ESP)
             .display()
             .to_string(),
         source,
-    })
+    }
 }
 
 /// The record in `esp`'s error, as [`Unrecorded::Unread`].
-fn unread(esp: &Directory) -> impl FnOnce(std::io::Error) -> Unrecorded + '_ {
+fn unread<Kind>(esp: &Directory<Kind>) -> impl FnOnce(std::io::Error) -> Unrecorded + '_ {
     move |source| Unrecorded::Unread {
         path: esp.shown(OsStr::new(FILE)).to_string(),
         source,
@@ -197,14 +215,20 @@ fn own_mounts() -> Option<Vec<PathBuf>> {
 }
 
 /// What the record `file` in `esp` holds, whole lines read.
-fn read_whole(esp: &Directory, mut file: impl std::io::Read) -> Result<String, Unrecorded> {
+fn read_whole<Kind>(
+    esp: &Directory<Kind>,
+    mut file: impl std::io::Read,
+) -> Result<String, Unrecorded> {
     let mut text = String::new();
     file.read_to_string(&mut text).map_err(unread(esp))?;
     Ok(text)
 }
 
 /// The pools and GUIDs of the record `text` in `esp`.
-fn lines<'a>(esp: &Directory, text: &'a str) -> Result<Vec<(&'a str, u64)>, Unrecorded> {
+fn lines<'a, Kind>(
+    esp: &Directory<Kind>,
+    text: &'a str,
+) -> Result<Vec<(&'a str, u64)>, Unrecorded> {
     read(text).map_err(|Malformed(line)| Unrecorded::Unreadable {
         path: esp.shown(OsStr::new(FILE)).to_string(),
         line,
@@ -212,14 +236,14 @@ fn lines<'a>(esp: &Directory, text: &'a str) -> Result<Vec<(&'a str, u64)>, Unre
 }
 
 /// The GUID the record in `esp`, atomos's own directory on the ESP
-/// ([`place`]), keeps for `pool`: nothing where it keeps none -- the
-/// machine never created it.
+/// ([`place`] or [`read_place`]), keeps for `pool`: nothing where it
+/// keeps none -- the machine never created it.
 ///
 /// # Errors
 ///
 /// [`Unrecorded`]: the record cannot be read, or a line of it is no
 /// pool's.
-pub fn recorded(esp: &Directory, pool: &str) -> Result<Option<u64>, Unrecorded> {
+pub fn recorded<Kind>(esp: &Directory<Kind>, pool: &str) -> Result<Option<u64>, Unrecorded> {
     let text = match esp.open(OsStr::new(FILE)) {
         Ok(file) => read_whole(esp, file)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -320,7 +344,9 @@ mod tests {
 
     use atomos_syscall_process::kept::Directory;
 
-    use super::{FILE, Malformed, Unrecorded, current, place, read, record, recorded, unwritten};
+    use super::{
+        FILE, Malformed, Unrecorded, current, place, read, read_place, record, recorded, unwritten,
+    };
 
     /// The kept place at `directory`, as the program holds the ESP's.
     fn esp(directory: &Path) -> Directory {
@@ -582,6 +608,8 @@ mod tests {
     #[test]
     fn without_the_esp_nothing_is_read_or_recorded() {
         let directory = tempfile::tempdir().expect("a directory");
+        let unread = read_place(directory.path()).expect_err("no ESP to read");
+        assert!(matches!(unread, Unrecorded::NoEsp { .. }), "{unread:?}");
         let error = place(directory.path()).expect_err("no ESP");
         assert!(
             error.to_string().ends_with(
@@ -595,6 +623,11 @@ mod tests {
             .expect("made");
         let kept = place(directory.path()).expect("the ESP's place");
         assert_eq!(recorded(&kept, "data").expect("read"), None);
+        // Held to be read alone, by its path: the same answers.
+        let read = read_place(directory.path()).expect("the ESP's place, to read");
+        assert_eq!(recorded(&read, "data").expect("read"), None);
+        record(&kept, "data", 7).expect("recorded");
+        assert_eq!(recorded(&read, "data").expect("read"), Some(7));
         // A record that is no file to read.
         let directory = tempfile::tempdir().expect("a directory");
         let kept = esp(directory.path());
