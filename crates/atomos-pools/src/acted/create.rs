@@ -24,13 +24,22 @@
 //! on a real disk under OpenZFS, the creation's process killed after each
 //! of its acts,
 //! `a_creation_on_a_real_disk_killed_between_any_two_acts_is_finished_by_the_next_start`).
+//! A member missing is waited for as the kernel makes its node in `/dev`,
+//! told by the one watch of the file system, atomos-event-loop's
+//! `FileWatch` (inotify(7)) -- never looked for again on a timer and never
+//! by a pause: the watch laid before the members are looked at again, so
+//! that a disk whose node comes between a look and the wait is told, and
+//! waited on in one wait with the stop and the patience's deadline
+//! ([`Held`]). A look after a node came that cannot read it yet waits for
+//! the next (`atomos_pools_model::decided`).
+//!
 //! A stop is held off where systemd waits for it. The program is the first
 //! process of a PID namespace of its own (`PrivatePIDs=yes`), which takes
 //! no `SIGTERM` it does not ask for, so the act holds it off from its start
 //! and asks for it itself: while a member is waited for -- which member it
 //! is said at the notice level as the wait begins, and whenever that
-//! changes -- once a round, the act then ending with nothing written, said
-//! at the journal's info level;
+//! changes -- in the same wait, the act then ending with nothing written,
+//! said at the journal's info level;
 //! and once the pool is created and its GUID kept, said there too -- never
 //! between, while labels are cleared or the pool is created. A stop thus
 //! waits a fraction of a second, bounded by systemd's stop timeout of the
@@ -46,10 +55,11 @@
 //! at any instant, which the next start finishes -- until systemd 263,
 //! which hands the process over as its own child (roadmap M24.79).
 
+use std::path::Path;
 use std::time::Instant;
 
 use atomos_error::said;
-use atomos_event_loop::Signals;
+use atomos_event_loop::{EventLoop, FileChange, FileWatch, Signals, TimeoutAction, Timer};
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
     POOL_CREATE_STOPPED, POOL_CREATE_WAITING, POOL_CREATED_AFTER_STOP, POOL_CREATING,
@@ -57,7 +67,7 @@ use atomos_journal::message::pools::{
 };
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::datasets::{PROPERTY, Record};
-use atomos_pools_model::{Creation, Machine, Noticed, PATIENCE, Pool};
+use atomos_pools_model::{Creation, Machine, Noticed, PATIENCE, Pool, Woken};
 use atomos_syscall_process::process::Signal;
 use atomos_zfs::Zfs;
 use atomos_zfs::pool::{BUSY_WHOLE, napped};
@@ -74,7 +84,7 @@ use atomos_zfs_model::vdev;
 /// What is said at the journal's error level, the unit failed with it.
 pub(super) fn created(
     zfs: &Zfs,
-    held: &Held,
+    held: &mut Held,
     machine: &Machine,
     (pool, properties, planned): (&Pool, &[(String, String)], &[String]),
     told: &mut Told,
@@ -85,6 +95,7 @@ pub(super) fn created(
     // and again whenever they change: a start that takes its time says
     // what it waits for, and the disk to put in.
     let mut said_last: Vec<u32> = Vec::new();
+    let until = Instant::now() + PATIENCE;
     let mut waiting = |missing: &[u32]| {
         if missing != said_last.as_slice() {
             told.say(
@@ -94,14 +105,14 @@ pub(super) fn created(
             );
             said_last = missing.to_vec();
         }
-        held.asked()
+        match held.waited(&machine.places.dev, until) {
+            Woken::Unwaited(why) => {
+                Woken::Unwaited(format!("the pool {name} is not created: {why}"))
+            }
+            woken => woken,
+        }
     };
-    let creation = atomos_pools_model::creation(
-        pool,
-        machine,
-        (Instant::now() + PATIENCE, &mut waiting),
-        &mut noticed,
-    );
+    let creation = atomos_pools_model::creation(pool, machine, &mut waiting, &mut noticed);
     told.noticed(&noticed);
     let tree = match creation.map_err(|why| said(&why))? {
         Creation::Recorded(..) => return Ok(()),
@@ -192,16 +203,35 @@ pub(super) fn created(
     Ok(())
 }
 
-/// A stop held off: SIGTERM, what systemd sends a unit it stops, blocked
-/// and read off atomos-event-loop's one source of signals, asked for where
-/// the act may end -- so that a stop systemd waits for never cuts a
-/// clearing or a creation, and is said. The process ends after the act,
-/// the stop with it. A stop systemd 257 follows with `SIGKILL` at once cuts
-/// it anywhere, as a power lost does, which the next start finishes
-/// (roadmap M24.79).
+/// A stop held off, and the members waited for: SIGTERM, what systemd
+/// sends a unit it stops, blocked and read off atomos-event-loop's one
+/// source of signals, asked for where the act may end -- so that a stop
+/// systemd waits for never cuts a clearing or a creation, and is said --
+/// and, once a member is waited for, the kernel's device nodes watched and
+/// the patience's deadline, each told in the same one wait. The process
+/// ends after the act, the stop with it. A stop systemd 257 follows with
+/// `SIGKILL` at once cuts it anywhere, as a power lost does, which the next
+/// start finishes (roadmap M24.79).
 pub(super) struct Held {
-    /// Where a stop asked meanwhile is read.
-    stops: Signals,
+    /// The stop, and once a member is waited for the nodes' watch and the
+    /// deadline, as sources of one loop.
+    waits: EventLoop<Woke>,
+    /// What they told.
+    woke: Woke,
+    /// Whether the nodes are watched yet, and the deadline set.
+    watched: bool,
+}
+
+/// What the sources of a [`Held`] told.
+#[derive(Debug, Default)]
+struct Woke {
+    /// A stop was asked: it stays asked.
+    stopped: bool,
+    /// A node was made or moved in, changes were lost, or the watch ended:
+    /// the members are to be looked at again.
+    came: bool,
+    /// The patience's deadline passed.
+    due: bool,
 }
 
 impl Held {
@@ -214,17 +244,190 @@ impl Held {
     /// process having as many descriptors as it may, or the process runs a
     /// thread besides its one -- before anything is looked at.
     pub(super) fn off() -> Result<Self, String> {
-        let stops = Signals::new(&[Signal::TERM]).map_err(|why| {
+        let unheld = |why: atomos_event_loop::Error| {
             format!(
                 "the pool is not created: a stop could not be held off while it would be ({})",
                 said(&why)
             )
-        })?;
-        Ok(Self { stops })
+        };
+        let stops = Signals::new(&[Signal::TERM]).map_err(unheld)?;
+        let held = Self::waiting().map_err(unheld)?;
+        held.waits
+            .handle()
+            .insert_source(stops, |_, woke: &mut Woke| woke.stopped = true)
+            .map_err(unheld)?;
+        Ok(held)
+    }
+
+    /// Its loop, nothing in it yet.
+    fn waiting() -> Result<Self, atomos_event_loop::Error> {
+        Ok(Self {
+            waits: EventLoop::new()?,
+            woke: Woke::default(),
+            watched: false,
+        })
     }
 
     /// Whether a stop was asked while it was held off.
-    fn asked(&self) -> bool {
-        matches!(self.stops.pending(), Ok(Some(_)))
+    fn asked(&mut self) -> bool {
+        // What is there now, without waiting: a loop that cannot be
+        // asked reads as no stop, as a signal descriptor that cannot be
+        // read did.
+        let _ = self
+            .waits
+            .dispatch(Some(std::time::Duration::ZERO), &mut self.woke);
+        self.woke.stopped
+    }
+
+    /// Until a node is made in `dev`, the stop is asked, or `until`: what
+    /// woke it, the stop first and the deadline before a node. The first
+    /// wait lays the nodes' watch and the deadline, and asks for a look at
+    /// once, waiting for nothing: what came before the watch was laid is
+    /// what that look finds.
+    fn waited(&mut self, dev: &Path, until: Instant) -> Woken {
+        if !self.watched {
+            return match self.watching(dev, until) {
+                Ok(()) => Woken::Look,
+                Err(why) => Woken::Unwaited(why),
+            };
+        }
+        loop {
+            if self.woke.stopped {
+                return Woken::Stop;
+            }
+            if self.woke.due {
+                return Woken::Due;
+            }
+            if std::mem::take(&mut self.woke.came) {
+                return Woken::Look;
+            }
+            if let Err(why) = self.waits.dispatch(None, &mut self.woke) {
+                return Woken::Unwaited(format!(
+                    "the wait for its members failed ({})",
+                    said(&why)
+                ));
+            }
+        }
+    }
+
+    /// The nodes made in `dev` watched from now on, and the deadline
+    /// `until` set.
+    ///
+    /// # Errors
+    ///
+    /// Why the nodes are not watched.
+    fn watching(&mut self, dev: &Path, until: Instant) -> Result<(), String> {
+        let unwatched = |why: atomos_event_loop::Error| {
+            format!(
+                "the disks that come in {} are not watched ({})",
+                dev.display(),
+                said(&why)
+            )
+        };
+        let handle = self.waits.handle();
+        // A name put in place says only that the members are to be looked
+        // at again; a write or a removal says nothing of a disk put in. A
+        // change lost, or the watch's end, has them looked at again too.
+        handle
+            .insert_source(
+                FileWatch::directory(dev).map_err(unwatched)?,
+                |change, woke: &mut Woke| {
+                    if matches!(
+                        change,
+                        FileChange::Created(_)
+                            | FileChange::Moved { .. }
+                            | FileChange::Lost
+                            | FileChange::Ended
+                    ) {
+                        woke.came = true;
+                    }
+                },
+            )
+            .map_err(unwatched)?;
+        handle
+            .insert_source(
+                Timer::from_duration(until.saturating_duration_since(Instant::now())),
+                |_, woke: &mut Woke| {
+                    woke.due = true;
+                    TimeoutAction::Drop
+                },
+            )
+            .map_err(unwatched)?;
+        self.watched = true;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use atomos_pools_model::Woken;
+    use atomos_testkit::timeout::Timeout;
+
+    use super::Held;
+
+    /// Verifies: REQ-STORAGE-16. Technique: scenario -- a member's node
+    /// made after the first look, before the watch is laid, and after the
+    /// look that follows it. Oracle: the kernel itself (inotify(7)), and
+    /// the deadline not reached.
+    #[test]
+    fn a_member_s_node_made_after_a_look_is_found_before_the_deadline() {
+        for made_after in [1, 2] {
+            let dev = atomos_testkit::shallow::directory("pools-dev").expect("a directory");
+            let node = dev.path().join("vdb2");
+            let mut held = Held::waiting().expect("a loop");
+            // An answer's patience: long past what the kernel takes to
+            // tell a node made, and short enough that a wait the node does
+            // not end fails the test soon.
+            let patience = Timeout::Answer.duration();
+            let until = Instant::now() + patience;
+            let mut looks = 0;
+            let found = loop {
+                looks += 1;
+                if node.exists() {
+                    break true;
+                }
+                if looks == made_after {
+                    std::fs::write(&node, b"").expect("made");
+                }
+                match held.waited(dev.path(), until) {
+                    Woken::Look => {}
+                    Woken::Due => break false,
+                    woken => panic!("{woken:?}"),
+                }
+            };
+            assert!(
+                found,
+                "made after look {made_after}: not found by {patience:?}"
+            );
+            assert!(Instant::now() < until, "made after look {made_after}");
+            assert_eq!(looks, made_after + 1, "made after look {made_after}");
+        }
+    }
+
+    /// Verifies: REQ-STORAGE-16. Technique: boundary -- nothing made until
+    /// the deadline, which is past at once. Oracle: specification.
+    #[test]
+    fn a_wait_nothing_ends_ends_at_its_deadline() {
+        let dev = atomos_testkit::shallow::directory("pools-dev").expect("a directory");
+        let mut held = Held::waiting().expect("a loop");
+        let until = Instant::now();
+        assert_eq!(held.waited(dev.path(), until), Woken::Look);
+        assert_eq!(held.waited(dev.path(), until), Woken::Due);
+        assert!(!held.asked());
+        // A directory that is not there is not watched, and said so.
+        let mut unwatched = Held::waiting().expect("a loop");
+        let gone = dev.path().join("gone");
+        match unwatched.waited(&gone, until) {
+            Woken::Unwaited(why) => assert!(
+                why.starts_with(&format!(
+                    "the disks that come in {} are not watched",
+                    gone.display()
+                )),
+                "{why}"
+            ),
+            woken => panic!("{woken:?}"),
+        }
     }
 }

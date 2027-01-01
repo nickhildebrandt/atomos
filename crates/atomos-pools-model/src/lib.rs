@@ -154,7 +154,7 @@ pub mod signatures;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_hardware::redundancy::{self, Layout};
 use atomos_pool_members::record;
@@ -167,8 +167,8 @@ use atomos_zfs_model::vdev::Tree;
 use configuration::Identity;
 
 pub use creating::{
-    AskedAgain, Creation, LEAST_ASHIFT, MOST_ASHIFT, Uncommitted, Waiting, ashift, committed,
-    creation, kept, layout, readied, uncommitted, unmarked, unreadied, waits_for,
+    AskedAgain, Creation, LEAST_ASHIFT, MOST_ASHIFT, Uncommitted, Waiting, Woken, ashift,
+    committed, creation, kept, layout, readied, uncommitted, unmarked, unreadied, waits_for,
 };
 pub use labels::{Content, LABEL, content, label_places};
 
@@ -183,9 +183,6 @@ pub const SMALLEST: u64 = 64 << 20;
 /// bytes: `zpool create` refuses such a device of disks further apart than
 /// that without `-f` (`ZPOOL_FUZZ`).
 pub const MEMBERS_APART: u64 = 16 << 20;
-
-/// How often the members are looked for while they are waited for.
-pub const AGAIN: Duration = Duration::from_secs(1);
 
 /// How long the members are waited for: what a disk takes to appear, with
 /// room -- the import's own patience for a pool it does not see.
@@ -796,71 +793,92 @@ pub fn listed_for(
 }
 
 /// What is to become of `pool` on `machine`, of the host ID `hostid`, its
-/// members the partitions `listed` gives: looked at once a second until each
-/// is there, or one carries the pool, or `until` -- what a creation cut
-/// short left cleared, and every member marked, before it is created; a
-/// pool made, its members' markers taken away before its GUID is kept. A member still missing then is a
-/// refusal: never created degraded; and where `waiting`, handed the
-/// numbers of the members waited for once a round and never while anything
-/// is written ([`waits_for`] says them), says the unit is to stop, the wait
-/// ends with nothing written; and so is a listed partition that is
-/// not what the list says. What is passed over, and each member on a disk
-/// anybody can put in or take out, is put in `noticed`, once each.
+/// members the partitions `listed` gives: looked at, and again each time
+/// `waiting` -- handed the numbers of the members waited for, once a round
+/// and never while anything is written ([`waits_for`] says them) -- tells
+/// that something came, until each is there, or one carries the pool --
+/// what a creation cut short left cleared, and every member marked, before
+/// it is created; a pool made, its members' markers taken away before its
+/// GUID is kept. Where it tells that the patience is past, the members are
+/// looked at once more, and one still missing then is a refusal: never
+/// created degraded; where it tells that the unit is to stop, the wait ends
+/// with nothing written; where it cannot wait, a refusal too; and so is a
+/// listed partition that is not what the list says. A look after a wait
+/// that cannot read a disk -- one whose node the kernel made before it can
+/// be read -- is no answer: the members missing at the last look that read
+/// are waited for still, and named in the refusal at the patience's end.
+/// What is passed over, and each member on a disk anybody can put in or
+/// take out, is put in `noticed`, once each.
 ///
 /// # Errors
 ///
-/// [`Unread`] for a disk that could not be read, or a label not cleared.
+/// [`Unread`] for a disk that could not be read at the first look, or a
+/// label not cleared.
 pub fn decided(
     machine: &Machine,
     (pool, hostid, listed): (&Pool, u32, &[members::Listed]),
-    (until, waiting): (Instant, Waiting<'_>),
+    waiting: Waiting<'_>,
     noticed: &mut Noticed,
 ) -> Result<Decided, Unread> {
+    // The members missing at the last look that read, once one was waited
+    // for; and whether the patience is past.
+    let mut waited_for: Option<Vec<u32>> = None;
+    let mut due = false;
     loop {
-        let found = seen(machine, pool, listed)?;
-        noticed
-            .passed
-            .extend(found.passed.iter().map(|one| one.said(&pool.name)));
-        noticed
-            .transported
-            .extend(found.transported.iter().map(|one| one.said(&pool.name)));
-        if let Some(why) = found.unlike.into_iter().next() {
-            return Ok(Decided::Refused(why));
+        let found = match seen(machine, pool, listed) {
+            Ok(found) => Some(found),
+            Err(_) if waited_for.is_some() => None,
+            Err(error) => return Err(error),
+        };
+        let missing = match found {
+            None => waited_for.clone().unwrap_or_default(),
+            Some(found) => {
+                noticed
+                    .passed
+                    .extend(found.passed.iter().map(|one| one.said(&pool.name)));
+                noticed
+                    .transported
+                    .extend(found.transported.iter().map(|one| one.said(&pool.name)));
+                if let Some(why) = found.unlike.into_iter().next() {
+                    return Ok(Decided::Refused(why));
+                }
+                let mut seen = found.members;
+                match verdict(pool, hostid, &seen) {
+                    Verdict::Waiting(missing) => missing,
+                    Verdict::Create(layout) => {
+                        cleared(machine, &mut seen)?;
+                        labels::each(machine, &seen, (labels::Holding::Nothing, labels::marking))?;
+                        return Ok(Decided::Create(layout));
+                    }
+                    Verdict::Made(guid) => {
+                        labels::each(
+                            machine,
+                            &seen,
+                            (labels::Holding::Markers, labels::unmarking),
+                        )?;
+                        return Ok(Decided::Made(guid));
+                    }
+                    Verdict::Refused(why) => return Ok(Decided::Refused(why)),
+                }
+            }
+        };
+        if due {
+            let numbers: Vec<String> = missing.iter().map(u32::to_string).collect();
+            return Ok(Decided::Refused(format!(
+                "the member {} of the pool {} is on no disk this machine has, and a pool is \
+                 never created without one: put in the disk marked {}",
+                numbers.join(", "),
+                pool.name,
+                member(&pool.name, missing.first().copied().unwrap_or(1))
+            )));
         }
-        let mut seen = found.members;
-        match verdict(pool, hostid, &seen) {
-            Verdict::Waiting(missing) if waiting(&missing) => return Ok(Decided::Stopped),
-            Verdict::Waiting(missing) if Instant::now() >= until => {
-                let numbers: Vec<String> = missing.iter().map(u32::to_string).collect();
-                return Ok(Decided::Refused(format!(
-                    "the member {} of the pool {} is on no disk this machine has, and a pool is \
-                     never created without one: put in the disk marked {}",
-                    numbers.join(", "),
-                    pool.name,
-                    member(&pool.name, missing[0])
-                )));
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/polls.tsv): a poll of the disks for the pool's missing members; the event would be \
-                          the kernel's uevent of a block device added, on NETLINK_KOBJECT_UEVENT"
-            )]
-            Verdict::Waiting(_) => std::thread::sleep(AGAIN),
-            Verdict::Create(layout) => {
-                cleared(machine, &mut seen)?;
-                labels::each(machine, &seen, (labels::Holding::Nothing, labels::marking))?;
-                return Ok(Decided::Create(layout));
-            }
-            Verdict::Made(guid) => {
-                labels::each(
-                    machine,
-                    &seen,
-                    (labels::Holding::Markers, labels::unmarking),
-                )?;
-                return Ok(Decided::Made(guid));
-            }
-            Verdict::Refused(why) => return Ok(Decided::Refused(why)),
+        match waiting(&missing) {
+            Woken::Look => {}
+            Woken::Due => due = true,
+            Woken::Stop => return Ok(Decided::Stopped),
+            Woken::Unwaited(why) => return Ok(Decided::Refused(why)),
         }
+        waited_for = Some(missing);
     }
 }
 
