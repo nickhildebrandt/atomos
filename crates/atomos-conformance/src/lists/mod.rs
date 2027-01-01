@@ -45,6 +45,9 @@
 //!   `ci/mutation-module-scores.tsv` of a module the table of levels
 //!   levels major neither falls nor goes (`majors_held`): its ratchet is
 //!   the import's, never a hand's.
+//! - Of the surviving mutants (`carried`), C-LISTS-1 holds every crate
+//!   and level carried by an open roadmap row, and C-LISTS-2 a crate's rows
+//!   the tree before held to leaving only.
 //! - C-LISTS-3, the rule of [`subjects`], holds every row to the tree: each cell
 //!   of a column whose kind the list's header declares (`# subjects:`)
 //!   names a thing the tree has.
@@ -62,14 +65,17 @@
 //!
 //! One list is outside these rules while the owner decides it (`OPEN`),
 //! and the lists a program writes are judged as the data it wrote
-//! (`WRITTEN`): their rows need no reason and admit no breach by hand, and
-//! their figures are held all the same.
+//! (`WRITTEN`): their rows need no reason and admit no breach by hand; the
+//! figures of those that have them are held all the same, and the
+//! survivors' table, which has none, is held row by row (`carried`).
 
+mod carried;
 mod cases;
 pub mod debt;
 pub(crate) mod doubles;
 pub mod identity;
 pub(crate) mod questions;
+mod row_cases;
 pub mod subjects;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -437,8 +443,10 @@ const OPEN: &[&str] = &[
 /// The lists a program of the workspace writes, each beside its writer:
 /// judged as the data the program wrote, not as a list kept by hand -- a
 /// row needs no reason, the program is its reason, and admits no breach of
-/// its own; its figures only fall per crate all the same (the coordinator,
-/// 2026-12-22, archreview-r12 §4). 02-serverfinds' import of the router's
+/// its own; the figures of those that have them only fall per crate all the
+/// same (the coordinator, 2026-12-22, archreview-r12 §4), and the
+/// survivors' table, whose counts are no figure, is held row by row
+/// (`carried`, C-LISTS-2). 02-serverfinds' import of the router's
 /// runs writes three, the sanitizers' reports among them since M0.135,
 /// `cargo xtask build part-times` the effect stage's times (roadmap M0.306);
 /// the crates' mutation scores are written by the same import (M0.220),
@@ -472,13 +480,15 @@ pub(crate) const ROWS: ChangeRule = ChangeRule {
             is of those columns; a data row says why; an exception is a debt -- its last day, at \
             most 92 days ahead (the quarantine's seven) and not passed, and the roadmap row that \
             ends it, open: neither built nor closed by the roadmap's mark -- or the owner's \
-            grant, a settled question",
+            grant, a settled question; and every crate and integrity level of the surviving \
+            mutants carried by such an open row, named once in ci/mutants-carriers.tsv, and \
+            none entered on a day still to come",
     class: Class::Positive,
-    places: &["ci/", ROADMAP, QUESTIONS],
+    places: &["ci/", ROADMAP, QUESTIONS, crate::specification::README],
     compared: None,
     held: Some(held_rows),
-    breakers: cases::ROWS_BREAKERS,
-    passers: cases::ROWS_PASSERS,
+    breakers: row_cases::ROWS_BREAKERS,
+    passers: row_cases::ROWS_PASSERS,
 };
 
 /// The rule over each commit of the change against the tree before it.
@@ -490,8 +500,10 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             by a grant and a crate's figure rises only by the owner's grant: a question settled \
             on the change's base that names the list and that the list there cites on no row, \
             or one of the owner's standing grants of rows; a debt whose columns go is paid \
-            only where its list's own rule proves from the tree that its breach is over; and a \
-            module the table of levels levels major keeps its mutation score's row, never lower",
+            only where its list's own rule proves from the tree that its breach is over; a \
+            crate's surviving mutants the tree before held only leave, a row it lacked entering \
+            only as a find, seen no earlier than its newest day; and a module the table of levels \
+            levels major keeps its mutation score's row, never lower",
     class: Class::Budget,
     // The manifests too: a crate's figure is one crate's by its name, which
     // its manifest may declare it changes with the move -- read in each step
@@ -829,6 +841,9 @@ fn held_rows(last: &LastTree<'_>) -> Vec<Finding> {
             );
         }
     }
+    findings.extend(carried::held(tree, today, &|subject, carrier| {
+        records.row_wrong(subject, carrier)
+    }));
     findings
 }
 
@@ -1079,6 +1094,7 @@ fn held_against_before(change: &Change<'_>) -> Vec<Finding> {
         &now,
         &crate::specification::Levels::read(change.tree),
     ));
+    findings.extend(carried::put_back(change));
     findings
 }
 
