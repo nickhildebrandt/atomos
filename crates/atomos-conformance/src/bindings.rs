@@ -235,6 +235,20 @@ pub const ZFS: BindingCrate = BindingCrate {
     },
 };
 
+/// libpq, PostgreSQL's client library (decision 0422): Debian's packages,
+/// taken into the project's sysroot.
+pub const LIBPQ: BindingCrate = BindingCrate {
+    path: "crates/atomos-libpq",
+    library: "libpq",
+    prefix: "PQ",
+    raw: Raw::Directory,
+    declarations: Declarations::Generated,
+    c_side: CSide::Uninstrumented {
+        why: "Debian's build, made without AddressSanitizer, until 04-bindingsysroot builds \
+              it a second time instrumented",
+    },
+};
+
 /// Every binding crate of the workspace: the table CONTRIBUTING §3 shows.
 pub const CRATES: &[BindingCrate] = &[
     SYSCALL,
@@ -246,6 +260,7 @@ pub const CRATES: &[BindingCrate] = &[
     GIAC,
     OPENSSL,
     ZFS,
+    LIBPQ,
 ];
 
 #[cfg(test)]
