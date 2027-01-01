@@ -25,7 +25,7 @@
 //! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
-//! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
+//! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`BluetoothAccess`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`], [`OPENS_BENEATH`], [`Realtime`], [`REALTIME_LIMITED_BECAUSE`] |
 //! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`], held by it as [`Enforcement`] says |
@@ -76,8 +76,8 @@ pub use session::{
 pub use variables::{BYPASSING, Unsettable, Variable};
 pub use walls::{
     A_BROWSER, A_BROWSER_BEARS, A_KIOSK_PROGRAM_BEARS, AN_ACCOUNT_LOOK_UP_BEARS,
-    AN_SSH_SERVER_BEARS, AddressFamily, BORNE, BROWSER_PROGRAM, Borne, Capability, ClockAccess,
-    Departure, Device, Exception, Mounting, Network, SystemCalls, borne,
+    AN_SSH_SERVER_BEARS, AddressFamily, BORNE, BROWSER_PROGRAM, BluetoothAccess, Borne, Capability,
+    ClockAccess, Departure, Device, Exception, Mounting, Network, SystemCalls, borne,
 };
 
 /// Whether a program starts helpers that confine themselves (decision
@@ -365,6 +365,8 @@ pub struct ProgramManifest {
     /// taken away. A family of its own rather than a [`Network`], because
     /// what it reaches is the kernel, whatever it reaches beside it.
     pub netlink: bool,
+    /// Whether it opens Bluetooth's sockets ([`BluetoothAccess`]).
+    pub bluetooth: BluetoothAccess,
     /// Capabilities it was granted, which is a positive act and never a
     /// default.
     pub capabilities: Vec<Capability>,
@@ -454,6 +456,7 @@ impl ProgramManifest {
             realtime: Realtime::Filtered,
             network: Network::None,
             netlink: false,
+            bluetooth: BluetoothAccess::Closed,
             capabilities: Vec::new(),
             clock: ClockAccess::Closed,
             refused_calls: Vec::new(),
