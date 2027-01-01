@@ -409,6 +409,18 @@ fn gtk_s_german_catalogue_reads_back_from_its_mo_file_as_its_po_writes_it() {
         assert_eq!(mo.translations, po.translations, "{identifier}");
         assert_eq!(mo.translations, [translation], "{identifier}");
     }
+    // Every message found in place by the run-time lookup, its whole
+    // translation, as the whole file reads it.
+    let lookup = mo::Lookup::new(written.mo())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for entry in &read_back.entries {
+        assert_eq!(
+            lookup.translation(entry.context.as_deref(), &entry.identifier),
+            Some(entry.translations.join("\0").as_str()),
+            "{:?}",
+            entry.key()
+        );
+    }
 }
 
 /// The gettext domains of the desktop's toolkit whose catalogues Debian 13

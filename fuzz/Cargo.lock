@@ -833,6 +833,7 @@ dependencies = [
 name = "atomos-desktop-entry"
 version = "0.1.0"
 dependencies = [
+ "atomos-gettext",
  "thiserror",
 ]
 
@@ -1701,6 +1702,7 @@ dependencies = [
 name = "atomos-gettext"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "thiserror",
 ]
 
@@ -1783,6 +1785,7 @@ dependencies = [
  "atomos-encoding",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-gettext",
  "atomos-hardware",
  "atomos-hexadecimal",
  "atomos-image",

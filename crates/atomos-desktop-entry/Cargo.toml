@@ -15,6 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A key's locale and the session's read by the one reader of a locale's
+# name, whose order the specification matches localised keys in
+# (coretech-r69).
+atomos-gettext = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

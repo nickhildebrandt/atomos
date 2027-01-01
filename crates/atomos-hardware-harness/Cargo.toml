@@ -81,6 +81,9 @@ atomos-error = { workspace = true }
 # alone (decision 0225): the latency claims are the fluidity harness's
 # measure, taken on hardware.
 atomos-frametrace = { workspace = true }
+# The session's locale read by the one reader of a locale's name, the
+# untranslated ones known by it (coretech-r49).
+atomos-gettext = { workspace = true }
 # The processors' throttling for heat, counted once per core and per
 # package by the one reader of the hardware's throttling (roadmap M7.83),
 # for the `thermal` claim; and the machine's graphics cards, read by the one
