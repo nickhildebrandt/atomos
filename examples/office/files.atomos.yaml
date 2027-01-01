@@ -1,8 +1,8 @@
 # The office's file store, files: a second machine of the project, on the
 # network the gateway runs; the gateway answers its name as its written
-# address. It serves its files to nobody yet -- no listener others reach --,
-# but it runs the project's Management Plane, so it never sleeps: that
-# follows, and is not written.
+# address. It serves its files to nobody yet -- no listener others reach.
+# It is the machine of the project's Management Plane, so it never sleeps:
+# that follows, and is not written. The plane itself does not run yet.
 
 description: File store for the Berlin office
 

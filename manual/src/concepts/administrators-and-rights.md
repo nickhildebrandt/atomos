@@ -134,10 +134,19 @@ or without a plane (the owner, 2026-12-27, D-20261227-1526-31). Either way
 an administrator is in force only once an administrator who holds `full`
 has signed their entry (the owner, 2026-12-28, D-20261228-0305-4).
 atomos Identity shows and proposes, and a membership there makes nobody an
-administrator until it is signed. A service that can grant alone is one more service
-whose compromise grants, so whoever breaks into Identity makes no
-administrator, and the signed list stays the trust anchor every machine
-reads. An entry nobody has signed is said by `atomos validate`, as
+administrator until it is signed. A service that can grant alone is one
+more service whose compromise grants, so whoever breaks into Identity
+makes no administrator, and the signed list stays the trust anchor every
+machine reads. Identity takes a right away and never grants one: when it
+disables a person who holds an administrator's grant or SSH keys, or such
+a person leaves a group their grant names, the plane logs the suspension
+of their keys in the admission register at once, under a rule the project
+signs once and through [the velocity brake](the-velocity-brake.md). Where
+they hold `full` and fewer than two holders of `full` would stay
+unsuspended, nothing is logged, and every holder of `full` is told. That is
+the owner's Q-483, restored on 2026-12-31 (D-20261231-0543-12); it is
+decided, and neither Identity nor the suspension is built yet (roadmap
+M6.6, M6.25). An entry nobody has signed is said by `atomos validate`, as
 `administrator-not-admitted`.
 
 ## How many owners

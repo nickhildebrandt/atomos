@@ -8,19 +8,56 @@ It shows a firewall's routes, storage pools, SSH from the administrators'
 network alone, and a gateway whose secrets -- the line's password among
 them -- are in a vault of its own, made from the project's.
 
+`files` keeps the office's files on its mirrored pool and serves them to
+no other machine yet: nothing on it listens for the people of the office.
+It is written as the machine the project's Management Plane runs on
+(`plane: files`), and the plane does not run yet: its place is checked and
+its machine held to its floor, as the manual's
+[What is built and what is not](../../manual/src/concepts/the-management-plane.md#what-is-built-and-what-is-not)
+says. The office's desks are desktop machines as in
+[`laptop-desktop`](../laptop-desktop/README.md), one person each, and this
+example carries none.
+
 Read [`atomos.project.yaml`](atomos.project.yaml) first, then
 [`gw01.atomos.yaml`](gw01.atomos.yaml) and
 [`files.atomos.yaml`](files.atomos.yaml).
 
 ## From a checkout to its images
 
+You work in a copy of your own, out of the checkout, in a folder that is
+not there yet:
+
+```console
+$ cp -r examples/office ~/office
+$ cd ~/office
+```
+
 The gateway's vault is made from the project's, which a checkout does not
-hold: the project's first administrator makes it. In this directory, you
-admit yourself -- with your own name and mail address in place of ada's:
+hold: the project's first administrator makes it. In your copy, you admit
+yourself -- with your own name and mail address in place of ada's:
 
 ```console
 $ atomos admin init ada --mail ada@example.org
 ```
+
+Then you make the project's recovery key, the way back in when no
+administrator is left ([The recovery
+key](../../manual/src/concepts/administrators-and-rights.md#the-recovery-key)).
+It asks the passphrase of your administrator key, shows its 27 words once,
+to be written on paper by hand and kept where you keep the documents that
+must not be lost, and asks them back from the paper:
+
+```console
+$ atomos key create recovery
+```
+
+The example has no recovery key, so its project file acknowledges
+`unlock-key-without-escrow`: the unlock key of `gw01`, whose TPM opens its
+vault, is escrowed nowhere. Your project has a recovery key now, and
+`atomos validate` refuses an acknowledgement of a finding it no longer
+raises. Take that acknowledgement out of your `atomos.project.yaml`, with
+the comment above it. It is the only entry of the `acknowledge` block, so
+the whole block goes: a block left with nothing in it is refused too.
 
 A project an administrator pushes versions to says, for each of its
 machines on a network, where those versions may arrive from: `atomos
@@ -74,3 +111,13 @@ $ atomos key create pcr-policy --machine files
 $ atomos validate
 $ atomos build
 ```
+
+The keys directory, `atomos.project.keys/`, stays on the computer that
+builds ([The keys of a
+build](../../manual/src/concepts/the-keys-of-a-build.md#the-keys-directory)),
+and the files `atomos build` writes for each machine -- its `.efi`,
+`.loader.efi`, `.root.raw`, `.root-verity.raw`, `.cdx.json` and
+`.manifest.json` ([The
+files](../../manual/src/concepts/what-a-build-delivers.md#the-files)) --
+are a build's outputs. Neither is part of the project, whatever is laid
+over its folder to share it.
