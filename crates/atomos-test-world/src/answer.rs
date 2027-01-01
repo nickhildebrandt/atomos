@@ -317,6 +317,45 @@ impl Outcome {
     }
 }
 
+/// What the daemon's line says it did to a claim told to break it
+/// (docs/boot/testd.md, "Asked on its line"; 2c3f263df1b): the one reading
+/// of `TESTD broke`, which `atomos test` and the test kit's machines both
+/// take ([`broken`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Broken<'a> {
+    /// Broken, with the outcome its breaker plans.
+    To(Outcome),
+    /// Said broken, and the word after the claim names no outcome: empty
+    /// where there is none. A breaker said wrong: nothing tells what its
+    /// fault makes of the claim.
+    Unsaid(&'a str),
+    /// Not broken: why, after a tab.
+    Not(&'a str),
+}
+
+/// The daemon's line `line` read as its answer to breaking the claim `id`:
+/// `TESTD broke <id> <outcome>`, or `TESTD broke <id>` and why it was not
+/// after a tab -- wherever the console's own words before it end, a
+/// carriage return or a line's end after it aside. None where the line is
+/// no answer about `id`: another claim, one whose id `id` only begins.
+#[must_use]
+pub fn broken<'a>(line: &'a str, id: &str) -> Option<Broken<'a>> {
+    const SAID: &str = "TESTD broke ";
+    let rest = line
+        .get(line.find(SAID)? + SAID.len()..)?
+        .trim_end_matches(['\r', '\n'])
+        .strip_prefix(id)?;
+    if let Some(why) = rest.strip_prefix('\t') {
+        return Some(Broken::Not(why));
+    }
+    let word = match rest.strip_prefix(' ') {
+        Some(word) => word,
+        None if rest.is_empty() => "",
+        None => return None,
+    };
+    Some(Outcome::read(word).map_or(Broken::Unsaid(word), Broken::To))
+}
+
 /// What a breaking run makes of a claim asked while it is broken, by the
 /// outcome its breaker's fault makes of it, `planted`, and the outcome it
 /// was `seen` to have -- none where it held (M3.226): a decision table
@@ -899,8 +938,46 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Answer, DIGEST, Judged, Key, Outcome, SHOWN, Said, Speaker, Taken, Takes, Verdict, astray,
+        Answer, Broken, DIGEST, Judged, Key, Outcome, SHOWN, Said, Speaker, Taken, Takes, Verdict,
+        astray, broken,
     };
+
+    #[test]
+    fn the_daemon_s_broke_line_is_read_one_way_whatever_reads_it() {
+        // Technique: equivalence partitioning over what follows the claim
+        // on the line -- each outcome's word, a tab and why, nothing, a
+        // word that is no outcome, another claim whose id this one begins
+        // -- and over what stands around it: the console's words before
+        // it, a carriage return and a line's end after it. Oracle:
+        // docs/boot/testd.md, "Asked on its line" (2c3f263df1b).
+        for outcome in Outcome::ALL {
+            for line in [
+                format!("TESTD broke a:b {}", outcome.word()),
+                format!(
+                    "[ 9.1] atomos-testd[7]: TESTD broke a:b {}\r\n",
+                    outcome.word()
+                ),
+            ] {
+                assert_eq!(broken(&line, "a:b"), Some(Broken::To(outcome)), "{line:?}");
+            }
+        }
+        assert_eq!(
+            broken("TESTD broke a:b\tno breaker of its kind\n", "a:b"),
+            Some(Broken::Not("no breaker of its kind"))
+        );
+        assert_eq!(broken("TESTD broke a:b", "a:b"), Some(Broken::Unsaid("")));
+        assert_eq!(
+            broken("TESTD broke a:b gone", "a:b"),
+            Some(Broken::Unsaid("gone"))
+        );
+        assert_eq!(
+            broken("TESTD broke a:b \r", "a:b"),
+            Some(Broken::Unsaid(""))
+        );
+        assert_eq!(broken("TESTD broke a:bc refused", "a:b"), None);
+        assert_eq!(broken("TESTD mended a:b", "a:b"), None);
+        assert_eq!(broken("TESTD broken failed a:b [a:1]", "a:b"), None);
+    }
 
     #[test]
     fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
