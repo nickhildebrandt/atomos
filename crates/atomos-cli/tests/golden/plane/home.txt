@@ -13,11 +13,11 @@ exit: 0
 │ Decision     Decided                          Why                                                │
 │ host name    router                           its name in the project, line 15                   │
 │ timezone     Europe/Berlin                    its site's `timezone`, line 5 of the project file  │
-│ plane        none: an image project           no machine of the project serves a VPN access,     │
-│                                               offers a service of its own or holds its site's    │
-│                                               backups, no site link joins two of its machines,   │
-│                                               and no `plane` is written (Q-511, Q-621); serving  │
-│                                               lan, as this machine does, is none                 │
+│ plane        none: an image project           no machine of the project offers a service of its  │
+│                                               own or holds its site's backups, no site link      │
+│                                               joins two of its machines, no site of it runs a    │
+│                                               cluster, and no `plane` is written (Q-511, Q-621); │
+│                                               serving lan, as this machine does, is none         │
 │                                               (D-20261229-2348-3); any one of these makes the    │
 │                                               project managed, and `atomos validate` then asks   │
 │                                               where its plane runs                               │
