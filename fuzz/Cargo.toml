@@ -746,8 +746,9 @@ atomos-testd = { path = "../crates/atomos-testd" }
 # them (`read_leak_search`, `read_open_descriptors`); what a test
 # machine's probe hands over on its port (`read_probe_pieces`); the
 # oracle a refusal is held to, that it says nothing it read
-# (`read_canonical_json`, `read_yaml`); and the journal a machine under
-# test hands out (`judge_journal_stops`).
+# (`read_canonical_json`, `read_yaml`); the journal a machine under
+# test hands out (`judge_journal_stops`); and the words the harness
+# reads off a machine's serial console (`plain_serial_console`).
 atomos-testkit = { path = "../crates/atomos-testkit" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`), and
@@ -4316,3 +4317,7 @@ path = "targets/read_git_answer.rs"
 [[bin]]
 name = "read_git_pack"
 path = "targets/read_git_pack.rs"
+
+[[bin]]
+name = "plain_serial_console"
+path = "targets/plain_serial_console.rs"
