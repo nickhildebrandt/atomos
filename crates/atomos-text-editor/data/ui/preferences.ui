@@ -207,7 +207,7 @@
               <object class="AdwSwitchRow" id="autosave">
                 <property name="title" translatable="yes">Save _Automatically</property>
                 <property name="use-underline">true</property>
-                <property name="subtitle" translatable="yes">Save documents that have a file two seconds after each change and when the window loses focus</property>
+                <property name="subtitle" translatable="yes">Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same</property>
               </object>
             </child>
             <child>
