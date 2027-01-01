@@ -8,7 +8,7 @@
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use crate::prefix::Prefix;
-use crate::scope::{Block, Reach, Registry, Scope};
+use crate::scope::{Block, Forwarding, Reach, Registry, Scope};
 
 /// Every block of IANA's registries this crate holds: the IPv4
 /// Special-Purpose Address Registry as updated on 2026-12-08, the IPv6 one
@@ -24,6 +24,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Unspecified,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([0, 0, 0, 0])), 32),
@@ -31,6 +32,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Unspecified,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([10, 0, 0, 0])), 8),
@@ -38,6 +40,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Private,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([100, 64, 0, 0])), 10),
@@ -45,6 +48,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Shared,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([127, 0, 0, 0])), 8),
@@ -52,6 +56,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Loopback,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([169, 254, 0, 0])), 16),
@@ -59,6 +64,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::LinkLocal,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([172, 16, 0, 0])), 12),
@@ -66,6 +72,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Private,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 0, 0, 0])), 24),
@@ -73,6 +80,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 0, 0, 0])), 29),
@@ -80,6 +88,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 0, 0, 8])), 32),
@@ -87,6 +96,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 0, 0, 9])), 32),
@@ -94,6 +104,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 0, 0, 10])), 32),
@@ -101,6 +112,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 0, 0, 170])), 32),
@@ -108,6 +120,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 0, 0, 171])), 32),
@@ -115,6 +128,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 0, 2, 0])), 24),
@@ -122,6 +136,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Documentation,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 31, 196, 0])), 24),
@@ -129,6 +144,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 52, 193, 0])), 24),
@@ -136,6 +152,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 88, 99, 0])), 24),
@@ -143,6 +160,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Unstated,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 88, 99, 2])), 32),
@@ -150,6 +168,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 168, 0, 0])), 16),
@@ -157,6 +176,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Private,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([192, 175, 48, 0])), 24),
@@ -164,6 +184,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([198, 18, 0, 0])), 15),
@@ -171,6 +192,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Benchmarking,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([198, 51, 100, 0])), 24),
@@ -178,6 +200,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Documentation,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([203, 0, 113, 0])), 24),
@@ -185,6 +208,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Documentation,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([240, 0, 0, 0])), 4),
@@ -192,6 +216,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([255, 255, 255, 255])), 32),
@@ -199,6 +224,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Broadcast,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(IpAddr::V4(Ipv4Addr::from_octets([224, 0, 0, 0])), 4),
@@ -206,6 +232,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Multicast,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -216,6 +243,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Loopback,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(
@@ -226,6 +254,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Unspecified,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(
@@ -236,6 +265,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(
@@ -246,6 +276,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -256,6 +287,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -266,6 +298,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -276,6 +309,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(
@@ -286,6 +320,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(
@@ -296,6 +331,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::NotApplicable,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -306,6 +342,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -316,6 +353,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -326,6 +364,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -336,6 +375,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Benchmarking,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -346,6 +386,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -356,6 +397,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -366,6 +408,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Unstated,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -376,6 +419,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -386,6 +430,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -396,6 +441,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Documentation,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(
@@ -406,6 +452,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::NotApplicable,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -418,6 +465,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Global,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -428,6 +476,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Documentation,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(
@@ -438,6 +487,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Special,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -448,6 +498,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::Private,
         reach: Reach::Limited,
+        forwarding: Forwarding::Forwarded,
     },
     Block {
         prefix: Prefix::block(
@@ -458,6 +509,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::SpecialPurpose,
         scope: Scope::LinkLocal,
         reach: Reach::Limited,
+        forwarding: Forwarding::Withheld,
     },
     Block {
         prefix: Prefix::block(
@@ -468,6 +520,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -478,6 +531,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -488,6 +542,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -498,6 +553,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -508,6 +564,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -518,6 +575,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -528,6 +586,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Global,
         reach: Reach::Global,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -538,6 +597,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -548,6 +608,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -558,6 +619,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -568,6 +630,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -578,6 +641,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -588,6 +652,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -598,6 +663,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -608,6 +674,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -618,6 +685,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -628,6 +696,7 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Reserved,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
     Block {
         prefix: Prefix::block(
@@ -638,5 +707,6 @@ pub const BLOCKS: &[Block] = &[
         registry: Registry::AddressSpace,
         scope: Scope::Multicast,
         reach: Reach::Limited,
+        forwarding: Forwarding::Unstated,
     },
 ];
