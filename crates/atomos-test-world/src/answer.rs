@@ -323,8 +323,13 @@ impl Outcome {
 /// take ([`broken`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Broken<'a> {
-    /// Broken, with the outcome its breaker plans.
-    To(Outcome),
+    /// Broken.
+    To {
+        /// The outcome its breaker plans.
+        outcome: Outcome,
+        /// Whether the next `break` of it plants another fault.
+        another: bool,
+    },
     /// Said broken, and the word after the claim names no outcome: empty
     /// where there is none. A breaker said wrong: nothing tells what its
     /// fault makes of the claim.
@@ -334,7 +339,8 @@ pub enum Broken<'a> {
 }
 
 /// The daemon's line `line` read as its answer to breaking the claim `id`:
-/// `TESTD broke <id> <outcome>`, or `TESTD broke <id>` and why it was not
+/// `TESTD broke <id> <outcome>`, ` another` after it where the claim has
+/// another fault, or `TESTD broke <id>` and why it was not
 /// after a tab -- wherever the console's own words before it end, a
 /// carriage return or a line's end after it aside. None where the line is
 /// no answer about `id`: another claim, one whose id `id` only begins.
@@ -353,7 +359,16 @@ pub fn broken<'a>(line: &'a str, id: &str) -> Option<Broken<'a>> {
         None if rest.is_empty() => "",
         None => return None,
     };
-    Some(Outcome::read(word).map_or(Broken::Unsaid(word), Broken::To))
+    let (said, another) = match word.strip_suffix(" another") {
+        Some(said) => (said, true),
+        None => (word, false),
+    };
+    Some(
+        Outcome::read(said).map_or(Broken::Unsaid(word), |outcome| Broken::To {
+            outcome,
+            another,
+        }),
+    )
 }
 
 /// What a breaking run makes of a claim asked while it is broken, by the
@@ -958,7 +973,15 @@ mod tests {
                     outcome.word()
                 ),
             ] {
-                assert_eq!(broken(&line, "a:b"), Some(Broken::To(outcome)), "{line:?}");
+                for (after, another) in [("", false), (" another", true)] {
+                    let said = format!("{}{after}", outcome.word());
+                    let line = line.replace(outcome.word(), &said);
+                    assert_eq!(
+                        broken(&line, "a:b"),
+                        Some(Broken::To { outcome, another }),
+                        "{line:?}"
+                    );
+                }
             }
         }
         assert_eq!(
@@ -966,6 +989,10 @@ mod tests {
             Some(Broken::Not("no breaker of its kind"))
         );
         assert_eq!(broken("TESTD broke a:b", "a:b"), Some(Broken::Unsaid("")));
+        assert_eq!(
+            broken("TESTD broke a:b gone another", "a:b"),
+            Some(Broken::Unsaid("gone another"))
+        );
         assert_eq!(
             broken("TESTD broke a:b gone", "a:b"),
             Some(Broken::Unsaid("gone"))
