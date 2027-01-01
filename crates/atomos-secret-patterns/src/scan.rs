@@ -8,16 +8,17 @@
 //! key's armour with a body after it -- its label one the crate's judgement
 //! of a private key takes for a key's ([`crate::private_key()`]) --, an age
 //! identity of that judgement's shape, the first line of `PuTTY`'s key file
-//! where it begins a line, the tokens of the
-//! services whose prefix says what they are (GitHub, GitLab, Slack, AWS,
-//! Anthropic, `OpenAI`), and a recovery code: 24 words or more in a row, all
-//! of one of the two lists codes are written in and 20 of them different.
-//! By a value given to a name that says it is one -- password, passphrase, secret, token, an API or
-//! private key -- twelve characters or more and at least 3.5 bits of entropy
-//! a character; in Rust source only a literal, what follows a name there
-//! being otherwise an expression. And by a vault that is not one: a file of a
-//! project's key directory, or a vault file that does not open with its
-//! magic line.
+//! where it begins a line, the tokens of the services whose prefix says
+//! what they are (GitHub, GitLab, Slack, AWS, Anthropic, `OpenAI`) -- the
+//! crate's one list of them, which the judgement of a token reads too
+//! ([`crate::token()`]) --, and a recovery code: 24 words or more in a row,
+//! all of one of the two lists codes are written in and 20 of them
+//! different. By a value given to a name that says it is one -- password,
+//! passphrase, secret, token, an API or private key -- twelve characters or
+//! more and at least 3.5 bits of entropy a character; in Rust source only a
+//! literal, what follows a name there being otherwise an expression. And by
+//! a vault that is not one: a file of a project's key directory, or a vault
+//! file that does not open with its magic line.
 //!
 //! A recovery code is 27 words of one list, 24 that carry its secret and 3
 //! that check them, in nine numbered rows of three. A word here is a run of
@@ -62,7 +63,10 @@
 //! the long s, where the crate folds `i` to `I` alone) are written out here.
 //! What remains apart is the Unicode version: the letters and numbers are
 //! the crate's (Unicode 16.0), where Python 3.13's are of Unicode 15.1, so a
-//! letter Unicode 16.0 assigned beside a token is a word character here.
+//! letter Unicode 16.0 assigned beside a token is a word character here. A
+//! token is found as its form's expression matched, by the crate's one
+//! search of the list, which needs no expression ([`crate::token()`]), with
+//! the word boundaries written out here.
 //!
 //! Three answers depart on purpose. A private key's armour is one whose
 //! label the crate's one judgement takes for a private key's -- every
@@ -91,7 +95,8 @@ use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
 
-use crate::private_key::{AGE_BODY, AGE_CHARACTERS, AGE_PREFIX, Kind, putty_headers};
+use crate::private_key::{AGE_BODY, AGE_PREFIX, Kind, age_identities, putty_headers};
+use crate::token::{self, Form};
 
 /// The list of the findings made on purpose, from the repository's root.
 pub const ALLOWED: &str = "ci/secrets-allowed.tsv";
@@ -148,95 +153,6 @@ pub struct Suspect {
     pub found: String,
 }
 
-/// A token's form: its prefix, then a body of `body`'s characters --
-/// exactly `least` of them where `exact`, else `least` or more -- between
-/// word boundaries where `bounded`.
-#[derive(Debug, Clone, Copy)]
-struct Form {
-    /// The prefix, as an expression.
-    prefix: &'static str,
-    /// The body's characters, as a character class's body.
-    body: &'static str,
-    /// The fewest characters of the body.
-    least: usize,
-    /// Whether the body has exactly `least` characters.
-    exact: bool,
-    /// Whether a word boundary stands before the prefix and after the body.
-    bounded: bool,
-    /// What a token of the form is, as a finding says it.
-    what: &'static str,
-}
-
-/// The forms only a secret has, as `ci/secrets.py` wrote them; an age
-/// identity's in the words of the crate's judgement of a private key, which
-/// finds the same ([`crate::private_key()`]).
-const FORMS: [Form; 8] = [
-    Form {
-        prefix: AGE_PREFIX,
-        body: AGE_CHARACTERS,
-        least: AGE_BODY,
-        exact: true,
-        bounded: false,
-        what: "an age identity",
-    },
-    Form {
-        prefix: "(?:ghp|gho|ghu|ghs|ghr)_",
-        body: "A-Za-z0-9",
-        least: 36,
-        exact: true,
-        bounded: true,
-        what: "a GitHub token",
-    },
-    Form {
-        prefix: "github_pat_",
-        body: "A-Za-z0-9_",
-        least: 60,
-        exact: false,
-        bounded: true,
-        what: "a GitHub token",
-    },
-    Form {
-        prefix: "glpat-",
-        body: "A-Za-z0-9_-",
-        least: 20,
-        exact: true,
-        bounded: true,
-        what: "a GitLab token",
-    },
-    Form {
-        prefix: "xox[abprs]-",
-        body: "A-Za-z0-9-",
-        least: 10,
-        exact: false,
-        bounded: true,
-        what: "a Slack token",
-    },
-    Form {
-        prefix: "(?:AKIA|ASIA)",
-        body: "0-9A-Z",
-        least: 16,
-        exact: true,
-        bounded: true,
-        what: "an AWS access key",
-    },
-    Form {
-        prefix: "sk-ant-",
-        body: "A-Za-z0-9_-",
-        least: 20,
-        exact: false,
-        bounded: true,
-        what: "an Anthropic API key",
-    },
-    Form {
-        prefix: "sk-(?:proj-)?",
-        body: "A-Za-z0-9",
-        least: 32,
-        exact: false,
-        bounded: true,
-        what: "an OpenAI API key",
-    },
-];
-
 /// The expressions of the scan, each compiled once.
 struct Patterns {
     /// An armour, and the first line of its body: armour alone is what a
@@ -255,9 +171,6 @@ struct Patterns {
     /// A letter or a number beyond ASCII, by general category: the rest of
     /// Python's `\w`.
     word: Regex,
-    /// The forms, each with its expression: the prefix, and the body as its
-    /// first group.
-    forms: Vec<(Form, Regex)>,
 }
 
 /// The expressions, compiled the first time the scan runs, or why one could
@@ -303,15 +216,6 @@ impl Patterns {
     /// The first expression the regex crate refuses: a mistake in this
     /// module, which the scan says as a finding of every file.
     fn compiled() -> Result<Self, regex::Error> {
-        Self::with(&FORMS)
-    }
-
-    /// The scan's expressions, compiled with the token forms `forms`.
-    ///
-    /// # Errors
-    ///
-    /// The first expression the regex crate refuses.
-    fn with(forms: &[Form]) -> Result<Self, regex::Error> {
         Ok(Self {
             armoured: Regex::new(&format!(
                 concat!(
@@ -329,18 +233,6 @@ impl Patterns {
                 caseless("^vault:|example|changeme|dummy|placeholder")
             ))?,
             word: Regex::new(r"^[\p{L}\p{N}]$")?,
-            forms: forms
-                .iter()
-                .map(|form| {
-                    let count = if form.exact {
-                        format!("{{{}}}", form.least)
-                    } else {
-                        format!("{{{},}}", form.least)
-                    };
-                    Regex::new(&format!("{}([{}]{count})", form.prefix, form.body))
-                        .map(|pattern| (*form, pattern))
-                })
-                .collect::<Result<_, _>>()?,
         })
     }
 }
@@ -461,26 +353,23 @@ fn named<'l>(patterns: &Patterns, line: &'l str) -> Vec<(&'l str, &'l str, &'l s
     })
 }
 
-/// Every token of `form` in `line`, in order, each as Python's `search`
-/// finds one: where the form is bounded, a word boundary before it, and its
-/// body the longest it can be with a word boundary after it; the next one
-/// searched for from its end.
-fn tokens<'t>(patterns: &Patterns, form: &Form, pattern: &Regex, line: &'t str) -> Vec<&'t str> {
-    search(pattern, line, |captures| {
-        let whole = captures.get_match();
-        if !form.bounded {
-            return Some((whole.end(), whole.as_str()));
-        }
-        let body = captures.get(1)?;
-        if !boundary(patterns, line, whole.start()) {
-            return None;
-        }
-        // The body is ASCII, so each of its bytes is a character's end.
-        (body.start() + form.least..=body.end())
-            .rev()
-            .find(|end| boundary(patterns, line, *end))
-            .map(|end| (end, &line[whole.start()..end]))
-    })
+/// Every token of `form` in `text`, in order, each as Python's `search`
+/// found one with the form's expression: the crate's one search of the
+/// list ([`token::tokens`]), its word boundaries Python's.
+fn tokens<'t>(
+    patterns: &'t Patterns,
+    form: &'t Form,
+    text: &'t str,
+) -> impl Iterator<Item = &'t str> + 't {
+    token::tokens(form, text, move |at| boundary(patterns, text, at)).map(|(_, found)| found)
+}
+
+/// Every age identity in `text`, in order, each its prefix and its body:
+/// the one judgement's form of it ([`age_identities`]), which the scan
+/// finds wherever it stands.
+fn age_keys(text: &str) -> impl Iterator<Item = &str> {
+    // The prefix and the body are ASCII, so their ends are characters'.
+    age_identities(text.as_bytes()).map(|start| &text[start..start + AGE_PREFIX.len() + AGE_BODY])
 }
 
 /// Every private key's armour in `text` with the first line of its body,
@@ -804,23 +693,32 @@ fn scan_text(
         });
     }
     // Each line is searched for what may be in it at all, read from the
-    // whole text: an expression found in no line of it is found in none.
-    let forms: Vec<&(Form, Regex)> = patterns
-        .forms
+    // whole text: a token is no longer than its line and a line feed is no
+    // word character, so a form found in no line of the text is found in
+    // none, and one found in the text is found in its line.
+    let age = age_keys(text).next().is_some();
+    let forms: Vec<&Form> = token::FORMS
         .iter()
-        .filter(|(_, pattern)| pattern.is_match(text))
+        .filter(|form| tokens(patterns, form, text).next().is_some())
         .collect();
     let values = !not_text && patterns.named.is_match(text);
-    if forms.is_empty() && !values {
+    if !age && forms.is_empty() && !values {
         return;
     }
     let source = path.ends_with(".rs");
     for (index, line) in text.split(LINE_END).enumerate() {
-        for (form, pattern) in &forms {
-            for token in tokens(patterns, form, pattern, line) {
+        for key in age.then(|| age_keys(line)).into_iter().flatten() {
+            found.push(Suspect {
+                line: index + 1,
+                what: Kind::Age.to_string(),
+                found: key.to_owned(),
+            });
+        }
+        for form in &forms {
+            for token in tokens(patterns, form, line) {
                 found.push(Suspect {
                     line: index + 1,
-                    what: form.what.to_owned(),
+                    what: form.to_string(),
                     found: token.to_owned(),
                 });
             }
@@ -992,11 +890,10 @@ mod tests {
     use regex::Regex;
 
     use super::{
-        FORMS, Form, PATTERNS, Patterns, SPACE, Suspect, WITHHELD, WORD_LISTS, allowed_rows,
-        binary, decoded, entropy, fingerprint_input, is_space, is_word, random_enough, scan,
-        scanned, withheld,
+        PATTERNS, Patterns, SPACE, Suspect, WITHHELD, WORD_LISTS, allowed_rows, binary, decoded,
+        entropy, fingerprint_input, is_space, is_word, random_enough, scan, scanned, withheld,
     };
-    use crate::private_key::{AGE_CHARACTERS, age_identities, is_age_character};
+    use crate::private_key::age_identities;
     use crate::{Kind, private_key};
 
     /// The scan's expressions, which compile.
@@ -1892,14 +1789,6 @@ mod tests {
         }
         // The scan's own expressions compile, and a clean file is clean.
         assert_eq!(scanned(&Patterns::compiled(), "a.txt", b"nothing\n"), []);
-        // A token form whose prefix the crate refuses: the scan's
-        // expressions are refused as a whole, not compiled without it.
-        let unclosed = Form {
-            prefix: "(",
-            ..FORMS[0]
-        };
-        assert!(Patterns::with(&[FORMS[1], unclosed]).is_err());
-        assert!(Patterns::with(&FORMS).is_ok());
     }
 
     #[test]
@@ -2027,20 +1916,6 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SEC-256. Technique: exhaustive over every byte.
-    /// Oracle: the age form's character class as the regex crate reads it
-    /// -- the scan's expression and the judgement's test of a byte are one
-    /// set.
-    #[test]
-    fn an_age_identity_s_characters_are_one_set_in_both_spellings() {
-        let class = Regex::new(&format!("^[{AGE_CHARACTERS}]$")).expect("a class");
-        for byte in 0..=u8::MAX {
-            let text = [byte];
-            let matched = std::str::from_utf8(&text).is_ok_and(|text| class.is_match(text));
-            assert_eq!(matched, is_age_character(byte), "{byte:#04x}");
-        }
-    }
-
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
@@ -2105,6 +1980,47 @@ mod tests {
             let text = format!("{before}{}{age}{after}", "AGE-SECRET-KEY-1");
             let scanned = said("t.txt", &text).contains(&"an age identity".to_owned());
             prop_assert_eq!(scanned, age_identities(text.as_bytes()).next().is_some(), "{:?}", text);
+        }
+
+        #[test]
+        fn the_scan_and_the_judgement_of_a_token_agree_on_every_form(
+            pieces in proptest::collection::vec(
+                prop_oneof![
+                    proptest::sample::select(
+                        crate::token::FORMS
+                            .iter()
+                            .flat_map(|form| form.prefixes.iter().map(|prefix| (*prefix).to_owned()))
+                            .collect::<Vec<_>>(),
+                    ),
+                    "[A-Za-z0-9]{1,64}",
+                    "[A-Z0-9]{12,20}",
+                    "[A-Za-z0-9_-]{1,24}",
+                    "[ .,:\n_-]",
+                    "[\u{E9}\u{4E00}\u{301}]",
+                ],
+                0..12,
+            ),
+        ) {
+            // Differential, oracle: the scan -- a text holds a token to the
+            // judgement wherever the scan finds one, and on ASCII text,
+            // where their word characters are one, only there; the
+            // judgement's is of a form the scan found where the text is
+            // ASCII.
+            let text = pieces.concat();
+            let forms: Vec<&str> = crate::token::FORMS.iter().map(|form| form.what).collect();
+            let found: Vec<String> = scan("t.txt", text.as_bytes())
+                .into_iter()
+                .map(|suspect| suspect.what)
+                .filter(|what| forms.contains(&what.as_str()))
+                .collect();
+            let judged = crate::token(&text);
+            prop_assert!(found.is_empty() || judged.is_some(), "{:?}: {:?}", text, found);
+            if text.is_ascii() {
+                prop_assert_eq!(judged.is_some(), !found.is_empty(), "{:?}: {:?}", text, found);
+                if let Some(form) = judged {
+                    prop_assert!(found.contains(&form.to_string()), "{:?}: {:?}", text, found);
+                }
+            }
         }
 
         #[test]
