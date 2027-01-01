@@ -413,27 +413,31 @@ fn every_example_that_changes_the_project_runs_in_order_in_a_reader_s_project() 
     );
 }
 
-/// What `atomos <command> --help` says, as the program says it.
+/// What `atomos <command> --help` and `atomos help <command>` say, as the
+/// program says them: the examples' grammar built again for the help
+/// alone (archreview-r181 R181-6 (d)).
 #[test]
 fn the_program_s_help_says_a_command_s_examples() {
     let directory = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
-    let said = reader(
-        env!("CARGO_BIN_EXE_atomos"),
-        directory.path(),
-        directory.path(),
-    )
-    .args(["validate", "--help"])
-    .timeout(Timeout::Start)
-    .output()
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let help = String::from_utf8_lossy(&said.stdout);
-    assert!(said.status.success(), "{help}");
-    assert!(
-        help.contains(&said_examples(&["atomos", "validate"])),
-        "{help}"
-    );
+    for words in [["validate", "--help"], ["help", "validate"]] {
+        let said = reader(
+            env!("CARGO_BIN_EXE_atomos"),
+            directory.path(),
+            directory.path(),
+        )
+        .args(words)
+        .timeout(Timeout::Start)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let help = String::from_utf8_lossy(&said.stdout);
+        assert!(said.status.success(), "{words:?}: {help}");
+        assert!(
+            help.contains(&said_examples(&["atomos", "validate"])),
+            "{words:?}: {help}"
+        );
+    }
 }
 
 /// The examples of the command `words`, as the help says them.

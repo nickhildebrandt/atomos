@@ -22,6 +22,18 @@ pub fn command() -> Command {
     crate::examples::attached(<arguments::Cli as clap::CommandFactory>::command())
 }
 
+/// Whether clap's answer `kind` is a help it says, which alone shows the
+/// examples [`command`] attaches: `--help`, `help <command>`, and a group
+/// called without its command.
+#[must_use]
+pub fn is_help(kind: clap::error::ErrorKind) -> bool {
+    matches!(
+        kind,
+        clap::error::ErrorKind::DisplayHelp
+            | clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
+    )
+}
+
 /// Every command people run, the top one first, each with its words from
 /// the top -- `["atomos", "vault", "set"]` -- and its operands shown: what
 /// the command reference is written for. The commands
@@ -80,7 +92,36 @@ fn with_operands_shown(command: Command) -> Command {
 mod tests {
     use clap::{Arg, Command};
 
-    use super::{command, documented, page_name};
+    use super::{command, documented, is_help, page_name};
+
+    /// Verifies: archreview-r181 R181-6 (d). Technique: partition of
+    /// clap's answers. Oracle: clap's documentation of each kind -- the
+    /// help it says, against a version, a usage error and a run.
+    ///
+    /// The examples' grammar is built again only for an answer that says
+    /// help; a version, an error and a parse that succeeds never build it.
+    #[test]
+    fn only_a_help_said_is_help() {
+        let bare = <super::arguments::Cli as clap::CommandFactory>::command();
+        let kind = |words: &[&str]| {
+            bare.clone()
+                .try_get_matches_from(words)
+                .err()
+                .map(|error| error.kind())
+        };
+        for words in [&["atomos", "--help"][..], &["atomos", "help", "validate"]] {
+            let said = kind(words).expect("help is said and exited on");
+            assert!(is_help(said), "{words:?}: {said:?}");
+        }
+        for words in [
+            &["atomos", "--version"][..],
+            &["atomos", "--no-such-option"],
+        ] {
+            let said = kind(words).expect("said and exited on");
+            assert!(!is_help(said), "{words:?}: {said:?}");
+        }
+        assert_eq!(kind(&["atomos", "validate"]), None, "a run parses");
+    }
 
     #[test]
     fn every_command_the_register_of_keys_names_is_a_command_of_atomos() {
