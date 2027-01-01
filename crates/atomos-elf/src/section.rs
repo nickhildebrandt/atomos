@@ -54,6 +54,9 @@ pub struct Section<'a> {
     /// What its type says more (`sh_info`): of relocations, the section
     /// they change.
     pub info: u32,
+    /// The address its bytes are loaded at (`sh_addr`): 0 for a section
+    /// that is not loaded, as no section of a relocatable object is.
+    pub address: u64,
     /// Its bytes in the file: empty for a section that holds none there
     /// (`SHT_NULL`, `SHT_NOBITS`); `None` where its header places them
     /// past the file.
@@ -169,6 +172,7 @@ pub(super) fn sections(binary: &[u8]) -> Result<Vec<Section<'_>>, Error> {
                 flags: header.flags,
                 link: header.link,
                 info: header.info,
+                address: header.address,
                 bytes,
             })
         })
@@ -429,6 +433,7 @@ mod tests {
                 flags: 6,
                 link: 3,
                 info: 2,
+                address: 0,
                 bytes: Some(&b"\x95\0\0\0\0\0\0\0"[..]),
             }
         );
