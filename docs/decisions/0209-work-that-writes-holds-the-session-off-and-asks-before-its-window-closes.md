@@ -8,7 +8,11 @@ M12.40, the app side of M12.33) · **Amends:** [decision
 0335](0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md):
 for a kind that runs in the operations service the app holds nothing off
 and does not ask before its last window closes; the inhibitor and the
-question stay for kinds not yet moved
+question stay for kinds not yet moved;
+[0464](0464-when-memory-runs-out-the-system-and-running-work-are-kept.md)
+(2026-12-31, item 3: every inhibition held is a fact that its program is at
+work, which atomos never chooses to end, freeze or page out for want of
+memory, 0464 item 1)
 
 ## Context
 
@@ -74,6 +78,11 @@ holds it with the kit's inhibitor like every app, in the top bar's
 application and with no window -- the choice is the session's, not a
 window's surface's --, and lets it go when the toggle is turned off or the
 shell's component ends.
+
+*Amended 2026-12-31* (decision 0464 item 3): the memory steward reads every
+inhibition held, whatever its reason, as a fact that the program holding it
+is at work, which atomos never ends, freezes or pages out for want of
+memory.
 
 - **GTK's standard path alone** (the owner's Q-c: "GtkApplication's
   inhibit ... via the standard portal/session path"). The inhibitor calls
