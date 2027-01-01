@@ -26,9 +26,10 @@ use common::files::text;
 use common::sandboxes::Recording;
 
 /// The units of the sound stack of the person `ada`, as the image holds
-/// them: each of the system's manager.
+/// them: each of the system's manager, named alike with Bluetooth or
+/// without.
 fn sound_unit_files(uid: u32) -> Vec<String> {
-    sound_units("ada", uid)
+    sound_units("ada", uid, false)
         .iter()
         .map(|unit| format!("/etc/systemd/system/{}.service", unit.program.name))
         .collect()
@@ -298,6 +299,44 @@ fn wireplumber_is_told_what_the_image_has() {
         wireplumber(&[]),
         "wireplumber.profiles = {\n  main = {\n  }\n}\n"
     );
+}
+
+/// Verifies: nothing a sound unit's filter refuses is asked (REQ-SEC-255),
+/// and no unit is granted a family it does not open. Technique: partition
+/// over the hardware -- a sound card alone, and a sound card with
+/// Bluetooth, where the image lays PipeWire's Bluetooth plugin -- and over
+/// the three units. Oracle: PipeWire 1.4.2's Bluetooth plugin opens a
+/// controller's audio channel, `socket(AF_BLUETOOTH, SOCK_SEQPACKET,
+/// BTPROTO_SCO)` (`backend-native.c`, `sco_listen`), in the process that
+/// makes its enumerator, which WirePlumber 0.5.8's Bluetooth monitor makes
+/// in its own (`monitors/bluez.lua`): refused it, the kernel recorded the
+/// refusal of `wireplumber@<uid>.service` on the QEMU test's machine with
+/// Bluetooth (row c8f34e5115).
+#[test]
+fn only_wireplumber_opens_bluetooth_s_sockets_and_only_where_the_plugin_is_laid() {
+    let person = "users:\n  - name: ada\n    service: false\n";
+    for (hardware, laid) in [
+        ("hardware: [audio]\n", false),
+        ("hardware: [audio, bluetooth]\n", true),
+    ] {
+        let source = format!("{hardware}{person}");
+        let (image, _) = asked_and_written("", &source);
+        for (sound, file) in SOUND_PROGRAMS.iter().zip(sound_unit_files(ada(&source))) {
+            let unit = text(&image, &file);
+            let families: Vec<&str> = unit
+                .lines()
+                .filter_map(|line| line.strip_prefix("RestrictAddressFamilies="))
+                .flat_map(str::split_whitespace)
+                .collect();
+            assert!(!families.is_empty(), "{file} says its families:\n{unit}");
+            let wireplumber = sound.program == "/usr/bin/wireplumber";
+            assert_eq!(
+                families.contains(&"AF_BLUETOOTH"),
+                laid && wireplumber,
+                "{hardware:?} {file}: {families:?}"
+            );
+        }
+    }
 }
 
 #[test]

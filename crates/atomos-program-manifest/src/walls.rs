@@ -351,6 +351,20 @@ pub enum ClockAccess {
     Read,
 }
 
+/// Whether a program opens Bluetooth's sockets: a family of its own, as
+/// netlink is, since what it reaches is a radio, whatever network it
+/// reaches beside it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BluetoothAccess {
+    /// None: no family of Bluetooth's.
+    Closed,
+    /// Its sockets (`AF_BLUETOOTH`), added to what its network opens: a
+    /// controller's audio channel (SCO), which the sound stack's session
+    /// manager listens on for a headset's calls where the image lays
+    /// PipeWire's Bluetooth plugin. A positive act, as a capability is.
+    Sockets,
+}
+
 /// A group of system calls a service is refused by name.
 ///
 /// The baseline's `@system-service` is a list of what a service may make;
