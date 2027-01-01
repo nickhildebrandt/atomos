@@ -3503,6 +3503,7 @@ dependencies = [
  "atomos-oci",
  "atomos-oscal",
  "atomos-output",
+ "atomos-palette",
  "atomos-pdf-lab",
  "atomos-png",
  "atomos-programs",
@@ -5967,6 +5968,16 @@ dependencies = [
  "jiff",
  "proptest",
  "serde",
+]
+
+[[package]]
+name = "atomos-style"
+version = "0.1.0"
+dependencies = [
+ "atomos-motion",
+ "atomos-palette",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]

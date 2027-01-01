@@ -4,7 +4,7 @@
 //! (CONTRIBUTING §8b): a page's change crossfades only where the reader
 //! has not asked for less motion.
 
-use crate::manual::theme::uncommented;
+use crate::stylesheet::rules;
 
 /// The style sheet, beneath the site's assets.
 pub(super) const FILE: &str = "site.css";
@@ -15,35 +15,18 @@ const MOTION: &str = "prefers-reduced-motion: no-preference";
 /// Every `@view-transition` rule of `sheet` that is not within a block
 /// whose query asks for [`MOTION`].
 fn unbounded_transitions(sheet: &str) -> usize {
-    let mut open: Vec<&str> = Vec::new();
-    let (mut found, mut start) = (0, 0);
-    for (at, character) in sheet.char_indices() {
-        match character {
-            '{' => {
-                let prelude = sheet[start..at].trim();
-                if prelude.starts_with("@view-transition")
-                    && !open.iter().any(|query| query.contains(MOTION))
-                {
-                    found += 1;
-                }
-                open.push(prelude);
-                start = at + 1;
-            }
-            '}' | ';' => {
-                if character == '}' {
-                    open.pop();
-                }
-                start = at + 1;
-            }
-            _ => {}
-        }
-    }
-    found
+    rules(sheet)
+        .iter()
+        .filter(|rule| {
+            rule.selector.starts_with("@view-transition")
+                && !rule.within.iter().any(|query| query.contains(MOTION))
+        })
+        .count()
 }
 
 /// What `sheet`, the site's style sheet, breaks of its rules, a line each.
 pub(super) fn faults(sheet: &str) -> Vec<String> {
-    let transitions = unbounded_transitions(&uncommented(sheet));
+    let transitions = unbounded_transitions(sheet);
     if transitions == 0 {
         return Vec::new();
     }
@@ -78,6 +61,22 @@ mod tests {
                  navigation: auto; } }\n@media print { @view-transition { navigation: none; } }"
             ),
             1
+        );
+        // Left open, the sheet's end closes it, and a browser applies it.
+        assert_eq!(
+            unbounded_transitions("@view-transition { navigation: auto;"),
+            1
+        );
+        assert_eq!(
+            unbounded_transitions("@media print { @view-transition { navigation: auto;"),
+            1
+        );
+        assert_eq!(
+            unbounded_transitions(
+                "@media (prefers-reduced-motion: no-preference) { @view-transition { \
+                 navigation: auto;"
+            ),
+            0
         );
         let found = faults("@view-transition { navigation: auto; }");
         assert_eq!(
