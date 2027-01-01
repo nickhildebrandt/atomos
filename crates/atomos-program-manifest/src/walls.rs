@@ -692,6 +692,46 @@ const fn an_ssh_server_bears(program: &'static str) -> Borne {
     }
 }
 
+/// The programs a program starts of its own, each by the path its
+/// process's executable is: what a unit whose command it is runs beside it,
+/// as a record of a refusal names the program it refused (row d5f9030a48;
+/// the coordinator's ruling of 2027-01-01). A refusal the kernel recorded
+/// while a breaker held a unit broken is that unit's own where its
+/// executable is one the unit runs -- its command's, or one of these --,
+/// the call is one the unit's filter refuses, and no other unit of the
+/// image runs the program under a filter that refuses the call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Runs {
+    /// The program, as a unit's command names it.
+    pub program: &'static str,
+    /// What it starts, each by its executable's path.
+    pub runs: &'static [&'static str],
+    /// How it is known to.
+    pub because: &'static str,
+}
+
+/// Every program that starts programs of its own a refusal may name.
+pub const RUNS: &[Runs] = &[Runs {
+    program: "/usr/sbin/sshd",
+    runs: &[
+        "/usr/lib/openssh/sshd-session",
+        "/usr/lib/openssh/sshd-auth",
+    ],
+    because: "OpenSSH 10's server starts sshd-session for each connection, and that starts \
+              sshd-auth to authenticate it (OpenSSH 10.0p1 on Debian 13; \
+              [`AN_SSH_SERVER_BEARS`] names the three alike)",
+}];
+
+/// The programs a unit whose command is `program` runs: it, and what it
+/// starts of its own ([`RUNS`]).
+pub fn run_by(program: &str) -> impl Iterator<Item = &str> {
+    std::iter::once(program).chain(
+        RUNS.iter()
+            .filter(move |runs| runs.program == program)
+            .flat_map(|runs| runs.runs.iter().copied()),
+    )
+}
+
 /// Every refusal a program bears by design, each list beside the walls that
 /// refuse it: the one declaration the test daemon's claim and the serial
 /// line's judge read alike. A refusal no list names fails them.
