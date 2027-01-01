@@ -35,6 +35,18 @@ impl Day {
             .map_or(Self(if days < 0 { Date::MIN } else { Date::MAX }), Self)
     }
 
+    /// The same day a year on: the 28 February where this is a 29 February
+    /// and the next year has none; held at the calendar's last day beyond
+    /// it.
+    #[must_use]
+    pub fn a_year_on(self) -> Self {
+        Span::new()
+            .try_years(1)
+            .ok()
+            .and_then(|span| self.0.checked_add(span).ok())
+            .map_or(Self(Date::MAX), Self)
+    }
+
     /// The day written `YYYY-MM-DD`, a day the calendar has, in the years
     /// 0000 to 9999; anything else is none.
     #[must_use]
@@ -148,6 +160,21 @@ mod tests {
             Day::from_unix_days(i64::MAX).days_since(Day::from_unix_days(i64::MIN)),
             7_304_483
         );
+    }
+
+    /// Boundary: a year on from a day of an ordinary year, from a leap
+    /// day, from the day before one, and from the calendar's last year,
+    /// where it saturates; the oracle is the Gregorian calendar, whose
+    /// year on from 29 February keeps the month and takes its last day.
+    /// Verifies: REQ-CI-6253
+    #[test]
+    fn a_year_on_keeps_the_month_and_day_or_takes_the_month_s_last() {
+        let on = |text: &str| Day::written(text).map(|day| day.a_year_on().to_string());
+        assert_eq!(on("2027-03-01").as_deref(), Some("2028-03-01"));
+        assert_eq!(on("2028-02-29").as_deref(), Some("2029-02-28"));
+        assert_eq!(on("2027-02-28").as_deref(), Some("2028-02-28"));
+        assert_eq!(on("2026-12-31").as_deref(), Some("2027-12-31"));
+        assert_eq!(on("9999-06-01").as_deref(), Some("9999-12-31"));
     }
 
     proptest! {

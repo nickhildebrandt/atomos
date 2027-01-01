@@ -104,7 +104,7 @@ every format that carries one builds on it.**
    signature the policy verifies. A fuzz target, `read_cms`, feeds the
    reader.
 
-### Threats (the reader faces input from outside)
+### Threat model (the reader faces input from outside)
 
 Nothing in production hands the reader bytes yet: `atomos install` holds
 an Authenticode signature to the bytes its own writer makes for the db

@@ -24,7 +24,8 @@
 //! job does, each look's day counted, and the roadmap, whose rows its one
 //! reader reads for the records' rule (C-RECORDS-1), and the questions,
 //! whose rows' relations the records rule reads (§8), with their list of
-//! unmarked rows. The lists' rules
+//! unmarked rows, and the threat model, whose rule reads it with the
+//! roadmap (C-THREATS-1). The lists' rules
 //! (C-LISTS-1, C-LISTS-2), which read a debt's row the same way, are rules
 //! over a change, which `check_ci_lists` fuzzes. The same bytes stand as a
 //! member's manifest, its crate root and its `raw` module, so that the
@@ -52,7 +53,7 @@ use std::collections::BTreeSet;
 use atomos_conformance::{Day, RULES, Scope, Tree, check, placed, technology_register};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 48] = [
+const PATHS: [&str; 49] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -101,6 +102,7 @@ const PATHS: [&str; 48] = [
     "docs/planning/roadmap.md",
     "docs/QUESTIONS.md",
     "ci/questions-unmarked.tsv",
+    "docs/threat-model.md",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.

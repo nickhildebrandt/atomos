@@ -189,7 +189,7 @@ wired authenticator as a differential oracle in the lab, never in an image.
 wpa_supplicant stays in images as the Wi-Fi station and MACsec's MKA
 (D-20261215-2325, 0243).
 
-## Threats
+## Threat model
 
 **What is worked on:** an authenticator that reads every frame of the
 PAE's `EtherType` any station on a port sends, before anything is known of

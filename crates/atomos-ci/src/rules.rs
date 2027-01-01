@@ -1175,8 +1175,9 @@ mod tests {
     /// protocol with its schema, the programs that write the journal, the
     /// unit module with its page and the unit writers it excepts, an owner
     /// table of no rows with the entries it generates, a format table of no
-    /// rows, a formal model in its form, which C-MODELS-1 reads, and the
-    /// escape ledger of no entry.
+    /// rows, a formal model in its form, which C-MODELS-1 reads, the
+    /// escape ledger of no entry, and the threat model of no boundary
+    /// ([`THREAT_MODEL`]).
     fn linted() -> Vec<(String, String)> {
         let none = atomos_conformance::owners::Table::default();
         [
@@ -1240,6 +1241,7 @@ mod tests {
                 atomos_conformance::owners::deny_entries(&none),
             ),
             (atomos_conformance::escapes::LEDGER, ledger()),
+            ("docs/threat-model.md", THREAT_MODEL.to_owned()),
         ]
         .into_iter()
         .map(|(path, text)| (path.to_owned(), text))
@@ -1260,6 +1262,14 @@ mod tests {
         )
         .collect()
     }
+
+    /// The product's threat model at its least (C-THREATS-1): its review's
+    /// dates, one asset, and an index of no record.
+    const THREAT_MODEL: &str = "# The threat model\n\n**Reviewed:** 2026-12-31 \u{b7} **Next \
+                                review:** 2027-12-31\n\n| Asset | Where it lives | Level | What \
+                                its loss costs |\n| --- | --- | --- | --- |\n| the vault | the \
+                                ESP | critical | every secret |\n\n| Record | What it models | \
+                                Boundaries |\n| --- | --- | --- |\n";
 
     /// The escape ledger of no entry: the words of a fault as the passer of
     /// C-ESCAPES-1 writes them, and the table of the entries with its

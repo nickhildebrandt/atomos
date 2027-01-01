@@ -275,7 +275,8 @@ impl Fixture {
                 "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
                  [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
                  [the modules](modules/README.md), [the test kinds](test-kinds.md), \
-                 [performance](planning/performance.md), [the escape ledger](escapes.md)\n",
+                 [performance](planning/performance.md), [the escape ledger](escapes.md), \
+                 [the threat model](threat-model.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
             // The format table, which the formats' rules read (C-FORMATS-1
@@ -290,6 +291,16 @@ impl Fixture {
             (
                 "docs/test-kinds.md",
                 "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
+            ),
+            // The product's threat model at its least, which C-THREATS-1
+            // reads (\u{a7}7a rule 13): its review's dates, one asset, and an
+            // index of no record.
+            (
+                "docs/threat-model.md",
+                "# The threat model\n\n**Reviewed:** 2026-12-31 \u{b7} **Next review:** \
+                 2027-12-31\n\n| Asset | Where it lives | Level | What its loss costs |\n\
+                 | --- | --- | --- | --- |\n| the vault | the ESP | critical | every secret |\n\n\
+                 | Record | What it models | Boundaries |\n| --- | --- | --- |\n",
             ),
             // A formal model in its form, which C-MODELS-1 reads (\u{a7}7
             // formal models).

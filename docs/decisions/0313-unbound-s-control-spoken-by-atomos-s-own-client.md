@@ -72,7 +72,7 @@ one client of Unbound's remote control in atomos:
   `error` and the rest are read all the same; the run fails where one was
   not read. Its unit no longer has `AF_NETLINK`: `AF_UNIX` alone.
 
-## Threats
+## Threat model
 
 What the client is trusted with, each threat with what answers it and the
 test that holds it (STRIDE):

@@ -24,8 +24,13 @@ automatically by default (Q-620).
 - **An urgent fix**: an advisory's item that a release must carry within
   its two days ([sources.md](sources.md), the security path).
 - **A date**: the release index is about to expire, 30 days after it was
-  signed (D-20261227-2253-10, PF5); a minimum path
-  an old machine must pass through.
+  signed (D-20261227-2253-10, PF5); a minimum path an old machine must
+  pass through; the day of [the threat model](../threat-model.md)'s next
+  review, named in its head, at most a year after its last (CONTRIBUTING
+  §7a rule 13): the coordinator briefs the review, which reads every
+  boundary and threat against the decisions, rows and code they name,
+  takes up what the last edition left for it, and writes the days of this
+  review and of the next.
 - **The watch stopped**: its item table older than two of its periods
   stops the next release (the block releasegate).
 
@@ -184,6 +189,8 @@ the slot before (decision 0067).
 - the index: renewed before it expires, 30 days after it was signed
   (D-20261227-2253-10); in a month without a release, as the coordinator
   settles;
+- the threat model's review: on or before the day its head names, a year
+  after the last review at most (C-THREATS-1);
 - none per version: a version is replaced by the next (D-20261227-1936-4).
 
 ## Examples
