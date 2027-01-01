@@ -3,14 +3,14 @@
 C7 fibre: tcp/22 (the internet to an exposed service)
   NFT  held       the SYN proxy, answering the handshake before the service, held by `firewall:synproxy/fibre/22`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
-  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/fibre`
+  XDP  design     absent by design: the ingress program runs only where it guards what the ruleset cannot -- a network this machine provides, one its DHCP client listens on untagged, a VLAN of a port it runs on -- since attaching it takes a virtual card's receive offloads (D-20261230-2010-6, decision 0086); here the ruleset's early chain drops what it would, for every packet
   IDS  M5.58      not built yet: roadmap row M5.58
   RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/fibre/tcp/22`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 fibre: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/fibre`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
-  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/fibre`
+  XDP  design     absent by design: the ingress program runs only where it guards what the ruleset cannot -- a network this machine provides, one its DHCP client listens on untagged, a VLAN of a port it runs on -- since attaching it takes a virtual card's receive offloads (D-20261230-2010-6, decision 0086); here the ruleset's early chain drops what it would, for every packet
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
 C7 lte: tcp/22 (the internet to an exposed service)
   NFT  held       the SYN proxy, answering the handshake before the service, held by `firewall:synproxy/lte/22`

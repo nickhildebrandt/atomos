@@ -31,7 +31,7 @@ enum Standing {
     /// The claims that hold it.
     Held(Vec<String>),
     /// The layer does not apply, and why.
-    NotApplicable(&'static str),
+    NotApplicable(String),
     /// Not built yet: the roadmap row that builds the layer or the topology.
     Planned(&'static str),
 }
@@ -61,14 +61,14 @@ fn cells_of(
     topology: &Topology,
     configurations: &BTreeMap<String, atomos_config::schema::Config>,
 ) -> Vec<(Layer, Standing)> {
-    let derived: Option<Vec<Expectation>> = match topology.built {
+    let (derived, config): (Option<Vec<Expectation>>, Option<&Config>) = match topology.built {
         Built::Booted(fixture) => {
             let config = configurations
                 .get(fixture.path())
                 .unwrap_or_else(|| panic!("{fixture:?} is no fixture of the acceptance tests"));
-            Some(derive(config))
+            (Some(derive(config)), Some(config))
         }
-        Built::Planned(_) => None,
+        Built::Planned(_) => (None, None),
     };
     Layer::ALL
         .into_iter()
@@ -80,13 +80,11 @@ fn cells_of(
                 (_, Some(row), Some(claims)) if holding(claims, layer).is_empty() => {
                     Standing::Planned(row)
                 }
-                (_, _, Some(claims)) => topology
-                    .not_applicable
-                    .iter()
-                    .find(|(of, _)| *of == layer)
+                (_, _, Some(claims)) => config
+                    .and_then(|config| topology.not_applicable_to(layer, config))
                     .map_or_else(
                         || Standing::Held(holding(claims, layer)),
-                        |(_, why)| Standing::NotApplicable(why),
+                        Standing::NotApplicable,
                     ),
                 (_, _, None) => unreachable!("a booted topology derives its claims"),
             };
@@ -636,6 +634,40 @@ fn a_vlan_s_flow_to_the_network_untagged_on_its_port_is_held_by_that_network_s_s
         ingress(&unbound, "C5 voice: private").as_deref(),
         Some("ingress:attached/voice")
     );
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
+#[test]
+fn a_topology_s_ingress_cell_is_answered_by_the_one_rule_alone() {
+    // No topology writes the ingress program's absence by hand: the rule of
+    // where it is attached answers it for the topology's machine -- the
+    // PPPoE session's machine by the reason its network is given in the
+    // matrix, the machine on a network it joins by DHCP with none, the
+    // program being attached there.
+    let configurations = by_name();
+    for topology in TOPOLOGIES {
+        assert!(
+            !topology
+                .not_applicable
+                .iter()
+                .any(|(layer, _)| *layer == Layer::Ingress),
+            "{}: the ingress program's cell is the rule's to answer",
+            topology.name
+        );
+    }
+    let of = |wanted: Fixture| {
+        let topology = TOPOLOGIES
+            .iter()
+            .find(|topology| matches!(topology.built, Built::Booted(fixture) if fixture == wanted))
+            .expect("a topology of the fixture");
+        topology.not_applicable_to(Layer::Ingress, &configurations[wanted.path()])
+    };
+    let dialling = of(Fixture::Dialling).expect("no program on a session");
+    assert!(
+        dialling.starts_with("a tunnel or a PPPoE session carries no hardware address"),
+        "{dialling}"
+    );
+    assert_eq!(of(Fixture::Desk), None);
 }
 
 #[test]

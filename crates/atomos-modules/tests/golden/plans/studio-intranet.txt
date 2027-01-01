@@ -18,7 +18,6 @@ networks	Install NetworkManager to manage the interfaces
 networks	Configure DNS forwarding (Unbound) over TLS to the project's resolvers: router.srv.studio.example.com
 services	Install nginx, which intranet runs
 hostname	Set hostname: intranet
-ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
 journal	Configure the journal: on the pool backups, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 sleep	Install the power service: the power profiles and the empty battery's power-off
