@@ -1611,6 +1611,31 @@ fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_sock
     }
 }
 
+/// Requirement: the host key agent starts with its socket named and its
+/// zone UTC in POSIX's form (`atomos_modules::ssh::AGENT_ZONE`), so that
+/// glibc's `syslog` reads no zone file, the machine's or another, which its
+/// profile does not name, and with nothing else in its environment.
+/// Technique: example-based. Oracle: the unit as written. Escape: ESC-103.
+#[test]
+fn the_agent_starts_with_its_socket_named_and_its_zone_utc0() {
+    for source in [GRANTED.to_owned(), keeping()] {
+        let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
+        let agent = text(&image, AGENT);
+        let told: Vec<&str> = agent
+            .lines()
+            .filter(|line| line.starts_with("Environment="))
+            .collect();
+        assert_eq!(
+            told,
+            [
+                "Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket",
+                "Environment=TZ=UTC0",
+            ],
+            "{agent}"
+        );
+    }
+}
+
 #[test]
 #[expect(
     clippy::disallowed_methods,

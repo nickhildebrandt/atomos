@@ -875,6 +875,13 @@ holds the key all the same (below: what it does not buy).
   /run/atomos-ssh-host-key-agent/socket` as a user of the moment
   (`DynamicUser=yes`): it owns nothing that outlasts it, and the key never
   touches a disk it writes. `-P ""` lets it load no library for anyone.
+  It starts with `TZ=UTC0`: it says no local time, but it logs through
+  glibc's `syslog`, which stamps a message in local time and reads a zone
+  to do so. `UTC0` is UTC in POSIX's form, offset zero, which glibc reads
+  from the words themselves once it finds no zone file of that name:
+  the agent reads no zone file, neither the machine's own, which its
+  profile does not name, nor another (`TZ=UTC` would read
+  `/usr/share/zoneinfo/UTC`).
 - It is `Type=forking`: `ssh-agent` binds its socket before it forks, so the
   unit is up once the program systemd started has ended, and a client finds
   the socket there. Then `ssh-add` adds the key from the unit's credential
@@ -1135,7 +1142,7 @@ about either.
 | With a pool and a vault: the unit also asks `!/run/atomos-keyring/kept/ssh_host_ed25519_key`, requires and runs after the vault opened (`atomos-vault-opened.service`) and hands what it made over (`ExecStartPost=`); the table, `0600`, gives the host key agent its credential and lets `sshd-keygen.service` keep it; the agent asks the keyring, after it and the keygen; nothing sealed to the TPM | Made once, kept, and by nothing else |
 | With a pool or without, the keygen's hardening drop-in: `ProtectSystem=strict`, nothing in `ReadWritePaths=`, `RuntimeDirectory=atomos-ssh-host-key` (`0700`, kept once it ends), `AF_UNIX` alone, no capability, no device | Root, but nothing of root's beyond the files it makes |
 | With a pool or without: `HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key` and `HostKeyAgent` its socket; `ssh.service`'s drop-in `Requires=` and `After=` the agent and gives no credential; no `/etc/systemd/system/ssh.service` | `sshd` signs through the agent and holds no key; Debian's unit untouched |
-| The agent's unit: a user of the moment, `Type=forking`, `ssh-agent -P "" -a` the socket, `ssh-add` and then `ssh-keygen -y` once it is up, `SSH_AUTH_SOCK`, its runtime directory, `Restart=always`, `SuccessExitStatus=2`, `PrivateNetwork=yes`, `AF_UNIX` alone, no capability, `PrivateDevices=yes`, no `[Install]`, nothing writable beside its directory | It holds the key and reaches nothing else |
+| The agent's unit: a user of the moment, `Type=forking`, `ssh-agent -P "" -a` the socket, `ssh-add` and then `ssh-keygen -y` once it is up, `SSH_AUTH_SOCK`, `TZ=UTC0`, its runtime directory, `Restart=always`, `SuccessExitStatus=2`, `PrivateNetwork=yes`, `AF_UNIX` alone, no capability, `PrivateDevices=yes`, no `[Install]`, nothing writable beside its directory | It holds the key and reaches nothing else |
 | The build's audit of the finished image, Debian's `ssh.service` in it: fit to ship, with a pool and without; with the old drop-in that gave `sshd` the key laid over it, refused as root that may ask the keyring | §12b's rule 8 holds with no exception, and the test is shown able to fail |
 | A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/run/atomos-ssh-host-key` (§13) |
 | A certificate and the authority bound: `HostCertificate /etc/atomos/ssh-host-certificate.pub` after `HostKeyAgent`, the certificate there as bound, `0644`, root's; `/etc/ssh/ssh_known_hosts` `@cert-authority` for the project's names; the revocation list both revoked keys, byte for byte as `atomos_vault::ssh` writes it, and `RevokedHostKeys` naming it. A key not certified yet: no `HostCertificate`, the trust and an empty list all the same. No authority, or no SSH: none of it. A certificate issued again, or a key revoked: another plan | A machine shows what the project certified, trusts the others, and refuses what it revoked (decision 0268) |
