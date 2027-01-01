@@ -481,7 +481,7 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{IpAddr, Ipv4Addr, TcpListener, UdpSocket};
     use std::path::Path;
-    use std::sync::Arc;
+    use std::sync::{Arc, RwLock};
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
     use atomos_cryptography::nts::Key;
@@ -540,11 +540,13 @@ mod tests {
             stream.local_addr().expect("its port").port(),
             datagram.local_addr().expect("its port").port(),
         );
-        let keys = atomos_ntp::server::cookie::KeySet::new(
-            Instant::now(),
-            atomos_ntp::server::cookie::ROTATED_EVERY,
-        )
-        .expect("keys");
+        let keys = Arc::new(RwLock::new(
+            atomos_ntp::server::cookie::KeySet::new(
+                Instant::now(),
+                atomos_ntp::server::cookie::ROTATED_EVERY,
+            )
+            .expect("keys"),
+        ));
         let record = record.to_path_buf();
         std::thread::spawn(move || {
             atomos_time::serve::serve(
@@ -553,7 +555,7 @@ mod tests {
                     streams: vec![stream],
                 },
                 Some(server),
-                keys,
+                &keys,
                 &record,
                 &Arc::new(Journal::new(Box::new(std::io::sink()))),
             )
