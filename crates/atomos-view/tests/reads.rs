@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Reads and selections (frameworks §7 rules 2 and 6, and the brief's item
-//! 5): a scope runs again when, and only when, what it read changed -- a
-//! value it selected, by `PartialEq`, or a source it read whole.
+//! Reads and selections (frameworks §7 rules 2 and 6): a scope runs again
+//! when, and only when, what it read changed -- a value it selected, by
+//! `PartialEq`, or a source it read whole.
 
 mod common;
 
-use atomos_view::{Cause, Model, Node, Origin, Runtime, StateContext};
+use atomos_view::{Cause, Error, NodeElement, Origin, Runtime, Signal, StateContext};
 
 use common::kinds::{Column, Label, Text};
 
@@ -15,54 +15,55 @@ struct Folder {
     name: String,
     count: u32,
     detailed: bool,
-    listing: Model<Vec<String>>,
-    unread: Model<u32>,
+    listing: Signal<Vec<String>>,
+    unread: Signal<u32>,
 }
 
 /// A runtime over a new folder.
 fn runtime() -> Runtime<Folder> {
-    Runtime::new(|models| Folder {
+    Runtime::new(|signals| Folder {
         name: "files".to_owned(),
         count: 0,
         detailed: false,
-        listing: models.add(vec!["a".to_owned()]),
-        unread: models.add(0),
+        listing: signals.add(vec!["a".to_owned()]),
+        unread: signals.add(0),
     })
 }
 
 /// Selects the count alone.
-fn counter(view: &mut StateContext<'_, Folder>) -> Node {
+fn counter(view: &mut StateContext<'_, Folder>) -> NodeElement {
     let count = view.select(|folder: &Folder| folder.count);
-    Node::new(Label).set(Text, count.to_string())
+    NodeElement::new(Label).set(Text, count.to_string())
 }
 
 /// Reads the listing whole.
-fn listing(view: &mut StateContext<'_, Folder>) -> Node {
-    let listing = view.select(|folder: &Folder| folder.listing.clone());
-    let entries = view.read(&listing);
-    Node::new(Column).keyed(
-        entries
-            .iter()
-            .map(|entry| (entry.clone(), Node::new(Label).set(Text, entry.clone()))),
-    )
+fn listing(view: &mut StateContext<'_, Folder>) -> Result<NodeElement, Error> {
+    let listing = view.select(|folder: &Folder| folder.listing);
+    let entries = view.read(listing)?;
+    Ok(NodeElement::new(Column).keyed(entries.iter().map(|entry| {
+        (
+            entry.clone(),
+            NodeElement::new(Label).set(Text, entry.clone()),
+        )
+    })))
 }
 
-/// Selects the number of unread entries from its model.
-fn unread(view: &mut StateContext<'_, Folder>) -> Node {
-    let model = view.select(|folder: &Folder| folder.unread.clone());
-    let unread = view.select_from(&model, |unread: &u32| *unread > 0);
-    Node::new(Label).set(Text, if unread { "new" } else { "none" }.to_owned())
+/// Selects whether entries are unread from their signal.
+fn unread(view: &mut StateContext<'_, Folder>) -> Result<NodeElement, Error> {
+    let signal = view.select(|folder: &Folder| folder.unread);
+    let unread = view.select_from(signal, |unread: &u32| *unread > 0)?;
+    Ok(NodeElement::new(Label).set(Text, if unread { "new" } else { "none" }.to_owned()))
 }
 
 /// Reads the name only while the folder is detailed.
-fn details(view: &mut StateContext<'_, Folder>) -> Node {
+fn details(view: &mut StateContext<'_, Folder>) -> NodeElement {
     let detailed = view.select(|folder: &Folder| folder.detailed);
     let text = if detailed {
         view.state().name.clone()
     } else {
         String::new()
     };
-    Node::new(Label).set(Text, text)
+    NodeElement::new(Label).set(Text, text)
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -95,21 +96,27 @@ fn a_scope_runs_again_when_the_value_it_selected_changes_and_not_when_another_pa
 fn a_whole_read_runs_the_scope_again_on_every_write_of_what_it_read() {
     let mut runtime = runtime();
     runtime.mount((), listing).expect("nothing is refused");
-    let listing = runtime.state().listing.clone();
+    let listing = runtime.state().listing;
     // A write that leaves the listing as it was still runs the scope: it
     // depends on the whole of it.
     runtime
-        .handle(|folder| folder.write(&listing).push(String::new()))
-        .expect("nothing is refused");
+        .handle(|folder| {
+            folder
+                .write(listing)
+                .map(|listing| listing.push(String::new()))
+        })
+        .expect("nothing is refused")
+        .expect("the listing is the runtime's");
     runtime
-        .handle(|folder| folder.write(&listing).pop())
-        .expect("nothing is refused");
+        .handle(|folder| folder.write(listing).map(Vec::pop))
+        .expect("nothing is refused")
+        .expect("the listing is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(flushed.reruns.len(), 1);
     assert!(matches!(
         flushed.reruns[0].cause,
         Cause::Read {
-            origin: Origin::Model { index: 0, .. },
+            origin: Origin::Signal { index: 0, .. },
             ..
         }
     ));
@@ -118,14 +125,15 @@ fn a_whole_read_runs_the_scope_again_on_every_write_of_what_it_read() {
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
 #[test]
-fn a_selection_from_a_model_is_computed_again_only_when_that_model_is_written() {
+fn a_selection_from_a_signal_is_computed_again_only_when_that_signal_is_written() {
     let mut runtime = runtime();
     runtime.mount((), unread).expect("nothing is refused");
-    let model = runtime.state().unread.clone();
-    let listing = runtime.state().listing.clone();
+    let signal = runtime.state().unread;
+    let listing = runtime.state().listing;
     runtime
-        .handle(|folder| folder.write(&listing).clear())
-        .expect("nothing is refused");
+        .handle(|folder| folder.write(listing).map(Vec::clear))
+        .expect("nothing is refused")
+        .expect("the listing is the runtime's");
     assert_eq!(
         runtime
             .flush()
@@ -135,14 +143,16 @@ fn a_selection_from_a_model_is_computed_again_only_when_that_model_is_written() 
         0
     );
     runtime
-        .handle(|folder| *folder.write(&model) = 3)
-        .expect("nothing is refused");
+        .handle(|folder| folder.write(signal).map(|unread| *unread = 3))
+        .expect("nothing is refused")
+        .expect("the count is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.evaluated, flushed.reruns.len()), (1, 1));
     // Three to four unread changes the count but not the value selected.
     runtime
-        .handle(|folder| *folder.write(&model) = 4)
-        .expect("nothing is refused");
+        .handle(|folder| folder.write(signal).map(|unread| *unread = 4))
+        .expect("nothing is refused")
+        .expect("the count is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.evaluated, flushed.reruns.len()), (1, 0));
 }
@@ -152,21 +162,22 @@ fn a_selection_from_a_model_is_computed_again_only_when_that_model_is_written() 
 fn a_scope_that_selected_from_two_written_sources_runs_once_for_the_first_that_differs() {
     let mut runtime = runtime();
     runtime.mount((), unread).expect("nothing is refused");
-    let model = runtime.state().unread.clone();
+    let signal = runtime.state().unread;
     runtime
         .handle(|folder| {
             folder.count += 1;
-            *folder.write(&model) = 1;
+            folder.write(signal).map(|unread| *unread = 1)
         })
-        .expect("nothing is refused");
+        .expect("nothing is refused")
+        .expect("the count is the runtime's");
     let flushed = runtime.flush().expect("nothing is refused");
     // The handle selected from the state is the same; the value from the
-    // model differs, and the scope runs for it.
+    // signal differs, and the scope runs for it.
     assert_eq!((flushed.counts.evaluated, flushed.reruns.len()), (2, 1));
     assert!(matches!(
         flushed.reruns[0].cause,
         Cause::Selected {
-            origin: Origin::Model { index: 1, .. },
+            origin: Origin::Signal { index: 1, .. },
             ..
         }
     ));
