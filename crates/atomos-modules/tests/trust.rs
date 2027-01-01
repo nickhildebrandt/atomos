@@ -686,6 +686,13 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     issued(at, site);
     common_name_only(at, &at.join("common"));
     std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
+    // The machine's roots as `update-ca-certificates` writes them, from one
+    // list in one run: the bundle, and each root under its hashed name in
+    // the bundle's directory -- where the daemon's client looks a root up,
+    // and which it refuses, where a variable names it, holding none.
+    let root = std::fs::read(at.join("root.crt")).expect("the root");
+    let hashed = atomos_cryptography::tls::trust::Hashed::read(&root).expect("one root");
+    std::fs::write(at.join("certs").join(hashed.name(0)), &root).expect("its hashed name");
     let page = "status.example.net";
     let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[page.to_owned()])
         .expect("the world signed");
@@ -701,7 +708,14 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
         atomos_engine::world::authority().expect("the world's authority"),
     )
     .expect("written");
-    std::fs::write(at.join("served/health"), "all well\n").expect("the page");
+    // The page whole, as `s_server -HTTP` sends a file: an answer in
+    // HTTP/1.1, the one version the daemon's client reads (atomos-http),
+    // where `-WWW` answers in HTTP/1.0.
+    std::fs::write(
+        at.join("served/health"),
+        "HTTP/1.1 200 OK\r\nContent-Length: 9\r\nConnection: close\r\n\r\nall well\n",
+    )
+    .expect("the page");
     std::fs::write(
         at.join("hosts"),
         format!("127.0.0.1 localhost\n127.0.0.1 {page}\n127.0.0.1 {site}\n"),
@@ -718,21 +732,25 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     ));
     let claims = derive(&desk);
     let check = |name: &str| quoted_check(&claims, name);
+    // The machine's own trust: none of the run's variables that name roots.
+    // What each check says goes to its standard error, the verdicts alone
+    // to its output.
     let script = format!(
-        "mount --bind {at}/certs /etc/ssl/certs && mount --bind {at}/hosts /etc/hosts && \
+        "unset SSL_CERT_FILE SSL_CERT_DIR && \
+         mount --bind {at}/certs /etc/ssl/certs && mount --bind {at}/hosts /etc/hosts && \
          ip link set lo up && cd {at}/served && \
-         (openssl s_server -accept 443 -cert {at}/page.crt -key {at}/page.key -WWW -quiet \
+         (openssl s_server -accept 443 -cert {at}/page.crt -key {at}/page.key -HTTP -quiet \
          >/dev/null 2>&1 &) && \
-         (openssl s_server -accept 8444 -cert {at}/site.crt -key {at}/site.key -WWW -quiet \
+         (openssl s_server -accept 8444 -cert {at}/site.crt -key {at}/site.key -HTTP -quiet \
          >/dev/null 2>&1 &) && \
          (openssl s_server -accept 8443 -cert {at}/common/site.crt -key {at}/common/site.key \
-         -WWW -quiet >/dev/null 2>&1 &) && sleep 1\n\
-         if {status}; then echo bundle=held; else echo bundle=failed; fi\n\
-         if SSL_CERT_DIR=/etc/ssl/certs:{at}/world {status}; then echo world=held; \
+         -HTTP -quiet >/dev/null 2>&1 &) && sleep 1\n\
+         if {status} >&2; then echo bundle=held; else echo bundle=failed; fi\n\
+         if SSL_CERT_DIR=/etc/ssl/certs:{at}/world {status} >&2; then echo world=held; \
          else echo world=failed; fi\n\
-         if {named}; then echo named=held; else echo named=failed; fi\n\
-         if {common}; then echo common=held; else echo common=failed; fi\n\
-         if {otherwise}; then echo otherwise=held; else echo otherwise=failed; fi\n",
+         if {named} >&2; then echo named=held; else echo named=failed; fi\n\
+         if {common} >&2; then echo common=held; else echo common=failed; fi\n\
+         if {otherwise} >&2; then echo otherwise=held; else echo otherwise=failed; fi\n",
         at = at.display(),
         status = check("status-answers"),
         named = check("named-answers"),
