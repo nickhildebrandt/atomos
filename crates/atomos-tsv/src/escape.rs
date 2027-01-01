@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The one escape of a table's column: what a column holds of the two
 //! characters that part columns and rows -- a tab, a line's end -- written so

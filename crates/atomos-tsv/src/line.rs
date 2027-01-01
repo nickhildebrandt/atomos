@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A table's lines, each by its number and its first byte, and a line's
 //! columns, each by its first byte: what a refusal's place is counted from.
