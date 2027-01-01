@@ -343,7 +343,7 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
                 ]
             },
         ),
-        permitted: None,
+        constraints: None,
         cross: None,
     };
     #[expect(

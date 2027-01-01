@@ -298,7 +298,7 @@ mod tests {
             role: Role::Leaf,
             usage: None,
             names: &[],
-            permitted: None,
+            constraints: None,
             cross: None,
         };
         let public = key.public().expect("its public half");

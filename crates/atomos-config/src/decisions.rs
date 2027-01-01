@@ -1339,8 +1339,9 @@ fn trust(config: &Config) -> Option<Decision> {
 /// name, fingerprint and end, and the names it counts for -- the project's
 /// domain and every name below it, or the narrower subtrees within it its
 /// own constraints permit (D-20261224-1413-11) -- never atomos's own
-/// fetches (Q-568), nor Java's, which ignores the constraint (decision
-/// 0391).
+/// fetches (Q-568), nor Java's, which ignores the constraint; and the forms
+/// of name no constraint holds, which a program may trust it for whatever
+/// they name (decision 0391 and its amendment of 2027-01-01).
 fn authorities(config: &Config) -> impl Iterator<Item = Decision> + '_ {
     config.authorities.iter().map(|authority| Decision {
         about: "authority",
@@ -1354,8 +1355,11 @@ fn authorities(config: &Config) -> impl Iterator<Item = Decision> + '_ {
             counted(&authority.names)
         ),
         because: "the project names it among its `authorities`; an organisation that holds its \
-                  key can read the encrypted traffic of these names on this machine, and of \
-                  no others (D-20261224-1413-11, Q-568)"
+                  key can read the encrypted traffic of these names on this machine, and of no \
+                  others where a program trusts a certificate by a form of name its library \
+                  holds -- not by a common name without a dot in OpenSSL's programs, the \
+                  subject's own name, an SRV-ID or another `otherName`, a URI or an \
+                  `SmtpUTF8Mailbox` in GnuTLS's (D-20261224-1413-11, Q-568, decision 0391)"
             .to_owned(),
     })
 }

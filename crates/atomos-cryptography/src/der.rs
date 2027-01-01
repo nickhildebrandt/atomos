@@ -3,13 +3,14 @@
 //! DER (X.690), written and read: the few shapes the structures around a
 //! signature or a key are made of -- CMS's `SignedData` ([`crate::cms`]),
 //! PKCS #1's RSA public key and an encrypted PKCS #8 key's
-//! `EncryptedPrivateKeyInfo` ([`crate::key`]), a certificate's name
-//! constraints and a certification request around the signature a caller's
-//! signer made ([`crate::certificate`]), an ECDSA signature given as its
-//! two integers and an RSA public key as PKCS #1 writes it, the fingerprint
-//! a signed PCR policy names it by ([`crate::public_key`]). The workspace's
-//! one writer of DER: [`tagged`] is public, and `atomos-pki` writes the name
-//! constraints an organisation's authority is held to by it.
+//! `EncryptedPrivateKeyInfo` ([`crate::key`]), a certification request
+//! around the signature a caller's signer made ([`crate::certificate`]), an
+//! ECDSA signature given as its two integers and an RSA public key as
+//! PKCS #1 writes it, the fingerprint a signed PCR policy names it by
+//! ([`crate::public_key`]). The workspace's one writer of DER: [`tagged`]
+//! is public, and `atomos-pki` writes by it the name constraints of every
+//! certificate its profiles issue, which [`crate::certificate::issue`]
+//! carries as given.
 //!
 //! A structure, not cryptography: what is signed and how is OpenSSL's
 //! (decision 0040), and its binding has no general writer or reader for

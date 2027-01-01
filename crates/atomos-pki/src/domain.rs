@@ -185,6 +185,8 @@ impl fmt::Display for ProjectDomain {
     }
 }
 
+/// The tag of a `GeneralName`'s `rfc822Name` [1], IMPLICIT `IA5String`.
+const MAIL: u8 = 0x81;
 /// The tag of a `GeneralName`'s `dNSName` [2], IMPLICIT `IA5String`.
 const DNS: u8 = 0x82;
 /// The tag of a `GeneralName`'s `uniformResourceIdentifier` [6].
@@ -197,7 +199,10 @@ const PERMITTED: u8 = 0xa0;
 const EXCLUDED: u8 = 0xa1;
 /// `SEQUENCE`'s tag, constructed.
 const SEQUENCE: u8 = 0x30;
-/// The host no URI has: a name that never exists (RFC 6761, 6.4).
+/// The tag of a `GeneralSubtree`'s `minimum` [0], IMPLICIT `INTEGER`.
+const MINIMUM: u8 = 0x80;
+/// The host no URI and no mailbox has: a name that never exists (RFC
+/// 6761, 6.4).
 const NO_HOST: &str = "invalid";
 
 /// Why an authority's own name constraints hold it to no name of the
@@ -224,8 +229,9 @@ pub enum Unheld {
 /// What an organisation's authority is held to under the project's domain
 /// (D-20261224-1413-11): the domain's subtree, or the narrower subtrees of
 /// it the authority's own name constraints permit -- their intersection --
-/// and the `NameConstraints` that say so, which its cross-certificate
-/// carries ([`ProjectDomain::held`]).
+/// in every form of name a constraint holds in OpenSSL or `GnuTLS`, and the
+/// `NameConstraints` that say so, which its cross-certificate carries
+/// ([`ProjectDomain::held`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Held {
     names: Vec<String>,
@@ -249,11 +255,13 @@ impl Held {
     }
 }
 
-/// One `GeneralSubtree` as written: its name's tag, the name's bytes, and
-/// the whole subtree's DER.
+/// One `GeneralSubtree` as written: its name's tag, the name's bytes,
+/// whether the name stands alone -- see [`stands_alone`] -- and the whole
+/// subtree's DER.
 struct Subtree<'a> {
     tag: u8,
     name: &'a [u8],
+    alone: bool,
     whole: &'a [u8],
 }
 
@@ -280,11 +288,13 @@ fn subtrees(contents: &[u8]) -> Result<Vec<Subtree<'_>>, Unheld> {
         if subtree.tag != SEQUENCE {
             return Err(Unheld::Unread);
         }
-        // Its name first; a minimum or a maximum after it is no name.
-        let name = next(&mut Reader::new(subtree.contents))?;
+        // Its name first; what follows it is a minimum or a maximum.
+        let mut within = Reader::new(subtree.contents);
+        let name = next(&mut within)?;
         read.push(Subtree {
             tag: name.tag,
             name: name.contents,
+            alone: stands_alone(within),
             whole: subtree.whole,
         });
     }
@@ -292,6 +302,19 @@ fn subtrees(contents: &[u8]) -> Result<Vec<Subtree<'_>>, Unheld> {
         return Err(Unheld::Unread);
     }
     Ok(read)
+}
+
+/// Whether what follows a `GeneralSubtree`'s name in `rest` leaves the
+/// name standing alone: nothing, or a minimum of nought alone -- RFC 5280
+/// (4.2.1.10) says minimum 0 and no maximum, and OpenSSL's
+/// `nc_minmax_valid` takes exactly that and refuses every name under any
+/// other (`X509_V_ERR_SUBTREE_MINMAX`). A minimum nought written with more
+/// than its one byte is no `INTEGER` OpenSSL reads, the certificate with it
+/// none it takes, and so no subtree a name stands alone in either.
+fn stands_alone(mut rest: Reader<'_>) -> bool {
+    rest.is_empty()
+        || (next(&mut rest).is_ok_and(|minimum| minimum.tag == MINIMUM && minimum.contents == [0])
+            && rest.is_empty())
 }
 
 /// The permitted and the excluded subtrees of a `NameConstraints`' DER.
@@ -318,36 +341,121 @@ fn constraints(der: &[u8]) -> Result<(Vec<Subtree<'_>>, Vec<Subtree<'_>>), Unhel
     Ok((permitted, excluded))
 }
 
+/// One `GeneralSubtree` of the name of `tag` written `text`, with neither
+/// a minimum nor a maximum (RFC 5280, 4.2.1.10).
+fn subtree(tag: u8, text: &[u8]) -> Vec<u8> {
+    atomos_cryptography::der::tagged(SEQUENCE, &atomos_cryptography::der::tagged(tag, text))
+}
+
+/// The `NameConstraints` of the `permitted` subtrees and, beside every
+/// address of either family -- `0.0.0.0/0` and `::/0`, an address and its
+/// mask all noughts -- the `excluded` ones, each already written.
+fn written(permitted: &[Vec<u8>], excluded: &[Vec<u8>]) -> Vec<u8> {
+    let every = [subtree(ADDRESS, &[0; 8]), subtree(ADDRESS, &[0; 32])];
+    atomos_cryptography::der::tagged(
+        SEQUENCE,
+        &[
+            atomos_cryptography::der::tagged(PERMITTED, &permitted.concat()),
+            atomos_cryptography::der::tagged(EXCLUDED, &[&every[..], excluded].concat().concat()),
+        ]
+        .concat(),
+    )
+}
+
+/// Where a subtree of a host comes in the order a constraint writes them:
+/// by the host, the host itself before the hosts below it.
+fn host_order(text: &str) -> (&str, bool) {
+    (text.trim_start_matches('.'), text.starts_with('.'))
+}
+
+/// `text` as a host's name where it is written as one exactly, but for the
+/// case of its letters: a final dot, which a verifier compares as a byte
+/// like any other, makes it a name of no host.
+fn exactly(text: &str) -> Option<HostName> {
+    HostName::read(text)
+        .ok()
+        .filter(|host| host.as_str().eq_ignore_ascii_case(text))
+}
+
+/// The names of the subtrees of `tag` among `subtrees`, as text, each
+/// `None` where it matches no name: one of a maximum, or of a minimum
+/// other than nought.
+fn of(subtrees: &[Subtree<'_>], tag: u8) -> Vec<Option<String>> {
+    subtrees
+        .iter()
+        .filter(|subtree| subtree.tag == tag)
+        .map(|subtree| {
+            subtree
+                .alone
+                .then(|| String::from_utf8_lossy(subtree.name).into_owned())
+        })
+        .collect()
+}
+
 impl ProjectDomain {
+    /// The `NameConstraints` (RFC 5280, 4.2.1.10) the project's root and
+    /// every intermediate carry (decision 0346, point 5; Q-365): this DNS
+    /// subtree, a URI of this one host alone -- a SPIFFE ID of the trust
+    /// domain --, and every address of either family excluded, since a
+    /// constraint holds only the forms it names and a server below it is
+    /// asked by its name.
+    #[must_use]
+    pub fn constraints(&self) -> Vec<u8> {
+        let domain = self.as_str().as_bytes();
+        written(&[subtree(DNS, domain), subtree(URI, domain)], &[])
+    }
+
+    /// What an organisation's authority of no name constraints of its own
+    /// is held to under this domain, and the anchor that holds any is
+    /// written with: [`ProjectDomain::held`] of none -- the domain in every
+    /// form, no address.
+    #[must_use]
+    pub fn anchored(&self) -> Held {
+        self.holding(vec![self.as_str().to_owned()], &[], &[])
+    }
+
     /// What an organisation's authority is held to under this domain,
     /// where `theirs` is the DER of its own `NameConstraints`, if it
-    /// carries any: every DNS name of the domain's subtree that its own
-    /// permitted `dNSName` subtrees take too -- the domain where one of
-    /// them holds it, each of them that lies within the domain otherwise
-    /// -- URIs of the domain's host, where its own permit that host, else
-    /// those of its own within the domain, else none; no address at all;
-    /// its own subtrees of every other form, and everything it excludes but
-    /// addresses, kept as written. Without constraints of its
-    /// own, the domain's subtree, as an internal root's (RFC 5280,
-    /// 4.2.1.10).
+    /// carries any (D-20261224-1413-11), form by form -- each a set of
+    /// names that the domain and its own permitted subtrees of that form
+    /// both take, the domain's whole where it has none of that form: DNS
+    /// names, the domain where one of its own holds it, each of its own
+    /// that lies within the domain otherwise; a URI's host, and a mailbox's
+    /// (`rfc822Name`, which OpenSSL holds an `SmtpUTF8Mailbox` and the
+    /// subject's `emailAddress` to as well), the domain and every host
+    /// below it, written as RFC 5280 writes either -- the host, and with a
+    /// leading dot the hosts below it -- or what of them its own take, or
+    /// none; no address at all; its own subtrees of every other form, and
+    /// everything it excludes but addresses, kept as written. A subtree of
+    /// its own of a DNS name, a URI or a mailbox that a verifier matches no
+    /// name under -- one of a maximum or of a minimum other than nought, or
+    /// of a host written with a final dot -- holds nothing in common, never
+    /// what it would mean written otherwise.
+    ///
+    /// What no subtree holds is said where the record of decision 0391
+    /// is: a common name without a dot, which OpenSSL takes for a host's
+    /// name unconstrained; the subject's own name (`directoryName`), as no
+    /// subtree writes the domain without refusing the organisation's own
+    /// subjects; an SRV-ID and every other `otherName`; and in `GnuTLS`, a
+    /// URI and an `SmtpUTF8Mailbox`.
     ///
     /// # Errors
     ///
     /// [`Unheld`] where `theirs` does not read, or permits no DNS name of
     /// the domain.
     pub fn held(&self, theirs: Option<&[u8]>) -> Result<Held, Unheld> {
-        let (permitted, excluded) = theirs.map(constraints).transpose()?.unwrap_or_default();
-        let of = |tag: u8| {
-            permitted
-                .iter()
-                .filter(move |subtree| subtree.tag == tag)
-                .map(|subtree| String::from_utf8_lossy(subtree.name).to_ascii_lowercase())
+        let Some(theirs) = theirs else {
+            return Ok(self.anchored());
         };
-        let names: Vec<String> = if of(DNS).next().is_none() {
+        let (permitted, excluded) = constraints(theirs)?;
+        let dns = of(&permitted, DNS);
+        let names: Vec<String> = if dns.is_empty() {
             vec![self.as_str().to_owned()]
         } else {
-            let mut names: Vec<String> = of(DNS)
-                .filter_map(|subtree| self.common(&subtree))
+            let mut names: Vec<String> = dns
+                .iter()
+                .flatten()
+                .filter_map(|subtree| self.common(&subtree.to_ascii_lowercase()))
                 .collect();
             names.sort();
             names.dedup();
@@ -358,69 +466,115 @@ impl ProjectDomain {
                 domain: self.as_str().to_owned(),
             });
         }
-        // A URI's host is matched whole, or, written with a leading dot,
-        // any host below it (RFC 5280, 4.2.1.10): the domain's host alone
-        // is what this domain permits, where its own take that host; else
-        // those of its own within the domain; else none -- a host that
-        // never exists, `invalid` (RFC 6761, 6.4), as a constraint names
-        // no "none" of a form it holds.
-        let uris: Vec<String> =
-            if of(URI).next().is_none() || of(URI).any(|subtree| self.is_host_of(&subtree)) {
-                vec![self.as_str().to_owned()]
-            } else {
-                let within: Vec<String> = of(URI)
-                    .filter(|subtree| self.permits(subtree.strip_prefix('.').unwrap_or(subtree)))
-                    .collect();
-                if within.is_empty() {
-                    vec![NO_HOST.to_owned()]
-                } else {
-                    within
-                }
-            };
-        let name = |tag: u8, text: &str| {
-            atomos_cryptography::der::tagged(
-                SEQUENCE,
-                &atomos_cryptography::der::tagged(tag, text.as_bytes()),
-            )
-        };
-        let mut allowed: Vec<Vec<u8>> = names.iter().map(|text| name(DNS, text)).collect();
-        allowed.extend(uris.iter().map(|text| name(URI, text)));
+        Ok(self.holding(names, &permitted, &excluded))
+    }
+
+    /// The constraint of the DNS subtrees `names` and, of the authority's
+    /// own `permitted` and `excluded` subtrees, the URIs and mailboxes in
+    /// common with the domain ([`ProjectDomain::hosts`]), every other form
+    /// permitted and every form excluded but addresses as written, and
+    /// every address excluded.
+    fn holding(
+        &self,
+        names: Vec<String>,
+        permitted: &[Subtree<'_>],
+        excluded: &[Subtree<'_>],
+    ) -> Held {
+        let mut allowed: Vec<Vec<u8>> = names
+            .iter()
+            .map(|text| subtree(DNS, text.as_bytes()))
+            .collect();
+        for (tag, mailboxes) in [(URI, false), (MAIL, true)] {
+            allowed.extend(
+                self.hosts(&of(permitted, tag), mailboxes)
+                    .iter()
+                    .map(|text| subtree(tag, text.as_bytes())),
+            );
+        }
         allowed.extend(
             permitted
                 .iter()
-                .filter(|subtree| ![DNS, URI, ADDRESS].contains(&subtree.tag))
+                .filter(|subtree| ![DNS, URI, MAIL, ADDRESS].contains(&subtree.tag))
                 .map(|subtree| subtree.whole.to_vec()),
         );
-        // Every address of either family, 0.0.0.0/0 and ::/0.
-        let every = |bytes: usize| {
-            atomos_cryptography::der::tagged(
-                SEQUENCE,
-                &atomos_cryptography::der::tagged(ADDRESS, &vec![0; bytes]),
-            )
-        };
-        let mut refused = vec![every(8), every(32)];
-        refused.extend(
-            excluded
-                .iter()
-                .filter(|subtree| subtree.tag != ADDRESS)
-                .map(|subtree| subtree.whole.to_vec()),
-        );
-        let der = atomos_cryptography::der::tagged(
-            SEQUENCE,
-            &[
-                atomos_cryptography::der::tagged(PERMITTED, &allowed.concat()),
-                atomos_cryptography::der::tagged(EXCLUDED, &refused.concat()),
-            ]
-            .concat(),
-        );
-        Ok(Held { names, der })
+        let refused: Vec<Vec<u8>> = excluded
+            .iter()
+            .filter(|subtree| subtree.tag != ADDRESS)
+            .map(|subtree| subtree.whole.to_vec())
+            .collect();
+        Held {
+            names,
+            der: written(&allowed, &refused),
+        }
+    }
+
+    /// The subtrees of a form written as a host's name -- a URI's, or a
+    /// mailbox's where `mailboxes` -- that this domain and `theirs`, an
+    /// authority's own of that form (each `None` where it matches no name),
+    /// hold in common: the domain and every host below it where `theirs`
+    /// are none; else what each of them holds of those
+    /// ([`ProjectDomain::hosted`]); else none -- a host that never exists,
+    /// `invalid` (RFC 6761, 6.4), as a constraint names no "none" of a
+    /// form it holds.
+    fn hosts(&self, theirs: &[Option<String>], mailboxes: bool) -> Vec<String> {
+        if theirs.is_empty() {
+            return vec![self.as_str().to_owned(), format!(".{}", self.as_str())];
+        }
+        let mut common: Vec<String> = theirs
+            .iter()
+            .flatten()
+            .flat_map(|subtree| self.hosted(subtree, mailboxes))
+            .collect();
+        common.sort_by(|one, other| host_order(one).cmp(&host_order(other)));
+        common.dedup();
+        if common.is_empty() {
+            common.push(NO_HOST.to_owned());
+        }
+        common
+    }
+
+    /// What this domain -- its host and every host below it, written as the
+    /// host and, with a leading dot, the hosts below it (RFC 5280, 4.2.1.10,
+    /// for URIs and mailboxes alike) -- and one subtree of such a form hold
+    /// in common: all of it, where the subtree holds the hosts below a name
+    /// the domain lies below; the hosts below it alone, where the subtree
+    /// holds those below the domain itself; the subtree, where it lies
+    /// within the domain -- a host, the hosts below one, or, where
+    /// `mailboxes`, one mailbox; else nothing, an empty subtree among them,
+    /// which names no host. Hosts are put in lower case, a mailbox's local
+    /// part kept as written -- ASCII, as an `rfc822Name` is (RFC 5280,
+    /// 4.2.1.6), or the mailbox is none.
+    fn hosted(&self, subtree: &str, mailboxes: bool) -> Vec<String> {
+        let domain = &self.name;
+        if let Some((local, host)) = subtree.rsplit_once('@').filter(|_| mailboxes) {
+            return exactly(host)
+                .filter(|host| local.is_ascii() && host.is_within(domain))
+                .map(|host| format!("{local}@{host}"))
+                .into_iter()
+                .collect();
+        }
+        match subtree.strip_prefix('.') {
+            Some(above) => match exactly(above) {
+                Some(above) if domain.is_within(&above) && *domain != above => {
+                    vec![self.as_str().to_owned(), format!(".{}", self.as_str())]
+                }
+                Some(above) if above.is_within(domain) => vec![format!(".{above}")],
+                _ => Vec::new(),
+            },
+            None => exactly(subtree)
+                .filter(|host| host.is_within(domain))
+                .map(|host| host.to_string())
+                .into_iter()
+                .collect(),
+        }
     }
 
     /// What this domain and one permitted `dNSName` subtree hold in common:
     /// the domain, where the subtree holds it; the subtree, where it lies
     /// within the domain; else nothing. A subtree written with a leading
-    /// dot holds the names below it alone; one that is no host's name, or
-    /// empty -- every name -- is taken as written.
+    /// dot holds the names below it alone; an empty one -- every name --
+    /// holds the domain, and one that is no host's name, or one written
+    /// with a final dot, nothing.
     fn common(&self, subtree: &str) -> Option<String> {
         if subtree.is_empty() {
             return Some(self.as_str().to_owned());
@@ -429,7 +583,7 @@ impl ProjectDomain {
             Some(bare) => (true, bare),
             None => (false, subtree),
         };
-        let bare = HostName::read(bare).ok()?;
+        let bare = exactly(bare)?;
         let domain = &self.name;
         if domain.is_within(&bare) && !(below && *domain == bare) {
             Some(self.as_str().to_owned())
@@ -437,16 +591,6 @@ impl ProjectDomain {
             Some(subtree.to_owned())
         } else {
             None
-        }
-    }
-
-    /// Whether a URI subtree holds the domain's own host: written whole,
-    /// that host; written with a leading dot, a name the host lies below.
-    fn is_host_of(&self, subtree: &str) -> bool {
-        match subtree.strip_prefix('.') {
-            Some(above) => HostName::read(above)
-                .is_ok_and(|above| self.name.is_within(&above) && self.name != above),
-            None => subtree == self.as_str(),
         }
     }
 }
@@ -541,12 +685,57 @@ mod tests {
         vec![subtree(0x87, &[0; 8]), subtree(0x87, &[0; 32])]
     }
 
-    /// Verifies: without constraints of its own, an authority is held to
-    /// the domain's subtree, byte for byte the constraint an internal root
-    /// of the domain carries. Technique: specification-based. Oracle: RFC
-    /// 5280, 4.2.1.10, written out.
+    /// Every subtree of a host a URI or a mailbox may name under
+    /// `office.example.com`: the host, and with a leading dot the hosts
+    /// below it.
+    fn office_hosts(tag: u8) -> Vec<Vec<u8>> {
+        vec![
+            subtree(tag, b"office.example.com"),
+            subtree(tag, b".office.example.com"),
+        ]
+    }
+
+    /// Verifies: REQ-IDENTITY-291 -- the project's root and intermediates
+    /// carry the domain's DNS subtree, the one host a URI -- a SPIFFE ID --
+    /// may name, and every address excluded (decision 0346, point 5).
+    /// Technique: specification-based. Oracle: RFC 5280, 4.2.1.10:
+    /// `NameConstraints`, its tags implicit -- the permitted `dNSName` [2]
+    /// and `uniformResourceIdentifier` [6], each in a `GeneralSubtree`
+    /// under [0], and under [1] two `iPAddress` [7] subtrees of eight and
+    /// 32 noughts -- written by hand.
     #[test]
-    fn an_authority_of_no_constraints_is_held_to_the_domain_s_subtree() {
+    fn the_project_s_root_permits_the_domain_s_subtree_and_its_one_host() {
+        let ipv4 = ["300a", "8708", &"00".repeat(8)].concat();
+        let ipv6 = ["3022", "8720", &"00".repeat(32)].concat();
+        let domain = ProjectDomain::read("a.test").expect("a domain");
+        assert_eq!(
+            atomos_hexadecimal::encode(domain.constraints()),
+            [
+                "3048",
+                "a014",
+                "3008",
+                "8206",
+                &atomos_hexadecimal::encode("a.test"),
+                "3008",
+                "8606",
+                &atomos_hexadecimal::encode("a.test"),
+                "a130",
+                &ipv4,
+                &ipv6,
+            ]
+            .concat()
+        );
+    }
+
+    /// Verifies: without constraints of its own, an authority is held to
+    /// the domain in every form a constraint holds -- its DNS subtree, the
+    /// hosts of URIs and of mailboxes at the domain and below it, each
+    /// written as the domain and as the hosts below it (RFC 5280, 4.2.1.10:
+    /// a host names itself alone, a leading dot the hosts below it) -- and
+    /// to no address. Technique: specification-based. Oracle: RFC 5280,
+    /// 4.2.1.10, written out.
+    #[test]
+    fn an_authority_of_no_constraints_is_held_to_the_domain_in_every_form() {
         let domain = ProjectDomain::read("office.example.com").expect("a domain");
         let held = domain.held(None).expect("held");
         assert_eq!(held.names(), ["office.example.com"]);
@@ -554,9 +743,11 @@ mod tests {
             held.der(),
             constraints(
                 &[
-                    subtree(0x82, b"office.example.com"),
-                    subtree(0x86, b"office.example.com"),
-                ],
+                    vec![subtree(0x82, b"office.example.com")],
+                    office_hosts(0x86),
+                    office_hosts(0x81),
+                ]
+                .concat(),
                 &every_address(),
             )
         );
@@ -565,13 +756,11 @@ mod tests {
     /// Verifies: an authority's own constraints narrow what it is held to,
     /// never widen it: a DNS subtree that holds the domain leaves the
     /// domain; one within it is kept, a leading dot as written; one beside
-    /// it is no name in common, and where none is left it is refused; its
-    /// URIs are the domain's host where they take it, else those within
-    /// it, else a host that never exists; addresses it permits go, and
-    /// every address is excluded; every other form, and all it excludes
-    /// but addresses, is kept as written. Technique: equivalence classes of
-    /// a subtree against the domain. Oracle: RFC 5280, 4.2.1.10, written
-    /// out.
+    /// it is no name in common, and where none is left it is refused;
+    /// addresses it permits go, and every address is excluded; every other
+    /// form, and all it excludes but addresses, is kept as written.
+    /// Technique: equivalence classes of a subtree against the domain.
+    /// Oracle: RFC 5280, 4.2.1.10, written out.
     #[test]
     fn an_authority_s_own_constraints_narrow_what_it_is_held_to() {
         let domain = ProjectDomain::read("office.example.com").expect("a domain");
@@ -606,6 +795,10 @@ mod tests {
             ("example.net", "beside it"),
             ("office.example.com.evil", "a suffix of its text"),
             ("*.example.com", "no host's name"),
+            (
+                "example.com.",
+                "written with a final dot, which matches no name",
+            ),
         ] {
             assert_eq!(
                 held(&[subtree(0x82, theirs.as_bytes())], &[]),
@@ -616,36 +809,336 @@ mod tests {
             );
         }
 
-        // URIs: the domain's host where theirs take it, else theirs within
-        // the domain, else none.
-        let mail = subtree(0x81, b"example.com");
+        // Every other form is kept as written, beside the domain's own; an
+        // address it permits goes, and what it excludes but addresses stays.
+        let registered = subtree(0x88, &[0x2a, 0x03]);
         let hr = subtree(0x82, b"hr.office.example.com");
         let network = subtree(0x87, &[10, 0, 0, 0, 255, 0, 0, 0]);
-        for (theirs, uri) in [
-            (&b".example.com"[..], &b"office.example.com"[..]),
-            (b"office.example.com", b"office.example.com"),
-            (b"api.office.example.com", b"api.office.example.com"),
-            (b"example.com", b"invalid"),
-        ] {
-            let read = held(
-                &[subtree(0x86, theirs), mail.clone(), network.clone()],
-                &[hr.clone(), network.clone()],
+        let read = held(
+            &[registered.clone(), network.clone()],
+            &[hr.clone(), network.clone()],
+        )
+        .expect("held");
+        let mut refused = every_address();
+        refused.push(hr);
+        assert_eq!(
+            read.der(),
+            constraints(
+                &[
+                    vec![subtree(0x82, b"office.example.com")],
+                    office_hosts(0x86),
+                    office_hosts(0x81),
+                    vec![registered],
+                ]
+                .concat(),
+                &refused,
             )
-            .expect("held");
-            let mut refused = every_address();
-            refused.push(hr.clone());
+        );
+    }
+
+    /// Verifies: without constraints of its own, an authority is held to
+    /// what the anchor that holds any is written with; a subtree of its own
+    /// with nothing or a minimum of nought after its name holds what a
+    /// subtree of that name holds; and one with a maximum, a minimum other
+    /// than nought, or a nought written in two bytes -- which OpenSSL
+    /// matches no name under, or reads no certificate of -- holds nothing in
+    /// common with the domain: a DNS name's refused as none left, a URI's
+    /// and a mailbox's a host that never exists. Technique: equivalence
+    /// classes of what follows a subtree's name, in each form. Oracle: RFC
+    /// 5280, 4.2.1.10 (minimum 0, no maximum), OpenSSL's `nc_minmax_valid`,
+    /// and probe 6 of block projectroots2 (OpenSSL 3.5.10: a minimum 0
+    /// takes the name within and refuses the one outside, error 47; a
+    /// minimum 1 and a maximum 0 refuse both, error 49; a padded nought
+    /// gives a certificate OpenSSL reads none of, error 20).
+    #[test]
+    fn a_subtree_with_a_maximum_or_a_minimum_but_nought_holds_nothing_in_common() {
+        let domain = ProjectDomain::read("office.example.com").expect("a domain");
+        assert_eq!(domain.held(None), Ok(domain.anchored()));
+        let written = |tag: u8, after: &[u8]| {
+            tagged(
+                0x30,
+                &[tagged(tag, b"office.example.com").as_slice(), after].concat(),
+            )
+        };
+        let nought = tagged(0x80, &[0]);
+        let bounds = [
+            ("nothing", Vec::new(), true),
+            ("a minimum of nought", nought.clone(), true),
+            ("a minimum of one", tagged(0x80, &[1]), false),
+            (
+                "a minimum of nought in two bytes",
+                tagged(0x80, &[0, 0]),
+                false,
+            ),
+            ("a maximum of nought", tagged(0x81, &[0]), false),
+            (
+                "a minimum and a maximum of nought",
+                [nought, tagged(0x81, &[0])].concat(),
+                false,
+            ),
+        ];
+        let dns = vec![subtree(0x82, b"office.example.com")];
+        for (said, after, alone) in bounds {
+            let names = domain
+                .held(Some(&constraints(&[written(0x82, &after)], &[])))
+                .map(|held| held.der().to_vec());
+            let wanted = if alone {
+                Ok(constraints(
+                    &[dns.clone(), office_hosts(0x86), office_hosts(0x81)].concat(),
+                    &every_address(),
+                ))
+            } else {
+                Err(Unheld::Outside {
+                    domain: "office.example.com".to_owned(),
+                })
+            };
+            assert_eq!(names, wanted, "a DNS name followed by {said}");
+            for tag in [0x86, 0x81] {
+                let held = domain
+                    .held(Some(&constraints(&[written(tag, &after)], &[])))
+                    .expect("held");
+                let host: &[u8] = if alone {
+                    b"office.example.com"
+                } else {
+                    b"invalid"
+                };
+                let own = vec![subtree(tag, host)];
+                let (uris, mails) = if tag == 0x86 {
+                    (own, office_hosts(0x81))
+                } else {
+                    (office_hosts(0x86), own)
+                };
+                assert_eq!(
+                    held.der(),
+                    constraints(&[dns.clone(), uris, mails].concat(), &every_address()),
+                    "{tag:#x} followed by {said}"
+                );
+            }
+        }
+    }
+
+    /// Verifies: an authority's own subtrees of a URI's host or of a
+    /// mailbox narrow that form alone to what they and the domain hold in
+    /// common: all of it where one holds the hosts below a name the domain
+    /// lies below; the hosts below it where one holds those below the
+    /// domain; one within it as written, its host in lower case and a
+    /// mailbox's local part as it is; where none lies within -- an empty
+    /// one, one written with a final dot or a local part beyond ASCII among
+    /// them, which match no name -- a host that never exists. A mailbox is
+    /// a form of mail alone, and the other form keeps the domain whole.
+    /// Technique: equivalence classes of a subtree against the domain, in
+    /// each form. Oracle: RFC 5280, 4.2.1.10, written out.
+    #[test]
+    fn an_authority_s_own_hosts_of_uris_and_mailboxes_narrow_their_form_alone() {
+        let domain = ProjectDomain::read("office.example.com").expect("a domain");
+        let all = ["office.example.com", ".office.example.com"];
+        for (theirs, uris, mails) in [
+            (&[".example.com"][..], &all[..], &all[..]),
+            (&[""], &["invalid"], &["invalid"]),
+            (&["office.example.com."], &["invalid"], &["invalid"]),
+            (&[".example.com."], &["invalid"], &["invalid"]),
+            (
+                &["office.example.com"],
+                &["office.example.com"],
+                &["office.example.com"],
+            ),
+            (
+                &["OFFICE.Example.com"],
+                &["office.example.com"],
+                &["office.example.com"],
+            ),
+            (
+                &[".office.example.com"],
+                &[".office.example.com"],
+                &[".office.example.com"],
+            ),
+            (
+                &[".api.office.example.com"],
+                &[".api.office.example.com"],
+                &[".api.office.example.com"],
+            ),
+            (
+                &["api.office.example.com"],
+                &["api.office.example.com"],
+                &["api.office.example.com"],
+            ),
+            (&["example.com"], &["invalid"], &["invalid"]),
+            (
+                &[".example.net", "*.example.com"],
+                &["invalid"],
+                &["invalid"],
+            ),
+            (
+                &["Ada@Office.Example.com"],
+                &["invalid"],
+                &["Ada@office.example.com"],
+            ),
+            (&["ada@example.com"], &["invalid"], &["invalid"]),
+            (&["\u{fc}@office.example.com"], &["invalid"], &["invalid"]),
+            (
+                &[
+                    "b.office.example.com",
+                    ".b.office.example.com",
+                    "a.office.example.com",
+                ],
+                &[
+                    "a.office.example.com",
+                    "b.office.example.com",
+                    ".b.office.example.com",
+                ],
+                &[
+                    "a.office.example.com",
+                    "b.office.example.com",
+                    ".b.office.example.com",
+                ],
+            ),
+        ] {
+            let of = |tag: u8| -> Vec<Vec<u8>> {
+                theirs
+                    .iter()
+                    .map(|text| subtree(tag, text.as_bytes()))
+                    .collect()
+            };
+            let written = |texts: &[&str], tag: u8| -> Vec<Vec<u8>> {
+                texts
+                    .iter()
+                    .map(|text| subtree(tag, text.as_bytes()))
+                    .collect()
+            };
+            let dns = vec![subtree(0x82, b"office.example.com")];
+            let uri = domain
+                .held(Some(&constraints(&of(0x86), &[])))
+                .expect("held");
             assert_eq!(
-                read.der(),
+                uri.der(),
                 constraints(
-                    &[
-                        subtree(0x82, b"office.example.com"),
-                        subtree(0x86, uri),
-                        mail.clone(),
-                    ],
-                    &refused,
+                    &[dns.clone(), written(uris, 0x86), office_hosts(0x81)].concat(),
+                    &every_address(),
                 ),
-                "{}",
-                String::from_utf8_lossy(theirs)
+                "URI {theirs:?}"
+            );
+            let mail = domain
+                .held(Some(&constraints(&of(0x81), &[])))
+                .expect("held");
+            assert_eq!(
+                mail.der(),
+                constraints(
+                    &[dns, office_hosts(0x86), written(mails, 0x81)].concat(),
+                    &every_address(),
+                ),
+                "mail {theirs:?}"
+            );
+        }
+    }
+
+    /// The names of the permitted subtrees of `tag` in `der`, a
+    /// `NameConstraints`, as the module's own reader reads them.
+    fn permitted_of(der: &[u8], tag: u8) -> Vec<String> {
+        let (permitted, _) = super::constraints(der).expect("a constraint");
+        permitted
+            .iter()
+            .filter(|subtree| subtree.tag == tag)
+            .map(|subtree| String::from_utf8(subtree.name.to_vec()).expect("text"))
+            .collect()
+    }
+
+    /// Whether a host subtree `base` -- a URI's, or the host of a mailbox
+    /// subtree -- takes `host`: written with a leading dot, a host whose text
+    /// ends in it and is longer; else the host itself; without regard to
+    /// ASCII case. RFC 5280, 4.2.1.10, as OpenSSL's `nc_uri` and `nc_email`
+    /// match it.
+    fn host_takes(base: &str, host: &str) -> bool {
+        let (base, host) = (base.to_ascii_lowercase(), host.to_ascii_lowercase());
+        if base.starts_with('.') {
+            host.len() > base.len() && host.ends_with(&base)
+        } else {
+            host == base
+        }
+    }
+
+    /// Whether a mailbox subtree `base` takes the mailbox `local@host`: a
+    /// mailbox of its own, that one (its local part as written); else its
+    /// host by [`host_takes`].
+    fn mailbox_takes(base: &str, local: &str, host: &str) -> bool {
+        match base.rsplit_once('@') {
+            Some((own, at)) => own == local && at.eq_ignore_ascii_case(host),
+            None => host_takes(base, host),
+        }
+    }
+
+    /// A host around `office.example.com`: no label, or some, put before
+    /// the domain, its parent, a sibling or a name whose text ends in it.
+    fn host() -> impl proptest::strategy::Strategy<Value = String> {
+        use proptest::prelude::*;
+        (
+            proptest::collection::vec(prop_oneof![Just("a"), Just("api"), Just("Wiki")], 0..3),
+            prop_oneof![
+                Just("office.example.com"),
+                Just("example.com"),
+                Just("example.net"),
+                Just("xoffice.example.com"),
+            ],
+        )
+            .prop_map(|(labels, under)| {
+                let mut parts: Vec<&str> = labels;
+                parts.push(under);
+                parts.join(".")
+            })
+    }
+
+    /// A subtree of a host an authority may write: a host, or the hosts
+    /// below one.
+    fn host_subtree() -> impl proptest::strategy::Strategy<Value = String> {
+        use proptest::prelude::*;
+        (host(), any::<bool>())
+            .prop_map(|(host, below)| if below { format!(".{host}") } else { host })
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Property: what an authority is held to, in the forms of a URI's
+        /// host and a mailbox, takes a name exactly where the domain and
+        /// its own subtrees of that form both take it -- never wider than
+        /// either, never narrower than both. Oracle: RFC 5280, 4.2.1.10's
+        /// matching of each subtree (`host_takes`, `mailbox_takes`),
+        /// applied to the domain's subtrees and the authority's apart.
+        #[test]
+        fn what_is_held_takes_a_name_exactly_where_both_take_it(
+            theirs in proptest::collection::vec(host_subtree(), 1..4),
+            mailbox in proptest::collection::vec(("ada|bob", host()), 0..2),
+            asked in host(),
+            local in "ada|bob",
+        ) {
+            let domain = ProjectDomain::read("office.example.com").expect("a domain");
+            let ours = ["office.example.com", ".office.example.com"];
+            let mails: Vec<String> = theirs
+                .iter()
+                .cloned()
+                .chain(mailbox.iter().map(|(local, host)| format!("{local}@{host}")))
+                .collect();
+            let written = constraints(
+                &[
+                    theirs.iter().map(|text| subtree(0x86, text.as_bytes())).collect::<Vec<_>>(),
+                    mails.iter().map(|text| subtree(0x81, text.as_bytes())).collect(),
+                ]
+                .concat(),
+                &[],
+            );
+            let held = domain.held(Some(&written)).expect("held");
+            let uris = permitted_of(held.der(), 0x86);
+            proptest::prop_assert_eq!(
+                uris.iter().any(|base| host_takes(base, &asked)),
+                ours.iter().any(|base| host_takes(base, &asked))
+                    && theirs.iter().any(|base| host_takes(base, &asked)),
+                "URIs {:?} of {:?}", uris, theirs
+            );
+            let held_mails = permitted_of(held.der(), 0x81);
+            proptest::prop_assert_eq!(
+                held_mails.iter().any(|base| mailbox_takes(base, &local, &asked)),
+                ours.iter().any(|base| mailbox_takes(base, &local, &asked))
+                    && mails.iter().any(|base| mailbox_takes(base, &local, &asked)),
+                "mailboxes {:?} of {:?}", held_mails, mails
             );
         }
     }

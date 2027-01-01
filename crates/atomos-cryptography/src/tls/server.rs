@@ -342,7 +342,7 @@ pub(super) fn certified(name: &str, key: &PrivateKey) -> Result<Certificate, Ref
             role: Role::Leaf,
             usage: None,
             names: &[AlternativeName::Dns(name)],
-            permitted: None,
+            constraints: None,
             cross: None,
         },
         &key.public()?,

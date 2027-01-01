@@ -281,6 +281,16 @@ fn the_plan_says_each_authority_its_end_and_the_names_it_counts_for() {
         decision.decided
     );
     assert!(decision.because.contains("can read the encrypted traffic"));
+    // What no constraint holds is said with it (decision 0391's amendment
+    // of 2027-01-01).
+    assert!(
+        decision.because.contains(
+            "not by a common name without a dot in OpenSSL's programs, the subject's own name, \
+             an SRV-ID or another `otherName`, a URI or an `SmtpUTF8Mailbox` in GnuTLS's"
+        ),
+        "{}",
+        decision.because
+    );
 
     // An end beyond what a certificate's time can write is said as the
     // seconds it is, never left out.
