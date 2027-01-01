@@ -46,20 +46,13 @@ pub const INSPECT: &str = "Inspect";
 /// The shell of a unit ended: `Exited(s unit, i code, i status)`, sent
 /// as the main process of a unit the service started ends, though other
 /// processes may still hold its terminal open. `code` is how it ended, as
-/// `waitid(2)` says it ([`EXITED`], [`KILLED`], [`DUMPED`]); `status` its
-/// exit status, or the signal that ended it. The service runs as long as
-/// a shell it started does, so that the signal is sent.
+/// `waitid(2)` says it ([`EXITED`], `CLD_KILLED` or `CLD_DUMPED`);
+/// `status` its exit status, or the signal that ended it. The service
+/// runs as long as a shell it started does, so that the signal is sent.
 pub const EXITED_SIGNAL: &str = "Exited";
 
 /// [`EXITED_SIGNAL`]'s `code` of a process that exited (`CLD_EXITED`).
 pub const EXITED: i32 = 1;
-
-/// [`EXITED_SIGNAL`]'s `code` of a process a signal killed (`CLD_KILLED`).
-pub const KILLED: i32 = 2;
-
-/// [`EXITED_SIGNAL`]'s `code` of a process a signal killed with a core
-/// dump (`CLD_DUMPED`).
-pub const DUMPED: i32 = 3;
 
 /// The number a shell gives for how a program ended (`$?`, POSIX's "Exit
 /// Status for Commands"), from [`EXITED_SIGNAL`]'s `code` and `status`:

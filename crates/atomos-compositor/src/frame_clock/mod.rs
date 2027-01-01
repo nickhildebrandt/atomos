@@ -234,8 +234,6 @@ enum Aim {
     /// At that presentation less the estimate of an update's duration, or
     /// at once after an idle period.
     Estimated,
-    /// At that presentation less the estimate, never at once.
-    Throttled,
     /// At once, for the next presentation the display can make.
     Ahead,
 }
@@ -352,13 +350,6 @@ impl FrameClock {
     /// an idle period.
     pub fn schedule_update(&mut self, now_us: i64) {
         self.schedule(now_us, Aim::Estimated);
-    }
-
-    /// Schedules an update at the time the estimate gives, never at once:
-    /// for work that would otherwise be dispatched over and over within
-    /// one refresh.
-    pub fn schedule_update_throttled(&mut self, now_us: i64) {
-        self.schedule(now_us, Aim::Throttled);
     }
 
     /// Schedules an update at once, for the next presentation the display
@@ -985,9 +976,7 @@ impl FrameClock {
         }
         // After an idle period, at once for the earliest the display can
         // do.
-        if aim == Aim::Estimated
-            && self.should_update_now(presented, presentation_time_us, next_smooth_us)
-        {
+        if self.should_update_now(presented, presentation_time_us, next_smooth_us) {
             return NextUpdate {
                 update_time_us: now_us,
                 presentation_time_us,
@@ -997,10 +986,7 @@ impl FrameClock {
         }
         let mut update_time_us = presentation_time_us - max_estimate_us;
         if update_time_us < now_us {
-            if let Some(min_estimate_us) = self
-                .estimate_min_update_time_us()
-                .filter(|_| aim != Aim::Throttled)
-            {
+            if let Some(min_estimate_us) = self.estimate_min_update_time_us() {
                 update_time_us = presentation_time_us - min_estimate_us;
                 if update_time_us < now_us {
                     update_time_us =

@@ -999,93 +999,81 @@ fn a_collection_keeps_every_root_s_closure_and_takes_what_none_reaches() {
 /// Verifies: REQ-BUILD-6. Technique: partition, fault-injection. Oracle: specification.
 #[test]
 fn a_compressed_entry_reads_back_as_it_was_put_and_one_that_gains_nothing_is_kept_as_it_is() {
-    // Technique: equivalence partitions of a payload -- compressible,
-    // incompressible, itself a Zstandard frame -- and fault injection.
-    // Oracle: `Store::put_compressed`'s documentation.
-    let root = scratch("store");
-    let store = Store::open(root.path()).expect("a store");
-    let kept = |key: &str| root.path().join(&key[..2]).join(&key[2..]);
+    // Technique: equivalence partitions of a file a tree keeps --
+    // compressible, itself a Zstandard frame -- and fault injection.
+    // Oracle: `Contents::keep`'s and the store's readers' documentation.
+    let root = scratch("tree");
     let compressible = vec![b'a'; 1 << 16];
-    store
-        .put_compressed("aaaa", &compressible, 9)
-        .expect("kept");
-    assert!(
-        fs::read(kept("aaaa"))
-            .expect("kept")
-            .starts_with(COMPRESSED)
+    let frame = frame_of(&compressible, 3);
+    file(
+        &root.path().join("text"),
+        &compressible,
+        0o644,
+        SystemTime::now(),
     );
-    assert!(fs::metadata(kept("aaaa")).expect("kept").len() < 1 << 12);
+    file(
+        &root.path().join("text.zst"),
+        &frame,
+        0o644,
+        SystemTime::now(),
+    );
+    let found = tree::read(root.path(), &built()).expect("read");
+    let cache = scratch("cache");
+    Contents::open(cache.path(), None)
+        .expect("opened")
+        .keep(
+            &Manifest {
+                parts: BTreeMap::from([(Part::Runtime, found.tree)]),
+            },
+            &found.files,
+        )
+        .expect("kept");
+    let store = Store::open(cache.path().join(BLOBS)).expect("the blobs");
+    let kept = |key: &str| cache.path().join(BLOBS).join(&key[..2]).join(&key[2..]);
+    let text = Digest::of(&compressible).hex();
+    assert!(fs::read(kept(&text)).expect("kept").starts_with(COMPRESSED));
+    assert!(fs::metadata(kept(&text)).expect("kept").len() < 1 << 12);
     // Every reader is handed the bytes that were put: one that knows the
     // length, and one that does not -- a download's.
     assert_eq!(
-        store.held_of("aaaa", 1 << 16, |_| true).expect("read"),
+        store.held_of(&text, 1 << 16, |_| true).expect("read"),
         Some(compressible.clone())
     );
-    assert_eq!(store.get("aaaa").expect("read"), Some(compressible.clone()));
+    assert_eq!(store.get(&text).expect("read"), Some(compressible.clone()));
     assert_eq!(
-        store.held("aaaa", |_| true).expect("read"),
+        store.held(&text, |_| true).expect("read"),
         Some(compressible.clone())
     );
     assert!(
-        store.reader("aaaa").expect("read").is_none(),
+        store.reader(&text).expect("read").is_none(),
         "read whole only"
     );
 
-    let frame = frame_of(&compressible, 3);
-    store.put_compressed("bbbb", &frame, 9).expect("kept");
-    assert!(fs::read(kept("bbbb")).expect("kept").starts_with(MAGIC));
+    let zst = Digest::of(&frame).hex();
+    assert!(fs::read(kept(&zst)).expect("kept").starts_with(MAGIC));
     assert_eq!(
-        store.get("bbbb").expect("read"),
+        store.get(&zst).expect("read"),
         Some(frame),
         "a .zst stays a .zst"
     );
 
-    let mut damaged = fs::read(kept("aaaa")).expect("kept");
+    let whole = fs::read(kept(&text)).expect("kept");
+    let mut damaged = whole.clone();
     let last = damaged.len() - 1;
     damaged[last] ^= 0xff;
-    fs::write(kept("aaaa"), &damaged).expect("damaged");
-    assert_eq!(
-        store.held_of("aaaa", 1 << 16, |_| true).expect("read"),
-        None
-    );
-    assert!(!kept("aaaa").exists(), "a broken entry is taken away");
+    fs::write(kept(&text), &damaged).expect("damaged");
+    assert_eq!(store.held_of(&text, 1 << 16, |_| true).expect("read"), None);
+    assert!(!kept(&text).exists(), "a broken entry is taken away");
 
     // A header that claims more than it holds is a miss, never an abort.
-    store
-        .put_compressed("cccc", &compressible, 9)
-        .expect("kept");
-    let mut claimed = fs::read(kept("cccc")).expect("kept");
+    let mut claimed = whole;
     claimed[COMPRESSED.len() + 8..COMPRESSED_HEADER].copy_from_slice(&u64::MAX.to_le_bytes());
-    fs::write(kept("cccc"), &claimed).expect("written");
-    assert_eq!(
-        store.held_of("cccc", 1 << 16, |_| true).expect("read"),
-        None
-    );
+    fs::write(kept(&text), &claimed).expect("written");
+    assert_eq!(store.held_of(&text, 1 << 16, |_| true).expect("read"), None);
     claimed[COMPRESSED.len() + 8..COMPRESSED_HEADER].copy_from_slice(&(1_u64 << 16).to_le_bytes());
     claimed[COMPRESSED.len()..COMPRESSED.len() + 8].copy_from_slice(&u64::MAX.to_le_bytes());
-    fs::write(kept("cccc"), &claimed).expect("written");
-    assert_eq!(
-        store.held_of("cccc", 1 << 16, |_| true).expect("read"),
-        None
-    );
-
-    // A level whose window the store's readers would refuse is refused
-    // before anything is written; the highest one is kept and read back.
-    let highest = atomos_cache::content::HIGHEST_LEVEL;
-    match store.put_compressed("dddd", &compressible, highest + 1) {
-        Err(atomos_cache::Error::Unusable { source, .. }) => {
-            assert_eq!(source.kind(), std::io::ErrorKind::InvalidInput);
-        }
-        other => panic!("{other:?}"),
-    }
-    assert!(!kept("dddd").exists());
-    store
-        .put_compressed("dddd", &compressible, highest)
-        .expect("kept");
-    assert_eq!(
-        store.held_of("dddd", 1 << 16, |_| true).expect("read"),
-        Some(compressible.clone())
-    );
+    fs::write(kept(&text), &claimed).expect("written");
+    assert_eq!(store.held_of(&text, 1 << 16, |_| true).expect("read"), None);
 }
 
 /// Verifies: REQ-BUILD-9. Technique: state-transition. Oracle: specification.
@@ -1394,13 +1382,22 @@ fn a_file_read_as_of_a_length_is_held_to_it_and_one_of_another_length_stays() {
     // whole entry asked for wrongly is a miss, and stays -- what asked is
     // what is wrong.
     let root = scratch("lengths");
-    let store = Store::open(root.path()).expect("a store");
     let bytes = vec![b'a'; 1 << 16];
+    file(&root.path().join("text"), &bytes, 0o644, SystemTime::now());
+    let found = tree::read(root.path(), &built()).expect("read");
+    let cache = scratch("cache");
+    Contents::open(cache.path(), None)
+        .expect("opened")
+        .keep(
+            &Manifest {
+                parts: BTreeMap::from([(Part::Runtime, found.tree)]),
+            },
+            &found.files,
+        )
+        .expect("kept compressed");
+    let store = Store::open(cache.path().join(BLOBS)).expect("the blobs");
     let digest = Digest::of(&bytes);
     let intact = |held: &[u8]| Digest::of(held) == digest;
-    store
-        .put_compressed(&digest.hex(), &bytes, 9)
-        .expect("kept");
     assert_eq!(
         store.held_of(&digest.hex(), 1 << 16, intact).expect("read"),
         Some(bytes.clone())

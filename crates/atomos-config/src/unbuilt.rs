@@ -343,17 +343,17 @@ pub fn journal_seal(config: &Config) -> Option<Unbuilt> {
     })
 }
 
-/// Why a journal kept on a pool is not tamper-evident, where the machine
-/// ships it to the project's receiver -- the words of
-/// [`crate::schema::journal::NOT_TAMPER_EVIDENT`] -- and the copy the
-/// receiver holds.
+/// Why a journal kept on a pool is not tamper-evident (Q-439 as amended
+/// 2026-12-22), where the machine ships it to the project's receiver, and
+/// the copy the receiver holds.
 const SHIPPED: &str = "journald seals nothing, and atomos's own sealer is not built (M4.123) -- \
                        until then a journal kept on a pool is not tamper-evident: whoever \
                        becomes root on the machine can change or remove an entry without a \
                        trace, and what the machine shipped to the project's receiver before \
                        stays as it was there";
 
-/// Where it ships none: no other copy is kept.
+/// Where it ships none: no other copy is kept. Its first sentence is
+/// [`SHIPPED`]'s, word for word.
 const KEPT_ALONE: &str = "journald seals nothing, and atomos's own sealer is not built (M4.123) \
                           -- until then a journal kept on a pool is not tamper-evident: whoever \
                           becomes root on the machine can change or remove an entry without a \
@@ -478,4 +478,24 @@ fn observation(config: &Config) -> Option<Unbuilt> {
                       scrapes the endpoint or provisions the dashboards: the plane's stores \
                       and Grafana run it (roadmap M5.168)",
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KEPT_ALONE, SHIPPED};
+
+    /// Verifies: REQ-OBSERVE-23. Technique: known answer. Oracle: the two
+    /// texts, less what each says of the copies. Every command says why a
+    /// journal kept on a pool is not tamper-evident in the same words,
+    /// whether the machine ships it or not (Q-439 as amended 2026-12-22).
+    #[test]
+    fn a_shipped_and_a_kept_journal_are_said_not_tamper_evident_in_the_same_words() {
+        let shipped = SHIPPED.strip_suffix(
+            ", and what the machine shipped to the project's receiver before stays as it was \
+             there",
+        );
+        let kept = KEPT_ALONE.strip_suffix(", and no copy of it is kept anywhere else");
+        assert!(shipped.is_some(), "{SHIPPED}");
+        assert_eq!(shipped, kept);
+    }
 }

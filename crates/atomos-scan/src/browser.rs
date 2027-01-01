@@ -305,14 +305,7 @@ pub fn lag(
                 .iter()
                 .map(|(_, release)| rule::due(&line, release, &fixes, of))
                 .collect();
-            let overdue = verdicts.iter().any(|verdict| match verdict {
-                Intake::Take {
-                    fast_lane: Some(_), ..
-                }
-                | Intake::Person(_) => true,
-                Intake::Take { due, .. } => of > *due,
-                Intake::Hold { .. } | Intake::Ceiling { .. } | Intake::Passed(_) => false,
-            });
+            let overdue = verdicts.iter().any(|verdict| overdue(verdict, of));
             let due = verdicts
                 .iter()
                 .filter_map(|verdict| match verdict {
@@ -352,6 +345,23 @@ pub fn lag(
     })
 }
 
+/// Whether `verdict` leaves the browser overdue on `of`: a person's
+/// concern does, the day it is raised and again each day after while it
+/// stays open -- never once and then silence (REQ-DEP-15; the
+/// coordinator's ruling of 2026-12-24 11:50, decision 2) --, a release of
+/// the fast lane does at once, and another one past its day; a hold, a
+/// ceiling and a release passed over never do.
+fn overdue(verdict: &Intake, of: Date) -> bool {
+    match verdict {
+        Intake::Take {
+            fast_lane: Some(_), ..
+        }
+        | Intake::Person(_) => true,
+        Intake::Take { due, .. } => of > *due,
+        Intake::Hold { .. } | Intake::Ceiling { .. } | Intake::Passed(_) => false,
+    }
+}
+
 /// The day after `day` by `days` days, for the tests' days.
 #[cfg(test)]
 fn after(day: Date, days: i64) -> Date {
@@ -366,7 +376,7 @@ mod tests {
     use jiff::civil::{Date, date};
     use proptest::prelude::proptest;
 
-    use super::{BROWSERS, CHROMIUM, Lag, after, held, lag};
+    use super::{BROWSERS, CHROMIUM, Lag, after, held, lag, overdue};
     use crate::feeds::kev::Exploited;
     use crate::finding::{Affected, Cvss, Rating, Status, Vulnerability};
     use crate::level::Level;
@@ -802,5 +812,54 @@ mod tests {
                 None => assert_eq!(above, 0),
             }
         }
+    }
+
+    /// Verifies: REQ-DEP-15. A person's concern -- a severe fix above the
+    /// ceiling among them -- leaves the browser overdue the day it is
+    /// raised and each day after while it stays open, never once and then
+    /// silence; a hold, a ceiling and a release passed over never do, a
+    /// fast lane's release at once, and another past its day (the
+    /// coordinator's ruling of 2026-12-24 11:50, decision 2). Technique:
+    /// partition of the verdicts, boundary values of the days. Oracle: the
+    /// ruling.
+    #[test]
+    fn a_person_s_concern_is_overdue_each_day_it_stays_open_and_nothing_held_is() {
+        use atomos_intake::rule::{Concern, Intake, Passed, Rater, Refusal};
+        let raised = date(2026, 12, 24);
+        let days = [raised, after(raised, 1), after(raised, 30)];
+        let ceiling = atomos_intake::version::read("6.18").expect("a version");
+        for concern in [
+            Concern::Refused(Refusal::KeyChanged),
+            Concern::Unreleased,
+            Concern::AboveCeiling {
+                ceiling: ceiling.clone(),
+            },
+        ] {
+            let person = Intake::Person(concern);
+            for today in days {
+                assert!(overdue(&person, today), "{person} on {today}");
+            }
+        }
+        for quiet in [
+            Intake::Passed(Passed::NotNewer),
+            Intake::Hold { until: raised },
+            Intake::Ceiling { ceiling },
+        ] {
+            for today in days {
+                assert!(!overdue(&quiet, today), "{quiet} on {today}");
+            }
+        }
+        let fast = Intake::Take {
+            due: after(raised, 30),
+            fast_lane: Some(Rater::Kev),
+        };
+        let taken = Intake::Take {
+            due: after(raised, 1),
+            fast_lane: None,
+        };
+        assert!(overdue(&fast, raised));
+        assert!(!overdue(&taken, raised));
+        assert!(!overdue(&taken, after(raised, 1)));
+        assert!(overdue(&taken, after(raised, 2)));
     }
 }

@@ -308,11 +308,11 @@ fn a_component_s_alias_to_a_module_the_owner_blocks_is_a_note() {
     .unwrap_or_else(|carries| panic!("{}", atomos_error::said(&carries)));
     assert_eq!(
         said.iter()
-            .map(|note| (note.id(), note.is_information(), note.text.as_str()))
+            .map(|note| (note.id(), note.entry.kind, note.text.as_str()))
             .collect::<Vec<_>>(),
         vec![(
             "blocked-module-asked-for",
-            true,
+            atomos_catalogue::Kind::Information,
             format!(
                 "{alias} (shipped by a component) asks for the module {blocked}, which the \
                  kernel's command line (module_blacklist=) keeps from loading: a request its \

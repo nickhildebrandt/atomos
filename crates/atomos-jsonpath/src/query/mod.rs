@@ -26,8 +26,6 @@ pub struct Query {
     text: String,
     /// Its segments, in order.
     segments: Vec<Segment>,
-    /// Whether it is a singular query.
-    singular: bool,
     /// Its first literal pattern no text matches, said where it is.
     unmatchable: Option<Refusal>,
 }
@@ -49,7 +47,6 @@ impl Query {
         Ok(Self {
             text: text.to_owned(),
             segments: read.segments,
-            singular: read.singular,
             unmatchable: read.unmatchable,
         })
     }
@@ -76,15 +73,6 @@ impl Query {
         most: u64,
     ) -> Result<Vec<Node<'a>>, Exceeded> {
         evaluation::select(&self.segments, document, most)
-    }
-
-    /// Whether it is a singular query (RFC 9535, section 2.3.5.1): one of
-    /// names and indexes alone, each in a child segment of its own and
-    /// written without a blank inside its brackets, so that it selects
-    /// at most one node.
-    #[must_use]
-    pub fn is_singular(&self) -> bool {
-        self.singular
     }
 
     /// The first literal pattern of a `match()` or `search()` in it that no

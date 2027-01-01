@@ -46,8 +46,19 @@ fn linux_7_3_s_files_are_read_whole() {
     // Technique: example-based; oracle: the files' own line counts.
     let tree = tree();
     assert_eq!(tree.dependencies().modules().count(), 76);
-    assert_eq!(tree.soft().softdep_lines().count(), 4);
-    assert_eq!(tree.soft().weakdep_lines().count(), 0);
+    let softdeps = tree.soft().softdeps_written();
+    assert_eq!(
+        softdeps
+            .lines()
+            .filter(|line| line.starts_with("softdep "))
+            .count(),
+        4
+    );
+    // No weak dependency: the whole is its soft dependencies alone.
+    assert_eq!(
+        &soft::read(&softdeps).expect("modules.softdep"),
+        tree.soft()
+    );
     assert_eq!(tree.aliases().aliases().count(), 1643);
     assert_eq!(tree.builtin().names().count(), 283);
     // Each written again reads as the same.
@@ -325,9 +336,8 @@ proptest::proptest! {
             proptest::prop_assert_eq!(&aliases::read(&read.written()).expect("again"), &read);
         }
         if let Ok(read) = soft::read(&text) {
-            let again = soft::read(&format!("{}{}", read.softdeps_written(), read.weakdeps_written()))
-                .expect("again");
-            proptest::prop_assert_eq!(again.softdep_lines().count(), read.softdep_lines().count());
+            let again = soft::read(&read.softdeps_written()).expect("again");
+            proptest::prop_assert_eq!(again.softdeps_written(), read.softdeps_written());
         }
         let _ = builtin::read(&text);
     }

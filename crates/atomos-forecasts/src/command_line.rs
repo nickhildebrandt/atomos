@@ -5,7 +5,7 @@
 //! socket systemd hands it (the owner, 2026-12-23, D-20261223-0659-4), so
 //! that `--help` and `--version` are answered as every program of atomos
 //! answers them and any other word is refused in GNU's words with the
-//! usage status. Its unit ([`crate::program::SERVICE_UNIT`]), started by
+//! usage status. Its unit (`data/atomos-forecasts.service`), started by
 //! its socket and its timer, starts it with no word.
 
 use atomos_arguments::{Command, Exit, FAILURE, Program, SUCCESS, USAGE};
@@ -43,7 +43,9 @@ mod tests {
     use atomos_testkit::command_line::{started, unit_started};
 
     use super::COMMAND_LINE;
-    use crate::program::SERVICE_UNIT;
+
+    /// The unit that starts the program, as the socket and the timer do.
+    const SERVICE_UNIT: &str = include_str!("../data/atomos-forecasts.service");
 
     /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
     /// Oracle: specification (`faults` names no fault).

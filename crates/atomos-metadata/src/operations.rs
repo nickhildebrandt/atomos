@@ -1706,9 +1706,11 @@ pub(crate) mod tests {
                 offset: Some(60),
             };
             let position = Position {
-                latitude: Angle::from_nanodegrees(54_323_293_000),
-                longitude: Angle::from_nanodegrees(10_122_765_000),
-                altitude: Some(Altitude::from_millimetres(12_000)),
+                latitude: Angle::from_exif("N", &[(54, 1), (19, 1), (238_548_000, 10_000_000)])
+                    .expect("54.323293 degrees north"),
+                longitude: Angle::from_exif("E", &[(10, 1), (7, 1), (219_540_000, 10_000_000)])
+                    .expect("10.122765 degrees east"),
+                altitude: Some(Altitude::from_exif(0, (12, 1)).expect("12 metres up")),
             };
             let record = Record::read(&camera()).expect("a record");
             let edited = edit(

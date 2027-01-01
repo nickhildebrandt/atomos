@@ -2047,28 +2047,29 @@ holds, each with its breakers:
   targets' way past a check or to a reference peer: `atomos-acme`'s,
   `atomos-archive-read`'s, `atomos-dbus`'s, `atomos-http`'s,
   `atomos-pipewire`'s, `atomos-recovery`'s and `atomos-wayland`'s wire
-  driver; a feature that gates nothing is deleted. A seam a crate opens
-  for its tests alone, which its manifest names `testing-only = [...]` --
+  driver; a feature that gates nothing is deleted. A seam a crate opens for
+  its tests alone, which its manifest names `testing-only = [...]` --
   `atomos-syscall-process`'s `fault-injection`, the replacement's crashes
   (§5d rule 52); `atomos-compositor`'s `harness`, which grants a test's
   session the lock role no unit of its image has
-  (`Session::grant_lock_role`, roadmap M22.109); a test's helper,
-  `atomos-config`'s `recommended` and `atomos-wayland`'s `reference`, the
-  reference compositor another crate's test serves its client by; and a
-  gate of tests on what is outside the machine (§5d rule 33), `network`,
-  `qemu`, `real-world` and `kms`, which the rule refuses where a crate
-  has the feature and its `testing-only` does not list it; and the tests'
-  own TPM on the loopback, `atomos-tss2`'s and `atomos-cryptography`'s
-  `tpm-emulator`, so that a shipped program reaches the machine's TPM
-  through the kernel's device alone (roadmap M4.302) -- and
-  `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
-  test's key of an algorithm it names, of no row of the register of keys
-  (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with
-  its tests' dependencies alone turns them on, where the tests that use
-  them are built, no root a program is built in. The rule judges every
-  build root of the main workspace -- the
-  workspace, the workspace with its tests' dependencies, each program
-  whose build works out a cache epoch -- as
+  (`Session::grant_lock_role`, roadmap M22.109) and serves a test's shell
+  component its role without the grant's judgement of its process
+  (`Session::insert_shell_client`); a test's helper, `atomos-config`'s
+  `recommended` and `atomos-wayland`'s `reference`, the reference compositor
+  another crate's test serves its client by; and a gate of tests on what is
+  outside the machine (§5d rule 33), `network`, `qemu`, `real-world` and
+  `kms`, which the rule refuses where a crate has the feature and its
+  `testing-only` does not list it; and the tests' own TPM on the loopback,
+  `atomos-tss2`'s and `atomos-cryptography`'s `tpm-emulator`, so that a
+  shipped program reaches the machine's TPM through the kernel's device
+  alone (roadmap M4.302) -- and `atomos-cryptography`'s `probe`, which
+  compiles `KeyKind::probe` -- a test's key of an algorithm it names, of no
+  row of the register of keys (roadmap M4.62) -- are a dev-dependency's:
+  the root of the workspace with its tests' dependencies alone turns them
+  on, where the tests that use them are built, no root a program is built
+  in. The rule judges every build root of the main workspace -- the
+  workspace, the workspace with its tests' dependencies, each program whose
+  build works out a cache epoch -- as
   `crates/atomos-epoch/data/resolved-features.tsv` says, which the stage
   holds byte for byte to cargo's own resolution (§13): what cargo unifies
   is judged, however a crate turns the feature on, never a manifest's
@@ -3045,7 +3046,7 @@ can test.
 | `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile for a measurement (Hyndman and Fan's eighth) and the lower and upper quantile for a reading that leans one way or equals another's, the robust spread, the shift between two versions with its exact distribution-free interval, a quantile's confidence sequence, valid at whatever sample a run stops, and two coders' agreement beyond chance (Cohen's kappa); a leaf |
 | `atomos-system-clock` | The machine's clocks as the atomos Desktop watches them, on GLib without GTK: the wall clock's ticks and instants, the time since boot and its deadlines, and the zone, each a kernel timer or a file monitor rather than a poll, and a fixed clock a test moves (decision 0331) |
 | `atomos-status` | What a machine says of itself, as a model (decision 0302): its items by stable identifiers from one table, a reading judged into a verdict by one function alone, the two tiers that see a value, the summary and its exit code, a deviation from the plan, and the pages and the JSON of `atomos status`; it reads nothing |
-| `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, its JSON Schema 2020-12 generated from the types, and the design part's SHA-512 -- pure |
+| `atomos-doc-model` | The release document's model, atomos.doc/1 (decision 0314): its parts each present or not applicable with the reason, its canonical JSON by RFC 8785 for integers and strings alone, read back exactly, and its JSON Schema 2020-12 generated from the types -- pure |
 | `atomos-tsv` | Tab-separated values, read once: a table's rows by the columns its reader declares, each row refused at its line where a column is missing, empty or one too many, and written by the same form; and the repository's lists, their declaration and their rows -- for the CI's driver and the product alike |
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing but the one bounded read of atomos-syscall-process |
 | `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |

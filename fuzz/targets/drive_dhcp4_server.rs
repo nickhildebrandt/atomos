@@ -106,6 +106,9 @@ impl Randomness for Cycled {
 struct Served {
     server: Server,
     now: Now,
+    /// Whether it serves from memory: started so, until its kept place is
+    /// back.
+    from_memory: bool,
     /// The card each address is leased to, as the model was told.
     leased: BTreeMap<Ipv4Addr, HardwareAddress>,
 }
@@ -113,6 +116,9 @@ struct Served {
 impl Served {
     /// The server told `input`, and what it asks held to what it may.
     fn step(&mut self, input: Input, random: &mut Cycled) {
+        if matches!(input, Input::Kept(_)) {
+            self.from_memory = false;
+        }
         for output in self.server.step(self.now, input, random) {
             match output {
                 Output::Send(reply) => {
@@ -120,10 +126,7 @@ impl Served {
                     if reply.message.kind == Kind::Ack
                         && !reply.message.your_address.is_unspecified()
                     {
-                        assert!(
-                            self.server.serves_from_memory(),
-                            "an acknowledgement of a lease unkept"
-                        );
+                        assert!(self.from_memory, "an acknowledgement of a lease unkept");
                     }
                 }
                 Output::Keep { record, then } => {
@@ -198,10 +201,12 @@ fn exercise(data: &[u8]) {
         boot: Duration::from_mins(1),
         wall: Duration::from_secs(1_798_588_822),
     };
+    let from_memory = matches!(keeping, Keeping::Memory);
     let (server, _) = Server::start(network, keeping, now);
     let mut served = Served {
         server,
         now,
+        from_memory,
         leased: BTreeMap::new(),
     };
     while let Some(instruction) = run.next() {

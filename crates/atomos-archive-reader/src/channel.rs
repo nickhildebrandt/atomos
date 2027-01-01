@@ -18,7 +18,9 @@
 use std::cell::{Cell, RefCell};
 use std::io::{self, Read, Seek, SeekFrom};
 
-use atomos_archive_manager_model::protocol::{Answer, DATA, MAXIMUM_MESSAGE, Request, Requests};
+use atomos_archive_manager_model::protocol::{
+    Answer, DATA, MAXIMUM_DATA, MAXIMUM_MESSAGE, Request, Requests,
+};
 use atomos_confinement::channel::{self, Fault};
 
 /// The bytes of the archive read between two answers of progress at most.
@@ -73,6 +75,10 @@ pub(crate) struct Channel<'a> {
 /// the next one: a piece no smaller, so that the messages of a large entry
 /// are full ones.
 const SMALLEST_PIECE: usize = 4 << 10;
+
+/// The bytes of an [`Answer::Data`] before its data: its tag and its
+/// length.
+const DATA_HEAD: usize = MAXIMUM_MESSAGE - MAXIMUM_DATA;
 
 impl<'a> Channel<'a> {
     /// The channel of `socket`.
@@ -150,13 +156,13 @@ impl<'a> Channel<'a> {
     /// `BrokenPipe`.
     pub(crate) fn data(&self, from: &mut dyn Read) -> Result<(), io::Error> {
         loop {
-            if MAXIMUM_MESSAGE - self.filled.get() < 3 + SMALLEST_PIECE {
+            if MAXIMUM_MESSAGE - self.filled.get() < DATA_HEAD + SMALLEST_PIECE {
                 self.flushed()
                     .map_err(|Gone(error)| io::Error::new(io::ErrorKind::BrokenPipe, error))?;
             }
             let filled = self.filled.get();
             let mut pending = self.pending.borrow_mut();
-            let room = &mut pending[filled + 3..];
+            let room = &mut pending[filled + DATA_HEAD..];
             let most = room.len();
             self.reading.set(true);
             let read = from.read(room);
@@ -169,8 +175,8 @@ impl<'a> Channel<'a> {
             };
             let length = u16::try_from(read).unwrap_or(u16::MAX);
             pending[filled] = DATA;
-            pending[filled + 1..filled + 3].copy_from_slice(&length.to_le_bytes());
-            self.filled.set(filled + 3 + read);
+            pending[filled + 1..filled + DATA_HEAD].copy_from_slice(&length.to_le_bytes());
+            self.filled.set(filled + DATA_HEAD + read);
         }
     }
 

@@ -186,12 +186,6 @@ impl Kind {
             ),
         }
     }
-
-    /// Whether it is a kind of block, a field that holds others (D1).
-    #[must_use]
-    pub fn holds_others(self) -> bool {
-        matches!(self, Self::List | Self::Feature | Self::Part)
-    }
 }
 
 /// The values of the rulebook (docs/schema/rules.md, "Values"): each read

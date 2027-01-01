@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The histogram of a render: how many pixels have each of the 256 values
-//! of red, green, blue and luma, and how many are clipped.
+//! of red, green, blue and luma.
 //!
 //! It is counted on the rendered proxy, after every step, so that it shows
 //! what will be saved (the research's §3.1: 4.5 ms on the proxy with one
@@ -28,8 +28,6 @@ pub enum Channel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Histogram {
     counts: [[u64; 256]; 4],
-    shadows: u64,
-    highlights: u64,
     total: u64,
 }
 
@@ -39,8 +37,6 @@ impl Histogram {
     pub fn of(picture: &Picture) -> Self {
         let mut histogram = Self {
             counts: [[0; 256]; 4],
-            shadows: 0,
-            highlights: 0,
             total: 0,
         };
         for pixel in picture.pixels().as_chunks::<CHANNELS>().0 {
@@ -62,12 +58,6 @@ impl Histogram {
                 counts[usize::from(value)] += 1;
             }
             histogram.total += 1;
-            if red == 0 || green == 0 || blue == 0 {
-                histogram.shadows += 1;
-            }
-            if red == 255 || green == 255 || blue == 255 {
-                histogram.highlights += 1;
-            }
         }
         histogram
     }
@@ -82,18 +72,6 @@ impl Histogram {
     #[must_use]
     pub fn total(&self) -> u64 {
         self.total
-    }
-
-    /// The pixels with a channel at black, whose detail is lost.
-    #[must_use]
-    pub fn clipped_shadows(&self) -> u64 {
-        self.shadows
-    }
-
-    /// The pixels with a channel at white, whose detail is lost.
-    #[must_use]
-    pub fn clipped_highlights(&self) -> u64 {
-        self.highlights
     }
 
     /// The heights of `channel`'s bars, 0 to 1, the tallest of the four
@@ -121,7 +99,7 @@ mod tests {
     use crate::picture::Picture;
 
     #[test]
-    fn a_histogram_counts_values_and_clipping() {
+    fn a_histogram_counts_values() {
         let picture = Picture::new(3, 1, vec![255, 0, 0, 255, 128, 128, 128, 255, 9, 9, 9, 0])
             .expect("three pixels");
         let histogram = Histogram::of(&picture);
@@ -130,8 +108,6 @@ mod tests {
         assert_eq!(histogram.counts(Channel::Green)[128], 1);
         assert_eq!(histogram.counts(Channel::Luma)[128], 1);
         assert_eq!(histogram.counts(Channel::Luma)[54], 1);
-        assert_eq!(histogram.clipped_shadows(), 1);
-        assert_eq!(histogram.clipped_highlights(), 1);
         let heights = histogram.heights(Channel::Blue);
         assert!((heights[0] - 1.0).abs() < f32::EPSILON);
         assert!((heights[128] - 1.0).abs() < f32::EPSILON);

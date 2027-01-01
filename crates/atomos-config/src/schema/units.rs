@@ -607,7 +607,6 @@ impl<'de> Deserialize<'de> for Rate {
 /// `Gbit/s`, powers of ten as lines are sold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Speed {
-    bits: u64,
     written: String,
 }
 
@@ -615,12 +614,6 @@ impl Speed {
     /// What a speed is.
     pub const EXPECTED: &'static str =
         "a speed: a whole number and kbit/s, Mbit/s or Gbit/s -- 100Mbit/s";
-
-    /// How many bits a second.
-    #[must_use]
-    pub fn bits_per_second(&self) -> u64 {
-        self.bits
-    }
 }
 
 impl FromStr for Speed {
@@ -632,8 +625,8 @@ impl FromStr for Speed {
             expected: Self::EXPECTED,
         };
         let (count, factor) = counted(text, SPEEDS).ok_or(error)?;
+        count.checked_mul(factor).ok_or(error)?;
         Ok(Self {
-            bits: count.checked_mul(factor).ok_or(error)?,
             written: text.to_owned(),
         })
     }
@@ -1007,7 +1000,6 @@ mod tests {
             assert_eq!(read.to_string(), written);
         }
         let speed: Speed = atomos_yaml::read("100Mbit/s").expect("a speed");
-        assert_eq!(speed.bits_per_second(), 100_000_000);
         assert_eq!(speed.to_string(), "100Mbit/s");
     }
 
@@ -1175,10 +1167,7 @@ mod tests {
             speed: Speed,
         }
         let read: Written = atomos_yaml::read("speed: 100Mbit/s\n").expect("read");
-        assert_eq!(
-            (read.speed.bits_per_second(), read.speed.to_string()),
-            (100_000_000, "100Mbit/s".to_owned())
-        );
+        assert_eq!(read.speed.to_string(), "100Mbit/s");
         for (written, found) in [
             ("-5", "found -5, a number without its unit"),
             ("5", "found 5, a number without its unit"),
@@ -1242,22 +1231,22 @@ mod tests {
     }
 
     #[test]
-    fn a_speed_is_in_bits_and_powers_of_ten() {
-        assert_eq!(
-            "100Mbit/s"
-                .parse::<Speed>()
-                .ok()
-                .map(|speed| speed.bits_per_second()),
-            Some(100_000_000)
-        );
-        assert_eq!(
-            "1Gbit/s"
-                .parse::<Speed>()
-                .ok()
-                .map(|speed| speed.bits_per_second()),
-            Some(1_000_000_000)
-        );
-        for refused in ["100M", "100mbps", "100Mbit", "100MiB/s", "100mbit/s"] {
+    fn a_speed_is_in_bits() {
+        for written in ["100Mbit/s", "1Gbit/s"] {
+            assert_eq!(
+                written.parse::<Speed>().ok().map(|speed| speed.to_string()),
+                Some(written.to_owned())
+            );
+        }
+        // The last: more bits a second than a count holds.
+        for refused in [
+            "100M",
+            "100mbps",
+            "100Mbit",
+            "100MiB/s",
+            "100mbit/s",
+            "18446744073709552Gbit/s",
+        ] {
             assert_eq!(
                 refused.parse::<Speed>(),
                 Err(Malformed {

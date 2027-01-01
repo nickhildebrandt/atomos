@@ -140,8 +140,8 @@ use crate::paint::View;
 use crate::questions::{Cancel, Questions};
 use crate::restoration::keeper::Keeper;
 use crate::screen_lock::Cause;
+use crate::shell;
 use crate::shell::grant::Served;
-use crate::shell::{self, HandedRole};
 use crate::statistics::{Statistics, is_late};
 use crate::time::callback_time;
 use first_frames::FirstShown;
@@ -1117,16 +1117,20 @@ impl<S: Screen> Session<S> {
     /// stops answering (`desktop::liveness`). The protected dialog is never
     /// served so: its role comes only with a live question's cookie, from
     /// the login daemon ([`Session::attend_questions`]), so `role` is one
-    /// the compositor hands ([`HandedRole`]).
+    /// the compositor hands ([`shell::HandedRole`]). Built only with the
+    /// crate's `harness` feature, which only tests turn on: no program has
+    /// it (`testing-only`, C-CRYPTO-3), so a program's shell client is
+    /// served only as [`shell::grant`] judged its process.
     ///
     /// # Errors
     ///
     /// [`Unserved`]: past a bound of the connections, or when the stream
     /// cannot be duplicated or made non-blocking.
+    #[cfg(feature = "harness")]
     pub fn insert_shell_client(
         &mut self,
         stream: UnixStream,
-        role: HandedRole,
+        role: shell::HandedRole,
         process: Option<Arc<OwnedFd>>,
     ) -> Result<(), Unserved> {
         self.insert(

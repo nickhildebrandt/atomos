@@ -18,8 +18,9 @@ needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
 serves = ["de.ts13.atomos.Compositor"]
-# The tests' way in to the session's own lock, which no program may hold:
-# C-CRYPTO-3 holds every build root but the tests' to leave it off.
+# The tests' ways in to the session's own lock and to a shell client's
+# role, which no program may hold: C-CRYPTO-3 holds every build root but
+# the tests' to leave it off.
 testing-only = ["harness"]
 undumpable = true
 
@@ -194,9 +195,10 @@ adw = { workspace = true }
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
 atomos-bus-policy = { workspace = true }
-# The crate's own tests, with the test's way in a program never has: the
+# The crate's own tests, with the tests' ways in a program never has: the
 # lock role granted a desktop's session though no unit of its image has it
-# (`harness`, roadmap M22.109).
+# (`harness`, roadmap M22.109), and a shell component's connection served
+# its role without the grant's judgement of its process.
 atomos-compositor = { features = ["harness"], workspace = true }
 # The desktop's context menu, as every app opens it, shown by the context
 # menu test's client (R23.18), and the kit's stopper of the motion GTK makes
@@ -225,11 +227,15 @@ tempfile = { workspace = true }
 wayland-client = { workspace = true }
 
 [features]
-# The tests' way in to the session's own lock (`Session::grant_lock_role`):
-# the lock role granted a desktop's session though no unit of its image has
-# it, until the lock screen's unit has it (roadmap M22.109, whose block
-# 06-lockclient1 removes it). Only this crate's tests turn it on: no
-# program is built with it, which C-CRYPTO-3 holds (`testing-only`).
+# The tests' ways in to the session: its own lock
+# (`Session::grant_lock_role`), the lock role granted a desktop's session
+# though no unit of its image has it, until the lock screen's unit has it
+# (roadmap M22.109, whose block 06-lockclient1 removes it); and a shell
+# component's or the greeter's connection served its role
+# (`Session::insert_shell_client`) without `shell::grant`'s judgement of its
+# process, which `Session::accept` applies. Only tests turn it on -- this
+# crate's and the greeter's: no program is built with it, which C-CRYPTO-3
+# holds (`testing-only`).
 harness = []
 
 [lints]

@@ -57,18 +57,6 @@ pub struct Document {
 }
 
 impl Document {
-    /// The SHA-512 of the design part's canonical JSON (RFC 8785): what the
-    /// plan the approvers sign will name it by (Q-358), once roadmap M9.16
-    /// builds that plan.
-    ///
-    /// # Errors
-    ///
-    /// As [`Document::canonical`].
-    pub fn design_digest(&self) -> Result<[u8; 64], canonical::Error> {
-        canonical::to_vec(&self.design)
-            .map(|text| atomos_cryptography::digest::content_sha512(&text))
-    }
-
     /// The model's canonical JSON (RFC 8785): `model.json`'s bytes.
     ///
     /// # Errors

@@ -128,7 +128,7 @@ fn a_lock_of_every_kind_of_entry_pins_exactly_the_files_npm_would_fetch() {
     ];
     let pins = Lock::read(&lock(&packages))
         .expect("read")
-        .pins(&Admitted::registry_alone())
+        .pins(&Admitted::new([], Platform::BUILD))
         .expect("pinned");
     // In the lock's order, which is its places' order.
     assert_eq!(
@@ -204,7 +204,7 @@ fn every_entry_the_decision_refuses_is_named_with_its_reason_in_one_answer() {
     ];
     let Err(refusals) = Lock::read(&lock(&packages))
         .expect("read")
-        .pins(&Admitted::registry_alone())
+        .pins(&Admitted::new([], Platform::BUILD))
     else {
         panic!("the lock is refused");
     };
@@ -284,7 +284,7 @@ fn an_entry_pinned_by_sha_1_alone_is_refused_with_the_way_out_npm_takes() {
     )];
     let Err(refusals) = Lock::read(&lock(&packages))
         .expect("read")
-        .pins(&Admitted::registry_alone())
+        .pins(&Admitted::new([], Platform::BUILD))
     else {
         panic!("the lock is refused");
     };
@@ -312,7 +312,7 @@ fn a_host_the_project_declares_is_admitted_and_no_other() {
         ),
     )];
     let read = Lock::read(&lock(&packages)).expect("read");
-    assert!(read.pins(&Admitted::registry_alone()).is_err());
+    assert!(read.pins(&Admitted::new([], Platform::BUILD)).is_err());
     let declaring = Admitted::new(["Npm.Example.org."], Platform::BUILD);
     let pins = read.pins(&declaring).expect("pinned");
     assert_eq!(pins.downloads.len(), 1);
@@ -336,7 +336,9 @@ fn an_optional_package_is_fetched_where_the_build_is_its_platform() {
         ),
     )];
     let read = Lock::read(&lock(&packages)).expect("read");
-    let on_x64 = read.pins(&Admitted::registry_alone()).expect("pinned");
+    let on_x64 = read
+        .pins(&Admitted::new([], Platform::BUILD))
+        .expect("pinned");
     assert_eq!(on_x64.elsewhere, ["node_modules/@esbuild/linux-arm64"]);
     let on_arm = Admitted::new(
         [],
@@ -509,7 +511,7 @@ proptest! {
                     && !place.starts_with("../")
             })
             .count();
-        match read.pins(&Admitted::registry_alone()) {
+        match read.pins(&Admitted::new([], Platform::BUILD)) {
             Ok(pins) => {
                 prop_assert_eq!(
                     pins.downloads.len() + pins.own.len() + pins.elsewhere.len() + bundled,

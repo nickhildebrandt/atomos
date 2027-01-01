@@ -954,7 +954,8 @@ fn a_shell_a_signal_ended_is_said_with_the_signal() {
         .expect("opened");
     let (mut terminal, unit) = Terminal::of(&mut answer);
     terminal.showing("up");
-    assert_eq!(world.exited(PATIENCE), Some((unit, interface::KILLED, 15)));
+    // Killed by SIGTERM: `waitid(2)`'s `CLD_KILLED`, 2.
+    assert_eq!(world.exited(PATIENCE), Some((unit, 2, 15)));
     world.end().expect("the service ends with its bus");
 }
 

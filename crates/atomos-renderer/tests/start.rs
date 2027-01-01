@@ -50,10 +50,9 @@ fn a_first_frame_links_only_what_it_draws_with_and_says_its_phases() {
     let finished = started.elapsed();
     assert_eq!(renderer.issued(), [Kind::Quad]);
     assert_eq!(counts.programs_bound, 1);
-    let parallel = renderer.context().compiles_in_parallel();
     println!(
         "first frame on {}: display {displayed:?}, context {:?}, programs issued {:?}, \
-         drawn and finished {:?}; parallel compile {parallel}",
+         drawn and finished {:?}",
         renderer.context().name(),
         made.saturating_sub(displayed),
         issued.saturating_sub(made),

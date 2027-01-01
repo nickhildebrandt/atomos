@@ -178,9 +178,6 @@ impl Window {
 /// A weekly time: `always`, or the windows of a week something holds in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WeeklyTime {
-    /// The minutes of the week it holds in, as spans from Monday 00:00, in
-    /// order, none touching another; none where it is `always`.
-    open: Option<Vec<(u32, u32)>>,
     /// How many minutes of the week it holds in.
     minutes: NonZeroU32,
     /// As it was written.
@@ -197,16 +194,9 @@ impl WeeklyTime {
     #[must_use]
     pub fn always() -> Self {
         Self {
-            open: None,
             minutes: WHOLE_WEEK,
             written: "always".to_owned(),
         }
-    }
-
-    /// Whether it is the whole week.
-    #[must_use]
-    pub fn is_always(&self) -> bool {
-        self.open.is_none()
     }
 
     /// How many minutes of a week it holds in: all of them, [`WEEK`], where
@@ -288,7 +278,6 @@ pub fn read(text: &str) -> Result<WeeklyTime, Error> {
     }
     // The windows share no minute, so their minutes are the week's.
     Ok(WeeklyTime {
-        open: Some(open),
         minutes,
         written: text.to_owned(),
     })

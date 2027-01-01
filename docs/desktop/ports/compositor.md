@@ -700,43 +700,44 @@ who sees it are the table above's alone.
 | `zwp_relative_pointer_manager_v1` | Relative pointers of the seat's pointer, counted with its objects (`quota`); each device's motion told, its microseconds in two halves, accelerated and as the device made it, to the relative pointers of the client with the pointer's focus alone, in the frame of the pointer's motion of the same event and after it, as Mutter's `meta_wayland_pointer_send_motion` tells it, or followed by a `wl_pointer.frame` of its own where the pointer does not move | Every motion of a mouse or a touchpad, libinput's accelerated and unaccelerated deltas, told once the pointer moved -- while a lock holds it too, which is what a game reads; an absolute device's position, which has no motion of its own, tells none |
 | `xdg_wm_dialog_v1` | One `xdg_dialog_v1` a window (`already_used`, refused before its object is made; another once it is gone); `set_modal` and `unset_modal` kept with the window as they arrive and told the compositor where they change it, taken back when the object goes, as the protocol asks and Mutter does not; the object of a window gone inert; a parent set told as it arrives | A window marked modal whose parent is an application's window shown is attached to it (`desktop::dialog`, D-27): centred on it and held to the work area, moved, raised, minimised and put on a workspace with it, its parent darkened, shown activated and handing the focus to it; unset modal, it stays where it stands; its parent gone, it is placed anew |
 
-**The protected dialog's role (roadmap M22.227, R18.6).**
-The Prompt role is in the one table with no privileged global; its
-connection is never one the compositor makes or a socket anybody may
-reach, but one end of a socket pair the login daemon makes for one live
-question of this session and sends the compositor, with the question's
-cookie, on the connection the compositor keeps to it as the session's
-leader (`atomos_compositor::questions`, Varlink `io.atomos.Login.Leader`:
+**The protected dialog's role (roadmap M22.227, R18.6).** The Prompt
+role is in the one table with no privileged global; its connection is
+never one the compositor makes or a socket anybody may reach, but one
+end of a socket pair the login daemon makes for one live question of
+this session and sends the compositor, with the question's cookie, on
+the connection the compositor keeps to it as the session's leader
+(`atomos_compositor::questions`, Varlink `io.atomos.Login.Leader`:
 `Attend` with `more` brings `opened` with the end beside it, received
-close-on-exec, and `ended`; the compositor says `Cancelled`, `Refused` and
-`Presence`). A cookie served already or ended, another session's and a
-kind not served are refused; `insert_shell_client` takes only a role the
-compositor hands (`shell::HandedRole`), so the dialog's cannot be written
-there, and the dialog is granted no activation token without a press. An
-`opened` whose end the kernel cut -- the compositor at its limit of
-descriptors -- is refused alone, and the connection to the daemon kept;
-a malformed event, one behind or a cut `ended` ends it. Its
+close-on-exec, and `ended`; the compositor says `Cancelled`, `Refused`
+and `Presence`). A cookie served already or ended, another session's and
+a kind not served are refused; `insert_shell_client`, a test's way in
+built only with the crate's `harness` feature, takes only a role the
+compositor hands (`shell::HandedRole`), so the dialog's cannot be
+written there, and the dialog is granted no activation token without a
+press. An `opened` whose end the kernel cut -- the compositor at its
+limit of descriptors -- is refused alone, and the connection to the
+daemon kept; a malformed event, one behind or a cut `ended` ends it. Its
 two windows, the question and the badge -- the one whose parent is the
 question -- are placed by the compositor in a layer it keeps above every
 other, the lock screen included: every output dimmed (black at 0.4,
 gnome-shell's lightbox), the top bar's region drawn opaque above any
 full-screen window with the badge in it -- the compositor's own height,
-whatever a top bar commits --, the question centred
-(`desktop::prompt`). While a question is shown or the session is locked,
-the pointer is the compositor's own: every client is told it left, a drag
-ends, no client's cursor surface or drag icon is drawn, and only the
-question's surfaces are picked; a cursor surface is drawn at its buffer's
-size, at most 256 on a side, its viewport not honoured, at all times. The
-keyboard is the question's from the first frame that shows it presented,
-given afresh, so that a key held before is heard by nobody; the
-compositor's keys are suspended but the virtual terminals'.
-Every question is ended when the session locks, leaves the front of its
-seat or switches away by its own key, and a question asked while locked
-shows above the lock. `tests/prompt.rs` holds each against the compositor
-as the login daemon will drive it, and `read_leader_event` fuzzes the
-daemon's events. The presence is told only where it differs from what
-was told last, the focused client's pidfd read only then; where it cannot
-be read, the focus is told as none and recorded so.
+whatever a top bar commits --, the question centred (`desktop::prompt`).
+While a question is shown or the session is locked, the pointer is the
+compositor's own: every client is told it left, a drag ends, no client's
+cursor surface or drag icon is drawn, and only the question's surfaces
+are picked; a cursor surface is drawn at its buffer's size, at most 256
+on a side, its viewport not honoured, at all times. The keyboard is the
+question's from the first frame that shows it presented, given afresh,
+so that a key held before is heard by nobody; the compositor's keys are
+suspended but the virtual terminals'. Every question is ended when the
+session locks, leaves the front of its seat or switches away by its own
+key, and a question asked while locked shows above the lock.
+`tests/prompt.rs` holds each against the compositor as the login daemon
+will drive it, and `read_leader_event` fuzzes the daemon's events. The
+presence is told only where it differs from what was told last, the
+focused client's pidfd read only then; where it cannot be read, the
+focus is told as none and recorded so.
 
 **The fuzz targets.** Each protocol is driven from a client's side by a
 `drive_*` target (CONTRIBUTING §7): `atomos_wayland::harness`, under the

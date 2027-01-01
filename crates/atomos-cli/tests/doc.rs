@@ -497,31 +497,6 @@ fn the_same_project_gives_the_same_model_to_the_byte() {
     assert_eq!(model(&path, &[]), model(&path, &[]));
 }
 
-/// Verifies: REQ-DOCUMENT-4. Technique: metamorphic. Oracle: relation.
-/// Q-358's design digest follows the design part, of which the title is
-/// one input.
-#[test]
-fn a_changed_title_changes_the_design_digest_and_nothing_but_the_title() {
-    let (name, path) = example_projects().into_iter().next().expect("an example");
-    let at = Workspace::new(&format!("doc-title-{name}"));
-    copied(&path, &at);
-    let file = at.join(atomos_config::project::FILE);
-    let written = std::fs::read_to_string(&file).expect("the project");
-    let before = atomos_doc_model::read(&model(&at, &[])).expect("the model");
-    let title = written
-        .lines()
-        .find(|line| line.starts_with("title: "))
-        .expect("the project writes its title");
-    std::fs::write(&file, written.replace(title, "title: Another title")).expect("written");
-    let after = atomos_doc_model::read(&model(&at, &[])).expect("the model");
-    assert_ne!(
-        before.design_digest().expect("a digest"),
-        after.design_digest().expect("a digest")
-    );
-    assert_eq!(after.design.control.title.as_text(), "Another title");
-    assert_eq!(before.design.parts, after.design.parts);
-}
-
 /// The project of `docs/listings/` that does not say whose it is, by the
 /// path the affected selection reads to run this target again when it changes.
 const UNNAMED: &str = "../../docs/listings/refused/unnamed";

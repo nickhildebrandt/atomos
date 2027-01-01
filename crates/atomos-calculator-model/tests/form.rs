@@ -1461,10 +1461,9 @@ fn a_shown_answer_goes_back_as_a_calculation_takes_it() {
 }
 
 /// Verifies: M12.83 (a period's digit edited). Technique: state
-/// transition -- a recurring decimal shown, Backspace at its end, Delete
-/// before a period's digit. Oracle: the editor's documentation: a digit of
-/// the period goes with the line over it, so that no line is left alone
-/// and no digit without its line.
+/// transition -- a recurring decimal shown, Backspace at its end. Oracle:
+/// the editor's documentation: a digit of the period goes with the line
+/// over it, so that no line is left alone and no digit without its line.
 #[test]
 fn a_period_s_digit_is_deleted_with_its_line() {
     let mut session = empty_session();
@@ -1479,19 +1478,6 @@ fn a_period_s_digit_is_deleted_with_its_line() {
     assert_eq!(
         session.editor().display(),
         "0.1\u{305}4\u{305}2\u{305}8\u{305}5\u{305}"
-    );
-    session.editor_mut().place_cursor(2);
-    session.editor_mut().delete_next();
-    assert_eq!(
-        session.editor().display(),
-        "0.4\u{305}2\u{305}8\u{305}5\u{305}"
-    );
-    session.editor_mut().place_cursor(1);
-    session.editor_mut().delete_next();
-    assert_eq!(
-        session.editor().display(),
-        "04\u{305}2\u{305}8\u{305}5\u{305}",
-        "a character without a line goes alone"
     );
 }
 

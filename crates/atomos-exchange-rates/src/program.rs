@@ -35,17 +35,6 @@ use crate::renewal::{self, Renewed};
 /// answerer of its own.
 pub const SOCKET_UNIT: &str = include_str!("../data/atomos-exchange-rates.socket");
 
-/// The answerer's unit, a template whose instance is a connection: a user
-/// of the moment, the cache directory read, no network.
-pub const ANSWER_UNIT: &str = include_str!("../data/atomos-exchange-rates@.service");
-
-/// The fetcher's unit: the same user of the moment, the cache directory
-/// written, the network, no caller.
-pub const FETCH_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.service");
-
-/// The timer that starts the fetcher on working days and at boot.
-pub const TIMER_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.timer");
-
 /// The day of the rates a debug line names.
 const DATE: FieldName = FieldName::new("ATOMOS_RATES_DATE");
 

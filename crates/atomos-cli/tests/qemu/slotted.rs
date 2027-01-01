@@ -296,6 +296,12 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     // mark itself: atomos's healing of its boot partition will (roadmap
     // M7.60-M7.67, 64-bootheal), and turns the last assertion into a clean
     // volume.
+    // A volume let go cleanly, with no disk error met.
+    const CLEAN: State = State {
+        held_for_writing: false,
+        shut_down_uncleanly: false,
+        disk_error: false,
+    };
     // One machine at a time: each stopped or cut off before the next.
     let _machines = qemu::declared(as_described());
     let at = workspace();
@@ -306,7 +312,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
             .expect("the disk's ESP")
             .state
     };
-    assert_eq!(state(), State::CLEAN, "as built");
+    assert_eq!(state(), CLEAN, "as built");
     let start = || {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), &at),
@@ -344,7 +350,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
             "the {which} stop did not let the ESP go:\n{}",
             tail(&stopped)
         );
-        assert_eq!(state(), State::CLEAN, "after the {which} stop");
+        assert_eq!(state(), CLEAN, "after the {which} stop");
     }
 
     // The power cut, once the ESP is mounted -- by a start that heard
@@ -366,7 +372,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
         state(),
         State {
             held_for_writing: true,
-            ..State::CLEAN
+            ..CLEAN
         },
         "after the power cut"
     );
@@ -390,7 +396,7 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
         state(),
         State {
             held_for_writing: true,
-            ..State::CLEAN
+            ..CLEAN
         },
         "Linux let the mark go at a clean stop, or something healed it: 64-bootheal turns \
          this into a clean volume"

@@ -788,7 +788,7 @@ const HELD_FOR_WRITING: u8 = 0x01;
 /// `BS_Reserved1` byte, which Linux's driver keeps as the volume's state,
 /// and the clean-shutdown and disk-error bits of the second entry of its
 /// table, `FAT[1]` -- FAT16's bits 15 and 14, FAT32's 27 and 26; FAT12 has
-/// none. A volume this crate writes is [`State::CLEAN`].
+/// none. A volume this crate writes says none of the three.
 ///
 /// Linux's driver sets the state byte's lowest bit when it mounts a volume
 /// read-write and clears it when it lets the volume go; a volume it finds
@@ -810,14 +810,6 @@ pub struct State {
 }
 
 impl State {
-    /// A volume let go cleanly, with no disk error met: as a writer of a
-    /// whole volume leaves it, and every clean unmount.
-    pub const CLEAN: Self = Self {
-        held_for_writing: false,
-        shut_down_uncleanly: false,
-        disk_error: false,
-    };
-
     /// The state of the volume of `kind` whose boot sector's first 512
     /// bytes are `boot` and whose table's second entry is `second_entry`.
     #[must_use]
@@ -841,6 +833,14 @@ mod tests {
     use super::{
         Broken, Directory, FAT16_FEWEST, FAT32_FEWEST, FEW, FIRST_CLUSTER, Geometry, Kind, Link,
         Owners, Sector, State, Unusable, walk,
+    };
+
+    /// A volume let go cleanly, with no disk error met: as a writer of a
+    /// whole volume leaves it, and every clean unmount.
+    const CLEAN: State = State {
+        held_for_writing: false,
+        shut_down_uncleanly: false,
+        disk_error: false,
     };
 
     /// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
@@ -941,17 +941,11 @@ mod tests {
     fn a_volume_let_go_cleanly_reads_clean() {
         // fatgen103: FAT[1] as a format writes it, both high bits set; the
         // state byte nought.
-        assert_eq!(
-            State::of(Kind::Fat32, &boot(0x41, 0), 0x0FFF_FFFF),
-            State::CLEAN
-        );
-        assert_eq!(
-            State::of(Kind::Fat32, &boot(0x41, 0), 0xFFFF_FFFF),
-            State::CLEAN
-        );
-        assert_eq!(State::of(Kind::Fat16, &boot(0x25, 0), 0xFFFF), State::CLEAN);
+        assert_eq!(State::of(Kind::Fat32, &boot(0x41, 0), 0x0FFF_FFFF), CLEAN);
+        assert_eq!(State::of(Kind::Fat32, &boot(0x41, 0), 0xFFFF_FFFF), CLEAN);
+        assert_eq!(State::of(Kind::Fat16, &boot(0x25, 0), 0xFFFF), CLEAN);
         // FAT12 has no bits in FAT[1].
-        assert_eq!(State::of(Kind::Fat12, &boot(0x25, 0), 0), State::CLEAN);
+        assert_eq!(State::of(Kind::Fat12, &boot(0x25, 0), 0), CLEAN);
     }
 
     /// Verifies: REQ-BOOT-243. Technique: decision-table. Oracle: specification.
@@ -959,15 +953,15 @@ mod tests {
     fn each_mark_of_a_volume_not_let_go_is_read_where_the_specification_puts_it() {
         let held = State {
             held_for_writing: true,
-            ..State::CLEAN
+            ..CLEAN
         };
         let unclean = State {
             shut_down_uncleanly: true,
-            ..State::CLEAN
+            ..CLEAN
         };
         let errored = State {
             disk_error: true,
-            ..State::CLEAN
+            ..CLEAN
         };
         // (kind, state byte's place, FAT[1] clean, without bit 'clean', without 'sound')
         for (kind, at, whole, unclean_entry, errored_entry) in [
@@ -976,7 +970,7 @@ mod tests {
         ] {
             assert_eq!(State::of(kind, &boot(at, 0x01), whole), held, "{kind:?}");
             // The byte's other bits are no part of it.
-            assert_eq!(State::of(kind, &boot(at, 0x02), whole), State::CLEAN);
+            assert_eq!(State::of(kind, &boot(at, 0x02), whole), CLEAN);
             assert_eq!(State::of(kind, &boot(at, 0), unclean_entry), unclean);
             assert_eq!(State::of(kind, &boot(at, 0), errored_entry), errored);
         }

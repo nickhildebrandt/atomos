@@ -8,9 +8,20 @@
 //! the program built as the one they start (§7).
 
 use atomos_exchange_rates::interface::SOCKET;
-use atomos_exchange_rates::program::{ANSWER_UNIT, FETCH_UNIT, SOCKET_UNIT, TIMER_UNIT};
+use atomos_exchange_rates::program::SOCKET_UNIT;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+
+/// The answerer's unit, a template whose instance is a connection: a user
+/// of the moment, the cache directory read, no network.
+const ANSWER_UNIT: &str = include_str!("../data/atomos-exchange-rates@.service");
+
+/// The fetcher's unit: the same user of the moment, the cache directory
+/// written, the network, no caller.
+const FETCH_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.service");
+
+/// The timer that starts the fetcher on working days and at boot.
+const TIMER_UNIT: &str = include_str!("../data/atomos-exchange-rates-fetch.timer");
 
 /// Whether `unit` has the line `line`.
 fn has(unit: &str, line: &str) -> bool {

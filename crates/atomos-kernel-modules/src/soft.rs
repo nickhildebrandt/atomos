@@ -113,21 +113,14 @@ impl Softdep {
     }
 }
 
-/// A `weakdep` line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Weakdep {
-    /// The pattern of the modules it is for, as written.
-    pub module: String,
-    /// What they may ask for: names or aliases.
-    pub wanted: Vec<String>,
-}
-
 /// The soft and weak dependencies of a kernel's modules, each kind in the
 /// order of its lines.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Soft {
     softdeps: Vec<(Softdep, String)>,
-    weakdeps: Vec<(Weakdep, String)>,
+    /// Each `weakdep` line's names or aliases its modules may ask for, and
+    /// its pattern as kmod compares it.
+    weakdeps: Vec<(Vec<String>, String)>,
 }
 
 /// Why a text is no `modules.softdep` or `modules.weakdep`.
@@ -209,10 +202,7 @@ pub fn read(input: &str) -> Result<Soft, Error> {
             ));
         } else {
             soft.weakdeps.push((
-                Weakdep {
-                    module: module.to_owned(),
-                    wanted: words.split_whitespace().map(str::to_owned).collect(),
-                },
+                words.split_whitespace().map(str::to_owned).collect(),
                 compared,
             ));
         }
@@ -237,7 +227,7 @@ impl Soft {
         self.weakdeps
             .iter()
             .filter(|(_, pattern)| matches(pattern, name.as_str()))
-            .flat_map(|(weakdep, _)| weakdep.wanted.iter().map(String::as_str))
+            .flat_map(|(wanted, _)| wanted.iter().map(String::as_str))
     }
 
     /// These lines and another file's after them, as modprobe reads its
@@ -248,16 +238,6 @@ impl Soft {
         self.softdeps.extend(after.softdeps);
         self.weakdeps.extend(after.weakdeps);
         self
-    }
-
-    /// Every `softdep` line, in order.
-    pub fn softdep_lines(&self) -> impl Iterator<Item = &Softdep> {
-        self.softdeps.iter().map(|(softdep, _)| softdep)
-    }
-
-    /// Every `weakdep` line, in order.
-    pub fn weakdep_lines(&self) -> impl Iterator<Item = &Weakdep> {
-        self.weakdeps.iter().map(|(weakdep, _)| weakdep)
     }
 
     /// Of these, the lines whose pattern matches a module `names` names, in
@@ -288,23 +268,6 @@ impl Soft {
         let mut text = String::from("# Soft dependencies extracted from modules themselves.\n");
         for (softdep, _) in &self.softdeps {
             text.push_str(&softdep.written());
-        }
-        text
-    }
-
-    /// The file `depmod` writes for the weak dependencies, as [`read`]
-    /// reads it back: `modules.weakdep`.
-    #[must_use]
-    pub fn weakdeps_written(&self) -> String {
-        let mut text = String::from("# Weak dependencies extracted from modules themselves.\n");
-        for (weakdep, _) in &self.weakdeps {
-            text.push_str("weakdep ");
-            text.push_str(&weakdep.module);
-            for name in &weakdep.wanted {
-                text.push(' ');
-                text.push_str(name);
-            }
-            text.push('\n');
         }
         text
     }
@@ -407,22 +370,16 @@ mod tests {
             ["leds"]
         );
         assert_eq!(soft.weakdeps(&Name::new("ahci")).count(), 0);
-        assert_eq!(soft.weakdep_lines().count(), 3);
     }
 
     #[test]
     fn what_is_written_is_read_back_as_the_same() {
-        let soft = read(&format!("{SOFTDEP}weakdep a b c\n")).expect("read");
-        let both = format!("{}{}", soft.softdeps_written(), soft.weakdeps_written());
-        let again = read(&both).expect("read back");
-        assert_eq!(again.softdep_lines().count(), soft.softdep_lines().count());
+        let soft = read(SOFTDEP).expect("read");
+        let again = read(&soft.softdeps_written()).expect("read back");
+        assert_eq!(again.softdeps_written(), soft.softdeps_written());
         for name in ["ext4", "cifs", "vfio", "uhci_hcd", "a"] {
             let name = Name::new(name);
             assert_eq!(again.softdep(&name), soft.softdep(&name), "{name}");
-            assert_eq!(
-                again.weakdeps(&name).collect::<Vec<_>>(),
-                soft.weakdeps(&name).collect::<Vec<_>>()
-            );
         }
     }
 
@@ -437,7 +394,12 @@ mod tests {
                 .map(|softdep| softdep.module.as_str()),
             Some("vfat")
         );
-        assert_eq!(joined.softdep_lines().count(), 2);
+        assert_eq!(
+            joined.softdeps_written(),
+            "# Soft dependencies extracted from modules themselves.\n\
+             softdep vfat pre: fat\n\
+             softdep vf* post: nls\n"
+        );
         assert_eq!(
             joined.weakdeps(&Name::new("a")).collect::<Vec<_>>(),
             ["b", "c"]
@@ -448,11 +410,13 @@ mod tests {
     fn of_these_the_lines_of_the_modules_kept_are_kept_first_first() {
         let soft = read(SOFTDEP).expect("read");
         let kept = soft.restricted(&BTreeSet::from([Name::new("cifs"), Name::new("ext4")]));
-        let modules: Vec<&str> = kept
-            .softdep_lines()
-            .map(|softdep| softdep.module.as_str())
-            .collect();
-        assert_eq!(modules, ["ext4", "cifs", "cifs"]);
+        assert_eq!(
+            kept.softdeps_written(),
+            "# Soft dependencies extracted from modules themselves.\n\
+             softdep ext4 pre: crypto-crc32c\n\
+             softdep cifs pre:\n\
+             softdep cifs pre:\n"
+        );
         assert_eq!(
             kept.softdep(&Name::new("cifs")),
             soft.softdep(&Name::new("cifs"))

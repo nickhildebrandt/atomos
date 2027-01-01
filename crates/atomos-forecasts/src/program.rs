@@ -53,14 +53,6 @@ use crate::service::{Journal, Service, machine_clock};
 /// `atomos_forecasts_interface::SOCKET`, every person's apps may connect.
 pub const SOCKET_UNIT: &str = include_str!("../data/atomos-forecasts.socket");
 
-/// The service unit it starts: a user of the moment, its cache directory,
-/// the hardening baseline of every atomos unit and the network.
-pub const SERVICE_UNIT: &str = include_str!("../data/atomos-forecasts.service");
-
-/// The timer unit that starts it hourly, so that a forecast a person last
-/// asked for a day ago is taken away within the hour after.
-pub const TIMER_UNIT: &str = include_str!("../data/atomos-forecasts.timer");
-
 /// How long the program waits for a connection before it ends.
 pub const IDLE: Duration = Duration::from_secs(60);
 
