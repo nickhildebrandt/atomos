@@ -460,6 +460,11 @@ mod tests {
             }
         }
 
+        /// Whether `holder` refused `signing`, saying `said`.
+        fn refused_saying(holder: &KeyHolder, signing: &Signing, said: &str) -> bool {
+            matches!(asked(holder, signing), Err(Unanswered::Refused(why)) if why.contains(said))
+        }
+
         /// A client's TLS 1.2 handshake up to its `CertificateVerify` with
         /// the test's server for `server`: its `Certificate` carries that
         /// server's own, every other message four bytes.
@@ -469,8 +474,8 @@ mod tests {
                 let length = u32::try_from(bytes.len()).expect("a length").to_be_bytes();
                 [&length[1..], bytes].concat()
             }
-            let served = Server::self_certified(server).expect("a server");
-            let certificate = Certificate::read_pem(served.certificate().as_bytes())
+            let stood = Server::self_certified(server).expect("a server");
+            let certificate = Certificate::read_pem(stood.certificate().as_bytes())
                 .expect("its certificate")
                 .der()
                 .expect("DER");
@@ -629,7 +634,7 @@ mod tests {
                     named: Named::Server("radius.example".to_owned()),
                     allows: Allowance::Tls12,
                 }]),
-                4,
+                5,
             );
             let (to_server, to_eap) = (
                 KeyHolder::new(&server_socket, KEPT.to_vec()),
@@ -667,13 +672,12 @@ mod tests {
                 role: Role::Client,
                 transcript: TranscriptHash::Sha256([7; 32]),
             };
-            let mut unframed = handshake("radius.example");
-            unframed.extend([20, 0, 0, 0]);
+            let unframed = [handshake("radius.example"), vec![20, 0, 0, 0]].concat();
             for (holder, signing, said) in [
                 (&to_server, &client, "its own purpose alone"),
                 (
                     &to_server,
-                    &twelve("radius.example", handshake("radius.example")),
+                    &twelve("radius.example", messages.clone()),
                     "its own purpose alone",
                 ),
                 (&to_eap, &client, "its own purpose alone"),
@@ -693,11 +697,7 @@ mod tests {
                     "a message after the ClientKeyExchange",
                 ),
             ] {
-                let refused = asked(holder, signing);
-                assert!(
-                    matches!(&refused, Err(Unanswered::Refused(why)) if why.contains(said)),
-                    "{said}"
-                );
+                assert!(refused_saying(holder, signing, said), "{said}");
             }
             let served = serving.join().expect("the holder");
             assert_eq!(served.len(), 4);
@@ -709,7 +709,7 @@ mod tests {
                 )),
                 "{served:?}"
             );
-            assert_eq!(eap.join().expect("the holder").len(), 4);
+            assert_eq!(eap.join().expect("the holder").len(), 5);
         }
 
         /// Verifies: REQ-TPM-35. Technique: partition. Oracle: specification
