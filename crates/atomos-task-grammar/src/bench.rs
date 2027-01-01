@@ -112,8 +112,8 @@ pub static SCENARIO_VERIFY: Command = Command {
                   where the same time is slower twice, and one not compared, or whose wall \
                   time is not resolved, is written to left-out.tsv with why. Where every \
                   scenario is asked, the candidate's validate is counted and judged too, by \
-                  validate-instructions-reference, validate-instructions-many and \
-                  validate-instructions-a-machine.",
+                  validate-instructions-reference, validate-instructions-many, \
+                  validate-instructions-a-machine and validate-peak-many.",
     flags: &[
         &BEFORE,
         &CANDIDATE,
@@ -177,7 +177,9 @@ pub static BUDGET_VERIFY: Command = Command {
                   Valgrind's callgrind and judged by the checkout's own row; beside it the same \
                   count of the reference grown by 64 classes of desks and what a machine more \
                   costs, judged by validate-instructions-many and \
-                  validate-instructions-a-machine -- a row holds its figure where the figure is \
+                  validate-instructions-a-machine, and the most bytes of the heap it holds at \
+                  once there, counted by Valgrind's DHAT and judged by validate-peak-many -- a \
+                  row holds its figure where the figure is \
                   within its bound and the bound no more than twice the bench's margin of 0.5 % \
                   above it; each count's own part said beside it, never judged: the \
                   instructions of the atomos object itself and the calls of memcpy, malloc, \

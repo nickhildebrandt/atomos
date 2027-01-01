@@ -253,12 +253,14 @@ impl Planted {
 /// The bounds the planted checkouts' rows of the count hold
 /// ([`Planted::checkout`]), whatever the repository's own rows say: the
 /// reference's count, the grown reference's, and what a machine more
-/// costs, (1,640,000 - 1,000,000) / 64 = 10,000 -- so that a count at each
-/// bound is held by every row and followed by it.
-const COUNTED: [(&str, &str); 3] = [
+/// costs, (1,640,000 - 1,000,000) / 64 = 10,000; and the bytes the grown
+/// reference holds at once, the 1,000 the stand-in for DHAT says -- so that
+/// a count at each bound is held by every row and followed by it.
+const COUNTED: [(&str, &str); 4] = [
     (super::instructions::ROW, "<= 1000000"),
     (super::instructions::MANY_ROW, "<= 1640000"),
     (super::instructions::MACHINE_ROW, "<= 10000"),
+    (super::instructions::PEAK_ROW, "<= 1000"),
 ];
 
 /// The bench run as a person runs it: its status, and the files it
@@ -275,13 +277,15 @@ fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
 
 /// A stand-in for Valgrind beside the checkout `beside`: it runs nothing,
 /// and says `count` instructions in the file `--callgrind-out-file=` names,
-/// `many` where it is asked of the reference grown by desks.
+/// `many` where it is asked of the reference grown by desks; asked for
+/// DHAT, 1,000 bytes held at once, as its summary says them.
 fn valgrind(beside: &Path, (count, many): (u64, u64)) -> PathBuf {
     let path = beside.with_extension(format!("valgrind-{count}-{many}"));
     atomos_testkit::executable::write(
         &path,
         format!(
-            "#!/bin/sh\ncase \"$5\" in */{}) n={many} ;; *) n={count} ;; esac\n\
+            "#!/bin/sh\n[ \"$1\" != --tool=dhat ] || {{ echo '==1== At t-gmax: 1,000 bytes in 1 blocks' >&2; exit 0; }}\n\
+             case \"$5\" in */{}) n={many} ;; *) n={count} ;; esac\n\
              printf 'summary: %s\\n' \"$n\" > \"${{2#--callgrind-out-file=}}\"\n",
             super::instructions::MANY
         ),
