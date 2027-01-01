@@ -34,44 +34,44 @@ use super::super::{Check, Expectation, Level, Origin, a_filter_s_end, refusing_a
 /// and taken away again: a refusal of the unit's filter, declared
 /// ([`refusing_a_call`]).
 pub(super) fn helper_layers() -> Vec<Expectation> {
-    [
-        ("landlock", "landlock_create_ruleset"),
-        ("seccomp", "seccomp"),
-    ]
-    .into_iter()
-    .map(|(layer, call)| {
-        // A unit of a name of its own for each run, the shell's process
-        // ID after the layer's prefix, so that no run waits on the unit of
-        // the one before; the breaker's drop-in is the prefix's, which
-        // systemd lays over every unit whose name begins with it.
-        let prefix = format!("atomos-confinement-{layer}-");
-        Expectation {
-            breaker: refusing_a_call(
-                &format!("{prefix}.service"),
-                &format!("SystemCallFilter=~{call}\nSystemCallErrorNumber=EPERM\n"),
-                call,
-            ),
-            id: format!("hardening:confinement/{layer}"),
-            level: Level::Three,
-            origin: Origin::defaulted("hardening"),
-            check: provoked(
-                layer,
-                Check::CommandSucceeds {
-                    argv: vec![
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "exec systemd-run --quiet --wait --pipe --collect \
+    ["landlock", "seccomp"]
+        .into_iter()
+        .map(|layer| {
+            // The first call of the layer alone: one of its own, as the
+            // helper's single call of the layer meets it first.
+            let call = layer_calls(layer).0;
+            // A unit of a name of its own for each run, the shell's process
+            // ID after the layer's prefix, so that no run waits on the unit of
+            // the one before; the breaker's drop-in is the prefix's, which
+            // systemd lays over every unit whose name begins with it.
+            let prefix = format!("atomos-confinement-{layer}-");
+            Expectation {
+                breaker: refusing_a_call(
+                    &format!("{prefix}.service"),
+                    &format!("SystemCallFilter=~{call}\nSystemCallErrorNumber=EPERM\n"),
+                    call,
+                ),
+                id: format!("hardening:confinement/{layer}"),
+                level: Level::Three,
+                origin: Origin::defaulted("hardening"),
+                check: provoked(
+                    layer,
+                    Check::CommandSucceeds {
+                        argv: vec![
+                            "sh".to_owned(),
+                            "-c".to_owned(),
+                            format!(
+                                "exec systemd-run --quiet --wait --pipe --collect \
                              --unit={prefix}$$.service --property=DynamicUser=yes \
                              {testd} confinement {layer}",
-                            testd = super::super::reading::TESTD,
-                        ),
-                    ],
-                },
-            ),
-        }
-    })
-    .collect()
+                                testd = super::super::reading::TESTD,
+                            ),
+                        ],
+                    },
+                ),
+            }
+        })
+        .collect()
 }
 
 /// `claim`, `atomos-testd confinement <layer>` asked, with the refusals
@@ -114,21 +114,32 @@ fn helpers_program(unit: &str) -> ProgramManifest {
 }
 
 /// The calls a helper lays `layer` of its confinement by, as the kernel's
-/// record names them, the one it makes first first: Landlock's three, or
-/// the filter's one. A breaker of a layer refuses these alone, so that the
-/// call it declares is the one refused in whatever order the helper lays
-/// its layers: since 9aaeba15847 the filter's layer lays Landlock before
-/// its filter, and a breaker that refused both stopped it at Landlock.
-pub(super) fn layer_calls(layer: &str) -> &'static [&'static str] {
+/// record names them: the one it makes first, and the others after it --
+/// Landlock's three, or the filter's one. The one table both claim
+/// families read: a breaker of a layer refuses these alone and declares
+/// the first, so that the call it declares is the one refused in whatever
+/// order the helper lays its layers -- since 9aaeba15847 the filter's layer
+/// lays Landlock before its filter, and a breaker that refused both stopped
+/// it at Landlock.
+fn layer_calls(layer: &str) -> (&'static str, &'static [&'static str]) {
     if layer == "landlock" {
-        &[
+        (
             "landlock_create_ruleset",
-            "landlock_add_rule",
-            "landlock_restrict_self",
-        ]
+            &["landlock_add_rule", "landlock_restrict_self"],
+        )
     } else {
-        &["seccomp"]
+        ("seccomp", &[])
     }
+}
+
+/// The calls of [`layer_calls`] as a filter's line refuses them: the first
+/// and the others, each once, separated by a space.
+fn refused_calls(layer: &str) -> String {
+    let (first, others) = layer_calls(layer);
+    std::iter::once(first)
+        .chain(others.iter().copied())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// A line of a unit's walls as systemd-run takes it for a transient unit:
@@ -191,14 +202,11 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
             ])
             .collect();
             Expectation {
-                breaker: {
-                    let calls = layer_calls(layer);
-                    refusing_a_call(
-                        &format!("{unit}.service"),
-                        &format!("SystemCallFilter=~{}\n", calls.join(" ")),
-                        calls.first().copied().unwrap_or_default(),
-                    )
-                },
+                breaker: refusing_a_call(
+                    &format!("{unit}.service"),
+                    &format!("SystemCallFilter=~{}\n", refused_calls(layer)),
+                    layer_calls(layer).0,
+                ),
                 id: format!("hardening:confined_helpers/{layer}"),
                 level: Level::Three,
                 origin: Origin::defaulted("hardening"),
