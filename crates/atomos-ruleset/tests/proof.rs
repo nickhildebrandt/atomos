@@ -8,7 +8,8 @@
 
 use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{
-    Carried, Crossing, Error, Essential, Finding, Intent, Ipv6, Property, Proven, WayIn, prove,
+    Carried, Crossing, Error, Essential, Finding, Intent, Ipv6, Property, Proven, WayIn, Withheld,
+    prove,
 };
 use atomos_ruleset::rules::{self, Interval, protocols};
 
@@ -124,6 +125,7 @@ fn crossing(from: &str, to: &str, carried: Carried) -> Crossing {
         carried,
         sources: None,
         destinations: None,
+        withheld: Vec::new(),
         because: format!("the route from {from} to {to}"),
     }
 }
@@ -331,6 +333,77 @@ fn a_crossing_the_ruleset_never_lets_through_is_refuted() {
         found[0].decided,
         "dropped at line 20 of the ruleset (`iifname \"private\" oifname \"uplink\" tcp dport \
          22 drop`)"
+    );
+}
+
+/// Verifies: REQ-FIREWALL-3, REQ-FIREWALL-73, REQ-FIREWALL-176,
+/// REQ-FIREWALL-232. Technique: mutation, a crossing that withholds a port
+/// and the addresses no router forwards, proved where the ruleset drops
+/// them or redirects them to the machine and refuted where it lets them
+/// through. Oracle: specification (V1: what a crossing carries, less what
+/// it withholds, is accepted, and nothing else; a redirect to the machine
+/// crosses nothing).
+#[test]
+fn what_a_crossing_withholds_is_dropped_or_refuted() {
+    let withheld = vec![
+        Withheld::Ports {
+            protocol: protocols::TCP,
+            ports: vec![25],
+        },
+        Withheld::Addresses(vec![prefix(0xa9fe_0000, 16)]),
+    ];
+    let mut crossings = out();
+    crossings[0].withheld = withheld;
+    let planned = intent(crossings);
+    let port = "iifname \"private\" oifname \"uplink\" tcp dport 25 drop";
+    let (from, to) = (
+        "ip saddr 169.254.0.0/16 drop",
+        "ip daddr 169.254.0.0/16 drop",
+    );
+    proved(&router(EXEMPT, "drop", &[port, from, to, OUT]), &planned).expect("proved");
+    let found = findings(&router(EXEMPT, "drop", &[from, to, OUT]), &planned);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0].what,
+        "a new conversation from private to uplink, which no crossing of the plan permits, is \
+         accepted"
+    );
+    assert_eq!(
+        found[0].decided,
+        "accepted at line 22 of the ruleset (`iifname \"private\" oifname \"uplink\" accept`)"
+    );
+    let found = findings(&router(EXEMPT, "drop", &[port, OUT]), &planned);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0].decided,
+        "accepted at line 21 of the ruleset (`iifname \"private\" oifname \"uplink\" accept`)"
+    );
+    // A question to port 53 withheld and turned to the machine by a
+    // redirect crosses nothing: the input chain judges it.
+    let mut crossings = out();
+    crossings[0].withheld = vec![Withheld::Ports {
+        protocol: protocols::UDP,
+        ports: vec![53],
+    }];
+    let planned = intent(crossings);
+    let redirected = router(EXEMPT, "drop", &[OUT]).replace(
+        "\tset ipv6.links {",
+        "\tchain redirection {\n\
+         \t\ttype nat hook prerouting priority dstnat; policy accept;\n\
+         \t\tiifname \"private\" udp dport 53 redirect\n\
+         \t}\n\
+         \tset ipv6.links {",
+    );
+    proved(&redirected, &planned).expect("proved");
+    let found = findings(&router(EXEMPT, "drop", &[OUT]), &planned);
+    assert_eq!(found.len(), 1, "{found:?}");
+    // And where the crossing withholds nothing, the redirect keeps what it
+    // carries from crossing: never accepted across.
+    let found = findings(&redirected, &intent(out()));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        found[0].what,
+        "a new conversation the route from private to uplink permits is never accepted"
     );
 }
 

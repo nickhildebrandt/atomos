@@ -215,7 +215,8 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
 
     // Decision 0076: a client on `lan` is named under its subdomain, never
     // under the instance's domain where a public name is; and is never
-    // given wpad, the desk's name -- bound to its card -- or a name another
+    // given the loopback's label -- `wpad`'s and `isatap`'s the view answers
+    // absent anyway -- the desk's name, bound to its card, or a name another
     // lease holds; each asked for by the prober as a client. And a name a
     // client keeps is answered still once the resolver was reloaded.
     let (machines, claims) = lease_name_claims();
@@ -242,7 +243,7 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
             ),
             (
                 "networks:lease_name_never_given/lan",
-                &refused("wpad.lan.office.example.com", ASKING.never_given, None)
+                &refused("localhost.lan.office.example.com", ASKING.never_given, None)
             ),
             (
                 "networks:lease_name_reserved/lan/desk",
@@ -300,7 +301,7 @@ fn a_router_s_clients_are_asked_for_names_nobody_may_take() {
             "\tname-refused\tlan\t{PUBLISHED}.office.example.com\t{}\n",
             ASKING.published
         )) && line.contains(&format!(
-            "\tname-refused\tlan\twpad.lan.office.example.com\t{}\n",
+            "\tname-refused\tlan\tlocalhost.lan.office.example.com\t{}\n",
             ASKING.never_given
         )) && line.contains(&format!(
             "\tname-refused\tlan\tdesk.lan.office.example.com\t{}\n",
@@ -369,7 +370,7 @@ fn a_router_s_lease_name_claims_are_broken_through_the_network_s_names_file() {
                 format!("mv {kept} {file} && mv {kept_subnet} {subnet} && {restart}").as_str()
             ),
             (
-                format!("cp -p {file} {kept} && sed -i '/^refused wpad$/d' {file}").as_str(),
+                format!("cp -p {file} {kept} && sed -i '/^refused localhost$/d' {file}").as_str(),
                 format!("mv {kept} {file}").as_str()
             ),
             (

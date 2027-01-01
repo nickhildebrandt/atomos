@@ -133,6 +133,33 @@ fn a_crossing_is_reached_by_its_rule_and_another_dropped_by_the_policy() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-218, REQ-FIREWALL-176. Technique: equivalence
+/// classes, a crossing a redirect turns to the machine and one beside it.
+/// Oracle: specification (netfilter: a redirect on the prerouting hook
+/// addresses the packet to the machine before the routing decision, so it
+/// never crosses).
+#[test]
+fn a_crossing_a_redirect_turns_to_the_machine_is_unreached() {
+    let text = screened_router(EXEMPT, &[OUT]).replace(
+        "\tchain forward {",
+        "\tchain redirection {\n\
+         \t\ttype nat hook prerouting priority dstnat; policy accept;\n\
+         \t\tiifname \"private\" udp dport 53 redirect\n\
+         \t}\n\
+         \tchain forward {",
+    );
+    let found = answered_by(
+        &text,
+        &[
+            question("private", across("uplink"), Carrying::Udp(53)),
+            question("private", across("uplink"), Carrying::Udp(443)),
+        ],
+    );
+    assert_eq!(found[0].verdict, Verdict::Unreached, "{:?}", found[0]);
+    assert!(found[0].accepted.is_none(), "{:?}", found[0]);
+    assert_eq!(found[1].verdict, Verdict::Reached, "{:?}", found[1]);
+}
+
 /// Verifies: REQ-FIREWALL-218. Technique: equivalence classes, the way in
 /// exempt from the feeds' screen, the way in behind it, and behind an
 /// allow-list. Oracle: specification (a set filled at run time may hold

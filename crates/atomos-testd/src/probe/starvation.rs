@@ -348,7 +348,7 @@ impl Prober {
             });
             // The card's own discovery, which the flood learns the card
             // from; what it is answered is not this claim's.
-            let _ = dhcp::asked_once(namespace);
+            let _ = dhcp::asked_once(namespace, &[]);
             wait(INTO_THE_FLOOD);
             dhcp::handed_to(&client, "starved", asking)
         });

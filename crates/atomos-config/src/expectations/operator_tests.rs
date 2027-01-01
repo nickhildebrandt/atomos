@@ -435,6 +435,7 @@ fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Opti
                 address: test.address.as_ref().map(|address| address.value.clone()),
                 dnssec: test.authenticated(),
                 answered: !not,
+                at: None,
             };
             let breaker = answered_otherwise(config, &asked);
             (

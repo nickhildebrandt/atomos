@@ -241,6 +241,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(brake_evidence_without_end(config));
     out.extend(location_on_google_maps_only(config));
     out.extend(session_opens_unasked(config));
+    out.extend(dns_server_answered_here(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
     out.extend(external_administrators(config));
@@ -938,6 +939,64 @@ fn session_opens_unasked(config: &Config) -> Option<Warning> {
         )
         .at("desktop.users", crate::schema::at(person)),
     )
+}
+
+/// Each route of every port from a network whose names this machine
+/// serves to one where a machine of the project speaks DNS (roadmap M5.61,
+/// the coordinator's ruling of 2027-01-01): kept, and said -- its clients'
+/// questions to that server on port 53 are answered by this machine's
+/// resolver in its place, as every question they send to port 53 is. A
+/// route that names port 53 or 853 says so itself, and is refused
+/// ([`crate::coherence`]); one of every port says it by no word of its own.
+fn dns_server_answered_here(config: &Config) -> Vec<Warning> {
+    let closed = crate::egress::closed_dns(config);
+    config
+        .firewall
+        .routes
+        .iter()
+        .filter(|route| crate::openings::carried(route).is_none())
+        .filter(|route| {
+            closed
+                .iter()
+                .any(|network| network.name.value == route.from.value)
+        })
+        .filter_map(|route| {
+            let to = config
+                .networks
+                .iter()
+                .find(|network| network.name.value == route.to.value)?;
+            let servers: Vec<&str> = to
+                .neighbours
+                .iter()
+                .filter(|neighbour| neighbour.resolves)
+                .map(|neighbour| neighbour.name.as_str())
+                .collect();
+            (!servers.is_empty()).then_some((route, servers))
+        })
+        .map(|(route, servers)| {
+            let (from, to) = (&route.from.value, &route.to.value);
+            Warning::held(
+                &warnings::DNS_SERVER_ANSWERED_HERE,
+                format!(
+                    "firewall.routes: {from} to {to}, every port; {}",
+                    servers.join(", ")
+                ),
+                format!(
+                    "the route from {from} to {to} carries every port (firewall.routes, line {}), \
+                     and DNS is spoken on {to} by {} -- yet what {from}'s clients ask of any \
+                     resolver on port 53 this machine's own answers, in {from}'s view, and {} is \
+                     never asked from {from} (roadmap M5.61). For {from}'s clients to ask a DNS \
+                     server of their own, leave {from}'s names out of this machine's: \
+                     `without: [dns, ntp]` on the project's network {from}",
+                    route.from.defined.line(),
+                    servers.join(", "),
+                    servers.join(" or "),
+                ),
+            )
+            .at("firewall.routes", crate::schema::at(&route.from))
+            .of(format!("{from}->{to}"))
+        })
+        .collect()
 }
 
 /// Root logging in over SSH (Q-178): allowed, by key alone, and said, as
