@@ -67,7 +67,7 @@
 //! golden's first lines name the Pango it was laid out by: another release
 //! of Pango is blessed again knowingly, even where no position moves.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use gtk::pango;
@@ -145,7 +145,7 @@ struct Faces {
     /// Each face's description.
     named: Vec<String>,
     /// Each description's number.
-    numbers: HashMap<String, usize>,
+    numbers: BTreeMap<String, usize>,
 }
 
 impl Faces {

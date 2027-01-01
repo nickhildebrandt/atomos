@@ -277,7 +277,7 @@ pub enum Action {
 }
 
 /// The timers a client sets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Timer {
     /// A PADI's or a PADR's wait for its answer.
     Discovery,
@@ -299,7 +299,7 @@ pub enum Timer {
 }
 
 /// A control protocol with an automaton.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Protocol {
     /// The Link Control Protocol.
     Lcp,

@@ -52,7 +52,7 @@
 //! seen by none of the tests that call it so; a crate's own paths name it
 //! all the same.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -273,7 +273,7 @@ pub fn read(
     let enters = |krate: &str, name: &str| krate != TABLE || constants.contains(name);
     let roots: Vec<&str> = targets.iter().map(|(_, root)| root.as_str()).collect();
     // Each literal read once: the tests share most of theirs.
-    let mut said: HashMap<String, BTreeSet<String>> = HashMap::new();
+    let mut said: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut named = |seen: &Seen| -> BTreeSet<String> {
         let mut found = BTreeSet::new();
         for literal in &seen.literals {
@@ -284,7 +284,7 @@ pub fn read(
         }
         found
     };
-    let target_of: HashMap<&str, &str> = targets
+    let target_of: BTreeMap<&str, &str> = targets
         .iter()
         .map(|(target, root)| (root.as_str(), target.as_str()))
         .collect();

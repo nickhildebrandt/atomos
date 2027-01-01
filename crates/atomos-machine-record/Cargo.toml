@@ -32,6 +32,9 @@ atomos-cryptography = { workspace = true }
 # driven through every interleaving of copy writes, counter raises and cuts
 # (decision 0307).
 atomos-ledger = { workspace = true }
+# The exploration's states seen, asked and never walked (roadmap
+# M0.784).
+atomos-lookup = { workspace = true }
 # The record's key a test tags its copies under, held as the library holds
 # an HMAC key (decision 0156).
 atomos-secret = { workspace = true }

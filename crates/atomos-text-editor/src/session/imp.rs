@@ -4,7 +4,7 @@
 //! `src/editor-session.c`).
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use atomos_text_editor_model::arguments::Target;
@@ -59,7 +59,7 @@ pub struct Session {
     pub(super) write_timeout: RefCell<Option<glib::SourceId>>,
     /// The pending writes of drafts, by draft: each timer armed at the
     /// first edit no draft holds, and moved by no edit after it (R22.13).
-    pub(super) draft_timeouts: RefCell<HashMap<String, Keeping<glib::SourceId>>>,
+    pub(super) draft_timeouts: RefCell<BTreeMap<String, Keeping<glib::SourceId>>>,
     /// Whether the program is quitting.
     pub(super) quitting: Cell<bool>,
     /// Whether the last window's closing wrote the session as ended, its
@@ -72,7 +72,7 @@ pub struct Session {
     pub(super) ended: Cell<bool>,
     /// The drafts written that the session's list could not take, being
     /// full, by identifier: their pages do not close by quitting.
-    pub(super) unlisted: RefCell<HashSet<String>>,
+    pub(super) unlisted: RefCell<BTreeSet<String>>,
     /// Whether a session file that was refused could not be set aside: it
     /// is not written over while it stays in its place.
     pub(super) refused_in_place: Cell<bool>,
@@ -101,12 +101,12 @@ impl Default for Session {
             closed: RefCell::new(Vec::new()),
             started: Cell::new(false),
             write_timeout: RefCell::new(None),
-            draft_timeouts: RefCell::new(HashMap::new()),
+            draft_timeouts: RefCell::new(BTreeMap::new()),
             quitting: Cell::new(false),
             closed_written: Cell::new(false),
             writing: Cell::new(false),
             ended: Cell::new(false),
-            unlisted: RefCell::new(HashSet::new()),
+            unlisted: RefCell::new(BTreeSet::new()),
             refused_in_place: Cell::new(false),
             openings: RefCell::new(Vec::new()),
             next_opening: Cell::new(0),

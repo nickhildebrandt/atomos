@@ -98,7 +98,7 @@ mod transition;
 mod window;
 mod workspace;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -498,7 +498,7 @@ pub struct Desktop {
     /// is told `discarded` there and then (Weston's
     /// `weston_surface_commit_state`): one entry a surface, however long
     /// frames wait.
-    feedback: HashMap<ObjectId, (WlSurface, Vec<WpPresentationFeedback>)>,
+    feedback: BTreeMap<ObjectId, (WlSurface, Vec<WpPresentationFeedback>)>,
     seat: SeatState,
     /// The outputs, the primary first.
     outputs: Vec<outputs::Shown>,
@@ -507,7 +507,7 @@ pub struct Desktop {
     retired: Vec<(GlobalId, i64)>,
     windows: Vec<Window>,
     popups: Vec<Popup>,
-    contents: HashMap<ObjectId, Content>,
+    contents: BTreeMap<ObjectId, Content>,
     /// The frame callbacks committed since the last frame took them.
     callbacks: Vec<Held>,
     /// The frame callbacks of surfaces nobody saw at the frames since they
@@ -515,7 +515,7 @@ pub struct Desktop {
     /// surface (rules R22.29).
     unexposed: Vec<Held>,
     /// The frame callbacks held of each client, in both.
-    held: HashMap<Option<ClientId>, usize>,
+    held: BTreeMap<Option<ClientId>, usize>,
     /// What on the screen changed since the last frame.
     changed: Changed,
     /// How many times every surface's outputs were followed: a frame's
@@ -535,7 +535,7 @@ pub struct Desktop {
     /// their holders' reads at [`READ_BYTES`] or the allowance spent: the
     /// next frame is drawn for them ([`Self::is_damaged`]), and their
     /// presentation feedback waits with them.
-    reads_waiting: HashSet<ObjectId>,
+    reads_waiting: BTreeSet<ObjectId>,
     /// What its frames' reads keep between frames: the allowance, whose
     /// turn it is, and the clock reads are timed by ([`reads::Reading`]).
     reading: reads::Reading,
@@ -608,7 +608,7 @@ pub struct Desktop {
     dmabuf: Option<(DmabufState, Importer)>,
     /// Each DMA-BUF buffer's texture, by its id, from when it is made
     /// until it is destroyed.
-    imported: HashMap<u64, Rc<Texture>>,
+    imported: BTreeMap<u64, Rc<Texture>>,
     /// The close button's pictures on the GPU ([`chrome`]).
     close_button: chrome::CloseButton,
     /// What is held of the protected dialog beyond its windows
@@ -800,22 +800,22 @@ impl Desktop {
             security_context,
             security_contexts: Vec::new(),
             first_shown: Vec::new(),
-            feedback: HashMap::new(),
+            feedback: BTreeMap::new(),
             outputs,
             retired: Vec::new(),
             windows: Vec::new(),
             popups: Vec::new(),
-            contents: HashMap::new(),
+            contents: BTreeMap::new(),
             callbacks: Vec::new(),
             unexposed: Vec::new(),
-            held: HashMap::new(),
+            held: BTreeMap::new(),
             changed: Changed::Places,
             followed: 0,
             occlusion: occlusion::Occlusion::default(),
             placing: pointer::Placing::default(),
             pictures_gone: 0,
             rows: Vec::new(),
-            reads_waiting: HashSet::new(),
+            reads_waiting: BTreeSet::new(),
             reading: reads::Reading::default(),
             said,
             recent: Vec::new(),
@@ -838,7 +838,7 @@ impl Desktop {
             retained: Retained::new(),
             attribution: None,
             dmabuf: None,
-            imported: HashMap::new(),
+            imported: BTreeMap::new(),
             close_button: chrome::CloseButton::default(),
             prompting: prompt::Prompting::default(),
             profile: Profile::Desktop,
@@ -1364,7 +1364,7 @@ impl Desktop {
         let shown = self.surfaces_of(self.placed());
         let mut presented = Vec::new();
         let mut zero_copy = Vec::new();
-        let mut waiting = HashMap::new();
+        let mut waiting = BTreeMap::new();
         for (id, (surface, feedback)) in mem::take(&mut self.feedback) {
             if !surface.is_alive() || !shown.contains(&id) {
                 atomos_wayland::presentation::discarded(feedback);
@@ -2161,7 +2161,7 @@ struct Refreshed {
 fn refresh(
     renderer: &mut Renderer,
     content: &mut Content,
-    (buffer, imported): (&WlBuffer, &HashMap<u64, Rc<Texture>>),
+    (buffer, imported): (&WlBuffer, &BTreeMap<u64, Rc<Texture>>),
     damage: Option<Rectangle<Buffer>>,
     rows: &mut Vec<u8>,
     holding: &mut u64,

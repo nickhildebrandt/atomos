@@ -6,7 +6,7 @@
 //! from `shell`, CONTRIBUTING.md §5d rule 10).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
@@ -103,7 +103,7 @@ pub(super) fn activate_remotely(name: &str, action: &str) {
     let parameters = glib::Variant::tuple_from_iter([
         action.to_variant(),
         Vec::<glib::Variant>::new().to_variant(),
-        HashMap::<String, glib::Variant>::new().to_variant(),
+        BTreeMap::<String, glib::Variant>::new().to_variant(),
     ]);
     assert!(
         actions(name, "/de/ts13/atomos/TextEditor", "Activate", &parameters),

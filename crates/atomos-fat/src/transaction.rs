@@ -61,7 +61,7 @@
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::boot::{Directory, FIRST_CLUSTER, Geometry, Kind, Unusable};
 use crate::entry;
@@ -353,7 +353,7 @@ struct Tree {
     /// Its directories, the root first.
     records: Vec<Record>,
     /// Which record each first cluster is.
-    by_first: HashMap<u32, usize>,
+    by_first: BTreeMap<u32, usize>,
     /// Every cluster it reaches.
     reached: Clusters,
     /// Its largest files, by path, with their clusters, largest first.
@@ -1164,8 +1164,8 @@ impl<'a> Transaction<'a> {
     fn blocks_holding(
         &self,
         holding: impl Fn(u32) -> bool,
-    ) -> std::collections::HashSet<(u32, u64)> {
-        let mut blocked = std::collections::HashSet::new();
+    ) -> std::collections::BTreeSet<(u32, u64)> {
+        let mut blocked = std::collections::BTreeSet::new();
         for copy in 0..self.geometry.tables {
             for cluster in [0, 1] {
                 blocked.insert((copy, self.table_block(copy, cluster).0));
@@ -1902,7 +1902,7 @@ impl Tree {
     ) -> Result<Self, Error> {
         let mut tree = Self {
             records: Vec::new(),
-            by_first: HashMap::new(),
+            by_first: BTreeMap::new(),
             reached: Clusters::of(within + FIRST_CLUSTER),
             largest: Vec::new(),
         };

@@ -93,7 +93,9 @@
 //! hold ([`Tree::take`], [`Tree::fold`]), so that an entry a server should
 //! have refused is never counted by a device.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_lookup::Lookup;
 
 use crate::entry::{Based, Body, Content, Entry, Form, Name, Role};
 use crate::identifier::{Account, Generation, Node, Space, Version};
@@ -353,8 +355,8 @@ pub struct Tree {
     generation: Generation,
     size: u64,
     members: BTreeMap<Account, Role>,
-    nodes: HashMap<Node, Placed>,
-    names: HashMap<(Node, NameDigest), Node>,
+    nodes: BTreeMap<Node, Placed>,
+    names: Lookup<(Node, NameDigest), Node>,
     departed: BTreeSet<Account>,
     pending: Pending,
 }
@@ -368,7 +370,7 @@ struct Pending {
     digests: BTreeMap<Node, NameDigest>,
     /// The names, by their new digests, of the nodes outside the trash
     /// given one so far.
-    names: HashMap<(Node, NameDigest), Node>,
+    names: Lookup<(Node, NameDigest), Node>,
     /// Whether its parts, and a rotation that excludes nobody and
     /// supersedes it, are any member's: the exclusion of persons Identity
     /// deleted alone, or a rotation no manager appended that superseded one
@@ -409,8 +411,8 @@ impl Tree {
             generation: Generation(0),
             size: 0,
             members,
-            nodes: HashMap::from([(Node::ROOT, root)]),
-            names: HashMap::new(),
+            nodes: BTreeMap::from([(Node::ROOT, root)]),
+            names: Lookup::new(),
             departed: BTreeSet::new(),
             pending: Pending::default(),
         }
@@ -510,7 +512,7 @@ impl Tree {
         self.nodes.get(&node)
     }
 
-    /// Every node, the root among them, in no order.
+    /// Every node, the root among them, in the order of the nodes.
     pub fn nodes(&self) -> impl Iterator<Item = (Node, &Placed)> {
         self.nodes.iter().map(|(node, placed)| (*node, placed))
     }
@@ -813,7 +815,7 @@ impl Tree {
         digests: &BTreeMap<Node, NameDigest>,
         after: u64,
     ) -> Result<(), Refused> {
-        let mut names = HashMap::new();
+        let mut names = Lookup::new();
         for (node, digest) in digests {
             if *node == Node::ROOT {
                 return Err(Refused::Root);

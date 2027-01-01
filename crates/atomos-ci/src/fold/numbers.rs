@@ -16,7 +16,7 @@
 //! The arithmetic is only right for a count, and a date both sides changed
 //! is no count: every line merged by it is said, so that it is read.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use super::merge::{Conflict, Element, Piece, Resolver, Unresolved};
 
@@ -31,9 +31,9 @@ const WHOLE: char = '\u{2}';
 /// two lines alike but for their numbers are never taken for each other.
 #[must_use]
 pub fn elements(versions: [&[String]; 3]) -> [Vec<Element>; 3] {
-    let mut twice: HashMap<String, bool> = HashMap::new();
+    let mut twice: BTreeMap<String, bool> = BTreeMap::new();
     for version in versions {
-        let mut counted: HashMap<String, usize> = HashMap::new();
+        let mut counted: BTreeMap<String, usize> = BTreeMap::new();
         for line in version {
             *counted.entry(skeleton(line)).or_default() += 1;
         }

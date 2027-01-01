@@ -27,7 +27,7 @@
 //! excluded -- tagged as a cache, or another file system's -- is held
 //! without them.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_matching::{Candidate, Match, Pattern, Rank};
 use atomos_syscall::fs::FileHandle;
@@ -36,7 +36,7 @@ use atomos_syscall::fs::FileHandle;
 /// (`fsid`, statfs(2)) and its handle there. A handle is unique within its
 /// file system alone, and one index holds the home's file system and the
 /// datasets beneath it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Identity {
     /// The file system's identifier.
     pub filesystem: [i32; 2],
@@ -145,7 +145,7 @@ pub struct Names {
     /// The bytes of the arena and of the written names that no node uses.
     garbage: usize,
     /// Each known identity, and the directory's node it names.
-    handles: HashMap<Identity, Node>,
+    handles: BTreeMap<Identity, Node>,
     /// How many nodes are held, the root among them.
     held: usize,
     /// The most nodes, and the most bytes either arena, it holds:
@@ -209,7 +209,7 @@ impl Names {
             free: Vec::new(),
             free_directories: Vec::new(),
             garbage: 0,
-            handles: HashMap::new(),
+            handles: BTreeMap::new(),
             held: 1,
             most_nodes: MOST_NODES,
             most_bytes: MOST_BYTES,

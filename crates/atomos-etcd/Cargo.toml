@@ -46,6 +46,9 @@ thiserror = { workspace = true }
 # The member's server certificate for the loopback, signed as the test
 # world signs one for an address, and the cluster's authority.
 atomos-engine = { workspace = true }
+# The model checker's states seen, asked and never walked (roadmap
+# M0.784).
+atomos-lookup = { workspace = true }
 # etcd's own authority, issuing the client's certificate as k3s's does.
 atomos-pki = { workspace = true }
 # A member of etcd's stood in for over mutual TLS on the loopback

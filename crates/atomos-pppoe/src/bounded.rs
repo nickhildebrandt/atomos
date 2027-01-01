@@ -41,7 +41,7 @@ use std::num::NonZeroU8;
 /// a secret's -- and a field that borrows a password's bytes is printed by
 /// a `Debug` of its holder's that withholds them, as [`crate::ppp::pap::Request`]'s
 /// does. The length of `B`'s bytes is taken on trust to stay what it was
-/// when the field was made, as `HashMap` takes a key's `Hash`: storage whose
+/// when the field was made, as `BTreeMap` takes a key's `Ord`: storage whose
 /// bytes change under a shared reference is a logic error, which no field
 /// atomos makes has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

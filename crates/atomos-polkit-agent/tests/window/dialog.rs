@@ -3,7 +3,7 @@
 //! The dialog on its own -- its picture, its accessibility tree, a
 //! language -- and the interface's reading of polkitd's calls.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use adw::prelude::*;
@@ -245,15 +245,15 @@ fn the_interface_reads_polkitd_s_calls() {
         })
     );
     // A user written without its ID, or with one of another type, is none.
-    let mut without: HashMap<String, glib::Variant> = HashMap::new();
+    let mut without: BTreeMap<String, glib::Variant> = BTreeMap::new();
     without.insert("name".to_owned(), "ada".to_variant());
-    let mut mistyped: HashMap<String, glib::Variant> = HashMap::new();
+    let mut mistyped: BTreeMap<String, glib::Variant> = BTreeMap::new();
     mistyped.insert("uid".to_owned(), "1000".to_variant());
     let odd = (
         "a",
         "m",
         "i",
-        HashMap::<String, String>::new(),
+        BTreeMap::<String, String>::new(),
         "c",
         vec![
             ("unix-user".to_owned(), without),

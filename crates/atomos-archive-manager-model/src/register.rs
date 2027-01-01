@@ -36,7 +36,7 @@
 //! a folder would wait for the disk once a folder (15 ms on the btrfs this
 //! was measured on, 75 seconds for 5,000 folders).
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -55,7 +55,7 @@ const DIGITS: usize = 16;
 
 /// The tokens of this process's living holders, which no sweep of its own
 /// opens.
-static LIVING: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static LIVING: Mutex<Option<BTreeSet<String>>> = Mutex::new(None);
 
 /// What a partial file becomes once whole.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,7 +122,7 @@ struct Mark {
     /// The file, locked for as long as the holder lives.
     held: Locked,
     /// The folders it lists.
-    folders: HashSet<PathBuf>,
+    folders: BTreeSet<PathBuf>,
     /// Whether a partial file could not be removed: the mark is then kept
     /// for the next start to sweep.
     kept: bool,
@@ -207,7 +207,7 @@ impl Register {
             name: token,
             path,
             held,
-            folders: HashSet::new(),
+            folders: BTreeSet::new(),
             kept: false,
         })
     }
@@ -267,12 +267,12 @@ impl Register {
 }
 
 /// What `with` makes of the tokens of this process's living holders.
-fn living<T>(with: impl FnOnce(&mut HashSet<String>) -> T) -> T {
+fn living<T>(with: impl FnOnce(&mut BTreeSet<String>) -> T) -> T {
     with(
         LIVING
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .get_or_insert_with(HashSet::new),
+            .get_or_insert_with(BTreeSet::new),
     )
 }
 

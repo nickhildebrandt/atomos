@@ -28,7 +28,7 @@ fn exercise(data: &[u8]) {
         catalogue.metadata.oscal_version.split('.').next(),
         Some("1")
     );
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = std::collections::BTreeSet::new();
     for (index, control) in catalogue.controls.iter().enumerate() {
         assert!(seen.insert(control.id.as_str()), "{} twice", control.id);
         assert!(!control.id.is_empty());

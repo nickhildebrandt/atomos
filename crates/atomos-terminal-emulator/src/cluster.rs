@@ -20,7 +20,7 @@
 //! and past [`CLUSTERS_MAX`] clusters no new one is made, the character
 //! then being dropped.
 
-use std::collections::HashMap;
+use atomos_lookup::Lookup;
 
 /// The first value that stands for a cluster rather than a character
 /// (VTE's `VTE_UNISTR_START`).
@@ -38,7 +38,7 @@ pub struct Clusters {
     /// Each cluster: the value it extends and the character appended.
     decompositions: Vec<(u32, char)>,
     /// The cluster of each extension made.
-    compositions: HashMap<(u32, char), u32>,
+    compositions: Lookup<(u32, char), u32>,
 }
 
 impl Clusters {
