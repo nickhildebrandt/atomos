@@ -422,7 +422,7 @@ mod tests {
                 format!(
                     "journal-says --within 30 --contains declared credentials read -- {filter}"
                 ),
-                format!("read-journal --output=cat {filter}"),
+                format!("read-journal -- --output=cat {filter}"),
             ]
         );
         nothing_left(root.path());
