@@ -138,6 +138,10 @@
 //! ships writes, `files:` may not and the finished image's audit holds
 //! empty: what a claim's breaker says there is read first, and `sshd -T` says whether what it read is the policy.
 //!
+//! `/etc/pam.d/sshd`, sshd's PAM stack, written whole as well: Debian's,
+//! line for line, but for its read of `/etc/default/locale`, whose place
+//! the command line's locale takes.
+//!
 //! **The port is not configurable.** A non-standard port is obscurity, and the
 //! firewall already decides who may reach it — `reachable_from` is a firewall
 //! statement and is read by [`crate::firewall`], not here.
@@ -154,7 +158,7 @@ use atomos_config::expectations::{
 };
 use atomos_config::layers::Layer;
 use atomos_config::openings::SSH_PORT;
-use atomos_config::schema::{Config, KEYGEN, at};
+use atomos_config::schema::{Config, KEYGEN, at, command_line_session};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -189,6 +193,9 @@ const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     prerequisites: &[],
     passed: None,
 };
+
+/// sshd's PAM stack: the service's name is sshd's own, compiled in.
+const STACK: &str = "/etc/pam.d/sshd";
 
 /// The directory OpenSSH's layout includes first, which nothing atomos
 /// ships writes and the finished image's audit holds empty: where a
@@ -660,6 +667,15 @@ const ROOT: &str = "root";
 /// does not, the key sealed to the TPM and opened from it (decision 0065).
 fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<(), Error> {
     apt::install(build, &Request::declared(step)?)?;
+    let stack = SystemFile {
+        path: STACK.to_owned(),
+        contents: sshd_stack(),
+        because: "Debian's, its sessions speaking the command line's locale (decision 0413 point \
+                  6), written whole"
+            .to_owned(),
+    };
+    debians_stack(build.image, &stack)?;
+    systemfile::install(build.image, &stack)?;
     make_the_key(build.image, kept)?;
     systemd::presets::enable(
         build.image,
@@ -684,6 +700,138 @@ fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<
     // The way its administrators reach the machine: a version without it is
     // one nobody mends from afar (Q-383).
     systemd::boot_check(build.image, ID, &CHECKED, systemd::Failed::declared(step)?)
+}
+
+/// sshd's PAM stack as Debian's openssh-server 1:10.0p1-7+deb13u4 installs
+/// it at [`STACK`], byte for byte: the text atomos's stack is made from, and
+/// the one the build requires the package's to be ([`debians_stack`]).
+const DEBIANS_STACK: &str = "# PAM configuration for the Secure Shell service
+
+# Standard Un*x authentication.
+@include common-auth
+
+# Disallow non-root logins when /etc/nologin exists.
+account    required     pam_nologin.so
+
+# Uncomment and edit /etc/security/access.conf if you need to set complex
+# access limits that are hard to express in sshd_config.
+# account  required     pam_access.so
+
+# Standard Un*x authorization.
+@include common-account
+
+# SELinux needs to be the first session rule.  This ensures that any
+# lingering context has been cleared.  Without this it is possible that a
+# module could execute code in the wrong domain.
+session [success=ok ignore=ignore module_unknown=ignore default=bad]        pam_selinux.so close
+
+# Set the loginuid process attribute.
+session    required     pam_loginuid.so
+
+# Create a new session keyring.
+session    optional     pam_keyinit.so force revoke
+
+# Standard Un*x session setup and teardown.
+@include common-session
+
+# Print the message of the day upon successful login.
+# This includes a dynamically generated part from /run/motd.dynamic
+# and a static (admin-editable) part from /etc/motd.
+session    optional     pam_motd.so  motd=/run/motd.dynamic
+session    optional     pam_motd.so noupdate
+
+# Print the status of the user's mailbox upon successful login.
+session    optional     pam_mail.so standard noenv # [1]
+
+# Set up user limits from /etc/security/limits.conf.
+session    required     pam_limits.so
+
+# Read environment variables from /etc/environment and
+# /etc/security/pam_env.conf.
+session    required     pam_env.so # [1]
+# In Debian 4.0 (etch), locale-related environment variables were moved to
+# /etc/default/locale, so read that as well.
+session    required     pam_env.so envfile=/etc/default/locale
+
+# SELinux needs to intervene at login time to ensure that the process starts
+# in the proper default security context.  Only sessions which are intended
+# to run in the user's context should be run after this.
+session [success=ok ignore=ignore module_unknown=ignore default=bad]        pam_selinux.so open
+
+# Standard Un*x password updating.
+@include common-password
+";
+
+/// Debian's read of the machine's locale in [`DEBIANS_STACK`], with the two
+/// lines that say why: the one part of Debian's stack atomos's takes out.
+const DEBIANS_LOCALE_READ: &str =
+    "# In Debian 4.0 (etch), locale-related environment variables were moved to
+# /etc/default/locale, so read that as well.
+session    required     pam_env.so envfile=/etc/default/locale
+";
+
+/// Where a package would ship sshd's stack for PAM to prefer over nothing
+/// in `/etc`: a stack there is one atomos's in [`STACK`] would hide unseen.
+const VENDOR_STACK: &str = "/usr/lib/pam.d/sshd";
+
+/// Refuses the build unless the package left sshd's stack as Debian's that
+/// atomos's is made from, or left none: atomos writes its own whole, so a
+/// line a Debian update adds or changes would otherwise be dropped unseen,
+/// and a stack moved to [`VENDOR_STACK`] hidden. Where the package left none
+/// at either place, atomos's hides nothing. A stack that is already `ours`
+/// as [`systemfile::install`] writes it, its header included, is no
+/// package's: an image whose openssh-server was installed with atomos's
+/// stack in place keeps it, dpkg keeping a changed conffile, and the step
+/// writes the same again -- the allowance the locale module gives `run0`'s.
+fn debians_stack(image: &Rootfs, ours: &SystemFile) -> Result<(), Error> {
+    let ours = systemfile::headed(ours);
+    let changed = if image.exists(VENDOR_STACK) {
+        Some(VENDOR_STACK)
+    } else {
+        image
+            .read(STACK)
+            .is_some_and(|packaged| {
+                packaged != DEBIANS_STACK.as_bytes() && packaged != ours.as_bytes()
+            })
+            .then_some(STACK)
+    };
+    match changed {
+        None => Ok(()),
+        Some(packaged) => Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the package's sshd stack, {packaged}, is not Debian's of openssh-server \
+                 1:10.0p1-7+deb13u4, which atomos's {STACK} is made from by taking out its \
+                 read of /etc/default/locale and putting the command line's locale in its \
+                 place (decision 0413 point 6): read the package's new stack and make \
+                 atomos's from it"
+            ),
+        }),
+    }
+}
+
+/// sshd's PAM stack: Debian's ([`DEBIANS_STACK`]), line for line, but for
+/// its read of the machine's locale, [`DEBIANS_LOCALE_READ`], whose place
+/// takes the command line's locale (decision 0413 point 6): after
+/// `pam_systemd`, which Debian's sessions hold and which sets `LANG` from a
+/// person's record, and after Debian's `pam_env` of `/etc/environment`, the
+/// last line that writes the session's environment -- `pam_selinux`'s after
+/// it writes none, and the session's environment is PAM's then, as sshd
+/// gives no `SetEnv`, accepts none of the client's and reads no file of the
+/// account's ([`SSH_POLICY`]). Debian's read of `/etc/default/locale` set
+/// only the machine's locale, which the line after it took back: it served
+/// nothing once the line was there, and the line stays the last writer of
+/// each.
+fn sshd_stack() -> String {
+    DEBIANS_STACK.replacen(
+        DEBIANS_LOCALE_READ,
+        &format!(
+            "# The command line's locale (decision 0413 point 6), the last writer of the\n\
+             # session's environment.\n{}\n",
+            command_line_session()
+        ),
+        1,
+    )
 }
 
 /// Debian's unit that makes the host key, as this image runs it: on a boot
@@ -1303,7 +1451,23 @@ fn directory_of_the_sealed_key() -> Service {
 mod tests {
     use atomos_cryptography::ssh::wire::TooLong;
 
-    use super::unwritten;
+    use super::{DEBIANS_LOCALE_READ, DEBIANS_STACK, sshd_stack, unwritten};
+
+    /// Verifies: REQ-CLI-297. Technique: partition. Oracle: specification
+    /// (Debian's stack holds its read of the locale once; atomos's, made
+    /// from it, holds none of it and the command line's locale once).
+    #[test]
+    fn atomos_s_sshd_stack_takes_debian_s_locale_read_out_once() {
+        assert_eq!(DEBIANS_STACK.matches(DEBIANS_LOCALE_READ).count(), 1);
+        let ours = sshd_stack();
+        assert!(!ours.contains("envfile=/etc/default/locale"), "{ours}");
+        assert_eq!(
+            ours.matches("conffile=/etc/security/command-line-locale.conf")
+                .count(),
+            1,
+            "{ours}"
+        );
+    }
 
     /// Verifies: a revocation list the vault refuses to write stops the
     /// build, naming this module and the field. Technique: partition (the

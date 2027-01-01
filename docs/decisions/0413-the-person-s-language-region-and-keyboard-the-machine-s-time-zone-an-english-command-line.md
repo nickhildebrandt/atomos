@@ -9,9 +9,12 @@ command line); who holds the language, the region and the keyboard
 (points 1, 2 and 4) are the study languagestudy's and this record's, on
 the owner's delegation of 15:26 ("you would have to settle that too"),
 with no register row of their own yet; the command line's means (point
-6: English messages alone, the person's formats kept) the coordinator's
-(2026-12-27 21:18, R89-11, and his note to this record's review round of
-the same night for a window started from a terminal); the languages the
+6) the coordinator's (2026-12-27 21:18, R89-11, and his note to this
+record's review round of the same night for a window started from a
+terminal), its formats English as its messages since his settlement of
+dr10-1 as (a) (2026-12-29 21:00, D-20261229-2100-4, reading
+D-20261227-1936-3; written into points 1, 2 and 6 on 2026-12-31 by
+04-commandlinelocale); the languages the
 owner's (written, 20:16, D-20261227-2016); the language of mails the
 coordinator's (2026-12-27 20:28, no register row); the study's two
 questions answered by the owner (dictated, 22:53): a person changes their
@@ -83,8 +86,10 @@ translation files for the friction they caused its contributors (MCP
    person for a person Identity holds, each a value of the project's lists
    (0282 L5). A person without them takes the machine's. They reach every
    session of the person's, the desktop session and a command-line session
-   alike; in a command-line session the messages alone are English, and
-   `LANG` and the region's `LC_*` stay the person's (point 6).
+   alike, but for a command-line session, which speaks English in its
+   messages and its formats whatever the person's language (point 6;
+   D-20261229-2100-4, written 2026-12-31 in place of "the messages alone
+   are English, `LANG` and the region's `LC_*` the person's").
 
 2. **Delivery.** The one writer of user records (0317, carried by
    05-personrecords, not yet on develop) keeps a person's own values in the
@@ -93,22 +98,23 @@ translation files for the friction they caused its contributors (MCP
    of the person's desktop session as values given at the session's start,
    and every unit the session starts carries them on. A command-line
    session of the person's -- an SSH login, `run0`'s session, the shell the
-   Console starts -- keeps the person's formats and takes English messages
-   alone (point 6). pam_systemd sets `LANG` from a JSON user record's
-   `preferredLanguage`, and imports its `environment`, for every session it
-   opens, an SSH login's included (pam_systemd(8), systemd 257): the
-   person's formats reach such a session by it, and the command line's
-   messages category is set after it (point 6). Each value is set once,
-   where the session arises, by the facility's own means: no shell start
-   file, no second writer of one variable. Debian's `/etc/pam.d/sshd` is
-   such a second writer as shipped: its session stack runs `pam_env.so
-   envfile=/etc/default/locale` after `@include common-session`, where
-   pam_systemd sits, so the machine's `LANG` and `LC_*` would overwrite the
-   person's, and a German person logging in over SSH to an en_GB machine
-   would get en_GB dates. That line is placed before pam_systemd in atomos's
-   sshd stack: the machine's file serves a person without a language and
-   region of their own, and pam_systemd's values from the person's record
-   come after it. Carried by 04-commandlinelocale.
+   Console starts -- takes neither the person's values nor the machine's:
+   it speaks English, its messages and its formats (point 6;
+   D-20261229-2100-4, written 2026-12-31 in place of "keeps the person's
+   formats and takes English messages alone"). pam_systemd sets `LANG`
+   from a JSON user record's `preferredLanguage`, and imports its
+   `environment`, for every session it opens, an SSH login's included
+   (pam_systemd(8), systemd 257): the command line's locale is set after
+   it (point 6). Each value is set once, where the session arises, by the
+   facility's own means: no shell start file, no second writer of one
+   variable. Debian's `/etc/pam.d/sshd` is a second writer as shipped: its
+   session stack reads the machine's `/etc/default/locale` (`pam_env.so
+   envfile=/etc/default/locale`) after pam_systemd. Since the command
+   line's locale is the last writer of every locale variable in that
+   stack, the read serves nothing there, and atomos's sshd stack, which
+   the ssh module writes whole, leaves it out (04-commandlinelocale,
+   2026-12-31; the earlier text placed it before pam_systemd, for the
+   person's formats this point no longer gives a command line).
    **A person's own change** (the owner, 2026-12-27 22:53, D-20261227-2253-6, answering the study's
    question 1: "may every person change their own language? Yes; the
    project can preset it ... all user-space settings can be preset or
@@ -189,8 +195,13 @@ translation files for the friction they caused its contributors (MCP
    the documentation is English and on the web alone, there are no manual
    pages, and `--help` is the only help in the terminal (Q-421;
    D-20261223-0311; the owner, 2026-12-27 19:12, D-20261227-1912-7). The
-   language of the command line is its messages alone: dates, numbers,
-   money, sorting and the character set stay the person's (point 1).
+   language of the command line is its messages and its formats: dates,
+   numbers, money and sorting are English too, the character set UTF-8,
+   and only the keyboard is the person's (the coordinator's settlement of
+   dr10-1 as (a), 2026-12-29 21:00, D-20261229-2100-4, by the owner's
+   "at most one sets the keyboard differently, but otherwise it is always
+   English"; written 2026-12-31 in place of "its messages alone: dates,
+   numbers, money, sorting and the character set stay the person's").
    - **Why** (his reasons, and ours): English is the first language of
      computing; one language is the cleanest, and a translated command line
      is a mixture -- translated sentences beside English names, options,
@@ -199,8 +210,9 @@ translation files for the friction they caused its contributors (MCP
      on every machine, and no catalogue of some 1,850 sentences around
      `atomos` waits to be translated with every new one.
    What follows is the means to his rule, the coordinator's (2026-12-27
-   21:18, R89-11; his note to this record's review round for a window),
-   not his words.
+   21:18, R89-11; his note to this record's review round for a window;
+   his settlement of 2026-12-29 21:00, D-20261229-2100-4, for the
+   formats), not his words.
    - **atomos's own commands** carry no catalogue and no lookup: the text
      is the source (CLI-074, CONTRIBUTING §1), errors said in English by
      their `Display` (§6). A warning or finding keeps the catalogue's
@@ -212,32 +224,49 @@ translation files for the friction they caused its contributors (MCP
      questions, rows and catalogue entries, not errors); CLI-091's code,
      once errors have codes, is its own rule and stands.
    - **Every program in a terminal:** a command-line session -- an SSH
-     login, `run0`'s session, the shell the Console starts -- sets
-     `LC_MESSAGES=C.UTF-8` and clears `LANGUAGE`, and sets nothing else:
-     its messages are the source text, English, and its `LANG` and the
-     region's `LC_*` stay the person's, so dates, numbers, money and
-     sorting are the person's and the character set UTF-8. Never `LANG=C`
-     or `LC_ALL=C` for a person's session. With the messages category's
-     locale C, glibc ignores `LANGUAGE` (glibc 2.41: `LANG=de_DE.UTF-8
-     LC_MESSAGES=C.UTF-8 LANGUAGE=de` gives `ls`'s error in English and
-     `date`'s day and month and `printf`'s decimal comma in German);
-     clearing it keeps English any program that reads `LANGUAGE` itself.
-     It is set once where that session arises, after pam_systemd and after
-     the machine's file (point 2), by the
-     facility's own means -- the PAM stacks of sshd and of `run0`
-     (`systemd-run0`) and the Console's start of its shell -- never by a
-     shell start file and never at each command. `run0`'s command inherits
-     the service manager's environment (run0(1)), so its formats are the
-     machine's and its messages English by the same line.
+     login, `run0`'s session, the shell the Console starts -- runs with
+     `LANG=C.UTF-8` and no `LC_*` and no `LANGUAGE`, of the person's or of
+     the machine's: its messages are the source text, English, and its
+     dates, numbers, money and sorting are English too, the character set
+     UTF-8. Never a locale without UTF-8 (`LANG=C`, `LC_ALL=C`). It is set
+     once where that session arises, after every other writer of the
+     session's environment -- pam_systemd's values from a person's record,
+     the machine's file, the service manager's environment --, by the
+     facility's own means, never by a shell start file and never at each
+     command: for an SSH login and `run0`'s session the last line of their
+     PAM session stacks, pam_env with a file of atomos's
+     (`/etc/security/command-line-locale.conf`) that sets `LANG` and takes
+     every other locale variable away; for the Console's shell the
+     transient unit its host starts, with `LANG=C.UTF-8` in its
+     `Environment=` and every other locale variable in its
+     `UnsetEnvironment=`, which systemd applies last. `run0`'s command
+     inherits the service manager's environment (run0(1)), the machine's
+     `/etc/locale.conf`, and takes the command line's locale by the same
+     line. (Written 2026-12-31, D-20261229-2100-4, in place of "sets
+     `LC_MESSAGES=C.UTF-8` and clears `LANGUAGE`, and sets nothing else ...
+     its `LANG` and the region's `LC_*` stay the person's".)
    - **A window started from a terminal** speaks the person's language: a
      desktop program run from the Console's shell is started by the
      session's one launcher as the program's own unit (D-20261223-0802; an
      application a user of its own, 0393 F6 (a)), which carries the
-     session's values of point 2, never the shell's environment.
-   - **The builder:** `04-commandlinelocale` builds the messages category
-     of all three sessions and the window's start, with claims of both
-     halves on a running machine: English messages, the person's formats,
-     and a window from the Console in the person's language.
+     session's values of point 2, never the shell's environment. Built by
+     04-personlanguage, with a person's own language (the coordinator's
+     decisions-r10, 2026-12-29). Until then such a window opens English:
+     a program the Console's shell starts, not yet running, takes the
+     shell's `C.UTF-8`. On a machine whose language is German, before the
+     command line's locale, it took the service manager's `LANG` and
+     opened German. That step back is accepted until 04-personlanguage,
+     a condition of 1.0, whose start covers the machine's language for a
+     person without one too; nothing interim is built (written
+     2026-12-31, the review of commandlinelocale, finding 1; the
+     coordinator's ruling of 2027-01-01).
+   - **The builders:** `04-commandlinelocale` built the command line's
+     locale of all three sessions (roadmap M3.402), with claims on a
+     running machine whose language is German: English messages and
+     English formats, for root and for a person, while its services and
+     its desktop speak German; 04-personlanguage builds the window's start
+     from a terminal, a condition of 1.0 (the coordinator's ruling of
+     2027-01-01).
    - **Not here:** what a foreign or adopted program's catalogues are kept
      for (the desktop and the services, Q-055 and Q-519), the atomos
      Shell's (fish's) among them, is their carriers'; in a command-line
@@ -406,9 +435,10 @@ translation files for the friction they caused its contributors (MCP
 - The briefs written for the translated command line (05-clitranslated,
   06-clitranslations) are withdrawn by the coordinator; the person's
   language, the person's keyboards and the automatic zone are their own
-  briefs' (04-personlanguage, 04-personkeyboard, 04-zoneautomatic), and the
-  command line's messages category of point 6, with a window's start from
-  a terminal, is 04-commandlinelocale's.
+  briefs' (04-personlanguage, 04-personkeyboard, 04-zoneautomatic), the
+  command line's locale of point 6 is 04-commandlinelocale's, and a
+  window's start from a terminal 04-personlanguage's, a condition of 1.0
+  (the coordinator's ruling of 2027-01-01).
 
 ## Alternatives refused
 
@@ -434,9 +464,12 @@ translation files for the friction they caused its contributors (MCP
   catalogue (`libc.mo`, an errno's text) serves the desktop's programs too,
   so a terminal would still speak the person's language in part, or the
   desktop lose words; the messages category alone holds every program.
-- **The whole session in `C.UTF-8` (`LANG=C.UTF-8`, no `LC_*`):** English
-  words throughout, but a German person's dates, decimal commas and
-  sorting change in the terminal, and a window run from it would open in
-  English, against "the desktop is multilingual"; the coordinator refused
-  it (2026-12-27 21:18, R89-11): never `LANG=C` or `LC_ALL=C` for a
-  person's session.
+- **The messages alone in `C.UTF-8` (`LC_MESSAGES=C.UTF-8`, the person's
+  `LANG` and `LC_*` kept):** the coordinator's first means (2026-12-27
+  21:18, R89-11), replaced by his settlement of dr10-1 as (a) (2026-12-29
+  21:00, D-20261229-2100-4): a terminal that writes the person's dates and
+  decimal commas is not "always English", and a script's `printf '%.1f'
+  3.5` is refused under a decimal comma (clarity round 39, T39-9). The
+  whole session in `C.UTF-8` is the means since; a window run from the
+  terminal keeps the person's language by the launcher's start, not the
+  shell's environment.
