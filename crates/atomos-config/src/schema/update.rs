@@ -401,6 +401,15 @@ pub const FALLBACK_TIMER: &str = "atomos-update-fallback.timer";
 /// written without, falls back.
 pub const FLOOR: &str = "atomos-update-floor.service";
 
+/// The unit that lays atomos's NV indices in the machine's TPM at the first
+/// start of an installation (`atomos-update floor lay`; decision 0094 as
+/// amended 2026-12-31): where the installation's mark is on the ESP
+/// (`atomos_image::disk::INDICES_TO_LAY`), before `sysinit.target` -- so
+/// before anything that is not atomos's runs, every unit of systemd's
+/// default dependencies after it -- and before the owner hierarchy is
+/// closed (06-tpmownerauth, whose unit comes after it).
+pub const LAY: &str = "atomos-update-lay.service";
+
 /// The unit that checks, at every start, that the version's own
 /// administration and update networks come up as NetworkManager says it
 /// (`atomos-update networks held`; REQ-UPDATE-247, the archreview-r78

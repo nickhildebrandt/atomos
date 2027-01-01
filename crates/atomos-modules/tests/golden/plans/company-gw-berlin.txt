@@ -34,4 +34,5 @@ hardening	Load the enforced AppArmor profiles at each start
 layers	Place the base and the workload in slices, PID 1 beside the base
 openssl	Hold every program's TLS to the cryptography standard
 sleep	Never sleep: lid, keys and idling ignored
+updates	Write the unit that lays atomos's NV indices at the first start
 keyring	Write the units that run atomos-keyring

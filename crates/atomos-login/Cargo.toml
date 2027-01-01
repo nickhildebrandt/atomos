@@ -103,6 +103,11 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The anchor's readings and what is asked of it, which the tests' stand-in
+# of the persons' records' anchor answers by.
+atomos-ledger = { workspace = true }
+# The clock the indices are laid on, in the tests on a software TPM.
+atomos-monotonic = { workspace = true }
 # What the program is linked against (decision 0039), and the categories
 # a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }

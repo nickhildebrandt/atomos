@@ -24,11 +24,11 @@ use atomos_journal::message::login::{
     ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
     LOGIN_AUTHENTICATED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED,
     LOGIN_LOCKED_OUT, LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_OFFLINE_TRY_WAITS,
-    LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED,
-    LOGIN_STEP_MISSING, LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED,
-    LOGIN_STORE_KEY_NOT_OPENED, LOGIN_STORE_KEY_PREVIOUS_WRONG, LOGIN_STORE_KEY_REPLACED,
-    LOGIN_STORE_KEY_RESEALED, LOGIN_STORE_KEY_SET_ASIDE, LOGIN_TPM_START_UNORDERLY,
-    LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
+    LOGIN_PASSWORD_COMPROMISED, LOGIN_RECORD_NOT_LISTED, LOGIN_RECORDS_UNANCHORED, LOGIN_REFUSED,
+    LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_STEP_MISSING, LOGIN_STORE_KEY_HANDED,
+    LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_NOT_OPENED, LOGIN_STORE_KEY_PREVIOUS_WRONG,
+    LOGIN_STORE_KEY_REPLACED, LOGIN_STORE_KEY_RESEALED, LOGIN_STORE_KEY_SET_ASIDE,
+    LOGIN_TPM_START_UNORDERLY, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
 };
 use atomos_journal::{Priority, Recorded};
 use atomos_json::{Value, json};
@@ -42,6 +42,7 @@ use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
 use atomos_secret::{KEY, SecretBox, SecretString};
 use atomos_testkit::descriptors::Full;
 use atomos_testkit::timeout::Timeout;
+use atomos_tpm::person::{Manifest, record_digest};
 
 use common::{Bed, Fault, Made};
 
@@ -1854,9 +1855,30 @@ fn alice_s_aside(bed: &Bed) -> std::path::PathBuf {
     std::path::PathBuf::from(aside)
 }
 
-/// alice's record written as `text` before her login.
+/// alice's record written as `text` before her login, and listed.
 fn kept_before(bed: &Bed, text: &str) {
-    std::fs::write(alice_s_record(bed), text).expect("her record");
+    written_listed(&alice_s_record(bed), text);
+}
+
+/// The record at `file` written as `text`, and the manifest beside it
+/// listing it so, under the bed's records' key -- as the daemon lists a
+/// record it writes; its anchor as it was.
+fn written_listed(file: &std::path::Path, text: &str) {
+    std::fs::write(file, text).expect("the record");
+    let key = SecretBox::new(Box::new(common::RECORDS));
+    let place = file.with_file_name(store_key::MANIFEST);
+    let mut manifest = match std::fs::read_to_string(&place) {
+        Ok(kept) => Manifest::read(&kept, &key).expect("the manifest"),
+        Err(_) => Manifest::default(),
+    };
+    let name = file
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a name");
+    manifest
+        .records
+        .insert(name.to_owned(), vec![Some(record_digest(text))]);
+    std::fs::write(&place, manifest.written(&key).expect("written")).expect("the manifest");
 }
 
 /// alice's record of [`SEALED`] sealed under `password` before her
@@ -1875,7 +1897,7 @@ fn sealed_before_of(bed: &Bed, uid: u32, password: &str) {
         &SecretString::from(password),
     )
     .expect("sealed");
-    std::fs::write(record_of(bed, uid), text).expect("the record");
+    written_listed(&record_of(bed, uid), &text);
 }
 
 /// alice logs in at the greeter, which starts her session.
@@ -2500,6 +2522,61 @@ fn a_transaction_without_one_password_opens_nothing_and_is_said() {
     assert_eq!(
         said_of(&bed, &LOGIN_STORE_KEY_NOT_OPENED, Priority::Warning),
         [about("alice", "greeter", 0, &[])]
+    );
+}
+
+/// Verifies: REQ-VAULT-363. Technique: scenario -- a record put back,
+/// and the records' manifest under another key. Oracle: specification.
+///
+/// alice's record put back from before her password was changed is in no
+/// state the manifest lists: she is let in, her store key is neither
+/// opened nor handed, and it is said as a record not listed; a manifest
+/// under another key holds every record to nothing, said as the records
+/// unanchored.
+#[test]
+fn a_record_put_back_or_a_manifest_not_the_key_s_lets_the_person_in_and_is_said() {
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "right");
+    let file = alice_s_record(&bed);
+    let before = std::fs::read(&file).expect("her record");
+    sealed_before(&bed, "changed");
+    std::fs::write(&file, &before).expect("put back");
+    logged_in(&bed);
+    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
+    assert_eq!(
+        said_of(&bed, &LOGIN_RECORD_NOT_LISTED, Priority::Error),
+        [about("alice", "greeter", 0, &[])]
+    );
+
+    let bed = Bed::new(&Made::default());
+    sealed_before(&bed, "right");
+    let place = persons(&bed).join(store_key::MANIFEST);
+    let manifest = Manifest::read(
+        &std::fs::read_to_string(&place).expect("the manifest"),
+        &SecretBox::new(Box::new(common::RECORDS)),
+    )
+    .expect("read");
+    let other = SecretBox::new(Box::new([0x01; KEY]));
+    std::fs::write(&place, manifest.written(&other).expect("written")).expect("another's");
+    logged_in(&bed);
+    assert_eq!(bed.handed.uids(), Vec::<u32>::new());
+    assert_eq!(
+        said_of(&bed, &LOGIN_RECORDS_UNANCHORED, Priority::Error),
+        [about("alice", "greeter", 0, &[])]
+    );
+    // Its way back, the recovery that keeps the records anew; a new
+    // installation on the same TPM refused until installing renews the
+    // anchors, which 06-tpmownerauth brings -- promised as no way back
+    // before it is there (D-20261231-1910-2; the coordinator's ruling 2 on
+    // review2, decision 1).
+    let remedy = LOGIN_RECORDS_UNANCHORED.logged().expect("logged").remedy;
+    assert!(
+        remedy.contains("recovers it under the administrator's key")
+            && remedy.contains("A new installation on this TPM is refused the same way")
+            && remedy.contains("06-tpmownerauth")
+            && !remedy.contains("installed anew")
+            && !remedy.contains("two ways back"),
+        "{remedy}"
     );
 }
 

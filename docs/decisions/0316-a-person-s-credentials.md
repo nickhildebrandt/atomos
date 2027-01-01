@@ -19,7 +19,8 @@ when this record was written) · [Q-087](../QUESTIONS.md#settled), Q-349, Q-384,
 Q-575, Q-577 · **Amended by:** D-20261229-1822 and D-20261229-1816 (the owner, 2026-12-29: no browser
 extension and no web app for the password manager, before or after 1.0, and other devices reached by
 atomos running on them; the amendment of 2026-12-29 below); D-20261225-0833, -0837 and -0844-2 (the
-owner, 2026-12-25: synchronised through the control plane alone; point 6, amended 2026-12-31)
+owner, 2026-12-25: synchronised through the control plane alone; point 6, amended 2026-12-31); the block 03-ledgergeneration, 2026-12-31
+(attack-r21-3: the persons' records held to an anchor in the TPM; point 4's amendment of that day)
 
 ## Context
 
@@ -130,7 +131,23 @@ escrowed to the project (M10.16).
    first to the person's own line of 0270's throttle (amended the same day) and goes to the TPM only
    while its count of failures stands below the machine's gate -- its `maxTries` less four where its
    lockout authorization is set, four where it is clear --; a person held is let in and told when
-   their passwords and keys open. Collection keys are wrapped to every current device of every
+   their passwords and keys open.
+   *Amended 2026-12-31* (03-ledgergeneration, attack-r21-3; REQ-VAULT-363): the records are held to an anchor
+   in the TPM, a monotonic counter at `0x01A70010` and the record of its begin at `0x01A70011`
+   ([0094](0094-one-state-model.md)'s table), so that a record put back after a password change does
+   not open with the password before. A manifest beside them, `manifest`, lists each record by the
+   SHA-256 of its text -- one state, or two while a change is under way -- and the count its anchor
+   was asked to reach as it was written, under HMAC-SHA-256 with the persons' records' key: derived
+   from the machine's unlock key K under its own label (`atomos persons' records`) by the keyring,
+   which opens K, and handed to the login daemon alone. Each change lists the record's state before
+   and after it, raises the anchor, writes the record, lists the state after alone and raises the
+   anchor again: cut off anywhere, the manifest takes what the files are. A record in no state the
+   manifest lists is refused before any password is tried with it; a manifest behind its anchor,
+   carrying a count while the anchor was never begun, or carrying the begin itself -- the first
+   manifest is written after the begin, one count above it, as anyone who reaches the TPM can write
+   the begin's record --, is refused; neither is repaired. A record gone
+   is no copy put back, and a new one is made as before. The naming key lies outside the manifest:
+   its file put back names the records it named, and every record is held by the manifest. Collection keys are wrapped to every current device of every
    member and to every member's recovery key, each wrap naming its recipient's suite from a closed list
    (today HPKE ML-KEM-1024 + P-384, HKDF-SHA-384, AES-256-GCM); synchronised entries are sealed with
    AES-256-GCM under a key derived once per entry with a fresh salt drawn inside the seal; signatures

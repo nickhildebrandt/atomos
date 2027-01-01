@@ -374,6 +374,10 @@ since the last orderly shutdown, which a power cut is not:
 | `0x01A7000B` | `NvIndex::RecordBegun` | ordinary, as `0x01A70004` | the count the machine record's anchor was begun at | [0304](0304-the-boot-side-heals-itself.md) |
 | `0x01A7000E` | `NvIndex::MemberAnchor` | counter, as `0x01A70001` | the sites' agreement member's anchor: how often its etcd state was kept past a start | [0081](0081-the-site-switch-by-majority.md) |
 | `0x01A7000F` | `NvIndex::MemberBegun` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the member's anchor was begun at | [0081](0081-the-site-switch-by-majority.md) |
+| `0x01A70010` | `NvIndex::PersonsAnchor` | counter, as `0x01A70001` | the persons' records' anchor: how far their manifest has come | [0316](0316-a-person-s-credentials.md) |
+| `0x01A70011` | `NvIndex::PersonsBegun` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the persons' records' anchor was begun at | [0316](0316-a-person-s-credentials.md) |
+| `0x01A70012` | `NvIndex::DeviceVaultAnchor` | counter, as `0x01A70001` | the device vault's anchor: how far its file has come | [0019](0019-the-vault-sealed-whole.md) |
+| `0x01A70013` | `NvIndex::DeviceVaultBegun` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the device vault's anchor was begun at | [0019](0019-the-vault-sealed-whole.md) |
 
 No index takes `0x01A70005` to `0x01A70008`, `0x01A7000C` or
 `0x01A7000D`: the vault's former mark (below), which a TPM laid before may
@@ -472,6 +476,54 @@ before they land are two more: `0x01A7000C`, sealroot's gate, and
 reservation of 2026-12-29 23:04 and D-20261230-0516-8), among
 `atomos_cryptography::tpm_policy::nv::Reserved`, the one list of them,
 which no index takes.
+
+Amended 2026-12-31 (block 03-ledgergeneration; the coordinator's answer
+(d) of that day): **every way that makes a machine has its indices laid by
+one function** -- atomos Setup, `atomos install`, the installer medium and
+`atomos test`'s stand-in for Setup. `atomos install` writes the disk on
+the administrator's machine, which reaches no TPM of the installed one;
+Setup runs on the machine, but in the medium's start, whose PCR 7 the
+record need not be written under (its own branch of the record's policy
+comes with the owner's authorization, above). So the installed system's
+first start lays them. Every disk atomos lays out with a
+system carries the installation's mark on its ESP,
+`EFI/ATOMOS/NV.NEW` (`atomos_image::disk::INDICES_TO_LAY`), beside the
+mark that the SSH host key is to be made; the first start that finds it
+asks the one lay, `atomos_tpm::nv::first_start` -- `lay`, the minimum
+counted to the day of the version that runs, where the TPM holds no index
+at any of atomos's handles, or to finish a lay cut off before its end (the
+first indices in their order and none after, or every one with the record
+never written); nothing where it holds any other set -- and takes the mark
+away
+(`atomos-update-lay.service`, `atomos-update floor lay`). The unit is
+written on every machine whose indices are laid, by the condition the
+test's stand-in is fitted by (`atomos_test_image::fitting::lays_indices`):
+with the updater's units where the machine takes updates, and by a step of
+its own where it takes none and its vault opens at boot, whose keyring holds
+the device vault to its anchor. The test's stand-in asks the same function,
+before it. **Its order is part of the
+lay:** with no default dependencies, after the TPM's device and systemd's
+units that measure into a PCR or make the storage key, and before
+`sysinit.target` and the keyring -- so before every unit that keeps
+systemd's default dependencies, everything that is not atomos's among them,
+and before the device vault is held to its anchor -- and before the owner
+hierarchy is closed: 06-tpmownerauth's unit, which sets the owner's
+authorization, is ordered after it, as a lay after it would be refused by
+the TPM (`TPM_RC_BAD_AUTH`) and leave the mark for every start after. The
+modules' test of the unit holds the order. **Never for a store that holds a
+record:** the lay defines each store's anchor and leaves it never begun;
+only a store's making begins it, before its first copy, so that no copy
+carries the begin itself (`atomos_ledger::anchor::refused`). The ESP is not signed, so the mark can be
+put back: beside indices the TPM holds it lays nothing, said as a warning
+(`indices-found-at-first-start`); with the TPM cleared it lays them anew,
+and every store anchored before -- its anchor read as never begun -- is
+refused by its holder (`atomos_tpm::anchor::taken`), never begun over, as
+the TPM's oracle of the first start holds
+(`the_first_start_lays_once_and_a_mark_laid_again_beside_a_store_refuses_it`).
+A counter laid anew counts on from above every count the TPM ever had, so
+the minimum laid again is no lower than it was, and an older version that
+lays it is held below it. A lay that fails -- the TPM refused, its owner
+hierarchy another system's -- leaves the mark, and the next start lays.
 
 Amended 2026-12-23 (D-20261223-0242): `0x01A70005`, the mark that the
 vault was sealed in full, is no index of atomos's any more. It ended the

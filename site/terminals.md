@@ -112,7 +112,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
 │ Expectations  542                                                                                │
-│ Build steps   42                                                                                 │
+│ Build steps   43                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements once, by atomos      │
 │               Setup at installation                                                              │

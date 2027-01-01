@@ -306,6 +306,47 @@ fn ordered_and_granted(unit: &str, way: Unlock) {
     );
 }
 
+/// Requirement: REQ-VAULT-363 and decision 0065 as amended 2026-12-31 --
+/// a keyring that keeps a device vault holds it to its anchor in the
+/// TPM whichever way the vault opens: it is given the TPM in its role
+/// and ordered after the TPM the firmware names; one that keeps none is
+/// given the TPM on the TPM's way alone. Technique: decision table over
+/// the way the vault opens and whether a device vault is kept. Oracle:
+/// systemd.exec(5) (`DeviceAllow=`, `PrivateDevices=`,
+/// `SupplementaryGroups=`) and systemd.unit(5) (`After=`), as the role
+/// grants the device and its group.
+#[test]
+fn a_keyring_that_keeps_a_device_vault_is_given_the_tpm_whichever_way_the_vault_opens() {
+    for way in AT_BOOT {
+        for device_vault in [false, true] {
+            let image = installed(way, device_vault, None);
+            let unit = unit(&image, "atomos-keyring.service");
+            let given = device_vault || way == Unlock::Tpm;
+            let case = format!("{way:?}, a device vault kept: {device_vault}");
+            let devices: Vec<&str> = if given {
+                vec!["DeviceAllow=/dev/tpmrm0 rw"]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(set(&unit, "DeviceAllow"), devices, "{case}:\n{unit}");
+            assert_eq!(
+                holds(&unit, "SupplementaryGroups=tss"),
+                given,
+                "{case}:\n{unit}"
+            );
+            assert_eq!(
+                holds(&unit, "PrivateDevices=yes"),
+                !given,
+                "{case}:\n{unit}"
+            );
+            let after_the_tpm = set(&unit, "After")
+                .iter()
+                .any(|line| line.split([' ', '=']).any(|word| word == "tpm2.target"));
+            assert_eq!(after_the_tpm, given, "{case}:\n{unit}");
+        }
+    }
+}
+
 /// Requirement: Q-115 and decision 0031 -- the keyring opens the vault
 /// the one way the configuration names, ready once it is open or known
 /// not to, with no fallback and no retry; Q-499 -- a vault that does not
@@ -559,19 +600,21 @@ fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_fo
         };
         assert_eq!(set(&unit, "Wants"), [wants], "{unit}");
         assert!(set(&unit, "Requires").is_empty(), "{unit}");
-        // After the bus and nothing of a pool -- and, for the TPM, after every
-        // unit of systemd's that measures into a PCR before
-        // sysinit.target and after nothing of the bus's, which comes
-        // after sysinit.target: one directive, every unit.
+        // After the bus, the TPM its anchor is read from and nothing of a
+        // pool -- and, for the TPM's way, after every unit of systemd's
+        // that measures into a PCR before sysinit.target and after nothing
+        // of the bus's, which comes after sysinit.target: one directive,
+        // every unit.
         let after = match way {
             Unlock::Tpm => {
                 "After=tpm2.target systemd-tpm2-setup-early.service \
                      systemd-tpm2-setup.service systemd-pcrmachine.service \
                      systemd-pcrfs-root.service systemd-tmpfiles-setup.service atomos-early-unlock.service"
             }
-            Unlock::Hypervisor => "After=dbus.service systemd-tmpfiles-setup.service",
+            Unlock::Hypervisor => "After=dbus.service systemd-tmpfiles-setup.service tpm2.target",
             Unlock::Passphrase => {
-                "After=dbus.service systemd-tmpfiles-setup.service keyboard-setup.service"
+                "After=dbus.service systemd-tmpfiles-setup.service tpm2.target \
+                 keyboard-setup.service"
             }
         };
         assert_eq!(set(&unit, "After"), [after], "{unit}");

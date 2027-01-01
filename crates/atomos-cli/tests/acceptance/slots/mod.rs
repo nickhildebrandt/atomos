@@ -742,16 +742,16 @@ fn version_built_braked(
     let stand_in = std::fs::read(shipped("atomos-test-setup")).expect("the stand-in");
     let way = its_vault_opens(&project)
         .filter(|way| atomos_test_image::fitting::stands_in_for_setup(Some(*way)));
-    // And atomos's NV indices, which Setup defines as it installs a
-    // machine that takes updates -- as its claims say, decided as `atomos
-    // test` decides it -- the minimum counted to the version's day
-    // (decision 0094 as amended 2026-12-26).
+    // And atomos's NV indices, which the installation's first start lays
+    // -- where it takes updates or its vault opens at boot, decided as
+    // `atomos test` decides it -- the minimum counted to the version's day
+    // (decision 0094 as amended 2026-12-31; REQ-VAULT-363).
     let uki = std::fs::read(output(at, "efi")).expect("the UKI");
     let installed = crate::acceptance::building::installed_count(version);
     let fitting = atomos_test_image::fitting::TestFitting {
         breaking: fitted.breaking,
         setup: way.map(|way| (stand_in.as_slice(), way)),
-        provisioning: crate::acceptance::building::takes_updates(&uki)
+        provisioning: crate::acceptance::building::lays_indices(way, &uki)
             .then_some((stand_in.as_slice(), installed)),
         updates_said: fitted.pushed,
         laid: &laid,

@@ -213,9 +213,14 @@ impl Module for Updates {
     }
 
     /// For a machine of a project that admits an administrator, who signs
-    /// and pushes its versions (decisions 0067 and 0098).
-    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+    /// and pushes its versions (decisions 0067 and 0098); and `atomos-update`
+    /// on every machine whose vault opens at boot, whose first start it lays
+    /// atomos's NV indices at (by a step of its own where the machine takes
+    /// no updates).
+    fn runs(&self, config: &Config, program: &atomos_programs::Program) -> bool {
         config.published.is_some()
+            || (program.name == atomos_programs::UPDATE.name
+                && config.vault_opened_at_boot().is_some())
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -299,6 +304,8 @@ impl Legacy for Updates {
         if let Some(published) = published {
             steps.push(units_step(config, published));
             steps.extend(checked);
+        } else if config.vault_opened_at_boot().is_some() {
+            steps.push(lay_step());
         }
         Ok(steps)
     }
@@ -325,6 +332,9 @@ impl Legacy for Updates {
                     interfaces.split(' ').map(str::to_owned).collect()
                 });
             return units_written(step, build, &listened);
+        }
+        if step.inputs.contains_key(LAYS) {
+            return systemd::install(build.image, ID, &units::lay());
         }
         // What the step declared it installs: the updater's libraries
         // beside systemd-boot where the machine takes updates.
@@ -496,6 +506,30 @@ const SETTABLE: &str = "clock";
 /// its cluster's name, whose quorum a restart is admitted by (roadmap
 /// M5.244). None on any other machine.
 const CLUSTER: &str = "cluster";
+
+/// The input of the step that writes the lay of atomos's NV indices alone
+/// ([`lay_step`]).
+const LAYS: &str = "lays";
+
+/// The step that writes the unit laying atomos's NV indices at the first
+/// start ([`units::lay`]) on a machine that takes no updates and whose
+/// vault opens at boot: its keyring holds the device vault to its anchor
+/// in the TPM, which the lay defines (REQ-VAULT-363). Where the machine
+/// takes updates, the updater's units hold it ([`units_step`]); so every
+/// machine `atomos test` stands in for the lay on
+/// (`atomos_test_image::fitting::lays_indices`) is laid by its own image
+/// alike.
+fn lay_step() -> Step {
+    let step = Step::new(
+        ID,
+        "Write the unit that lays atomos's NV indices at the first start",
+        crate::limits::WRITES,
+    )
+    .with(LAYS, "first start");
+    systemd::written_by(&units::lay())
+        .into_iter()
+        .fold(step, Step::writes)
+}
 
 /// The input how many days the velocity brake's ledger is kept: the
 /// security evidence's period, `retention.security_evidence` (decision

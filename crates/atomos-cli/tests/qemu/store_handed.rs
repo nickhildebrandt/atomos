@@ -24,14 +24,19 @@
 //! unit, in place of the real one, which a test cannot type into; and the
 //! person's store, which no image carries before M6.29, is that program
 //! again, in a unit made of a template the test lays where systemd reads
-//! runtime units. What the guest's programs and the daemon say is printed
-//! under a line that starts with `READ store-handed`.
+//! runtime units. The persons' records' key the keyring hands the daemon's
+//! own unit is a test's key handed as a credential, and the lay of atomos's
+//! NV indices a desktop's first start asks once its device vault is derived
+//! (part 2 of 03-ledgergeneration) is `atomos test`'s stand-in, run once.
+//! What the guest's programs and the daemon say is printed under a line
+//! that starts with `READ store-handed`.
 
 use std::path::Path;
 
 use atomos_journal::message::login::{
-    LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_OFFLINE_TRY_WAITS, LOGIN_STORE_KEY_HANDED,
-    LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_RESEALED, LOGIN_TPM_START_UNORDERLY,
+    LOGIN_OFFLINE_TRIES_USED_UP, LOGIN_OFFLINE_TRY_WAITS, LOGIN_RECORDS_UNANCHORED,
+    LOGIN_STORE_KEY_HANDED, LOGIN_STORE_KEY_NOT_HANDED, LOGIN_STORE_KEY_RESEALED,
+    LOGIN_TPM_START_UNORDERLY,
 };
 use atomos_login::server::{
     NOT_HANDED, NOT_OPENED, PREVIOUS, PREVIOUS_WRONG, opens_later, stays_locked,
@@ -74,6 +79,23 @@ const OLDER: &str = "/var/lib/store-handed-offline";
 /// The test's PAM stacks' directory, bound over `/etc/pam.d` for the
 /// daemon alone.
 const STACKS: &str = "/run/store-handed/pam.d";
+
+/// The persons' records' key the test hands the daemon, as the keyring
+/// derives one from the machine's unlock key on a machine whose wiring is
+/// built (decision 0316 point 4 as amended 2026-12-31; M22.16).
+const RECORDS_KEY: &str = "/run/store-handed/records-key";
+
+/// The stand-in for the installation's lay of atomos's NV indices, which a
+/// desktop's first start asks once its device vault is derived (decision
+/// 0094 as amended 2026-12-31): `atomos test`'s own program.
+const LAY: &str = "/run/store-handed/lay";
+
+/// The persons' records as the daemon kept them before the password was
+/// changed: what is put back behind their anchor.
+const BEFORE: &str = "/run/store-handed/persons-before";
+
+/// Where the daemon keeps the persons' records.
+const RECORDS: &str = "/var/lib/atomos-persons";
 
 /// The person whose key it is.
 const PERSON: &str = "ada";
@@ -125,10 +147,12 @@ fn store_guest_built(at: &Path) -> Vec<u8> {
     std::fs::read(&program).expect("the guest's program")
 }
 
-/// The machine readied: the guest's program on it; the person's session
-/// stopped, so that the login screen's compositor takes the first
-/// console; the daemon started on the test's PAM stack, the person's
-/// password [`FIRST`]; and the login screen's unit running the guest's
+/// The machine readied: the guest's program on it; atomos's NV indices laid
+/// in its TPM by the installation's lay ([`LAY`]), the persons' records'
+/// anchor among them; the person's session stopped, so that the login
+/// screen's compositor takes the first console; the daemon started on the
+/// test's PAM stack, the person's password [`FIRST`], handed the records'
+/// key ([`RECORDS_KEY`]); and the login screen's unit running the guest's
 /// program; and [`OTHER`] among the accounts the daemon reads, her
 /// password [`OTHERS`]. The person's user ID.
 fn store_claim_readied(seated: &Seated, guest: &[u8]) -> u32 {
@@ -147,6 +171,15 @@ fn store_claim_readied(seated: &Seated, guest: &[u8]) -> u32 {
     seated.written_by_root(GUEST, guest);
     password_set(seated, PERSON, FIRST);
     password_set(seated, OTHER, OTHERS);
+    seated.written_by_root(RECORDS_KEY, &[0x5a; atomos_secret::KEY]);
+    let lay = crate::acceptance::building::shipped("atomos-test-setup");
+    seated.written_by_root(LAY, &std::fs::read(&lay).expect("the stand-in"));
+    seated.as_root(&format!("chmod 0600 {RECORDS_KEY} && chmod 0755 {LAY}"));
+    let laid = seated.as_root(&format!(
+        "{LAY} {} 360 && echo STORE-HANDED-LAID",
+        atomos_test_world::SETUP_NV
+    ));
+    assert!(laid.contains("STORE-HANDED-LAID"), "{laid}");
     // The checker pam_exec runs, given the password on its standard input
     // with `expose_authtok` and a NUL after it, holds it to the file of the
     // account pam_exec names.
@@ -184,16 +217,19 @@ fn password_set(seated: &Seated, person: &str, text: &str) {
 }
 
 /// The login daemon started as its transient unit, on the test's PAM
-/// stack and accounts: the persons' records in their place,
-/// `/var/lib/atomos-persons`, and its failed attempts and each account's
-/// tries at the TPM in its own state directory, as its unit will keep them
+/// stack and accounts, handed the persons' records' key as a credential,
+/// as the keyring hands its unit one: the persons' records in their place,
+/// [`RECORDS`], and its failed attempts and each account's tries at the TPM
+/// in its own state directory, as its unit will keep them
 /// (`atomos_config::state::ATTEMPTS`) -- both on the machine's disk, which
 /// no start of the daemon or of the machine clears.
 fn store_daemon_started(seated: &Seated) {
     seated.as_root(&format!(
         "systemd-run --unit={LOGIN_UNIT} --service-type=notify -p RuntimeDirectory=atomos-login \
          -p StateDirectory=atomos-login -p StateDirectory=atomos-persons \
-         -p BindReadOnlyPaths={STACKS}:/etc/pam.d -p BindReadOnlyPaths={PASSWD}:/etc/passwd {}",
+         -p BindReadOnlyPaths={STACKS}:/etc/pam.d -p BindReadOnlyPaths={PASSWD}:/etc/passwd \
+         -p LoadCredential={}:{RECORDS_KEY} {}",
+        atomos_login::store_key::RECORDS_KEY,
         super::greeter::login_served("/var/lib/atomos-login/attempts", OFFLINE)
     ));
 }
@@ -299,10 +335,11 @@ fn store_lockout_counter(at: &Path) -> u32 {
 }
 
 /// Verifies: REQ-SECRETS-78, REQ-SECRETS-79, REQ-SECRETS-80,
-/// REQ-VAULT-356. Technique: scenario on the desktop image, with breakers
-/// -- another unit's process at the store's socket; the TPM in its
-/// lockout. Oracle: what the machine's TPM counted, read back from its
-/// state, and what the daemon and the store's unit said.
+/// REQ-VAULT-356, REQ-VAULT-363. Technique: scenario on the desktop image,
+/// with breakers -- another unit's process at the store's socket; the
+/// records put back; the TPM in its lockout. Oracle: what the machine's
+/// TPM counted, read back from its state, and what the daemon and the
+/// store's unit said.
 ///
 /// The person's first login makes their key, and with no store to start
 /// the hand-over is said, to them and in the journal; at the next login
@@ -316,7 +353,10 @@ fn store_lockout_counter(at: &Path) -> u32 {
 /// index of the test's -- the daemon started again still names the person's record, as
 /// the naming key is sealed under `noDA` (attack-r46, D-20261230-0939 as
 /// amended 2026-12-31), and holds the password PAM took at the machine's
-/// gate, letting the person in; nothing of the daemon's reaches the TPM.
+/// gate, letting the person in; nothing of the daemon's counts at the TPM.
+/// The records from before the change put back behind their anchor
+/// (attack-r21-3), the anchor read under `noDA` in the lockout too:
+/// refused with the first password, said, never asked of the TPM.
 #[test]
 fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_password() {
     // The seated desktop, as `acceptance::desktop` gives its machine.
@@ -367,6 +407,9 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
     let handed = store_said(&seated, &second, &LOGIN_STORE_KEY_HANDED);
     assert!(handed.contains(PERSON), "{handed}");
     assert_eq!(store_takings(&seated, &store), 1);
+    // The records as they are, under the first password: kept aside, as
+    // whoever holds the disk can.
+    seated.as_root(&format!("cp -a {RECORDS} {BEFORE}"));
 
     // Changed elsewhere: the password before asked for, a typo of it said
     // and asked again, and the right one seals the key anew and hands it.
@@ -428,6 +471,7 @@ fn a_person_s_store_key_reaches_their_store_alone_and_the_tpm_counts_each_wrong_
     );
 
     let counted = store_held_in_the_lockout(&seated);
+    store_records_put_back_are_refused(&seated);
 
     seated
         .machine
@@ -715,13 +759,16 @@ fn store_said_after_the_cut(seated: &Seated, guest: &[u8]) -> u32 {
     );
     // What the machine kept of the daemon's places through the cut: the
     // test image lays neither as a kept place (the login daemon's unit,
-    // M22.16, does), so her record may be gone and made anew at her first
-    // sign-in -- no try at the TPM. At the next, the record is tried only
-    // below the gate.
-    let places = seated.as_root(&format!(
-        "ls -l {OFFLINE} /var/lib/atomos-persons 2>&1 || true"
-    ));
+    // M22.16, does), so her record may be gone. Gone, it is refused as
+    // behind its anchor; kept, it is opened below the gate and, at the
+    // gate, held.
+    let places = seated.as_root(&format!("ls -l {OFFLINE} {RECORDS} 2>&1 || true"));
     println!("READ store-handed: the daemon's places after the cut\n{places}");
+    let kept = seated.as_root(&format!("ls -A {RECORDS} 2>/dev/null | wc -l"));
+    if kept.trim() == "0" {
+        store_gone_after_the_cut(seated, after);
+        return after;
+    }
     for _ in 0..2 {
         let replies = store_login(seated, &[FIRST]);
         assert_eq!(replies.len(), 2, "{replies:?}");
@@ -745,6 +792,54 @@ fn store_said_after_the_cut(seated: &Seated, guest: &[u8]) -> u32 {
         "no failure counted after the cut"
     );
     after
+}
+
+/// Her records gone through the cut while their anchor in the TPM stands
+/// at its count: every sign-in refused before the TPM is asked, said as
+/// behind the anchor, and nothing counted past `after`, the count the cut
+/// left.
+fn store_gone_after_the_cut(seated: &Seated, after: u32) {
+    let cut = store_cursor(seated);
+    for _ in 0..3 {
+        let replies = store_login(seated, &[FIRST]);
+        assert_eq!(replies.len(), 2, "{replies:?}");
+        assert!(replies[1].contains(NOT_OPENED), "{replies:?}");
+        assert_eq!(
+            store_failures(seated),
+            after,
+            "no failure counted after the cut"
+        );
+    }
+    let refused = store_said(seated, &cut, &LOGIN_RECORDS_UNANCHORED);
+    assert!(
+        refused.contains("behind"),
+        "the records gone were not refused as behind their anchor: {refused}"
+    );
+}
+
+/// The records from before the password was changed ([`BEFORE`]) put back
+/// behind their anchor, the daemon stopped meanwhile, and the first
+/// password taken again: every record refused before the TPM is asked,
+/// said, and no key handed. The breaker, a daemon that reads no anchor,
+/// opens the old record with the old password; the TPM would count
+/// nothing new either way, so the journal says which.
+fn store_records_put_back_are_refused(seated: &Seated) {
+    // The daemon stopped, its records put back, and the same unit started
+    // again, as the other claim restarts it: a transient unit stopped stays
+    // loaded while another names it, as the login screen's orders itself
+    // after it, and systemd refuses a second of its name.
+    seated.as_root(&format!(
+        "systemctl stop {LOGIN_UNIT} && rm -rf {RECORDS} && cp -a {BEFORE} {RECORDS} && \
+         systemctl start {LOGIN_UNIT}"
+    ));
+    password_set(seated, PERSON, FIRST);
+    let put_back = store_cursor(seated);
+    store_login(seated, &[FIRST]);
+    let refused = store_said(seated, &put_back, &LOGIN_RECORDS_UNANCHORED);
+    assert!(
+        refused.contains("behind"),
+        "the records put back were not refused as behind their anchor: {refused}"
+    );
 }
 
 /// The TPM's count of authorization failures now, as the guest asks it.

@@ -34,7 +34,7 @@
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    self, Machine, Machines, booted_from, card, credential, described, workspace,
+    self, Machine, Machines, booted_from, card, credential, described, enclosing, workspace,
 };
 use atomos_testkit::simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 use atomos_testkit::timeout::Timeout;
@@ -47,7 +47,9 @@ use crate::acceptance::building::{
     built_answering, created_on_its_member, enrolled_firmware, its_raw_disk, setup_credential,
     signing_keys, started_from,
 };
-use crate::acceptance::device_vault_lost::never_makes_anew_a_device_vault_it_lost;
+use crate::acceptance::device_vault_lost::{
+    never_makes_anew_a_device_vault_it_lost, refuses_a_whole_disk_put_back_behind_its_anchor,
+};
 use crate::acceptance::device_vault_remade::makes_no_device_vault_where_its_file_went_missing;
 use crate::acceptance::founding_lost::founds_nothing_on_empty_data_after_its_data_are_lost;
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, machine_own, with_ssh_forwarded};
@@ -165,6 +167,11 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                         credential("atomos.vault", &own),
                         setup_credential(&at, &vault, &own),
                     ],
+                    // One TPM across both starts, as the one machine has: the
+                    // device vault is held to its anchor there, and a TPM
+                    // made anew would hold it behind (REQ-VAULT-363).
+                    tpm: described(&at).tpm,
+                    directory: enclosing(&[&at, &workspace]),
                     ..described(&workspace)
                 },
             )
@@ -448,6 +455,15 @@ fn a_device_vault_its_pool_lost_holds_ssh_and_is_never_made_anew() {
     // (roadmap M4.9). Each start let go of before the next.
     let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     never_makes_anew_a_device_vault_it_lost(&workspace());
+}
+
+/// Verifies: REQ-VAULT-363. Technique: scenario, with a breaker. Oracle: specification.
+#[test]
+fn a_whole_disk_written_back_behind_its_anchor_holds_ssh_and_makes_no_device_vault() {
+    // Attack-r21-3, acts-r21's whole-disk case (REQ-VAULT-363): the disk
+    // imaged before the first start and written back after it; the device
+    // vault refused behind its anchor in the TPM, never made anew.
+    refuses_a_whole_disk_put_back_behind_its_anchor(&workspace());
 }
 
 /// Verifies: REQ-VAULT-342. Technique: state-transition. Oracle: observation. Escape: ESC-53.

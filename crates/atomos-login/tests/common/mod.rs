@@ -22,6 +22,7 @@ use atomos_cryptography::tpm::Lockout;
 use atomos_journal::detail::Detail;
 use atomos_journal::{Detailed, Recorded, Recording, Sending};
 use atomos_json::Value;
+use atomos_ledger::anchor::{Asked, Reading};
 use atomos_login::caller::Caller;
 use atomos_login::offline::{OFFLINE, Offline};
 use atomos_login::places::Places;
@@ -34,6 +35,7 @@ use atomos_password_policy::throttle::Throttle;
 use atomos_secret::{KEY, Key, SecretBox, SecretString};
 use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
+use atomos_tpm::anchor::{Holder, Unanchored};
 use atomos_varlink::message::{self, Message};
 
 /// A bound for PAM's next step that a module held by the test outlasts,
@@ -234,6 +236,38 @@ const NAMES: &str = "stand-in names ";
 /// Where the persons' records are kept in a bed's directory.
 pub(crate) const PERSONS: &str = "persons";
 
+/// The persons' records' key a bed's keyring hands its daemon.
+pub(crate) const RECORDS: [u8; KEY] = [0x6b; KEY];
+
+/// The persons' records' anchor as a bed's TPM stands it in: the counter
+/// as it was last begun or raised, never begun before.
+#[derive(Default)]
+struct Counter(Option<Reading>);
+
+impl Holder for Counter {
+    fn read(&mut self) -> Result<Reading, atomos_tpm::Error> {
+        Ok(self.0.unwrap_or(Reading::Undefined))
+    }
+
+    fn asked(&mut self, asked: Asked) -> Result<(), Unanchored> {
+        match asked {
+            Asked::Nothing => {}
+            Asked::Begin => self.0 = Some(Reading::Begun(1)),
+            Asked::Raise(count) => self.0 = Some(Reading::Counted(count)),
+        }
+        Ok(())
+    }
+}
+
+/// What holds a bed's records to their anchor: the bed's records' key, and
+/// a counter never begun.
+fn anchored() -> store_key::Anchored {
+    store_key::Anchored {
+        key: Ok(SecretBox::new(Box::new(RECORDS))),
+        anchor: Box::new(Counter::default()),
+    }
+}
+
 /// Every key handed to a store, by the person's user id; refused, where
 /// set.
 #[derive(Default)]
@@ -414,6 +448,7 @@ impl Bed {
                 root.join(PERSONS),
                 Offline::open(&root.join(OFFLINE), NOW).0,
                 Box::new(Sealer(Arc::clone(&sealed))),
+                anchored(),
             ),
             stores: Box::new(Stores(Arc::clone(&handed))),
             answer_within: made.answer_within,

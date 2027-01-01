@@ -399,6 +399,55 @@ messages! {
         finding: None,
     };
 
+    /// A person's record is in no state the persons' records' manifest
+    /// lists: a copy put back, or moved from another person's name.
+    LOGIN_RECORD_NOT_LISTED = {
+        id: "login-record-not-listed",
+        message_id: 0x6ef3_44f2_12f7_4dd4_843a_9c55_c648_f859,
+        kind: Operational,
+        category: Security,
+        title: "A person's record is not the one the manifest lists, and is refused",
+        explanation: "The login daemon holds every person's record to the manifest beside \
+                      the records, which lists the SHA-256 of each record's text under a \
+                      MAC of the persons' records' key. This record's text is in no state \
+                      the manifest lists: a copy from before -- a record put back after \
+                      a password change among it -- or one moved from another person's \
+                      name. It is refused before any password is tried with it, and \
+                      nothing is repaired; the person's session runs without their store \
+                      key. The entry names the account and the record's file.",
+        remedy: "Find who laid the file there. Put the record back as the manifest lists \
+                 it, from where it was taken; otherwise the person's way back is their \
+                 recovery code.",
+        finding: None,
+    };
+
+    /// The persons' records are behind their anchor in the TPM, or not held
+    /// to it.
+    LOGIN_RECORDS_UNANCHORED = {
+        id: "login-records-unanchored",
+        message_id: 0xcfe4_9d30_a1cf_449f_b515_9a8b_7050_1c34,
+        kind: Operational,
+        category: Security,
+        title: "The persons' records are behind their anchor in the TPM, and are refused",
+        explanation: "The persons' records' manifest carries the count its anchor in the \
+                      TPM was asked to reach as it was last written. It is behind the \
+                      counter -- a copy of the records put back, the TPM cleared, the \
+                      counter raised from another system --, or carries a count while the \
+                      counter was never begun, or its MAC is not the persons' records' \
+                      key's, or the key was not handed by the keyring, or the anchor could \
+                      not be read. Every record is refused, and nothing is repaired; \
+                      persons' sessions run without their store keys. The entry names why.",
+        remedy: "Where the machine was recovered on a cleared or a new chip, the act \
+                 that recovers it under the administrator's key keeps the records anew; \
+                 where the key was not handed, see the keyring's journal. Otherwise find \
+                 who put the records back: nothing opens them until the machine is \
+                 recovered so. A new installation on this TPM is refused the same way \
+                 while the earlier installation's anchors stand: installing renews them \
+                 only under the TPM's owner authorization, which 06-tpmownerauth \
+                 (roadmap M4.64) brings and no installation holds yet.",
+        finding: None,
+    };
+
     /// A person's store key was sealed anew under a changed password.
     LOGIN_STORE_KEY_RESEALED = {
         id: "login-store-key-resealed",

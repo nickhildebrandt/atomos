@@ -128,6 +128,26 @@ pub enum NvIndex {
     MemberAnchor = 0x01A7_000E,
     /// The count the member's anchor was begun at, recorded beside it.
     MemberBegun = 0x01A7_000F,
+    /// The persons' records' anchor (decision 0316, amended 2026-12-31):
+    /// how far the manifest of every person's record on the machine has
+    /// come, a counter its one writer, the login daemon, raises after each
+    /// change of a record -- so that a record or the manifest put back is
+    /// behind it. Past the handles other blocks claim (0x01A7000A to
+    /// 0x01A7000D: the machine record's two, sealroot's gate, the TPM
+    /// service's mark of an installation; 0x01A7000E and 0x01A7000F:
+    /// sitesgroup's).
+    PersonsAnchor = 0x01A7_0010,
+    /// The count the persons' records' anchor was begun at, recorded beside
+    /// it.
+    PersonsBegun = 0x01A7_0011,
+    /// The device vault's anchor (decision 0019, amended 2026-12-31): how
+    /// far the device vault's file has come, a counter its one writer, the
+    /// keyring, raises after each write -- an instance of the one anchor
+    /// protocol, `atomos_ledger::anchor`, so that a whole file put back is
+    /// behind it.
+    DeviceVaultAnchor = 0x01A7_0012,
+    /// The count the device vault's anchor was begun at, recorded beside it.
+    DeviceVaultBegun = 0x01A7_0013,
 }
 
 /// A handle of atomos's that no [`NvIndex`] takes: one a TPM laid before
@@ -192,7 +212,7 @@ impl Reserved {
 impl NvIndex {
     /// Every index atomos Setup defines on every machine, in the order of
     /// their handles: not the [`Self::SEAT`]'s.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 11] = [
         Self::Minimum,
         Self::Proven,
         Self::LedgerAnchor,
@@ -200,6 +220,10 @@ impl NvIndex {
         Self::Vouched,
         Self::RecordAnchor,
         Self::RecordBegun,
+        Self::PersonsAnchor,
+        Self::PersonsBegun,
+        Self::DeviceVaultAnchor,
+        Self::DeviceVaultBegun,
     ];
 
     /// The sites' agreement member's two, in the order of their handles:
@@ -238,33 +262,48 @@ impl NvIndex {
             Self::MemberBegun => {
                 "the record of the count the sites' agreement member's anchor was begun at"
             }
+            Self::DeviceVaultAnchor => "the device vault's anchor",
+            Self::DeviceVaultBegun => {
+                "the record of the count the device vault's anchor was begun at"
+            }
+            Self::PersonsAnchor => "the persons' records' anchor",
+            Self::PersonsBegun => {
+                "the record of the count the persons' records' anchor was begun at"
+            }
         }
     }
 
     /// Its attributes as it is defined, `TPMA_NV_WRITTEN` aside.
     ///
-    /// - A counter -- the minimum, the ledger anchor, the record's and the
-    ///   member's anchors -- counted and read by its own empty authorization value, so that no
+    /// - A counter -- the minimum, the ledger anchor, the record's, the
+    ///   member's, the device vault's and the persons' records' anchors --
+    ///   counted and read by its own empty authorization value, so that no
     ///   hierarchy's is needed to raise it and nothing lowers it; no
     ///   dictionary-attack lockout. Not `TPMA_NV_ORDERLY`, whose count a TPM
     ///   keeps in RAM and, after a shutdown it was not told of, moves on by
     ///   as many as it might have lost.
     /// - The record of the last version proven: written by its policy alone
     ///   and read by its own empty authorization value.
-    /// - The record of the count the anchor was begun at, and the record
+    /// - The record of the count each anchor was begun at, and the record
     ///   of the latest time the machine vouches for: written and read by
     ///   their own empty authorization value.
     #[must_use]
     pub const fn attributes(self) -> u32 {
         use attribute::{AUTHREAD, AUTHWRITE, COUNTER, NO_DA, POLICYWRITE};
         match self {
-            Self::Minimum | Self::LedgerAnchor | Self::RecordAnchor | Self::MemberAnchor => {
-                AUTHWRITE | COUNTER | AUTHREAD | NO_DA
-            }
+            Self::Minimum
+            | Self::LedgerAnchor
+            | Self::RecordAnchor
+            | Self::MemberAnchor
+            | Self::DeviceVaultAnchor
+            | Self::PersonsAnchor => AUTHWRITE | COUNTER | AUTHREAD | NO_DA,
             Self::Proven => POLICYWRITE | AUTHREAD | NO_DA,
-            Self::AnchorBegun | Self::Vouched | Self::RecordBegun | Self::MemberBegun => {
-                AUTHWRITE | AUTHREAD | NO_DA
-            }
+            Self::AnchorBegun
+            | Self::Vouched
+            | Self::RecordBegun
+            | Self::MemberBegun
+            | Self::DeviceVaultBegun
+            | Self::PersonsBegun => AUTHWRITE | AUTHREAD | NO_DA,
         }
     }
 
@@ -321,9 +360,23 @@ pub enum Counter {
     RecordAnchor,
     /// [`NvIndex::MemberAnchor`].
     MemberAnchor,
+    /// [`NvIndex::DeviceVaultAnchor`].
+    DeviceVaultAnchor,
+    /// [`NvIndex::PersonsAnchor`].
+    PersonsAnchor,
 }
 
 impl Counter {
+    /// Every counter of atomos's, each once.
+    pub const ALL: [Self; 6] = [
+        Self::Minimum,
+        Self::LedgerAnchor,
+        Self::RecordAnchor,
+        Self::MemberAnchor,
+        Self::DeviceVaultAnchor,
+        Self::PersonsAnchor,
+    ];
+
     /// The index it is.
     #[must_use]
     pub const fn index(self) -> NvIndex {
@@ -332,6 +385,8 @@ impl Counter {
             Self::LedgerAnchor => NvIndex::LedgerAnchor,
             Self::RecordAnchor => NvIndex::RecordAnchor,
             Self::MemberAnchor => NvIndex::MemberAnchor,
+            Self::DeviceVaultAnchor => NvIndex::DeviceVaultAnchor,
+            Self::PersonsAnchor => NvIndex::PersonsAnchor,
         }
     }
 }
@@ -350,6 +405,10 @@ pub enum Record {
     RecordBegun,
     /// [`NvIndex::MemberBegun`].
     MemberBegun,
+    /// [`NvIndex::DeviceVaultBegun`].
+    DeviceVaultBegun,
+    /// [`NvIndex::PersonsBegun`].
+    PersonsBegun,
 }
 
 impl Record {
@@ -362,6 +421,8 @@ impl Record {
             Self::Vouched => NvIndex::Vouched,
             Self::RecordBegun => NvIndex::RecordBegun,
             Self::MemberBegun => NvIndex::MemberBegun,
+            Self::DeviceVaultBegun => NvIndex::DeviceVaultBegun,
+            Self::PersonsBegun => NvIndex::PersonsBegun,
         }
     }
 }
@@ -442,16 +503,15 @@ mod tests {
             assert_eq!(NvIndex::at(index.handle()), Some(index));
             assert_eq!(index.handle() & 0xFFFF_0000, 0x01A7_0000, "{index}");
         }
-        let mut handles: Vec<u32> = NvIndex::ALL
+        let handles: std::collections::BTreeSet<u32> = NvIndex::ALL
             .iter()
             .chain(&NvIndex::SEAT)
             .map(|index| index.handle())
             .collect();
-        handles.dedup();
         assert_eq!(
             handles.len(),
             NvIndex::ALL.len() + NvIndex::SEAT.len(),
-            "ALL and SEAT hold each once, in order"
+            "ALL and SEAT hold each once"
         );
         // The seat's are none of every machine's.
         assert!(
@@ -459,7 +519,10 @@ mod tests {
                 .iter()
                 .all(|seat| !NvIndex::ALL.contains(seat))
         );
-        assert!(handles.is_sorted());
+        // Each group in the order of its handles; the seat's lie among
+        // every machine's, below the stores' anchors.
+        assert!(NvIndex::ALL.map(NvIndex::handle).is_sorted());
+        assert!(NvIndex::SEAT.map(NvIndex::handle).is_sorted());
         // A handle atomos does not define is none of its indices.
         assert_eq!(NvIndex::at(0x01A7_0000), None);
         assert_eq!(NvIndex::at(0x0180_0101), None);
@@ -505,6 +568,8 @@ mod tests {
             NvIndex::LedgerAnchor,
             NvIndex::RecordAnchor,
             NvIndex::MemberAnchor,
+            NvIndex::DeviceVaultAnchor,
+            NvIndex::PersonsAnchor,
         ] {
             assert_eq!(counter.attributes(), 0x0204_0014, "{counter}");
             assert!(counter.counter() && !counter.policed(), "{counter}");
@@ -519,17 +584,14 @@ mod tests {
             NvIndex::Vouched,
             NvIndex::RecordBegun,
             NvIndex::MemberBegun,
+            NvIndex::DeviceVaultBegun,
+            NvIndex::PersonsBegun,
         ] {
             assert_eq!(record.attributes(), 0x0204_0004, "{record}");
             assert!(!record.counter() && !record.policed(), "{record}");
         }
         // The typed kinds are exactly the counters and the ordinary ones.
-        for counter in [
-            Counter::Minimum,
-            Counter::LedgerAnchor,
-            Counter::RecordAnchor,
-            Counter::MemberAnchor,
-        ] {
+        for counter in Counter::ALL {
             assert!(counter.index().counter(), "{counter:?}");
         }
         for record in [
@@ -538,6 +600,8 @@ mod tests {
             Record::Vouched,
             Record::RecordBegun,
             Record::MemberBegun,
+            Record::DeviceVaultBegun,
+            Record::PersonsBegun,
         ] {
             assert!(!record.index().counter(), "{record:?}");
         }
@@ -547,7 +611,7 @@ mod tests {
                 .chain(&NvIndex::SEAT)
                 .filter(|index| index.counter())
                 .count(),
-            4,
+            Counter::ALL.len(),
             "every counter is a Counter"
         );
         // None is orderly (bit 26) or deleted by policy (bit 10).
@@ -645,11 +709,13 @@ mod tests {
                 )
             })
             .collect();
-        let typed: Vec<(u32, String)> = NvIndex::ALL
+        // The table in the order of the handles, the seat's among them.
+        let mut typed: Vec<(u32, String)> = NvIndex::ALL
             .iter()
             .chain(&NvIndex::SEAT)
             .map(|index| (index.handle(), format!("{index:?}")))
             .collect();
+        typed.sort();
         assert_eq!(rows, typed);
     }
 
@@ -667,5 +733,41 @@ mod tests {
         assert!(at(0x0180_0000).owners());
         assert!(at(0x01BF_FFFF).owners());
         assert!(!at(0x01C0_0000).owners());
+    }
+
+    /// Verifies: REQ-TPM-21. Technique: boundary -- the profile's six
+    /// counters, the most a machine of atomos's holds, counted over every
+    /// group of indices a machine of each kind defines: every machine's
+    /// ([`NvIndex::ALL`]), and a seat's beside them ([`NvIndex::SEAT`]).
+    /// Oracle: specification (D-20270101-0033: no release holds a seventh;
+    /// simpler-r81-5: the chip's counters, not an enum, are counted). A
+    /// seat holds six until 48-sitescertificates (b4) puts the member's
+    /// pair back to [`Reserved`] (the coordinator's ruling of 2027-01-01
+    /// 10:1x).
+    #[test]
+    fn atomos_holds_at_most_six_counters() {
+        for counter in Counter::ALL {
+            // A new counter does not build here until it is named, and
+            // ALL holds it.
+            match counter {
+                Counter::Minimum
+                | Counter::LedgerAnchor
+                | Counter::RecordAnchor
+                | Counter::MemberAnchor
+                | Counter::DeviceVaultAnchor
+                | Counter::PersonsAnchor => {}
+            }
+            assert!(counter.index().counter(), "{counter:?}");
+        }
+        let every_machine: Vec<NvIndex> = NvIndex::ALL.to_vec();
+        let a_seat: Vec<NvIndex> = NvIndex::ALL.into_iter().chain(NvIndex::SEAT).collect();
+        for (kind, defined) in [("every machine", every_machine), ("a seat", a_seat)] {
+            let counters = defined.iter().filter(|index| index.counter()).count();
+            assert!(
+                counters <= 6,
+                "{counters} counters on {kind}: D-20270101-0033 holds a machine to the \
+                 profile's six; remove LedgerAnchor before a counter is added"
+            );
+        }
     }
 }

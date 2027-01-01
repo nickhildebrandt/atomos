@@ -585,6 +585,10 @@ fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_its_entries_its_default_
             disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
         ),
         (
+            disk::INDICES_TO_LAY.to_owned(),
+            disk::INDICES_TO_LAY_SAYS.to_vec(),
+        ),
+        (
             entries::path(version, entries::Kind::System),
             entries::installed(version, entries::Kind::System).into_bytes(),
         ),
@@ -1058,7 +1062,7 @@ fn a_disk_without_a_system_in_its_slot_carries_no_installation_s_mark() {
         assert!(
             esp.files
                 .iter()
-                .all(|(path, _)| path != disk::HOST_KEY_TO_MAKE),
+                .all(|(path, _)| path != disk::HOST_KEY_TO_MAKE && path != disk::INDICES_TO_LAY),
             "{:?}",
             esp.files.iter().map(|(path, _)| path).collect::<Vec<_>>()
         );
