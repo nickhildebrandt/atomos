@@ -1222,14 +1222,28 @@ fn a_changed_rest_under_the_same_name_is_refused_and_never_stitched() {
     assert_eq!(status, REFUSED);
     let mut changed = served(&machine, &update);
     let file = Part::System.file(NEWER);
-    changed.files.get_mut(&file).expect("the system")[5_000] ^= 1;
+    let system = changed.files.get_mut(&file).expect("the system");
+    system[5_000] ^= 1;
+    // Refused for its cause alone: the whole the rest made hashes to the
+    // changed bytes' SHA-256, where the manifest says the system's as it
+    // was signed -- the bytes on both sides hashed here.
+    let refusal = atomos_update::written::Error::Resumed {
+        part: "system",
+        from: 100,
+        source: Box::new(atomos_update::written::Error::Unheld(
+            atomos_update::esp::Unheld::Hash {
+                part: "system",
+                came: atomos_hexadecimal::encode(atomos_cryptography::digest::content(system)),
+                said: atomos_hexadecimal::encode(atomos_cryptography::digest::content(
+                    &update.system,
+                )),
+            },
+        )),
+    };
     let (status, verdict) = pushed(&machine, "b", changed);
     assert_eq!(status, 1, "{verdict:?}");
     assert!(
-        matches!(&verdict, Ok(Verdict::Failed { said })
-            if said.contains("taken up at byte 100")
-                && said.contains("is not taken, the slot is left cleared")
-                && said.contains("changed after it was signed")),
+        matches!(&verdict, Ok(Verdict::Failed { said }) if *said == atomos_error::said(&refusal)),
         "{verdict:?}"
     );
     let (system, verity) = machine.slot_b();
