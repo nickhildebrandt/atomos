@@ -622,9 +622,9 @@ pub struct Machine {
     /// The profile whose refusals the test provokes, where it does
     /// ([`Self::provoking`]): each excused at its end, and wanted.
     provoked: Option<&'static str>,
-    /// The refusals the test may provoke and need not ([`Self::excusing`]):
-    /// each excused where it came.
-    excused: Vec<atomos_test_world::refusal::Provoked>,
+    /// The refusals the test provokes, each its program's
+    /// ([`Self::excusing`]): each excused, and wanted.
+    excused: Vec<atomos_test_world::refusal::Borne>,
 }
 
 impl Machine {
@@ -1532,13 +1532,13 @@ impl Machine {
         self.provoked = Some(profile);
     }
 
-    /// The refusal `provoked` declares, which the test may provoke and need
-    /// not -- a refusal the test makes on purpose, or the kernel's record
-    /// of a start systemd refuses for want of its profile, which it does
-    /// not make every time: every refusal of that enforcer, wall and object
-    /// excused at the machine's end where it came, and no other
-    /// (D-20261227-1526-6, roadmap M4.283).
-    pub fn excusing(&mut self, provoked: atomos_test_world::refusal::Provoked) {
+    /// The refusal `provoked` declares, which the test provokes on purpose
+    /// -- one program's, by one enforcer's wall, of one call or object
+    /// ([`atomos_test_world::refusal::Borne`]): every record of it excused
+    /// at the machine's end, the same call of any other program failing the
+    /// test as ever, and the test failing where no record of it came, as it
+    /// did not provoke what it says (D-20261227-1526-6, roadmap M4.283).
+    pub fn excusing(&mut self, provoked: atomos_test_world::refusal::Borne) {
         self.excused.push(provoked);
     }
 }

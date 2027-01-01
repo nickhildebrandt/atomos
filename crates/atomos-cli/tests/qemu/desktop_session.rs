@@ -9,52 +9,49 @@
 //! headless names the GPU's render node a software rasteriser draws on and
 //! tells its clients none (roadmap M22.467); and a session that fails for
 //! good giving the screen to the consoles, and one whose compositor was
-//! killed coming back as its lock's record says --; a timer of the Clocks' alarm
-//! service waking the suspended machine at its end (decision 0138,
+//! killed coming back as its lock's record says --; a timer of the Clocks'
+//! alarm service waking the suspended machine at its end (decision 0138,
 //! measurement 0127); sound played and recorded through a card under the
 //! sound services' confinement (decision 0220, measurement 0157), and the
 //! card hosted by PipeWire's own daemon with no session manager (roadmap
-//! M22.619, decision 0332); and the
-//! compositor's frames drawn by their damage, each held to the same frame
-//! drawn whole, and measured (roadmap M22.6, measurement 0155). And the
-//! session as its person finds it under Secure Boot, where no app runs
-//! until it is opened and every app, opened, draws (M12.1), and its time
-//! from the kernel's start to the compositor serving
-//! (measurement 0208); kept when logins fill the machine's memory (Q-229,
-//! measurement 0193); a secret an app keeps that no monitor of the
-//! session bus reads (decision 0242); the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289); a Vulkan client
-//! in FIFO mode paced by fifo-v1's barriers and never held on a workspace
-//! not shown (rules R22.62); a touchpad's gestures through libinput to the
-//! program under the pointer (roadmap M22.425); the scan service finding
-//! ten scanners behind the machine, scanning, cancelling and outliving a
-//! lost network (decision 0224, roadmap M22.96); an app's unsaved work
-//! holding the session's end (decision 0209); an app on a monitor whose
-//! density asks for a scale of 1.5, drawn at it on the KMS path and
-//! clicked where it is drawn (roadmap M22.9); the desktop alone and with
-//! one application chosen, each claiming what it carries (roadmap
-//! M22.298); and the desktop with every app open drawing nothing it need
-//! not at rest (M22.426). And a file made in the person's home found by
-//! the shell's search provider (decision 0205, roadmap M22.48). In the
-//! person's session, a change of the machine's zone followed by the Clocks
-//! and their alarm service (decision 0331); and an app that hangs, said in
-//! the journal by the compositor and by the app's own watchdog (roadmap
-//! M7.81). And a person's earlier versions of their files, read from their
-//! home's snapshots and restored in Files (roadmap M22.23). And the
-//! desktop at rest holding no more than GNOME on the same machine
-//! (measurement 0389). And Chromium copying, cutting and dragging nothing
-//! out of a password field (decision 0303, item 7).
-//! And the Archive Manager extracting beneath a folder of the person's
-//! under its own unit, which leaves `RestrictSUIDSGID=` out for the
-//! `openat2(2)` it extracts with (decision 0114, roadmap M0.512). And every
-//! catalogue and every script drawn with the image's faces, Han in each
-//! region's forms, by GTK's fontconfig, by Chromium and by the Text Editor,
-//! Han there on a machine of each region's locale (the owner, 2026-12-26
-//! 17:02; the fonts library). And Escape leaving the overview a failed
-//! launch from the dock left open, the next start beginning from a closed
-//! overview (00-overviewescape). And a document's name, a search's words
-//! and a path below the home in no entry of the journal however a document
-//! is handled (roadmap M22.681).
+//! M22.619, decision 0332); and the compositor's frames drawn by their
+//! damage, each held to the same frame drawn whole, and measured (roadmap
+//! M22.6, measurement 0155). And the session as its person finds it under
+//! Secure Boot, where no app runs until it is opened and every app, opened,
+//! draws (M12.1), and its time from the kernel's start to the compositor
+//! serving (measurement 0208); kept when logins fill the machine's memory
+//! (Q-229, measurement 0193); a secret an app keeps that no monitor of the
+//! session bus reads (decision 0242); the pointer on a virtio GPU's cursor
+//! plane, moved without a frame (decision 0289); a Vulkan client in FIFO
+//! mode paced by fifo-v1's barriers and never held on a workspace not shown
+//! (rules R22.62); a touchpad's gestures through libinput to the program
+//! under the pointer (roadmap M22.425); the scan service finding ten
+//! scanners behind the machine, scanning, cancelling and outliving a lost
+//! network (decision 0224, roadmap M22.96); an app's unsaved work holding
+//! the session's end (decision 0209); an app on a monitor whose density
+//! asks for a scale of 1.5, drawn at it on the KMS path and clicked where
+//! it is drawn (roadmap M22.9); the desktop alone and with one application
+//! chosen, each claiming what it carries (roadmap M22.298); and the desktop
+//! with every app open drawing nothing it need not at rest (M22.426). And a
+//! file made in the person's home found by the shell's search provider
+//! (decision 0205, roadmap M22.48). In the person's session, a change of
+//! the machine's zone followed by the Clocks and their alarm service
+//! (decision 0331); and an app that hangs, said in the journal by the
+//! compositor and by the app's own watchdog (roadmap M7.81). And a person's
+//! earlier versions of their files, read from their home's snapshots and
+//! restored in Files (roadmap M22.23). And the desktop at rest holding no
+//! more than GNOME on the same machine (measurement 0389). And Chromium
+//! copying, cutting and dragging nothing out of a password field (decision
+//! 0303, item 7). And every catalogue and every script drawn with the
+//! image's faces, Han in each region's forms, by GTK's fontconfig, by
+//! Chromium and by the Text Editor, Han there on a machine of each region's
+//! locale (the owner, 2026-12-26 17:02; the fonts library). And Escape
+//! leaving the overview a failed launch from the dock left open, the next
+//! start beginning from a closed overview (00-overviewescape). And a
+//! document's name, a search's words and a path below the home in no entry
+//! of the journal however a document is handled (roadmap M22.681). The
+//! Archive Manager's extraction in the person's session is a module of its
+//! own (`desktop_extraction`).
 
 use std::path::Path;
 use std::time::Duration;
@@ -1003,36 +1000,6 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     nothing_failed_to_start(&said, &machine);
     let root = at.join("keys/ssh-root");
     an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing(port, &key, &root);
-    nothing_failed_to_start(&plain(&machine.said()), &machine);
-}
-
-/// Verifies: REQ-PERM-280. Technique: scenario, with a fault injected (the
-/// baseline's `RestrictSUIDSGID=yes` laid back over the image's unit).
-/// Oracle: specification -- decision 0114's extraction beneath its
-/// destination -- and systemd.exec(5): `RestrictSUIDSGID=`'s rule answers
-/// `openat2(2)` `ENOSYS` whole.
-#[test]
-fn the_archive_manager_extracts_beneath_a_folder_of_its_person_s_under_its_own_unit() {
-    // Roadmap M0.512: the Archive Manager's batch under its app unit as the
-    // image writes it extracts each member's bytes, a set-user-ID member
-    // without its bit, refuses a member that climbs out and never writes
-    // through a link out; with RestrictSUIDSGID= laid back over the unit,
-    // the same extraction fails with ENOSYS.
-    use acceptance::extraction::the_archive_manager_extracts_beneath_its_destination_in_her_session;
-
-    let _machines = qemu::declared(desktops(1, Display::Vga));
-    let at = workspace();
-    let DesktopMachine {
-        machine,
-        port,
-        key,
-        told,
-    } = a_desktop_machine(&at).session();
-    let said = plain(told.said());
-    it_handed_over(&said);
-    nothing_failed_to_start(&said, &machine);
-    let root = at.join("keys/ssh-root");
-    the_archive_manager_extracts_beneath_its_destination_in_her_session(port, &key, &root);
     nothing_failed_to_start(&plain(&machine.said()), &machine);
 }
 
@@ -2138,7 +2105,7 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
     use acceptance::alarms::a_desktop_raised_to_log_in_to;
     use acceptance::search::{
         a_file_made_in_the_home_is_found_by_the_shell_s_search,
-        files_search_asks_the_index_its_own_question,
+        files_search_asks_the_index_its_own_question, openat2_refused_to_the_test_daemon,
         the_home_is_refused_the_feed_and_followed_by_its_own_marks,
         the_home_is_walked_under_the_search_unit_s_whole_baseline,
         the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through,
@@ -2147,7 +2114,10 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
 
     let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
-    let desktop = a_desktop_raised_to_log_in_to(&at);
+    let mut desktop = a_desktop_raised_to_log_in_to(&at);
+    desktop
+        .machine
+        .excusing(openat2_refused_to_the_test_daemon());
     the_home_is_walked_under_the_search_unit_s_whole_baseline(&desktop);
     the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through(&desktop);
     the_home_is_refused_the_feed_and_followed_by_its_own_marks(&desktop);
