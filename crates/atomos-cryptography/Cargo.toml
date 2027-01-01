@@ -94,7 +94,8 @@ atomos-foreign = { workspace = true }
 atomos-statistics = { workspace = true }
 # The kernel's processor clocks of the process and of its threads, which
 # show that the password derivation computes its lanes on threads other
-# than the caller's (REQ-CRYPTO-265).
+# than the caller's (REQ-CRYPTO-265); and a forwarded session's holder
+# descriptors waited for as a reactor polls them (`tls::forwarding`).
 atomos-syscall = { workspace = true }
 # How long a test waits, and the TLS fixtures several crates' tests share:
 # a root, a server certificate, `openssl s_server` (§5d rule 30).
