@@ -1087,9 +1087,14 @@ program hands its tree and its own closed lists (`atomos_ci::task::standard`).
 `atomos-manual-build`, which links the product's parts the driver does not,
 reads the same tree: its commands are declared there, beside the others,
 and the driver hands them on. The repository is its project: the object
-every top-level verb works on. It has no departure, and no list excepts
-one: the tree test fails any (the coordinator's note of 2026-12-29). The
-tree is held in stage 2 (`affected`, whenever atomos-ci changes); every
+every top-level verb works on. It departs from the standard in four
+places: the verbs `doctor` and `format`, which the book's tree names
+`status` and `tidy`, and two exits -- a wrong command line ends with 3
+and a run that passed in part with 2, where A.5 has 2 and 3. The block
+26-clicontract2 ends all four (the coordinator, 2027-01-01, R174-2).
+No list excepts another: the tree test fails any other departure (the
+coordinator's note of 2026-12-29). The tree is held in stage 2
+(`affected`, whenever atomos-ci changes); every
 `cargo xtask` line of `docs/` but its records, of `CONTRIBUTING.md`, the
 README, `fuzz/README.md` and of every command's examples is one the tree
 takes (the tests of `atomos_ci::task`, CLI-071), and every command of the
