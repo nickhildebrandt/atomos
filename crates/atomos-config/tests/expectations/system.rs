@@ -819,6 +819,139 @@ fn a_locale_is_claimed_compiled_under_the_c_library_s_spelling() {
     }
 }
 
+/// Verifies: REQ-CLI-297. Technique: partition. Oracle: specification (decision
+/// 0413 point 6; D-20261229-2100-4).
+#[test]
+fn every_machine_claims_its_command_line_english_and_a_foreign_one_its_words() {
+    // Every machine asks run0's session for its environment: LANG the
+    // command line's locale and no other variable that chooses one. A
+    // machine whose language is not English asks besides for a foreign
+    // program's error and the formats, which only its own words could
+    // make other; English machines and the C library's own have none.
+    let command_line = |source: &str| -> Vec<(String, Check, Breaker)> {
+        claims(source)
+            .into_iter()
+            .filter(|claim| claim.id.starts_with("system:locale/command_line/"))
+            .inspect(|claim| assert_eq!(claim.level, Level::Three, "{}", claim.id))
+            .map(|claim| (claim.id, claim.check, claim.breaker))
+            .collect()
+    };
+    // Each claim one program in run0's session, its own words, no shell.
+    let run0 = |words: &[&str]| {
+        std::iter::once("run0")
+            .chain(words.iter().copied())
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    // glibc's `locale`, every variable but LANG unset: its own order, each
+    // category LANG's value between quotes.
+    let said = "LANG=C.UTF-8\nLANGUAGE=\nLC_CTYPE=\"C.UTF-8\"\nLC_NUMERIC=\"C.UTF-8\"\n\
+                LC_TIME=\"C.UTF-8\"\nLC_COLLATE=\"C.UTF-8\"\nLC_MONETARY=\"C.UTF-8\"\n\
+                LC_MESSAGES=\"C.UTF-8\"\nLC_PAPER=\"C.UTF-8\"\nLC_NAME=\"C.UTF-8\"\n\
+                LC_ADDRESS=\"C.UTF-8\"\nLC_TELEPHONE=\"C.UTF-8\"\nLC_MEASUREMENT=\"C.UTF-8\"\n\
+                LC_IDENTIFICATION=\"C.UTF-8\"\nLC_ALL=\n";
+    for (source, locale) in [("", "C.UTF-8"), ("locale: en_GB.UTF-8\n", "en_GB.UTF-8")] {
+        let claimed = command_line(source);
+        let [(id, Check::CommandOutputContains { argv, needle }, breaker)] = claimed.as_slice()
+        else {
+            panic!("{source:?}: {claimed:?}");
+        };
+        assert_eq!(id, "system:locale/command_line/environment");
+        assert_eq!(needle, said);
+        assert_eq!(*argv, run0(&["locale"]));
+        assert_eq!(
+            *breaker,
+            atomos_config::expectations::command_line_broken(&["LC_MESSAGES"], locale)
+        );
+    }
+    let german = command_line("locale: de_DE.UTF-8\n");
+    let broken =
+        |variable| atomos_config::expectations::command_line_broken(&[variable], "de_DE.UTF-8");
+    assert_eq!(
+        german,
+        [
+            (
+                "system:locale/command_line/environment".to_owned(),
+                Check::CommandOutputContains {
+                    argv: run0(&["locale"]),
+                    needle: said.to_owned(),
+                },
+                broken("LC_MESSAGES"),
+            ),
+            (
+                "system:locale/command_line/messages".to_owned(),
+                Check::CommandRefused {
+                    argv: run0(&["ls", "/nonexistent"]),
+                    needle: "cannot access '/nonexistent': No such file or directory".to_owned(),
+                },
+                broken("LC_MESSAGES"),
+            ),
+            (
+                "system:locale/command_line/numbers".to_owned(),
+                Check::CommandOutputContains {
+                    argv: run0(&["printf", "[%.1f]", "3.5"]),
+                    needle: "[3.5]".to_owned(),
+                },
+                broken("LC_NUMERIC"),
+            ),
+            (
+                "system:locale/command_line/dates".to_owned(),
+                Check::CommandOutputContains {
+                    argv: run0(&["date", "-u", "-d", "@0", "+[%A %B]"]),
+                    needle: "[Thursday January]".to_owned(),
+                },
+                broken("LC_TIME"),
+            ),
+        ]
+    );
+}
+
+/// Verifies: REQ-CLI-297. Technique: scenario. Oracle: specification.
+#[test]
+fn the_command_line_s_breaker_puts_the_machine_s_locale_back_and_its_mend_the_file() {
+    // Run as written, against a copy of the file under a directory of the
+    // test's own: the machine's locale after the file's last line, in each
+    // variable named, and the file put back byte for byte.
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-command-line-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let file = at.join(atomos_config::schema::COMMAND_LINE_LOCALE.trim_start_matches('/'));
+    std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+    std::fs::create_dir_all(at.join("run")).expect("made");
+    let rules = atomos_config::schema::command_line_locale();
+    std::fs::write(&file, &rules).expect("written");
+    // The one PAM line that reads it, pam_env with this file alone.
+    assert_eq!(
+        atomos_config::schema::command_line_session(),
+        "session\trequired\tpam_env.so readenv=0 user_readenv=0 \
+         conffile=/etc/security/command-line-locale.conf"
+    );
+    let run = |command: &str| {
+        let command = command
+            .replace("/etc/", &format!("{}/etc/", at.display()))
+            .replace("/run/", &format!("{}/run/", at.display()));
+        let status = atomos_testkit::run::command("sh")
+            .args(["-c", &command])
+            .status()
+            .expect("sh runs");
+        assert!(status.success(), "{command}");
+    };
+    let Breaker::Commands { breaks, mends, .. } =
+        atomos_config::expectations::command_line_broken(&["LC_TIME", "LC_NUMERIC"], "de_DE.UTF-8")
+    else {
+        panic!("the module's commands");
+    };
+    run(&breaks);
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("readable"),
+        format!("{rules}LC_TIME OVERRIDE=de_DE.UTF-8\nLC_NUMERIC OVERRIDE=de_DE.UTF-8\n")
+    );
+    run(&mends);
+    assert_eq!(std::fs::read_to_string(&file).expect("readable"), rules);
+}
+
 /// The claim `system:openssl-policy` of every image, its script and what
 /// it is to say.
 fn openssl_policy() -> (String, String, Breaker) {
