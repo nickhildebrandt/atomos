@@ -325,7 +325,7 @@ fn a_link_s_table_and_its_other_end_s_prefixes_are_claimed_and_broken_as_develop
 
 #[test]
 fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
-    use atomos_config::expectations::Check;
+    use atomos_config::expectations::{Argv, Check};
 
     let machines = two_sites(
         LINKED,
@@ -371,7 +371,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     assert_eq!(
         carries.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::new([
                 "ping",
                 "-c",
                 "1",
@@ -380,9 +380,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
                 "-I",
                 "192.168.10.1",
                 "192.168.20.1"
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert_eq!(

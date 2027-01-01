@@ -24,14 +24,15 @@ use atomos_test_world::steps::Role;
 use atomos_yaml::Spanned;
 
 use super::{
-    Action, Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom,
-    Origin, Outcome, PageFrom, PathKind, Why,
+    Action, Argv, Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom,
+    Origin, Outcome, PageFrom, PathKind, Scripted, Why,
 };
 use crate::error::Location;
 use crate::schema::firewall::parse_port;
 use crate::schema::networks::Role as NetworkRole;
 use crate::schema::operator_tests::steps::Act;
 use crate::schema::operator_tests::{Kind, Test};
+use crate::schema::units::Program;
 use crate::schema::{Config, at};
 
 /// Why a command's test has no breaker: the operator's, which says what is
@@ -162,6 +163,7 @@ fn claimed(config: &Config, test: &Test) -> Option<Expectation> {
     reason = "one arm per kind, exhaustive: a kind added and not claimed here is a compile error"
 )]
 fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
+    let name = test.name.value.as_str();
     Some(match kind {
         // A logged line is what such a test claims, so a failure points at
         // the unit that never logged it.
@@ -169,7 +171,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.command",
             at(argv),
             Level::Three,
-            command(&argv.value, test.timeout_seconds(), not),
+            command(name, &argv.value, test.timeout_seconds(), not),
             Breaker::Unbreakable(Why::Operators, AN_OPERATORS_COMMAND),
         ),
         Kind::File(file, contains) => {
@@ -201,7 +203,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.mount",
             at(mount),
             Level::Three,
-            turned(&["findmnt", "--mountpoint", &mount.value], not),
+            turned(name, &["findmnt", "--mountpoint", &mount.value], not),
             mounted(&mount.value, not),
         ),
         // Asked as every derived claim asks a unit, so that a test that asks
@@ -222,7 +224,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.process",
             at(process),
             Level::Three,
-            running(&process.value, not),
+            running(name, &process.value, not),
             Breaker::Unbreakable(
                 Why::Operators,
                 "a process of the operator's, which nothing here knows how to stop and start",
@@ -254,7 +256,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.user",
             at(account),
             Level::Two,
-            turned(&["getent", "passwd", &account.value], not),
+            turned(name, &["getent", "passwd", &account.value], not),
             Breaker::Unbreakable(
                 Why::Operators,
                 "an account of the operator's, which a service may be running as",
@@ -264,7 +266,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.group",
             at(group),
             Level::Two,
-            turned(&["getent", "group", &group.value], not),
+            turned(name, &["getent", "group", &group.value], not),
             Breaker::Unbreakable(
                 Why::Operators,
                 "a group of the operator's, which an account may be in",
@@ -275,6 +277,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             at(package),
             Level::Two,
             scripted(
+                name,
                 &format!(
                     "awk -v p=\"$0\" -v v=\"$1\" '$1 == \"Package:\" {{ here = $2 == p }} \
                      here && $1 == \"Version:\" && (v == \"\" || index($2, v) == 1) {{ found = 1 \
@@ -297,6 +300,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             at(link),
             Level::One,
             scripted(
+                name,
                 "test \"$(readlink -- \"$0\")\" = \"$1\"",
                 &[&link.value, &target?.value],
                 not,
@@ -322,7 +326,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             "tests.listening",
             at(port),
             Level::Three,
-            listening(&port.value, not)?,
+            listening(name, &port.value, not)?,
             Breaker::Unbreakable(
                 Why::Operators,
                 "a port of the operator's, which nothing here knows what stops listening on",
@@ -798,7 +802,7 @@ fn a_file(path: &str, contains: Option<&str>, not: bool) -> Check {
             needle: needle.to_owned(),
         },
         (Some(needle), true) => Check::CommandOutputExcludes {
-            argv: words(&["cat", path]),
+            argv: Argv::new(["cat", path]),
             needle: needle.to_owned(),
         },
         (None, false) => Check::PathIs {
@@ -892,8 +896,9 @@ fn started_otherwise(unit: &str, not: bool) -> Breaker {
     }
 }
 
-/// A process of the name the kernel keeps, compared whole -- or none.
-fn running(name: &str, not: bool) -> Check {
+/// A process of the name the kernel keeps, compared whole -- or none: the
+/// claim of the test `test`.
+fn running(test: &str, name: &str, not: bool) -> Check {
     let found = "for d in /proc/[0-9]*; do [ \"$(cat \"$d/comm\" 2>/dev/null)\" = \"$0\" ] && \
                  exit 0; done; exit 1";
     let script = if not {
@@ -901,7 +906,9 @@ fn running(name: &str, not: bool) -> Check {
     } else {
         found.to_owned()
     };
-    succeeds(&["sh", "-c", &script, name])
+    Check::CommandSucceeds {
+        argv: of_the_test(test, words(&["sh", "-c", &script, name])),
+    }
 }
 
 /// A kernel setting holding `value`, or not: the setting as the operator
@@ -914,13 +921,13 @@ fn set_to(key: &str, value: Option<&str>, not: bool) -> Check {
     }
 }
 
-/// A command as the test writes it: limited to `seconds`, and where `not`,
-/// holding where it fails -- but not where it ran out of time, which is no
-/// answer at all.
-fn command(argv: &[String], seconds: u32, not: bool) -> Check {
-    let limit = seconds.to_string();
-    let mut run = vec!["timeout".to_owned(), limit];
-    run.extend(argv.iter().cloned());
+/// A command as the test `test` writes it: limited to `seconds`, and where
+/// `not`, holding where it fails -- but not where it ran out of time, which
+/// is no answer at all. A person's command, whatever program it names, is
+/// run as written ([`Scripted::persons_test`]); the `sh` that turns it round
+/// is atomos's ([`of_the_test`]).
+fn command(test: &str, program: &Program, seconds: u32, not: bool) -> Check {
+    let (_, run) = Scripted::persons_test(test, program, seconds);
     if !not {
         return Check::CommandSucceeds { argv: run };
     }
@@ -930,13 +937,15 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
         "\"$@\"; status=$?; test \"$status\" -ne 0 && test \"$status\" -ne 124",
         "sh",
     ]);
-    turned.extend(run);
-    Check::CommandSucceeds { argv: turned }
+    turned.extend(run.iter().cloned());
+    Check::CommandSucceeds {
+        argv: of_the_test(test, turned),
+    }
 }
 
 /// A script of `sh`'s, its arguments `$0` on, holding where it ends with 0
-/// -- or, `not`, where it does not.
-fn scripted(script: &str, arguments: &[&str], not: bool) -> Check {
+/// -- or, `not`, where it does not: the claim of the test `test`.
+fn scripted(test: &str, script: &str, arguments: &[&str], not: bool) -> Check {
     let script = if not {
         format!("! ( {script} )")
     } else {
@@ -944,19 +953,23 @@ fn scripted(script: &str, arguments: &[&str], not: bool) -> Check {
     };
     let mut argv = words(&["sh", "-c", &script]);
     argv.extend(arguments.iter().map(|word| (*word).to_owned()));
-    Check::CommandSucceeds { argv }
+    Check::CommandSucceeds {
+        argv: of_the_test(test, argv),
+    }
 }
 
 /// Something on the machine listening on `port` -- `tcp/22`, `udp/53` --
 /// as the kernel lists its sockets in the machine's own network: a TCP
-/// socket listening, a UDP one bound. None for what is no port.
-fn listening(port: &str, not: bool) -> Option<Check> {
+/// socket listening, a UDP one bound. None for what is no port. The claim
+/// of the test `test`.
+fn listening(test: &str, port: &str, not: bool) -> Option<Check> {
     let port = parse_port(port)?;
     let (tables, state) = match port.protocol {
         crate::schema::firewall::Protocol::Tcp => ("/proc/net/tcp /proc/net/tcp6", "0A"),
         crate::schema::firewall::Protocol::Udp => ("/proc/net/udp /proc/net/udp6", "07"),
     };
     Some(scripted(
+        test,
         &format!(
             "p=$(printf '%04X' \"$0\") && awk -v p=\"$p\" '$4 == \"{state}\" && $2 ~ (\":\" p \"$\") \
              {{ found = 1 }} END {{ exit !found }}' {tables}"
@@ -967,12 +980,14 @@ fn listening(port: &str, not: bool) -> Option<Check> {
 }
 
 /// A program and its words, holding where it ends with 0, or -- `not` --
-/// where it does not.
-fn turned(argv: &[&str], not: bool) -> Check {
+/// where it does not: the claim of the test `test`.
+fn turned(test: &str, argv: &[&str], not: bool) -> Check {
     if not {
         let mut turned = words(&["sh", "-c", "! \"$@\"", "sh"]);
         turned.extend(argv.iter().map(|word| (*word).to_owned()));
-        Check::CommandSucceeds { argv: turned }
+        Check::CommandSucceeds {
+            argv: of_the_test(test, turned),
+        }
     } else {
         succeeds(argv)
     }
@@ -980,7 +995,16 @@ fn turned(argv: &[&str], not: bool) -> Check {
 
 /// A program and its words, holding where it ends with 0.
 fn succeeds(argv: &[&str]) -> Check {
-    Check::CommandSucceeds { argv: words(argv) }
+    Check::CommandSucceeds {
+        argv: Argv::new(argv.iter().copied()),
+    }
+}
+
+/// `words` as the command of the claim of the test `test`, `tests:<test>`:
+/// a script of atomos's for the test's kind -- [`Scripted::OperatorsTests`]'s
+/// alone, its claim's id the one [`super::operators_test`] gives it.
+fn of_the_test(test: &str, words: Vec<String>) -> Argv {
+    Scripted::OperatorsTests.claim(test, words).1
 }
 
 /// Words, owned.

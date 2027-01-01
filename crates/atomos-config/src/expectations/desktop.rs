@@ -103,7 +103,9 @@
 //! no claim of either: what it does not carry is the image's business, and
 //! the image tree's test holds it.
 
-use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Outcome, Section, Why};
+use super::{
+    AddedUnit, Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, Why,
+};
 use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
 use crate::schema::{Config, FileCopy};
 
@@ -295,21 +297,18 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         &carried,
         &Origin::placed("locale", &config.locale),
     ));
+    let (id, argv) =
+        Scripted::DesktopScreenConsole.claim("", ["sh", "-c", CONSOLE_ON_THE_SCREEN, "sh"]);
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
             "a word of the kernel's command line, read once as it boots: only another boot \
              changes it",
         ),
-        id: "desktop:screen/console".to_owned(),
+        id,
         level: Level::Two,
         origin: origin(),
-        check: Check::CommandSucceeds {
-            argv: ["sh", "-c", CONSOLE_ON_THE_SCREEN, "sh"]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     });
     out.push(favoured_dynamic_modifications(origin()));
     out
@@ -407,16 +406,14 @@ fn app_openable(
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::new([
                 "systemctl",
                 "--user",
                 manager.as_str(),
                 "show",
                 "--property=LoadState",
                 unit.as_str(),
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "LoadState=loaded".to_owned(),
         },
     })
@@ -453,12 +450,7 @@ pub(super) fn compositor_as_shipped(unit: &str, module: &str, origin: Origin) ->
         level: Level::Two,
         origin,
         check: Check::CommandOutputExcludes {
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=ExecStart".to_owned(),
-                unit.to_owned(),
-            ],
+            argv: Argv::new(["systemctl", "show", "--property=ExecStart", unit]),
             needle: ASKED.to_owned(),
         },
     }
@@ -574,10 +566,7 @@ fn fonts_mapped(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: [super::reading::TESTD, "mapping", FONTS, VOLATILE_ROOT]
-                .into_iter()
-                .map(str::to_owned)
-                .collect(),
+            argv: Argv::new([super::reading::TESTD, "mapping", FONTS, VOLATILE_ROOT]),
         },
     }
 }
@@ -601,12 +590,12 @@ fn no_kiosk_login(origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(vec![
                 "systemctl".to_owned(),
                 "show".to_owned(),
                 "--property=LoadState".to_owned(),
                 unit,
-            ],
+            ]),
             needle: "LoadState=not-found".to_owned(),
         },
     }

@@ -497,7 +497,7 @@ pub(crate) fn attacks_asked_again_measured(
         else {
             panic!("{id} is an attack broken by commands");
         };
-        let [timeout, killed_after, seconds, shell, command, script] = argv.as_slice() else {
+        let [timeout, killed_after, seconds, shell, command, script] = &argv[..] else {
             panic!("{id} runs as timeout's bash: {argv:?}");
         };
         assert_eq!(

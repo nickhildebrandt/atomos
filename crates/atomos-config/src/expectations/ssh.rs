@@ -20,7 +20,8 @@
 use atomos_cryptography::policy::SSH;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Section, dropped_in, dropped_in_sections,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, dropped_in,
+    dropped_in_sections,
 };
 use crate::error::Location;
 use crate::openings::SSH_PORT;
@@ -452,6 +453,19 @@ const TAKEN: &str = "is known and matches the ED25519-CERT host certificate";
 /// restarting `sshd`, which then shows the bare key, which the client
 /// refuses.
 fn taken(name: &str, recorded_at: Option<Location>) -> Expectation {
+    let (id, argv) = Scripted::SshHostCertified.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "{}; case $said in *'{TAKEN}'*) exit 0 ;; esac; \
+                 echo \"the machine's own client did not take it by its certificate \
+                 for {name}: $said\" >&2; exit 1",
+                asked_as(name)
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -464,21 +478,10 @@ fn taken(name: &str, recorded_at: Option<Location>) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "ssh:host_certified".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::in_the_project("host_keys.key", recorded_at),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{}; case $said in *'{TAKEN}'*) exit 0 ;; esac; \
-                     echo \"the machine's own client did not take it by its certificate \
-                     for {name}: $said\" >&2; exit 1",
-                    asked_as(name)
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -489,6 +492,20 @@ fn taken(name: &str, recorded_at: Option<Location>) -> Expectation {
 /// bare key by its name, as a client asked would, and mended by taking the
 /// line out again.
 fn refused_uncertified(name: &str) -> Expectation {
+    let (id, argv) = Scripted::SshHostUncertifiedRefused.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "{}; case $said in *'{TAKEN}'*|*'matches the ED25519 host key'*) ;; \
+                 *'Host key verification failed'*) exit 0 ;; esac; \
+                 echo \"the machine's own client did not refuse its uncertified key \
+                 for {name}: $said\" >&2; exit 1",
+                asked_as(name)
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -498,22 +515,10 @@ fn refused_uncertified(name: &str) -> Expectation {
             mends: format!("sed -i '/^{name} ssh-ed25519 /d' {SSH_KNOWN_HOSTS}"),
             outcome: Outcome::Otherwise,
         },
-        id: "ssh:host_uncertified_refused".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::in_the_project("host_keys.machine", None),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{}; case $said in *'{TAKEN}'*|*'matches the ED25519 host key'*) ;; \
-                     *'Host key verification failed'*) exit 0 ;; esac; \
-                     echo \"the machine's own client did not refuse its uncertified key \
-                     for {name}: $said\" >&2; exit 1",
-                    asked_as(name)
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -529,28 +534,30 @@ fn revoked(config: &Config) -> Expectation {
         .map(|key| format!("'{key}'"))
         .collect::<Vec<_>>()
         .join(" ");
+    let (id, argv) = Scripted::SshHostsRevoked.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "for key in {keys}; do \
+                 said=$(printf '%s\\n' \"$key\" | ssh-keygen -Q -f {SSH_REVOKED_HOSTS} \
+                 /dev/stdin 2>&1); case $said in *': REVOKED') ;; \
+                 *) echo \"not refused as revoked: $key: $said\" >&2; exit 1 ;; esac; \
+                 done"
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mv {SSH_REVOKED_HOSTS} {SSH_REVOKED_HOSTS}.aside"),
             mends: format!("mv {SSH_REVOKED_HOSTS}.aside {SSH_REVOKED_HOSTS}"),
             outcome: Outcome::Otherwise,
         },
-        id: "ssh:hosts_revoked".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::in_the_project("revoked_host_keys", config.ssh_hosts.revoked_at),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "for key in {keys}; do \
-                     said=$(printf '%s\\n' \"$key\" | ssh-keygen -Q -f {SSH_REVOKED_HOSTS} \
-                     /dev/stdin 2>&1); case $said in *': REVOKED') ;; \
-                     *) echo \"not refused as revoked: $key: $said\" >&2; exit 1 ;; esac; \
-                     done"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -563,26 +570,28 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
         .value
         .iter()
         .find(|granted| granted.user.value == "root");
-    let (id, read, origin) = match granted {
+    let (family, read, origin) = match granted {
         Some(root) => (
-            "ssh:root_by_key_only",
+            Scripted::SshRootByKeyOnly,
             "without-password",
             Origin::placed("ssh.users.user", &root.user),
         ),
-        None => ("ssh:root_refused", "no", Origin::defaulted("ssh")),
+        None => (Scripted::SshRootRefused, "no", Origin::defaulted("ssh")),
     };
+    let (id, argv) = family.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!("sshd -T -C user=root | grep -qx 'permitrootlogin {read}'"),
+        ],
+    );
     Expectation {
         breaker: first_said("PermitRootLogin yes\n"),
-        id: id.to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("sshd -T -C user=root | grep -qx 'permitrootlogin {read}'"),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -608,27 +617,29 @@ fn policy() -> Expectation {
         .chain(std::iter::once(format!("port {SSH_PORT}")))
         .map(|line| super::quoted(&line))
         .collect();
+    let (id, argv) = Scripted::SshPolicy.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "read=$(sshd -T) && for line in {}; do printf '%s\\n' \"$read\" | \
+                 grep -qxF -- \"$line\" || {{ echo \"sshd -T does not say: $line\"; exit 1; }}; \
+                 done",
+                lines.join(" ")
+            ),
+        ],
+    );
     Expectation {
         breaker: first_said(&format!(
             "KexAlgorithms {},sntrup761x25519-sha512\nCiphers {},aes128-gcm@openssh.com\n\
              MACs {},hmac-sha2-256-etm@openssh.com\n",
             SSH.key_exchange, SSH.ciphers, SSH.macs
         )),
-        id: "ssh:policy".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("ssh"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "read=$(sshd -T) && for line in {}; do printf '%s\\n' \"$read\" | \
-                     grep -qxF -- \"$line\" || {{ echo \"sshd -T does not say: $line\"; exit 1; }}; \
-                     done",
-                    lines.join(" ")
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -647,25 +658,35 @@ fn agent_unit() -> String {
 fn host_key(config: &Config) -> Vec<Expectation> {
     let agent = agent_unit();
     let restarted = format!("systemctl restart {SSH_UNIT}");
+    let (ed25519_id, ed25519_argv) = Scripted::SshHostKeyEd25519.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "sshd -T | awk '$1 == \"hostkey\" {{ n++; k = $2 }} \
+                 $1 == \"hostkeyagent\" {{ a = $2 }} \
+                 END {{ exit !(n == 1 && k == \"{SSH_HOST_KEY}\" && \
+                 a == \"{SSH_HOST_KEY_AGENT_SOCKET}\") }}'"
+            ),
+        ],
+    );
+    let (agent_id, agent_argv) = Scripted::SshHostKeyAgent.claim(
+        "",
+        vec!["sh".to_owned(), "-c".to_owned(), signed_by_the_agent()],
+    );
+    let (withheld_id, withheld_argv) = Scripted::SshHostKeyWithheld.claim(
+        "",
+        vec!["sh".to_owned(), "-c".to_owned(), withheld_from_sshd()],
+    );
     let mut out = vec![
         Expectation {
             // A second host key, which sshd answers with as well.
             breaker: first_said("HostKey /etc/ssh/ssh_host_rsa_key\n"),
-            id: "ssh:host_key_ed25519".to_owned(),
+            id: ed25519_id,
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "sshd -T | awk '$1 == \"hostkey\" {{ n++; k = $2 }} \
-                         $1 == \"hostkeyagent\" {{ a = $2 }} \
-                         END {{ exit !(n == 1 && k == \"{SSH_HOST_KEY}\" && \
-                         a == \"{SSH_HOST_KEY_AGENT_SOCKET}\") }}'"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: ed25519_argv },
         },
         Expectation {
             // The agent stopped alone, sshd left running: it has nothing to
@@ -675,12 +696,10 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::Stopped(
                 super::Stopped::units([agent.clone()], Outcome::Otherwise).alone(),
             ),
-            id: "ssh:host_key_agent".to_owned(),
+            id: agent_id,
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
-            check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), signed_by_the_agent()],
-            },
+            check: Check::CommandSucceeds { argv: agent_argv },
         },
         Expectation {
             // sshd given a credential after all, by a drop-in that lasts
@@ -690,11 +709,11 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                 &[(Section::Service, "SetCredential=withheld:x\n")],
                 Some((&restarted, &restarted)),
             ),
-            id: "ssh:host_key_withheld".to_owned(),
+            id: withheld_id,
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), withheld_from_sshd()],
+                argv: withheld_argv,
             },
         },
     ];
@@ -702,6 +721,17 @@ fn host_key(config: &Config) -> Vec<Expectation> {
         config.device_vault_pool().is_some(),
         config.vault_opened_at_boot(),
     ) {
+        let (id, argv) = Scripted::SshHostKeyKept.claim(
+            "",
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "test -s /run/credentials/{agent}/ssh_host_ed25519_key && \
+                     set -- {SSH_HOST_KEY_PLACE}/ssh_host_*_key && test ! -e \"$1\""
+                ),
+            ],
+        );
         out.push(Expectation {
             // A host key left where a start makes it after all -- its
             // directory made as systemd makes it, where no unit made it at
@@ -714,19 +744,10 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                 mends: format!("rm -f {SSH_HOST_KEY_PLACE}/ssh_host_rsa_key"),
                 outcome: Outcome::Otherwise,
             },
-            id: "ssh:host_key_kept".to_owned(),
+            id,
             level: Level::Three,
             origin: Origin::placed("vault.unlock", &vault.value.unlock),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "test -s /run/credentials/{agent}/ssh_host_ed25519_key && \
-                         set -- {SSH_HOST_KEY_PLACE}/ssh_host_*_key && test ! -e \"$1\""
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     } else {
         out.extend(sealed_to_its_tpm());
@@ -740,6 +761,10 @@ fn host_key(config: &Config) -> Vec<Expectation> {
 /// (roadmap M4.279) and none over a sealed key PID 1 handed on (M4.278),
 /// and that the moment the image's signed PCR policy opens it in is over.
 fn sealed_to_its_tpm() -> [Expectation; 4] {
+    let (id, argv) = Scripted::SshHostKeySealed.claim(
+        "",
+        vec!["sh".to_owned(), "-c".to_owned(), sealed_to_the_tpm()],
+    );
     [
         Expectation {
             // The sealed key set aside: the ESP no longer keeps it.
@@ -748,12 +773,10 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
                 mends: format!("mv {SSH_HOST_KEY_SEALED}.aside {SSH_HOST_KEY_SEALED}"),
                 outcome: Outcome::Otherwise,
             },
-            id: "ssh:host_key_sealed".to_owned(),
+            id,
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
-            check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), sealed_to_the_tpm()],
-            },
+            check: Check::CommandSucceeds { argv },
         },
         Expectation {
             // A program in atomos-init's place that refuses nothing: the
@@ -790,7 +813,7 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
                 ),
             },
         },
-        moment_closed_claim("ssh:sealed_moment_closed", Origin::defaulted("ssh")),
+        moment_closed_claim(Scripted::SshSealedMomentClosed, Origin::defaulted("ssh")),
     ]
 }
 
@@ -803,7 +826,7 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
 /// `more` lays there, and to which the ESP is read-only, so that the claim
 /// changes nothing even where the program would act. Asked without a shell:
 /// `systemd-run` passes on what the program says.
-fn kept_as_asked(more: &[&str]) -> Vec<String> {
+fn kept_as_asked(more: &[&str]) -> Argv {
     let mut argv: Vec<String> = [
         "systemd-run",
         "--quiet",
@@ -821,16 +844,17 @@ fn kept_as_asked(more: &[&str]) -> Vec<String> {
         atomos_programs::INIT.path.to_owned(),
         SSH_HOST_KEY_KEEP.to_owned(),
     ]);
-    argv
+    Argv::new(argv)
 }
 
-/// The claim `id` that the moment the image's signed PCR policy opens what
-/// is sealed to it is over by the time the claims are asked
-/// ([`moment_closed`], decision 0065): one for every machine whose units
-/// open a sealed secret -- the SSH host key's, the vault's -- asked once.
-pub(super) fn moment_closed_claim(id: &str, origin: Origin) -> Expectation {
+/// The claim of `family`, whose id has no variable part, that the moment
+/// the image's signed PCR policy opens what is sealed to it is over by the
+/// time the claims are asked ([`moment_closed`], decision 0065): one for
+/// every machine whose units open a sealed secret -- the SSH host key's,
+/// the vault's -- asked once.
+pub(super) fn moment_closed_claim(family: Scripted, origin: Origin) -> Expectation {
     barrier_held(
-        id,
+        family,
         origin,
         &Barrier {
             unit: PCR_BARRIER,
@@ -841,20 +865,20 @@ pub(super) fn moment_closed_claim(id: &str, origin: Origin) -> Expectation {
     )
 }
 
-/// The claim `id` that `barrier` held: it measured its word, stops the
-/// machine where it fails, and is ordered as it says ([`moment_closed`]).
-pub(super) fn barrier_held(id: &str, origin: Origin, barrier: &Barrier<'_>) -> Expectation {
+/// The claim of `family`, whose id has no variable part, that `barrier`
+/// held: it measured its word, stops the machine where it fails, and is
+/// ordered as it says ([`moment_closed`]).
+pub(super) fn barrier_held(family: Scripted, origin: Origin, barrier: &Barrier<'_>) -> Expectation {
+    let (id, argv) = family.sh("", moment_closed(barrier));
     Expectation {
         // The barrier's halt taken back by a drop-in under `/run`, which
         // systemd reads after the image's: the machine would run on where
         // the moment stayed open.
         breaker: dropped_in(barrier.unit, Section::Unit, "FailureAction=none\n"),
-        id: id.to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), moment_closed(barrier)],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1121,14 +1145,13 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         let name = &granted.user.value;
         // sshd's own reading, and the account's line exactly: `AllowUsers
         // bob` is in `AllowUsers bobby`.
+        let (id, argv) = allows(name, true);
         out.push(Expectation {
             breaker: set_aside(),
-            id: format!("ssh:allowed/{name}"),
+            id,
             level: Level::Two,
             origin: Origin::placed("ssh.users.user", &granted.user),
-            check: Check::CommandSucceeds {
-                argv: allows(name, true),
-            },
+            check: Check::CommandSucceeds { argv },
         });
 
         out.extend(declared_keys(granted));
@@ -1139,22 +1162,24 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
             .declared()
             .find(|key| key.value.trim_start().starts_with(SECURITY_KEY))
         {
+            let (id, argv) = Scripted::SshSecurityKey.claim(
+                name,
+                vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "read=$(sshd -T -C user={name}) && printf '%s\\n' \"$read\" | \
+                         grep -qx 'pubkeyacceptedalgorithms .*{SECURITY_KEY}.*' && printf \
+                         '%s\\n' \"$read\" | grep -qx 'pubkeyauthoptions touch-required'"
+                    ),
+                ],
+            );
             out.push(Expectation {
                 breaker: set_aside(),
-                id: format!("ssh:security_key/{name}"),
+                id,
                 level: Level::Two,
                 origin: Origin::placed("ssh.users.keys", key),
-                check: Check::CommandSucceeds {
-                    argv: vec![
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "read=$(sshd -T -C user={name}) && printf '%s\\n' \"$read\" | \
-                             grep -qx 'pubkeyacceptedalgorithms .*{SECURITY_KEY}.*' && printf \
-                             '%s\\n' \"$read\" | grep -qx 'pubkeyauthoptions touch-required'"
-                        ),
-                    ],
-                },
+                check: Check::CommandSucceeds { argv },
             });
         }
 
@@ -1213,15 +1238,14 @@ fn access(config: &Config, ssh: &crate::schema::Ssh) -> Vec<Expectation> {
         {
             continue;
         }
+        let (id, argv) = allows(&account.name.value, false);
         out.push(Expectation {
             breaker: first_said(&format!("AllowUsers {}\n", account.name.value)),
-            id: format!("ssh:denied/{}", account.name.value),
+            id,
             // sshd's own reading of its configuration for that account.
             level: Level::Two,
             origin: left_out.clone(),
-            check: Check::CommandSucceeds {
-                argv: allows(&account.name.value, false),
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
 
@@ -1308,15 +1332,24 @@ fn set_aside() -> Breaker {
 /// Whether sshd, reading its configuration for a connection by this account,
 /// has a line allowing exactly it -- or, with `allowed` false, has none. sshd
 /// has to have read it: a configuration it refuses is not one that denies.
-fn allows(name: &str, allowed: bool) -> Vec<String> {
-    let not = if allowed { "" } else { "! " };
-    vec![
-        "sh".to_owned(),
-        "-c".to_owned(),
-        format!(
-            "read=$(sshd -T -C user={name}) && {not}printf '%s\\n' \"$read\" | grep -qx 'allowusers {name}'"
-        ),
-    ]
+/// The claim's id, `ssh:allowed/<name>` or `ssh:denied/<name>`, and its
+/// command.
+fn allows(name: &str, allowed: bool) -> (String, Argv) {
+    let (family, not) = if allowed {
+        (Scripted::SshAllowed, "")
+    } else {
+        (Scripted::SshDenied, "! ")
+    };
+    family.claim(
+        name,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "read=$(sshd -T -C user={name}) && {not}printf '%s\\n' \"$read\" | grep -qx 'allowusers {name}'"
+            ),
+        ],
+    )
 }
 
 /// The base64 body of a public key, which is the part that authenticates.

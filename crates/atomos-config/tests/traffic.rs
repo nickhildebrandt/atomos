@@ -16,7 +16,7 @@ use atomos_config::expectations::traffic::{
     Answered, CLAIM, Card, Clear, Declared, Error, NamesAsked, Sent, Speaks, Taken, Verdict,
     answered, classified, declared_in, findings, read, sent, taken,
 };
-use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, wire};
+use atomos_config::expectations::{Argv, Breaker, Check, Expectation, Level, Origin, wire};
 use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_dns::edns::Edns;
 use atomos_dns::message::{
@@ -2325,7 +2325,7 @@ fn a_run_s_captures_are_answered_against_the_claim_the_image_carries() {
     }
     // Claims that declare nothing of the wires.
     let other = wire::write(&[claim(Check::CommandSucceeds {
-        argv: vec!["true".to_owned()],
+        argv: Argv::new(["true"]),
     })]);
     for claims in ["", other.as_str()] {
         assert!(

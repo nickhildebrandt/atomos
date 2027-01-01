@@ -1303,15 +1303,29 @@ fn derivation_strings() -> Vec<String> {
         }
     }
 
-    let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations");
+    // Every file of the derivation, its modules' directories too: a claim's
+    // id is written where its family is (`argv/scripted.rs`). A directory's
+    // `tests.rs` is its tests' module, which writes no claim.
     let mut strings = Strings(Vec::new());
-    for entry in std::fs::read_dir(at).expect("the expectations").flatten() {
-        if entry.path().extension().is_some_and(|kind| kind == "rs") {
-            let source = std::fs::read_to_string(entry.path()).expect("readable");
-            let file = syn::parse_file(&source).unwrap_or_else(|error| {
-                panic!("{}: {}", entry.path().display(), atomos_error::said(&error))
-            });
-            strings.visit_file(&file);
+    let mut waiting =
+        vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-config/src/expectations")];
+    while let Some(directory) = waiting.pop() {
+        for entry in std::fs::read_dir(directory)
+            .expect("the expectations")
+            .flatten()
+        {
+            let path = entry.path();
+            if path.is_dir() {
+                waiting.push(path);
+            } else if path.extension().is_some_and(|kind| kind == "rs")
+                && path.file_name().is_some_and(|name| name != "tests.rs")
+            {
+                let source = std::fs::read_to_string(&path).expect("readable");
+                let file = syn::parse_file(&source).unwrap_or_else(|error| {
+                    panic!("{}: {}", path.display(), atomos_error::said(&error))
+                });
+                strings.visit_file(&file);
+            }
         }
     }
     strings.0

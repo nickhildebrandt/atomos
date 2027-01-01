@@ -13,7 +13,9 @@
 //! network asks it, is its own address there -- the one it was written, or
 //! the lease it was handed, which only the machine itself knows.
 
-use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
+use super::{
+    Breaker, Check, Expectation, Level, NameFrom, Origin, Scripted, dropped_on_the_way_out,
+};
 use crate::schema::networks::Served;
 use crate::schema::{Config, at};
 
@@ -160,31 +162,29 @@ fn named(config: &Config) -> Vec<Expectation> {
             // From the project's entry of the machine that runs the
             // network, which answers it.
             let origin = Origin::in_the_project("machines.name", Some(runs.entered));
+            // Of the network's resolver alone: past the hosts file, which
+            // names the machine too, and past the resolvers of its other
+            // networks, which answer it with its address there -- asked as the
+            // machine asks it, over TLS under its name there, its certificate
+            // checked against the machine's trust store (Q-634). Any address
+            // answered that is the machine's on one of the networks that
+            // machine runs.
+            let (id, argv) = Scripted::NetworksNamed.sh(
+                on,
+                format!(
+                    "for a in $(dig +short +time=3 +tries=1 +tls +tls-ca \
+                     +tls-hostname={proven} @{resolver} {name} A | sort -u); do for d in \
+                     {devices}; do ip -4 -o address show dev \"$d\" | grep -qF \" inet \
+                     $a/\" && exit 0; done; done; exit 1",
+                    proven = runs.name,
+                    devices = devices.join(" "),
+                ),
+            );
             Expectation {
-                id: format!("networks:named/{on}"),
+                id,
                 level: Level::Four,
                 origin,
-                // Of the network's resolver alone: past the hosts file,
-                // which names the machine too, and past the resolvers of
-                // its other networks, which answer it with its address
-                // there -- asked as the machine asks it, over TLS under its
-                // name there, its certificate checked against the machine's
-                // trust store (Q-634). Any address answered that is the
-                // machine's on one of the networks that machine runs.
-                check: Check::CommandSucceeds {
-                    argv: vec![
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "for a in $(dig +short +time=3 +tries=1 +tls +tls-ca \
-                             +tls-hostname={proven} @{resolver} {name} A | sort -u); do for d in \
-                             {devices}; do ip -4 -o address show dev \"$d\" | grep -qF \" inet \
-                             $a/\" && exit 0; done; done; exit 1",
-                            proven = runs.name,
-                            devices = devices.join(" "),
-                        ),
-                    ],
-                },
+                check: Check::CommandSucceeds { argv },
                 // Its questions to the network's resolver dropped.
                 breaker: dropped_on_the_way(on),
             }

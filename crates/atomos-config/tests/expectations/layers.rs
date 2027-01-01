@@ -611,7 +611,7 @@ fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
         let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
             panic!("{} asks a command: {:?}", claim.id, claim.check);
         };
-        let [timeout, killed, seconds, shell, flag, script] = argv.as_slice() else {
+        let [timeout, killed, seconds, shell, flag, script] = &argv[..] else {
             panic!("{} runs one script under a timeout: {argv:?}", claim.id);
         };
         assert_eq!(
@@ -1031,7 +1031,7 @@ fn a_term_while_the_cleanup_reads_an_answer_cuts_that_ask_alone() {
     let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &floor.check else {
         panic!("{:?}", floor.check);
     };
-    let [timeout, killed, seconds, shell, flag, script] = argv.as_slice() else {
+    let [timeout, killed, seconds, shell, flag, script] = &argv[..] else {
         panic!("one script under a timeout: {argv:?}");
     };
     let prelude = script
@@ -1276,7 +1276,7 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
     let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &floor.check else {
         panic!("{:?}", floor.check);
     };
-    let [timeout, killed, _, shell, flag, script] = argv.as_slice() else {
+    let [timeout, killed, _, shell, flag, script] = &argv[..] else {
         panic!("one script under a timeout: {argv:?}");
     };
     let prelude = script

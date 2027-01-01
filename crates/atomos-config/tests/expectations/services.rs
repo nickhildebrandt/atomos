@@ -6,7 +6,7 @@
 use atomos_config::expectations::{Breaker, Check, Stopped};
 use atomos_test_world::answer::Outcome;
 
-use super::common::claims::{claims, claims_on};
+use super::common::claims::{claims, claims_on, held_under_its_ceiling};
 use super::{COHERENT, HOME};
 
 #[test]
@@ -157,10 +157,10 @@ fn the_time_server_is_measured_under_its_ceiling_and_running_where_it_serves() {
         .iter()
         .find(|expectation| expectation.id == "hardening:confined/atomos-time-serve.service")
         .expect("measured");
-    assert_eq!(
-        measured.check,
-        atomos_config::expectations::under_its_ceiling("atomos-time-serve.service")
-    );
+    assert!(held_under_its_ceiling(
+        &measured.check,
+        "atomos-time-serve.service"
+    ));
     assert!(
         gateway
             .iter()
@@ -245,11 +245,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             .iter()
             .find(|expectation| expectation.id == format!("hardening:confined/{unit}"))
             .unwrap_or_else(|| panic!("{unit} measured"));
-        assert_eq!(
-            measured.check,
-            atomos_config::expectations::under_its_ceiling(unit),
-            "{unit}"
-        );
+        assert!(held_under_its_ceiling(&measured.check, unit), "{unit}");
     }
 }
 

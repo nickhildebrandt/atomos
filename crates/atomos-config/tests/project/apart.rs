@@ -11,7 +11,7 @@
 //! and the research's section 2.1 (the opening's `reachable_from` is the one
 //! expression of reachability), never what the code printed before.
 
-use atomos_config::expectations::{self, Check};
+use atomos_config::expectations::{self, Argv, Check};
 use atomos_config::openings::{Hairpin, hairpins};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
@@ -83,7 +83,7 @@ fn the_provider_lets_a_client_through_to_what_a_machine_opens_and_to_nothing_els
     assert_eq!(
         claim.check,
         Check::CommandOutputContains {
-            argv: ["nft", "-t", "list", "ruleset"].map(str::to_owned).to_vec(),
+            argv: Argv::new(["nft", "-t", "list", "ruleset"]),
             needle: "oifname \"lan\" ip daddr 192.168.10.5 tcp dport 445 accept".to_owned(),
         }
     );

@@ -5,11 +5,11 @@
 //! slice (D-20261223-0822), each under its ceiling as the hardening holds
 //! every unit, and GStreamer's plugins where a desktop session is.
 
-use atomos_config::expectations::{Breaker, Check, Level, PathKind, under_its_ceiling};
+use atomos_config::expectations::{Argv, Breaker, Check, Level, PathKind};
 use atomos_config::media::{CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, sound_units};
 use atomos_test_world::answer::Outcome;
 
-use super::common::claims::{claim, claims, claims_on};
+use super::common::claims::{claim, claims, claims_on, held_under_its_ceiling};
 
 /// Ada at a desktop.
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
@@ -154,7 +154,7 @@ fn a_sound_card_claims_the_sound_stack_starting_for_each_person_and_no_plugin() 
     for unit in sound_units(uid) {
         let confined = claim(&claimed, &format!("hardening:confined/{unit}"));
         assert_eq!(confined.level, Level::Three, "{unit}");
-        assert_eq!(confined.check, under_its_ceiling(&unit), "{unit}");
+        assert!(held_under_its_ceiling(&confined.check, &unit), "{unit}");
         assert!(
             claimed
                 .iter()
@@ -211,16 +211,14 @@ fn realtime_is_claimed_asked_by_every_configuration_that_loads_module_rt() {
             assert_eq!(
                 asked.check,
                 Check::CommandOutputContains {
-                    argv: [
+                    argv: Argv::new([
                         "pw-config",
                         "--no-colors",
                         "--name",
                         &format!("{configuration}.conf"),
                         "merge",
                         "module.rt.args"
-                    ]
-                    .map(str::to_owned)
-                    .to_vec(),
+                    ]),
                     needle: needle.to_owned(),
                 }
             );
@@ -305,16 +303,14 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
         assert_eq!(
             clock.check,
             Check::CommandOutputContains {
-                argv: [
+                argv: Argv::new([
                     "pw-config",
                     "--no-colors",
                     "--name",
                     "pipewire.conf",
                     "merge",
-                    "context.properties"
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                    "context.properties",
+                ]),
                 needle: merged.to_owned(),
             }
         );

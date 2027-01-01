@@ -24,8 +24,8 @@
 //! device's there is to have (Q-159).
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, kernel_setting, quoted, setting_written,
-    unreachable,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, kernel_setting, quoted,
+    setting_written, unreachable,
 };
 use crate::error::Location;
 use crate::schema::Config;
@@ -283,27 +283,29 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         .find(|declared| declared.name.value == *network)
         .and_then(crate::schema::networks::Network::own_address)
         .unwrap_or_default();
+    // Up, and holding the machine's address on the network alone -- the
+    // network's prefix is the wire's.
+    let (id, argv) = Scripted::WireguardUp.claim(
+        network,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "ip -o link show dev '{device}' | grep -q LOWER_UP && \
+                 ip -4 -o address show dev '{device}' | grep -qF ' inet {address}/32 '"
+            ),
+        ],
+    );
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
             mends: again(device),
             outcome: Outcome::Otherwise,
         },
-        id: format!("wireguard:up/{network}"),
+        id,
         level: Level::Three,
         origin: joined.clone(),
-        // Up, and holding the machine's address on the network alone --
-        // the network's prefix is the wire's.
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "ip -o link show dev '{device}' | grep -q LOWER_UP && \
-                     ip -4 -o address show dev '{device}' | grep -qF ' inet {address}/32 '"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     });
     out.push(Expectation {
         breaker: Breaker::OfItsKind,

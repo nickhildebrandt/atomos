@@ -1639,7 +1639,7 @@ mod sent {
             .find(|claim| claim.id == "backup:current/files")
             .and_then(|claim| match claim.check {
                 atomos_config::expectations::Check::CommandSucceeds { argv } => {
-                    argv.into_iter().nth(2)
+                    argv.get(2).cloned()
                 }
                 _ => None,
             })

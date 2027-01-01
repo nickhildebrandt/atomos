@@ -17,7 +17,7 @@ use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_test_world::answer::Outcome;
 
-use common::claims::claim;
+use common::claims::{claim, held_under_its_ceiling};
 use common::projects::on;
 use common::refusals::{expect_contradiction, expect_contradiction_on, expect_invalid_on};
 
@@ -804,10 +804,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     let confined = claim(&claims, "services:confined/releases");
     assert_eq!(confined.level, Level::Three);
     // Under the ceiling its unit says, which the unit builder derived.
-    assert_eq!(
-        confined.check,
-        atomos_config::expectations::under_its_ceiling("releases.service")
-    );
+    assert!(held_under_its_ceiling(&confined.check, "releases.service"));
     assert!(matches!(&confined.breaker, Breaker::Commands {
             breaks,
             outcome: atomos_test_world::answer::Outcome::Otherwise,

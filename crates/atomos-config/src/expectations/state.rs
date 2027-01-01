@@ -39,7 +39,7 @@
 //! The record of the last version marked good, the anchored class, is the
 //! TPM's, and claimed with the minimum beside it (`updates:floor`).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, quoted};
 use crate::schema::Config;
 use crate::state::Place;
 
@@ -112,18 +112,22 @@ fn places(config: &Config) -> Vec<Expectation> {
     let Some(pool) = config.state_holder() else {
         return places
             .into_iter()
-            .map(|place| Expectation {
-                breaker: laid_over(place.path),
-                id: format!("state:in_memory{}", place.path),
-                level: Level::Three,
-                origin: Origin::defaulted("pools"),
-                check: Check::CommandSucceeds {
-                    argv: vec![
+            .map(|place| {
+                let (id, argv) = Scripted::StateInMemory.claim(
+                    place.path,
+                    vec![
                         "sh".to_owned(),
                         "-c".to_owned(),
                         format!("! findmnt --noheadings --mountpoint {}", quoted(place.path)),
                     ],
-                },
+                );
+                Expectation {
+                    breaker: laid_over(place.path),
+                    id,
+                    level: Level::Three,
+                    origin: Origin::defaulted("pools"),
+                    check: Check::CommandSucceeds { argv },
+                }
             })
             .collect();
     };
@@ -134,6 +138,10 @@ fn places(config: &Config) -> Vec<Expectation> {
             let witness = quoted(&format!("{}/{WITNESS}", place.path));
             let said = quoted(&format!("{SAID}{} ", place.path));
             let owner = as_its_owner(place);
+            let (id, argv) = Scripted::StateOutlived.claim(
+                place.path,
+                vec!["sh".to_owned(), "-c".to_owned(), outlived(place)],
+            );
             Expectation {
                 // A boot said that the witness never held; mended by the
                 // witness given back, and the boot it holds said.
@@ -151,12 +159,10 @@ fn places(config: &Config) -> Vec<Expectation> {
                     ),
                     outcome: Outcome::Otherwise,
                 },
-                id: format!("state:outlived{}", place.path),
+                id,
                 level: Level::Three,
                 origin: origin.clone(),
-                check: Check::CommandSucceeds {
-                    argv: vec!["sh".to_owned(), "-c".to_owned(), outlived(place)],
-                },
+                check: Check::CommandSucceeds { argv },
             }
         })
         .collect()

@@ -71,7 +71,7 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         let Check::CommandSucceeds { argv } = &vault[6].check else {
             panic!("{:?}", vault[6].check);
         };
-        assert_eq!(argv, &["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]);
+        assert_eq!(*argv, ["grep", "-qP", "^isp\\t", "/usr/lib/atomos/vault"]);
         for expectation in &vault[..5] {
             assert_eq!(
                 expectation.origin.field(),
@@ -95,8 +95,8 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
             panic!("{:?}", vault[2].check);
         };
         assert_eq!(
-            argv,
-            &[
+            *argv,
+            [
                 "systemctl",
                 "show",
                 "--property=After",
@@ -355,7 +355,7 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
         let Check::CommandSucceeds { argv } = &sealed.check else {
             panic!("{:?}", sealed.check);
         };
-        assert_eq!(argv, &["test", "-s", atomos_config::schema::vault::SEALED]);
+        assert_eq!(*argv, ["test", "-s", atomos_config::schema::vault::SEALED]);
     }
     // The seal asked again once the moment is over, as root asks it: the
     // keyring's own word, which succeeds only where the TPM refused it.
@@ -630,8 +630,8 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
         panic!("{:?}", claim.check);
     };
     assert_eq!(
-        argv,
-        &[
+        *argv,
+        [
             "systemctl",
             "show",
             "--property=Requires",

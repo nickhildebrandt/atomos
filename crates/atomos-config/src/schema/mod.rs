@@ -1105,6 +1105,29 @@ impl Config {
         self.cluster.is_some() || self.provides_a_network()
     }
 
+    /// The kernel settings a member of a cluster runs with, each its key and
+    /// its value ([`Config::cluster_sysctls`]).
+    pub const CLUSTER_SYSCTLS: [(&'static str, &'static str); 7] = [
+        ("vm.overcommit_memory", "1"),
+        ("vm.panic_on_oom", "0"),
+        ("kernel.panic_on_oops", "1"),
+        ("kernel.keys.root_maxkeys", "1000000"),
+        ("kernel.keys.root_maxbytes", "25000000"),
+        ("vm.nr_hugepages", "0"),
+        ("vm.nr_overcommit_hugepages", "0"),
+    ];
+
+    /// The keys of [`Config::CLUSTER_SYSCTLS`] alone, in their order.
+    pub const CLUSTER_SYSCTL_KEYS: [&'static str; 7] = {
+        let mut keys = [""; 7];
+        let mut at = 0;
+        while at < keys.len() {
+            keys[at] = Self::CLUSTER_SYSCTLS[at].0;
+            at += 1;
+        }
+        keys
+    };
+
     /// The sysctls a member of a cluster sets beside every machine's
     /// (decision 0148): what the kubelet holds the kernel to and is not let
     /// change itself (`protect-kernel-defaults`, CIS Kubernetes 4.2.6) --
@@ -1125,15 +1148,7 @@ impl Config {
         if self.cluster.is_none() {
             return &[];
         }
-        &[
-            ("vm.overcommit_memory", "1"),
-            ("vm.panic_on_oom", "0"),
-            ("kernel.panic_on_oops", "1"),
-            ("kernel.keys.root_maxkeys", "1000000"),
-            ("kernel.keys.root_maxbytes", "25000000"),
-            ("vm.nr_hugepages", "0"),
-            ("vm.nr_overcommit_hugepages", "0"),
-        ]
+        &Self::CLUSTER_SYSCTLS
     }
 
     /// Whether this machine hands addresses out: a network it serves with a
