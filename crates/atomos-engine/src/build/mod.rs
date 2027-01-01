@@ -1140,10 +1140,10 @@ fn held(
     let raised = std::mem::take(&mut assembled.warnings);
     let said = findings_held(config, delivery.file, raised)?;
     let entries = assembled.rootfs.len();
-    // What the workload's units declare of tasks, read before the tree is
-    // packed: held to the workload's bound once the image, whose size the
-    // least memory counts, is made.
-    let tasking = crate::units::workload_tasking(&assembled.rootfs);
+    // What the workload's units declare of tasks and of memory, read before
+    // the tree is packed: held to the workload's bounds once the image,
+    // whose size the least memory counts, is made.
+    let workload = crate::units::workload_bounds(&assembled.rootfs);
     // A unit whose own ceiling of tasks is below what its start holds fails
     // at every start, whatever the memory: refused before the tree is packed.
     starts_within_their_tasks(config, delivery.file, &assembled.rootfs)?;
@@ -1165,7 +1165,7 @@ fn held(
         root,
         bootable.len(),
     );
-    within_the_workload_s_tasks(config, delivery.file, &tasking, &bootable)?;
+    within_the_workload_s_bounds(config, delivery.file, &workload, &bootable)?;
 
     let files = written(
         &bootable,
@@ -1696,26 +1696,38 @@ fn caches_built(
     Ok(())
 }
 
-/// Stop where the workload's units, `tasking`, declare more tasks than the
-/// workload's bound holds at the least memory of the image `bootable`
-/// (decision 0152 §4): a refused finding of the configuration read from
-/// `file`, which nothing acknowledges -- the build of a machine whose own
-/// units it cannot bound fails, and says at what memory they fit.
-fn within_the_workload_s_tasks(
+/// Stop where the workload's units, of `workload` -- the tasks they declare
+/// and the memory they are throttled above --, declare more tasks than the
+/// workload's bound holds, or one is throttled at or above the workload's
+/// own throttle, at the least memory of the image `bootable` (decision 0152
+/// §4, decision 0411 item 8): a refused finding of the configuration read
+/// from `file` for each, which nothing acknowledges -- the build of a
+/// machine whose own units it cannot bound fails, and says at what memory
+/// they fit; one unit at its throttle would throttle every other of the
+/// workload with it.
+fn within_the_workload_s_bounds(
     config: &Config,
     file: &str,
-    tasking: &[atomos_config::requirements::Tasking],
+    (tasking, throttles): &(
+        Vec<atomos_config::requirements::Tasking>,
+        Vec<atomos_config::requirements::Throttled>,
+    ),
     bootable: &[u8],
 ) -> Result<(), Error> {
     let least = crate::manifest::needed(config, bootable).minimum.memory;
     let kept = atomos_config::memory::Shares::of(config).kept();
     let own = atomos_config::requirements::own(config);
-    let Some(finding) =
-        atomos_config::requirements::tasks_beyond_the_bound(tasking, least, kept, &own)
-    else {
+    let findings: Vec<_> = [
+        atomos_config::requirements::tasks_beyond_the_bound(tasking, least, kept, &own),
+        atomos_config::requirements::throttles_at_the_workload_s(throttles, least, kept, &own),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if findings.is_empty() {
         return Ok(());
-    };
-    let said = atomos_config::warnings::said(config, vec![finding], None);
+    }
+    let said = atomos_config::warnings::said(config, findings, None);
     atomos_config::warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))
 }
 

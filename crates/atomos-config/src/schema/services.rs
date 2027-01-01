@@ -41,7 +41,7 @@ use super::devices::Device;
 use super::firewall::Port;
 use super::observation::Metrics;
 use super::removed::{Removed, ServicePorts};
-use super::units::{ACCOUNT_NAME, Program, named};
+use super::units::{ACCOUNT_NAME, Program, Size, named};
 use super::{Config, at, once, validate_absolute_path};
 use crate::error::Error;
 use crate::protocols::Spoken;
@@ -223,6 +223,63 @@ pub struct Service {
     /// purpose (`Requires=`, `After=`). Absent, none.
     #[serde(default)]
     pub requires: Vec<Spanned<String>>,
+
+    /// The memory it needs at most, a size: its unit is throttled above it
+    /// (`MemoryHigh=`), never ended for it, and may run as many tasks as
+    /// an eighth of it holds processes of
+    /// [`atomos_layer_memory::PROCESS_COST`] each ([`bounds`], decision
+    /// 0411 item 8). Absent, [`SERVICE_MEMORY`]. Refused below
+    /// [`SERVICE_MEMORY_LEAST`]. It counts into the image's least memory,
+    /// which is one whose workload is throttled above it and the room its
+    /// siblings take ([`SERVICE_SIBLINGS_ROOM`], Q-505).
+    #[serde(default)]
+    pub memory_needed: Option<Spanned<Size>>,
+}
+
+/// The memory a service of the operator's is throttled above where it says
+/// none (`memory_needed:`): 256 MiB, what a server of the web, a database's
+/// small instance or a program of the operator's holds at work with room.
+/// Like a need it says, it counts into the image's least memory, which is
+/// one whose workload is throttled above it and [`SERVICE_SIBLINGS_ROOM`]
+/// (Q-505: an image's
+/// requirements derive from what it contains), so that one service at its
+/// bound never throttles the workload alone and a plain `services:` entry
+/// builds on every machine (decision 0411 item 8, decision 0152 item 4;
+/// the coordinator's ruling of 2026-12-31).
+pub const SERVICE_MEMORY: u64 = 256 << 20;
+
+/// The room the workload's throttle keeps above the throttle of the
+/// largest service of the operator's, for the units beside it: 83 MiB. It
+/// is what the sibling of `exhaustion:runaway_service` -- a claim made about
+/// every image -- holds at its most beside a service at its bound: the
+/// 64 MiB `atomos-testd listen` takes for each request it answers
+/// (`held/`), and what the workload held beside the runaway between
+/// requests, its runaway at its own throttle -- both read in measurement
+/// 0570 ("The runaway's sibling") -- with a quarter to spare, rounded up to
+/// whole mebibytes, as a measured unit's throttle is. Without it, a machine at the
+/// image's least memory throttles its workload whole when one service
+/// stands at its bound and a sibling takes its working memory -- speed-r8's
+/// outage, which the throttle of each service is for (decision 0411 item 8,
+/// the coordinator's ruling on unitbounds' interdiff review, 2026-12-31).
+/// It counts into the image's least memory with the services' throttles
+/// (Q-505).
+pub const SERVICE_SIBLINGS_ROOM: u64 = 83 << 20;
+
+/// The least a service may say it needs: 16 MiB, below which a throttle
+/// takes back the pages of the program's own code as it runs it.
+pub const SERVICE_MEMORY_LEAST: u64 = 16 << 20;
+
+/// The bounds of a service that says it needs `memory` bytes: throttled
+/// above them, and as many tasks as an eighth of them holds processes of
+/// [`atomos_layer_memory::PROCESS_COST`] each -- decision 0152 item 4's rule
+/// for the workload's tasks, half of its throttle, for a service that shares
+/// the workload with three more of its size: the workload's own bound of
+/// tasks counts every unit's (`workload-tasks-beyond-its-bound`), and a
+/// service's processes share its memory with its heap and its files' pages.
+#[must_use]
+pub fn bounds(memory: u64) -> (u64, u32) {
+    let tasks = (memory / 8 / atomos_layer_memory::PROCESS_COST).max(1);
+    (memory, u32::try_from(tasks).unwrap_or(u32::MAX))
 }
 
 /// Where a service keeps what lasts beyond a stop, `/var/lib/<name>`: its
@@ -248,6 +305,7 @@ impl Described for Service {
             dashboards,
             devices,
             requires,
+            memory_needed,
         ) = match None::<&Self> {
             Some(Self {
                 name,
@@ -262,6 +320,7 @@ impl Described for Service {
                 dashboards,
                 devices,
                 requires,
+                memory_needed,
             }) => (
                 Some(name),
                 Some(package),
@@ -275,9 +334,10 @@ impl Described for Service {
                 Some(dashboards),
                 Some(devices),
                 Some(requires),
+                Some(memory_needed),
             ),
             None => (
-                None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None,
             ),
         };
         &Block {
@@ -405,12 +465,37 @@ impl Described for Service {
                         start, and is stopped or restarted with one that is on purpose \
                         (`Requires=`, `After=`).",
                 ),
+                Field::of(
+                    memory_needed,
+                    "memory_needed",
+                    Kind::Fact,
+                    Absence::Assumed(
+                        "256MiB: its unit is throttled above it, and runs as many tasks as an \
+                            eighth of it holds processes",
+                    ),
+                    "The memory it needs at most, a size, `1GiB`: its unit is throttled above it, \
+                        never ended for it, and runs as many tasks as an eighth of it holds \
+                        processes of 280 KiB each (decision 0411 item 8). Refused below 16MiB. It \
+                        counts into the image's least memory, which is one whose workload is \
+                        throttled above it and 83MiB more, the room its siblings take.",
+                ),
             ],
         }
     };
 }
 
 impl Service {
+    /// What its unit is throttled above, in bytes, and how many tasks it may
+    /// run: what it says it needs, or [`SERVICE_MEMORY`] ([`bounds`]).
+    #[must_use]
+    pub fn bounds(&self) -> (u64, u32) {
+        bounds(
+            self.memory_needed
+                .as_ref()
+                .map_or(SERVICE_MEMORY, |memory| memory.value.bytes()),
+        )
+    }
+
     /// Its unit's name, `<name>.service`.
     #[must_use]
     pub fn unit(&self) -> String {
@@ -507,8 +592,34 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
         its_directory_is_no_system_s(path, config, service)?;
         devices(path, service)?;
         requires(path, service)?;
+        memory(path, service)?;
     }
     Ok(())
+}
+
+/// The memory it says it needs, where it says one: no less than
+/// [`SERVICE_MEMORY_LEAST`], below which its throttle would take back the
+/// pages of its own code as it runs them.
+fn memory(path: &str, service: &Service) -> Result<(), Error> {
+    let Some(memory) = &service.memory_needed else {
+        return Ok(());
+    };
+    if memory.value.bytes() >= SERVICE_MEMORY_LEAST {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(memory),
+        field: "services.memory_needed".to_owned(),
+        problem: "less memory than a program's own code takes as it runs".to_owned(),
+        expected: "16MiB or more".to_owned(),
+        found: memory.value.to_string(),
+        remedy: "say the most the service holds at work, with room: its unit is throttled above \
+                 it, and a throttle below a program's own pages makes it read them again at every \
+                 turn"
+            .to_owned(),
+    }
+    .at())
 }
 
 /// Its state directory, `/var/lib/<name>`, is no place the machine keeps

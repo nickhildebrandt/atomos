@@ -335,7 +335,11 @@ fn a_unit_or_a_directory_a_package_has_of_the_service_s_name_is_refused() {
         .with("privileged", "no")
         .with("reads", "")
         .with("devices", "")
-        .with("requires", "");
+        .with("requires", "")
+        .with(
+            "memory",
+            atomos_config::schema::services::SERVICE_MEMORY.to_string(),
+        );
         let why = run_step(&step, &mut image, &common::sandboxes::Nothing).expect_err("refused");
         assert!(why.contains(says), "{why}");
         assert!(why.contains(&format!("/{taken}")), "{why}");
@@ -358,6 +362,34 @@ fn a_step_with_nothing_in_it_says_so() {
     .expect_err("refused");
     assert!(
         why.contains("a step with no name in it, which the planner does not produce"),
+        "{why}"
+    );
+}
+
+/// Requirement: decision 0411 item 8 -- a service is throttled at the
+/// bytes its step names, and a step that names no number of them is
+/// refused, never run unbounded. Technique: one step whose memory is a
+/// word. Oracle: the planner's step, which writes a number of bytes.
+#[test]
+fn a_step_whose_memory_is_no_number_is_refused() {
+    let mut image = common::image();
+    let step = Step::new(
+        atomos_modules::services::ID,
+        "Run the service pages",
+        Limit::seconds(30),
+    )
+    .with("name", "pages")
+    .with("command", "/usr/sbin/nginx")
+    .with("privileged", "no")
+    .with("reads", "")
+    .with("devices", "")
+    .with("requires", "")
+    .with("memory", "plenty");
+    let why = run_step(&step, &mut image, &common::sandboxes::Nothing).expect_err("refused");
+    assert!(
+        why.contains(
+            "a step whose memory is no number of bytes, which the planner does not produce"
+        ),
         "{why}"
     );
 }
@@ -701,6 +733,10 @@ fn a_word_whose_group_the_image_lacks_is_refused_naming_both() {
         .with("reads", "")
         .with("devices", devices)
         .with("requires", "")
+        .with(
+            "memory",
+            atomos_config::schema::services::SERVICE_MEMORY.to_string(),
+        )
     };
     let mut image = common::image();
     let why =

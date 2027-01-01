@@ -121,6 +121,17 @@ DeviceAllow=
 DeviceAllow=/dev/rfkill rw
 RuntimeDirectory=wpa_supplicant
 RuntimeDirectoryPreserve=yes
+# Its tasks: itself, one thread that starts nothing, the kill its package's unit runs
+# beside it for a reload, and room. Its memory: its program, and the networks in range
+# it keeps -- 200 at most (bss_max_count), each a few kilobytes of what it heard.
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+TasksMax=4
+MemoryHigh=16M
+# It holds the key of the wireless network it joins, which NetworkManager hands it over the bus.
+# Its memory holds a secret: none of it swapped, none of it dumped (decision 0411 item 8).
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 X-AtomosExposure=2.2
 == /etc/udev/rules.d/90-atomos-alsa-init.rules  file, 0644, 0:0
 # Written by atomos: each sound card set to its initial state as it appears, by alsactl init, in place of alsa-utils' rule (M4.165).

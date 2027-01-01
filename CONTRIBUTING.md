@@ -6558,7 +6558,11 @@ its user cannot read the machine's even where she starts it in a user
 namespace of her own, where she would hold the capability a tracer needs,
 [the hardening module](docs/modules/hardening.md#who-may-trace-a-process)),
 `session` (where it runs, `persons` or `outside` every person's session,
-which a program that declares settings says: decision 0410), or `host`
+which a program that declares settings says: decision 0410),
+`holds_secrets` (its memory holds a key or a person's password, so that
+every unit that runs it is kept from swap and from a core dump by
+construction, decision 0411 item 8: `ProgramManifest::holds_a_secret`), or
+`host`
 for a program of the build host (the command line, `command-line`; a tool
 the release builds with its programs and runs to make itself, the
 manual's builder, `release-tool`; the workspace's own tasks, `tool`, which
@@ -17422,8 +17426,17 @@ long-running unit has a task bound and a memory bound that throttles before
 anything kills, sized from the machine, and every holder of a key unswapped
 memory and no core. A unit that is root only to own a file or a device gets
 an account or a group that owns it, set once (§12b). **Enforcement:**
-review: until 05-networkreach, 05-unitbounds and 05-unitexposure (root by
-user ID alone) respectively.
+the bounds by the unit writer, which refuses a unit that runs beyond its
+start without a bound of its tasks and one of its memory
+(`ProgramManifest::unbounded`) and keeps from swap and core dumps every
+unit its manifest hands a secret (`ProgramManifest::holds_a_secret`, never
+a caller's flag), by the build, which refuses a unit of the workload
+throttled at the workload's own throttle
+(`unit-at-the-workload-s-throttle`), and by the claim
+`memory:within-bounds`, which holds what every service holds that the
+kernel cannot take back to its throttle, and its ends and tasks to its
+bounds, on the machine; review: until 05-networkreach and 05-unitexposure (root
+by user ID alone) respectively.
 
 ### Every daemon atomos enables is hardened, by a drop-in
 

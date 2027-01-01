@@ -488,6 +488,9 @@ PrivatePIDs=yes
 LoadCredential=cluster:/run/atomos-keyring/give
 RuntimeDirectory=atomos-k3s
 ReadWritePaths=/var/lib/rancher/k3s
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -539,6 +542,9 @@ RestartSteps=4
 RestartMaxDelaySec=1min
 DynamicUser=yes
 ReadOnlyPaths=-/sys/fs/cgroup/workload.slice/k3s.service/kubepods -/var/log/containers
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=10M
+TasksMax=4
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -609,6 +615,7 @@ User=root
 Group=root
 X-AtomosMachinePIDs=it starts every container's processes, and signals and waits for them by their numbers
 OOMScoreAdjust=-998
+# Its memory bounded as the workload it divides among what it runs, by the workload's slice (decision 0152 item 4).
 LimitNOFILE=1048576
 
 # Decided by atomos, not by the service (§12).

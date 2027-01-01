@@ -188,6 +188,17 @@ pub const NAMING: &str = atomos_ingress_definition::units::RULES;
 /// systemd takes it for hung: it says one at least every half of it.
 const WATCHDOG: &str = "1min";
 
+/// The most the clients' teller held in the acceptance runs, in bytes
+/// (measurement 0570): what its unit is throttled above, with a quarter to
+/// spare (decision 0411 item 8), below the end that bounds what the leases
+/// it parses make it hold ([`CLIENTS_MOST`]).
+const CLIENTS_HELD: u64 = 2_621_440;
+
+/// The most the clients' teller may hold, in bytes, ended above: many
+/// times its need, the bound of what the leases it reads -- what any client
+/// of the networks says of itself in DHCP -- can make it hold.
+const CLIENTS_MOST: u64 = 64 << 20;
+
 /// How the clients' teller is started again after it failed or hung.
 const RECOVERY: atomos_program_manifest::Recovery = atomos_program_manifest::Recovery {
     first: "1s",
@@ -618,7 +629,7 @@ fn privileged(
         capabilities: vec![Capability::LoadPrograms, Capability::ManageNetwork],
         writable: vec![PINS.to_owned()],
         limits: atomos_program_manifest::Limits {
-            memory: Some("64M".to_owned()),
+            memory: Some(atomos_program_manifest::Memory::Throttled(64 << 20)),
             tasks: Some(4),
             ..atomos_program_manifest::Limits::default()
         },
@@ -876,7 +887,7 @@ fn assessing(attachments: &[Attachment], cards: &[String]) -> Service {
         user: User::Fixed(ACCOUNT.to_owned()),
         readable: vec![PINS.to_owned()],
         limits: atomos_program_manifest::Limits {
-            memory: Some("64M".to_owned()),
+            memory: Some(atomos_program_manifest::Memory::Throttled(64 << 20)),
             tasks: Some(4),
             time: Some("5min".to_owned()),
             ..atomos_program_manifest::Limits::default()
@@ -916,11 +927,16 @@ fn clients(served: &[&Attachment]) -> Service {
         restart: Restart::Recovering(RECOVERY),
         groups: vec![ACCOUNT.to_owned(), crate::kea::GROUP.to_owned()],
         hidden: vec!["/etc/kea".to_owned(), "/run/kea".to_owned()],
-        limits: atomos_program_manifest::Limits {
-            memory: Some("64M".to_owned()),
-            tasks: Some(4),
-            ..atomos_program_manifest::Limits::default()
-        },
+        // Throttled above its need, and an end above it: the leases it reads
+        // hold what any client of the networks says of itself in DHCP, its
+        // names and identifiers.
+        limits: atomos_program_manifest::Limits::ended(
+            CLIENTS_HELD,
+            CLIENTS_MOST,
+            "the leases Kea keeps, which hold what any client of its networks says of itself in \
+             DHCP",
+            4,
+        ),
         ..ProgramManifest::new(
             CLIENTS.trim_end_matches(".service"),
             "Tell the XDP ingress program the clients that hold a lease",

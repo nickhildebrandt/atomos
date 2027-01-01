@@ -28,6 +28,7 @@ pub const ARCHIVE_MANAGER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-archive-reader`, built by `crates/atomos-archive-reader`.
@@ -52,6 +53,7 @@ pub const ARCHIVE_READER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-backup`, built by `crates/atomos-backup`.
@@ -76,6 +78,7 @@ pub const BACKUP: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-bus`, built by `crates/atomos-bus`.
@@ -100,6 +103,7 @@ pub const BUS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-bus-launch`, built by `crates/atomos-bus-launch`.
@@ -124,6 +128,7 @@ pub const BUS_LAUNCH: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-calculator`, built by `crates/atomos-calculator`.
@@ -148,6 +153,7 @@ pub const CALCULATOR: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-calculator-answers`, built by `crates/atomos-calculator-answers`.
@@ -172,6 +178,7 @@ pub const CALCULATOR_ANSWERS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-camera`, built by `crates/atomos-camera`.
@@ -196,6 +203,7 @@ pub const CAMERA: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-clipboard-history`, built by `crates/atomos-clipboard-history`.
@@ -220,6 +228,7 @@ pub const CLIPBOARD_HISTORY: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: true,
 };
 
 /// `atomos-clocks`, built by `crates/atomos-clocks`.
@@ -244,6 +253,7 @@ pub const CLOCKS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-clocks-alarms`, built by `crates/atomos-clocks-alarms`.
@@ -268,6 +278,7 @@ pub const CLOCKS_ALARMS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-compositor`, built by `crates/atomos-compositor`.
@@ -292,6 +303,7 @@ pub const COMPOSITOR: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-connection-table`, built by `crates/atomos-connection-table`.
@@ -316,6 +328,7 @@ pub const CONNECTION_TABLE: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-console`, built by `crates/atomos-console`.
@@ -340,6 +353,7 @@ pub const CONSOLE: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-console-host`, built by `crates/atomos-console-host`.
@@ -364,6 +378,7 @@ pub const CONSOLE_HOST: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-device-signer`, built by `crates/atomos-device-signer`.
@@ -388,6 +403,7 @@ pub const DEVICE_SIGNER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-document-scanner`, built by `crates/atomos-document-scanner`.
@@ -412,6 +428,7 @@ pub const DOCUMENT_SCANNER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-document-store`, built by `crates/atomos-document-store`.
@@ -436,6 +453,7 @@ pub const DOCUMENT_STORE: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-dyndns`, built by `crates/atomos-dyndns`.
@@ -460,6 +478,7 @@ pub const DYNDNS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-exchange-rates`, built by `crates/atomos-exchange-rates`.
@@ -484,6 +503,7 @@ pub const EXCHANGE_RATES: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-feeds`, built by `crates/atomos-feeds`.
@@ -508,6 +528,7 @@ pub const FEEDS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-files`, built by `crates/atomos-files`.
@@ -532,6 +553,7 @@ pub const FILES: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-files-thumbnailer`, built by `crates/atomos-files-thumbnailer`.
@@ -556,6 +578,7 @@ pub const FILES_THUMBNAILER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-firewall`, built by `crates/atomos-firewall`.
@@ -580,6 +603,7 @@ pub const FIREWALL: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-forecasts`, built by `crates/atomos-forecasts`.
@@ -604,6 +628,7 @@ pub const FORECASTS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-greeter`, built by `crates/atomos-greeter`.
@@ -628,6 +653,7 @@ pub const GREETER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: true,
 };
 
 /// `atomos-hotplug`, built by `crates/atomos-hotplug`.
@@ -652,6 +678,7 @@ pub const HOTPLUG: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-ingress`, built by `crates/atomos-ingress`.
@@ -676,6 +703,7 @@ pub const INGRESS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-init`, built by `crates/atomos-init`.
@@ -700,6 +728,7 @@ pub const INIT: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-instance-listener`, built by `crates/atomos-instance-listener`.
@@ -724,6 +753,7 @@ pub const INSTANCE_LISTENER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-keyring`, built by `crates/atomos-keyring`.
@@ -748,6 +778,7 @@ pub const KEYRING: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: true,
 };
 
 /// `atomos-lease-names`, built by `crates/atomos-lease-names`.
@@ -772,6 +803,7 @@ pub const LEASE_NAMES: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-location`, built by `crates/atomos-location`.
@@ -796,6 +828,7 @@ pub const LOCATION: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-login`, built by `crates/atomos-login`.
@@ -820,6 +853,7 @@ pub const LOGIN: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: true,
 };
 
 /// `atomos-network-manager`, built by `crates/atomos-network-manager`.
@@ -844,6 +878,7 @@ pub const NETWORK_MANAGER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: true,
 };
 
 /// `atomos-node`, built by `crates/atomos-node`.
@@ -868,6 +903,7 @@ pub const NODE: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-node-health`, built by `crates/atomos-node-health`.
@@ -892,6 +928,7 @@ pub const NODE_HEALTH: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-notifications`, built by `crates/atomos-notifications`.
@@ -916,6 +953,7 @@ pub const NOTIFICATIONS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-operations`, built by `crates/atomos-operations`.
@@ -940,6 +978,7 @@ pub const OPERATIONS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-picture-loader`, built by `crates/atomos-picture-loader`.
@@ -964,6 +1003,7 @@ pub const PICTURE_LOADER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-polkit-agent`, built by `crates/atomos-polkit-agent`.
@@ -988,6 +1028,7 @@ pub const POLKIT_AGENT: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: true,
 };
 
 /// `atomos-pools`, built by `crates/atomos-pools`.
@@ -1012,6 +1053,7 @@ pub const POOLS: Program = Program {
     session: None,
     acts: &[Act::SelfHealing],
     changes: &[Change::Debt],
+    holds_secrets: false,
 };
 
 /// `atomos-portal`, built by `crates/atomos-portal`.
@@ -1036,6 +1078,7 @@ pub const PORTAL: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-power`, built by `crates/atomos-power`.
@@ -1060,6 +1103,7 @@ pub const POWER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-printd`, built by `crates/atomos-printd`.
@@ -1084,6 +1128,7 @@ pub const PRINTD: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-realtime`, built by `crates/atomos-realtime`.
@@ -1108,6 +1153,7 @@ pub const REALTIME: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-reflect`, built by `crates/atomos-reflect`.
@@ -1132,6 +1178,7 @@ pub const REFLECT: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-resident`, built by `crates/atomos-resident`.
@@ -1156,6 +1203,7 @@ pub const RESIDENT: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-resolver-tls`, built by `crates/atomos-resolver-tls`.
@@ -1180,6 +1228,7 @@ pub const RESOLVER_TLS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-scand`, built by `crates/atomos-scand`.
@@ -1204,6 +1253,7 @@ pub const SCAND: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-search`, built by `crates/atomos-search`.
@@ -1228,6 +1278,7 @@ pub const SEARCH: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-search-feed`, built by `crates/atomos-search-feed`.
@@ -1252,6 +1303,7 @@ pub const SEARCH_FEED: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-secret-service`, built by `crates/atomos-secret-service`.
@@ -1276,6 +1328,7 @@ pub const SECRET_SERVICE: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: true,
 };
 
 /// `atomos-session-manager`, built by `crates/atomos-session-manager`.
@@ -1300,6 +1353,7 @@ pub const SESSION_MANAGER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-settingsd`, built by `crates/atomos-settingsd`.
@@ -1324,6 +1378,7 @@ pub const SETTINGSD: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-setup`, built by `crates/atomos-setup`.
@@ -1348,6 +1403,7 @@ pub const SETUP: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-shell`, built by `crates/atomos-shell`.
@@ -1372,6 +1428,7 @@ pub const SHELL: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-sound-recorder`, built by `crates/atomos-sound-recorder`.
@@ -1396,6 +1453,7 @@ pub const SOUND_RECORDER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-system-monitor`, built by `crates/atomos-system-monitor`.
@@ -1420,6 +1478,7 @@ pub const SYSTEM_MONITOR: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-system-settings`, built by `crates/atomos-system-settings`.
@@ -1444,6 +1503,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-test-setup`, built by `crates/atomos-test-setup`.
@@ -1468,6 +1528,7 @@ pub const TEST_SETUP: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-testd`, built by `crates/atomos-testd`.
@@ -1492,6 +1553,7 @@ pub const TESTD: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-text-editor`, built by `crates/atomos-text-editor`.
@@ -1516,6 +1578,7 @@ pub const TEXT_EDITOR: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-time`, built by `crates/atomos-time`.
@@ -1540,6 +1603,7 @@ pub const TIME: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-trial-generator`, built by `crates/atomos-trial-generator`.
@@ -1564,6 +1628,7 @@ pub const TRIAL_GENERATOR: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-unbound-reload`, built by `crates/atomos-unbound-reload`.
@@ -1588,6 +1653,7 @@ pub const UNBOUND_RELOAD: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-update`, built by `crates/atomos-update`.
@@ -1612,6 +1678,7 @@ pub const UPDATE: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-wake`, built by `crates/atomos-wake`.
@@ -1636,6 +1703,7 @@ pub const WAKE: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// `atomos-weather`, built by `crates/atomos-weather`.
@@ -1660,6 +1728,7 @@ pub const WEATHER: Program = Program {
     session: None,
     acts: &[],
     changes: &[],
+    holds_secrets: false,
 };
 
 /// Every program of atomos's an image may carry, by name.

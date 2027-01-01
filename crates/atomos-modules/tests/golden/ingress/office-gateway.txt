@@ -336,7 +336,8 @@ Restart=no
 User=atomos-ingress
 Group=atomos-ingress
 ReadOnlyPaths=/run/atomos-ingress/bpf
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=64M
 TasksMax=4
 TimeoutStartSec=5min
 
@@ -404,6 +405,8 @@ WatchdogSec=1min
 DynamicUser=yes
 SupplementaryGroups=atomos-ingress _kea
 InaccessiblePaths=-/etc/kea -/run/kea
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the leases Kea keeps, which hold what any client of its networks says of itself in DHCP (decision 0411 item 8).
+MemoryHigh=4M
 MemoryMax=64M
 TasksMax=4
 
@@ -465,7 +468,8 @@ Restart=no
 User=atomos-ingress
 Group=atomos-ingress
 ReadWritePaths=/run/atomos-ingress/bpf
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=64M
 TasksMax=4
 
 # Decided by atomos, not by the service (§12).
@@ -546,7 +550,8 @@ User=atomos-ingress
 Group=atomos-ingress
 RuntimeDirectory=atomos-ingress/protected/admin
 ReadWritePaths=/run/atomos-ingress/bpf
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=64M
 TasksMax=4
 
 # Decided by atomos, not by the service (§12).
@@ -617,7 +622,8 @@ User=atomos-ingress
 Group=atomos-ingress
 RuntimeDirectory=atomos-ingress/protected/private
 ReadWritePaths=/run/atomos-ingress/bpf
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=64M
 TasksMax=4
 
 # Decided by atomos, not by the service (§12).

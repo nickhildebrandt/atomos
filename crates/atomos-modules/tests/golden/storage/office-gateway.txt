@@ -1241,6 +1241,13 @@ DeviceAllow=block-blkext rw
 DeviceAllow=block-mmc rw
 RuntimeDirectory=zfs-zed
 RuntimeDirectoryPreserve=yes
+# Its tasks: its own two threads, and the scripts it runs for the pools' events,
+# sixteen at once at most (zed -j), each a shell and up to three commands of a
+# pipeline. Its memory: what it held at most in the runs measurement 0240 read,
+# with a quarter to spare -- what the image's requirements count it by.
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+TasksMax=66
+MemoryHigh=7M
 X-AtomosExposure=2.0
 == /etc/systemd/system/zfs.target.wants/zfs-zed.service  link to /usr/lib/systemd/system/zfs-zed.service, 0777, 0:0
 == /etc/tmpfiles.d/atomos-state.conf  file, 0644, 0:0

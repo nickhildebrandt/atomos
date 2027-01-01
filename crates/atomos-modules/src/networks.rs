@@ -805,7 +805,11 @@ const OBSERVER_WATCHDOG: &str = "3min";
 /// The most memory the observer holds: the program's own pages and one
 /// dump of the neighbour table, whose datagrams are 32 KiB each and whose
 /// entries the kernel holds to `gc_thresh3` (1,024 for each family).
-const OBSERVER_MEMORY: &str = "32M";
+const OBSERVER_MEMORY: u64 = 32 << 20;
+
+/// The observer's tasks: one thread, and room for what systemd's executor
+/// forks as it starts it.
+const OBSERVER_TASKS: u32 = 4;
 
 /// How the observer is started again after it failed or hung: soon, and
 /// never given up.
@@ -843,7 +847,8 @@ fn observer_manifest() -> atomos_program_manifest::ProgramManifest {
         user: User::Dynamic,
         network: atomos_program_manifest::Network::KernelAndUnix,
         limits: Limits {
-            memory: Some(OBSERVER_MEMORY.to_owned()),
+            memory: Some(atomos_program_manifest::Memory::Throttled(OBSERVER_MEMORY)),
+            tasks: Some(OBSERVER_TASKS),
             ..Limits::default()
         },
         ..ProgramManifest::new(
@@ -981,8 +986,11 @@ fn overlap_manifest() -> atomos_program_manifest::ProgramManifest {
         user: User::Dynamic,
         network: atomos_program_manifest::Network::KernelAndUnix,
         readable: vec![FILE.to_owned()],
+        // Throttled above the isolation observer's bound, which holds more:
+        // what it reads is the kernel's own word.
         limits: Limits {
-            memory: Some(OBSERVER_MEMORY.to_owned()),
+            memory: Some(atomos_program_manifest::Memory::Throttled(OBSERVER_MEMORY)),
+            tasks: Some(OBSERVER_TASKS),
             ..Limits::default()
         },
         apparmor: Enforcement::Enforced,

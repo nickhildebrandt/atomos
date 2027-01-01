@@ -54,7 +54,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{Enforcement, Kind, Limits, Network, ProgramManifest};
+use atomos_program_manifest::{Enforcement, Kind, Limits, Memory, Network, ProgramManifest};
 
 use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
@@ -127,10 +127,11 @@ pub fn resident() -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
         limits: Limits {
-            // What it locks, and room for the program beside it.
-            memory: Some(format!(
-                "{}M",
-                atomos_resident_interface::list::BOUND / MIB + 16
+            // Throttled above what it locks and room for the program beside
+            // it, never ended for it: it reads the image's own files, no
+            // input an attacker writes (decision 0411 item 8).
+            memory: Some(Memory::Throttled(
+                (atomos_resident_interface::list::BOUND / MIB + 16) * MIB,
             )),
             tasks: Some(1),
             locked: Some(atomos_resident_interface::list::BOUND.to_string()),

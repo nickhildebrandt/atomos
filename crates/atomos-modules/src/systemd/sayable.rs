@@ -121,6 +121,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
         .or_else(|| a_nul_in_its_commands(service))
         .or_else(|| super::profile::unsayable(service))
         .or_else(|| unsayable_environment(service))
+        .or_else(|| service.program.unbounded())
     {
         return Some(problem);
     }

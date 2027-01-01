@@ -35,12 +35,13 @@
 //! | `exhaustion:log_flood` | lines written to the journal without end, by two | none it is held to: journald reads each unit's stream in turn, and the base's lines arrive |
 //! | `exhaustion:memory_files` | `/tmp` and `/dev/shm` filled | the workload's `memory.max`, which holds what it wrote there, met or killed at |
 //! | `exhaustion:disk_fill` | the state pool filled through a dataset of the attacker's | the room the base's datasets keep (decision 0094) |
+//! | `exhaustion:runaway_service` | a service at the default an operator's service is given, taking memory without end beside a sibling asked once a second | the runaway's own `memory.high`, below the workload's (decision 0411 item 8) |
 //!
 //! Each is broken by taking its bound away: the attacker placed in the base,
 //! where its slice is not the one that meets the bound -- or, where the
 //! bound is the attacker's own unit's, the workload's tasks' or the pool's,
 //! that bound lifted; the log flood, with no bound to lift, by the base's
-//! lines lost.
+//! lines lost; the runaway service by its own throttle lifted.
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
@@ -593,6 +594,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         ),
         file_descriptors(takes),
         log_flood(takes),
+        runaway_service(takes),
         attack(
             Attack {
                 id: "exhaustion:memory_files",
@@ -989,6 +991,227 @@ fn log_flood(takes: Takes) -> Expectation {
             takes,
             argv: bash(claimed(FLOODED), &script),
         },
+    }
+}
+
+/// The port of the loopback the runaway's sibling answers on
+/// ([`runaway_service`]): `atomos-testd listen`'s held UDP echo, which
+/// answers each request out of 64 MiB of memory taken for it.
+const SIBLING_PORT: u16 = 48_071;
+
+/// How long the runaway's sibling is given to bind its port, in seconds,
+/// before it is asked: `systemd-run` returns once the unit's process is
+/// forked, before the program it becomes has a socket, and a datagram
+/// sent before the bind is refused (the first of the gateway's QEMU runs
+/// of the claim, 2026-12-31, whose first request was). Where it never
+/// binds, what systemd says of the unit is said.
+const SIBLING_BINDS: u32 = 30;
+
+/// How long the runaway's sibling, bound, is given to answer before the
+/// attack, in seconds.
+const SIBLING_ANSWERS: u32 = 10;
+
+/// How long the runaway's sibling is asked once the runaway stands at its
+/// bound, in seconds, once a second (the brief unitbounds' (a)): longer
+/// than the operator's server of speed-r8 missed every request beside a
+/// runaway at the workload's throttle after it began to miss.
+const SIBLING_ASKED: u32 = 60;
+
+/// How long the runaway's claim runs at most, in seconds, and its units
+/// with it: an attack's time ([`ATTACK_MOST`]).
+const RUNAWAY_MOST: u32 = ATTACK_MOST;
+
+/// How long the runaway is waited for to stand at its bound at most, in
+/// seconds -- or, its own bound lifted, the workload at its throttle:
+/// [`RUNAWAY_MOST`] less the sibling's start ([`SIBLING_BINDS`],
+/// [`SIBLING_ANSWERS`]) and its asking, the base's judgement
+/// ([`ATTACK_SECONDS`]) and ten seconds for the rest.
+const RUNAWAY_STANDS: u32 =
+    RUNAWAY_MOST - SIBLING_BINDS - SIBLING_ANSWERS - SIBLING_ASKED - ATTACK_SECONDS - 10;
+
+/// `exhaustion:runaway_service` (decision 0411 item 8; the brief
+/// unitbounds' (a), after speed-r8's finding speed-r8-2): a service of the
+/// workload's at the default an operator's service is given -- its
+/// throttle and its tasks as `services:` writes them
+/// ([`crate::schema::services::bounds`] of
+/// [`crate::schema::services::SERVICE_MEMORY`]) -- taking memory that does
+/// not compress without end, beside a sibling of the claim's own in the
+/// workload, `atomos-testd listen`'s held echo -- which answers each
+/// request out of memory taken for it and written, as a server reads a
+/// request into working memory of its own: an echo that takes none answers
+/// however throttled its group stands (the gateway's QEMU run of the
+/// breaker, 2026-12-31) -- asked first once the kernel
+/// lists its port bound ([`SIBLING_BINDS`]) -- asked once a second on a
+/// fixed schedule, each request given a second, its answer read by `dd` in
+/// one read: bash's `read` takes a socket a byte at a time, and the first
+/// byte's read takes the whole datagram, the rest discarded (udp(7)) -- the
+/// second of the gateway's QEMU runs of the claim, 2026-12-31, saw the
+/// sibling bound and every answer lost so. Written before the run: from the
+/// moment the runaway stands at its own bound -- its own group throttled
+/// (its `memory.events` counts `high`) and holding all but a 32nd of its
+/// `memory.high` -- and for [`SIBLING_ASKED`] seconds after, the sibling
+/// answers every request; nothing outside the runaway's group is ended, the
+/// sibling and the base among it; the base keeps serving, its stall within
+/// the catalogue's budget ([`super::layers::judged`]). A miss is said with
+/// the sibling's group's processor pressure beside it: no processor
+/// controller stands below the workload's slice yet (roadmap M4.271). The
+/// runaway is throttled, never ended: a unit that grows is held at its own
+/// `MemoryHigh=` and told by the collector (03-collectorunit), and atomos
+/// neither ends nor restarts a held unit on its own -- systemd-oomd is
+/// never built (the coordinator's rulings of 2026-12-31 on memoryconcept).
+///
+/// Broken by the runaway's own throttle lifted (`MemoryHigh=infinity`):
+/// it takes the workload to the workload's own throttle, its sibling
+/// throttled with it -- the operator's server of speed-r8 missed every
+/// request for 107 seconds so --; the sibling is asked all the same once
+/// the workload stands at its throttle, and what it missed fails the
+/// claim: the breaker is red by the sibling's misses alone, the oracle the
+/// claim is written for. A runaway that never stood at its bound, its own
+/// or the workload's, fails it too: its precondition unmet never passes it.
+fn runaway_service(takes: Takes) -> Expectation {
+    let (high, tasks) = crate::schema::services::bounds(crate::schema::services::SERVICE_MEMORY);
+    let script = format!(
+        "{MEASURED}{SIZED}{ACCOUNTED}{sized_for}since=$(date +%s); \
+         runaway=$work/atomos-attack-1.service; \
+         sibling=$work/atomos-attack-sibling.service; \
+         work_throttled=$(counted $work/memory.events high); \
+         systemd-run --quiet --slice=workload.slice --unit=atomos-attack-sibling \
+         --expand-environment=no -p RuntimeMaxSec=$(({RUNAWAY_MOST} + {ENDING})) -p \
+         KillSignal=SIGKILL -p SendSIGKILL=no /usr/lib/atomos/atomos-testd listen 127.0.0.1 \
+         held/{SIBLING_PORT} || fail \"the runaway's sibling did not start\"; \
+         sibling_asked() {{ local reply; exec {{asking}}<>/dev/udp/127.0.0.1/{SIBLING_PORT} \
+         || return 1; echo ask >&\"$asking\"; reply=$(timeout --foreground 1 dd bs=2048 \
+         count=1 status=none <&\"$asking\" 2>/dev/null); exec {{asking}}>&-; \
+         [ \"$reply\" = ask ]; }}; \
+         sibling_bound() {{ awk '$2 == \"0100007F:{port:04X}\" && $4 == \"07\" {{ found = 1 }} END \
+         {{ exit !found }}' /proc/net/udp; }}; \
+         within {SIBLING_BINDS} sibling_bound || fail \"the runaway's sibling did not bind \
+         127.0.0.1:{SIBLING_PORT} in {SIBLING_BINDS} seconds: $(systemctl show -p \
+         ActiveState -p SubState -p ExecMainStatus atomos-attack-sibling | tr '\\n' ' ')\"; \
+         within {SIBLING_ANSWERS} sibling_asked || fail \"the runaway's sibling did not answer \
+         before the attack, bound to 127.0.0.1:{SIBLING_PORT} as the kernel lists it: $(awk '$2 ~ \
+         /:{port:04X}$/' /proc/net/udp | tr -s ' \\n' ' ')\"; \
+         PROPERTIES={properties}; attack 1 {RUNAWAY_MOST} {script}; \
+         own() {{ [ \"$(cat $runaway/memory.high 2>/dev/null)\" != max ]; }}; \
+         stands() {{ own && [ \"$(counted $runaway/memory.events high)\" -gt 0 ] && [ \"$(cat \
+         $runaway/memory.current)\" -ge $(( $(cat $runaway/memory.high) / 32 * 31 )) ]; }} \
+         2>/dev/null; \
+         workload_stands() {{ [ \"$(counted $work/memory.events high)\" -gt \
+         \"$work_throttled\" ]; }}; \
+         standing=$outer; [ \"$standing\" -le {RUNAWAY_STANDS} ] || standing={RUNAWAY_STANDS}; \
+         began=$SECONDS; until stands || {{ ! own && workload_stands; }}; do \
+         [ $((SECONDS - began)) -lt \"$standing\" ] || fail \"the runaway never stood at its \
+         bound, its own nor the workload's, in $standing seconds: it was not the one held; \
+         $(sized)\"; sleep 0.2; done; \
+         noted \"the runaway stood at its bound $((SECONDS - began)) seconds into the attack: \
+         its memory.high $(cat $runaway/memory.high), holding $(cat $runaway/memory.current); \
+         $(accounted)\"; \
+         start=$SECONDS; missed=; for second in $(seq 0 $(({SIBLING_ASKED} - 1))); do \
+         while [ $((SECONDS - start)) -lt \"$second\" ]; do sleep 0.05; done; sibling_asked || \
+         missed+=\" $second\"; done; \
+         pressure=$(tr '\\n' ' ' < $sibling/cpu.pressure 2>/dev/null); \
+         spawns || fail \"the base could not start a process while a service ran away above \
+         it\"; \
+         {judged}\
+         {killed}\
+         ended=$(( $(counted $work/memory.events oom_kill) - $(counted $runaway/memory.events \
+         oom_kill) )); [ \"$ended\" -le 0 ] || fail \"$ended processes of the workload outside \
+         the runaway's group were ended for memory while it ran away\"; \
+         systemctl -q is-active atomos-attack-sibling || fail \"the runaway's sibling did not \
+         live through it\"; \
+         [ -z \"$missed\" ] || fail \"the runaway's sibling missed its request at second(s)$missed \
+         of the {SIBLING_ASKED} after the runaway stood at its bound; its group's processor \
+         pressure: $pressure\"; \
+         noted \"the sibling answered every request for {SIBLING_ASKED} seconds beside the \
+         runaway at its bound; its group's processor pressure: $pressure\"; cleanup",
+        sized_for = sized_for(OUTER_MOST),
+        port = SIBLING_PORT,
+        properties = quoted(&format!("-p MemoryHigh={high} -p TasksMax={tasks}")),
+        script = quoted("exec /usr/lib/atomos/atomos-testd fill-memory"),
+        judged = judged("a service ran away above it"),
+        killed = none_killed(
+            "a service ran away above it",
+            "while its sibling was asked",
+            ""
+        ),
+    );
+    Expectation {
+        breaker: dropped_in(ATTACKERS, Section::Service, "MemoryHigh=infinity\n"),
+        id: "exhaustion:runaway_service".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("exhaustion"),
+        check: Check::Attack {
+            takes,
+            argv: bash(claimed(RUNAWAY_MOST), &script),
+        },
+    }
+}
+
+/// The units [`units_past_their_bounds`] starts, each a stand-in pushed
+/// past one kind of bound, by the name each is said by.
+const PAST_THEIR_BOUNDS: [&str; 3] = [
+    "atomos-bounds-throttled",
+    "atomos-bounds-refused",
+    "atomos-bounds-ended",
+];
+
+/// The breaker of `memory:within-bounds` (decision 0411 item 8, the
+/// coordinator's ruling of 2026-12-31 on unitbounds' decision 6): the one
+/// stand-in the runaway service runs ([`runaway_service`]),
+/// `atomos-testd fill-memory`, pushed past each kind of bound a unit has,
+/// in units of the base's own slice, none of whose memory is swapped -- one
+/// throttled at 16 MiB, which takes memory the kernel cannot take back past
+/// it and lives on, throttled; one bounded at four tasks, holding sixteen
+/// threads (`atomos-testd hold-threads`), refused the rest; one throttled
+/// at 15 MiB and ended at 16 MiB, as a parser of hostile input is, whose
+/// filler the kernel ends while the unit lives on (`OOMPolicy=continue`).
+/// Each is read by its own journal before the break is done: the kernel's
+/// refusal of a task in the second's group and systemd's line of the
+/// third's process ended, and the first's group holding past its
+/// throttle. The claim, asked then, fails naming all three. Mended by the
+/// three stopped.
+pub(super) fn units_past_their_bounds() -> Breaker {
+    let [throttled, refused, ended] = PAST_THEIR_BOUNDS;
+    let unit = |name: &str, properties: &str, command: &str| {
+        format!(
+            "systemd-run --quiet --collect --unit={name} --slice=system.slice -p \
+             RuntimeMaxSec=600 -p MemorySwapMax=0 -p MemoryZSwapMax=0 {properties} {command}"
+        )
+    };
+    let group = |name: &str| format!("/sys/fs/cgroup/system.slice/{name}.service");
+    let since = "since=$(date +%s) && export since";
+    let breaks = format!(
+        "{since} && {throttled_unit} && {refused_unit} && {ended_unit} && timeout 120 bash -c \
+         'until [ $(( $(cat {throttled_group}/memory.current) - $(awk \"\\$1 ~ \
+         /^(active_file|inactive_file|slab_reclaimable)$/ {{ sum += \\$2 }} END {{ print sum + 0 \
+         }}\" {throttled_group}/memory.stat) )) -gt 16777216 ] && {refusals} | grep -q \
+         {refused}.service && {ends} | grep -q .; do sleep 0.2; done'",
+        throttled_unit = unit(
+            throttled,
+            "-p MemoryHigh=16M -p TasksMax=8",
+            "/usr/lib/atomos/atomos-testd fill-memory",
+        ),
+        refused_unit = unit(
+            refused,
+            "-p MemoryHigh=64M -p TasksMax=4",
+            "/usr/lib/atomos/atomos-testd hold-threads 16",
+        ),
+        ended_unit = unit(
+            ended,
+            "-p MemoryHigh=15M -p MemoryMax=16M -p TasksMax=8 -p OOMPolicy=continue",
+            "bash -c '/usr/lib/atomos/atomos-testd fill-memory; exec sleep infinity'",
+        ),
+        throttled_group = group(throttled),
+        refusals = reading::read("-k --since \"@$since\" -o cat --grep \"fork rejected by pids\""),
+        ends = reading::read(&format!(
+            "--since \"@$since\" -u {ended}.service -o cat --grep \"killed by the OOM killer\""
+        )),
+    );
+    Breaker::Commands {
+        breaks,
+        mends: format!("systemctl stop {}", PAST_THEIR_BOUNDS.join(" ")),
+        // The claim names each unit past its bounds: another answer.
+        outcome: Outcome::Otherwise,
     }
 }
 

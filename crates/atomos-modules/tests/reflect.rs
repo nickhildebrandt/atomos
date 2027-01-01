@@ -110,7 +110,9 @@ fn each_protocol_runs_as_a_user_of_the_moment_with_no_capability_and_comes_back(
     // service watched every minute, started again after every failure --
     // the program's exit 75 for a card changed among them -- two seconds
     // after the first, never given up; no capability and no device; local
-    // sockets and IPv4's; 64 MiB and four tasks; its table required.
+    // sockets and IPv4's; throttled above its peak and a quarter
+    // (measurement 0570), 3 MiB, ended at 64 MiB, and four tasks; its table
+    // required.
     let image = common::build_on(ROUTED_PROJECT, ROUTER, &Nothing);
     for (word, unit) in [("mdns", MDNS_UNIT), ("ssdp", SSDP_UNIT)] {
         let said = directives(&text(&image, &format!("/etc/systemd/system/{unit}")));
@@ -130,6 +132,7 @@ fn each_protocol_runs_as_a_user_of_the_moment_with_no_capability_and_comes_back(
             ("CapabilityBoundingSet", ""),
             ("PrivateDevices", "yes"),
             ("RestrictAddressFamilies", "AF_UNIX AF_INET"),
+            ("MemoryHigh", "3M"),
             ("MemoryMax", "64M"),
             ("TasksMax", "4"),
             ("ReadOnlyPaths", TABLE),
