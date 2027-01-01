@@ -989,6 +989,9 @@ fn broken(
         },
         _ => None,
     };
+    // The kernel's clock as it breaks: a window opens here where the break
+    // holds a unit broken under its drop-in ([`crate::windows`]).
+    let from = crate::windows::now();
     let undo = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
         Some(Declared::Module { module, voter }) => {
@@ -1021,6 +1024,8 @@ fn broken(
             }
         }
     };
+    // The units it holds broken, read as they stand broken.
+    let holding = crate::windows::holding(machine.windows);
     let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
         !answer.holds()
     }));
@@ -1037,6 +1042,9 @@ fn broken(
         crate::refusals::excuse(machine.journal, after, provoked).map(drop)
     });
     let mended = mend(undo, machine);
+    if let Some(holding) = holding {
+        crate::windows::closed(&claim.id, from, holding);
+    }
     let again = asked_until((claim, ask), patience.mending, Answer::holds);
     match (failed, mended, again, refused) {
         // Not mended, or what the breaker did is unknown: no verdict on it.
@@ -1135,7 +1143,7 @@ pub(crate) fn run_over(
             // Read and kept, so that what the attack pushes out of the
             // journal had been judged; the answer is the claim's own, asked
             // later, and none of this one's: nothing is excused here.
-            let _ = crate::refusals::about(&[]);
+            let _ = crate::refusals::about(&[], None);
         }
         let before = crate::refusals::excused();
         let (came, timed) = timed(|| {

@@ -440,7 +440,7 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         return answer;
     }
     if kind == crate::refusals::KIND
-        && let Some(answer) = crate::refusals::about(&fields)
+        && let Some(answer) = crate::refusals::about(&fields, Some(&|line: &str| asking.tell(line)))
     {
         return answer;
     }

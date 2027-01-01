@@ -184,6 +184,9 @@ pub(crate) struct Machine<'a> {
     pub(crate) run: fn(&str) -> Result<crate::units::Run, String>,
     /// What the daemon keeps of the units' restarts: the boot's.
     pub(crate) kept: &'a crate::units::Kept,
+    /// Where a unit a break holds is found, and the image's units read
+    /// ([`crate::windows`]).
+    pub(crate) windows: crate::windows::Places<'a>,
 }
 
 /// The machine's own manager and journal.
@@ -194,6 +197,7 @@ pub(crate) const MACHINE: Machine<'static> = Machine {
     journal: crate::journal::JOURNALCTL,
     run: crate::units::this_run,
     kept: &crate::units::BOOT,
+    windows: crate::windows::MACHINE,
 };
 
 #[cfg(test)]
@@ -366,6 +370,11 @@ exit 0
                     journal: crate::journal::JOURNALCTL,
                     run: unread,
                     kept: &self.kept,
+                    // No drop-in laid: no window.
+                    windows: crate::windows::Places {
+                        runtime: "/nonexistent/atomos-test-runtime",
+                        systemctl: "systemctl",
+                    },
                 }
             }
         }

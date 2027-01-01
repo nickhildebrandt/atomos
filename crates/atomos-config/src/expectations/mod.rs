@@ -2423,8 +2423,9 @@ fn dropped_in_sections(
     }
 }
 
-/// What a breaker's drop-in is named.
-const BROKEN_DROP_IN: &str = "atomos-broken";
+/// What a breaker's drop-in is named: the test daemon finds the unit a
+/// break laid it over by it ([`atomos_test_world::BROKEN_DROP_IN`]).
+const BROKEN_DROP_IN: &str = atomos_test_world::BROKEN_DROP_IN;
 
 /// The breaker that lays `lines` in a drop-in over `unit`'s service, as
 /// [`dropped_in`] does, whose break is the unit's system-call filter
