@@ -30,7 +30,7 @@ workloads:
     uses:
       - workload: search
     tolerable_downtime: 4h     # the MTPD: ISO 22301 8.2.2, BSI 200-4
-    recovery_time: 1h          # the RTO: ISO 22300, at most the MTPD
+    recovery_time: 1h          # the RTO: ISO 22300, less than the MTPD
     recovery_point: 15min      # the RPO: ISO 22300
     minimum_access: read       # the MBCO: ISO 22300, ISO/IEC 27031
     minimum_capacity: 50%

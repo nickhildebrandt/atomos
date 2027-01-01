@@ -717,7 +717,7 @@ workloads:
     dashboards: [dashboards/shop/orders.json]
     # Its continuity objectives in the standards' terms (decision 0084):
     # how long it may be down before the harm is unacceptable (ISO 22301's
-    # MTPD), within how long it serves again (ISO 22300's RTO, at most the
+    # MTPD), within how long it serves again (ISO 22300's RTO, less than the
     # MTPD; derived from it where not written) and how much data, as time,
     # a recovery may lose (the RPO). Default: none stated, and none judged
     # but what depends on it states; everything it depends on carries the

@@ -3668,7 +3668,7 @@
           "x-atomos-absent": "none: it states none, and none is judged but what the workloads that depend on it tolerate (decision 0084)"
         },
         "recovery_time": {
-          "description": "Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how long it is to serve again at its minimum level; at most `tolerable_downtime`.",
+          "description": "Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how long it is to serve again at its minimum level; less than `tolerable_downtime`.",
           "type": "string",
           "x-atomos-value": "duration",
           "x-atomos-kind": "fact",
@@ -3741,7 +3741,7 @@
           "description": "The protection need of its availability.",
           "not": {},
           "x-atomos-kind": "consequence",
-          "x-atomos-absent": "BSI 200-2 defines the availability category by the tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice (decision 0084)"
+          "x-atomos-absent": "atomos fixes the availability category's bounds after the example BSI 200-2 gives of its categories -- a tolerable downtime of more than 24 hours normal, one to 24 hours high, less than one hour very high -- so it is derived from `tolerable_downtime` and printed, never said twice (decision 0084)"
         },
         "security_documents": {
           "description": "The documents the supplier of its image publishes of it -- the image's bill of materials and its statements on vulnerabilities, CycloneDX's JSON or OpenVEX --, each a file of the project's repository by its path from the project's file, held to the digest `image` is pinned by.",
