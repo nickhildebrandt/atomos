@@ -799,6 +799,12 @@ pub struct Placement<'a> {
     /// The root it is compiled and linked against; none for the
     /// environment's.
     pub root: Option<Root<'a>>,
+    /// The steps run after its install -- its build's own and, where it
+    /// ships, the files its outputs name -- as the plan's last, but where it
+    /// ships, before the debug information of what it ships is separated:
+    /// what its own build lays beside its install, as the C library's pass
+    /// lays its locale ([`super::toolchain::Pass::locale`]).
+    pub completing: &'a [Step],
 }
 
 impl Placement<'_> {
@@ -817,6 +823,7 @@ impl Placement<'_> {
         environment: &[],
         against: Against::Root,
         root: None,
+        completing: &[],
     };
 
     /// What `recipe` of `line` is compiled and linked by against the
@@ -957,6 +964,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
     if shipped {
         steps.extend(installed(recipe));
     }
+    steps.extend_from_slice(placement.completing);
     // What an image ships, but the kernel's, whose configuration says its
     // own debug information: a Rust library linked from cargo's static
     // archive keeps what the standard library was built with, which cargo's
@@ -2191,7 +2199,7 @@ fn installed(recipe: &Recipe) -> Vec<Step> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Step, plan, quoted};
+    use super::{Placement, Step, placed, plan, quoted};
     use crate::effective::Format;
     use crate::profile::PROFILE;
     use crate::{LAYOUT, Line};
@@ -2354,6 +2362,70 @@ tag_tree:
         );
         assert!(record.log.is_none());
         assert_eq!(record.linked, Some(linked));
+    }
+
+    /// Requirement: the steps a placement completes its build with run
+    /// after its install and, where it ships, before the debug information
+    /// of what it ships is separated, in their order; where it ships
+    /// nothing, as its last; and a placement without them is planned as
+    /// before (brief rootutf8; its review, finding 3: the C library's
+    /// locale is laid after its install, not after the separation; the
+    /// interdiff review, finding 2). Technique: one recipe planned with two
+    /// such steps and without, shipped and not. Oracle: the plan without
+    /// them, the two inserted before its last step, or after it.
+    #[test]
+    fn a_placement_s_completing_steps_follow_its_install() {
+        let line = Line {
+            baseline: atomos_hardware::level::BASELINE,
+            profile: PROFILE,
+            layout: LAYOUT,
+            resources: "/usr/lib/clang/23",
+        };
+        let recipe = crate::read("gnt", GN).expect("a recipe");
+        let completing = ["first", "second"].map(|name| Step::Run {
+            directory: super::BUILD.to_owned(),
+            command: vec![name.to_owned()],
+        });
+        let without = plan(&recipe, &line);
+        let with = placed(
+            &recipe,
+            &line,
+            &Placement {
+                completing: &completing,
+                ..Placement::IMAGE
+            },
+        );
+        let mut expected = without.steps.clone();
+        let separated = expected.pop();
+        assert_eq!(separated, Some(Step::SeparateDebug));
+        assert!(matches!(expected.last(), Some(Step::Link { .. })));
+        expected.extend(completing.iter().cloned());
+        expected.extend(separated);
+        assert_eq!(with.steps, expected);
+        assert_eq!(
+            (with.environment, with.outputs),
+            (without.environment, without.outputs)
+        );
+        // Placed where it ships nothing -- no files of its outputs
+        // installed, no debug information separated -- they are its last
+        // steps, after its build's own.
+        let unshipped = Placement {
+            destination: Some("/sysroot"),
+            ..Placement::IMAGE
+        };
+        let without = placed(&recipe, &line, &unshipped);
+        let with = placed(
+            &recipe,
+            &line,
+            &Placement {
+                completing: &completing,
+                ..unshipped
+            },
+        );
+        assert!(!without.steps.contains(&Step::SeparateDebug));
+        let mut expected = without.steps.clone();
+        expected.extend(completing.iter().cloned());
+        assert_eq!(with.steps, expected);
     }
 
     /// Requirement: a GN recipe that holds no target's link to flags has

@@ -247,6 +247,15 @@ passes:
         output: BUILD_CC
         verified_in: [configure.ac:54-56]
         reason: {decision: D-20261224-0014}
+    # C.UTF-8, which the library builds in none of and its install lays
+    # not (NEWS:1932-1940): compiled after the install by the library's own
+    # make target for its locales as files (INSTALL:449-456), whose list
+    # (localedata/SUPPORTED:81) the step holds to this one, by the
+    # localedef of this build, into /usr/lib/locale/C.utf8.
+    locale:
+      name: C.UTF-8
+      verified_in: [NEWS:1932-1940, INSTALL:449-456, localedata/SUPPORTED:81, localedata/Makefile:532-548, localedata/Makefile:576-578]
+      reason: {row: M24.94}
   - recipe: llvm-runtimes
     place: destination
     because: "compiler-rt's builtins and start files, which every later link against the root takes (--rtlib=compiler-rt): built alone, before any program can be linked against the root"

@@ -95,6 +95,21 @@ fn the_toolchain_s_passes_are_the_reviewed_ones() {
                     switch.reason().at(pass.recipe.tag.as_str()),
                 );
             }
+            // The locale it lays, where it is cited and why.
+            if let Some(locale) = &pass.pass.locale {
+                let tag = pass.recipe.tag.as_str();
+                let cited: Vec<String> = (locale.verified_in.iter())
+                    .map(|citation| citation.at(tag))
+                    .collect();
+                let _ = writeln!(
+                    text,
+                    "pass locale {} as {} -- {} -- {}",
+                    locale.name.supported(),
+                    locale.name.laid(),
+                    cited.join(" "),
+                    locale.reason.at(tag),
+                );
+            }
         }
         let _ = write!(text, "{planned}");
     }
@@ -418,6 +433,200 @@ fn the_line_s_root_is_proven_by_a_program_of_each_language() {
     assert_eq!(runs(probe), expected);
 }
 
+/// Requirement: the line's root carries C.UTF-8, the locale every build's
+/// sandbox and every image's services name, and no other: the C library's
+/// pass into the destination compiles it after its install by the
+/// library's own make target, held to that one locale, in its build
+/// directory and into the destination, before the debug information is
+/// separated; the C library's recipe ships its directory, and no other pass
+/// lays a locale (brief rootutf8; roadmap M24.94; REQ-BUILD-752).
+/// Technique: the plans' steps, in order. Oracle: glibc 2.44's `INSTALL`
+/// ("make localedata/install-locale-files ... DESTDIR"), its
+/// `localedata/SUPPORTED` (`C.UTF-8/UTF-8`) and `NEWS` of 2.35 ("The
+/// locale is not built into glibc, and must be installed").
+#[test]
+fn the_root_carries_c_utf8_compiled_by_its_own_c_library() {
+    let plans = plans();
+    let glibc = pass(&plans, "glibc, destination");
+    let compiled = Step::Run {
+        directory: "/build".to_owned(),
+        command: [
+            "make",
+            "localedata/install-locale-files",
+            "SUPPORTED-LOCALES=C.UTF-8/UTF-8",
+            "DESTDIR=/destination",
+        ]
+        .map(str::to_owned)
+        .to_vec(),
+    };
+    let at = |wanted: &Step| glibc.steps.iter().position(|step| step == wanted);
+    let installed = Step::Run {
+        directory: "/build".to_owned(),
+        command: ["make", "install", "DESTDIR=/destination"]
+            .map(str::to_owned)
+            .to_vec(),
+    };
+    let order = [&installed, &compiled, &Step::SeparateDebug].map(at);
+    assert!(order.iter().all(Option::is_some), "{order:?}");
+    assert!(order.is_sorted(), "{order:?}");
+    // In what the toolchain's key frames of the pass, its build text
+    // (`Toolchain::key`): the key holds the step by it.
+    assert!(glibc.build_text().contains(&format!("{compiled}\n")));
+    assert!(
+        glibc.outputs.runtime.iter().any(|output| {
+            output.path.as_str() == "/usr/lib/locale/C.utf8"
+                && matches!(output.kind, atomos_recipe::outputs::Kind::Directory)
+        }),
+        "C.utf8 shipped"
+    );
+    // That pass alone lays a locale, the one.
+    let toolchain = atomos_base_line::toolchain().expect("the line's toolchain");
+    let laying: Vec<(String, toolchain::LocaleName)> = toolchain
+        .passes
+        .iter()
+        .filter_map(|each| {
+            each.locale.as_ref().map(|locale| {
+                (
+                    format!("{}, {}", each.recipe, each.place.word()),
+                    locale.name,
+                )
+            })
+        })
+        .collect();
+    assert_eq!(
+        laying,
+        [(
+            "glibc, destination".to_owned(),
+            toolchain::LocaleName::CUtf8
+        )]
+    );
+    assert_eq!(
+        toolchain::LocaleName::ALL.map(|name| (name.supported(), name.laid())),
+        [("C.UTF-8/UTF-8", "/usr/lib/locale/C.utf8")]
+    );
+    let times = |plan: &Plan| plan.steps.iter().filter(|step| **step == compiled).count();
+    assert_eq!(plans.iter().map(|(_, plan)| times(plan)).sum::<usize>(), 1);
+}
+
+/// The line's toolchain's locale, as its file writes it.
+const LOCALE: &str = "    locale:\n      name: C.UTF-8\n";
+
+/// The line's toolchain's locale field whole, as its file writes it: to the
+/// pass after its own.
+fn written_locale() -> &'static str {
+    let locale = &LINE[LINE.find(LOCALE).expect("the locale")..];
+    &locale[..locale
+        .find("  - recipe:")
+        .expect("the pass after the locale's")]
+}
+
+/// The line's glibc recipe with `old`, which it holds, written `new`.
+fn glibc_changed(old: &str, new: &str) -> Recipe {
+    let text = include_str!("../data/recipes/glibc.yaml");
+    assert!(text.contains(old), "{old}");
+    read_recipe("glibc", &text.replacen(old, new, 1))
+}
+
+/// Requirement: a locale is laid by the C library's own pass, its
+/// recipe's last into the destination, an autotools build apart from its
+/// source by its Makefile's default targets, of a recipe that ships it; a
+/// recipe that ships one is laid it by its pass; and a locale other than
+/// C.UTF-8 cannot be written (brief rootutf8: "no other locale (the
+/// languages are the image's matter)"). Technique: decision table, one
+/// breaker per condition. Oracle: the refusal named, with the pass's place
+/// in the order or the recipe.
+#[test]
+fn a_locale_is_laid_by_the_c_library_s_pass_that_ships_it() {
+    let recipes = every_recipe();
+    let refused =
+        |text: String, recipes: &[Recipe]| read_toolchain(&text).passes(recipes).expect_err(&text);
+    let laid = "/usr/lib/locale/C.utf8";
+    let misplaced = |pass: usize| Unplanned::LocaleMisplaced { pass, laid };
+    let locale = written_locale();
+    // Into the sysroot, and of a cmake pass.
+    for (first, pass) in [
+        (
+            "    because: \"the C library the whole GCC's runtime libraries are compiled and \
+             linked against\"\n",
+            4,
+        ),
+        (
+            "    because: \"compiler-rt's builtins and start files, which every later link \
+             against the root takes (--rtlib=compiler-rt): built alone, before any program can \
+             be linked against the root\"\n",
+            8,
+        ),
+    ] {
+        let wrong = refused(changed(first, &format!("{first}{locale}")), &recipes);
+        assert_eq!(wrong, misplaced(pass), "{first}");
+        assert_eq!(
+            atomos_error::said(&wrong),
+            format!(
+                "pass {pass} lays the locale {laid}, which only its recipe's last pass into the \
+                 destination lays, an autotools build apart by its default targets, of a recipe \
+                 that ships it"
+            )
+        );
+    }
+    // Not its recipe's last pass into the destination, and by make's
+    // targets of its own.
+    let shipping = "    because: \"the C library the line ships, built again by the whole GCC as \
+                    glibc's own scripts/build-many-glibcs.py builds the C library it tests\"\n";
+    let next = "  - recipe: llvm-runtimes\n";
+    let again = "  - recipe: glibc\n    place: destination\n    because: \"again\"\n";
+    let made = "    make:\n      targets: [all]\n      verified_in: [Makefile:1]\n";
+    for text in [
+        changed(next, &format!("{again}{next}")),
+        changed(shipping, &format!("{shipping}{made}")),
+    ] {
+        assert_eq!(refused(text, &recipes), misplaced(7));
+    }
+    // Of a recipe built in its source, and of one that ships it not.
+    for glibc in [
+        glibc_changed("    apart:\n      verified_in: [INSTALL:15-16]\n", ""),
+        glibc_changed("    - directory: /usr/lib/locale/C.utf8\n", ""),
+    ] {
+        let mut changed_recipes = recipes.clone();
+        let at = (changed_recipes.iter())
+            .position(|recipe| recipe.name.as_str() == "glibc")
+            .expect("glibc");
+        changed_recipes[at] = glibc;
+        assert_eq!(refused(LINE.to_owned(), &changed_recipes), misplaced(7));
+    }
+    // Shipped, and laid by no pass.
+    let unlaid = refused(changed(locale, ""), &recipes);
+    assert_eq!(
+        unlaid,
+        Unplanned::LocaleUnlaid {
+            recipe: "glibc".to_owned(),
+            laid,
+        }
+    );
+    assert_eq!(
+        atomos_error::said(&unlaid),
+        "glibc ships the locale /usr/lib/locale/C.utf8, which no pass of it lays"
+    );
+    // A language is no locale the root carries: it is not read.
+    let other = changed(LOCALE, "    locale:\n      name: de_DE.UTF-8\n");
+    let unread = toolchain::read(&other, &recipes).expect_err("de_DE.UTF-8");
+    assert!(
+        matches!(&unread, atomos_recipe::Refused::Read { name, .. } if name == "toolchain"),
+        "{unread:?}"
+    );
+    // At the name, the one it takes said.
+    let line = LINE[..LINE.find(LOCALE).expect("the locale")]
+        .matches('\n')
+        .count()
+        + 2;
+    assert!(
+        atomos_error::said(&unread).contains(&format!(
+            "line {line}, column 13: expected one of C.UTF-8 here"
+        )),
+        "{}",
+        atomos_error::said(&unread)
+    );
+}
+
 /// The toolchain's key with the environment's output digest `environment`,
 /// a fixed description's, and `protocol`.
 fn toolchain_key(
@@ -512,6 +721,35 @@ fn the_toolchain_s_key_changes_with_each_input_and_no_reason() {
         with(
             "        verified_in: [ld/configure.ac:79]\n",
             "        verified_in: [ld/configure.ac:80]\n"
+        ),
+        base
+    );
+    // The locale the root carries, and not its reason or citations. Its
+    // step reaches the key through its pass's build text, which holds it
+    // (`the_root_carries_c_utf8_compiled_by_its_own_c_library`) and which
+    // the key frames whole, of the plan `Toolchain::plan` gives; the
+    // toolchain without the locale, below, also lacks the directory its
+    // recipe ships, which no pass lays then (`Unplanned::LocaleUnlaid`), so
+    // that the two keys differ by both.
+    let locale = written_locale();
+    let mut unshipped = recipes.clone();
+    let glibc = (unshipped.iter())
+        .position(|recipe| recipe.name.as_str() == "glibc")
+        .expect("glibc");
+    unshipped[glibc] = glibc_changed("    - directory: /usr/lib/locale/C.utf8\n", "");
+    let without = toolchain::read(&LINE.replacen(locale, "", 1), &unshipped).expect("a toolchain");
+    assert_ne!(toolchain_key(&without, &unshipped, [0; 32], [1; 32]), base);
+    assert_eq!(
+        with(
+            "      reason: {row: M24.94}\n",
+            "      reason: {row: M24.5}\n"
+        ),
+        base
+    );
+    assert_eq!(
+        with(
+            "      verified_in: [NEWS:1932-1940,",
+            "      verified_in: [NEWS:1932-1941,"
         ),
         base
     );
@@ -840,7 +1078,11 @@ fn a_pass_is_a_recipe_of_the_line_with_its_reason() {
     let gnu = &LINE[..LINE
         .find("  - recipe: llvm-runtimes")
         .expect("the runtime's passes")];
-    let unshipped = refused(gnu.replace("place: destination", "place: sysroot"));
+    // Without the locale, which only a pass into the destination lays.
+    let unshipped = refused(
+        gnu.replacen(written_locale(), "", 1)
+            .replace("place: destination", "place: sysroot"),
+    );
     assert_eq!(unshipped, Unplanned::NothingShipped);
     assert!(atomos_error::said(&unshipped).contains("destination"));
     assert_eq!(

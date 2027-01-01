@@ -184,6 +184,7 @@ effective switches: no record is read
 == glibc, destination: the C library the line ships, built again by the whole GCC as glibc's own scripts/build-many-glibcs.py builds the C library it tests
 pass switch --with-headers=/sysroot/usr/include -- row M24.5
 pass switch BUILD_CC=clang -- decision D-20261224-0014
+pass locale C.UTF-8/UTF-8 as /usr/lib/locale/C.utf8 -- NEWS:1932-1940@21db70be62061aceded28ef1aa62606fde934463 INSTALL:449-456@21db70be62061aceded28ef1aa62606fde934463 localedata/SUPPORTED:81@21db70be62061aceded28ef1aa62606fde934463 localedata/Makefile:532-548@21db70be62061aceded28ef1aa62606fde934463 localedata/Makefile:576-578@21db70be62061aceded28ef1aa62606fde934463 -- row M24.94
 environment PATH=/tools/bin:/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1797871187
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
@@ -209,6 +210,7 @@ hold /build/config.log, autoconf's config.log, to the switches asked, and /build
     output BUILD_CC clang
 run in /build: make
 run in /build: make install DESTDIR=/destination
+run in /build: make localedata/install-locale-files SUPPORTED-LOCALES=C.UTF-8/UTF-8 DESTDIR=/destination
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/ld-linux-x86-64.so.2 0755
 output runtime file /usr/lib/libc.so.6 0755
@@ -219,6 +221,7 @@ output runtime file /usr/lib/libnss_files.so.2 0644
 output runtime file /usr/lib/libnss_dns.so.2 0644
 output runtime file /usr/lib/libthread_db.so.1 0644
 output runtime directory /usr/lib/gconv
+output runtime directory /usr/lib/locale/C.utf8
 output runtime file /usr/sbin/ldconfig 0755
 output development directory /usr/include
 output development file /usr/lib/crt1.o 0644
