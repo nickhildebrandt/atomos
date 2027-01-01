@@ -79,10 +79,11 @@ impl Opening {
     }
 }
 
-/// A directory of the test's own named after `topic`, shallow (§5d rule
-/// 31): the client is given its bus's socket by its path, and watches the
-/// way to it by that path, and the bus binds it there.
-fn directory(topic: &str) -> tempfile::TempDir {
+/// A directory of the test's own named after `topic`, the kit's (§5d rule
+/// 31), whose path is short wherever it lies: the client is given its
+/// bus's socket by its path, and watches the way to it by that path, and
+/// the bus binds it there.
+fn directory(topic: &str) -> atomos_testkit::shallow::Directory {
     atomos_testkit::shallow::directory(topic).expect("a directory of the test's own")
 }
 

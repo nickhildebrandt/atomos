@@ -170,9 +170,9 @@ mod tests {
         (status, String::from_utf8(journal).expect("text"))
     }
 
-    /// A directory of the test's own, shallow: a socket's address holds
-    /// 108 bytes (§5d rule 31).
-    fn scratch() -> tempfile::TempDir {
+    /// A directory of the test's own, the kit's (§5d rule 31), whose path
+    /// is short wherever it lies: a socket's address holds 108 bytes.
+    fn scratch() -> atomos_testkit::shallow::Directory {
         atomos_testkit::shallow::directory("atomos-feeds-reload")
             .expect("a directory of the test's own")
     }

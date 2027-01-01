@@ -45,7 +45,14 @@
 //!   [`BUS_DELAY`] (`atomos_testkit::bus`, [`BUS_DELAYS`]), so that a
 //!   service's name and a client's first call meet the bus in another
 //!   order than the one the test was written in (strand D: seven faults
-//!   of a D-Bus call's order).
+//!   of a D-Bus call's order);
+//! - the temporary directory's depth (archreview of socketroom,
+//!   2026-12-31): one at least [`super::places::DEEP`] bytes deep below
+//!   the run's, where a test that binds a socket or reads a path back below
+//!   a directory of the system's temporary directory fails wherever it
+//!   lies -- the release host's deep `TMPDIR` reddened seven such tests at
+//!   once (archreview-r128 R128-2) --, which the lint stage's C-SOCKETS-1
+//!   finds only within one function, and never through a helper.
 //!
 //! Every draw -- a round's order, a program's windows -- is made from the
 //! run's seed by [`Draw`], the workspace's one seeded stream begun at the
@@ -83,6 +90,11 @@ impl Threads {
 }
 
 /// A row of the conditions.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one field for each condition a row sets or leaves as the first row has it, each \
+              apart from the others: a row of the table"
+)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Condition {
     /// What it is called, as a failure says its round's conditions.
@@ -104,6 +116,9 @@ pub struct Condition {
     /// Whether its buses of its own answer each connection's `Hello` after
     /// a drawn delay.
     pub bus_delays: bool,
+    /// Whether the program's temporary directory lies deep
+    /// ([`super::places::DEEP`] bytes and more).
+    pub deep: bool,
 }
 
 /// The file system a program's temporary directory is on: a place of that
@@ -192,7 +207,7 @@ pub const BUS_DELAY: u64 = 50;
 pub const BUS_DELAYS: &str = "ATOMOS_TESTKIT_BUS_DELAYS";
 
 /// The rows, by number from one, as `ATOMOS_FLAKES_ROWS` names them.
-pub const ROWS: [Condition; 11] = [
+pub const ROWS: [Condition; 12] = [
     Condition {
         said: "threads as processors, UTC, umask 022",
         threads: Threads::Own,
@@ -203,6 +218,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "one thread, Pacific/Kiritimati (UTC+14), umask 002",
@@ -214,6 +230,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "four threads a processor, Etc/GMT+12 (UTC-12), umask 022",
@@ -225,6 +242,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "threads as processors, Asia/Kathmandu (UTC+5:45), umask 002",
@@ -236,6 +254,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "one thread, America/St_Johns (UTC-3:30), umask 022",
@@ -247,6 +266,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "threads as processors, Australia/Lord_Howe (UTC+10:30, summer +11), umask 002, \
@@ -259,6 +279,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "threads as processors, UTC, umask 022, starved: 1 % of a processor in drawn \
@@ -271,6 +292,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "threads as processors, UTC, umask 022, the temporary directory on XFS",
@@ -282,6 +304,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Xfs,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "threads as processors, UTC, umask 022, the temporary directory on ext4",
@@ -293,6 +316,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Ext4,
         descriptors: None,
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "threads as processors, UTC, umask 022, a soft limit of 1,024 open files",
@@ -304,6 +328,7 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: Some(FEW_DESCRIPTORS),
         bus_delays: false,
+        deep: false,
     },
     Condition {
         said: "threads as processors, UTC, umask 022, the buses of its own answering each \
@@ -316,6 +341,19 @@ pub const ROWS: [Condition; 11] = [
         place: Place::Memory,
         descriptors: None,
         bus_delays: true,
+        deep: false,
+    },
+    Condition {
+        said: "threads as processors, UTC, umask 022, a temporary directory 150 bytes deep",
+        threads: Threads::Own,
+        zone: "UTC",
+        umask: 0o022,
+        network: false,
+        starved: false,
+        place: Place::Memory,
+        descriptors: None,
+        bus_delays: false,
+        deep: true,
     },
 ];
 
@@ -475,7 +513,7 @@ mod tests {
     /// the rows named in their order, a word outside the table refused.
     #[test]
     fn the_rows_named_are_run_and_a_row_outside_the_table_is_refused() {
-        let every: Vec<usize> = (1..=11).collect();
+        let every: Vec<usize> = (1..=12).collect();
         assert_eq!(rows(None), Ok(every.clone()));
         assert_eq!(rows(Some(" ")), Ok(every));
         assert_eq!(rows(Some("6")), Ok(vec![6]));
@@ -487,9 +525,9 @@ mod tests {
             })
         );
         assert_eq!(
-            rows(Some("1,12")),
+            rows(Some("1,13")),
             Err(NoRow {
-                word: "12".to_owned()
+                word: "13".to_owned()
             })
         );
         assert_eq!(
@@ -505,11 +543,11 @@ mod tests {
         assert_eq!(row_of(&[], 1), 1);
         // A round is drawn by its row's visit: the whole table's seventh
         // round is the seventh row's first visit, as a run of that row
-        // alone has it in its first round; its eighteenth, the second.
-        let all: Vec<usize> = (1..=11).collect();
+        // alone has it in its first round; its nineteenth, the second.
+        let all: Vec<usize> = (1..=12).collect();
         assert_eq!(visit(&all, 7), "7.1");
         assert_eq!(visit(&[7], 1), "7.1");
-        assert_eq!(visit(&all, 18), visit(&[7], 2));
+        assert_eq!(visit(&all, 19), visit(&[7], 2));
         assert_eq!(visit(&[2, 7], 3), "2.2");
     }
 
@@ -518,7 +556,7 @@ mod tests {
     /// once where it varies.
     #[test]
     fn each_row_varies_what_the_hunt_found_and_the_seventh_starves() {
-        assert_eq!(ROWS.len(), 11);
+        assert_eq!(ROWS.len(), 12);
         assert_eq!(ROWS.iter().filter(|row| row.network).count(), 1);
         assert!(ROWS[5].network);
         assert_eq!(ROWS.iter().filter(|row| row.starved).count(), 1);
@@ -542,6 +580,7 @@ mod tests {
                 "UTC",
                 "UTC",
                 "UTC",
+                "UTC",
                 "UTC"
             ]
         );
@@ -555,7 +594,8 @@ mod tests {
     /// others' as the first row has them, so that a red names it alone:
     /// XFS (R93-3) and ext4 a row each, every other row on tmpfs; a soft
     /// limit of 1,024 open files (R94-5) in one; the buses' delays in one;
-    /// and each row's words say what sets it apart.
+    /// a temporary directory 150 bytes deep (R128-2) in one; and each
+    /// row's words say what sets it apart.
     #[test]
     fn each_new_condition_is_a_row_of_its_own_and_says_itself() {
         let first = ROWS[0];
@@ -572,7 +612,7 @@ mod tests {
         let of = |place: Place| ROWS.iter().filter(|row| row.place == place).count();
         assert_eq!(
             (of(Place::Memory), of(Place::Xfs), of(Place::Ext4)),
-            (9, 1, 1)
+            (10, 1, 1)
         );
         assert!(ROWS[7].place == Place::Xfs && apart(&ROWS[7]) && ROWS[7].said.ends_with("on XFS"));
         assert!(
@@ -594,6 +634,15 @@ mod tests {
             ROWS[10].bus_delays
                 && apart(&ROWS[10])
                 && ROWS[10].said.contains(&format!("up to {BUS_DELAY} ms"))
+        );
+        assert_eq!(ROWS.iter().filter(|row| row.deep).count(), 1);
+        assert!(
+            ROWS[11].deep
+                && ROWS[11].place == Place::Memory
+                && apart(&ROWS[11])
+                && ROWS[11]
+                    .said
+                    .ends_with("a temporary directory 150 bytes deep")
         );
         // Each row's words are its own.
         let words: std::collections::BTreeSet<&str> = ROWS.iter().map(|row| row.said).collect();

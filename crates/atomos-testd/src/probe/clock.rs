@@ -1266,7 +1266,7 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn the_daemon_answers_the_world_s_time_and_sets_its_clock_where_it_is_the_machine_s() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::shallow::directory("testd-clock").expect("a directory");
         // The machine's: the harness answers, and the clock is stepped by
         // how far that is ahead of it -- its second answer's step refused.
         let (port, harness) = UnixStream::pair().expect("a pair");
@@ -1494,7 +1494,7 @@ mod tests {
     #[test]
     fn the_machine_s_clock_is_kept_until_its_port_closes() {
         let clock = Simulated::at(1_700_000_000_000_000_000);
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::shallow::directory("testd-clock").expect("a directory");
         let (port, harness) = UnixStream::pair().expect("a pair");
         // The harness answers a time, then why it has none, then closes.
         let answering = std::thread::spawn(move || {
@@ -1788,7 +1788,7 @@ mod tests {
 
     #[test]
     fn the_true_clock_is_the_harness_s_where_its_port_is_and_else_the_hypervisor_s() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::shallow::directory("testd-clock").expect("a directory");
         let at = |name: &str| -> &'static str {
             Box::leak(
                 directory

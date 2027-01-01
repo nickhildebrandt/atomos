@@ -184,7 +184,7 @@ pub(crate) fn pass() -> atomos_update::written::Pass {
 
 /// A machine in a test's directory.
 pub(crate) struct Machine {
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_testkit::shallow::Directory,
     pub(crate) key: PrivateKey,
     /// The size of its disk's logical sector, which the disk is laid out in.
     pub(crate) sector: sector::Size,
@@ -621,12 +621,10 @@ impl Machine {
     /// As [`Machine::new`], on a disk of `sector`-byte sectors, laid out in
     /// them as the installer lays such a disk out (decision 0133).
     pub(crate) fn on(b: Option<&str>, sector: sector::Size) -> Self {
-        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule 31): the
-        // program under test reaches the writer's and the report's sockets
-        // by their paths below the machine's root, which under a checkout's
-        // build directory are longer than a socket's address holds wherever
-        // the checkout lies deep. The machine is about 1.5 MB: its slots are
-        // small and its disk sparse.
+        // The kit's directory (§5d rule 31), whose path is short wherever
+        // it lies: the program under test reaches the writer's and the
+        // report's sockets by their paths below the machine's root. The
+        // machine is about 1.5 MB: its slots are small and its disk sparse.
         let directory =
             atomos_testkit::shallow::directory("update").expect("a directory of the test's own");
         let key = PrivateKey::generate().expect("a key");

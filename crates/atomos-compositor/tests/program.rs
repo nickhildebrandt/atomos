@@ -114,7 +114,7 @@ fn refused(arguments: &[&str]) -> (Option<i32>, String) {
 /// systemd's: its exit code, its standard error, and every state it told,
 /// in order -- each in the socket's queue by the time the program ended.
 fn ended_telling_systemd(run: Run) -> (Option<i32>, String, Vec<String>) {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("compositor-notify").expect("a directory");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
     let output = run
@@ -464,7 +464,7 @@ fn started_with(variables: &[(&str, &OsStr)]) -> Started {
 /// Sends SIGTERM to the program and waits for its end: whether it
 /// succeeded, what it said after its first line, and its runtime
 /// directory, kept to be looked into.
-fn stopped(started: Started) -> (bool, String, tempfile::TempDir) {
+fn stopped(started: Started) -> (bool, String, atomos_testkit::shallow::Directory) {
     signalled(&started, Signal::TERM);
     its_end(started)
 }
@@ -477,7 +477,7 @@ fn signalled(started: &Started, signal: Signal) {
 
 /// Waits for the program's end: whether it succeeded, what it said after
 /// its first line, and its runtime directory, kept to be looked into.
-fn its_end(mut started: Started) -> (bool, String, tempfile::TempDir) {
+fn its_end(mut started: Started) -> (bool, String, atomos_testkit::shallow::Directory) {
     let child = &mut started.child.0;
     assert!(
         run::ended(child, Timeout::Answer).expect("its end waited for"),
@@ -911,7 +911,7 @@ fn a_systemd_that_cannot_be_told_is_said_and_the_program_serves() {
 /// Oracle: what systemd was told, in order.
 #[test]
 fn asked_to_stop_it_tells_systemd_it_stops_as_it_told_it_was_ready() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
     let program = started_with(&[("NOTIFY_SOCKET", notify.as_os_str())]);
@@ -1297,7 +1297,7 @@ fn a_session_bus_that_cannot_be_reached_is_said_and_the_program_serves() {
 
 #[test]
 fn a_bus_handed_that_is_no_socket_of_hers_is_said_and_neither_served_nor_started_on() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("bus").expect("a directory");
     // A file where the bus's socket is to be: no socket at all.
     let planted = directory.path().join("bus");
     std::fs::write(&planted, b"").expect("the file planted");
@@ -1721,14 +1721,16 @@ fn the_release_compositor_profile_is_the_release_one_unwinding() {
 /// The program started headless as a kiosk's, systemd's notification
 /// socket bound by the test: the program, the socket, and the directory
 /// the socket is in.
-fn started_as_kiosk() -> (Started, UnixDatagram, tempfile::TempDir) {
+fn started_as_kiosk() -> (Started, UnixDatagram, atomos_testkit::shallow::Directory) {
     started_as_watched_kiosk(None)
 }
 
 /// [`started_as_kiosk`], watched by systemd for `watchdog`'s microseconds
 /// (`WATCHDOG_USEC`) where it names some.
-fn started_as_watched_kiosk(watchdog: Option<&str>) -> (Started, UnixDatagram, tempfile::TempDir) {
-    let directory = tempfile::tempdir().expect("a directory");
+fn started_as_watched_kiosk(
+    watchdog: Option<&str>,
+) -> (Started, UnixDatagram, atomos_testkit::shallow::Directory) {
+    let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("the notification socket");
     // Each datagram stamped with the moment the kernel queued it, asked
@@ -2261,7 +2263,7 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
     // (`FDSTORE`); a start handed back a record that reads as nothing known
     // (`LISTEN_PID`, `LISTEN_FDS`, `LISTEN_FDNAMES`, the descriptor at 3,
     // here empty) starts locked, and stores nothing. The socket's directory
-    // is a shallow one (§5d rule 31).
+    // is the kit's (§5d rule 31), whose path is short wherever it lies.
     let directory = atomos_testkit::shallow::directory("notify").expect("a directory");
     let path = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&path).expect("systemd's socket");
@@ -2524,7 +2526,7 @@ fn descriptors_a_greeter_was_handed_and_could_not_take_are_said() {
     // could not take (here number 3, closed, named other than the record)
     // is said as a desktop's would be, at its start -- before its seat, on
     // a system bus nobody serves, ends it.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("compositor").expect("a directory");
     let output = atomos_testkit::run::command("/bin/sh")
         .args([
             OsStr::new("-c"),
@@ -2762,8 +2764,8 @@ struct Held {
     lines: BufReader<ChildStderr>,
     /// The named pipe's end the dynamic loader waits on, until it goes.
     pipe: Option<std::fs::File>,
-    _runtime: tempfile::TempDir,
-    _directory: tempfile::TempDir,
+    _runtime: atomos_testkit::shallow::Directory,
+    _directory: atomos_testkit::shallow::Directory,
 }
 
 impl Held {

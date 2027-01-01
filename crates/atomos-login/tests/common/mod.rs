@@ -249,7 +249,7 @@ impl Hand for Stores {
 
 /// A daemon served for a test.
 pub(crate) struct Bed {
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_testkit::shallow::Directory,
     pub(crate) socket: PathBuf,
     pub(crate) callers: Arc<Mutex<VecDeque<Caller>>>,
     pub(crate) started: Arc<Started>,
@@ -310,10 +310,8 @@ impl Default for Made {
 impl Bed {
     /// A bed made as `made` says.
     pub(crate) fn new(made: &Made) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-login-")
-            .tempdir()
-            .expect("a directory");
+        let directory =
+            atomos_testkit::shallow::directory("login-bed").expect("a directory of the test's own");
         let root = directory.path();
         std::fs::write(root.join("passwd"), PASSWD).expect("the accounts");
         let pam = root.join("pam.d");

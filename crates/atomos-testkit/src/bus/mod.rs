@@ -254,7 +254,7 @@ pub struct Bus {
     endings: Mutex<mpsc::Receiver<(PeerId, Ending)>>,
     /// The directory of its own its socket is in, removed with it; none
     /// for a socket in a directory its caller keeps ([`Bus::at`]).
-    _directory: Option<tempfile::TempDir>,
+    _directory: Option<crate::shallow::Directory>,
     /// Its socket.
     path: PathBuf,
     /// Where it is, as a connection is told.
@@ -295,7 +295,7 @@ impl Bus {
     /// Where its thread cannot be started.
     #[must_use]
     pub fn serving(
-        directory: tempfile::TempDir,
+        directory: crate::shallow::Directory,
         listener: OwnedFd,
         configuration: Configuration,
     ) -> Self {
@@ -323,7 +323,7 @@ impl Bus {
     /// connections let in late where the program was given a seed
     /// ([`DELAYS`]).
     fn run(
-        directory: Option<tempfile::TempDir>,
+        directory: Option<crate::shallow::Directory>,
         path: PathBuf,
         listener: OwnedFd,
         configuration: Configuration,
@@ -335,7 +335,7 @@ impl Bus {
     /// [`Bus::run`], its connections let in late by the delays `delays`
     /// draws, where it is a seed.
     fn run_delayed(
-        directory: Option<tempfile::TempDir>,
+        directory: Option<crate::shallow::Directory>,
         (path, listener): (PathBuf, OwnedFd),
         configuration: Configuration,
         delays: Option<String>,
@@ -470,7 +470,7 @@ const SOCKET: &str = "bus";
 ///
 /// Where either cannot be made.
 #[must_use]
-pub fn listening(topic: &str) -> (tempfile::TempDir, UnixListener) {
+pub fn listening(topic: &str) -> (crate::shallow::Directory, UnixListener) {
     let directory = crate::shallow::directory(topic).expect("a directory of the test's own");
     let listener =
         UnixListener::bind(directory.path().join(SOCKET)).expect("the bus's socket, listening");
@@ -651,8 +651,12 @@ mod tests {
         }
         // Stopped twice is stopped.
         bus.stop();
+        // Where its directory lies, read while it is held: its path names
+        // nothing once the bus is dropped.
+        let place = std::fs::canonicalize(path.parent().expect("its directory"))
+            .expect("where its directory lies");
         drop(bus);
-        assert!(!path.exists(), "its directory is removed with it");
+        assert!(!place.exists(), "its directory is removed with it");
     }
 
     #[test]
@@ -952,9 +956,11 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
-        // What a killed test runs no `Drop` for: its directory, taken away
-        // here.
-        let left = socket.parent().expect("its directory");
-        std::fs::remove_dir_all(left).expect("removed");
+        // What a killed test runs no `Drop` for: its directory and the
+        // kit's link to it, taken away here.
+        let link = socket.parent().expect("its directory");
+        std::fs::remove_dir_all(std::fs::canonicalize(link).expect("where it lies"))
+            .expect("removed");
+        std::fs::remove_file(link).expect("its link removed");
     }
 }

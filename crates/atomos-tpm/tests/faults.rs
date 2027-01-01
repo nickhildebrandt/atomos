@@ -38,7 +38,7 @@ fn seal_of(byte: u8) -> Vec<u8> {
 
 /// A boot set's ESP of the test's own, its process made unable to dump a
 /// core first.
-fn esp(topic: &str) -> tempfile::TempDir {
+fn esp(topic: &str) -> atomos_testkit::shallow::Directory {
     assert_eq!(cores_refused().current, Some(0));
     atomos_testkit::shallow::directory(&format!("tpm-faults-{topic}")).expect("a directory")
 }

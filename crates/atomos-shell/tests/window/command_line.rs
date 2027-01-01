@@ -181,7 +181,10 @@ fn a_socket_not_named_is_refused() {
 }
 
 fn a_socket_not_there_is_refused() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the program connects to the socket by its path.
+    let directory =
+        atomos_testkit::shallow::directory("shell-wayland").expect("a directory of the test's own");
     let socket = directory.path().join("wayland-9");
     let (code, said) = run(
         &["panel"],

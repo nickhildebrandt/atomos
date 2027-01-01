@@ -718,9 +718,12 @@ fn relaying(
     daemon: &Daemon,
     heard: &Heard,
     accepted: &Accepted,
-) -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
-    // A shallow directory, as the page reaches the socket by its path
-    // (§5d rule 31).
+) -> (
+    atomos_testkit::shallow::Directory,
+    std::thread::JoinHandle<()>,
+) {
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies, as the page reaches the socket by its path.
     let place = atomos_testkit::shallow::directory("relay")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let listener = UnixListener::bind(place.path().join("native"))

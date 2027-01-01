@@ -257,7 +257,7 @@ pub struct World {
     /// The socket's path: what `WAYLAND_DISPLAY` names.
     socket: PathBuf,
     /// The directory the socket is in, taken away after the world.
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
 }
 
 /// The world's thread, waited for as it is dropped. A panic of the thread
@@ -289,8 +289,9 @@ impl World {
     /// [`Error`] where its directory could not be made, or it failed or was
     /// late to listen.
     pub fn listening(role: ShellRole) -> Result<Self, Error> {
-        // Shallow (§5d rule 31): a client connects to the socket by its
-        // path, which is cut at 108 bytes.
+        // The kit's directory (§5d rule 31), whose path is short wherever it
+        // lies: a client connects to the socket by its path, which is cut at
+        // 108 bytes.
         let directory = atomos_testkit::shallow::directory("world").map_err(Error::Directory)?;
         let said = Arc::new(Mutex::new(Vec::new()));
         let (ready, listening) = mpsc::channel();

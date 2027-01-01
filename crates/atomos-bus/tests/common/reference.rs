@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The reference broker: Debian's `dbus-daemon`, started on a socket in a
-//! shallow directory of its own with a session bus's configuration that
-//! reads nothing of the machine's -- no service directory, `EXTERNAL`
+//! The reference broker: Debian's `dbus-daemon`, started on a socket in the
+//! kit's directory of its own, whose path is short wherever it lies, with a
+//! session bus's configuration that reads nothing of the machine's -- no
+//! service directory, `EXTERNAL`
 //! authentication alone, and every connection allowed to own every name,
 //! to send to every other and to receive from it -- which `dbus-daemon`
 //! 1.16 denies where no rule allows it -- as atomos's own session bus
@@ -79,7 +80,7 @@ pub(crate) struct Reference {
     /// The daemon, ended before its directory is removed: the fields are
     /// dropped in their order.
     _daemon: Kept,
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
     /// Where it is, as a connection is told.
     pub(crate) address: String,
 }
@@ -168,7 +169,11 @@ impl Reference {
 
     /// `daemon`, started with its configuration `text` in `directory`,
     /// once it says where it listens.
-    fn listening(mut daemon: Kept, directory: tempfile::TempDir, text: &str) -> Self {
+    fn listening(
+        mut daemon: Kept,
+        directory: atomos_testkit::shallow::Directory,
+        text: &str,
+    ) -> Self {
         // Read on a thread of its own, so that the wait is bounded.
         let said = daemon.said().expect("its output");
         let (sender, received) = mpsc::channel();

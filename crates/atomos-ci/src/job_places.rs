@@ -23,12 +23,15 @@ use crate::process::Program;
 /// the job ends; none for a job that runs no tests.
 ///
 /// Named as short as they can be -- the job's temporary directory ten
-/// bytes below the run's, `/cXXXXXX/t`: a test's socket is made below the job's
-/// temporary directory, and a socket's address holds 107 bytes of its
-/// path, so every byte the driver adds is one a test's socket loses on a
-/// host whose temporary directory is deep (archreview-r128 R128-2: the
-/// release host's `/srv/work/release/tmp` and `ci-XXXXXX/tmp` below it
-/// left a test's nested directory no room for a socket's name of 32 bytes).
+/// bytes below the run's, `/cXXXXXX/t` --, which no socket's room depends
+/// on any more: a test reaches its sockets through the test kit's link in
+/// `/tmp` wherever its directory lies (`atomos_testkit::shallow`, §5d rule
+/// 31; socketroom, after archreview-r128 R128-2 found the release host's
+/// `/srv/work/release/tmp` and `ci-XXXXXX/tmp` below it too deep for a
+/// test's nested directory). What the length still decides is how long a
+/// path is that a test or a program it starts says whole -- a message, a
+/// file's name in a record --, and a job's places add no more to it than
+/// they must.
 ///
 /// # Errors
 ///
