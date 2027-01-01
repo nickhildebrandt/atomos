@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, Connection};
+use atomos_dbus::connection::{self, Connection, QUEUED_BYTES};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
 use atomos_journal::message::settingsd::SETTINGSD_SERVING;
@@ -592,6 +592,52 @@ impl Machine {
     /// it, its lock as last said.
     pub(crate) fn compositor_appears(&mut self) {
         self.lock.1 = Some(compositor_lock(&self.session, &self.lock.0));
+    }
+
+    /// The compositor's name and the notification server's held by one
+    /// stand-in in place of the two, which answers the next `Notify` behind
+    /// a flood: a unicast signal to the caller as large as all it keeps
+    /// while its call waits, then the lock's change to locked, let go
+    /// behind it, then the answer -- every one of them of the one
+    /// connection, in that order. Its name taken anew, the compositor is
+    /// judged and asked again, as where another took the name.
+    pub(crate) fn lock_lost_behind_a_notice(&mut self) {
+        self.notifications = None;
+        self.lock.1 = None;
+        let locked = Arc::clone(&self.lock.0);
+        let mut lost = false;
+        let both = Service::start(&self.session, &[COMPOSITOR, NOTIFICATIONS], move |call| {
+            match call.member().map(AsRef::as_ref) {
+                // Ordering: Relaxed -- the flag alone is read, and it
+                // publishes no other data.
+                Some(LOCKED) => vec![answer(call, vec![locked.load(Ordering::Relaxed).into()])],
+                Some("Notify") if !lost => {
+                    lost = true;
+                    // Ordering: Relaxed -- the flag alone is written; the
+                    // daemon reads it by asking, after the answer below.
+                    locked.store(true, Ordering::Relaxed);
+                    let caller = call.sender().map(ToString::to_string).expect("a caller");
+                    // The first message queued is kept whatever its size;
+                    // whatever comes behind it, while the call waits, is
+                    // let go.
+                    let flood = Message::signal(
+                        COMPOSITOR_PATH,
+                        atomos_namespace::name!("Test", "Flood"),
+                        "Flood",
+                    )
+                    .and_then(|signal| signal.with_destination(&caller))
+                    .and_then(|signal| signal.with_body(vec!["x".repeat(QUEUED_BYTES).into()]))
+                    .expect("a signal");
+                    let changed = Message::signal(COMPOSITOR_PATH, LOCK, CHANGED)
+                        .and_then(|signal| signal.with_body(vec![true.into()]))
+                        .expect("a signal");
+                    vec![flood, changed, answer(call, vec![1_u32.into()])]
+                }
+                Some("Notify") => vec![answer(call, vec![2_u32.into()])],
+                _ => vec![answer(call, Vec::new())],
+            }
+        });
+        self.lock.1 = Some(both);
     }
 
     /// The compositor's lock `locked` from now on, its change signalled.

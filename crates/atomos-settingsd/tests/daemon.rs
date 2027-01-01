@@ -394,6 +394,44 @@ fn a_change_of_the_lock_signalled_by_another_than_its_holder_is_no_word_of_it() 
     );
 }
 
+/// Verifies: REQ-LOGIN-191. Technique: error guessing (the compositor's
+/// word that the session locked let go on the session's bus while a call
+/// of the daemon's waited, behind a flood past what it keeps). Oracle:
+/// atomos-dbus's `Connection::let_go` -- a program that follows state by
+/// signals asks for it again -- and the coordinator's ruling of
+/// 2027-01-01 on lockedsessionend: until the compositor answers again, the
+/// session counts as locked.
+///
+/// Breaker: the session bus's let-go count never read, which leaves the
+/// session taken as unlocked.
+#[test]
+fn a_lock_let_go_on_the_session_s_bus_while_a_call_waited_is_asked_again() {
+    let mut machine = laptop_serving();
+    machine
+        .journal
+        .awaited(&SETTINGSD_LOCK_HEARD, "the session is unlocked");
+    machine.lock_lost_behind_a_notice();
+    // Its name taken anew, the compositor is judged and asked again.
+    machine
+        .journal
+        .heard(&SETTINGSD_LOCK_HEARD, "the session is unlocked", 2);
+    let power = machine.power.take().expect("the power service");
+    awaited("the subscription", || {
+        // Ordering: Relaxed -- a count whose own value is all that is read.
+        power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
+    });
+    // The low battery's notice asked, and answered behind the flood that
+    // lets the compositor's word go.
+    power.order(Power::State(laptop(false, 15, false)));
+    machine.journal.awaited(
+        &SETTINGSD_LOCK_UNKNOWN,
+        "messages on the session's bus were let go while a call waited",
+    );
+    machine
+        .journal
+        .awaited(&SETTINGSD_LOCK_HEARD, "the session is locked");
+}
+
 #[test]
 fn a_return_after_the_phases_moved_while_away_is_heard() {
     let mut machine = laptop_serving();
