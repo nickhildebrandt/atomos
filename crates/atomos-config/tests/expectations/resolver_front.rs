@@ -42,11 +42,11 @@ pub(super) fn a_router_serving_dns_over_tls(
 fn the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_served() {
     use atomos_config::expectations::{
         ENFORCED, PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
-        unprofiled_on,
+        is_enforced, unprofiled_on,
     };
     use atomos_config::machine::Subsystem;
     use atomos_config::schema::dns::SERVED_UNIT;
-    assert!(ENFORCED.contains(&SERVED_UNIT), "{ENFORCED:?}");
+    assert!(is_enforced(SERVED_UNIT), "{ENFORCED:?}");
     assert!(
         UNPROFILED.iter().all(|row| row.unit != SERVED_UNIT),
         "{SERVED_UNIT} is enforced and a debt row"

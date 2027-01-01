@@ -1497,13 +1497,14 @@ fn the_modules_run_in_levels_each_after_what_it_names() {
 
 /// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: approved.
 ///
-/// Every system service's `AppArmor` profile in the images of four examples
-/// (roadmap M4.9, Q-576): the office's gateway and the studio's router,
-/// which route; the studio's file server, which keeps; and the laptop of the
-/// desktop's example, whose services beside its session's are class S --
-/// each profile as the unit builder lays it under `/etc/apparmor.d`, held to
-/// its golden copy `apparmor/<example>.txt`, so that a rule a manifest's
-/// change adds or drops is a reviewed diff.
+/// Every enforced `AppArmor` profile in the images of four examples
+/// (roadmap M4.9, Q-576; the block enforcedonly): the office's gateway and
+/// the studio's router, which route; the studio's file server, which
+/// keeps; and the laptop of the desktop's example, which enforces its
+/// consoles' unit at a halt and its pool's -- each profile as the unit
+/// builder lays it under `/etc/apparmor.d`, held to its golden copy
+/// `apparmor/<example>.txt`, so that a rule a manifest's change adds or
+/// drops is a reviewed diff.
 #[test]
 fn the_examples_profiles_are_held_to_their_goldens() {
     for (example, case) in [
@@ -1518,7 +1519,7 @@ fn the_examples_profiles_are_held_to_their_goldens() {
             let _ = writeln!(profiles, "== /{path}");
             profiles.push_str(&built.text(&format!("/{path}")));
         }
-        assert_ne!(profiles, "", "{example} has system services");
+        assert_ne!(profiles, "", "{example} enforces a profile");
         common::golden_text(&format!("apparmor/{case}"), &profiles);
     }
 }

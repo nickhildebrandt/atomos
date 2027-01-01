@@ -1450,18 +1450,21 @@ their act asks for it -- a reservation, a scrub, a trim -- and none where
 they read; the two that read are killed at their limit and given up
 twenty seconds after at most where the kernel holds them
 (`KillSignal=SIGKILL`, `TimeoutStopSec=5s`), within the minute the disk disturbance waits for the
-room's. Their `AppArmor` profiles are laid, not enforced: traced when the
-five ran as users of the moment, and traced again as root on 2026-12-31
-(the router's guest, its profiles in complain mode, each of the five run
-by its claim), which added nothing to what they read. Until they are
-enforced, root's owner bits reach what no capability guards -- a secret of
-root's under `/etc` or `/var` -- should a flaw in what reads a pool's data,
-written by whoever held the disk, be made to read it; the import, root's
-too, has read the same data so all along. Enforcing them waits for the
-enforcement to take units named for each pool and started by a timer,
-whose profile's loader runs only when the unit starts (roadmap M19.76,
-"Left"; the review of devzfsroot, finding 1, the coordinator's ruling of
-2026-12-31 04:26).
+room's. Their `AppArmor` profiles are enforced, by their kind and never
+by a pool's name (amended 2026-12-31 by the block enforcedonly; roadmap
+M19.76, M4.9): traced when the five ran as users of the moment, and traced
+again as root on 2026-12-31 (the router's guest, its profiles in complain
+mode, each of the five run by its claim), which added nothing to what they
+read, and loaded at every start by the one loader of the enforced
+profiles, which the ARC's sizing unit -- enforced wherever a pool is,
+started at boot -- starts before any timer fires, so that a scrub's
+profile holds from the start and not from its first run
+(`hardening:apparmor/enforced/<profile>`). Each reads, executes and
+connects to what its profile grants alone: root's owner bits no longer
+reach a secret of root's under `/etc` or `/var`, should a flaw in what
+reads a pool's data, written by whoever held the disk, be made to read it.
+The import, root's too, reads the same data under no profile (its row of
+`UNPROFILED`).
 
 | Unit | Runs as | Holds | Devices |
 | --- | --- | --- | --- |

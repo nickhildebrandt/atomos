@@ -1093,7 +1093,7 @@ const FILLED: u32 = 90;
 /// ([`atomos_journal::room::room`]), every other left as it is, and kept again
 /// by the unit that keeps them.
 fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
-    use crate::schema::storage::{dataset, reserve_unit};
+    use crate::schema::storage::{Upkeep, dataset};
     let pool = config.journal_pool()?;
     let name = &pool.name.value;
     let journal = dataset(name, crate::schema::journal::DATASET);
@@ -1178,7 +1178,7 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
     Some(Expectation {
         breaker: Breaker::Commands {
             breaks: broken(&journal),
-            mends: format!("systemctl restart {}", reserve_unit(name)),
+            mends: format!("systemctl restart {}", Upkeep::Reserve.unit(name)),
             outcome: Outcome::Otherwise,
         },
         id,
