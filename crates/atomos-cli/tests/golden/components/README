@@ -1,0 +1,19 @@
+What each example's machine was composed of when its row
+components-<example>-<machine> of ci/budgets.tsv was counted (measurement
+0429; decision 0279, question 12.4): one component a line, sorted --
+`package <name>` for each of Debian's packages, `laid <name>` for what
+atomos laid into the image itself -- as the machine's build record names
+them. Each list holds as many lines as its row's bound, and the two are
+written together.
+
+The effect stage's `warmed::composed_within_the_bound` holds each list
+by its count alone, as the row is held: an image of no more components
+than its list -- one swapped for another among them -- holds to it, and
+one of more is refused, naming what came in and what went out since the
+count, so that a component Debian's archive brought, while no lock list
+is committed, is read off the refusal. `ATOMOS_BLESS=1` writes a list
+again where the build holds more components than it, or where there is
+none -- a list removed is counted anew, as a row is lowered --; the row
+is raised or lowered by hand with it, a raise with the reason the change
+cites in its why. Once the committed lock list exists, the count follows
+it.
