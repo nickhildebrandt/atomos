@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The loads that meet OpenZFS's open data-integrity defects on atomos's
-//! defaults, each held to what it wrote (decision 0054; the list "Known
-//! defects of the pinned release" in `docs/modules/zfs.md`):
+//! The loads after OpenZFS's data-integrity defects on atomos's defaults,
+//! each held to what it wrote (decision 0054; the list "Known defects of
+//! the pinned release" in `docs/modules/zfs.md`):
 //!
 //! - OpenZFS issue 19235, many writers rewriting small files of one
 //!   encrypted dataset in place, which ends a write with `EIO` or the
-//!   kernel with a NULL dereference in `arc_release`
+//!   kernel with a NULL dereference in `arc_release` -- mended in the pinned
+//!   2.4.5, its load kept as the check a pin move runs
 //!   ([`small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_error`]);
 //! - issue 19739, writers at once into the blocks of a file cloned in the
 //!   same transaction group, which corrupts a list of dirty records
@@ -317,15 +318,15 @@ impl Failures {
 /// few kilobytes is partial, its block read before it is written.
 const SMALL: usize = 128 * 1024;
 
-/// OpenZFS issue 19235 (open; reported on 2.4.4 and on Debian's 2.3.9
-/// under 6.12): on an encrypted dataset, sixteen writers rewriting four
-/// files of 128 KiB in place, four writers a file -- two of them as PHP's
-/// `file_put_contents` does, truncated and one write of 512 B to 8 KiB, the
-/// rest a write as long at a random place inside -- each write written
-/// without an error, and each file read back whole; the pool's scrub finds
-/// nothing. The defect ends a write with `EIO`, the pool keeping a
-/// permanent error, or the kernel with a NULL dereference in
-/// `arc_release`.
+/// OpenZFS issue 19235 (reported on 2.4.4 and on Debian's 2.3.9 under 6.12;
+/// mended in 2.4.5, the pin, by pull request 19234): on an encrypted
+/// dataset, sixteen writers rewriting four files of 128 KiB in place, four
+/// writers a file -- two of them as PHP's `file_put_contents` does,
+/// truncated and one write of 512 B to 8 KiB, the rest a write as long at a
+/// random place inside -- each write written without an error, and each file
+/// read back whole; the pool's scrub finds nothing. The defect ends a write
+/// with `EIO`, the pool keeping a permanent error, or the kernel with a NULL
+/// dereference in `arc_release`.
 #[test]
 fn small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_error() {
     let place = Place::made(true, &[]);
