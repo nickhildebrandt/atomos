@@ -30,10 +30,8 @@ atomos-image = { workspace = true }
 # The test's layer, the test's line and the breaking run's parameter,
 # written once for the fitting and their readers.
 atomos-image-names = { workspace = true }
-# The variable systemd names a process's stream to journald in, which the
-# test's own units withhold, their programs ending by themselves (decision
-# 0256 as amended 2026-12-26); and the message of the stand-in for atomos
-# Setup a test finds its installed vault's line by.
+# The message of the stand-in for atomos Setup a test finds its installed
+# vault's line by.
 atomos-journal = { workspace = true }
 # The keyring's configuration, which the fitting writes into the image of a
 # machine under test on the virtual clock for the long run's periods
@@ -42,8 +40,13 @@ atomos-journal = { workspace = true }
 # direction alone: the build knows what runs on the target, never the other
 # way round.
 atomos-keyring = { workspace = true }
-# The baseline every unit atomos writes carries (§12), which the test's
-# hand-over of the journal carries in full (coretech-r15 Q4).
+# What the unit builder refuses a unit of the test's by.
+atomos-modulekit = { workspace = true }
+# The unit builder's case for the test's own units, which renders every unit
+# and drop-in of the test's layer (roadmap M3.259): the one writer of units.
+atomos-modules = { workspace = true }
+# How a unit of the test's starts, in the one vocabulary of a program's
+# start (decision 0323).
 atomos-program-manifest = { workspace = true }
 # A tunnel's profile with the test's own device let in, as the writer of
 # every profile writes a peer's group (Q-251).
@@ -67,8 +70,6 @@ atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
 # A digest said as hexadecimal, as the golden keeps it (decision 0053).
 atomos-hexadecimal = { workspace = true }
-# The image tree a shipped image is delivered from.
-atomos-modulekit = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51); and a unit's command lines, read as
 # systemd hands them on.

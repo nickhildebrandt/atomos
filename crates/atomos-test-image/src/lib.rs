@@ -67,6 +67,11 @@ pub enum Error {
     #[error("the test's own WireGuard device")]
     Device(#[from] atomos_engine::material::Error),
 
+    /// A unit of the test's, or a drop-in it lays over one of the image's,
+    /// that the unit builder refuses (`atomos_modules::systemd::tested`).
+    #[error("a unit of the test's")]
+    Unit(#[from] atomos_modulekit::module::Error),
+
     /// A file a test lays over the root at a place that is none
     /// ([`fitting::Laid`]).
     #[error("{path:?} is no place of the root's to lay a test's file at: {why}")]

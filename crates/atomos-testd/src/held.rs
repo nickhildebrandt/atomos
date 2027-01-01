@@ -1323,11 +1323,14 @@ pub(crate) mod tests {
             atomos_test_image::layer::HELD_STOPPED
         );
         assert!(
-            atomos_test_image::layer::HELD_STOPPED_DROP_IN.ends_with(&format!(
-                "\n[Unit]\nConditionPathExists=!{}/%n.d/{NAME}\n",
-                super::MACHINE.runtime
-            )),
+            atomos_test_image::layer::held_stopped_drop_in()
+                .expect("the held drop-in")
+                .ends_with(&format!(
+                    "\n[Unit]\nConditionPathExists=!{}/%n.d/{NAME}\n",
+                    super::MACHINE.runtime
+                )),
         );
+        assert_eq!(NAME, atomos_test_image::layer::HELD);
         assert_eq!(super::MACHINE.runtime, "/run/systemd/system");
         assert_eq!(super::MACHINE.systemctl, "systemctl");
         assert_eq!(super::MACHINE.journalctl, "journalctl");
