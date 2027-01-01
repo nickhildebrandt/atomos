@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-26 · **Status:** amended 2026-12-27 by 0397 (point 9's
 tables the libraries' own, held to the tree's one Unicode database) and by
-0407 (F1's every modern card Intel's and AMD's, no NVIDIA's); accepted; the
+0407 (F1's every modern card Intel's and AMD's, no NVIDIA's), and
+2026-12-31 by 0459 (F4 answered: the message format); accepted; the
 owner's order, dictated
 in chat on 2026-12-26 at 12:11 and registered as D-20261226-1736 (one user
 interface library of atomos's own, in Rust, replaces GTK, libadwaita and
@@ -19,7 +20,8 @@ coordinator chose within the order and the owner approved for now; A19's
 "answered" read by the coordinator (2026-12-26) as the questions that govern
 what can start, so it lands while F6 (b) to (e) hold only M22.488, M22.610
 and M22.611; open with the owner: F2's reading of what the processor computes, F3 (a) to (c),
-F4, F5 (b), F6 (b) to (e), F8 (a) to (d) and F9, each marked below; point
+F5 (b), F6 (b) to (e), F8 (a) to (d) and F9, each marked below; F4 handed
+by the owner to the coordinator (D-20261231-1832) and answered by 0459; point
 6's order amended 2026-12-30 by the coordinator (D-20261230-0739), its
 verdict fine-grained signals ·
 **Research:** the uikit study of 2026-12-26 (block uikitdesign over six
@@ -63,7 +65,11 @@ by:** [0397](0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md),
 2026-12-27: point 9's tables are the libraries' own, held to the tree's one
 Unicode database over every code point; [0407](0407-no-nvidia-graphics-in-atomos-1-0.md)
 (2026-12-27, D-20261227-1051: the graphics card a program draws on is any but
-NVIDIA's; no NVIDIA graphics in 1.0)
+NVIDIA's; no NVIDIA graphics in 1.0);
+[0459](0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md)
+(2026-12-31, D-20261231-1832: F4 answered -- PO and gettext's syntax kept,
+CLDR's plural categories; point 9's last sentence and the refused
+alternative's reason)
 
 ## Context
 
@@ -273,7 +279,8 @@ is stated here as decided.
    font index the image builder writes, in place of fontconfig for our
    programs. Translations are looked up in Rust, so no program of ours
    binds the C library's text domains: exception TD retires with the last
-   GTK program. Which message format carries them is F4, open.
+   GTK program. The message format is decision 0459's (**amended
+   2026-12-31**; before, it was F4, open).
 10. **Tests.** One deterministic test world in the process: a virtual clock,
     `settle`, input as a person gives it, strict queries by role and name,
     goldens of the semantic tree, and pictures drawn by the shipped renderer
@@ -324,8 +331,13 @@ is stated here as decided.
     - **F3 (b)** the caret: open, the owner's (F3). Recommended: it fades,
       as today.
     - **F3 (c)** the look's sign-off: open, the owner's (F3).
-    - **F4** the translations' format: open, the owner's (F4). Recommended:
-      PO kept, looked up in Rust with typed messages; it would amend 0105.
+    - **F4** the translations' format: answered 2026-12-31 by
+      [0459](0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md):
+      the owner handed it to the coordinator (D-20261231-1832), who decided
+      it on the study messagestudy -- PO and gettext's syntax kept, looked
+      up in Rust with typed messages, each catalogue's plural forms CLDR's
+      categories, counts said, sentences never composed, every desktop
+      message named; it amends 0105.
     - **F5 (b)** the first desktop on atomos's own base: open, the owner's
       (F5). Whether GTK is built once more on atomos's own base for the
       weeks before the ports land; recommended: it is not, and that desktop
@@ -400,7 +412,15 @@ The two conditional rows are built only on those answers.
   the third port.
 - **Fluent or MessageFormat 2 for translations:** a lossy conversion of
   about a million lines, and no translators' tooling; put to the owner as
-  F4.
+  F4. **Amended 2026-12-31** by
+  [0459](0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md),
+  which keeps the refusal with its own reasons: for the owner's 25
+  languages the plural forms map onto CLDR's categories without loss (the
+  study messagestudy's lab); the costs are Fluent's run-time plurals in
+  lt, lv and ro, the English key and the workflow state (fuzzy, the
+  previous identifier) lost, markup and date patterns left out, and a
+  conversion at every import of GNOME's catalogues; and neither has a
+  translators' tool that edits its plurals as forms.
 
 ## Consequences
 
@@ -420,8 +440,10 @@ The two conditional rows are built only on those answers.
   that draws; 0244 and 0297 keep their dialog's look and are drawn by the
   library on the graphics card; 0254's canvas moves to `atomos-components`;
   0257's motion stands whole and its "Made by" column becomes the
-  library's transitions. 0105 (on F4), 0222 (on F6 (b)), 0269 (on F6 (c))
-  and 0329 (on F6 (e)) are amended only on the owner's answer.
+  library's transitions. 0222 (on F6 (b)), 0269 (on F6 (c)) and 0329 (on
+  F6 (e)) are amended only on the owner's answer; 0105 was amended on F4 by
+  0459 (2026-12-31), on the coordinator's decision the owner handed over
+  (D-20261231-1832).
 - **The owner's earlier decisions** (design §9): D-20261224-0120-3's
   clause that a GTK application is the builders' choice ends, so the
   credentials application is born on the library; D-20261224-1413-6 (GTK's

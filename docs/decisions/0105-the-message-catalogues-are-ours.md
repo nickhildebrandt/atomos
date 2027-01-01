@@ -1,9 +1,13 @@
 # 0105 -- The message catalogues are read and written by atomos: `atomos-gettext`, held byte for byte to `msgfmt`
 
-**Date:** 2026-12-18 · **Status:** accepted (the coordinator's, within
-the owner's decision of 2026-12-18 that the atomos Desktop is always fully
-translated, GNOME's translations taken over) · **Paragraphs:** §3, §4,
-§5, §7 · [the desktop's rulebook](../desktop/rules.md#9-translations)
+**Date:** 2026-12-18 · **Status:** amended 2026-12-31 by 0459 (each
+catalogue's plural forms CLDR's categories); accepted (the coordinator's,
+within the owner's decision of 2026-12-18 that the atomos Desktop is
+always fully translated, GNOME's translations taken over) · **Amended
+by:** [0459](0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md)
+(2026-12-31: PO stays the one format; each catalogue's plural forms are
+CLDR's categories, held at build) · **Paragraphs:** §3, §4, §5, §7 ·
+[the desktop's rulebook](../desktop/rules.md#9-translations)
 
 ## Context
 
@@ -42,6 +46,13 @@ takes one for a prime and three for none).
   another language through the C library and GtkBuilder; and, once the
   desktop module installs an app, the build, which writes the MO files into
   the image.
+
+> **Amended 2026-12-31** by
+> [0459](0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md)
+> (the coordinator's, on the owner's D-20261231-1832, which handed
+> question F4 of decision 0393 to the coordinator): PO stays the one
+> format; each catalogue's plural forms are CLDR's categories (0459 point
+> 2), held at build by `atomos-gettext`; the MO writer stays `msgfmt`'s.
 
 ## Alternatives
 
