@@ -2383,7 +2383,7 @@ fn the_realtime_grant_s_bus_policy_compiles_and_lets_its_account_alone_own_the_n
 /// The alarm service states what it uses as typed needs, and its step is
 /// the one of the desktop's that does (the desktop's steps: the alarm
 /// service's, every other): GLib, GObject, GIO and `GStreamer` by their
-/// sonames, the bell's four elements verified only.
+/// sonames, and the bell's four elements.
 #[test]
 fn the_alarm_service_s_step_needs_its_libraries_and_its_bell_s_elements() {
     use std::collections::BTreeSet;
@@ -2428,14 +2428,6 @@ fn the_alarm_service_s_step_needs_its_libraries_and_its_bell_s_elements() {
     };
     assert_eq!(texts(&mut alarms.uses.iter()), expected);
     assert_eq!(texts(&mut alarms_needs().iter()), expected);
-    assert_eq!(
-        texts(&mut alarms.uses.iter().filter(|need| need.verified_only())),
-        expected
-            .iter()
-            .filter(|text| text.contains(":gst:element:"))
-            .cloned()
-            .collect()
-    );
 }
 
 /// Each start of a program of `person`'s an image lays, by the text of

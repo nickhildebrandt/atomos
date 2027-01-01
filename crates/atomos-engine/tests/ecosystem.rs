@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use atomos_catalogue::Kind;
-use atomos_ecosystem::Admitted;
+use atomos_ecosystem::{Admitted, Platform};
 use atomos_engine::ecosystem::{self, Error};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Unfetched;
@@ -139,7 +139,7 @@ fn a_project_s_packages_are_fetched_once_kept_and_laid_where_npm_reads_them_by_t
         &cache,
         &|url, largest| served.fetch(url, largest),
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &first,
     )
     .expect("supplied");
@@ -170,7 +170,7 @@ fn a_project_s_packages_are_fetched_once_kept_and_laid_where_npm_reads_them_by_t
         &cache,
         &|url, largest| gone.fetch(url, largest),
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &second,
     )
     .expect("supplied from the cache");
@@ -203,7 +203,7 @@ fn a_package_that_is_not_the_file_pinned_or_not_had_is_refused_and_nothing_laid(
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &into,
     )
     .expect_err("refused");
@@ -231,7 +231,7 @@ fn a_package_that_is_not_the_file_pinned_or_not_had_is_refused_and_nothing_laid(
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &into,
     )
     .expect_err("refused");
@@ -260,7 +260,7 @@ fn a_refused_or_unread_lock_fetches_nothing() {
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         lock.as_bytes(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &workspace.path().join("laid"),
     )
     .expect_err("refused");
@@ -270,7 +270,7 @@ fn a_refused_or_unread_lock_fetches_nothing() {
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         b"not json",
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &workspace.path().join("laid"),
     )
     .expect_err("refused");
@@ -305,7 +305,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &atomos_json::to_vec(&twice).expect("JSON"),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &into,
     )
     .expect("supplied");
@@ -328,7 +328,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &pinned_by("node_modules/is-number", &integrity),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &into,
     )
     .expect("supplied");
@@ -348,7 +348,7 @@ fn a_file_is_fetched_once_however_often_the_lock_names_it_and_held_to_the_hash_i
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &pinned_by("node_modules/is-number", &other),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &workspace.path().join("other"),
     )
     .expect_err("refused");
@@ -372,7 +372,7 @@ fn a_supply_that_cannot_be_laid_lays_nothing_and_never_over_what_is_there() {
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &file.join("laid"),
     )
     .expect_err("refused");
@@ -389,7 +389,7 @@ fn a_supply_that_cannot_be_laid_lays_nothing_and_never_over_what_is_there() {
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &taken,
     )
     .expect_err("refused");
@@ -428,7 +428,7 @@ fn a_package_not_kept_is_said_and_still_laid_and_what_an_interrupted_supply_left
             &cache,
             &|url, largest| served.fetch(url, largest),
             &parity_lock(),
-            &Admitted::registry_alone(),
+            &Admitted::new([], Platform::BUILD),
             &into,
         );
         // Its own again, to be removed.
@@ -488,7 +488,7 @@ fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
         &Cache::none(),
         &read_only,
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &into,
     )
     .expect_err("refused");
@@ -512,7 +512,7 @@ fn a_store_that_cannot_be_laid_or_a_fetch_that_panics_lays_nothing() {
             &Cache::none(),
             &|_url, _largest| panic!("the registry's stand-in panics"),
             &parity_lock(),
-            &Admitted::registry_alone(),
+            &Admitted::new([], Platform::BUILD),
             &workspace.path().join("panicked"),
         )
     }));
@@ -553,14 +553,14 @@ fn what_a_failed_supply_cannot_remove_is_said_and_the_next_supply_lays_nothing()
         &Cache::none(),
         &unremovable,
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &into,
     );
     let second = ecosystem::npm(
         &Cache::none(),
         &unremovable,
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &into,
     );
     #[expect(
@@ -616,7 +616,7 @@ fn packages_with_install_scripts_are_named_once_in_one_note_and_their_scripts_st
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &atomos_json::to_vec(&lock).expect("JSON"),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &workspace.path().join("laid"),
     )
     .expect("supplied");
@@ -673,7 +673,7 @@ fn npm_builds_a_real_project_without_a_network_from_what_atomos_laid() {
         &Cache::none(),
         &|url, largest| served.fetch(url, largest),
         &parity_lock(),
-        &Admitted::registry_alone(),
+        &Admitted::new([], Platform::BUILD),
         &cache,
     )
     .expect("supplied");

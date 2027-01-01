@@ -23,18 +23,7 @@
 
 use std::path::Path;
 
-use atomos_uefi_variables::{EFIVARS, Variable, Variables};
-
-/// Where efivarfs shows the variable systemd-stub sets, below the root:
-/// the partition's GUID as UTF-16 text, behind four bytes of attributes.
-#[must_use]
-pub fn loader_device_part_uuid() -> String {
-    format!(
-        "{}/{}",
-        EFIVARS.trim_start_matches('/'),
-        Variable::LOADER_DEVICE_PART_UUID
-    )
-}
+use atomos_uefi_variables::{Variable, Variables};
 
 /// The name the device-mapper gives the verity device the running root is
 /// read through, as systemd names it and `atomos-init` makes it.
@@ -287,8 +276,20 @@ fn root_disks(root: &Path) -> Vec<String> {
 mod tests {
     use std::path::Path;
 
-    use super::{Started, Unknown, loader_device_part_uuid, started};
+    use atomos_uefi_variables::{EFIVARS, Variable};
+
+    use super::{Started, Unknown, started};
     use crate::disk::tests::{link, put};
+
+    /// Where efivarfs shows the variable systemd-stub sets, below the root:
+    /// the partition's GUID as UTF-16 text, behind four bytes of attributes.
+    fn loader_device_part_uuid() -> String {
+        format!(
+            "{}/{}",
+            EFIVARS.trim_start_matches('/'),
+            Variable::LOADER_DEVICE_PART_UUID
+        )
+    }
 
     /// The GUID the boot loader names, as it writes it.
     const NAMED: &str = "3B599EEF-711F-4E85-848C-AEAF99AFC259";

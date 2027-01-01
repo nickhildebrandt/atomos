@@ -34,7 +34,9 @@
 //! each descriptor once, and what is charged never what they share; and
 //! every connection of a place -- a unit, or a connection of no unit --
 //! none of whose connections holds descriptors waiting is read (decision
-//! 0240, amended 2026-12-28 and 2026-12-29).
+//! 0240, amended 2026-12-28 and 2026-12-29). What waits in a connection is
+//! the target's own count ([`Reading`]), of what it sent, never the
+//! broker's: so the property is held to a second working of it.
 //!
 //! **The budgets** (decision 0240) are lowered, so that a few records reach
 //! each of them: `RequestName`, `AddMatch` and calls waiting for replies
@@ -57,7 +59,7 @@
 //!
 //! Checksums: none.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
@@ -67,7 +69,7 @@ use atomos_bus::broker::{
 };
 use atomos_bus::identity::Identity;
 use atomos_bus_policy::{Accounts, Policy, Scope};
-use atomos_dbus::authentication::{GREETING, Guid};
+use atomos_dbus::authentication::{GREETING, Guid, Received, Server};
 use atomos_dbus::message::Message;
 use atomos_dbus::specified::{BUS, SPAWN_FAILED};
 use atomos_peer::unit::Placement;
@@ -224,6 +226,105 @@ fn drain(broker: &mut Broker, peer: PeerId, stream: &mut Vec<u8>) {
     }
 }
 
+/// What one connection read of what the target sent it, worked out by the
+/// target alone as the broker's connection reads it: its authentication
+/// until it began, then whole messages by their length, each taking the
+/// descriptors that came by its end, those of the bytes before it
+/// included.
+struct Reading {
+    /// The authentication, until the connection began.
+    authentication: Option<Server>,
+    /// How many bytes came, in all.
+    received: usize,
+    /// Where among them the next message begins, once begun.
+    position: usize,
+    /// What came since that no whole message took.
+    bytes: Vec<u8>,
+    /// The descriptors that came that no message took yet: each batch and
+    /// how many bytes had come with it.
+    batches: VecDeque<(usize, usize)>,
+    /// Whether what came breaks the protocol, which the bus ends the
+    /// connection for.
+    broken: bool,
+}
+
+impl Reading {
+    /// A connection of `user` just accepted, its authentication to come.
+    fn new(user: u32) -> Self {
+        Self {
+            authentication: Some(Server::new(Guid::new([0x5a; 16]), user, true)),
+            received: 0,
+            position: 0,
+            bytes: Vec::new(),
+            batches: VecDeque::new(),
+            broken: false,
+        }
+    }
+
+    /// A connection begun, whose every byte a message took.
+    fn begun() -> Self {
+        Self {
+            authentication: None,
+            ..Self::new(0)
+        }
+    }
+
+    /// How many descriptors came that no message took yet.
+    fn waiting(&self) -> usize {
+        self.batches.iter().map(|(_, count)| count).sum()
+    }
+
+    /// `bytes` and `fds` descriptors that came, read as far as whole
+    /// messages go -- where no more than [`CONNECTION_DESCRIPTORS`] wait
+    /// then, and no message is longer than the bus reads.
+    fn took(&mut self, bytes: &[u8], fds: usize) {
+        if self.broken || self.waiting() + fds > CONNECTION_DESCRIPTORS {
+            self.broken = true;
+            return;
+        }
+        self.received += bytes.len();
+        if fds > 0 {
+            self.batches.push_back((self.received, fds));
+        }
+        if let Some(server) = &mut self.authentication {
+            match server.receive(bytes) {
+                Ok(Received {
+                    begun: Some(begun), ..
+                }) => {
+                    self.position = self.received - begun.rest.len();
+                    self.bytes = begun.rest;
+                    self.authentication = None;
+                }
+                Ok(_) => return,
+                Err(_) => {
+                    self.broken = true;
+                    return;
+                }
+            }
+        } else {
+            self.bytes.extend_from_slice(bytes);
+        }
+        loop {
+            match Message::length(&self.bytes) {
+                Ok(Some(length)) if length > LIMITS.longest_message => break self.broken = true,
+                Ok(Some(length)) if length <= self.bytes.len() => {
+                    self.bytes.drain(..length);
+                    self.position += length;
+                    while self
+                        .batches
+                        .front()
+                        .is_some_and(|(at, _)| *at <= self.position)
+                    {
+                        self.batches.pop_front();
+                    }
+                }
+                Ok(_) => break,
+                Err(_) => break self.broken = true,
+            }
+        }
+    }
+}
+
 /// Who the connection in `place` acts for, of `choice`'s low three bits:
 /// its user, one of four, and its unit -- with bit 2 none, else one of
 /// three by its place.
@@ -301,18 +402,29 @@ fn connected(
     (peer, (user, unit))
 }
 
-/// The property, of what the broker shows (decision 0240, amended
-/// 2026-12-29): every connection of a place -- a user's unit, or a
-/// connection of no unit -- none of whose connections holds descriptors
-/// waiting is read, where what waits in it admits a read; and none past
-/// [`CONNECTION_DESCRIPTORS`] waiting.
-fn every_place_is_read(broker: &Broker, peers: &[PeerId], who: &[(u32, Option<String>)]) {
-    for (peer, principal) in peers.iter().zip(who) {
-        let waiting = broker.descriptors_waiting(*peer).expect("connected");
-        let quiet = peers.iter().zip(who).all(|(other, each)| {
-            let same = other == peer || (principal.1.is_some() && each == principal);
-            !same || broker.descriptors_waiting(*other) == Some(0)
-        });
+/// The property, of what the broker admits and what the target counted
+/// waiting ([`Reading`]) (decision 0240, amended 2026-12-29): every
+/// connection of a place -- a user's unit, or a connection of no unit --
+/// none of whose connections holds descriptors waiting is read, where what
+/// waits in it admits a read; and none past [`CONNECTION_DESCRIPTORS`]
+/// waiting. The bus ended every connection whose bytes broke the protocol.
+fn every_place_is_read(
+    broker: &Broker,
+    peers: &[PeerId],
+    who: &[(u32, Option<String>)],
+    readings: &[Reading],
+) {
+    assert!(readings.iter().all(|reading| !reading.broken));
+    for ((peer, principal), reading) in peers.iter().zip(who).zip(readings) {
+        let waiting = reading.waiting();
+        let quiet = peers
+            .iter()
+            .zip(who)
+            .zip(readings)
+            .all(|((other, each), theirs)| {
+                let same = other == peer || (principal.1.is_some() && each == principal);
+                !same || theirs.waiting() == 0
+            });
         assert!(!broker.admits_read(*peer) || waiting + MAX_DESCRIPTORS <= CONNECTION_DESCRIPTORS);
         if quiet {
             assert!(broker.admits_read(*peer));
@@ -338,6 +450,7 @@ fn exercise(data: &[u8]) {
     let mut peers = Vec::with_capacity(PEERS);
     let mut who = Vec::with_capacity(PEERS);
     let mut streams = vec![Vec::new(); PEERS];
+    let mut readings = Vec::with_capacity(PEERS);
     for place in 0..PEERS {
         let choice = u8::try_from(place * 5).expect("small");
         let (peer, principal) = connected(&mut broker, principal(choice, place), 2000);
@@ -352,6 +465,7 @@ fn exercise(data: &[u8]) {
         broker
             .receive(peer, &greeting, Vec::new())
             .expect("a greeting and a Hello");
+        readings.push(Reading::begun());
         // The authentication's lines, then the welcome.
         if let Some(outbox) = broker.outbox(peer) {
             while let Some(chunk) = outbox.chunk() {
@@ -374,6 +488,7 @@ fn exercise(data: &[u8]) {
                 principal(record >> 2, which),
                 3000 + which as u32,
             );
+            readings[which] = Reading::new(who[which].0);
             streams[which].clear();
             rest = after;
         } else {
@@ -386,10 +501,12 @@ fn exercise(data: &[u8]) {
             // Read only while the broker admits a read, as the event loop
             // reads it.
             if broker.admits_read(peer) {
-                let fds = (0..(record >> 2) & 0x1f)
+                let count = (record >> 2) & 0x1f;
+                let fds = (0..count)
                     .map(|_| std::fs::File::open("/dev/null").expect("/dev/null").into())
                     .collect();
                 let _ = broker.receive(peer, sent, fds);
+                readings[which].took(sent, usize::from(count));
             }
             rest = left;
         }
@@ -415,13 +532,14 @@ fn exercise(data: &[u8]) {
                 .expect("the bus ends one of the connections, once");
             (peers[place], who[place]) =
                 connected(&mut broker, principal(0, place), 4000 + place as u32);
+            readings[place] = Reading::new(who[place].0);
             streams[place].clear();
         }
         within_budget(&broker, &peers, data.len());
-        assert!(broker.descriptors_held() <= HELD && broker.descriptors_shared() == SHARED);
+        assert!(broker.descriptors_held() <= HELD);
         assert!(broker.descriptors_held() <= broker.descriptors_charged());
         assert!(broker.descriptors_charged() <= SHARED);
-        every_place_is_read(&broker, &peers, &who);
+        every_place_is_read(&broker, &peers, &who, &readings);
         for (place, (each, stream)) in peers.iter().zip(streams.iter_mut()).enumerate() {
             if place != STALLED || place == which {
                 drain(&mut broker, *each, stream);

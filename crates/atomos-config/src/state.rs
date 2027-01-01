@@ -234,10 +234,6 @@ impl Place {
     }
 }
 
-/// Kea's lease files, as the shell finds them: each network's Kea keeps
-/// one open and appends every lease to it (decision 0086).
-pub const KEA_LEASES: &str = "/var/lib/kea/kea-leases4-*.csv";
-
 /// The room a place keeps for `writers` writing in it at once, in bytes:
 /// what OpenZFS 2.4.5 (the pools' own, `atomos_modules::zfs::VERSION`) may
 /// charge each a file made and written on a full pool, where the place's
@@ -1103,8 +1099,8 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::{
-        ATTEMPTS, BUFFER, CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK,
-        OWN_DATASETS, PERSONS, PLACES, REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
+        ATTEMPTS, BUFFER, CLOCK, CURSOR, Class, FEEDS, GAPS, LEASES, Loss, NETWORK, OWN_DATASETS,
+        PERSONS, PLACES, REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
     };
 
     #[test]
@@ -1129,11 +1125,9 @@ mod tests {
                 1
             );
         }
-        assert!(
-            LEASES.content.is_some_and(
-                |content| content.starts_with(&format!("for leases in {KEA_LEASES}; "))
-            )
-        );
+        assert!(LEASES.content.is_some_and(|content| {
+            content.starts_with("for leases in /var/lib/kea/kea-leases4-*.csv; ")
+        }));
         // Kept by each network's Kea, and by nothing else.
         assert!(LEASES.kept_by("atomos-kea@lan.service"));
         assert!(!LEASES.kept_by("atomos-kea@.service"));

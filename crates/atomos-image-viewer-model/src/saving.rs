@@ -307,7 +307,7 @@ mod tests {
 
     fn turned() -> Edit {
         let mut edit = Edit::default();
-        edit.framing.orientation = Orientation::UPRIGHT.turned_right();
+        edit.framing.orientation = Orientation::new(1, false);
         edit
     }
 

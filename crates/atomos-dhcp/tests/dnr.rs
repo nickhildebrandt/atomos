@@ -26,6 +26,24 @@ fn adn_of(text: &str) -> Name {
     text.parse().expect("a name")
 }
 
+/// The instance naming the resolver `name` alone, of `priority` (ADN-only
+/// mode, RFC 9463 section 3.1.6): its parts written as option 162 carries
+/// them, and read.
+fn named_alone(priority: u16, name: &Name) -> Instance {
+    let wire = name.wire();
+    let length = u16::try_from(wire.len() + 3).expect("a short name");
+    let value = [
+        &length.to_be_bytes()[..],
+        &priority.to_be_bytes(),
+        &[u8::try_from(wire.len()).expect("a short name")],
+        wire,
+    ]
+    .concat();
+    let mut read = dnr::read(&value).expect("an instance");
+    assert_eq!(read.len(), 1, "{value:02x?}");
+    read.remove(0)
+}
+
 /// Service parameters that say DNS over TLS: `alpn=dot`.
 fn alpn_dot() -> Params {
     Params::new([Param::Alpn(vec![b"dot".to_vec()])]).expect("parameters")
@@ -50,8 +68,11 @@ fn rfc_9463_s_name_alone_is_an_adn_only_instance_of_three_bytes_more() {
     let name = b"\x04doh1\x07example\x03com\x00";
     let value = [&[0x00, 18 + 3, 0x00, 0x01, 18][..], name].concat();
     let read = dnr::read(&value).expect("an instance");
-    let instance = Instance::name_only(1, adn_of("doh1.example.com")).expect("an instance");
-    assert_eq!(read, std::slice::from_ref(&instance));
+    let [instance] = read.as_slice() else {
+        panic!("one instance: {read:?}");
+    };
+    assert_eq!(instance.priority(), 1);
+    assert_eq!(instance.name(), &adn_of("doh1.example.com"));
     assert!(instance.is_name_only());
     assert_eq!(instance.addresses(), &[] as &[Ipv4Addr]);
     assert_eq!(instance.parameters(), None);
@@ -186,7 +207,7 @@ fn an_instance_is_made_only_as_option_162_carries_it() {
     let name = adn_of("dot.example");
     let one = vec![Ipv4Addr::new(192, 0, 2, 1)];
     assert_eq!(
-        Instance::name_only(1, Name::root()),
+        Instance::new(1, Name::root(), one.clone(), alpn_dot()),
         Err(Fault::NoName),
         "the root"
     );
@@ -228,7 +249,7 @@ fn the_fuzzer_s_seeds_are_written_as_they_are_read() {
         alpn_dot(),
     )
     .expect("an instance");
-    let name_only = Instance::name_only(1, adn_of("doh1.example.com")).expect("an instance");
+    let name_only = named_alone(1, &adn_of("doh1.example.com"));
     let doh = Instance::new(
         1,
         adn_of("doh1.example.com"),
@@ -241,7 +262,7 @@ fn the_fuzzer_s_seeds_are_written_as_they_are_read() {
         .expect("parameters"),
     )
     .expect("an instance");
-    let dot = Instance::name_only(2, adn_of("dot.example.com")).expect("an instance");
+    let dot = named_alone(2, &adn_of("dot.example.com"));
     let seeds = [
         ("router.bin", vec![router]),
         ("adn-only.bin", vec![name_only]),
@@ -287,7 +308,7 @@ fn any_dnr_instance() -> impl Strategy<Value = Instance> {
         )),
     )
         .prop_map(|(priority, name, endpoint)| match endpoint {
-            None => Instance::name_only(priority, name).expect("an instance"),
+            None => named_alone(priority, &name),
             Some((addresses, parameters)) => {
                 Instance::new(priority, name, addresses, parameters).expect("an instance")
             }
@@ -323,10 +344,7 @@ proptest! {
 
 #[test]
 fn an_instance_is_shown_as_its_parts_without_its_bytes() {
-    let shown = format!(
-        "{:?}",
-        Instance::name_only(7, adn_of("doh1.example.com")).expect("an instance")
-    );
+    let shown = format!("{:?}", named_alone(7, &adn_of("doh1.example.com")));
     assert!(
         shown.starts_with("Instance { priority: 7, name: "),
         "{shown}"

@@ -30,8 +30,6 @@ pub const HOST_NAME: u8 = 12;
 pub const DOMAIN_NAME: u8 = 15;
 /// The interface's MTU (section 5.1).
 pub const INTERFACE_MTU: u8 = 26;
-/// The subnet's broadcast address (section 5.3).
-pub const BROADCAST_ADDRESS: u8 = 28;
 /// Static routes, by the classful networks of their destinations (section
 /// 5.8): never asked for, and never applied.
 pub const STATIC_ROUTE: u8 = 33;
@@ -60,14 +58,10 @@ pub const MAXIMUM_MESSAGE_SIZE: u8 = 57;
 pub const RENEWAL_TIME: u8 = 58;
 /// When the client rebinds (T2, section 9.12).
 pub const REBINDING_TIME: u8 = 59;
-/// The client's vendor and configuration (section 9.13): never sent.
-pub const VENDOR_CLASS_IDENTIFIER: u8 = 60;
 /// The client's identifier (section 9.14; RFC 4361).
 pub const CLIENT_IDENTIFIER: u8 = 61;
 /// Rapid Commit (RFC 4039): a lease in two messages rather than four.
 pub const RAPID_COMMIT: u8 = 80;
-/// The client's fully qualified name (RFC 4702).
-pub const CLIENT_FQDN: u8 = 81;
 /// IPv6-only preferred (RFC 8925): asked for only where the link runs
 /// CLAT, which atomos does not yet.
 pub const IPV6_ONLY_PREFERRED: u8 = 108;

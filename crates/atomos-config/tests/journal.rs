@@ -735,17 +735,13 @@ fn a_journal_kept_on_a_pool_is_said_not_tamper_evident_and_the_receiver_s_copy_t
         "the journal's seal is not built yet: journald seals nothing, and atomos's own sealer \
          is not built (M4.123)",
         "whoever becomes root on the machine can change or remove an entry without a trace",
-        atomos_config::schema::journal::NOT_TAMPER_EVIDENT,
+        "journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a \
+         journal kept on a pool is not tamper-evident: whoever becomes root on the machine can \
+         change or remove an entry without a trace",
         "no copy of it is kept anywhere else",
     ] {
         assert!(warned.contains(part), "{part}: {warned}");
     }
-    assert_eq!(
-        atomos_config::schema::journal::NOT_TAMPER_EVIDENT,
-        "journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a \
-         journal kept on a pool is not tamper-evident: whoever becomes root on the machine can \
-         change or remove an entry without a trace"
-    );
     // In memory nothing outlasts a boot, and nothing is said of a seal.
     assert_eq!(said(&alone("").expect("accepted")), Vec::<String>::new());
 }

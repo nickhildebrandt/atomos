@@ -231,12 +231,6 @@ impl Warning {
             digest.unwrap_or_default()
         )
     }
-
-    /// Whether it is information, said as a note rather than a warning.
-    #[must_use]
-    pub fn is_information(&self) -> bool {
-        self.entry.kind == Kind::Information
-    }
 }
 
 /// An entry, declared once: its constant, and its line in [`CATALOGUE`]. A
@@ -1984,13 +1978,11 @@ mod tests {
     }
 
     #[test]
-    fn information_is_said_as_a_note_and_nothing_else_is() {
-        use super::{NOT_KEPT, PACKAGE_UNIT_DISABLED, Warning};
-        assert!(
-            Warning::new(&PACKAGE_UNIT_DISABLED, "iperf3 brings iperf3.service").is_information()
-        );
-        assert!(Warning::new(&NOT_KEPT, "the disk is full").is_information());
-        assert!(!Warning::new(&super::ARCHIVE_NOT_ASKED, "offline").is_information());
+    fn kinds_are_as_declared_and_said_by_their_words() {
+        use super::{ARCHIVE_NOT_ASKED, NOT_KEPT, PACKAGE_UNIT_DISABLED};
+        assert_eq!(PACKAGE_UNIT_DISABLED.kind, Kind::Information);
+        assert_eq!(NOT_KEPT.kind, Kind::Information);
+        assert_ne!(ARCHIVE_NOT_ASKED.kind, Kind::Information);
         for (kind, word) in [
             (Kind::Held, "held until acknowledged"),
             (Kind::Operational, "operational"),

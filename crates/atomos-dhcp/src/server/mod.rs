@@ -502,12 +502,6 @@ impl Server {
         self.wake
     }
 
-    /// Whether it serves from memory.
-    #[must_use]
-    pub fn serves_from_memory(&self) -> bool {
-        self.memory
-    }
-
     /// What `input` at `now` asks, `random` drawing the probes' times.
     pub fn step(&mut self, now: Now, input: Input, random: &mut dyn Randomness) -> Vec<Output> {
         let mut out = Vec::new();

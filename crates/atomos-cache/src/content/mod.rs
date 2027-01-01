@@ -11,9 +11,8 @@
 //!   file of every tree kept here. One place for both, because both are
 //!   the same thing: bytes under the digest that names them. A file a
 //!   recipe installs unchanged from one version to the next, or a source
-//!   fetched twice, is kept once. Each is kept compressed by Zstandard
-//!   where that makes it smaller ([`Store::put_compressed`]), and handed
-//!   back as it was.
+//!   fetched twice, is kept once. Each is kept compressed by Zstandard at
+//!   [`LEVEL`] where that makes it smaller, and handed back as it was.
 //! - **`manifests`**: each artefact's [`Manifest`] -- its parts' trees in
 //!   their normal form ([`tree`]) -- under the framed SHA-256 of its one
 //!   form.
@@ -88,10 +87,15 @@ pub const OUTPUTS: &str = "outputs";
 /// store").
 pub const LEVEL: i32 = 9;
 
-/// The highest Zstandard level the store compresses at
-/// ([`Store::put_compressed`]): the highest `atomos-archive-encoder`
-/// offers, and the highest whose window is within [`WINDOW`].
+/// The highest Zstandard level the store may compress at: the highest
+/// `atomos-archive-encoder` offers, and the highest whose window is within
+/// [`WINDOW`]. [`LEVEL`] is held within it where the crate is compiled.
 pub const HIGHEST_LEVEL: i32 = 19;
+
+const _: () = assert!(
+    LEVEL <= HIGHEST_LEVEL,
+    "a level whose window the store's readers decode"
+);
 
 /// The most memory a frame of the store may make its decoder take: a
 /// window of 8 MiB. The store's frames are its own, written as they come,
@@ -187,7 +191,7 @@ impl Contents {
             .map_err(|errno| unread(path)(errno.into()))?,
         );
         let key = content.hex();
-        let mut compressing = self.blobs.compressing(LEVEL)?;
+        let mut compressing = self.blobs.compressing()?;
         let now = self.copied(&file, length, &mut compressing, path)?;
         held_to(content, now, path)?;
         let writing = self.blobs.usable(compressing.finish())?;

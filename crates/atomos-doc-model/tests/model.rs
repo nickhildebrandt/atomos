@@ -7,9 +7,8 @@
 //! whose own oracle is the unchanged `serde_json` 1.0.157, `JSONTestSuite` and
 //! RFC 8785's published outputs (`crates/atomos-json/tests/differential.rs`,
 //! `json_test_suite.rs`, `canonical.rs`), so that a fault of the reader
-//! the judge and the judged share is found there; it is read back from its
-//! canonical JSON as it was; and its design digest follows the design part
-//! and nothing else.
+//! the judge and the judged share is found there; and it is read back from
+//! its canonical JSON as it was.
 
 use atomos_doc_model::{
     Acknowledgement, Answer, Applicability, Bill, Breaker, CellKind, Claim, Contact, Control,
@@ -367,21 +366,6 @@ proptest! {
         proptest::prop_assert_eq!(read.canonical().expect("canonical"), canonical);
     }
 
-    /// Verifies: REQ-DOCUMENT-4. Technique: property, metamorphic. Oracle: relation.
-    /// Its other half, a digest that does not change with an observed
-    /// input (REQ-DOCUMENT-24), waits for the observed part (docobserved,
-    /// M14.3): the model holds no input outside the design yet.
-    #[test]
-    fn the_design_digest_changes_with_the_design_part(document in documents(), other in documents()) {
-        // The same design gives the same digest, a model read back too.
-        let again = atomos_doc_model::read(document.canonical().expect("canonical").as_bytes()).expect("read");
-        proptest::prop_assert_eq!(again.design_digest().expect("a digest"), document.design_digest().expect("a digest"));
-        // A design that differs gives another digest.
-        if other.design != document.design {
-            proptest::prop_assert_ne!(other.design_digest().expect("a digest"), document.design_digest().expect("a digest"));
-        }
-    }
-
     /// Verifies: REQ-DOCUMENT-2, REQ-DOCUMENT-3. Technique: property, differential. Oracle: reference.
     /// A title of white space alone, of every kind ECMA-262 and Unicode
     /// part on, is refused by the reader exactly where the schema's
@@ -400,16 +384,6 @@ proptest! {
         let violations = checker().violations(&value).expect("within the budget");
         proptest::prop_assert_eq!(read.is_ok(), violations.is_empty(), "{:?} {:?}", title, violations);
         proptest::prop_assert_eq!(read.is_ok(), Text::new(title.clone()).is_ok());
-    }
-
-    /// Verifies: REQ-DOCUMENT-4. Technique: metamorphic. Oracle: relation.
-    #[test]
-    fn the_design_digest_follows_any_new_title(document in documents(), title in texts()) {
-        let mut changed = document.clone();
-        changed.design.control.title = title;
-        if changed.design.control.title != document.design.control.title {
-            proptest::prop_assert_ne!(changed.design_digest().expect("a digest"), document.design_digest().expect("a digest"));
-        }
     }
 
     /// Verifies: REQ-DOCUMENT-2, REQ-DOCUMENT-3. Technique: property. Oracle: reference.
@@ -776,14 +750,6 @@ fn every_variant_is_read_back_and_one_the_model_does_not_have_is_refused() {
     assert_eq!(document.design.parts.items().len(), 6);
     let written = document.canonical().expect("canonical");
     let value: Value = canonical::from_slice(written.as_bytes()).expect("canonical");
-    // The design digest is the SHA-512 of the design member's canonical
-    // JSON (Q-358).
-    assert_eq!(
-        document.design_digest().expect("a digest"),
-        atomos_cryptography::digest::content_sha512(
-            &canonical::to_vec(&value["design"]).expect("canonical")
-        )
-    );
     assert_eq!(
         atomos_doc_model::read(written.as_bytes()).expect("the model"),
         document

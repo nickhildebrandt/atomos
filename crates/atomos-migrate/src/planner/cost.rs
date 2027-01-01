@@ -192,17 +192,12 @@ impl Costs {
         self
     }
 
-    /// The same, `unit`'s repair measured as `estimate`.
+    /// The same, `unit`'s repair measured as `estimate`: the scheduler's
+    /// tests' way to a repair, which nothing measures yet (roadmap M16.2).
+    #[cfg(test)]
     #[must_use]
-    pub fn with_repair(mut self, unit: Unit, estimate: Estimate) -> Self {
+    pub(crate) fn with_repair(mut self, unit: Unit, estimate: Estimate) -> Self {
         self.repairs.insert(unit, estimate);
-        self
-    }
-
-    /// The same, `migration`'s run measured as `estimate`.
-    #[must_use]
-    pub fn with_migration(mut self, migration: MigrationName, estimate: Estimate) -> Self {
-        self.migrations.insert(migration, estimate);
         self
     }
 

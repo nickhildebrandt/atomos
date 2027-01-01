@@ -234,9 +234,10 @@ fn each_card_of_a_bond_is_judged_by_a_unit_its_name_upholds_and_the_rules_only_n
             values(&card, "CapabilityBoundingSet"),
             ["CAP_NET_ADMIN CAP_BPF"]
         );
+        let device = atomos_ingress_definition::units::card_device(name).expect("a name");
         let upholding = text(
             &image,
-            &atomos_ingress_definition::units::card_upholding(name).expect("a name"),
+            &atomos_modules::systemd::upholding(&device).to_string(),
         );
         assert!(
             upholding.contains(&format!("\nUpholds=atomos-ingress-card@{name}.service\n")),

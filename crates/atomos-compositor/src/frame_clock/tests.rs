@@ -938,10 +938,6 @@ fn a_frame_after_an_idle_period_is_dispatched_at_once() {
     let target = clock.dispatch(now).unwrap();
     assert!(!target.is_target);
     assert_eq!(target.presentation_time_us, Some(last + 6 * INTERVAL));
-    // Throttled, the same request waits for the estimate.
-    clock.notify_presented(&flip(last + 6 * INTERVAL), last + 6 * INTERVAL);
-    clock.schedule_update_throttled(last + 6 * INTERVAL + 10);
-    assert!(clock.ready_time().unwrap() > last + 6 * INTERVAL + 10);
 }
 
 /// A clock that drew ten frames of 1 ms on a grid from 0 and is idle:
@@ -1963,20 +1959,11 @@ fn a_missed_estimate_falls_back_to_the_minimum() {
     let max = clock.max_update_time_estimate_us().unwrap();
     assert!(max > INTERVAL - 1000, "{max}");
     // Asked 1 ms after a presentation, the maximum no longer fits
-    // before the next vertical blank. Unthrottled, the minimum does,
-    // so the update starts now.
+    // before the next vertical blank. The minimum does, so the update
+    // starts now.
     let now = late + 1000;
-    let mut eager = clock.clone();
-    eager.schedule_update(now);
-    assert_eq!(eager.ready_time(), Some(now));
-    // Throttled, it aims a refresh further, as late as the maximum
-    // allows.
-    clock.schedule_update_throttled(now);
-    let ready = clock.ready_time().unwrap();
-    assert!(ready > now);
-    let target = clock.dispatch(ready).unwrap();
-    assert_eq!(target.presentation_time_us, Some(late + 2 * INTERVAL));
-    assert_eq!(ready, late + 2 * INTERVAL - max);
+    clock.schedule_update(now);
+    assert_eq!(clock.ready_time(), Some(now));
 }
 
 #[test]

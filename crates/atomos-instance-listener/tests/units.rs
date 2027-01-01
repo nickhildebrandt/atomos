@@ -10,9 +10,12 @@
 
 use atomos_instance_channel::PORT;
 use atomos_instance_channel::issuer;
-use atomos_instance_listener::program::{SERVICE_UNIT, SOCKET_UNIT};
+use atomos_instance_listener::program::SOCKET_UNIT;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+
+/// The service unit, as an image installs it.
+const SERVICE_UNIT: &str = include_str!("../data/atomos-instance-listener.service");
 
 /// Whether `unit` has the line `line`.
 fn has(unit: &str, line: &str) -> bool {

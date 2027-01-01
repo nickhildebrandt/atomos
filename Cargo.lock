@@ -1780,7 +1780,6 @@ dependencies = [
 name = "atomos-doc-model"
 version = "0.1.0"
 dependencies = [
- "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-error",
  "atomos-json",

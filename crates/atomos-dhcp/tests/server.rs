@@ -1397,7 +1397,6 @@ mod memory {
     fn from_memory() -> Server {
         let (server, out) = Server::start(network(), Keeping::Memory, BEGIN);
         assert_eq!(out, [Output::Said(Event::FromMemory)]);
-        assert!(server.serves_from_memory());
         server
     }
 
@@ -1543,7 +1542,6 @@ mod memory {
             lease(HOLDER, elsewhere, BEGIN.wall.as_secs() - 3600),
         ];
         let out = server.step(BEGIN, Input::Kept(records.clone()), &mut Constant(0));
-        assert!(!server.serves_from_memory());
         assert!(out.contains(&Output::Ended(contested)));
         assert!(out.contains(&Output::Said(Event::Merged { taken_back: 1 })));
         assert!(out.contains(&Output::Keep {
@@ -2528,7 +2526,7 @@ impl Link {
         };
         if self.forging {
             // Held to the same: nobody else's address, nothing unkept.
-            let kept_first = kept.is_some() || self.server.serves_from_memory();
+            let kept_first = kept.is_some() || self.away;
             return match message.kind {
                 Kind::Offer | Kind::Ack if others(&self.machines) => {
                     Err(format!("{address} given the forger while another holds it"))
@@ -2548,7 +2546,7 @@ impl Link {
                 if others(&self.machines) {
                     return Err(format!("{address} leased while another holds it"));
                 }
-                let from_memory = self.server.serves_from_memory();
+                let from_memory = self.away;
                 let kept_first = kept.is_some_and(|record| {
                     matches!(record, Record::Lease { address: kept, hardware, .. }
                         if *kept == address && *hardware == message.hardware)

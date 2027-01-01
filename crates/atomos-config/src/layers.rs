@@ -99,12 +99,6 @@ impl Layer {
             Self::Workload => "workload",
         }
     }
-
-    /// Whether it is part of the base, which the machine protects.
-    #[must_use]
-    pub fn is_base(self) -> bool {
-        self != Self::Workload
-    }
 }
 
 /// The slice the base runs in, and protects: its floor of memory is said
@@ -333,7 +327,6 @@ mod tests {
                 Layer::Workload => assert_eq!(slice, WORKLOAD),
                 _ => assert_eq!(slice, format!("base-{}.slice", layer.word()), "{layer:?}"),
             }
-            assert_eq!(layer.is_base(), layer != Layer::Workload, "{layer:?}");
         }
         let words: Vec<&str> = Layer::ALL.iter().map(|layer| layer.word()).collect();
         assert_eq!(

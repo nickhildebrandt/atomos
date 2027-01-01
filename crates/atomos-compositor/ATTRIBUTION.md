@@ -125,5 +125,6 @@ theirs is in the crate:
 ## What was left out, for now
 
 Of `clutter-frame-clock.c`: variable refresh, the passive mode,
-deferred update times, inhibition and the debug and profiler output. The
-porting record names what comes next.
+deferred update times, the throttled update (never dispatched at once),
+inhibition and the debug and profiler output. The porting record names
+what comes next.

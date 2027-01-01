@@ -75,11 +75,11 @@ const LETTERS: &str =
 /// The longest text an edit writes, in bytes, where IIM allows no fewer.
 const LONGEST_TEXT: usize = 32;
 
-/// The widest latitude, longitude and altitude, in nanodegrees and
+/// The widest latitude, longitude and altitude, in whole degrees and
 /// millimetres, that every form of a place holds.
-const LATITUDE: i64 = 90_000_000_000;
-const LONGITUDE: i64 = 180_000_000_000;
-const ALTITUDE: i64 = 4_294_967_295;
+const LATITUDE: u64 = 90;
+const LONGITUDE: u64 = 180;
+const ALTITUDE: u64 = 4_294_967_295;
 
 /// Every change a transform corrects for, each one bit of the script.
 const CHANGES: [Change; 6] = [
@@ -181,10 +181,44 @@ fn text(script: &mut Script<'_>, longest: usize) -> String {
     }
 }
 
-/// A number from `-limit` to `limit`.
-fn within(script: &mut Script<'_>, limit: i64) -> i64 {
-    let span = limit.unsigned_abs() * 2 + 1;
-    i64::try_from(script.below(8, span)).map_or(0, |number| number - limit)
+/// A number below `bound`, at most 2^32, of the script's next four bytes:
+/// a part of an EXIF RATIONAL.
+fn rational_part(script: &mut Script<'_>, bound: u64) -> i64 {
+    i64::try_from(script.below(4, bound)).unwrap_or_default()
+}
+
+/// An angle of at most `limit` whole degrees to the side `positive` or
+/// `negative` names, as EXIF holds it and the engine reads it: whole
+/// degrees, whole minutes and seconds in units of 10^-7, which hold every
+/// nanodegree.
+fn angle(script: &mut Script<'_>, [positive, negative]: [&str; 2], limit: u64) -> Angle {
+    let reference = if script.byte() & 1 == 1 {
+        negative
+    } else {
+        positive
+    };
+    let degrees = rational_part(script, limit + 1);
+    let (minutes, seconds) = if degrees.unsigned_abs() == limit {
+        (0, 0)
+    } else {
+        (
+            rational_part(script, 60),
+            rational_part(script, 600_000_000),
+        )
+    };
+    Angle::from_exif(
+        reference,
+        &[(degrees, 1), (minutes, 1), (seconds, 10_000_000)],
+    )
+    .expect("an angle within its bound")
+}
+
+/// An altitude of at most [`ALTITUDE`] millimetres either way, as EXIF
+/// holds it and the engine reads it.
+fn altitude(script: &mut Script<'_>) -> Altitude {
+    let reference = script.byte() & 1;
+    Altitude::from_exif(reference, (rational_part(script, ALTITUDE + 1), 1000))
+        .expect("an altitude within its bound")
 }
 
 /// A moment to the second with its offset from UTC, which EXIF, XMP and
@@ -210,10 +244,9 @@ fn moment(script: &mut Script<'_>) -> Moment {
 /// A place, with its altitude or without.
 fn position(script: &mut Script<'_>) -> Position {
     Position {
-        latitude: Angle::from_nanodegrees(within(script, LATITUDE)),
-        longitude: Angle::from_nanodegrees(within(script, LONGITUDE)),
-        altitude: (script.byte() & 1 == 1)
-            .then(|| Altitude::from_millimetres(within(script, ALTITUDE))),
+        latitude: angle(script, ["N", "S"], LATITUDE),
+        longitude: angle(script, ["E", "W"], LONGITUDE),
+        altitude: (script.byte() & 1 == 1).then(|| altitude(script)),
     }
 }
 

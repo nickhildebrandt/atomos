@@ -83,8 +83,9 @@ thiserror = { workspace = true }
 atomos-catalogue = { workspace = true }
 # The compositor the greeter runs on, a headless session of it on a thread
 # of the test's: the window told it is suspended and back, as greeter mode
-# serves it.
-atomos-compositor = { workspace = true }
+# serves it, its connection served the greeter's role by the test's way in
+# a program never has (`harness`, `Session::insert_shell_client`).
+atomos-compositor = { features = ["harness"], workspace = true }
 # The TPM's dictionary-attack figures, which the daemon's stand-in TPM
 # answers with.
 atomos-cryptography = { features = ["tpm"], workspace = true }

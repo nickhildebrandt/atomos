@@ -698,43 +698,44 @@ who sees it are the table above's alone.
 | `zwp_pointer_constraints_v1` | A lock or a confinement of the seat's pointer to a surface, one a surface (`already_constrained`, refused before its object is made); its region, a snapshot of a `wl_region` and so no more than `quota::REGION_RECTANGLES` rectangles, and a lock's cursor hint double-buffered in the surface's state and applied by its commit, the region asked with applied at once; a lifetime of no value ends its client (`wl_display.invalid_method`, the interface naming no error for it, where Mutter says `INVALID_OBJECT`). It holds, as Mutter's `should_constraint_be_enabled` decides, only while its surface has the pointer's focus, its window has the keyboard's -- the root of its surface the keyboard's focus --, and the pointer is in its effective region, the surface's input region within its size and the constraint's region; asked anew at every focus change, motion and question of the compositor's, it ends -- `unlocked`, `unconfined` -- once one of them fails, spent where `oneshot`, held again where `persistent`. While a lock holds, the pointer moves not at all and the client is told no motion; while a confinement holds, a motion goes as far as the region lets it, along its edges, and a region applied that no longer holds the pointer ends it (the protocol's choice; Mutter warps the pointer into the new region). A lock destroyed while it holds puts the pointer at its committed hint where the hint is in the surface (Mutter's `locked_pointer_destroy`) | Locked and confined only for the window a person works in: a background client's lock never holds (the two-client test). Every way the keyboard's focus leaves the window ends it -- a click on another window, the overview and its Super key, the switcher, the lock screen, a question of the protected dialog --; atomos keeps no key of its own for it, as Mutter keeps none (Super+Escape is Mutter's for keyboard-shortcuts-inhibit, which atomos does not serve, so every shortcut of the desktop's reaches it and ends the lock). An absolute device's position is held too. `wp_pointer_warp_v1` is not served: Chromium 156 does not ask for it (its binary names no such interface) |
 | `zwp_relative_pointer_manager_v1` | Relative pointers of the seat's pointer, counted with its objects (`quota`); each device's motion told, its microseconds in two halves, accelerated and as the device made it, to the relative pointers of the client with the pointer's focus alone, in the frame of the pointer's motion of the same event and after it, as Mutter's `meta_wayland_pointer_send_motion` tells it, or followed by a `wl_pointer.frame` of its own where the pointer does not move | Every motion of a mouse or a touchpad, libinput's accelerated and unaccelerated deltas, told once the pointer moved -- while a lock holds it too, which is what a game reads; an absolute device's position, which has no motion of its own, tells none |
 
-**The protected dialog's role (roadmap M22.227, R18.6).**
-The Prompt role is in the one table with no privileged global; its
-connection is never one the compositor makes or a socket anybody may
-reach, but one end of a socket pair the login daemon makes for one live
-question of this session and sends the compositor, with the question's
-cookie, on the connection the compositor keeps to it as the session's
-leader (`atomos_compositor::questions`, Varlink `io.atomos.Login.Leader`:
+**The protected dialog's role (roadmap M22.227, R18.6).** The Prompt
+role is in the one table with no privileged global; its connection is
+never one the compositor makes or a socket anybody may reach, but one
+end of a socket pair the login daemon makes for one live question of
+this session and sends the compositor, with the question's cookie, on
+the connection the compositor keeps to it as the session's leader
+(`atomos_compositor::questions`, Varlink `io.atomos.Login.Leader`:
 `Attend` with `more` brings `opened` with the end beside it, received
-close-on-exec, and `ended`; the compositor says `Cancelled`, `Refused` and
-`Presence`). A cookie served already or ended, another session's and a
-kind not served are refused; `insert_shell_client` takes only a role the
-compositor hands (`shell::HandedRole`), so the dialog's cannot be written
-there, and the dialog is granted no activation token without a press. An
-`opened` whose end the kernel cut -- the compositor at its limit of
-descriptors -- is refused alone, and the connection to the daemon kept;
-a malformed event, one behind or a cut `ended` ends it. Its
+close-on-exec, and `ended`; the compositor says `Cancelled`, `Refused`
+and `Presence`). A cookie served already or ended, another session's and
+a kind not served are refused; `insert_shell_client`, a test's way in
+built only with the crate's `harness` feature, takes only a role the
+compositor hands (`shell::HandedRole`), so the dialog's cannot be
+written there, and the dialog is granted no activation token without a
+press. An `opened` whose end the kernel cut -- the compositor at its
+limit of descriptors -- is refused alone, and the connection to the
+daemon kept; a malformed event, one behind or a cut `ended` ends it. Its
 two windows, the question and the badge -- the one whose parent is the
 question -- are placed by the compositor in a layer it keeps above every
 other, the lock screen included: every output dimmed (black at 0.4,
 gnome-shell's lightbox), the top bar's region drawn opaque above any
 full-screen window with the badge in it -- the compositor's own height,
-whatever a top bar commits --, the question centred
-(`desktop::prompt`). While a question is shown or the session is locked,
-the pointer is the compositor's own: every client is told it left, a drag
-ends, no client's cursor surface or drag icon is drawn, and only the
-question's surfaces are picked; a cursor surface is drawn at its buffer's
-size, at most 256 on a side, its viewport not honoured, at all times. The
-keyboard is the question's from the first frame that shows it presented,
-given afresh, so that a key held before is heard by nobody; the
-compositor's keys are suspended but the virtual terminals'.
-Every question is ended when the session locks, leaves the front of its
-seat or switches away by its own key, and a question asked while locked
-shows above the lock. `tests/prompt.rs` holds each against the compositor
-as the login daemon will drive it, and `read_leader_event` fuzzes the
-daemon's events. The presence is told only where it differs from what
-was told last, the focused client's pidfd read only then; where it cannot
-be read, the focus is told as none and recorded so.
+whatever a top bar commits --, the question centred (`desktop::prompt`).
+While a question is shown or the session is locked, the pointer is the
+compositor's own: every client is told it left, a drag ends, no client's
+cursor surface or drag icon is drawn, and only the question's surfaces
+are picked; a cursor surface is drawn at its buffer's size, at most 256
+on a side, its viewport not honoured, at all times. The keyboard is the
+question's from the first frame that shows it presented, given afresh,
+so that a key held before is heard by nobody; the compositor's keys are
+suspended but the virtual terminals'. Every question is ended when the
+session locks, leaves the front of its seat or switches away by its own
+key, and a question asked while locked shows above the lock.
+`tests/prompt.rs` holds each against the compositor as the login daemon
+will drive it, and `read_leader_event` fuzzes the daemon's events. The
+presence is told only where it differs from what was told last, the
+focused client's pidfd read only then; where it cannot be read, the
+focus is told as none and recorded so.
 
 **The fuzz targets.** Each protocol is driven from a client's side by a
 `drive_*` target (CONTRIBUTING §7): `atomos_wayland::harness`, under the

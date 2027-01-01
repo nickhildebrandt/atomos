@@ -161,12 +161,11 @@ fn the_own_network_is_asked_for_ntp_and_a_foreign_one_for_its_portal() {
         ]
     );
     // Neither asks what RFC 7844 or the policy keeps out: WPAD, classful
-    // routes, the vendor's class, NIS, IPv6-only preferred.
+    // routes, NIS, IPv6-only preferred.
     for asked in [proven_own().asked(), Standing::Foreign.asked()] {
         for never in [
             option::WEB_PROXY_AUTO_DISCOVERY,
             option::STATIC_ROUTE,
-            option::VENDOR_CLASS_IDENTIFIER,
             option::IPV6_ONLY_PREFERRED,
             40,
             41,

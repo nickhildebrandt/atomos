@@ -422,6 +422,39 @@ fn hardware_at(
         ))
         .expect("a plain disk's line")
     };
+    // Its capabilities as the machine's own lines say them, read by the
+    // one reader of those lines -- a known fact is made by the hardware
+    // crate's readers alone --; what else the lines say is set below.
+    let capabilities: Vec<&str> = minimum
+        .capabilities
+        .iter()
+        .map(|capability| capability.word())
+        .collect();
+    let capabilities = if capabilities.is_empty() {
+        "none".to_owned()
+    } else {
+        capabilities.join(",")
+    };
+    let secure_boot = if minimum
+        .capabilities
+        .contains(&atomos_hardware::capability::Capability::SecureBoot)
+    {
+        "secure-boot on"
+    } else {
+        "secure-boot absent"
+    };
+    let read = atomos_hardware::inventory::read(
+        &atomos_hardware::inventory::Inventory::default()
+            .lines()
+            .replacen(
+                "capabilities none\n",
+                &format!("capabilities {capabilities}\n"),
+                1,
+            )
+            .replacen("secure-boot absent", secure_boot, 1),
+    )
+    .expect("the machine's lines");
+    assert_eq!(read.had(), minimum.capabilities, "the capabilities written");
     atomos_hardware::inventory::Inventory {
         memory: minimum.memory.max(minimum.boot),
         cores: minimum.cores,
@@ -437,7 +470,7 @@ fn hardware_at(
             .collect(),
         // Its capabilities say whether it has a graphics card drawn on;
         // which card is no part of what it is judged by.
-        ..atomos_hardware::inventory::Inventory::having(&minimum.capabilities)
+        ..read
     }
 }
 

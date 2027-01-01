@@ -23,7 +23,7 @@ use atomos_config::error::Error;
 use atomos_config::layout::Home;
 use atomos_config::project;
 use atomos_config::schema::registry::{File, registry};
-use atomos_config::schema::removed::is_removed_at;
+use atomos_config::schema::removed::REMOVALS;
 
 /// The decision record whose amendment holds the layout's table.
 const RECORD: &str = concat!(
@@ -118,7 +118,11 @@ fn walked_keys(home: Home) -> BTreeSet<String> {
                 _ => false,
             }
         })
-        .filter(|path| !is_removed_at(file.word(), path))
+        .filter(|path| {
+            !REMOVALS
+                .iter()
+                .any(|removal| removal.paths.contains(&(file.word(), path.as_str())))
+        })
         .map(|path| path.rsplit('.').next().unwrap_or_default().to_owned())
         .collect()
 }

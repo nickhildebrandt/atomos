@@ -23,6 +23,15 @@ const WORK: u64 = 100_000;
 const DOCUMENT: &str =
     r#"{"a":[1,2.5,"x",null,true,{"b":[]}],"b":{"a":"ab","c":[0,-1e3]},"'\n":{}}"#;
 
+/// Whether the query `text` is a singular query (RFC 9535, section
+/// 2.3.5.1), as the reader tells one: a comparison takes a singular query
+/// alone, so `text` compared is read where it is one. None where the
+/// comparison would pass the longest query.
+fn singular(text: &str) -> Option<bool> {
+    let compared = format!("$[?{text} == 0]");
+    (compared.len() <= LONGEST_QUERY).then(|| Query::read(&compared).is_ok())
+}
+
 /// One run: the query read, written back, selected from the document, and
 /// each node's Normalized Path read back and selected.
 fn exercise(data: &[u8]) {
@@ -42,7 +51,7 @@ fn exercise(data: &[u8]) {
     let Ok(nodes) = query.select_within(&document, WORK) else {
         return;
     };
-    if query.is_singular() {
+    if singular(text) == Some(true) {
         assert!(
             nodes.len() <= 1,
             "a singular query selects at most one node"
@@ -53,7 +62,7 @@ fn exercise(data: &[u8]) {
         let path = node.path.to_string();
         match Query::read(&path) {
             Ok(again) => {
-                assert!(again.is_singular(), "{path} is a singular query");
+                assert_ne!(singular(&path), Some(false), "{path} is a singular query");
                 let found = again
                     .select(&document)
                     .expect("a Normalized Path selects within the bound");

@@ -1700,8 +1700,8 @@ mod tests {
             "{assessing}"
         );
         for name in ["trunk-1", "trunk-2"] {
-            let upholding =
-                text(&atomos_ingress_definition::units::card_upholding(name).expect("a name"));
+            let device = atomos_ingress_definition::units::card_device(name).expect("a name");
+            let upholding = text(&crate::systemd::upholding(&device).to_string());
             assert!(
                 upholding.starts_with(
                     "# Written by atomos: the ingress program judges a card of a bond whenever \

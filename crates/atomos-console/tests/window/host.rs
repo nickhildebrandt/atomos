@@ -338,10 +338,12 @@ fn ended(state: &Mutex<State>) -> Vec<Message> {
         let Ok(Some(status)) = child.try_wait() else {
             return true;
         };
+        // `waitid(2)`'s code, as the host forwards it: `CLD_EXITED`, or
+        // `CLD_DUMPED` (3) and `CLD_KILLED` (2) for a signal's end.
         let (code, status) = match (status.code(), status.signal()) {
             (Some(code), _) => (interface::EXITED, code),
-            (None, Some(signal)) if status.core_dumped() => (interface::DUMPED, signal),
-            (None, signal) => (interface::KILLED, signal.unwrap_or_default()),
+            (None, Some(signal)) if status.core_dumped() => (3, signal),
+            (None, signal) => (2, signal.unwrap_or_default()),
         };
         signals.push(
             Message::signal(

@@ -26,6 +26,12 @@ use atomos_config::schema::registry::{
 };
 use atomos_config::substitution::{Inherited, Scope};
 
+/// Whether `kind` is a kind of block, a field that holds others (the
+/// rulebook's D1): a list, a feature or a part.
+const fn is_a_block(kind: Kind) -> bool {
+    matches!(kind, Kind::List | Kind::Feature | Kind::Part)
+}
+
 /// The crate's directory.
 fn crate_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -125,7 +131,7 @@ fn a_field_s_kind_fits_what_it_holds_and_only_what_cannot_be_guessed_is_required
                 ),
                 _ => {}
             }
-            if field.kind.holds_others() {
+            if is_a_block(field.kind) {
                 assert!(
                     holds_others,
                     "{at}: a {} that holds a value",
@@ -188,7 +194,7 @@ fn every_absence_says_what_its_kind_means() {
                 );
             } else if not_written {
                 assert!(
-                    matches!(field.kind, Kind::Opening) || field.kind.holds_others(),
+                    matches!(field.kind, Kind::Opening) || is_a_block(field.kind),
                     "{at}: `choice-not-written` on a {}",
                     field.kind.word()
                 );
@@ -233,7 +239,7 @@ fn one_leaf_word_is_one_kind_across_both_files() {
         let paths = registry().paths(file);
         let blocks: Vec<&str> = paths
             .iter()
-            .filter(|path| path.field.kind.holds_others())
+            .filter(|path| is_a_block(path.field.kind))
             .map(|path| path.path.as_str())
             .collect();
         for path in &paths {
@@ -253,7 +259,7 @@ fn one_leaf_word_is_one_kind_across_both_files() {
                 above = above.rsplit_once('.').map_or("", |(parent, _)| parent);
                 scopes.push(above);
             }
-            let reference = !field.kind.holds_others()
+            let reference = !is_a_block(field.kind)
                 && scopes.iter().any(|scope| {
                     let named = if scope.is_empty() {
                         field.key.to_owned()

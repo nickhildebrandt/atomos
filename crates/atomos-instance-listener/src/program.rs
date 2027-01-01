@@ -51,9 +51,6 @@ use crate::relay::{Ended, Fault};
 /// port and hands the socket over.
 pub const SOCKET_UNIT: &str = include_str!("../data/atomos-instance-listener.socket");
 
-/// The service unit, as an image installs it.
-pub const SERVICE_UNIT: &str = include_str!("../data/atomos-instance-listener.service");
-
 /// The most connections answered at once.
 pub const CONNECTIONS: NonZeroU32 = match NonZeroU32::new(16) {
     Some(connections) => connections,

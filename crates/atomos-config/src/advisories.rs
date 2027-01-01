@@ -323,7 +323,7 @@ mod tests {
         let noticed = gather(&config);
         assert_eq!(noticed.len(), 1, "{noticed:?}");
         assert_eq!(noticed[0].id(), "zone-unknown-to-the-bundled-tzdata");
-        assert!(noticed[0].is_information());
+        assert_eq!(noticed[0].entry.kind, atomos_catalogue::Kind::Information);
         let (field, location) = noticed[0].at.as_ref().expect("said at its line");
         assert_eq!(field, "timezone");
         // The site's line of the project file.
@@ -379,7 +379,7 @@ mod tests {
             noticed
                 .iter()
                 .all(|warning| warning.id() == "resolver-silent-from-here"
-                    && warning.is_information()
+                    && warning.entry.kind == atomos_catalogue::Kind::Information
                     && warning.at.as_ref().map(|(field, _)| field.as_str())
                         == Some("dns.upstream"))
         );

@@ -398,17 +398,6 @@ fn backspace_deletes_before_the_cursor_or_the_selection() {
 }
 
 #[test]
-fn delete_next_deletes_after_the_cursor() {
-    // math-equation.vala:1579-1590.
-    let mut editor = typed_into(blank_editor(), "12");
-    editor.delete_next();
-    assert_eq!(editor.display(), "12");
-    editor.place_cursor(0);
-    editor.delete_next();
-    assert_eq!(editor.display(), "2");
-}
-
-#[test]
 fn clear_empties_the_display_and_the_status() {
     // math-equation.vala:1612-1624.
     let mut editor = typed_into(blank_editor(), "12");
@@ -1548,8 +1537,6 @@ enum Edit {
     AsInput(i64),
     /// The character before the cursor or the selection deleted.
     Backspace,
-    /// The character after the cursor deleted.
-    DeleteNext,
     /// The display emptied.
     Clear,
     /// The spaces before the cursor deleted.
@@ -1599,7 +1586,6 @@ fn edits() -> impl Strategy<Value = Edit> {
         (1u32..400).prop_map(Edit::Answer),
         any::<i64>().prop_map(Edit::AsInput),
         Just(Edit::Backspace),
-        Just(Edit::DeleteNext),
         Just(Edit::Clear),
         Just(Edit::TrailingSpaces),
         Just(Edit::Undo),
@@ -1654,7 +1640,6 @@ fn make(editor: &mut Editor, edit: &Edit) {
         }
         Edit::AsInput(value) => editor.set_number_as_input(&whole_number(*value)),
         Edit::Backspace => editor.backspace(),
-        Edit::DeleteNext => editor.delete_next(),
         Edit::Clear => editor.clear(),
         Edit::TrailingSpaces => editor.remove_trailing_spaces(),
         Edit::Undo => editor.undo(),

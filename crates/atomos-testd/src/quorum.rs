@@ -306,7 +306,6 @@ mod tests {
         // etcd's client port, which serves gRPC alone (etcd's own line at
         // its start in the cluster's QEMU run of 2026-12-26).
         let tls = atomos_config::project::K3S_TLS;
-        assert_eq!(atomos_etcd::client::K3S_ETCD_TLS, format!("{tls}/etcd"));
         assert_eq!(K3S.files.authority, format!("{tls}/etcd/server-ca.crt"));
         assert_eq!(K3S.files.certificate, format!("{tls}/etcd/client.crt"));
         assert_eq!(K3S.files.key, format!("{tls}/etcd/client.key"));

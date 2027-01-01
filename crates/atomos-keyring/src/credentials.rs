@@ -148,11 +148,6 @@ impl Table {
         self.gives.is_empty() && self.keeps.is_empty()
     }
 
-    /// Every entry the table gives a unit.
-    pub fn entries_given(&self) -> impl Iterator<Item = &str> {
-        self.gives.values().map(String::as_str)
-    }
-
     /// Each server's certificate to issue: the entries its certificate and
     /// its key are given as, the vault entry of the issuing intermediate it
     /// is issued from, and the names it is for.
@@ -525,10 +520,6 @@ mod tests {
         );
         assert!(!table.keeps("atomos-ssh-host-key-agent.service", "ssh_host_ed25519_key"));
         assert!(!table.is_empty());
-        assert_eq!(
-            table.entries_given().collect::<Vec<_>>(),
-            ["ssh_host_ed25519_key", "receiver_gw"]
-        );
     }
 
     #[test]
@@ -543,7 +534,7 @@ mod tests {
             .read("wifi", "keep\tNetworkManager.service\twifi_home\n")
             .expect("a table");
         assert!(!table.is_empty());
-        assert_eq!(table.entries_given().count(), 0);
+        assert!(table.units_given(|_| true).is_empty());
     }
 
     #[test]

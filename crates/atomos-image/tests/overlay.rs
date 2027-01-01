@@ -162,10 +162,17 @@ fn an_esp_says_how_it_was_last_let_go_where_the_fat_specification_puts_it() {
 
     use atomos_fat::boot::State;
 
+    // A volume let go cleanly, with no disk error met.
+    const CLEAN: State = State {
+        held_for_writing: false,
+        shut_down_uncleanly: false,
+        disk_error: false,
+    };
+
     let place = of_its_own("state");
     let image = a_machine_s_disk(place.path(), Format::Raw);
     let esp = read::esp(&image).expect("read");
-    assert_eq!(esp.state, State::CLEAN);
+    assert_eq!(esp.state, CLEAN);
     let file = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -190,24 +197,24 @@ fn an_esp_says_how_it_was_last_let_go_where_the_fat_specification_puts_it() {
         marked(0x01, 0x0FFF_FFFF),
         State {
             held_for_writing: true,
-            ..State::CLEAN
+            ..CLEAN
         }
     );
     assert_eq!(
         marked(0x00, 0x07FF_FFFF),
         State {
             shut_down_uncleanly: true,
-            ..State::CLEAN
+            ..CLEAN
         }
     );
     assert_eq!(
         marked(0x00, 0x0BFF_FFFF),
         State {
             disk_error: true,
-            ..State::CLEAN
+            ..CLEAN
         }
     );
-    assert_eq!(marked(0x00, 0x0FFF_FFFF), State::CLEAN);
+    assert_eq!(marked(0x00, 0x0FFF_FFFF), CLEAN);
 }
 
 #[test]

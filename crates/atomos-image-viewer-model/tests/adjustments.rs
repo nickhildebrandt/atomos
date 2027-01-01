@@ -204,12 +204,12 @@ fn framing_and_detail() -> Vec<(&'static str, Edit)> {
         ("straighten", with(&|edit| edit.framing.straighten = 8.0)),
         (
             "rotate-right",
-            with(&|edit| edit.framing.orientation = Orientation::UPRIGHT.turned_right()),
+            with(&|edit| edit.framing.orientation = Orientation::new(1, false)),
         ),
         (
             "flip",
             with(&|edit| {
-                edit.framing.orientation = Orientation::UPRIGHT.flipped_horizontally();
+                edit.framing.orientation = Orientation::new(0, true);
             }),
         ),
         (

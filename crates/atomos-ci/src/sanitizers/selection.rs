@@ -139,8 +139,7 @@ impl Sanitizer {
     /// built with the sanitizer, distributed by rustup with the stable
     /// release, which needs no unstable flag (measurement 0182; Q-642) --
     /// one of those Cargo's configuration gives the target's settings, as
-    /// its one reader names them
-    /// ([`atomos_cargo::configuration::SANITIZER_TARGETS`]).
+    /// its one reader names them.
     #[must_use]
     pub fn target(self) -> &'static str {
         match self {
@@ -596,15 +595,16 @@ mod tests {
     /// for it.
     #[test]
     fn the_workspace_gives_each_sanitizer_s_target_the_target_s_settings() {
-        use atomos_cargo::configuration::{Processor, SANITIZER_TARGETS, read};
+        use atomos_cargo::configuration::{ADDRESS_SANITIZER, Processor, THREAD_SANITIZER, read};
         let settings = read(
             include_str!("../../../../.cargo/config.toml"),
             Processor::Any,
         )
         .expect("the workspace's configuration reads");
-        assert_eq!(Sanitizer::ALL.map(Sanitizer::target), SANITIZER_TARGETS);
-        assert_eq!(settings.sanitizers, SANITIZER_TARGETS);
+        let targets = [ADDRESS_SANITIZER, THREAD_SANITIZER];
+        assert_eq!(Sanitizer::ALL.map(Sanitizer::target), targets);
+        assert_eq!(settings.sanitizers, targets);
         let overridden: Vec<&str> = settings.tss2.iter().map(|(target, _)| *target).collect();
-        assert_eq!(overridden, SANITIZER_TARGETS);
+        assert_eq!(overridden, targets);
     }
 }
