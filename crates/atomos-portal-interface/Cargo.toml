@@ -25,6 +25,9 @@ atomos-event-loop = { workspace = true }
 # The portal's names, the specification's, named as the standard's
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The locale a session's characters are written in, by the desktop's one
+# resolver of a category's locale (decision 0331, roadmap M22.352).
+atomos-textdomain = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

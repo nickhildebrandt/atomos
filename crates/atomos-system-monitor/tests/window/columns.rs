@@ -186,12 +186,13 @@ fn editor() -> Value {
 
 /// Each column as upstream's cell functions write it, every quantity by
 /// the one writer of its kind (§5d rule 55): memory in binary units, what
-/// the disks moved in decimal ones, the share to a tenth, the processor time in hours, minutes and seconds, the start as a
-/// date of an earlier year, the priority's word, and the dash for what is
-/// not known; the start without a clock is the dash too.
+/// the disks moved in decimal ones, the share to a tenth, the processor
+/// time as the one span in words writes it (roadmap M22.352), the start as
+/// a date of an earlier year, the priority's word, and the dash for what
+/// is not known; the start without a clock is the dash too.
 fn texts() {
     let value = editor();
-    let now = glib::DateTime::now_local().unwrap_or_else(|error| panic!("{}", said(&error)));
+    let now = jiff::ZonedDateTime::now();
     let expected = [
         (Column::Name, "editor".to_owned()),
         (Column::User, "ada".to_owned()),
@@ -201,7 +202,7 @@ fn texts() {
         (Column::WritableMemory, "238\u{a0}MiB".to_owned()),
         (Column::SharedMemory, "9.5\u{a0}MiB".to_owned()),
         (Column::Cpu, "12.5%".to_owned()),
-        (Column::CpuTime, "1:01:01".to_owned()),
+        (Column::CpuTime, "1\u{a0}h 1\u{a0}min".to_owned()),
         (Column::Started, dates::started(boot(), &now)),
         (Column::Nice, "5".to_owned()),
         (Column::Pid, "4242".to_owned()),
@@ -223,7 +224,7 @@ fn texts() {
     for (column, text) in &expected {
         assert_eq!(&written(&value, *column, Some(&now)), text, "{column:?}");
     }
-    assert!(dates::started(boot(), &now).ends_with("2025"));
+    assert!(dates::started(boot(), &now).contains(" 2025, "));
     assert_eq!(written(&value, Column::Started, None), NOT_KNOWN);
     let unknown = Value {
         writable_memory: None,

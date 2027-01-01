@@ -292,7 +292,7 @@ fn a_wait_counts_its_seconds_down() {
     rig.answer("wrong");
     rig.peer.expect("Answer", &json!({"answer": "wrong"}));
     rig.peer.refuse("LockedOut", &json!({"seconds": 3600}));
-    until("the hour is said", || rig.message().ends_with("60:00."));
+    until("the hour is said", || rig.message().ends_with(" 1\u{a0}h."));
     rig.escape();
     rig.until_page("people");
     assert!(rig.peer.quiet());
@@ -513,18 +513,27 @@ fn an_unavailable_service_is_said() {
     assert!(rig.peer.quiet());
 }
 
-/// The whole seconds `line`, a wait's message, says are left: its
-/// `m:ss`.
+/// The whole seconds `line`, a wait's message, says are left: its span,
+/// `1 min 5 s`, each number joined to its unit by a no-break space.
 fn seconds_shown(line: &str) -> u64 {
     let shown = line
         .strip_prefix("Too many failed attempts. Try again in ")
         .and_then(|rest| rest.strip_suffix('.'))
         .unwrap_or_else(|| panic!("a wait's message: {line:?}"));
-    let (minutes, seconds) = shown
-        .split_once(':')
-        .unwrap_or_else(|| panic!("minutes and seconds: {shown:?}"));
-    let number = |text: &str| -> u64 { text.parse().unwrap_or_else(|_| panic!("{text:?}")) };
-    number(minutes) * 60 + number(seconds)
+    shown
+        .split(' ')
+        .map(|part| {
+            let (number, unit) = part
+                .split_once('\u{a0}')
+                .unwrap_or_else(|| panic!("a number and its unit: {part:?}"));
+            let number: u64 = number.parse().unwrap_or_else(|_| panic!("{number:?}"));
+            match unit {
+                "min" => number * 60,
+                "s" => number,
+                _ => panic!("a unit of a wait: {unit:?}"),
+            }
+        })
+        .sum()
 }
 
 /// Verifies: R22.37. Technique: state-transition. Oracle: specification.

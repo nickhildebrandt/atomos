@@ -102,8 +102,8 @@ msgstr "Byt namn"
 msgid "Delete"
 msgstr "Ta bort"
 
-msgid "Seek 10s Backward"
-msgstr "Spola bakåt 10s"
+msgid "Seek 10 s Backward"
+msgstr "Spola bakåt 10 s"
 
 msgid "Play"
 msgstr "Spela"
@@ -111,8 +111,8 @@ msgstr "Spela"
 msgid "Pause"
 msgstr "Gör paus"
 
-msgid "Seek 10s Forward"
-msgstr "Spola framåt 10s"
+msgid "Seek 10 s Forward"
+msgstr "Spola framåt 10 s"
 
 msgid "Export"
 msgstr "Exportera"
@@ -155,42 +155,6 @@ msgstr "Inga resultat hittades"
 # Taken from GNOME's epiphany catalogue (main, 09e0d02675aa).
 msgid "Try a different search"
 msgstr "Försök med en annan sökning"
-
-msgid "Yesterday"
-msgstr "I går"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d dag sedan"
-msgstr[1] "%d dagar sedan"
-
-msgid "Last week"
-msgstr "Förra veckan"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d vecka sedan"
-msgstr[1] "%d veckor sedan"
-
-msgid "Last month"
-msgstr "Förra månaden"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d månad sedan"
-msgstr[1] "%d månader sedan"
-
-msgid "Last year"
-msgstr "Förra året"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d år sedan"
-msgstr[1] "%d år sedan"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

@@ -114,6 +114,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`camera-capture-failed`](#camera-capture-failed) | `atomos-camera` | A picture could not be taken, or a video not recorded |
 | [`camera-not-handed-on`](#camera-not-handed-on) | `atomos-camera` | The Camera could not open a capture or a link in another app |
 | [`camera-code-not-copied`](#camera-code-not-copied) | `atomos-camera` | The Camera could not copy a code's secret to the clipboard |
+| [`camera-kernel-clock-refused`](#camera-kernel-clock-refused) | `atomos-camera` | The kernel refused the Camera a clock or a timer |
+| [`camera-zone-not-followed`](#camera-zone-not-followed) | `atomos-camera` | The Camera could not follow the machine's time zone |
 | [`clipboard-history-not-served`](#clipboard-history-not-served) | `atomos-clipboard-history` | The clipboard history stopped |
 | [`clipboard-history-keeping`](#clipboard-history-keeping) | `atomos-clipboard-history` | The clipboard history keeps what is copied |
 | [`clipboard-history-copy-given`](#clipboard-history-copy-given) | `atomos-clipboard-history` | A copy was read and its stand-in given |
@@ -324,6 +326,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`document-scanner-draft-not-restored`](#document-scanner-draft-not-restored) | `atomos-document-scanner` | The Document Scanner's draft could not be read back |
 | [`document-scanner-worker-ended`](#document-scanner-worker-ended) | `atomos-document-scanner` | A worker of the Document Scanner's window ended in a panic |
 | [`document-scanner-page-not-shown`](#document-scanner-page-not-shown) | `atomos-document-scanner` | A scanned page's picture could not be made |
+| [`document-scanner-kernel-clock-refused`](#document-scanner-kernel-clock-refused) | `atomos-document-scanner` | The kernel refused the Document Scanner a clock or a timer |
+| [`document-scanner-zone-not-followed`](#document-scanner-zone-not-followed) | `atomos-document-scanner` | The Document Scanner could not follow the machine's time zone |
 | [`document-store-ended`](#document-store-ended) | `atomos-document-store` | The document store ended |
 | [`document-store-view-ended`](#document-store-view-ended) | `atomos-document-store` | An app's view of its documents ended |
 | [`document-store-files-unanswered`](#document-store-files-unanswered) | `atomos-document-store` | A call's files did not answer in time |
@@ -350,6 +354,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`files-stars-not-moved`](#files-stars-not-moved) | `atomos-files` | The stars of files moved could not follow them |
 | [`files-trash-not-listed`](#files-trash-not-listed) | `atomos-files` | The trash of another file system could not be listed |
 | [`files-backup-keeping-not-read`](#files-backup-keeping-not-read) | `atomos-files` | What the backup keeps of earlier versions could not be read |
+| [`files-kernel-clock-refused`](#files-kernel-clock-refused) | `atomos-files` | The kernel refused Files a clock or a timer |
+| [`files-zone-not-followed`](#files-zone-not-followed) | `atomos-files` | Files could not follow the machine's time zone |
+| [`files-zone-changed`](#files-zone-changed) | `atomos-files` | Files dates in a new time zone of the machine's |
 | [`firewall-not-serving`](#firewall-not-serving) | `atomos-firewall` | The firewall's owner could not serve, and ended |
 | [`firewall-taken`](#firewall-taken) | `atomos-firewall` | The firewall's owner took the table |
 | [`firewall-socket-not-kept`](#firewall-socket-not-kept) | `atomos-firewall` | The firewall's owner could not have its socket kept |
@@ -2465,6 +2472,30 @@ The person chose to copy what a QR code the Camera read holds -- a Wi-Fi network
 ### What to do
 
 Copy it again. Where it fails again, the compositor's entries of the same time say whether the clipboard was reachable.
+
+## camera-kernel-clock-refused
+
+**The kernel refused the Camera a clock or a timer.** · Said by `atomos-camera` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=cece077fdf404765b83ffd7e5a76abad`
+
+### What it says
+
+The Camera names a picture's or a video's file by the time it was taken, read from the desktop's one system clock (decision 0331), which watches the kernel's wall clock by a timer to learn when the time is set. The kernel refused the timer or a reading of a clock, with the error the entry says. At the Camera's start it does not open; later, a capture may be named by a clock that no longer follows the machine's.
+
+### What to do
+
+Start the Camera again. Where it stays, the kernel refuses its timers to the session -- a limit of open files reached, say: report the entry as a defect of atomos.
+
+## camera-zone-not-followed
+
+**The Camera could not follow the machine's time zone.** · Said by `atomos-camera` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=699b86f34afd4eff8c5a52ae3d15bd84`
+
+### What it says
+
+The Camera names a capture's file by its time in the machine's time zone, which it reads again whenever /etc/localtime changes. The zone could not be read after a change, or the file could not be watched -- the entry says which, with the cause. The Camera keeps the zone it had; a file not watched leaves every later change unseen until the Camera starts again.
+
+### What to do
+
+See that /etc/localtime names a zone of the system's time zone database; then start the Camera again.
 
 ## clipboard-history-not-served
 
@@ -4986,6 +5017,30 @@ The Document Scanner has the decode helper, atomos-picture-loader, decode a page
 
 Where the machine was busy, turn the page or change it again to show it. Where the helper could not start, read the entries before this one.
 
+## document-scanner-kernel-clock-refused
+
+**The kernel refused the Document Scanner a clock or a timer.** · Said by `atomos-document-scanner` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9c564358afb54159975ed056980dff8f`
+
+### What it says
+
+The Document Scanner writes into a PDF it saves when it was made, read from the desktop's one system clock (decision 0331), which watches the kernel's wall clock by a timer to learn when the time is set. The kernel refused the timer or a reading of a clock, with the error the entry says. At the Document Scanner's start it does not open; later, a document may be dated by a clock that no longer follows the machine's.
+
+### What to do
+
+Start the Document Scanner again. Where it stays, the kernel refuses its timers to the session -- a limit of open files reached, say: report the entry as a defect of atomos.
+
+## document-scanner-zone-not-followed
+
+**The Document Scanner could not follow the machine's time zone.** · Said by `atomos-document-scanner` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e746faf3f420409ea3e22ad458273730`
+
+### What it says
+
+The Document Scanner dates a PDF it saves in the machine's time zone, which it reads again whenever /etc/localtime changes. The zone could not be read after a change, or the file could not be watched -- the entry says which, with the cause. The Document Scanner keeps the zone it had; a file not watched leaves every later change unseen until it starts again.
+
+### What to do
+
+See that /etc/localtime names a zone of the system's time zone database; then start the Document Scanner again.
+
 ## document-store-ended
 
 **The document store ended.** · Said by `atomos-document-store` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=de6389d89fe2491b84a182309ee858c8`
@@ -5297,6 +5352,42 @@ Files says beside a file's earlier versions what the backup does on the machine 
 ### What to do
 
 See whether /etc/atomos/backup/settings and the pool's list in /etc/atomos/backup/datasets are there and readable, and what the image's backup settings say (`atomos validate`).
+
+## files-kernel-clock-refused
+
+**The kernel refused Files a clock or a timer.** · Said by `atomos-files` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=fb4166403a624e8fb831c7fa4c3e98bc`
+
+### What it says
+
+Files dates the files it lists by the desktop's one system clock (decision 0331), which watches the kernel's wall clock by a timer to learn when the time is set. The kernel refused the timer or a reading of a clock, with the error the entry says. At Files' start it does not open; later, the dates it shows may be written by a clock that no longer follows the machine's.
+
+### What to do
+
+Start Files again. Where it stays, the kernel refuses its timers to the session -- a limit of open files reached, say: report the entry as a defect of atomos.
+
+## files-zone-not-followed
+
+**Files could not follow the machine's time zone.** · Said by `atomos-files` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8ed9c6b99f3e4064b2c1f9782d8f89e3`
+
+### What it says
+
+Files dates the files it lists in the machine's time zone, which it reads again whenever /etc/localtime changes. The zone could not be read after a change, or the file could not be watched -- the entry says which, with the cause. Files keeps the zone it had; a file not watched leaves every later change unseen until Files starts again.
+
+### What to do
+
+See that /etc/localtime names a zone of the system's time zone database; then start Files again.
+
+## files-zone-changed
+
+**Files dates in a new time zone of the machine's.** · Said by `atomos-files` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=63c0c82a273b46fd8075ceae0c256e17`
+
+### What it says
+
+The machine's time zone (/etc/localtime) changed, and Files read it again: a folder listed from now on is dated in the zone the entry names, by its name in the time zone database.
+
+### What to do
+
+Nothing.
 
 ## firewall-not-serving
 

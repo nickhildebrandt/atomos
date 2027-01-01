@@ -567,18 +567,6 @@ msgstr "Ein Socket kann nicht als Dokument geöffnet werden"
 msgid "A_bout Text Editor"
 msgstr "_Info zu Texteditor"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Etwa vor %u Jahr"
-msgstr[1] "Etwa vor %u Jahren"
-
-msgid "About a year ago"
-msgstr "Etwa vor einem Jahr"
-
-msgid "An hour ago"
-msgstr "Vor einer Stunde"
-
 msgid "Arabic"
 msgstr "Arabisch"
 
@@ -686,9 +674,6 @@ msgstr "Der Text geht verloren."
 
 msgid "Japanese"
 msgstr "Japanisch"
-
-msgid "Just now"
-msgstr "Gerade eben"
 
 msgid "Korean"
 msgstr "Koreanisch"
@@ -898,10 +883,6 @@ msgstr "Diese Datei enthält ein Null-Byte, das in einem Text in UTF-8 oder eine
 msgid "This file is not text (%s)"
 msgstr "Diese Datei ist kein Text (%s)"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Heute"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Leerzeichen am Zeilenende entfernen"
@@ -932,9 +913,6 @@ msgstr "Westeuropäisch"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Gestern"
 
 msgid "You can read this file but not change it"
 msgstr "Sie können diese Datei lesen, aber nicht ändern"

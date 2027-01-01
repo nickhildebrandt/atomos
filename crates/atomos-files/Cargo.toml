@@ -82,6 +82,11 @@ atomos-shell-model = { workspace = true }
 # end opened without waiting (`O_NONBLOCK`, which the standard library does
 # not name).
 atomos-syscall = { workspace = true }
+# The clock the views date files by, which says when the time is set or
+# the zone changes: the desktop's one system clock (decision 0331).
+atomos-system-clock = { workspace = true }
+# The desktop's one scheme of ages a view dates files by (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The person's trash -- the home trash and each other file system's -- a
 # file put in, listed and restored by (archreview-r45 F2-3).
 atomos-trash = { workspace = true }

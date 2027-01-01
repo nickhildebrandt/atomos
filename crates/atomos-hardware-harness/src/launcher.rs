@@ -51,6 +51,7 @@ use atomos_syscall::uinput::{
     KEY_X, KEY_Y, KEY_Z,
 };
 use atomos_syscall_process::Errno;
+use atomos_textdomain::Category;
 
 use crate::claims::resize::Front;
 use crate::injection::{Placing, Typing};
@@ -268,26 +269,25 @@ pub fn keys(typed: &str) -> Vec<u16> {
         .collect()
 }
 
-/// The language the person's manager's `environment` names for messages
-/// (`LC_ALL`, `LC_MESSAGES`, then `LANG`, the first set, as gettext takes
-/// the messages'); none for C or POSIX in any encoding or modifier, or
-/// none: the harness's one reader of a session's language, which the
-/// claims that read a session's desktop entries take too.
+/// The language the person's manager's `environment` names for messages,
+/// resolved by the desktop's one resolver of a category's locale
+/// ([`atomos_textdomain::locale_of`]: `LC_ALL`, `LC_MESSAGES`, then
+/// `LANG`, the first set, as gettext takes the messages'); none for C or
+/// POSIX in any encoding or modifier, or none: the harness's one reader of
+/// a session's language, which the claims that read a session's desktop
+/// entries take too.
 #[must_use]
 pub fn locale(environment: &[String]) -> Option<Locale> {
-    let set = |variable: &str| {
+    let named = atomos_textdomain::locale_of(Category::Messages, |variable| {
         environment
             .iter()
             .find_map(|line| line.strip_prefix(variable)?.strip_prefix('='))
-            .filter(|value| !value.is_empty())
-    };
-    let named = set("LC_ALL")
-        .or_else(|| set("LC_MESSAGES"))
-        .or_else(|| set("LANG"))?;
-    if ["C", "POSIX"].contains(&named.split(['.', '@']).next().unwrap_or(named)) {
+            .map(str::to_owned)
+    })?;
+    if ["C", "POSIX"].contains(&named.split(['.', '@']).next().unwrap_or(&named)) {
         return None;
     }
-    Locale::from_str(named).ok()
+    Locale::from_str(&named).ok()
 }
 
 /// A desktop entry of the machine's, named.
