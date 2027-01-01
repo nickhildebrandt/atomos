@@ -177,10 +177,10 @@ the network and no TPM. Neither runs as root.
   retry.
 - **The start** (`atomos-node sites-member start`): from its data where it
   has them -- with too few members up it waits for its majority, which it
-  says to the journal and in the record it lays for `atomos status`
-  (`/run/atomos-sites-member/standing`, the start's alone: whether it waits
-  now is its own etcd's answer, which the reader asks), never
-  `--force-new-cluster`;
+  says to the journal and in the record it lays for the machine's
+  status (`/run/atomos-sites-member/standing`, the start's alone:
+  whether it waits now is its own etcd's answer, which the reader asks),
+  never `--force-new-cluster`;
   founded as a group of one where the founding call left its record;
   otherwise joined as a learner through the first other member that
   answers. Its heartbeat and election timeout from the longest median round
