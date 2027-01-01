@@ -13,8 +13,10 @@ machine of its site that has a pool ([`backup`](../modules/backup.md),
 where no other machine of the machine's site has such a pool, and the
 machine is not the hub itself -- and on every class (`instances: many`)
 with a pool, hub or none: a hub pulls a machine at its fixed address, and a
-class's devices have none, so no hub ever pulls them. The class's finding
-says so, with the remedy below that fits it.
+class's devices have none, so no hub ever pulls them. Nothing else copies a
+device's pools either, and the class's finding says what that means: a
+device lost takes what they hold, a person's home too where a pool holds
+one, each such home named by its path.
 
 ## Why it is held
 
@@ -40,16 +42,15 @@ pools:
     holds: [backups]
 ```
 
-A class's devices are never pulled: keep what matters on a single machine
-of the site that its hub pulls -- a file server the devices use -- and on a
-device's pool only what is made again, a cache or a copy.
+A class's devices are never pulled, and nothing holds a copy of their
+pools: what a device's pool keeps lives on that device alone.
 
-Where the machine's data is kept elsewhere as well, acknowledge the warning
-in its file with that reason:
+Where what the pool keeps is kept elsewhere as well, or is made again,
+acknowledge the warning in its file with that reason:
 
 ```yaml
 acknowledge:
   - warning: data-without-backup
     digest: <the digest its refusal says>
-    because: the laptop's person keeps their work in the office's file service as well
+    because: the pool holds the build cache alone, which every build makes again
 ```

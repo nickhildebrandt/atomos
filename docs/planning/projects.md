@@ -293,10 +293,11 @@ a class's settings bind its wiring and disks and name no device -- a
 name, filled at boot; the machine ID and the host keys are made at boot and refused in any
 image by its audit; each refusal is a test of its own
 ([where each rule is held](../schema/rules.md#where-each-rule-is-held)).
-Rule 5: a class's device backs up to a repository of its own, under the name
-it made itself at boot. Still to come, with the installer: the runtime
-vault's key, which a class's devices derive from the one vault their image
-carries until the installer makes each device's.
+Still to come: with the installer, the runtime vault's key, which a class's
+devices derive from the one vault their image carries until the installer
+makes each device's; and rule 5, each device's pools copied off it to a path
+or a repository of its own -- no hub pulls a class, and nothing copies a
+device's pools (roadmap M3.9, amended 2027-01-01).
 
 ### A router pair
 
