@@ -457,10 +457,15 @@ pub fn bounds_of(stage: Stage, work: &Work) -> Bounds {
         // The models stage runs ProVerif over every model and each of its
         // breakers, one run at a time, each bounded by its own
         // (crate::protocol_models): 407 s for 31 runs on a loaded build VM
-        // (2026-12-30), its slowest run 177 s; stage 3's alone.
-        Stage::Contract | Stage::Clippy | Stage::Docbuild | Stage::Replay | Stage::Models => {
-            Bounds::new(minutes(30), hours(1))
-        }
+        // (2026-12-30), its slowest run 177 s; stage 3's alone. The
+        // packages a change edits documented build their dependencies'
+        // metadata as docbuild's rustdoc does, a part of its build.
+        Stage::Rustdoc
+        | Stage::Contract
+        | Stage::Clippy
+        | Stage::Docbuild
+        | Stage::Replay
+        | Stage::Models => Bounds::new(minutes(30), hours(1)),
         // The .deb built and installed in a machine of its own.
         Stage::Package => Bounds::new(minutes(30), hours(2)),
         // A new Debian 13 booted, and atomos built in it from the README.

@@ -14,22 +14,22 @@
 # target, memory), its name, the version pinned or - (a toolchain's is its
 # pin file's, rust-toolchain.toml), the stages that need it -- stage names, `all`,
 # `compile` for every stage that compiles, `workspace` for those that
-# compile every crate, the Desktop's apps among them (clippy, docbuild,
-# replay, affected, mechanism, coverage, flakes, fuzz, mutation, budgets,
-# sanitizers), `tests` for those that run the crates' tests (affected,
-# mechanism, coverage, flakes, mutation, whose baseline and mutants run
-# them, budgets and sanitizers), `by-hand` for none: a tool of a
-# measurement done by hand, which ci/host-setup.sh run for every row
-# installs and no preflight asks for -- comma-separated; the file that uses
-# it (`used by`): the file that starts the program, reads the device or
-# checks the setting, or, for a tool of a measurement done by hand, the
-# measurement's record -- the path alone where it names the row's name, or
-# with the word it names in parentheses, the program a package brings, so that
-# the lists' rule C-LISTS-3 finds a row whose last user went (the owner's
-# weekly sweep, D-20261225-0926-6): a record is the user of a by-hand row
-# alone, a row a stage needs names the code or the script that uses it, and
-# ci/host-setup.sh, which sets up every row, is a row's user only by a
-# program it starts itself -- and why.
+# compile every crate, or any a change edits, the Desktop's apps among them
+# (clippy, docbuild, rustdoc, replay, affected, mechanism, coverage, flakes,
+# fuzz, mutation, budgets, sanitizers), `tests` for those that run the
+# crates' tests (affected, mechanism, coverage, flakes, mutation, whose
+# baseline and mutants run them, budgets and sanitizers), `by-hand` for
+# none: a tool of a measurement done by hand, which ci/host-setup.sh run for
+# every row installs and no preflight asks for -- comma-separated; the file
+# that uses it (`used by`): the file that starts the program, reads the
+# device or checks the setting, or, for a tool of a measurement done by
+# hand, the measurement's record -- the path alone where it names the row's
+# name, or with the word it names in parentheses, the program a package
+# brings, so that the lists' rule C-LISTS-3 finds a row whose last user went
+# (the owner's weekly sweep, D-20261225-0926-6): a record is the user of a
+# by-hand row alone, a row a stage needs names the code or the script that
+# uses it, and ci/host-setup.sh, which sets up every row, is a row's user
+# only by a program it starts itself -- and why.
 # Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,

@@ -48,10 +48,23 @@ use atomos_testkit::timeout::Timeout;
 /// `effect` says the directory its programs time themselves in and writes
 /// a timeline there, as a test's `atomos` does; every other passes. A hang and a linger end by themselves once the test
 /// that asked for them has failed: a driver that ends neither fails its
-/// test at the test's own bound and leaves nothing running.
+/// test at the test's own bound and leaves nothing running. Any stage
+/// handed `writer` writes the file its environment names a second after it
+/// started and ends with the status it names, 0 where it names none; handed
+/// `reader`, it passes where that file is there and fails where it is not.
 const LEGACY: &str = r#"#!/bin/bash
 stage=$1
 echo "== $stage"
+case "$2" in
+    writer)
+        sleep 1
+        echo written > "$ATOMOS_FIXTURE_WRITTEN"
+        exit "${ATOMOS_FIXTURE_WRITER:-0}" ;;
+    reader)
+        if [ -e "$ATOMOS_FIXTURE_WRITTEN" ]; then exit 0; fi
+        echo "read before it was written"
+        exit 1 ;;
+esac
 if [ -n "$ATOMOS_FIXTURE_KEEP" ]; then
     mkdir -p crates/a/tests
     echo "$ATOMOS_FIXTURE_KEEP" >> crates/a/tests/search.proptest-regressions
@@ -185,11 +198,38 @@ fn held(
     // tests/suites.rs) -- and would race these runs' order of ending.
     plan.jobs
         .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
+    executed(
+        &plan,
+        root,
+        run,
+        environment,
+        keep_going,
+        deadline,
+        interrupted,
+        output,
+    )
+}
+
+/// `plan` run as [`held`] runs it.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a run's setting, each part of it a test's to vary"
+)]
+fn executed(
+    plan: &atomos_ci::plan::Plan,
+    root: &Path,
+    run: &Path,
+    environment: &[(String, String)],
+    keep_going: bool,
+    deadline: &dyn Fn(&Job) -> Deadline,
+    interrupted: &Arc<AtomicI32>,
+    output: &Output,
+) -> std::io::Result<Ran> {
     let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
     let jobserver = atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 2)
         .expect("a jobserver");
     execute(
-        &plan,
+        plan,
         &Setting {
             root,
             // The plans hold no job of the driver's own: its program
@@ -202,7 +242,7 @@ fn held(
             interrupted,
             keep_going,
             deadline,
-            opening: &atomos_ci::evidence::Opening::of(&plan, "-", None),
+            opening: &atomos_ci::evidence::Opening::of(plan, "-", None),
             record: None,
             sysroot: None,
         },
@@ -262,6 +302,81 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
         done[0].outcome,
         Outcome::Failed("it ended with status 1".to_owned())
     );
+}
+
+/// Verifies: REQ-CI-6264. Technique: state-transition over the job a job
+/// reads -- passed, failed with the run kept going, failed without.
+/// Oracle: specification (decision 0200 as amended 2027-01-01): a job that
+/// reads what another of its stage wrote starts once that one passed, and
+/// finds it written, though the machine had room for both at once; where
+/// that one failed it is not run, whether the run keeps going or not, and
+/// where it keeps going that is said, once.
+#[test]
+fn a_job_starts_only_once_the_job_it_reads_passed() {
+    let job = |name: &'static str, after| Job {
+        stage: Stage::Outstanding,
+        name,
+        work: plan::Work::Legacy {
+            arguments: vec![name.to_owned()],
+        },
+        need: plan::OWN,
+        why: "named".to_owned(),
+        handed: &[],
+        after,
+    };
+    for (writer, keep_going, expected) in [
+        ("0", false, ["passed", "passed"]),
+        ("1", true, ["failed", "not run"]),
+        ("1", false, ["failed", "not run"]),
+    ] {
+        let (directory, root, run) = fixture();
+        let mut plan = plan::plan(
+            &Asked {
+                stages: vec![Stage::Outstanding],
+                ..Asked::default()
+            },
+            &Machine {
+                cores: 2,
+                memory: 16 * GIB,
+                key: "builder".to_owned(),
+            },
+            atomos_ci::inputs::Inputs::default(),
+        );
+        // On two cores both fit at once, and the writer writes only after
+        // a second: a reader started beside it, as the driver would start
+        // it but for the order, finds nothing written and fails.
+        plan.jobs = vec![job("writer", None), job("reader", Some("writer"))];
+        let (output, kept) = Output::kept(false);
+        let done = executed(
+            &plan,
+            &root,
+            &run,
+            &[
+                (
+                    "ATOMOS_FIXTURE_WRITTEN".to_owned(),
+                    directory.path().join("written").display().to_string(),
+                ),
+                ("ATOMOS_FIXTURE_WRITER".to_owned(), writer.to_owned()),
+            ],
+            keep_going,
+            &|job| deadline::of_job(job.stage, "commit", &[], &deadline::Work::default()),
+            &Arc::new(AtomicI32::new(0)),
+            &output,
+        )
+        .expect("ran")
+        .done;
+        assert_eq!(outcomes(&done), expected, "{writer} {keep_going}");
+        let said = kept.status();
+        assert_eq!(
+            said.matches(
+                "outstanding/reader not run: it reads what outstanding/writer does, which did \
+                 not pass"
+            )
+            .count(),
+            usize::from(keep_going),
+            "{said}"
+        );
+    }
 }
 
 /// Verifies: REQ-CI-68. Technique: state-transition. Oracle: specification.

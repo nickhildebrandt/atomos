@@ -31,6 +31,11 @@ pub enum Stage {
     Secrets,
     /// The documentation's structure.
     Docs,
+    /// rustdoc over the packages a change edits, every warning an error,
+    /// planned first and run beside the stages that build in the target
+    /// directory: the documentation's red of a block in a run's first
+    /// minutes ([`crate::docbuild::Job::Changed`]).
+    Rustdoc,
     /// The contracts between configuration, modules, plan and
     /// documentation.
     Contract,
@@ -92,7 +97,7 @@ pub enum Stage {
 impl Stage {
     /// Every stage, in the order they run: cheap and fast first, so that a
     /// typo fails in seconds rather than after a machine was booted.
-    pub const ALL: [Self; 27] = [
+    pub const ALL: [Self; 28] = [
         Self::Commit,
         Self::Format,
         Self::Lint,
@@ -100,6 +105,7 @@ impl Stage {
         Self::Deps,
         Self::Secrets,
         Self::Docs,
+        Self::Rustdoc,
         Self::Contract,
         Self::Clippy,
         Self::Docbuild,
@@ -133,6 +139,7 @@ impl Stage {
             Self::Deps => "deps",
             Self::Secrets => "secrets",
             Self::Docs => "docs",
+            Self::Rustdoc => "rustdoc",
             Self::Contract => "contract",
             Self::Clippy => "clippy",
             Self::Docbuild => "docbuild",
@@ -181,6 +188,10 @@ impl Stage {
                 Tier::Release,
             ],
             Self::Contract | Self::Clippy | Self::Mutation => &[Tier::Feature, Tier::Release],
+            // A block's change alone: after a landing and in stage 3 the
+            // docbuild stage documents the whole tree, which no change's
+            // first answer would shorten.
+            Self::Rustdoc => &[Tier::Feature],
             // The whole tree's coverage, the corpora and the doc build after
             // each landing as in stages 2 and 3; the tests of the crates the
             // landed range changed, and their rounds, there too.
@@ -487,10 +498,16 @@ mod tests {
         assert_eq!(
             in_tier(Tier::Feature),
             [
-                "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "contract",
-                "clippy", "docbuild", "replay", "affected", "coverage", "flakes", "mutation"
+                "commit", "format", "lint", "unsafe", "deps", "secrets", "docs", "rustdoc",
+                "contract", "clippy", "docbuild", "replay", "affected", "coverage", "flakes",
+                "mutation"
             ]
         );
+        // The packages a change edits documented before any stage that
+        // builds, in stage 2 alone: after a landing and in stage 3 the
+        // docbuild stage documents the whole tree (roadmap M0.344).
+        assert_eq!(Stage::Rustdoc.tiers(), [Tier::Feature]);
+        assert!(Stage::Rustdoc.compiles());
         // After a landing, what no single change decides (the study
         // landingdesign's tier P): the docs whole, the corpora, the tests
         // and rounds of the landed range, the whole tree's coverage --
