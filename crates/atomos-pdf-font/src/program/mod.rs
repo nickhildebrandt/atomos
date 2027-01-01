@@ -1014,7 +1014,7 @@ fn repaired_loca(
                 b"glyf" => new_glyf.as_slice(),
                 _ => font.table_data(tag)?.as_bytes(),
             };
-            Some((tag, table))
+            Some((tag.to_be_bytes(), table))
         })
         .collect::<Option<Vec<_>>>()?;
 
@@ -1024,35 +1024,20 @@ fn repaired_loca(
     let bytes = font.data().as_bytes();
     let kept = tables
         .iter()
-        .filter(|(tag, _)| !matches!(&tag.to_be_bytes(), b"head" | b"loca" | b"glyf"))
+        .filter(|(tag, _)| !matches!(tag, b"head" | b"loca" | b"glyf"))
         .try_fold(0_usize, |sum, (_, table)| sum.checked_add(table.len()))?;
     if kept > bytes.len() {
         return None;
     }
-    // A sum past the address space saturates, and the budget refuses it.
-    let total = tables.iter().fold(
-        tables.len().saturating_mul(16).saturating_add(12),
-        |sum, (_, table)| sum.saturating_add(table.len().next_multiple_of(4)),
-    );
+    // The copy is written by atomos-font's one writer of a font file, its
+    // length asked of the budget first; tables it cannot write -- two of
+    // one tag, more than a directory holds -- leave the program as it is.
+    let total = atomos_font::sfnt::length(&tables).ok()?;
     if reservation.grow(u64::try_from(total).ok()?).is_err() {
         exhausted(sink);
         return None;
     }
-
-    let mut out = Vec::with_capacity(total);
-    out.extend_from_slice(bytes.get(..12)?);
-    let mut offset = tables.len().checked_mul(16)?.checked_add(12)?;
-    for (tag, table) in &tables {
-        out.extend_from_slice(&tag.to_be_bytes());
-        out.extend_from_slice(&0_u32.to_be_bytes());
-        out.extend_from_slice(&u32::try_from(offset).ok()?.to_be_bytes());
-        out.extend_from_slice(&u32::try_from(table.len()).ok()?.to_be_bytes());
-        offset = offset.checked_add(table.len().next_multiple_of(4))?;
-    }
-    for (_, table) in &tables {
-        out.extend_from_slice(table);
-        out.resize(out.len().next_multiple_of(4), 0);
-    }
+    let out = atomos_font::sfnt::write(*bytes.first_chunk::<4>()?, &tables).ok()?;
     Some((Arc::new(out), said))
 }
 
@@ -1384,7 +1369,8 @@ mod tests {
     /// Verifies: REQ-PDF-46. Technique: boundary. Oracle: specification
     /// (OpenType: `loca` holds one offset more than `maxp` counts glyphs,
     /// and every table record lies within the file; a program short of
-    /// either has no repair, which reads past neither).
+    /// either has no repair, which reads past neither; a tag names one
+    /// table, and a program of two of one tag has none either).
     #[test]
     fn a_repair_refuses_a_loca_short_of_its_glyphs_and_a_record_past_the_file() {
         let head = vec![0; 54];
@@ -1417,6 +1403,12 @@ mod tests {
         ];
         let whole: FontData = Arc::new(sfnt(&regions, &tables));
         assert!(repaired_loca(&whole, 0, &mut reservation, None).is_some());
+        // Two records of one tag: the one writer of a font file writes no
+        // copy of them.
+        let mut twice = tables.to_vec();
+        twice.push((*b"zzz1", 4));
+        let twice: FontData = Arc::new(sfnt(&regions, &twice));
+        assert!(repaired_loca(&twice, 0, &mut reservation, None).is_none());
         let mut beyond = sfnt(&regions, &tables);
         // The fifth record's length: 12 bytes of header, four records of
         // 16 before it, 12 into its own.

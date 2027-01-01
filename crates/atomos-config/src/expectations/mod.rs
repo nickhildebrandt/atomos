@@ -1629,15 +1629,15 @@ pub enum Check {
         path: String,
     },
 
-    /// The machine's fonts beneath a directory, as the PDF engine reads
-    /// them for a font a document does not embed (`atomos-pdf-font`'s
-    /// `SystemFonts`, decision 0254 section 5), draw every substitute of
-    /// the desktop image -- each script the engine draws, in each
-    /// letterform a descriptor asks for -- in the face its table names
-    /// (`atomos_pdf_font::substitute::DRAWN`), Han in its region's.
+    /// The machine's fonts, as the font index the image builder wrote
+    /// says them and the PDF engine reads them for a font a document does
+    /// not embed (`atomos-pdf-font`'s `SystemFonts`, decision 0254 section
+    /// 5), draw every substitute of the desktop image -- each script the
+    /// engine draws, in each letterform a descriptor asks for -- in the face
+    /// its table names (`atomos_pdf_font::substitute::DRAWN`), Han in its region's.
     FontScripts {
-        /// The directory, `/usr/share/fonts`.
-        directory: String,
+        /// The index's path, `atomos_font_index::PATH`.
+        index: String,
     },
     /// The messages of a catalogue are, for a locale, the translations
     /// its upstream release gives them, as the C library looks each up:
