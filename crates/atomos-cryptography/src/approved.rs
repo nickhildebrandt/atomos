@@ -158,7 +158,9 @@ pub const APPROVED: &[Approved] = &[
                   OpenZFS's release and its signed digests, k3s's program, and the release \
                   archives of Noto's projects a desktop's faces are taken from -- each a \
                   redirect onward to release-assets.githubusercontent.com, which agrees \
-                  X25519MLKEM768",
+                  X25519MLKEM768 -- and, answered by github.com itself, the colour emoji face \
+                  in its vector form, one object of noto-emoji's repository asked by Git's \
+                  protocol version 2",
         held: PINNED,
         measured: X25519_ALONE,
     },

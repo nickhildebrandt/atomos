@@ -1018,8 +1018,7 @@ fn greeter_laid(build: &mut Build<'_>) -> Result<(), Error> {
 }
 
 /// What the desktop of `programs` installs: the browser, the compositor's
-/// packages, the desktop's, the emoji the fonts library takes from Debian
-/// ([`crate::fonts::EMOJI`]), and what each of `programs` needs of its own,
+/// packages, the desktop's, and what each of `programs` needs of its own,
 /// each once.
 fn installed(programs: &[&'static atomos_programs::Program]) -> Vec<&'static str> {
     let mut installed: Vec<&'static str> = Vec::new();
@@ -1027,7 +1026,6 @@ fn installed(programs: &[&'static atomos_programs::Program]) -> Vec<&'static str
         .iter()
         .chain(COMPOSITOR_PACKAGES)
         .chain(PACKAGES)
-        .chain(&[crate::fonts::EMOJI.package])
         .chain(programs.iter().flat_map(|program| program.packages))
     {
         if !installed.contains(package) {

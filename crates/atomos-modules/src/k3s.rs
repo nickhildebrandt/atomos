@@ -144,6 +144,7 @@ const BINARY: Wanted = Wanted {
     template: BINARY_URL,
     most: SIZE,
     sha256: Some(SHA256),
+    git: None,
 };
 
 /// Where it is in the image.

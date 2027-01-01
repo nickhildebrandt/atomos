@@ -4,7 +4,7 @@
 //! `ATTRIBUTION.md` says file by file.
 //!
 //! The SHA family of FIPS 180-4: the digest of bytes in one call, and
-//! SHA-256 taken in parts -- one code path, OpenSSL's digest context
+//! SHA-256 and SHA-1 taken in parts -- one code path, OpenSSL's digest context
 //! (`EVP_MD_CTX`) over the digest fetched once for the program
 //! ([`crate::md`]); never the `SHA256_CTX` functions OpenSSL 3.0
 //! deprecated, nor the one-shot `SHA256`, which fetches the digest by name
@@ -236,6 +236,69 @@ impl<const N: usize> Parts<N> {
     }
 }
 
+/// A SHA-1 digest taken in parts (`EVP_DigestInit_ex`, `EVP_DigestUpdate`,
+/// `EVP_DigestFinal_ex` over SHA-1 fetched once): for a format that names
+/// it over what is not in memory at once -- Git's name of an object a pack
+/// carries, and the pack's trailer; never a new signature's digest.
+///
+/// Its functions answer no error, as [`Sha256`]'s do not.
+pub struct Sha1(Parts<20>);
+
+impl Default for Sha1 {
+    #[inline]
+    fn default() -> Sha1 {
+        Sha1::new()
+    }
+}
+
+impl fmt::Debug for Sha1 {
+    /// By its name alone: its state is of what it was given.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Sha1")
+    }
+}
+
+impl Sha1 {
+    /// `EVP_MD_CTX_new()` and `EVP_DigestInit_ex()` (`openssl/evp.h`): a digest
+    /// of nothing yet.
+    ///
+    /// # Panics
+    ///
+    /// Where OpenSSL cannot allocate its state, or offers no SHA-1.
+    #[doc(alias = "EVP_MD_CTX_new")]
+    #[doc(alias = "EVP_DigestInit_ex")]
+    #[inline]
+    #[must_use]
+    pub fn new() -> Sha1 {
+        Sha1(Parts::new(Algorithm::Sha1))
+    }
+
+    /// `EVP_DigestUpdate()` (`openssl/evp.h`): takes `data` in, after what was
+    /// taken before.
+    ///
+    /// # Panics
+    ///
+    /// Never for a digest [`Sha1::new`] started, as for [`Sha256::update`].
+    #[doc(alias = "EVP_DigestUpdate")]
+    #[inline]
+    pub fn update(&mut self, data: &[u8]) {
+        self.0.update(data);
+    }
+
+    /// `EVP_DigestFinal_ex()` (`openssl/evp.h`): the digest of everything taken
+    /// in.
+    ///
+    /// # Panics
+    ///
+    /// Never for a digest [`Sha1::new`] started, as for [`Sha256::update`].
+    #[doc(alias = "EVP_DigestFinal_ex")]
+    #[inline]
+    #[must_use]
+    pub fn finish(self) -> [u8; 20] {
+        self.0.finish()
+    }
+}
+
 /// A SHA-256 digest taken in parts (`EVP_DigestInit_ex`,
 /// `EVP_DigestUpdate`, `EVP_DigestFinal_ex` over SHA-256 fetched once); a
 /// clone continues from where it was cloned (`EVP_MD_CTX_copy_ex`).
@@ -342,7 +405,7 @@ impl Sha256 {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Sha256, sha1, sha224, sha256, sha384, sha512};
+    use super::{Sha1, Sha256, sha1, sha224, sha256, sha384, sha512};
     use crate::md::Algorithm;
 
     /// FIPS 180-2's two-block example message (B.2, "abcdbcde..."; 180-4
@@ -465,6 +528,28 @@ mod tests {
             atomos_hexadecimal::encode(sha1(b"abc")),
             "a9993e364706816aba3e25717850c26c9cd0d89d"
         );
+    }
+
+    /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
+    ///
+    /// SHA-1 taken in parts is the one-shot digest: FIPS 180-2's two-block
+    /// example split at every byte, and its digest there (B.2).
+    #[test]
+    fn sha1_of_fips_180_s_two_block_example_is_its_digest_in_parts() {
+        let expected = "84983e441c3bd26ebaae4aa1f95129e5e54670f1";
+        assert_eq!(atomos_hexadecimal::encode(sha1(TWO_BLOCKS)), expected);
+        for split in 0..=TWO_BLOCKS.len() {
+            let (head, tail) = TWO_BLOCKS.split_at(split);
+            let mut parts = Sha1::default();
+            parts.update(head);
+            parts.update(tail);
+            assert_eq!(
+                atomos_hexadecimal::encode(parts.finish()),
+                expected,
+                "split at {split}"
+            );
+        }
+        assert_eq!(format!("{:?}", Sha1::new()), "Sha1");
     }
 
     /// Verifies: REQ-CRYPTO-268. Technique: partition. Oracle: specification.
