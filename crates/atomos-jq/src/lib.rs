@@ -54,7 +54,7 @@ pub use command::{Context, compiles, on_a_thread, run};
 
 /// The stack a run of `jq` takes: a filter nested 256 levels, twice the
 /// reader's bound, is read, compiled and run within 8 MiB in a build
-/// without optimisation and 2 MiB in a release (measured 2026-12-29, block
-/// jaqadopt, every shape of nesting), and this is four times the larger. The program runs on a thread of it; the pages are touched
-/// only as deep as a filter goes.
+/// without optimisation and 2 MiB in a release (measured 2026-12-29, every
+/// shape of nesting), and this is four times the larger. The program runs
+/// on a thread of it; the pages are touched only as deep as a filter goes.
 pub const STACK: usize = 32 << 20;
