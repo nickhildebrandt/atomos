@@ -621,9 +621,13 @@ pub(crate) fn the_way_to_sleep_and_back_reads_no_disk(desktop: &Desktop) {
     // the machine, and what it reads is what is asked here. Its closing's
     // time is no figure of the way's: logind acts on a lid closed within
     // its `HoldoffTimeoutSec` (30 s) of a resume only once that has passed.
-    desktop.as_root(&format!("systemctl stop {HOLDER}"));
+    // The holder named by its constant, not inside the format string
+    // alone: the machine tests' reading sees a program by the items a test
+    // reaches (ci/unseen-programs.tsv), and no item within a string.
+    let holder = HOLDER;
+    desktop.as_root(&format!("systemctl stop {holder}"));
     let unheld = closed(desktop, "unheld", false);
-    desktop.as_root(&format!("systemctl start {HOLDER}"));
+    desktop.as_root(&format!("systemctl start {holder}"));
     assert!(
         unheld
             .measured("system-disk-reads")
