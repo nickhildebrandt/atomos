@@ -10,10 +10,10 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
+use atomos_build_signer::secure_boot::{DbKey, Error};
 use atomos_cryptography::certificate::{self, Certificate, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_cryptography::policy::keys::KeyKind;
-use atomos_engine::secure_boot::{Error, Signer};
 
 /// A small PE32+ image, as a linker lays one out: headers, then two sections
 /// of code and data, each its own bytes.
@@ -68,12 +68,16 @@ fn pe32_plus() -> Vec<u8> {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn what_is_not_a_key_or_a_certificate_is_refused_by_name() {
-    let Err(Error::Unusable { what, .. }) = Signer::new("not pem", "not pem either") else {
+    let Err(Error::Unusable { what, .. }) = DbKey::new("not pem", "not pem either") else {
         panic!("text that is not PEM");
     };
     assert_eq!(what, "the db key");
-    let Err(Error::Unusable { what, why }) = Signer::new(
+    let Err(Error::Unusable { what, why }) = DbKey::new(
         "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
         "",
     ) else {
@@ -88,7 +92,7 @@ fn what_is_not_a_key_or_a_certificate_is_refused_by_name() {
         &PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("an EC key"),
         "not RSA",
     );
-    let refused = Signer::new(&key, &ec).expect_err("an EC certificate");
+    let refused = DbKey::new(&key, &ec).expect_err("an EC certificate");
     let said = atomos_error::said(&refused);
     assert!(
         matches!(refused, Error::Signature(_))
@@ -102,8 +106,8 @@ fn a_test_run_s_own_key_signs_and_is_every_run_s_anew() {
     // Roadmap M0.47: what `atomos test` makes of an image is signed with a
     // key of the run's own, never the db key -- a key made for it, which no
     // other run has.
-    let first = Signer::of_a_test_run().expect("a key of the run's own");
-    let second = Signer::of_a_test_run().expect("another");
+    let first = DbKey::of_a_test_run().expect("a key of the run's own");
+    let second = DbKey::of_a_test_run().expect("another");
     assert_ne!(first.certificate(), second.certificate());
     let certificate = Certificate::read_der(first.certificate()).expect("X.509 in DER");
     assert_eq!(
@@ -117,6 +121,10 @@ fn a_test_run_s_own_key_signs_and_is_every_run_s_anew() {
 
 /// A db key and its self-signed certificate, made here, both in PEM: the
 /// key PKCS #8, of `bits`, the certificate for a day.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_key_and_its_certificate(bits: RsaBits) -> (String, String) {
     let key = PrivateKey::made(KeyKind::probe(Kind::Rsa(bits))).expect("a key");
     let certificate = self_signed(&key, "atomos db");
@@ -128,6 +136,10 @@ fn a_key_and_its_certificate(bits: RsaBits) -> (String, String) {
 
 /// A certificate of `key`'s own, `name` its subject, for a day from now,
 /// in PEM.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn self_signed(key: &PrivateKey, name: &str) -> String {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -151,7 +163,7 @@ fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
     // Q-405, Q-202: what `atomos init` keeps for a project -- PKCS #8 and
     // X.509 in PEM, which the build reads back as its signer.
     let (key, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("lobby").expect("a project's key");
+        atomos_build_signer::secure_boot::made_for_a_project("lobby").expect("a project's key");
     assert!(
         key.expose_secret()
             .starts_with("-----BEGIN PRIVATE KEY-----\n"),
@@ -174,13 +186,14 @@ fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
         certificate::written(read.not_after().expect("its end")).expect("written"),
         "Dec 31 23:59:59 9999 GMT"
     );
-    let signer = Signer::new(key.expose_secret(), &certificate).expect("the build's signer");
+    let signer = DbKey::new(key.expose_secret(), &certificate).expect("the build's signer");
     assert_eq!(signer.certificate(), read.der().expect("DER"));
     // What every image it signs names as its project's (roadmap M8.51):
     // the same certificate, in PEM.
     assert_eq!(signer.certificate_pem(), certificate);
     assert!(signer.sign(pe32_plus()).is_ok());
-    let (_, another) = atomos_engine::secure_boot::made_for_a_project("lobby").expect("again");
+    let (_, another) =
+        atomos_build_signer::secure_boot::made_for_a_project("lobby").expect("again");
     assert_ne!(another, certificate, "every project's its own");
 }
 
@@ -196,13 +209,12 @@ fn a_project_s_db_key_is_rsa_2048_named_for_it_never_expires_and_signs() {
 #[test]
 fn a_fixed_key_signs_a_module_and_an_image_as_the_bytes_blessed() {
     let text = |name| String::from_utf8(common::fixture("secure_boot", name)).expect("PEM");
-    let db = Signer::new(&text("db.key"), &text("db.crt"))
-        .expect("the fixture's key and its certificate");
+    let db = common::signing_with(&text("db.key"), &text("db.crt"));
     let module = a_module();
-    let signed_module = db.sign_module(&module).expect("signed");
+    let signed_module = db.module(&module).expect("signed");
     let (body, pkcs7) = split_module(&signed_module);
     assert_eq!(body, module.as_slice(), "the module itself is untouched");
-    let signed_image = db.sign(pe32_plus()).expect("signed");
+    let signed_image = db.uki(pe32_plus()).expect("signed");
     let (_, authenticode) = atomos_image::authenticode::signed(&signed_image).expect("signed");
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/secure_boot");
     // Blessed again only once the oracles of sign-file, sbverify and
@@ -288,8 +300,8 @@ fn sbverify(scratch: &Scratch, image: &[u8], certificate: &Path) -> (bool, Strin
 fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
     let scratch = Scratch::new("believed");
     let (key, certificate) = certified_key(&scratch, "db");
-    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
-    let signed = db.sign(pe32_plus()).expect("signed");
+    let db = common::signing_with(&key, &certificate);
+    let signed = db.uki(pe32_plus()).expect("signed");
     let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
     assert!(believed, "{said}");
 
@@ -305,7 +317,7 @@ fn sbverify_believes_what_the_db_key_signs_and_nothing_else() {
     assert!(!believed, "{said}");
 
     // And the same image signed twice is the same bytes (§13).
-    assert_eq!(db.sign(pe32_plus()).expect("signed"), signed);
+    assert_eq!(db.uki(pe32_plus()).expect("signed"), signed);
 }
 
 #[test]
@@ -315,19 +327,19 @@ fn sbverify_believes_what_a_project_s_own_db_key_signs() {
     // key's use a digital signature), as firmware's verifier takes it.
     let scratch = Scratch::new("project");
     let (key, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("lobby").expect("a project's key");
+        atomos_build_signer::secure_boot::made_for_a_project("lobby").expect("a project's key");
     std::fs::write(scratch.at("db.crt"), &certificate).expect("written");
-    let signed = Signer::new(key.expose_secret(), &certificate)
-        .expect("the build's signer")
-        .sign(pe32_plus())
+    let signed = common::signing_with(key.expose_secret(), &certificate)
+        .uki(pe32_plus())
         .expect("signed");
     let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
     assert!(believed, "{said}");
     // A test run's certificate is made the same way.
-    let run = Signer::of_a_test_run().expect("a key of the run's own");
-    let run_certificate = Certificate::read_der(run.certificate()).expect("DER");
+    let run = common::signing();
+    let run_certificate =
+        Certificate::read_der(run.db().expect("its certificate").certificate()).expect("DER");
     std::fs::write(scratch.at("run.crt"), run_certificate.pem().expect("PEM")).expect("written");
-    let signed = run.sign(pe32_plus()).expect("signed");
+    let signed = run.uki(pe32_plus()).expect("signed");
     let (believed, said) = sbverify(&scratch, &signed, &scratch.at("run.crt"));
     assert!(believed, "{said}");
 }
@@ -341,9 +353,8 @@ fn sbverify_believes_an_image_whose_length_is_not_a_multiple_of_eight() {
     let (key, certificate) = certified_key(&scratch, "db");
     let mut odd = pe32_plus();
     odd.extend_from_slice(b"three");
-    let signed = Signer::new(&key, &certificate)
-        .expect("a key and its certificate")
-        .sign(odd)
+    let signed = common::signing_with(&key, &certificate)
+        .uki(odd)
         .expect("signed");
     let (believed, said) = sbverify(&scratch, &signed, &scratch.at("db.crt"));
     assert!(believed, "{said}");
@@ -355,7 +366,7 @@ fn openssl_made_keys_that_are_not_each_other_s_are_refused_before_anything_is_si
     let scratch = Scratch::new("mismatched");
     let (key, _) = certified_key(&scratch, "db");
     let (_, other) = certified_key(&scratch, "other");
-    assert!(matches!(Signer::new(&key, &other), Err(Error::Mismatched)));
+    assert!(matches!(DbKey::new(&key, &other), Err(Error::Mismatched)));
 }
 
 #[test]
@@ -363,22 +374,29 @@ fn openssl_made_keys_that_are_not_each_other_s_are_refused_before_anything_is_si
 fn openssl_made_db_key_signs_an_image_once() {
     let scratch = Scratch::new("twice");
     let (key, certificate) = certified_key(&scratch, "db");
-    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
-    let signed = db.sign(pe32_plus()).expect("signed");
-    assert!(matches!(
-        db.sign(signed),
-        Err(Error::Signature(atomos_image::signed_data::Error::Image(
-            atomos_image::authenticode::Error::Signed
-        )))
-    ));
+    let db = common::signing_with(&key, &certificate);
+    let signed = db.uki(pe32_plus()).expect("signed");
+    // The signer, handed the image whole, finds its signature and refuses
+    // it (the coordinator's ruling 1 on the enginesigning review).
+    let refused = db.uki(signed).expect_err("refused");
+    assert!(
+        matches!(
+            &refused,
+            atomos_engine::signing::Error::Refused { asked, why }
+                if *asked == atomos_signer::protocol::Operation::SignAuthenticode
+                    && why.contains("the image is signed already")
+        ),
+        "{refused:?}"
+    );
 }
 
-/// A kernel module's bytes -- what is signed is opaque to the
-/// format, so any bytes do.
+/// A kernel module's bytes: an ELF relocatable object of x86-64, as the
+/// signer holds a module to, its body opaque to the format.
 fn a_module() -> Vec<u8> {
-    let mut module = b"\x7fELF".to_vec();
-    module.extend((0u32..40_000).map(|index| u8::try_from(index % 251).unwrap_or(0)));
-    module
+    let body: Vec<u8> = (0u32..40_000)
+        .map(|index| u8::try_from(index % 251).unwrap_or(0))
+        .collect();
+    atomos_testkit::machine_code::object_of_64_bits(&body)
 }
 
 /// The PKCS #7 a signed module carries, and the module it signs: split
@@ -406,9 +424,9 @@ fn openssl_believes_a_module_the_db_key_signs_and_nothing_else() {
     // detached, the certificate given from outside.
     let scratch = Scratch::new("module");
     let (key, certificate) = certified_key(&scratch, "db");
-    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
+    let db = common::signing_with(&key, &certificate);
     let module = a_module();
-    let signed = db.sign_module(&module).expect("signed");
+    let signed = db.module(&module).expect("signed");
     let (body, pkcs7) = split_module(&signed);
     assert_eq!(body, module.as_slice(), "the module itself is untouched");
     let verify = |content: &[u8]| {
@@ -448,7 +466,7 @@ fn openssl_believes_a_module_the_db_key_signs_and_nothing_else() {
         "a changed module is believed"
     );
     assert!(
-        db.sign_module(&signed).is_err(),
+        db.module(&signed).is_err(),
         "a signed module is signed again"
     );
 }
@@ -463,7 +481,7 @@ fn a_module_is_signed_byte_for_byte_as_sign_file_signs_it() {
         .expect("ATOMOS_SIGN_FILE names linux-kbuild's scripts/sign-file");
     let scratch = Scratch::new("sign-file");
     let (key, certificate) = certified_key(&scratch, "db");
-    let db = Signer::new(&key, &certificate).expect("a key and its certificate");
+    let db = common::signing_with(&key, &certificate);
     let module = a_module();
     std::fs::write(scratch.at("module.ko"), &module).expect("written");
     let signed = atomos_testkit::run::command(sign_file)
@@ -479,5 +497,107 @@ fn a_module_is_signed_byte_for_byte_as_sign_file_signs_it() {
         String::from_utf8_lossy(&signed.stderr)
     );
     let theirs = std::fs::read(scratch.at("module.ko")).expect("signed in place");
-    assert_eq!(db.sign_module(&module).expect("signed"), theirs);
+    assert_eq!(db.module(&module).expect("signed"), theirs);
+}
+
+/// Verifies: REQ-BUILD-785. Technique: partition, fault injection. Oracle:
+/// specification (the interface's errors, each naming what was asked).
+/// Every request of a UKI's or a module's signing, and of an account's key
+/// pair, its signer answering it each way it can -- signed, refused, gone, an answer the protocol does
+/// not read as one, a certificate no firmware takes, a signature of
+/// another key's: what is
+/// signed is the signer's key's alone, and every fault ends the asking,
+/// naming the request, with nothing signed.
+#[test]
+fn every_request_of_a_signature_is_signed_refused_or_ended_naming_it() {
+    use atomos_engine::signing::Error as Asked;
+    use atomos_signer::protocol::{Answer, Operation};
+
+    type Ask = fn(&atomos_engine::signing::Signing) -> Result<Vec<u8>, Asked>;
+    let image: Ask = |signing| signing.uki(pe32_plus());
+    let module: Ask = |signing| signing.module(&a_module());
+    let db: Ask = |signing| signing.db().map(|db| db.certificate().to_vec());
+    let module_signer: Ask = |signing| signing.module_signer().map(|db| db.certificate().to_vec());
+    let pair: Ask = |signing| {
+        signing
+            .ssh_pair("ssh-nick", "nick@gw")
+            .map(|(public, _)| public.into_bytes())
+    };
+    let keys = || atomos_build_signer::Keys::of_a_test_run().expect("keys of the run's own");
+    // Another key's signature: a run's own other key, over the same module.
+    let another = DbKey::of_a_test_run().expect("another key");
+    let others = another.sign_module(&a_module()).expect("signed");
+    for (ask, first, operation) in [
+        (image, Operation::DbCertificate, Operation::SignAuthenticode),
+        (module, Operation::ModuleCertificate, Operation::SignModule),
+        (db, Operation::DbCertificate, Operation::DbCertificate),
+        (
+            module_signer,
+            Operation::ModuleCertificate,
+            Operation::ModuleCertificate,
+        ),
+        (pair, Operation::PairSsh, Operation::PairSsh),
+    ] {
+        // Signed: what the signer's key made.
+        assert!(ask(common::signing()).is_ok(), "{operation}");
+        // Refused, saying why.
+        let refused = common::answering_falsely(
+            keys(),
+            (operation, Answer::Refused("held by nobody here".to_owned())),
+        );
+        assert!(
+            matches!(ask(&refused), Err(Asked::Refused { asked, why })
+                if asked == operation && why == "held by nobody here"),
+            "{operation}"
+        );
+        // Gone before it was asked: the first request finds nobody.
+        assert!(
+            matches!(ask(&common::gone()), Err(Asked::Unasked { asked, .. }) if asked == first),
+            "{operation}"
+        );
+        // An answer of another kind, which the protocol reads as no answer
+        // to what was asked.
+        let other = common::answering_falsely(keys(), (operation, Answer::Signatures(Vec::new())));
+        assert!(
+            matches!(ask(&other), Err(Asked::Unasked { asked, .. }) if asked == operation),
+            "{operation}"
+        );
+    }
+    // What is no module -- the signed attributes of an image's
+    // Authenticode, which begin as every DER does -- is asked nothing.
+    assert!(matches!(
+        common::gone().module(b"\x30\x82 attributes"),
+        Err(Asked::NotAModule)
+    ));
+    // A certificate no firmware takes.
+    let unusable = common::answering_falsely(
+        keys(),
+        (
+            Operation::DbCertificate,
+            Answer::Certificate(b"no certificate".to_vec()),
+        ),
+    );
+    assert!(matches!(
+        unusable.db(),
+        Err(Asked::Unusable {
+            what: "db certificate",
+            ..
+        })
+    ));
+    // A signature of another key's, laid into nothing.
+    for (ask, operation) in [
+        (image, Operation::SignAuthenticode),
+        (module, Operation::SignModule),
+    ] {
+        let forged = common::answering_falsely(keys(), (operation, Answer::Signed(others.clone())));
+        assert!(
+            matches!(
+                ask(&forged),
+                Err(Asked::Signature(
+                    atomos_image::signed_data::Error::Unbelieved { .. }
+                ))
+            ),
+            "{operation}"
+        );
+    }
 }

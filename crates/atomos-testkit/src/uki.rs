@@ -59,7 +59,13 @@ pub fn profiled(release: &str, said: &str, profiles: &[(&str, Option<&str>)]) ->
             sections,
         })
         .collect();
-    laid(release, &[], (Section::Cmdline, said.as_bytes()), &profiles)
+    laid(
+        &stub(),
+        release,
+        &[],
+        (Section::Cmdline, said.as_bytes()),
+        &profiles,
+    )
 }
 
 /// A UKI whose `.osrel` says `release`, `payloads` after it in their
@@ -72,16 +78,56 @@ pub fn sectioned(
     payloads: &[Payload<'_>],
     (last, said): (Section, &[u8]),
 ) -> Vec<u8> {
-    laid(release, payloads, (last, said), &[])
+    laid(&stub(), release, payloads, (last, said), &[])
 }
 
-/// The one way the UKIs here are laid out: [`stub`], an `.osrel` saying
+/// A UKI on [`systemd_stub`] that says `version` in its `.osrel`
+/// ([`release_of`]), names `pcrpkey` as the PCR policy key's public half
+/// (`.pcrpkey`), and says `said` on its command line: one a db key signs,
+/// and whose signed PCR policy is worked out as systemd 257's stub measures
+/// it -- what a signer is handed to sign.
+#[must_use]
+pub fn on_systemd_stub(version: &str, pcrpkey: &[u8], said: &str) -> Vec<u8> {
+    let named = Payload {
+        section: Section::PcrPublicKey,
+        data: pcrpkey,
+    };
+    laid(
+        &systemd_stub(),
+        &release_of(version),
+        &[named],
+        (Section::Cmdline, said.as_bytes()),
+        &[],
+    )
+}
+
+/// A UKI as [`on_systemd_stub`] makes one, its last section the initramfs
+/// `initrd` in place of a command line: one whose `ready` phase's PCR
+/// policy a signer is handed to sign, `initrd` ending with the archive of
+/// that phase's key (`atomos_image::pcr::laid`), or not.
+#[must_use]
+pub fn with_initrd_on_systemd_stub(version: &str, pcrpkey: &[u8], initrd: &[u8]) -> Vec<u8> {
+    let named = Payload {
+        section: Section::PcrPublicKey,
+        data: pcrpkey,
+    };
+    laid(
+        &systemd_stub(),
+        &release_of(version),
+        &[named],
+        (Section::Initrd, initrd),
+        &[],
+    )
+}
+
+/// The one way the UKIs here are laid out: `stub`, an `.osrel` saying
 /// `release`, `payloads`, `last` saying `said`, and `profiles`.
 ///
 /// # Panics
 ///
 /// Where the writer refuses it, which it does for nothing a test gives.
 fn laid(
+    stub: &[u8],
     release: &str,
     payloads: &[Payload<'_>],
     (last, said): (Section, &[u8]),
@@ -96,8 +142,8 @@ fn laid(
         data: payload.data,
     }))
     .collect();
-    let (mut image, open) = uki::open(&stub(), &payloads, last, profiles)
-        .expect("a stub with room for a test's sections");
+    let (mut image, open) =
+        uki::open(stub, &payloads, last, profiles).expect("a stub with room for a test's sections");
     image.extend_from_slice(said);
     open.close(image).expect("the image closed")
 }
@@ -120,6 +166,58 @@ pub fn stub() -> Vec<u8> {
     stub
 }
 
+/// A stub of systemd 257's as Debian 13 ships one, at its least: a PE32+
+/// file for x86-64 with one section, `.sdmagic`, naming systemd-stub 257 as
+/// Debian's does -- the one stub the signed PCR policy is worked out for
+/// (decision 0065) --, every data directory, the certificate table's among
+/// them, which a signature hangs from (Q-405), and its headers ending where
+/// Debian's stub's do, at 0x600: room for the section headers of every
+/// image's UKI, its profiles' among them.
+#[must_use]
+pub fn systemd_stub() -> Vec<u8> {
+    stub_naming(b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####")
+}
+
+/// [`systemd_stub`], its `.sdmagic` holding `magic`: a stub of another
+/// release.
+///
+/// # Panics
+///
+/// Where `magic` is longer than the half kibibyte its section has.
+#[must_use]
+pub fn stub_naming(magic: &[u8]) -> Vec<u8> {
+    let mut pe = vec![0u8; 0x800];
+    pe[..2].copy_from_slice(b"MZ");
+    pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+    pe[0x80..0x84].copy_from_slice(b"PE\0\0");
+    // Machine x86-64, one section, optional header size, characteristics.
+    pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
+    pe[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
+    pe[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
+    pe[0x96..0x98].copy_from_slice(&0x0002u16.to_le_bytes());
+    // Optional header: PE32+ magic, then the alignments and sizes the
+    // assembler reads.
+    pe[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
+    pe[0x98 + 8..0x98 + 12].copy_from_slice(&0x200u32.to_le_bytes()); // initialised data
+    pe[0x98 + 32..0x98 + 36].copy_from_slice(&0x1000u32.to_le_bytes()); // section alignment
+    pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes()); // file alignment
+    pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x2000u32.to_le_bytes()); // size of image
+    pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x600u32.to_le_bytes()); // size of headers
+    // Every data directory, the certificate table among them.
+    pe[0x98 + 108..0x98 + 112].copy_from_slice(&16u32.to_le_bytes());
+    // The one section: its name, its size loaded, where it is loaded, what
+    // the file holds of it and where.
+    let entry = 0x98 + 240;
+    pe[entry..entry + 8].copy_from_slice(b".sdmagic");
+    let loaded = u32::try_from(magic.len()).expect("short");
+    pe[entry + 8..entry + 12].copy_from_slice(&loaded.to_le_bytes());
+    pe[entry + 12..entry + 16].copy_from_slice(&0x1000u32.to_le_bytes());
+    pe[entry + 16..entry + 20].copy_from_slice(&0x200u32.to_le_bytes());
+    pe[entry + 20..entry + 24].copy_from_slice(&0x600u32.to_le_bytes());
+    pe[0x600..0x600 + magic.len()].copy_from_slice(magic);
+    pe
+}
+
 /// What the command line of `image`, a UKI [`of_version`] or one like it
 /// made, says: how a test tells which of its copies a reader chose.
 ///
@@ -137,7 +235,10 @@ mod tests {
     use atomos_image::boot_entries;
     use atomos_image::uki::{self, Payload, Section};
 
-    use super::{of_version, profiled, release_of, said, sectioned};
+    use super::{
+        of_version, on_systemd_stub, profiled, release_of, said, sectioned,
+        with_initrd_on_systemd_stub,
+    };
 
     /// Verifies: REQ-BOOT-216. Technique: partition. Oracle: relation.
     #[test]
@@ -194,5 +295,48 @@ mod tests {
                 Some("atomos (atomos Setup)".to_owned())
             ]
         );
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: example. Oracle: specification
+    /// (decision 0065: a signed PCR policy is worked out for systemd 257's
+    /// stub alone; Q-405: a signature hangs from the certificate table).
+    /// A UKI on systemd's stub names the key it was given, says what it was
+    /// made to, is measured as systemd 257's stub measures it, and is one a
+    /// signature can be laid in.
+    #[test]
+    fn a_uki_on_systemd_s_stub_names_its_key_and_is_measured_and_signed_as_257_s() {
+        let image = on_systemd_stub("20261231t1700z", b"a key", "the build's");
+        assert_eq!(
+            uki::carried(&image, Section::PcrPublicKey).ok(),
+            Some(&b"a key"[..])
+        );
+        assert_eq!(said(&image), "the build's");
+        assert_eq!(
+            atomos_image::pcr::stub_release(&image).ok().flatten(),
+            Some(257)
+        );
+        atomos_image::pcr::measured(&image, atomos_image::pcr::SYSTEM_PROFILE)
+            .expect("measured as systemd 257's stub measures it");
+        atomos_image::authenticode::unsigned(image).expect("one a signature can be laid in");
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: example. Oracle: specification
+    /// (decision 0065: the `ready` phase's key is the public half the
+    /// initramfs ends with). A UKI on systemd's stub whose last section is
+    /// the initramfs it was given names the key it was given, carries that
+    /// initramfs whole, and is measured as systemd 257's stub measures it.
+    #[test]
+    fn a_uki_whose_last_section_is_its_initramfs_carries_it_whole() {
+        let image = with_initrd_on_systemd_stub("20261231t1700z", b"a key", b"an initramfs");
+        assert_eq!(
+            uki::carried(&image, Section::PcrPublicKey).ok(),
+            Some(&b"a key"[..])
+        );
+        assert_eq!(
+            uki::carried(&image, Section::Initrd).ok(),
+            Some(&b"an initramfs"[..])
+        );
+        atomos_image::pcr::measured(&image, atomos_image::pcr::SYSTEM_PROFILE)
+            .expect("measured as systemd 257's stub measures it");
     }
 }

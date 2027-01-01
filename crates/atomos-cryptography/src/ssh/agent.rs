@@ -23,6 +23,11 @@
 //! The message holds the private key, so it is written into secret memory
 //! ([`Buffer`]) and never copied out.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+
 use atomos_secret::Buffer;
 
 use super::wire::{self, Bounded, ED25519, Reader, TooLong, Writer};

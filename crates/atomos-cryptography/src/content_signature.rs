@@ -286,6 +286,10 @@ fn signs_code(certificate: &Certificate) -> Result<Option<bool>, ErrorStack> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 mod tests {
     use super::{LENGTH, Names, PREFIX, Root, Unverified, signs_code, verify};
     use crate::certificate::tests::issued_below_the_profiles as issue;

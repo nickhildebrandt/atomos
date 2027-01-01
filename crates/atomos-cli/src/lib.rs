@@ -55,6 +55,7 @@ mod revocation;
 mod sarif;
 mod scan;
 mod shipped;
+mod signer;
 mod slot;
 mod ssh_agent;
 mod ssh_hosts;

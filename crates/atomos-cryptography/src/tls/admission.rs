@@ -28,6 +28,11 @@
 //! for a certificate. So no chain is built and no name compared; what is
 //! judged is said here, and nothing is left to a verifier's defaults.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+
 use std::fmt;
 
 use atomos_openssl::asn1::{Asn1Time, Asn1TimeRef};

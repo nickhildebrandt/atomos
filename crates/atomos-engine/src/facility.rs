@@ -2,8 +2,7 @@
 
 //! The build facility's engine half ([decision 0056]): what a module that
 //! builds from source is given, worked out from what the build already has --
-//! the indexes it verified, the step store, and the operator's Secure Boot db
-//! key.
+//! the indexes it verified, the step store, and the way to its signer.
 //!
 //! [`crate::run`] hands a step these through
 //! [`atomos_modulekit::facility::Facility`]; what each does is here, apart
@@ -34,8 +33,11 @@
 //!   was cut short, and held to its hash on the way.
 //! - **A result** is kept in the step store under the key its module worked
 //!   out, as a layer of every path it holds ([`crate::layer`]).
-//! - **A signature** is the db key's ([`crate::secure_boot::Signer`]), made
-//!   here, outside every sandbox.
+//! - **A signature** is the module key's, asked of the build's signer
+//!   ([`crate::signing::Signing::module`]), which holds the key the build
+//!   never holds (roadmap M15.155): the module leaves whole, in a file
+//!   sealed against every change, which the signer checks and hashes
+//!   itself, and its signature comes back, outside every sandbox.
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
@@ -53,7 +55,7 @@ use atomos_recipe::value::{Moment, Sha256};
 
 use crate::index::Catalogue;
 use crate::run::Download;
-use crate::secure_boot::Signer;
+use crate::signing::Signing;
 use crate::store::{Cache, Downloaded, Retention, Undownloaded, Unserved};
 
 /// The largest list of checksums read: a few lines.
@@ -69,8 +71,14 @@ pub struct Recipes<'a> {
     pub asked: std::sync::Mutex<Vec<Asked>>,
     /// The store results and sources are kept in.
     pub cache: &'a Cache,
-    /// The operator's Secure Boot db key, which every build has (Q-405).
-    pub signer: &'a Signer,
+    /// The way to the build's signer, which holds the module key (Q-405,
+    /// roadmap M15.155).
+    pub signing: &'a Signing,
+    /// What signs this build's modules, as a result's name in the store
+    /// takes it -- the module certificate's SHA-256 --, where the build's
+    /// plan has a step that signs them; none where it has none, and its
+    /// signer is not asked.
+    pub signed_by: Option<[u8; 32]>,
     /// Fetching a small file no hash names, of at most so many bytes: a
     /// source's list of checksums.
     pub download: &'a Download<'a>,
@@ -89,24 +97,25 @@ impl std::fmt::Debug for Recipes<'_> {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Recipes")
-            .field("signer", self.signer)
+            .field("signing", self.signing)
             .finish_non_exhaustive()
     }
 }
 
 impl<'a> Recipes<'a> {
-    /// What a build gives its recipes: `cache`, `signer`, `download` and
-    /// `files`, as the fields name them.
+    /// What a build gives its recipes: `cache`, `signing` and what signs
+    /// its modules, `download` and `files`, as the fields name them.
     #[must_use]
     pub fn new(
         cache: &'a Cache,
-        signer: &'a Signer,
+        (signing, signed_by): (&'a Signing, Option<[u8; 32]>),
         (download, files): (&'a Download<'a>, &'a dyn crate::pool::Fetcher),
     ) -> Self {
         Self {
             asked: std::sync::Mutex::default(),
             cache,
-            signer,
+            signing,
+            signed_by,
             download,
             files,
             held: std::sync::Arc::default(),
@@ -125,7 +134,8 @@ impl<'a> Recipes<'a> {
         Recipes {
             asked: std::sync::Mutex::default(),
             cache,
-            signer: self.signer,
+            signing: self.signing,
+            signed_by: self.signed_by,
             download: self.download,
             files: self.files,
             held: std::sync::Arc::clone(&self.held),
@@ -246,23 +256,26 @@ impl<'a> Recipes<'a> {
         self.cache.blob(&Digest::from(*sha256), Some(size))
     }
 
-    /// [`atomos_modulekit::facility::Facility::sign_module`]: signed with
-    /// the db key.
+    /// [`atomos_modulekit::facility::Facility::sign_module`]: the module
+    /// handed whole to be signed by the module key, and the signature laid
+    /// after it as the kernel reads one.
     ///
     /// # Errors
     ///
-    /// A [`Refusal`] for a key that cannot sign.
+    /// A [`Refusal`] naming the request where the signer refused it, was
+    /// gone, or answered a signature that is not its key's.
     pub fn sign_module(&self, module: &[u8]) -> Result<Vec<u8>, Refusal> {
-        self.signer
-            .sign_module(module)
+        self.signing
+            .module(module)
             .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 
     /// What signs this build's modules, as a result's name in the store
-    /// takes it: the db certificate's SHA-256.
+    /// takes it: the module certificate's SHA-256, where the plan signs
+    /// any.
     #[must_use]
-    pub fn signed_by(&self) -> [u8; 32] {
-        self.signer.certificate_digest()
+    pub fn signed_by(&self) -> Option<[u8; 32]> {
+        self.signed_by
     }
 }
 

@@ -21,8 +21,8 @@ use std::fmt::Write as _;
 
 use atomos_config::schema::vault::Unlock;
 use atomos_engine::deliver;
-use atomos_engine::pcr_policy::unlaid;
 use atomos_image::initramfs::Content;
+use atomos_image::pcr::unlaid;
 use atomos_image::uki::{Section, carried, carried_in};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::periods::Periods;
@@ -984,7 +984,7 @@ fn a_test_image_s_setup_has_the_test_s_line_and_keeps_it_under_a_policy() {
             atomos_config::schema::SETUP_TARGET
         )
     );
-    let signed = deliver::with_policy(&tested, common::policy_keys()).expect("signed");
+    let signed = deliver::with_policy(&tested, common::signing()).expect("signed");
     assert_eq!(setup_line(&signed), setup_line(&tested));
     assert!(carried_in(&signed, Section::PcrSignature, 0).is_ok());
     assert!(carried_in(&signed, Section::PcrSignature, setup).is_err());
@@ -997,8 +997,8 @@ fn a_test_image_s_setup_has_the_test_s_line_and_keeps_it_under_a_policy() {
     }
     // A test image names no key, and so no key signs a policy over it.
     assert!(matches!(
-        common::policy_keys().signed(&tested),
-        Err(atomos_engine::pcr_policy::Error::Mismatched)
+        common::signing().pcr_signature(&tested),
+        Err(atomos_engine::signing::Error::Mismatched)
     ));
 }
 
@@ -1112,16 +1112,18 @@ fn a_test_image_is_given_a_policy_of_keys_of_the_run_s_own() {
     let shipped = uki(&image, b"the root filesystem", true).expect("an image");
     let tested = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
         .expect("a test image");
-    let run = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
+    let run = atomos_engine::signing::Signing::new(
+        atomos_build_signer::Keys::of_a_test_run()
+            .expect("keys of the run's own")
+            .on_a_thread()
+            .expect("a thread of its own"),
+    );
     let given = deliver::with_policy(&tested, &run).expect("given a policy");
     for section in Section::ALL {
         match section {
             Section::PcrPublicKey => assert_eq!(
                 carried(&given, section).expect("carried"),
-                run.key(atomos_image::pcr::Phase::Moment)
-                    .public_pem()
-                    .expect("its public half")
-                    .as_slice()
+                run.policy().expect("its public half").pem()
             ),
             Section::Initrd => assert_eq!(
                 carried(&given, section).expect("carried"),
@@ -1134,7 +1136,7 @@ fn a_test_image_is_given_a_policy_of_keys_of_the_run_s_own() {
             ),
             Section::PcrSignature => assert_eq!(
                 carried(&given, section).expect("carried"),
-                run.signed(&given).expect("signed").as_slice(),
+                run.pcr_signature(&given).expect("signed").as_slice(),
                 "the signature of the image as it is laid out with it"
             ),
             _ => assert_eq!(
@@ -2824,7 +2826,7 @@ fn uki_around(image: &Rootfs, init: &[u8]) -> Result<Vec<u8>, deliver::Error> {
             world: "the world\n",
             breakers: "the breakers\n",
         },
-        common::policy_keys(),
+        common::signing(),
     )
 }
 

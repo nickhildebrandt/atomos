@@ -352,9 +352,10 @@ pub enum Error {
     #[error(transparent)]
     Material(#[from] material::Error),
 
-    /// The image could not be signed for Secure Boot.
-    #[error("signing it for Secure Boot")]
-    Signing(#[from] crate::secure_boot::Error),
+    /// What a key makes -- a signature, a certificate -- could not be had
+    /// of the build's signer (roadmap M15.155).
+    #[error("signing it")]
+    Signing(#[from] crate::signing::Error),
 
     /// The image carries something no image may.
     #[error(transparent)]
@@ -604,15 +605,15 @@ pub struct Delivery<'a> {
     pub version: Option<&'a str>,
     /// Whoever is watching the build happen ([`crate::progress`]).
     pub progress: &'a dyn Progress,
-    /// The Secure Boot db key the UKI, its boot loader and every kernel
-    /// module the build makes are signed with (Q-137): every project has its
-    /// keys, and nothing is built unsigned (Q-405).
-    pub signer: &'a crate::secure_boot::Signer,
-    /// The machine's two PCR policy keys, which the UKI's signed policy is
-    /// signed with (decision 0065): the first, which the machine seals its
-    /// vault to, and the `ready` phase's, which a person's wraps are sealed
-    /// to.
-    pub policy: &'a crate::pcr_policy::PolicyKeys,
+    /// The build's way to its signer, which holds the keys the build never
+    /// holds (roadmap M15.155): the Secure Boot db key the UKI, its boot
+    /// loader and every kernel module the build makes are signed with
+    /// (Q-137) -- every project has its keys, and nothing is built unsigned
+    /// (Q-405) -- and the machine's two PCR policy keys, which the UKI's
+    /// signed policy is signed with (decision 0065): the first, which the
+    /// machine seals its vault to, and the `ready` phase's, which a person's
+    /// wraps are sealed to.
+    pub signing: &'a crate::signing::Signing,
     /// What ends the build when its own process is stuck past a stage's limit
     /// (decision 0051): the command line says why and exits. None leaves it
     /// to run on, said in the log.
@@ -660,8 +661,7 @@ impl std::fmt::Debug for Delivery<'_> {
                 &self.service_base.map(atomos_oci::image::Layer::digest),
             )
             .field("builder", &self.builder)
-            .field("signer", self.signer)
-            .field("policy", self.policy)
+            .field("signing", self.signing)
             .finish_non_exhaustive()
     }
 }
@@ -892,16 +892,16 @@ fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
         .ok_or(Error::Unversioned)
 }
 
-/// The certificate of the key `signer`, which signs the UKI, laid in the
-/// root dm-verity holds: what the running system admits a version by
-/// (roadmap M8.51).
+/// The certificate of the db key, which signs the UKI, as `signing`'s
+/// signer answers it, laid in the root dm-verity holds: what the running
+/// system admits a version by (roadmap M8.51).
 ///
 /// # Errors
 ///
+/// [`Error::Signing`] where the signer could not be asked;
 /// [`Error::Signers`]: what the root refused.
-fn signers_laid(rootfs: &mut Rootfs, signer: &crate::secure_boot::Signer) -> Result<(), Error> {
-    deliver::signers(rootfs, signer.certificate_pem())
-        .map_err(|error| Error::Signers(Box::new(error)))
+fn signers_laid(rootfs: &mut Rootfs, signing: &crate::signing::Signing) -> Result<(), Error> {
+    deliver::signers(rootfs, signing.db()?.pem()).map_err(|error| Error::Signers(Box::new(error)))
 }
 
 /// The version -- the moment of the build's inputs `upstream`, or the one
@@ -944,11 +944,11 @@ fn booting(
     Ok((version, loader))
 }
 
-/// `bytes` signed with the build's db key (Q-137).
+/// `bytes` signed with the build's db key (Q-137), by its signer.
 fn signed(delivery: &Delivery<'_>, bytes: Vec<u8>) -> Result<Vec<u8>, Error> {
     // The signing's phase on a command's timeline (roadmap M15.49).
     let _signing = atomos_journal::span!(Info, "sign");
-    delivery.signer.sign(bytes).map_err(Error::from)
+    delivery.signing.uki(bytes).map_err(Error::from)
 }
 
 /// The image's actions after the steps, as a run of several machines
@@ -1059,7 +1059,7 @@ fn held(
     let packing = asked_to_pack((config, registry), delivery)?;
     let mut assembled = assembled(
         (config, registry, sources),
-        (sandbox, delivery.signer),
+        (sandbox, delivery.signing),
         (cache, delivery.accounting),
         prepared,
         at,
@@ -1081,7 +1081,7 @@ fn held(
         (delivery.version, &assembled.upstream),
         &mut assembled.rootfs,
     )?;
-    signers_laid(&mut assembled.rootfs, delivery.signer)?;
+    signers_laid(&mut assembled.rootfs, delivery.signing)?;
 
     // The last moment at which every rule of the audit can be asked: every
     // step has run, the vault is in, and dpkg's database, which a rule reads,
@@ -1299,7 +1299,7 @@ fn bootable(
             world: &world,
             breakers: &breakers,
         },
-        delivery.policy,
+        delivery.signing,
     )
     .map_err(Error::from)
 }
@@ -1910,7 +1910,7 @@ const VAULT: &str = atomos_config::schema::vault::CARRIED;
 
 /// Derive the plan, and run the steps on a tree that starts empty, a step
 /// that signs what it installs -- the OpenZFS module (decision 0054) --
-/// signing with `signer`, the db key.
+/// asking `signing`'s signer for each signature.
 ///
 /// Everything [`build`] does except making something of the result,
 /// fetching by a scheduler of its own of the standard settings, every
@@ -1922,7 +1922,7 @@ const VAULT: &str = atomos_config::schema::vault::CARRIED;
 /// [`Error`], naming which piece failed and what it said.
 pub fn assemble(
     (config, registry, sources): (&Claimed, &Registry, &Sources),
-    (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
+    (sandbox, signing): (&dyn Sandbox, &crate::signing::Signing),
     cache: &Cache,
     given: &material::Given,
     progress: &dyn Progress,
@@ -1931,7 +1931,7 @@ pub fn assemble(
     let building = (config, registry, sources);
     assemble_locked(
         building,
-        (sandbox, signer),
+        (sandbox, signing),
         cache,
         (given, None),
         progress,
@@ -1949,13 +1949,13 @@ pub fn assemble(
 /// As [`assemble`].
 pub fn assemble_locked(
     (config, registry, sources): (&Claimed, &Registry, &Sources),
-    (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
+    (sandbox, signing): (&dyn Sandbox, &crate::signing::Signing),
     cache: &Cache,
     (given, locking): (&material::Given, Option<crate::lock::Locking>),
     progress: &dyn Progress,
     checked: atomos_cryptography::tls::revocation::Checked,
 ) -> Result<Assembled, Error> {
-    let material = Material::produced(&Material::wanted(config), given)?;
+    let material = Material::produced(&Material::wanted(config), given, signing)?;
     let fetcher = atomos_oci::fetch::Fetcher::alone(checked);
     // A command of its own: no proof made before.
     let prepared = prepare(
@@ -1977,7 +1977,7 @@ pub fn assemble_locked(
         |watching| {
             assembled(
                 (config, registry, sources),
-                (sandbox, signer),
+                (sandbox, signing),
                 (cache, &accounting),
                 prepared,
                 stages.at(),
@@ -2006,7 +2006,7 @@ const UNRECORDED: &str = "the steps were run for no record of a build";
 /// [`Error`], naming which piece failed and what it said.
 pub fn recipes(
     (config, registry, sources): (&Claimed, &Registry, &Sources),
-    (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
+    (sandbox, signing): (&dyn Sandbox, &crate::signing::Signing),
     cache: &Cache,
     prepared: Prepared,
     progress: &dyn Progress,
@@ -2025,7 +2025,7 @@ pub fn recipes(
         |watching| {
             assembled(
                 (config, registry, sources),
-                (sandbox, signer),
+                (sandbox, signing),
                 (cache, &accounting),
                 prepared,
                 stages.at(),
@@ -2298,10 +2298,38 @@ fn supplied(
     Ok((reach, supply))
 }
 
+/// What a step of `plan` that builds from source is given besides
+/// (decision 0056): the store `cache`, the way to the build's signer
+/// `signing`, and its sources fetched over HTTPS as the packages are, as
+/// `fetching` fetches -- and what signs the plan's kernel modules,
+/// where a step of it signs any: the module certificate's SHA-256, which
+/// every step after the first that signs is kept under (be6a091a745,
+/// docs/build/cache.md), asked of the signer only then, so that a plan that
+/// signs nothing asks no key.
+fn recipes_for<'a>(
+    (plan, registry): (&plan::Plan, &Registry),
+    (cache, signing): (&'a Cache, &'a crate::signing::Signing),
+    fetching: &crate::download::Fetching<'a>,
+) -> Result<crate::facility::Recipes<'a>, Error> {
+    let signs = plan.steps.iter().any(|planned| {
+        registry
+            .get(planned.module)
+            .is_some_and(atomos_modulekit::module::Module::signs_kernel_modules)
+    });
+    let signed_by = if signs {
+        Some(signing.module_signer()?.fingerprint())
+    } else {
+        None
+    };
+    let signer = (signing, signed_by);
+    let fetched = (fetching.fetch, fetching.files);
+    Ok(crate::facility::Recipes::new(cache, signer, fetched))
+}
+
 /// [`assemble`], with the plan already derived and every stage's place known.
 fn assembled(
     (config, registry, sources): (&Claimed, &Registry, &Sources),
-    (sandbox, signer): (&dyn Sandbox, &crate::secure_boot::Signer),
+    (sandbox, signing): (&dyn Sandbox, &crate::signing::Signing),
     (cache, accounting): (&Cache, &crate::accounting::Accounting),
     mut prepared: Prepared,
     at: &At,
@@ -2345,10 +2373,7 @@ fn assembled(
     let (mut plan, pins) = pinned((&asked, registry), (plan, aux), taken, at, progress)?;
     grown(&mut plan, &weights);
     let admitted = crate::lock::admitted(locking.as_ref());
-    // What a step that builds from source is given besides (decision 0056):
-    // the store, the db key, and its sources fetched over HTTPS as the
-    // packages are. Its environment is laid as every root is.
-    let recipes = crate::facility::Recipes::new(&cache, signer, (&downloaded, &fetcher));
+    let recipes = recipes_for((&plan, registry), (&cache, signing), &fetching)?;
     let supplies = run::Supplies {
         catalogue: &supply.catalogue,
         universe: &universe,

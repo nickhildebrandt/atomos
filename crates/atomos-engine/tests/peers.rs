@@ -34,7 +34,8 @@ const PEERED: (&str, &str) = (
 #[ignore = "an oracle: needs wg, wg-quick, ip and unshare, and the mechanism stage runs it"]
 fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     let config = common::on(PEERED.0, PEERED.1);
-    let material = Material::produced(&Material::wanted(&config), &Given::new()).expect("a key");
+    let material = Material::produced(&Material::wanted(&config), &Given::new(), common::signing())
+        .expect("a key");
     let (_, device) = material.pairs().next().expect("the device's pair");
     let server = WireGuardPair::made(atomos_cryptography::policy::keys::KeyKind::WireGuardAccess)
         .expect("the server's");
@@ -43,7 +44,7 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
         &config,
         access,
         &access.peers.value[0],
-        device.private(),
+        device.private().expect("a peer's, the build's"),
         server.public(),
     )
     .expect("a file");
@@ -92,7 +93,7 @@ fn wireguard_takes_the_file_a_device_is_handed_as_the_build_meant_it() {
     let interface: Vec<&str> = lines.next().expect("the interface").split('\t').collect();
     assert_eq!(
         interface[0],
-        device.private().trim(),
+        device.private().expect("a peer's").trim(),
         "the device's own key"
     );
     assert_eq!(

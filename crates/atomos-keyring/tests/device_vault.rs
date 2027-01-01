@@ -24,6 +24,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock, mpsc};
 
 use atomos_cryptography::certificate::{self, Certificate};
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tls::Uninterrupted;
@@ -1168,6 +1172,10 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
 
 /// Verifies: REQ-VAULT-149. Technique: partition. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     // Q-263: the time service's server's, to serve NTS with -- issued at
     // every start from the machine's issuing intermediate its vault holds
@@ -1255,6 +1263,10 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
     // Decision 0128: Kea's failover between a router pair's members --
     // issued at every start from the pair's own authority, which the vault

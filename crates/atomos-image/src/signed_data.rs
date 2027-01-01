@@ -34,6 +34,11 @@
 //! both, so that a version signed by the next key is admitted by a machine
 //! that still runs one signed by the first (roadmap M8.51, item 5).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+
 use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::Certificate;
 use atomos_cryptography::cms::{self, Attributes, Content, Draft, Identifier};
@@ -63,6 +68,19 @@ pub enum Error {
     /// The image could not be read or signed.
     #[error(transparent)]
     Image(#[from] authenticode::Error),
+
+    /// A signature a signer answered that this certificate's key did not
+    /// make of what it was asked to sign: never laid into what is signed.
+    #[error(
+        "secure boot: the signature answered for {what} was not made with the key of the \
+         certificate {signer}"
+    )]
+    Unbelieved {
+        /// What was signed: a UKI, a module.
+        what: &'static str,
+        /// The certificate, by its SHA-256.
+        signer: String,
+    },
 
     /// The `SignedData` could not be written: the key would not sign.
     #[error("secure boot: the signature could not be written")]
@@ -197,31 +215,79 @@ impl Signatory {
     }
 
     /// `image`, signed with `key`, this certificate's key, as Authenticode
-    /// has it: the `SignedData` over its hash in its certificate table.
+    /// has it: the `SignedData` over its hash in its certificate table --
+    /// for a holder of the key, which a build never is.
     ///
     /// # Errors
     ///
     /// [`Error::Image`] for an image the signature cannot be put in, and
     /// [`Error::Unwritten`] where the key cannot sign.
     pub fn signed(&self, image: Vec<u8>, key: &PrivateKey) -> Result<Vec<u8>, Error> {
-        let unsigned = authenticode::unsigned(image)?;
-        let hash = hashed(unsigned.covered());
-        let signature = self.authenticode(&hash)?.sign(&[cms::Key::Private(key)])?;
-        Ok(unsigned.signed(&signature)?)
+        let (unsigned, hash) = authenticode_hash(image)?;
+        let signature = key
+            .sign(&self.authenticode_message(&hash)?)
+            .map_err(cms::Unwritten::from)?;
+        self.signed_by(unsigned, &hash, &signature)
+    }
+
+    /// What the key signs for an image of the Authenticode hash `hash`: the
+    /// signed attributes of its `SignedData`, as the `SET` they are --
+    /// built from the hash by whoever holds the key, never handed to it
+    /// (roadmap M15.155).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unwritten`] where the policy writes no such `SignedData`.
+    pub fn authenticode_message(&self, hash: &[u8; 32]) -> Result<Vec<u8>, Error> {
+        let draft = self.authenticode(hash)?;
+        // Authenticode's one signer always signs attributes.
+        let message = draft.to_be_signed(0).ok_or(cms::Unwritten::Attributeless)?;
+        Ok(message.to_vec())
+    }
+
+    /// `unsigned`, whose Authenticode hash is `hash`, carrying the
+    /// `SignedData` of `signature` -- once the signature is shown to be
+    /// this certificate's key's over [`Self::authenticode_message`]: what a
+    /// build lays into an image with a signature its signer answered.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unbelieved`] for a signature the key did not make of it,
+    /// [`Error::Image`] for an image the signature cannot be put in.
+    pub fn signed_by(
+        &self,
+        unsigned: authenticode::Unsigned,
+        hash: &[u8; 32],
+        signature: &[u8],
+    ) -> Result<Vec<u8>, Error> {
+        let draft = self.authenticode(hash)?;
+        let message = draft.to_be_signed(0).ok_or(cms::Unwritten::Attributeless)?;
+        if !self.public.verify(message, signature) {
+            return Err(self.unbelieved("a UKI"));
+        }
+        Ok(unsigned.signed(&draft.finish(&[signature])?)?)
     }
 
     /// The `SignedData` the kernel reads after `module` ([decision 0054]),
-    /// signed with `key`, this certificate's: detached -- its content plain
-    /// data, not carried -- with no certificates and no signed attributes,
-    /// the signer by issuer and serial number, RSA over the module's
-    /// SHA-256, as the kernel's own `scripts/sign-file` writes it.
+    /// carrying `signature`, this certificate's key's over the module's
+    /// SHA-256: detached -- its content plain data, not carried -- with no
+    /// certificates and no signed attributes, the signer by issuer and
+    /// serial number, RSA over the module's SHA-256, as the kernel's own
+    /// `scripts/sign-file` writes it. The kernel refuses a module's
+    /// signature that carries signed attributes, so what is signed is the
+    /// module's digest itself.
     ///
     /// [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
     ///
     /// # Errors
     ///
-    /// [`Error::Unwritten`] where the key cannot sign.
-    pub fn detached(&self, module: &[u8], key: &PrivateKey) -> Result<Vec<u8>, Error> {
+    /// [`Error::Unbelieved`] for a signature the key did not make of the
+    /// module; [`Error::Unwritten`] where the policy writes no such
+    /// `SignedData`.
+    pub fn detached_by(&self, module: &[u8], signature: &[u8]) -> Result<Vec<u8>, Error> {
+        if !self.public.verify(module, signature) {
+            return Err(self.unbelieved("a kernel module"));
+        }
         Ok(Draft::new(
             Content::Detached(module),
             vec![cms::Signer {
@@ -231,7 +297,15 @@ impl Signatory {
             &[],
             Attributes::None,
         )?
-        .sign(&[cms::Key::Private(key)])?)
+        .finish(&[signature])?)
+    }
+
+    /// A signature of `what` that is not this certificate's key's.
+    fn unbelieved(&self, what: &'static str) -> Error {
+        Error::Unbelieved {
+            what,
+            signer: self.named(),
+        }
     }
 
     /// The `SignedData` of Authenticode that vouches for an image of
@@ -378,6 +452,18 @@ impl Vouching {
                 .join(" and "),
         })
     }
+}
+
+/// `image` made ready to carry a signature, and its Authenticode hash: what
+/// a build asks its signer to sign ([`Signatory::signed_by`]).
+///
+/// # Errors
+///
+/// [`Error::Image`] for no PE image a signature can be put in.
+pub fn authenticode_hash(image: Vec<u8>) -> Result<(authenticode::Unsigned, [u8; 32]), Error> {
+    let unsigned = authenticode::unsigned(image)?;
+    let hash = hashed(unsigned.covered());
+    Ok((unsigned, hash))
 }
 
 /// The Authenticode hash of an image whose `covered` ranges a signature

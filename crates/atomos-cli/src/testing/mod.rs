@@ -950,8 +950,20 @@ impl Built {
         Ok(neighbours)
     }
 
-    /// It, as another machine of its project boots it beside one under test.
+    /// It, as another machine of its project boots it beside one under
+    /// test, enrolled under the keys of the signer of the run it starts
+    /// ([`enrolling::the_run_s_signer`]).
     fn beside(&self, name: &str) -> Result<Neighbour, Error> {
+        self.beside_by(name, enrolling::the_run_s_signer()?)
+    }
+
+    /// [`Self::beside`], the run's keys it is enrolled under held by
+    /// `signing`.
+    fn beside_by(
+        &self,
+        name: &str,
+        signing: atomos_engine::signing::Signing,
+    ) -> Result<Neighbour, Error> {
         let uki = &self.made.uki;
         let carried = carried(uki)?;
         let file = self.place.file().display().to_string();
@@ -962,7 +974,7 @@ impl Built {
             path: uki.clone(),
             vault: handing::copy_of(self.made.vault.as_ref()),
             another: false,
-            enrolled: enrolling::enrolled(Some(&self.project_keys), &file)?,
+            enrolled: enrolling::enrolled(Some(&self.project_keys), &file, signing)?,
         })
     }
 }

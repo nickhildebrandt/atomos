@@ -2,7 +2,7 @@
 
 //! What the tests of a test image share: an image that ships, laid out as
 //! a build lays it out -- the engine's delivery, around an image tree of the
-//! least a kernel needs, with an init, a stub and a policy key of the test
+//! least a kernel needs, with an init, a stub and a signer of the test
 //! binary's own -- and an archive of the initrd read back as `cpio(5)`
 //! says one is written.
 
@@ -118,13 +118,21 @@ pub(crate) const AIRED: [atomos_test_image::fitting::Aired<'static>; 2] = [
     },
 ];
 
-/// The PCR policy keys of the test binary's own (decision 0065), made once:
-/// RSA-2048 takes a moment, and every image a test makes signs its policy.
-pub(crate) fn policy_keys() -> &'static atomos_engine::pcr_policy::PolicyKeys {
-    static KEY: std::sync::OnceLock<atomos_engine::pcr_policy::PolicyKeys> =
+/// The signer of the test binary's own (decision 0065, roadmap M15.155):
+/// keys of the run's own, made once -- RSA takes a moment, and every image
+/// a test makes signs its policy with the two PCR policy keys -- and held
+/// on a thread of its own, which every test asks as a build asks its
+/// signer.
+pub(crate) fn signing() -> &'static atomos_engine::signing::Signing {
+    static SIGNING: std::sync::OnceLock<atomos_engine::signing::Signing> =
         std::sync::OnceLock::new();
-    KEY.get_or_init(|| {
-        atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own")
+    SIGNING.get_or_init(|| {
+        atomos_engine::signing::Signing::new(
+            atomos_build_signer::Keys::of_a_test_run()
+                .expect("keys of the run's own")
+                .on_a_thread()
+                .expect("a thread of its own"),
+        )
     })
 }
 
@@ -285,7 +293,7 @@ pub(crate) fn uki_of(
             world,
             breakers: "the breakers\n",
         },
-        policy_keys(),
+        signing(),
     )
 }
 
@@ -347,7 +355,6 @@ pub(crate) fn entries_of(archive: &[u8]) -> Vec<(String, Vec<u8>)> {
 pub(crate) fn layer_of(shipped: &[u8], tested: &[u8]) -> Vec<u8> {
     use atomos_image::uki::{Section, carried};
     let alone =
-        atomos_engine::pcr_policy::unlaid(carried(shipped, Section::Initrd).expect("an initrd"))
-            .len();
+        atomos_image::pcr::unlaid(carried(shipped, Section::Initrd).expect("an initrd")).len();
     carried(tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
 }

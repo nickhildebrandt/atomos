@@ -680,9 +680,10 @@ pub enum Error {
     )]
     Unbuilt(&'static str),
 
-    /// The image's PCR policy could not be signed (decision 0065).
+    /// The image's PCR policy could not be signed (decision 0065): its
+    /// signer could not be asked, or refused.
     #[error("the signed PCR policy")]
-    Policy(#[from] crate::pcr_policy::Error),
+    Policy(#[from] crate::signing::Error),
 
     /// The image's stub takes an initrd a boot loader registered before
     /// it, or names no release ([`stub_held`]).
@@ -1096,11 +1097,11 @@ pub struct Testable<'a> {
 /// The file a machine is started from, not yet signed for Secure Boot: the
 /// kernel, an initramfs with the init and the drivers it needs, the command
 /// line naming the system in its slot by `verity` (decision 0061), and its
-/// PCR policy signed with `policy`, the machine's two keys -- the first's
-/// public half in `.pcrpkey`, the `ready` phase's in an archive at the end
-/// of the initramfs, and PCR 11 as the stub will measure this image signed
-/// by each key for its own phase of the boot, in `.pcrsig` (decision
-/// 0065).
+/// PCR policy signed by `policy`, the signer of the machine's two keys --
+/// the first's public half in `.pcrpkey`, the `ready` phase's in an archive
+/// at the end of the initramfs, and PCR 11 as the stub will measure this
+/// image signed by each key for its own phase of the boot, in `.pcrsig`
+/// (decision 0065).
 ///
 /// # Errors
 ///
@@ -1112,7 +1113,7 @@ pub fn bootable(
     init: &[u8],
     booted: Booted<'_>,
     testable: Testable<'_>,
-    policy: &crate::pcr_policy::PolicyKeys,
+    policy: &crate::signing::Signing,
 ) -> Result<Vec<u8>, Error> {
     stub_held(&parts.stub)?;
     let cmdline = cmdline(booted, parts.measurement.is_some());
@@ -1193,28 +1194,26 @@ pub fn bootable(
     )
 }
 
-/// What an image laid out under the PCR policy keys `keys` carries of them
-/// (decision 0065): the first key's public half, for `.pcrpkey`, and the
-/// archive of the `ready` phase's that ends its initramfs.
+/// What an image laid out under the PCR policy keys `signing`'s signer
+/// holds carries of them (decision 0065): the first key's public half, for
+/// `.pcrpkey`, and the archive of the `ready` phase's that ends its
+/// initramfs, as the signer answers their public halves.
 ///
 /// # Errors
 ///
-/// A key that cannot give its public half, or an archive that cannot be
-/// written.
+/// What asking the signer said, a public half no TPM loads or one answered
+/// for both phases, or an archive that cannot be written.
 fn published(
-    keys: &crate::pcr_policy::PolicyKeys,
-) -> Result<(Vec<u8>, Vec<u8>), crate::pcr_policy::Error> {
-    Ok((
-        keys.key(atomos_image::pcr::Phase::Moment).public_pem()?,
-        keys.laid()?,
-    ))
+    signing: &crate::signing::Signing,
+) -> Result<(Vec<u8>, Vec<u8>), crate::signing::Error> {
+    Ok((signing.policy()?.pem().to_vec(), signing.laid()?))
 }
 
 /// A UKI laid out from `stub`: the sections `measured`, in order, the
 /// public half of `policy`'s first key in `.pcrpkey` where there is a
 /// policy, the kernel and initramfs of `booted` -- the initramfs ended with
 /// the archive of the `ready` phase's key where there is a policy
-/// ([`crate::pcr_policy::PolicyKeys::laid`]) -- and every image's two
+/// ([`crate::signing::Signing::laid`]) -- and every image's two
 /// profiles (decision 0260): the system's, with PCR 11 as the stub will
 /// measure the image started in it signed with `policy`'s keys, each for
 /// its own phase, in `.pcrsig`, and atomos Setup's, its command line
@@ -1232,13 +1231,13 @@ fn published(
 /// # Errors
 ///
 /// [`Error::Uki`] where the stub has no room for the sections, and the
-/// [`Error::Policy`] where a policy key cannot give its public half or
-/// sign.
+/// [`Error::Policy`] where the signer of the policy keys cannot be asked
+/// for a public half or a signature, or refuses.
 pub fn laid_out(
     stub: &[u8],
     measured: &[Payload<'_>],
     (booted, setup): ((&[u8], &[u8]), &[u8]),
-    policy: Option<&crate::pcr_policy::PolicyKeys>,
+    policy: Option<&crate::signing::Signing>,
 ) -> Result<Vec<u8>, Error> {
     let (linux, initrd) = booted;
     let (public, ready) = policy.map(published).transpose()?.unzip();
@@ -1274,7 +1273,7 @@ pub fn laid_out(
     };
     let unsigned = laid(None)?;
     match policy {
-        Some(policy) => laid(Some(&policy.signed(&unsigned)?)),
+        Some(policy) => laid(Some(&policy.pcr_signature(&unsigned)?)),
         None => Ok(unsigned),
     }
 }
@@ -1409,9 +1408,10 @@ pub fn section_of(image: &[u8], section: Section) -> Result<&[u8], Error> {
 
 /// A test image (decision 0065) -- what `atomos_test_image::tested` made,
 /// which carries no signed PCR policy -- laid out again with one: the public
-/// half of `policy`'s first key, a pair of the run's own, in `.pcrpkey`, the
-/// `ready` phase's at the end of the initramfs, and PCR 11 as the stub will
-/// measure the image signed by each for its phase, in `.pcrsig`. So the machine a
+/// half of `policy`'s first key, a key of the run's own its signer holds, in
+/// `.pcrpkey`, the `ready` phase's at the end of the initramfs, and PCR 11
+/// as the stub will measure the image signed by each for its phase, in
+/// `.pcrsig`. So the machine a
 /// test boots seals to the TPM, and opens again, what a machine seals and
 /// opens -- its SSH host key where no vault keeps it -- while nothing a
 /// test makes opens what a machine sealed to its own key. Every other
@@ -1421,14 +1421,14 @@ pub fn section_of(image: &[u8], section: Section) -> Result<&[u8], Error> {
 /// build makes it, so an image a test laid out without profiles gains
 /// them; the same image and keys, the same bytes (§13), and an image given
 /// a policy already given this one alone -- the archive of the other
-/// `ready` key taken from its initramfs ([`crate::pcr_policy::unlaid`]).
+/// `ready` key taken from its initramfs ([`atomos_image::pcr::unlaid`]).
 ///
 /// # Errors
 ///
 /// [`Error::Uki`] for a file that is not a UKI this project made,
 /// [`Error::Unbuilt`] for one without a section every such image carries,
 /// and [`Error::Policy`] where the policy cannot be signed.
-pub fn with_policy(image: &[u8], policy: &crate::pcr_policy::PolicyKeys) -> Result<Vec<u8>, Error> {
+pub fn with_policy(image: &[u8], policy: &crate::signing::Signing) -> Result<Vec<u8>, Error> {
     let measured = SECTIONS
         .into_iter()
         .map(|section| {
@@ -1445,7 +1445,7 @@ pub fn with_policy(image: &[u8], policy: &crate::pcr_policy::PolicyKeys) -> Resu
             (
                 section_of(image, Section::Linux)?,
                 // An image given a policy already is given this one alone.
-                crate::pcr_policy::unlaid(section_of(image, Section::Initrd)?),
+                atomos_image::pcr::unlaid(section_of(image, Section::Initrd)?),
             ),
             &setup_line(section_of(image, Section::Cmdline)?),
         ),

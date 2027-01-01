@@ -492,6 +492,10 @@ pub(crate) mod tests {
 
     /// A P-384 key nobody has seen, the scheme the policy verifies from
     /// any party.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     fn p384() -> Jwk {
         let der = PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384))
             .and_then(|key| key.public())

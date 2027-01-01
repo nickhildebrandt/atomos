@@ -888,6 +888,10 @@ fn a_primary_cut_off_inside_the_handshake_is_out_of_reach_not_without_tls() {
 /// profile of the test world, a server's as the Web PKI issues one, under an
 /// authority of its own, each over a P-384 key, valid for a day: the
 /// authority's certificate, the server's certificate and its key, PEM.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn certified_for_address(address: &str) -> (String, String, String) {
     use atomos_cryptography::certificate::Issuer;
     use atomos_cryptography::key::PrivateKey;

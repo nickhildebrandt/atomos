@@ -322,6 +322,10 @@ fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
 /// coarse clock's, a tick behind it just after a second turns (40,172 of
 /// 17.2 million reads on atomos-build, 2026-12-24, up to 4.0 ms past the
 /// second): the leaf had not yet begun.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
     let issuing =
         PrivateKey::read_pem(by.key().expose_secret().as_bytes()).expect("the intermediate's key");
@@ -1087,6 +1091,10 @@ fn a_cluster_s_authorities_are_every_file_k3s_takes_kept_whole_and_read_back() {
 /// issued a client certificate of the clients' authority alone, named as
 /// the user, with a key of its own (decision 0389).
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_user_s_certificate_is_the_clients_authority_s_for_a_year_named_as_the_user() {
     let now = SystemTime::now();
     let made = Cluster::made("office", now).expect("made");
@@ -1148,6 +1156,10 @@ fn a_user_s_certificate_is_issued_for_a_program_of_atomos_s_alone() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn each_authority_is_a_root_of_its_own_over_p_384_for_ten_years_named_for_its_cluster() {
     let now = SystemTime::now();
     let made = Cluster::made("office", now).expect("made");
@@ -1215,6 +1227,10 @@ fn the_entry_is_named_for_the_site() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn what_is_not_a_cluster_s_authorities_is_refused_with_what_is_wrong() {
     let made = cluster();
     let entry = entry_of(&made);

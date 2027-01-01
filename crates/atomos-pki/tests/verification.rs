@@ -27,6 +27,10 @@ const NOW: i64 = 1_797_897_600;
 
 /// A chain of the project's: its root and an intermediate for `usage`,
 /// with the intermediate's key.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 struct Chain {
     domain: ProjectDomain,
     root: Certificate,
@@ -103,6 +107,10 @@ impl Chain {
     }
 
     /// The same, with `subject` its common name.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     fn signed(
         &self,
         subject: Option<&str>,
