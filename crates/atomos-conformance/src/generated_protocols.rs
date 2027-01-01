@@ -30,16 +30,20 @@ const ID: &str = "C-GENERATED-3";
 const PLACES: &[&str] = &[WEB.options.schema, WEB.rust, WEB.cpp];
 
 /// A small schema at the browser's protocol's place, for the cases: two
-/// messages a side, and the two records the browser's protocol names as
-/// carrying a secret. The tree's own schema is the lint stage's to hold.
+/// messages a side, a record of each secret the browser's protocol names,
+/// and the rules it names public. The tree's own schema is the lint
+/// stage's to hold.
 const SCHEMA: &str = concat!(
     "; What the surface says.\ncommand = hello / bye\n\n",
     "; What the engine host says.\nevent = hi / farewell\n\n",
     "; A greeting.\nhello = [0]\n\n; A leave-taking.\nbye = [1]\n\n",
     "; A greeting's answer.\nhi = [0]\n\n; A leave-taking's answer.\n",
     "farewell = [1]\n\n",
-    "; A PIN.\nwebauthn-pin = [secret: tstr .size (4..63)]\n\n",
-    "; A field's value.\nfield-value = [field: 0..9, secret: tstr .size (0..9)]\n",
+    "; A PIN.\npin = tstr .size (4..63)\n\n; A password.\npassword = tstr .size (0..9)\n\n",
+    "; A value filled.\nfilled-value = tstr .size (0..9)\n\n",
+    "; A login.\nlogin = [password: password, pin: pin]\n\n",
+    "; A field's value.\nfield-value = [field: 0..9, value: filled-value]\n\n",
+    "; A digest.\ndigest = bstr .size 2\n\n; A version.\nengine-version = tstr .size (1..9)\n",
 );
 
 /// The schema with a comment added, which its digest takes in.
@@ -49,8 +53,11 @@ const SCHEMA_CHANGED: &str = concat!(
     "; A greeting.\nhello = [0]\n\n; A leave-taking.\nbye = [1]\n\n",
     "; A greeting's answer.\nhi = [0]\n\n; A leave-taking's answer.\n",
     "farewell = [1]\n\n",
-    "; A PIN.\nwebauthn-pin = [secret: tstr .size (4..63)]\n\n",
-    "; A field's value.\nfield-value = [field: 0..9, secret: tstr .size (0..9)]\n",
+    "; A PIN.\npin = tstr .size (4..63)\n\n; A password.\npassword = tstr .size (0..9)\n\n",
+    "; A value filled.\nfilled-value = tstr .size (0..9)\n\n",
+    "; A login.\nlogin = [password: password, pin: pin]\n\n",
+    "; A field's value.\nfield-value = [field: 0..9, value: filled-value]\n\n",
+    "; A digest.\ndigest = bstr .size 2\n\n; A version.\nengine-version = tstr .size (1..9)\n",
     "\n; A comment added, which the digest takes in.\n"
 );
 

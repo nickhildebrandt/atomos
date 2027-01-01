@@ -5065,12 +5065,20 @@ inherited from the workspace, each by the crate it is:
   the lint stage and compares (C-GENERATED-3), so that a schema and its
   code never part (roadmap M22.701).
 - `atomos-web-protocol` depends on `atomos-cbor`, the one CBOR codec its
-  messages are written and read in, and `atomos-confinement`, whose channel
-  and sealed memory files carry them: the seam the browser's surface and
-  its engine host speak over, its Rust generated from its schema by
-  `atomos-cddl` and checked in, never at build time. The surface reads the
-  engine's messages through its one decoder, fuzzed (`decode_web_protocol`),
-  as untrusted (roadmap M22.701).
+  messages are written and read in, `atomos-confinement`, whose channel
+  and sealed memory files carry them, and `atomos-secret`, the one box its
+  secrets -- a password, a PIN, a value the password manager fills -- are
+  held in, whose trait wipes every copy the codec makes in ordinary
+  memory: the seam the browser's surface and its engine host speak over,
+  its Rust generated from its schema by `atomos-cddl` and checked in,
+  never at build time. The schema's rules say what each member holds: a
+  rule the generator's options name a secret is held in
+  `atomos_secret::SecretString`, and no message that holds one is
+  `Clone`; one they name public is printed whole; every other text or
+  byte string is a person's, `wire::Personal`, printed by its length
+  alone (roadmap M22.797). The surface reads the engine's messages
+  through its one decoder, fuzzed (`decode_web_protocol`), as untrusted
+  (roadmap M22.701).
 - `atomos-colour` depends on nothing of this project. It is the one
   reader of ICC profiles and the transforms made of them, by `moxcms`
   (ci/technologies.tsv): the decode helper manages a picture's colours with it

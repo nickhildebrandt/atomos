@@ -6841,6 +6841,7 @@ dependencies = [
  "atomos-cbor",
  "atomos-confinement",
  "atomos-hexadecimal",
+ "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

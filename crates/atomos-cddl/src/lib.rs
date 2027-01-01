@@ -42,6 +42,23 @@
 //! same types for Chromium's tree. Both carry the schema's FNV-1a of 128
 //! bits, the first message each side sends ([`generate`]).
 //!
+//! # Secrets and a person's data
+//!
+//! The options name the rules whose values are secrets -- a password, a
+//! PIN -- once, as they name the rules of descriptors (`confidential`, a
+//! name the lexicon of secrets below does not take for one's value): every
+//! member whose rule is one, through any alias, is a secret, which the
+//! Rust holds in `atomos_secret::SecretString` -- in secret memory, wiped
+//! when it goes, its `Debug` the type and `withheld` -- and no record or
+//! message that holds one is `Clone`, so that no copy of it is made by a
+//! clone of the message. Every other text or byte string is a person's
+//! -- an address they visit, a page's words, what they typed -- held in
+//! the crate's `wire::Personal`, whose `Debug` says its length alone, but
+//! where its rule is named public: the schema's digest, the engine's
+//! version. A member named as a secret by the words of CONTRIBUTING §5d
+//! rule 48 whose rule is none of the secrets is refused
+//! ([`Error::Unsecret`]): the name and the rule cannot disagree.
+//!
 //! The crate does no input or output: `cargo xtask generate web-protocol`
 //! (`atomos-manual-build`) reads the schema and writes the files
 //! [`protocols`] names; the lint stage's rule C-GENERATED-3 generates them
@@ -61,9 +78,10 @@
 //! let options = Options {
 //!     schema: "ping.cddl",
 //!     descriptors: &["sealed-file"],
+//!     confidential: &[],
+//!     public: &[],
 //!     most_message: 65_536,
 //!     roots: &["message"],
-//!     withheld: &[],
 //! };
 //! let output = generate(schema, &options)?;
 //! let (name, module) = &output.rust[0];
@@ -99,14 +117,18 @@ pub struct Options<'a> {
     /// The rules whose names make a member a descriptor, each a kind of
     /// one the receiver holds it to.
     pub descriptors: &'a [&'a str],
+    /// The rules whose names make a member a secret: each an alias of a
+    /// text string, held in `atomos_secret::SecretString`.
+    pub confidential: &'a [&'a str],
+    /// The rules whose names make a member's text or bytes public, printed
+    /// whole by its `Debug`: each an alias of a text or byte string that
+    /// holds nothing of a person's. Every other text or byte string that
+    /// is no secret is a person's.
+    pub public: &'a [&'a str],
     /// The most bytes one message may take, encoded.
     pub most_message: u64,
     /// The choices that are a message of one side.
     pub roots: &'a [&'a str],
-    /// The records that carry a secret: each member of theirs that holds
-    /// text or bytes is named by a word of the secret words' list, so that
-    /// the generated `Debug` withholds it (§5d rule 48).
-    pub withheld: &'a [&'a str],
 }
 
 /// The files of a protocol.
@@ -134,17 +156,18 @@ pub enum Error {
     /// whose file would be another's.
     #[error("{0}, named as a message, takes the name of the codecs' own module")]
     Reserved(String),
-    /// A record the options name as carrying a secret is none of the
-    /// schema's.
-    #[error("{0}, named as withheld, is no record of the schema")]
-    Unrecorded(String),
-    /// A member of a record that carries a secret holds text or bytes and
-    /// is named by no word of the secret words' list: its derived `Debug`
-    /// would print it.
-    #[error(
-        "{record}.{member} holds text or bytes of a record that carries a secret, and its name says no secret"
-    )]
-    Unwithheld {
+    /// A rule the options name as a secret or as public is no alias of the
+    /// schema: none of its rules, or a record, a choice or an enumeration.
+    #[error("{0}, named as a secret or as public, is no alias of the schema")]
+    Unheld(String),
+    /// A rule the options name both as a secret and as public.
+    #[error("{0} is named both as a secret and as public")]
+    Both(String),
+    /// A member named as a secret by the words of CONTRIBUTING §5d rule 48
+    /// whose value holds text or bytes, and whose rule is none of the
+    /// secrets: it would be held as plain text.
+    #[error("{record}.{member} is named as a secret, and its rule is none of the secrets")]
+    Unsecret {
         /// The record.
         record: String,
         /// The member.
@@ -165,19 +188,36 @@ pub enum Error {
 /// # Errors
 ///
 /// A text that is no schema, rules that describe no protocol, a root that
-/// is no choice of them or takes the codecs' own module's name, or a
-/// record that carries a secret and is none of the schema's or names a
-/// member that holds one otherwise.
+/// is no choice of them or takes the codecs' own module's name, a rule
+/// named a secret or public that is no alias of the schema or is named
+/// both, or a member named as a secret whose rule is none of the secrets.
 pub fn generate(text: &str, options: &Options<'_>) -> Result<Output, Error> {
     let schema = reader::read(text).map_err(Error::Refused)?;
+    if let Some(both) = options
+        .confidential
+        .iter()
+        .find(|secret| options.public.contains(*secret))
+    {
+        return Err(Error::Both((*both).to_owned()));
+    }
     let model = model::model(
         &schema,
         &model::Options {
             descriptors: options.descriptors,
+            confidential: options.confidential,
+            public: options.public,
             most_message: options.most_message,
         },
     )
     .map_err(Error::Unmodelled)?;
+    // An alias is a rule of the schema the model made no definition of.
+    for held in options.confidential.iter().chain(options.public) {
+        let alias =
+            schema.rules.iter().any(|rule| rule.name == *held) && model.definition(held).is_none();
+        if !alias {
+            return Err(Error::Unheld((*held).to_owned()));
+        }
+    }
     for root in options.roots {
         let found = model.definitions.iter().any(|definition| {
             definition.name == *root && matches!(definition.kind, model::Kind::Choice(_))
@@ -189,17 +229,12 @@ pub fn generate(text: &str, options: &Options<'_>) -> Result<Output, Error> {
             return Err(Error::Reserved((*root).to_owned()));
         }
     }
-    for withheld in options.withheld {
-        let record = model
-            .record(withheld)
-            .ok_or_else(|| Error::Unrecorded((*withheld).to_owned()))?;
-        if let Some(open) = record
-            .fields
-            .iter()
-            .find(|field| rust::holds_data(&field.shape) && !rust::withheld(field))
+    for definition in &model.definitions {
+        if let model::Kind::Record(record) = &definition.kind
+            && let Some(open) = record.fields.iter().find(|field| rust::unsecret(field))
         {
-            return Err(Error::Unwithheld {
-                record: (*withheld).to_owned(),
+            return Err(Error::Unsecret {
+                record: definition.name.clone(),
                 member: open.name.clone(),
             });
         }

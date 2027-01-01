@@ -81,7 +81,7 @@ pub fn naming(words: &[&str]) -> Naming {
 mod tests {
     use super::{CLEARING_WORDS, MATERIAL_WORDS, Naming, SECRET_WORDS, naming};
 
-    /// Verifies: REQ-WEBPROTOCOL-12. Technique: decision-table. Oracle: specification.
+    /// Verifies: REQ-WEBPROTOCOL-15. Technique: decision-table. Oracle: specification.
     /// A clearing word, or its plural, clears a name before anything; a
     /// secret word or its plural names a secret; a material word names
     /// material in the singular alone; no word of the lists names neither.
@@ -107,7 +107,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-WEBPROTOCOL-12. Technique: exhaustive. Oracle: invariant.
+    /// Verifies: REQ-WEBPROTOCOL-15. Technique: exhaustive. Oracle: invariant.
     /// Every word of each list says what its list does alone, and the lists
     /// are sorted and share no word.
     #[test]

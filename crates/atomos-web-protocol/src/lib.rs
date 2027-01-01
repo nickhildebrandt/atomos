@@ -30,6 +30,18 @@
 //! named by its answer; a request of the engine carries the deadline after
 //! which the engine host refuses by itself.
 //!
+//! # Secrets and a person's data
+//!
+//! What a message carries of a person's is held by its kind, as the schema
+//! names each rule: a password, a PIN and a value the password manager
+//! fills in `atomos_secret::SecretString` -- secret memory, wiped when it
+//! goes, never printed --, no message that holds one `Clone`; every other
+//! text or byte string but the schema's digest and Chromium's version in
+//! [`wire::Personal`], printed by its length alone. Every copy the codec
+//! and the seam make in ordinary memory on the way -- the CBOR values, the
+//! bytes written, the record received -- is wiped before they return
+//! ([`wire`]).
+//!
 //! # Untrusted
 //!
 //! The surface reads every message of the engine host as untrusted input,
@@ -46,6 +58,7 @@
 //! each step in its turn, and asks for a page:
 //!
 //! ```
+//! use atomos_web_protocol::wire::Personal;
 //! use atomos_web_protocol::{Command, Load, Transition, seam};
 //!
 //! let (surface, engine) = seam::pair()?;
@@ -55,12 +68,12 @@
 //! assert_eq!(surface.read_hello()?, "159.0.8154.112");
 //! let load = Load {
 //!     tab: 1,
-//!     url: "https://example.org/".to_owned(),
+//!     url: Personal::new("https://example.org/".to_owned()),
 //!     transition: Transition::Typed,
 //! };
 //! surface.send(&Command::Load(load.clone()), &[])?;
 //! let received = engine.receive()?.expect("a message");
-//! assert_eq!(received.message, Command::Load(load));
+//! assert!(matches!(received.message, Command::Load(read) if read == load));
 //! # Ok::<(), seam::Error>(())
 //! ```
 

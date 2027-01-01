@@ -21,6 +21,11 @@ atomos-cbor = { workspace = true }
 # The channel of records and the sealed memory files beside a record: the
 # seam's transport, shared with the confined helpers' own.
 atomos-confinement = { workspace = true }
+# The one box a secret is held in (decision 0156): a password, a PIN, a
+# value the password manager fills, each in secret memory, wiped when it
+# goes and never printed; and the trait every copy the codec makes in
+# ordinary memory is wiped by.
+atomos-secret = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

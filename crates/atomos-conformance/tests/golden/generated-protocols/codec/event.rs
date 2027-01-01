@@ -37,9 +37,9 @@ impl Item for Hi {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(0_u64),
-        ]))
+        let mut members = wire::Members::with_capacity(1);
+        members.push(Value::from(0_u64));
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -55,9 +55,9 @@ impl Item for Farewell {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(1_u64),
-        ]))
+        let mut members = wire::Members::with_capacity(1);
+        members.push(Value::from(1_u64));
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {

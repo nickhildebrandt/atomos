@@ -3,6 +3,13 @@
 //! The writer: a value in a form -- the preferred serialisation, definite
 //! lengths, and a map's keys in the form's order (RFC 8949 section 4.2.1;
 //! CTAP 2.1 section 8).
+//!
+//! A writing is made in one allocation of its exact length, measured from
+//! the value before a byte is written ([`written_length`]): a vector that
+//! grew as it was written would leave each of its smaller predecessors
+//! behind in freed memory, every byte written so far in it, and a caller
+//! that writes a secret -- a PIN, a password -- wipes the one writing it is
+//! handed, never the copies it was not.
 
 use crate::form::Form;
 use crate::value::Value;
@@ -39,10 +46,10 @@ struct Writing {
 }
 
 impl Writing {
-    /// `value` written in `form`.
+    /// `value` written in `form`, in one allocation of its length.
     fn of(value: &Value, form: Form) -> Self {
         let mut writing = Self {
-            bytes: Vec::new(),
+            bytes: Vec::with_capacity(written_length(value)),
             first_tag: None,
         };
         writing.put(value, form);
@@ -131,4 +138,42 @@ impl Writing {
 /// the targets atomos builds for.
 fn length(length: usize) -> u64 {
     length as u64
+}
+
+/// The bytes the writing of `value` takes, in either form: the forms order
+/// a map's pairs differently and write each the same. Every summand is the
+/// length of bytes, text or items the value already holds in memory, so
+/// the sum is below the address space.
+fn written_length(value: &Value) -> usize {
+    match value {
+        Value::Integer(integer) => head_length(integer.head().1),
+        Value::Bytes(bytes) => head_length(length(bytes.len())) + bytes.len(),
+        Value::Text(text) => head_length(length(text.len())) + text.len(),
+        Value::Array(items) => {
+            head_length(length(items.len())) + items.iter().map(written_length).sum::<usize>()
+        }
+        Value::Map(map) => {
+            head_length(length(map.len()))
+                + map
+                    .iter()
+                    .map(|(key, value)| written_length(key) + written_length(value))
+                    .sum::<usize>()
+        }
+        Value::Tag(number, content) => head_length(*number) + written_length(content),
+        Value::Bool(_) | Value::Null | Value::Undefined => 1,
+        Value::Simple(simple) => head_length(u64::from(simple.value())),
+        Value::Float(float) => 1 + float.narrowest().0.bytes(),
+    }
+}
+
+/// The bytes a head whose argument is `argument` takes, in the fewest that
+/// hold it: one, and one, two, four or eight after it.
+const fn head_length(argument: u64) -> usize {
+    match argument {
+        0..=23 => 1,
+        24..=0xff => 2,
+        0x100..=0xffff => 3,
+        0x1_0000..=0xffff_ffff => 5,
+        _ => 9,
+    }
 }

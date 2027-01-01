@@ -121,6 +121,7 @@ fn named<'a>(shape: &'a Shape, names: &mut Vec<&'a str>) {
         | Shape::Bool
         | Shape::Text { .. }
         | Shape::Bytes { .. }
+        | Shape::Secret { .. }
         | Shape::Descriptor(_) => {}
     }
 }
@@ -183,7 +184,9 @@ fn cpp_type(shape: &Shape) -> String {
     match shape {
         Shape::Integer { low, high } => integer_type(*low, *high).to_owned(),
         Shape::Bool => "bool".to_owned(),
-        Shape::Text { .. } => "std::string".to_owned(),
+        // The engine host holds a secret as Chromium's own code does, which
+        // it hands it to: a text.
+        Shape::Text { .. } | Shape::Secret { .. } => "std::string".to_owned(),
         Shape::Bytes { .. } => "std::vector<uint8_t>".to_owned(),
         Shape::Descriptor(_) => "Descriptor".to_owned(),
         Shape::List { item, .. } => format!("std::vector<{}>", cpp_type(item)),
@@ -206,6 +209,7 @@ fn initialiser(shape: &Shape, model: &Model) -> &'static str {
         }
         Shape::Text { .. }
         | Shape::Bytes { .. }
+        | Shape::Secret { .. }
         | Shape::Descriptor(_)
         | Shape::List { .. }
         | Shape::Optional(_) => "",
@@ -564,7 +568,7 @@ fn write_statement(
         Shape::Bool => {
             let _ = writeln!(out, "{indent}{target}.emplace_back({access});");
         }
-        Shape::Text { least, most } => checked(
+        Shape::Text { least, most, .. } | Shape::Secret { least, most } => checked(
             out,
             "WriteText",
             vec![
@@ -574,7 +578,7 @@ fn write_statement(
                 size(*most),
             ],
         ),
-        Shape::Bytes { least, most } => checked(
+        Shape::Bytes { least, most, .. } => checked(
             out,
             "WriteBytes",
             vec![
@@ -663,12 +667,12 @@ fn read_statement(
             ],
         ),
         Shape::Bool => checked(out, "ReadBool", vec![value.to_owned(), into.to_owned()]),
-        Shape::Text { least, most } => checked(
+        Shape::Text { least, most, .. } | Shape::Secret { least, most } => checked(
             out,
             "ReadText",
             vec![value.to_owned(), size(*least), size(*most), into.to_owned()],
         ),
-        Shape::Bytes { least, most } => checked(
+        Shape::Bytes { least, most, .. } => checked(
             out,
             "ReadBytes",
             vec![value.to_owned(), size(*least), size(*most), into.to_owned()],

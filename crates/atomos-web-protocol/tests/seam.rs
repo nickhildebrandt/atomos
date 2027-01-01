@@ -8,7 +8,7 @@
 use std::os::fd::AsFd;
 
 use atomos_confinement::sealed;
-use atomos_web_protocol::wire::SealedFile;
+use atomos_web_protocol::wire::{Personal, SealedFile};
 use atomos_web_protocol::{Command, Event, FaviconChanged, Load, Transition, seam};
 
 /// Verifies: REQ-WEBPROTOCOL-6, REQ-WEBPROTOCOL-7, REQ-WEBPROTOCOL-9. Technique: state-transition. Oracle: specification.
@@ -40,7 +40,7 @@ fn a_seam_greets_carries_a_message_each_way_and_ends() {
     assert_eq!(surface.read_hello().expect("read"), "159.0.8154.112");
     let load = Load {
         tab: 1,
-        url: "https://example.org/".to_owned(),
+        url: Personal::new("https://example.org/".to_owned()),
         transition: Transition::Typed,
     };
     surface
@@ -58,6 +58,6 @@ fn a_seam_greets_carries_a_message_each_way_and_ends() {
     assert_eq!(sealed::read(picture, 64).expect("read"), b"\x89PNG");
     drop(surface);
     let (received, ended) = engine_side.join().expect("the engine's side");
-    assert_eq!(received, Command::Load(load));
+    assert!(matches!(received, Command::Load(read) if read == load));
     assert!(ended, "the surface's end is read as the end");
 }

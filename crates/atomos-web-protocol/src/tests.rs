@@ -14,6 +14,7 @@ use std::os::unix::net::UnixStream;
 use atomos_cbor::{Form, Value};
 use atomos_confinement::channel::{self, Breach as ChannelBreach};
 use atomos_confinement::sealed;
+use atomos_secret::SecretString;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{MemfdFlags, OFlags, fcntl_getfl, fcntl_setfl, memfd_create};
 use atomos_syscall::net::{SendFlags, sendmsg};
@@ -22,15 +23,20 @@ use proptest::prelude::{any, prop_assert_eq, proptest};
 
 use crate::generated::tests::{Drawn, Each};
 use crate::seam::{self, Error, Greeting, Stage};
-use crate::wire::{self, Breach, Item, Malformed, Reach, SealedFile, Socket, Source, Unwritable};
+use crate::wire::{
+    self, Breach, Item, Malformed, Personal, Reach, SealedFile, Socket, Source, Unwritable,
+};
 use crate::{
     Command, Event, FaviconChanged, HelloEngine, HelloSurface, History, Load, MOST_MESSAGE,
     SCHEMA_DIGEST, Transition,
 };
 
-/// `message` written and read back: the same value, naming as many
-/// descriptors, in no more bytes than its type's most.
-fn read_back<T: Item + PartialEq + Debug>(message: &T) -> usize {
+/// `message` written and read back, in no more bytes than its type's most:
+/// read as a value that is written again as the very bytes it was read
+/// from, naming as many descriptors. The codec writes every member and has
+/// one way of writing each value, so the value read is the one written: a
+/// message that holds a secret has no `PartialEq` to compare it by.
+fn read_back<T: Item + Debug>(message: &T) -> usize {
     let encoded = wire::encode(message).expect("a message drawn within its bounds is written");
     assert!(
         encoded.bytes.len() <= T::MOST,
@@ -38,7 +44,11 @@ fn read_back<T: Item + PartialEq + Debug>(message: &T) -> usize {
         encoded.bytes.len()
     );
     let decoded = wire::decode::<T>(&encoded.bytes).expect("what was written is read");
-    assert_eq!(&decoded.value, message);
+    assert_eq!(
+        written_message(&decoded.value),
+        encoded.bytes,
+        "{message:?}"
+    );
     assert_eq!(decoded.descriptors, encoded.descriptors);
     encoded.bytes.len()
 }
@@ -262,7 +272,7 @@ fn a_message_that_breaks_a_bound_is_not_written() {
     let load = |tab, url: &str| {
         Command::Load(Load {
             tab,
-            url: url.to_owned(),
+            url: Personal::new(url.to_owned()),
             transition: Transition::Link,
         })
     };
@@ -294,7 +304,7 @@ fn a_message_that_breaks_a_bound_is_not_written() {
     );
     let files = Command::FileChoice(crate::FileChoice {
         request: 1,
-        files: vec!["/a".to_owned(); 49],
+        files: vec![Personal::new("/a".to_owned()); 49],
     });
     assert_eq!(
         unwritable(&files),
@@ -383,7 +393,8 @@ proptest! {
             let command = Command::drawn(&mut Source::new(seed, reach));
             let event = Event::drawn(&mut Source::new(seed, reach));
             let encoded = wire::encode(&command).expect("written");
-            prop_assert_eq!(wire::decode::<Command>(&encoded.bytes).map(|read| read.value), Ok(command));
+            let read = wire::decode::<Command>(&encoded.bytes).expect("read");
+            prop_assert_eq!(written_message(&read.value), encoded.bytes.clone());
             let encoded = wire::encode(&event).expect("written");
             prop_assert_eq!(wire::decode::<Event>(&encoded.bytes).map(|read| read.value), Ok(event));
         }
@@ -399,7 +410,7 @@ proptest! {
         bytes in proptest::collection::vec(any::<u8>(), 0..256)
     ) {
         if let Ok(read) = wire::decode::<Event>(&bytes) {
-            prop_assert_eq!(wire::encode(&read.value).map(|written| written.bytes), Ok(bytes));
+            prop_assert_eq!(wire::encode(&read.value).map(|written| written.bytes.clone()), Ok(bytes));
         }
     }
 }
@@ -566,10 +577,10 @@ fn each_step_of_the_greeting_is_taken_once_in_its_turn() {
     // Nothing was sent out of turn: the next record is the next message.
     let quit = Command::Quit(crate::Quit);
     surface.send(&quit, &[]).expect("sent");
-    assert_eq!(
+    assert!(matches!(
         engine.receive().expect("read").expect("a message").message,
-        quit
-    );
+        Command::Quit(_)
+    ));
 }
 
 /// Verifies: REQ-WEBPROTOCOL-6. Technique: state-transition. Oracle: specification.
@@ -614,12 +625,13 @@ fn nothing_else_is_sent_or_read_before_the_greeting() {
     let (surface, engine) = greeted();
     surface.send(&quit, &[]).expect("sent after the greeting");
     let received = engine.receive().expect("received").expect("a message");
-    assert_eq!(received.message, quit);
+    assert!(matches!(received.message, Command::Quit(_)));
 }
 
-/// `message` as the codec writes it.
+/// `message` as the codec writes it: a copy of its bytes, which the
+/// codec's own wipes as it goes.
 fn written_message<T: Item>(message: &T) -> Vec<u8> {
-    wire::encode(message).expect("written").bytes
+    wire::encode(message).expect("written").bytes.clone()
 }
 
 /// A seam whose two ends have greeted each other.
@@ -750,7 +762,7 @@ fn descriptors_other_than_the_message_names_are_refused_both_ways() {
     ));
     let unwritable = Command::Load(Load {
         tab: 0,
-        url: String::new(),
+        url: Personal::new(String::new()),
         transition: Transition::Typed,
     });
     assert!(matches!(
@@ -761,32 +773,213 @@ fn descriptors_other_than_the_message_names_are_refused_both_ways() {
     assert!(matches!(surface.send(&quit, &[]), Err(Error::Channel(_))));
 }
 
-/// Verifies: REQ-WEBPROTOCOL-12. Technique: partition. Oracle: specification.
-/// A CTAP PIN and a filled field's value -- the password manager's
-/// password -- are printed without their values, alone and inside the
-/// message that carries them; the other members are printed.
-#[test]
-fn a_pin_and_a_filled_value_are_withheld_from_what_debug_prints() {
-    let pin = crate::WebauthnPin {
-        secret: "4821".to_owned(),
+/// Nothing, where `secret` is held in atomos-secret's type: a member that
+/// holds a secret as plain text is no argument here, and the test that
+/// names it does not compile.
+const fn held_secret(secret: &SecretString) {
+    let _ = secret;
+}
+
+/// The messages the surface sends a secret in, each holding the `secret`
+/// it is made with: an HTTP login's password, the authenticator's PIN and
+/// a value the password manager fills.
+fn secret_messages(secret: &str) -> Vec<Command> {
+    let credentials = crate::Credentials {
+        user: Personal::new("a user".to_owned()),
+        password: SecretString::from(secret),
     };
+    held_secret(&credentials.password);
+    let pin = crate::WebauthnPin {
+        pin: SecretString::from(secret),
+    };
+    held_secret(&pin.pin);
     let field = crate::FieldValue {
         field: 2,
-        secret: "correct horse".to_owned(),
+        value: SecretString::from(secret),
     };
-    let answer = Command::WebauthnAnswer(crate::WebauthnAnswer {
-        request: 7,
-        reply: crate::WebauthnReply::WebauthnPin(pin.clone()),
-    });
-    for (printed, secret) in [
-        (format!("{pin:?}"), "4821"),
-        (format!("{answer:?}"), "4821"),
-        (format!("{field:?}"), "correct horse"),
-    ] {
-        assert!(printed.contains("<withheld>"), "{printed}");
-        assert!(!printed.contains(secret), "{printed}");
+    held_secret(&field.value);
+    vec![
+        Command::AuthAnswer(crate::AuthAnswer {
+            request: 1,
+            credentials: Some(credentials),
+        }),
+        Command::WebauthnAnswer(crate::WebauthnAnswer {
+            request: 7,
+            reply: crate::WebauthnReply::WebauthnPin(pin),
+        }),
+        Command::Fill(crate::Fill {
+            request: 3,
+            tab: 1,
+            frame: 1,
+            origin: Personal::new("https://example.org".to_owned()),
+            fields: vec![field],
+        }),
+    ]
+}
+
+/// Verifies: REQ-WEBPROTOCOL-15. Technique: partition. Oracle: specification.
+/// A password, a PIN and a filled value are held in atomos-secret's type --
+/// the code that hands each to `held_secret` compiles --, printed as the
+/// type and `withheld` inside the message that carries them, their bytes
+/// written printed by their length alone, and written and read back whole.
+#[test]
+fn a_password_a_pin_and_a_filled_value_are_held_as_secrets() {
+    for message in secret_messages("4821 correct horse") {
+        let printed = format!("{message:?}");
+        assert!(printed.contains("SecretBox<str>(withheld)"), "{printed}");
+        assert!(!printed.contains("4821"), "{printed}");
+        let encoded = wire::encode(&message).expect("written");
+        assert_eq!(
+            format!("{encoded:?}"),
+            format!(
+                "Encoded {{ bytes: {}, descriptors: [] }}",
+                encoded.bytes.len()
+            )
+        );
+        let read = wire::decode::<Command>(&written_message(&message)).expect("read");
+        let secret = match &read.value {
+            Command::AuthAnswer(answer) => answer.credentials.as_ref().map(|login| &login.password),
+            Command::WebauthnAnswer(crate::WebauthnAnswer {
+                reply: crate::WebauthnReply::WebauthnPin(pin),
+                ..
+            }) => Some(&pin.pin),
+            Command::Fill(fill) => fill.fields.first().map(|field| &field.value),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            secret.map(SecretString::expose_secret),
+            Some("4821 correct horse")
+        );
     }
-    assert!(format!("{field:?}").contains("field: 2"));
+}
+
+/// Verifies: REQ-WEBPROTOCOL-17. Technique: boundary. Oracle: specification.
+/// A secret past its bound is refused at its member, the breach its kind,
+/// both ways, and no refusal -- its text or its `Debug` -- repeats it: a PIN
+/// of 64 bytes, one of three, a PIN that is no text and one that is no
+/// UTF-8.
+#[test]
+fn a_refused_secret_is_never_repeated() {
+    let long = "9".repeat(64);
+    for (pin, breach) in [(long.as_str(), Breach::Length), ("123", Breach::Length)] {
+        let message = Command::WebauthnAnswer(crate::WebauthnAnswer {
+            request: 7,
+            reply: crate::WebauthnReply::WebauthnPin(crate::WebauthnPin {
+                pin: SecretString::from(pin),
+            }),
+        });
+        let refused = wire::encode(&message).expect_err("refused");
+        assert_eq!(
+            refused,
+            Unwritable {
+                at: "webauthn-pin.pin",
+                what: breach
+            }
+        );
+        let answer = |pin: Value| {
+            Value::Array(vec![
+                Value::from(36_u64),
+                Value::from(7_u64),
+                Value::Array(vec![Value::from(0_u64), pin]),
+            ])
+        };
+        let malformed = refusal(&written(&answer(Value::from(pin))));
+        assert_eq!(
+            malformed,
+            Malformed::Shape {
+                at: "webauthn-pin.pin",
+                what: breach
+            }
+        );
+        for said in [
+            refused.to_string(),
+            format!("{refused:?}"),
+            malformed.to_string(),
+            format!("{malformed:?}"),
+        ] {
+            assert!(!said.contains(pin), "{said}");
+        }
+        assert_eq!(
+            refusal(&written(&answer(Value::from(pin.as_bytes())))),
+            Malformed::Shape {
+                at: "webauthn-pin.pin",
+                what: Breach::Type
+            }
+        );
+    }
+    // A text string of four bytes that are no UTF-8, where the PIN is.
+    let mut bytes = written(&Value::Array(vec![
+        Value::from(36_u64),
+        Value::from(7_u64),
+        Value::Array(vec![Value::from(0_u64), Value::from("abcd")]),
+    ]));
+    let at = bytes.len() - 4;
+    bytes[at..].copy_from_slice(&[0xff, 0xfe, 0x39, 0x39]);
+    let refused = refusal(&bytes);
+    assert!(matches!(refused, Malformed::Cbor(_)), "{refused:?}");
+    assert!(!format!("{refused:?}{refused}").contains("99"));
+}
+
+/// Verifies: REQ-WEBPROTOCOL-16. Technique: partition. Oracle: specification.
+/// A person's text and bytes are printed by their length alone, alone and
+/// inside their message -- an address, a file's path --, and read whole;
+/// a public text, Chromium's version, is printed whole.
+#[test]
+fn a_person_s_text_is_printed_by_its_length_alone() {
+    let address = Personal::new("https://example.org/private".to_owned());
+    assert_eq!(format!("{address:?}"), "Personal(27 bytes)");
+    assert_eq!(address.get(), "https://example.org/private");
+    let load = Command::Load(Load {
+        tab: 1,
+        url: address.clone(),
+        transition: Transition::Typed,
+    });
+    let printed = format!("{load:?}");
+    assert!(printed.contains("Personal(27 bytes)"), "{printed}");
+    assert!(!printed.contains("example"), "{printed}");
+    let state = Personal::new(vec![1_u8, 2, 3]);
+    assert_eq!(format!("{state:?}"), "Personal(3 bytes)");
+    assert_eq!(state.into_inner(), [1, 2, 3]);
+    let hello = HelloSurface {
+        schema: SCHEMA_DIGEST.to_vec(),
+        engine: "159.0.8154.112".to_owned(),
+    };
+    assert!(format!("{hello:?}").contains("159.0.8154.112"));
+    assert_eq!(address.into_inner(), "https://example.org/private");
+}
+
+/// Verifies: REQ-WEBPROTOCOL-17. Technique: partition. Oracle: specification.
+/// Every text and byte string of a value the codec wrote from or read into
+/// is wiped and left empty, at any depth -- in an array, a tag, a map,
+/// whose pairs are taken out and wiped --, and nothing else changes.
+#[test]
+fn every_text_and_byte_string_of_a_value_is_wiped() {
+    let mut map = atomos_cbor::Map::new();
+    map.insert(Value::from("key"), Value::from(&b"value"[..]));
+    let mut value = Value::Array(vec![
+        Value::from("4821"),
+        Value::from(&b"secret"[..]),
+        Value::Array(vec![Value::from("inner")]),
+        Value::Tag(24, Box::new(Value::from("tagged"))),
+        Value::Map(map),
+        Value::from(3_u64),
+        Value::Bool(true),
+        Value::Null,
+    ]);
+    wire::wipe(&mut value);
+    assert_eq!(
+        value,
+        Value::Array(vec![
+            Value::from(""),
+            Value::from(&b""[..]),
+            Value::Array(vec![Value::from("")]),
+            Value::Tag(24, Box::new(Value::from(""))),
+            Value::Map(atomos_cbor::Map::new()),
+            Value::from(3_u64),
+            Value::Bool(true),
+            Value::Null,
+        ])
+    );
 }
 
 /// Verifies: REQ-WEBPROTOCOL-8. Technique: partition. Oracle: specification.
@@ -837,14 +1030,14 @@ fn accepted() -> Vec<Vector> {
             vectors.push(Vector {
                 root: "command",
                 name: format!("{} {seed}", kind_name(&command)),
-                bytes: wire::encode(&command).expect("written").bytes,
+                bytes: written_message(&command),
             });
         }
         for event in each::<Event>(seed, Reach::Short) {
             vectors.push(Vector {
                 root: "event",
                 name: format!("{} {seed}", kind_name(&event)),
-                bytes: wire::encode(&event).expect("written").bytes,
+                bytes: written_message(&event),
             });
         }
     }

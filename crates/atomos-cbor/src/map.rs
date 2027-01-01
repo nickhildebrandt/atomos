@@ -71,8 +71,9 @@ impl Map {
 
     /// The map of `entries` -- each a key's offset in the input it was read
     /// from, the key and its value -- or the offset of the first key, in
-    /// the input's order, equivalent to a key before it.
-    pub(crate) fn from_pairs_read(mut entries: Vec<(usize, Value, Value)>) -> Result<Self, usize> {
+    /// the input's order, equivalent to a key before it, and the entries
+    /// given back for their reader to discard.
+    pub(crate) fn from_pairs_read(mut entries: Vec<(usize, Value, Value)>) -> Result<Self, Twice> {
         // A stable sort keeps equivalent keys in the order they were read.
         entries.sort_by(|(_, left, _), (_, right, _)| left.cmp(right));
         let twice = entries
@@ -81,7 +82,7 @@ impl Map {
             .filter_map(|pair| pair.last().map(|(at, _, _)| *at))
             .min();
         match twice {
-            Some(at) => Err(at),
+            Some(at) => Err((at, entries)),
             None => Ok(Self {
                 entries: entries
                     .into_iter()
@@ -92,12 +93,26 @@ impl Map {
     }
 }
 
+/// A key read twice: the offset of the later one, and the entries read.
+pub(crate) type Twice = (usize, Vec<(usize, Value, Value)>);
+
 impl<'a> IntoIterator for &'a Map {
     type Item = &'a (Value, Value);
     type IntoIter = slice::Iter<'a, (Value, Value)>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.entries.iter()
+    }
+}
+
+impl IntoIterator for Map {
+    type Item = (Value, Value);
+    type IntoIter = std::vec::IntoIter<(Value, Value)>;
+
+    /// Its pairs, owned, in their keys' order: for a caller that takes a
+    /// value apart -- one that wipes every text and byte string it held.
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.into_iter()
     }
 }
 
@@ -129,6 +144,14 @@ mod tests {
         assert_eq!(keys, [&Value::from("a"), &Value::from("b")]);
         let pairs: Vec<&(Value, Value)> = (&map).into_iter().collect();
         assert_eq!(pairs.len(), 2);
+        let owned: Vec<(Value, Value)> = map.into_iter().collect();
+        assert_eq!(
+            owned,
+            [
+                (Value::from("a"), Value::from(1u64)),
+                (Value::from("b"), Value::from(3u64)),
+            ]
+        );
         assert_eq!(Map::default(), Map::new());
     }
 
@@ -153,6 +176,9 @@ mod tests {
             (5, Value::from(8u64), Value::Null),
             (7, Value::from(9u64), Value::Null),
         ]);
-        assert_eq!(twice, Err(5));
+        assert_eq!(
+            twice.map_err(|(at, entries)| (at, entries.len())),
+            Err((5, 4))
+        );
     }
 }

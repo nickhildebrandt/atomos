@@ -8,8 +8,8 @@ use std::fmt::Write as _;
 use proptest::prelude::{any, prop_assert, proptest};
 
 use crate::model::{
-    Gap, Kind, MOST_DEPTH, MOST_THROUGH, Options as ModelOptions, Record, Shape, Unmodelled, head,
-    model,
+    Gap, Holding, Kind, MOST_DEPTH, MOST_THROUGH, Options as ModelOptions, Record, Shape,
+    Unmodelled, head, model,
 };
 use crate::naming::{RESERVED_MEMBERS, RESERVED_TYPES, grouped, is_plain, snake, upper_camel};
 use crate::protocols::{ALL, Protocol, WEB};
@@ -19,6 +19,8 @@ use crate::{Error, Options, generate};
 /// The options every model of the tests is made with.
 const MODELLED: ModelOptions<'static> = ModelOptions {
     descriptors: &["descriptor", "socket"],
+    confidential: &[],
+    public: &[],
     most_message: 65_536,
 };
 
@@ -30,9 +32,19 @@ const EVERY_SHAPE: &str = include_str!("../tests/fixtures/schemas/every-shape.cd
 const GOLDEN: Options<'static> = Options {
     schema: "crates/atomos-cddl/tests/fixtures/schemas/every-shape.cddl",
     descriptors: &["sealed-file", "socket"],
+    confidential: &["password"],
+    public: &["version", "digest"],
     most_message: 65_536,
     roots: &["message"],
-    withheld: &[],
+};
+
+/// The golden files' options, naming no rule a secret or public: what a
+/// schema of the tests' own, which has none of those rules, is generated
+/// with.
+const PLAIN: Options<'static> = Options {
+    confidential: &[],
+    public: &[],
+    ..GOLDEN
 };
 
 /// What `text` is refused for, and the line and column it is refused at.
@@ -67,6 +79,16 @@ fn field_shape(text: &str) -> Shape {
     match &definition.kind {
         Kind::Record(Record { fields, .. }) => fields[0].shape.clone(),
         other => panic!("the holder is {other:?}"),
+    }
+}
+
+/// A person's text of `least..=most` bytes: what a text whose rule is
+/// named neither a secret nor public is.
+const fn personal_text(least: u64, most: u64) -> Shape {
+    Shape::Text {
+        least,
+        most,
+        holding: Holding::Personal,
     }
 }
 
@@ -496,10 +518,24 @@ fn each_scalar_is_the_shape_its_bounds_say() {
         ("uint .le 9", Shape::Integer { low: 0, high: 9 }),
         ("-3..3", Shape::Integer { low: -3, high: 3 }),
         ("7", Shape::Integer { low: 7, high: 7 }),
-        ("tstr .size (1..2)", Shape::Text { least: 1, most: 2 }),
-        ("text .size 4", Shape::Text { least: 4, most: 4 }),
-        ("bstr .size (0..9)", Shape::Bytes { least: 0, most: 9 }),
-        ("bytes .size 2", Shape::Bytes { least: 2, most: 2 }),
+        ("tstr .size (1..2)", personal_text(1, 2)),
+        ("text .size 4", personal_text(4, 4)),
+        (
+            "bstr .size (0..9)",
+            Shape::Bytes {
+                least: 0,
+                most: 9,
+                holding: Holding::Personal,
+            },
+        ),
+        (
+            "bytes .size 2",
+            Shape::Bytes {
+                least: 2,
+                most: 2,
+                holding: Holding::Personal,
+            },
+        ),
         ("descriptor", Shape::Descriptor("descriptor".to_owned())),
         ("socket", Shape::Descriptor("socket".to_owned())),
         ("(bool)", Shape::Bool),
@@ -898,29 +934,38 @@ fn names_and_numbers_are_said_as_each_language_writes_them() {
     }
 }
 
-/// Verifies: REQ-WEBPROTOCOL-12. Technique: decision-table. Oracle: specification.
-/// A member is withheld from the generated `Debug` by the words of its
-/// name and what its value holds: a secret's word where it holds text or
-/// bytes, alone, in a list or as an optional; key material's where it holds
-/// bytes; neither where a word clears it or names nothing secret.
+/// Verifies: REQ-WEBPROTOCOL-15. Technique: decision-table. Oracle: specification.
+/// A member named as a secret by the words of its name and holding its
+/// value as plain text or bytes is the generator's to refuse: a secret's
+/// word where it holds text or bytes, alone, in a list or as an optional;
+/// key material's where it holds bytes; never where its rule is a secret,
+/// a word clears it or names nothing secret.
 #[test]
-fn a_member_named_as_a_secret_is_withheld_by_what_it_holds() {
-    let model = modelled(
+fn a_member_named_as_a_secret_is_refused_where_it_is_held_plain() {
+    let schema = read(
         "holder = [password: tstr .size (0..4), api-tokens: [0*2 bstr .size (0..4)],\n\
          maybe-secret: tstr .size (0..4) / null, key: bstr .size (0..4),\n\
          key-text: tstr .size (0..4), secret-count: 0..4, public-key: bstr .size (0..4),\n\
-         credentials: bstr .size (0..4), user: tstr .size (0..4)]",
-    );
+         credentials: bstr .size (0..4), user: tstr .size (0..4), token: hidden,\n\
+         tokens: [0*2 hidden] / null]\n\
+         hidden = tstr .size (1..4)",
+    )
+    .expect("read");
+    let options = ModelOptions {
+        confidential: &["hidden"],
+        ..MODELLED
+    };
+    let model = model(&schema, &options).expect("modelled");
     let Kind::Record(record) = &model.definitions[0].kind else {
         panic!("a record");
     };
-    let withheld: Vec<(&str, bool)> = record
+    let plain: Vec<(&str, bool)> = record
         .fields
         .iter()
-        .map(|field| (field.name.as_str(), crate::rust::withheld(field)))
+        .map(|field| (field.name.as_str(), crate::rust::unsecret(field)))
         .collect();
     assert_eq!(
-        withheld,
+        plain,
         [
             ("password", true),
             ("api-tokens", true),
@@ -931,7 +976,114 @@ fn a_member_named_as_a_secret_is_withheld_by_what_it_holds() {
             ("public-key", false),
             ("credentials", false),
             ("user", false),
+            ("token", false),
+            ("tokens", false),
         ]
+    );
+}
+
+/// Verifies: REQ-WEBPROTOCOL-15, REQ-WEBPROTOCOL-16. Technique: partition. Oracle: specification.
+/// A member whose rule the options name a secret is a secret text, alone,
+/// as an optional, in a list and through any alias of the rule; one whose
+/// rule they name public is public text or bytes; every other text or
+/// byte string is a person's. A rule named a secret that is no text
+/// string, and one named public that is no text or byte string or names
+/// a secret, is refused at its rule.
+#[test]
+fn a_rule_named_a_secret_or_public_makes_every_member_of_it_so() {
+    let options = ModelOptions {
+        confidential: &["pin", "also-pin"],
+        public: &["version", "digest"],
+        ..MODELLED
+    };
+    let shapes = |text: &str| {
+        let schema = read(text).unwrap_or_else(|refused| panic!("{text:?}: {refused:?}"));
+        let model = model(&schema, &options).unwrap_or_else(|gap| panic!("{text:?}: {gap:?}"));
+        match &model.definitions[0].kind {
+            Kind::Record(Record { fields, .. }) => fields
+                .iter()
+                .map(|field| field.shape.clone())
+                .collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        }
+    };
+    let secret = Shape::Secret { least: 4, most: 63 };
+    assert_eq!(
+        shapes(
+            "holder = [alone: pin, maybe: pin / null, many: [0*2 pin], aliased: alias,\n\
+             again: also-pin, version: version, digest: digest, text: tstr .size (0..2),\n\
+             bytes: bstr .size 3]\n\
+             pin = tstr .size (4..63)\nalias = pin\nalso-pin = alias\n\
+             version = tstr .size (1..9)\ndigest = bstr .size 2"
+        ),
+        [
+            secret.clone(),
+            Shape::Optional(Box::new(secret.clone())),
+            Shape::List {
+                item: Box::new(secret.clone()),
+                least: 0,
+                most: 2,
+            },
+            secret.clone(),
+            secret,
+            Shape::Text {
+                least: 1,
+                most: 9,
+                holding: Holding::Public,
+            },
+            Shape::Bytes {
+                least: 2,
+                most: 2,
+                holding: Holding::Public,
+            },
+            personal_text(0, 2),
+            Shape::Bytes {
+                least: 3,
+                most: 3,
+                holding: Holding::Personal,
+            },
+        ]
+    );
+    for (text, gap, line) in [
+        (
+            "holder = [x: 0..1]\npin = bstr .size 4",
+            Gap::Confidential("pin".to_owned()),
+            2,
+        ),
+        (
+            "holder = [x: pin]\npin = 0..9",
+            Gap::Confidential("pin".to_owned()),
+            2,
+        ),
+        (
+            "pin = tstr .size (4..63) / null",
+            Gap::Confidential("pin".to_owned()),
+            1,
+        ),
+        (
+            "holder = [x: version]\nversion = 0..9",
+            Gap::Public("version".to_owned()),
+            2,
+        ),
+        (
+            "holder = [x: 0..1]\npin = tstr .size (4..63)\nversion = pin",
+            Gap::Public("version".to_owned()),
+            3,
+        ),
+    ] {
+        let schema = read(text).unwrap_or_else(|refused| panic!("{text:?}: {refused:?}"));
+        match model(&schema, &options) {
+            Ok(model) => panic!("{text:?} modelled as {model:?}"),
+            Err(Unmodelled { at, what }) => assert_eq!((what, at.line()), (gap, line), "{text}"),
+        }
+    }
+    assert_eq!(
+        Gap::Confidential("pin".to_owned()).to_string(),
+        "pin, named as a secret, is no text string"
+    );
+    assert_eq!(
+        Gap::Public("version".to_owned()).to_string(),
+        "version, named as public, is no text or byte string, or is a secret"
     );
 }
 
@@ -1062,7 +1214,7 @@ fn a_message_named_as_the_codecs_own_module_is_refused() {
         let roots = [root];
         let options = Options {
             roots: &roots,
-            ..GOLDEN
+            ..PLAIN
         };
         assert_eq!(
             generate(&schema(root), &options),
@@ -1072,8 +1224,7 @@ fn a_message_named_as_the_codecs_own_module_is_refused() {
     }
     let options = Options {
         roots: &["other"],
-        withheld: &[],
-        ..GOLDEN
+        ..PLAIN
     };
     assert!(generate(&schema("other"), &options).is_ok());
     assert_eq!(
@@ -1082,65 +1233,339 @@ fn a_message_named_as_the_codecs_own_module_is_refused() {
     );
 }
 
-/// Verifies: REQ-WEBPROTOCOL-12. Technique: partition. Oracle: specification.
-/// A record the options name as carrying a secret has each member that
-/// holds text or bytes named by a secret word, its `Debug` withholding
-/// them: a member of another name, alone or in a list or an optional, is
-/// refused, and so is a name that is no record.
+/// Verifies: REQ-WEBPROTOCOL-15. Technique: partition. Oracle: specification.
+/// The rules the options name a secret or public must each be an alias of
+/// the schema, and none both; a member named as a secret whose rule is
+/// none of the secrets is refused by its record and its name, whatever
+/// record holds it.
 #[test]
-fn a_record_that_carries_a_secret_names_each_of_its_texts_a_secret() {
-    let schema = |member: &str| {
-        format!(
-            "; A side.\nmessage = pin / other\n\n; A PIN.\npin = [0, slot: 0..3, {member}]\n\n\
-             ; Another.\nother = [1]\n"
-        )
-    };
-    let options = Options {
-        roots: &["message"],
-        withheld: &["pin"],
-        ..GOLDEN
-    };
-    for named in [
-        "secret: tstr .size (4..63)",
-        "secrets: [0*2 tstr .size (1..2)]",
-        "private-key: bstr .size 32",
-        "password: tstr .size (1..2) / null",
-    ] {
-        let output = generate(&schema(named), &options).expect(named);
-        assert!(output.rust[0].1.contains("&\"<withheld>\""), "{named}");
+fn generating_refuses_a_rule_held_wrongly_and_a_name_its_rule_belies() {
+    /// The schema's options, `confidential` and `public` named.
+    fn with<'a>(confidential: &'a [&'a str], public: &'a [&'a str]) -> Options<'a> {
+        Options {
+            confidential,
+            public,
+            ..PLAIN
+        }
     }
-    for (open, member) in [
-        ("value: tstr .size (0..9)", "value"),
-        ("pins: [0*2 tstr .size (1..2)]", "pins"),
-        ("blob: bstr .size (1..2) / null", "blob"),
-        ("key: tstr .size (1..2)", "key"),
+    let schema = "; A side.\nmessage = login / other\n\n\
+                  ; A login.\nlogin = [0, password: password]\n\n\
+                  ; Another.\nother = [1]\n\n; A password.\npassword = tstr .size (1..9)\n";
+    assert!(generate(schema, &with(&["password"], &[])).is_ok());
+    for (secrets, public, unheld) in [
+        (&["nothing"][..], &[][..], "nothing"),
+        (&["password"][..], &["login"][..], "login"),
+        (&["message"][..], &[][..], "message"),
     ] {
         assert_eq!(
-            generate(&schema(open), &options),
-            Err(Error::Unwithheld {
-                record: "pin".to_owned(),
-                member: member.to_owned(),
-            }),
-            "{open}"
-        );
-    }
-    for named in [["message"], ["nothing"]] {
-        let options = Options {
-            withheld: &named,
-            ..options
-        };
-        assert_eq!(
-            generate(&schema("secret: tstr .size (4..63)"), &options),
-            Err(Error::Unrecorded(named[0].to_owned()))
+            generate(schema, &with(secrets, public)),
+            Err(Error::Unheld(unheld.to_owned())),
+            "{unheld}"
         );
     }
     assert_eq!(
-        Error::Unwithheld {
-            record: "pin".to_owned(),
-            member: "value".to_owned(),
+        generate(schema, &with(&["password"], &["password"])),
+        Err(Error::Both("password".to_owned()))
+    );
+    let unsecret = Error::Unsecret {
+        record: "login".to_owned(),
+        member: "password".to_owned(),
+    };
+    assert_eq!(generate(schema, &with(&[], &[])), Err(unsecret.clone()));
+    let inside = "; A side.\nmessage = other / last\n\n; Another.\nother = [1, kept: kept]\n\n\
+                  ; The last.\nlast = [2]\n\n\
+                  ; Kept.\nkept = [secrets: [0*2 tstr .size (1..2)] / null]\n";
+    assert_eq!(
+        generate(inside, &PLAIN),
+        Err(Error::Unsecret {
+            record: "kept".to_owned(),
+            member: "secrets".to_owned(),
+        })
+    );
+    for (error, said) in [
+        (
+            Error::Unheld("nothing".to_owned()),
+            "nothing, named as a secret or as public, is no alias of the schema",
+        ),
+        (
+            Error::Both("password".to_owned()),
+            "password is named both as a secret and as public",
+        ),
+        (
+            unsecret,
+            "login.password is named as a secret, and its rule is none of the secrets",
+        ),
+    ] {
+        assert_eq!(error.to_string(), said);
+    }
+}
+
+/// Verifies: REQ-WEBPROTOCOL-15, REQ-WEBPROTOCOL-16. Technique: partition. Oracle: specification.
+/// A secret is generated as atomos-secret's `SecretString`, alone, as an
+/// optional and in a list; a record that holds one, itself or through a
+/// member's record, and a choice of such a record, derive `Debug` alone --
+/// no `Clone`, no `PartialEq` --, every other definition all four; a
+/// person's text and bytes are `wire::Personal`, and public ones plain;
+/// and each member that holds a secret is documented as one in both
+/// languages, the C++ holding it in a plain string.
+#[test]
+fn a_secret_is_generated_in_atomos_secret_s_type_and_its_holders_never_cloned() {
+    let output = generate(EVERY_SHAPE, &GOLDEN).expect("generated");
+    let types = &output.rust[0].1;
+    let notes = |code: &str| code.matches(crate::model::SECRET_NOTE).count();
+    let header = output
+        .cpp
+        .iter()
+        .find(|(path, _)| path == "protocol.h")
+        .expect("a header");
+    assert_eq!((notes(types), notes(&header.1)), (4, 4));
+    let declared = |name: &str| {
+        let at = types
+            .find(&format!("pub struct {name} {{"))
+            .or_else(|| types.find(&format!("pub enum {name} {{")))
+            .unwrap_or_else(|| panic!("{name} in {types}"));
+        let derive_at = types[..at].rfind("#[derive(").expect("derived");
+        let end = at + types[at..].find("\n}\n").expect("closed");
+        (&types[derive_at..at], &types[at..end])
+    };
+    for (name, members) in [
+        (
+            "Login",
+            &[
+                "pub user: crate::wire::Personal<String>,",
+                "pub password: atomos_secret::SecretString,",
+                "pub maybe_password: Option<atomos_secret::SecretString>,",
+                "pub passwords: Vec<atomos_secret::SecretString>,",
+            ][..],
+        ),
+        (
+            "Stored",
+            &["pub password: atomos_secret::SecretString,"][..],
+        ),
+        ("Keep", &["pub login: Stored,"][..]),
+        ("Message", &["Login(Box<Login>),", "Keep(Keep),"][..]),
+    ] {
+        let (derives, body) = declared(name);
+        assert_eq!(derives, "#[derive(Debug)]\n", "{name}");
+        for member in members {
+            assert!(body.contains(member), "{name}: {member} in {body}");
         }
-        .to_string(),
-        "pin.value holds text or bytes of a record that carries a secret, and its name says no secret"
+    }
+    for (name, members) in [
+        (
+            "Every",
+            &[
+                "pub name: crate::wire::Personal<String>,",
+                "pub blob: crate::wire::Personal<Vec<u8>>,",
+                "pub names: Vec<crate::wire::Personal<String>>,",
+                "pub maybe_name: Option<crate::wire::Personal<String>>,",
+            ][..],
+        ),
+        (
+            "Printed",
+            &[
+                "pub version: String,",
+                "pub digest: Vec<u8>,",
+                "pub versions: Vec<String>,",
+            ][..],
+        ),
+        ("Part", &["Whole(Whole),"][..]),
+    ] {
+        let (derives, body) = declared(name);
+        assert_eq!(
+            derives, "#[derive(Debug, Clone, PartialEq, Eq)]\n",
+            "{name}"
+        );
+        for member in members {
+            assert!(body.contains(member), "{name}: {member} in {body}");
+        }
+    }
+}
+
+/// The rules of `schema` whose comment, its lines joined, holds a sentence
+/// that begins with `words` in any case as whole words -- what follows is
+/// the comment's end or no letter, digit or apostrophe (a comment is ASCII
+/// alone, the reader refuses any other) -- "A secret.", "A secret,
+/// whatever it holds.", "a secret: the token", "A secret -- the token"
+/// alike, never "A secret's hint" --, in their names' order. A false hit
+/// ("A secret key's length") fails the comparison loudly.
+fn documented_as(schema: &str, words: &str) -> Vec<String> {
+    let words = words.to_lowercase();
+    let mut names: Vec<String> = read(schema)
+        .expect("read")
+        .rules
+        .into_iter()
+        .filter(|rule| {
+            let joined = rule.documentation.join(" ").to_lowercase();
+            joined.match_indices(&words).any(|(at, _)| {
+                let before = joined[..at].trim_end();
+                let after = joined[at + words.len()..].chars().next();
+                (before.is_empty() || before.ends_with(['.', ':', ';', '!', '?']))
+                    && after.is_none_or(|next| !(next.is_ascii_alphanumeric() || next == '\''))
+            })
+        })
+        .map(|rule| rule.name)
+        .collect();
+    names.sort();
+    names
+}
+
+/// The members of `schema` whose rule is one of `secrets`, directly or
+/// through an alias of one, as `record.member`, in the schema's order.
+fn secret_members(schema: &str, secrets: &[&str]) -> Vec<String> {
+    let schema = read(schema).expect("read");
+    let rules: std::collections::BTreeMap<&str, &Type> = schema
+        .rules
+        .iter()
+        .map(|rule| (rule.name.as_str(), &rule.definition))
+        .collect();
+    let mut found = Vec::new();
+    for rule in &schema.rules {
+        let Type::Array { members, .. } = &rule.definition else {
+            continue;
+        };
+        for member in members {
+            if let Some(name) = &member.name
+                && names_a_secret(&member.definition, &rules, secrets)
+            {
+                found.push(format!("{}.{name}", rule.name));
+            }
+        }
+    }
+    found
+}
+
+/// Whether `definition` names one of `secrets`, through a list, an
+/// optional or an alias of one.
+fn names_a_secret(
+    definition: &Type,
+    rules: &std::collections::BTreeMap<&str, &Type>,
+    secrets: &[&str],
+) -> bool {
+    match definition {
+        Type::Name { name, .. } => {
+            secrets.contains(&name.as_str())
+                || rules.get(name.as_str()).is_some_and(|aliased| {
+                    matches!(aliased, Type::Name { .. }) && names_a_secret(aliased, rules, secrets)
+                })
+        }
+        Type::Choice(alternatives) => alternatives
+            .iter()
+            .any(|alternative| names_a_secret(alternative, rules, secrets)),
+        Type::Array { members, .. } => members
+            .iter()
+            .any(|member| names_a_secret(&member.definition, rules, secrets)),
+        _ => false,
+    }
+}
+
+/// Each of `members`, as `record.member`, whose generated type in `types`,
+/// the Rust of `mod.rs`, is not atomos-secret's alone, in a list or as an
+/// optional: each with the type it has.
+fn plain_secrets(types: &str, members: &[String]) -> Vec<String> {
+    const SECRET: &str = "atomos_secret::SecretString";
+    let mut plain = Vec::new();
+    for member in members {
+        let (record, name) = member.split_once('.').expect("record.member");
+        let opening = format!("pub struct {} {{\n", upper_camel(record));
+        let at = types.find(&opening).unwrap_or_else(|| panic!("{record}")) + opening.len();
+        let body = &types[at..at + types[at..].find("\n}\n").expect("closed")];
+        let declaration = format!("    pub {}: ", snake(name));
+        let declared = body
+            .lines()
+            .find_map(|line| line.strip_prefix(&declaration))
+            .and_then(|kind| kind.strip_suffix(','))
+            .unwrap_or_else(|| panic!("{member} in {body}"));
+        if ![
+            SECRET.to_owned(),
+            format!("Option<{SECRET}>"),
+            format!("Vec<{SECRET}>"),
+        ]
+        .iter()
+        .any(|held| held == declared)
+        {
+            plain.push(format!("{member}: {declared}"));
+        }
+    }
+    plain
+}
+
+/// Verifies: REQ-WEBPROTOCOL-15. Technique: partition. Oracle: specification.
+/// Every member of the tree's seam protocol whose rule is a secret --
+/// read from the schema's syntax, apart from the generator's model -- is
+/// generated in atomos-secret's type: the password of an HTTP login, the
+/// authenticator's PIN and a value the password manager fills; and the
+/// rules the schema's comments call "A secret." and "Public." are the ones
+/// the options name so, the comments being no second list the options can
+/// drift from. The breakers: the same code with the secret's type made
+/// plain text, which the check finds at each of them, and a rule called a
+/// secret that the options do not name, which the comparison finds.
+/// Escape: ESC-59.
+#[test]
+fn every_secret_of_the_seam_protocol_is_generated_in_atomos_secret_s_type() {
+    let schema = include_str!("../../atomos-web-protocol/protocol.cddl");
+    let sorted = |names: &[&str]| {
+        let mut names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(
+        documented_as(schema, "A secret"),
+        sorted(WEB.options.confidential)
+    );
+    assert_eq!(documented_as(schema, "Public"), sorted(WEB.options.public));
+    // A rule called a secret in each form a comment says it in, and one
+    // whose comment names a secret in passing, which is none.
+    let drifted = format!(
+        "{schema}\n; A token. A secret.\ntoken = tstr .size (1..8)\n\n\
+         ; A secret, whatever it holds.\nheld = tstr .size (1..8)\n\n\
+         ; A site's mark. a secret: the cookie it sets.\nmark = tstr .size (1..8)\n\n\
+         ; A secret\nbare = tstr .size (1..8)\n\n\
+         ; A secret -- the token.\ndashed = tstr .size (1..8)\n\n\
+         ; A secret; whatever the field takes.\nfield = tstr .size (1..8)\n\n\
+         ; A secret's hint, no secret itself.\nhint = tstr .size (1..8)\n"
+    );
+    assert_eq!(
+        documented_as(&drifted, "A secret"),
+        [
+            "bare",
+            "dashed",
+            "field",
+            "filled-value",
+            "held",
+            "mark",
+            "password",
+            "pin",
+            "token"
+        ]
+    );
+    let members = secret_members(schema, WEB.options.confidential);
+    assert_eq!(
+        members,
+        [
+            "credentials.password",
+            "webauthn-pin.pin",
+            "field-value.value"
+        ]
+    );
+    let files = WEB.files(schema).expect("generated");
+    let types = &files
+        .iter()
+        .find(|(path, _)| path.ends_with("/mod.rs") && !path.contains("/codec/"))
+        .expect("mod.rs")
+        .1;
+    assert_eq!(plain_secrets(types, &members), Vec::<String>::new());
+    let plain = types.replace(
+        "atomos_secret::SecretString",
+        "crate::wire::Personal<String>",
+    );
+    assert_eq!(
+        plain_secrets(&plain, &members),
+        [
+            "credentials.password: crate::wire::Personal<String>",
+            "webauthn-pin.pin: crate::wire::Personal<String>",
+            "field-value.value: crate::wire::Personal<String>",
+        ]
     );
 }
 
@@ -1186,11 +1611,16 @@ fn every_line_of_the_generated_c_plus_plus_fits_chromium_s_columns() {
                 the-third-member-with-a-long-name: sealed-file]\n\n\
                 ; Nothing.\nnothing-at-all = [1]\n\n\
                 ; A file.\nsealed-file = uint .le 252\n";
-    for (text, roots) in [
-        (EVERY_SHAPE, GOLDEN.roots),
-        (long, &["message-of-a-protocol-with-long-names"][..]),
+    for (text, options) in [
+        (EVERY_SHAPE, GOLDEN),
+        (
+            long,
+            Options {
+                roots: &["message-of-a-protocol-with-long-names"],
+                ..PLAIN
+            },
+        ),
     ] {
-        let options = Options { roots, ..GOLDEN };
         let output = generate(text, &options).expect("generated");
         for (name, code) in &output.cpp {
             for (number, line) in code.lines().enumerate() {
@@ -1212,7 +1642,7 @@ fn every_line_of_the_generated_c_plus_plus_fits_chromium_s_columns() {
 fn an_empty_line_of_a_comment_stays_in_the_code_of_both_languages() {
     let text = "; What one side says.\n;\n; Each a record.\nmessage = ping / pong\n\n\
                 ; A ping.\nping = [0]\n\n; A pong.\npong = [1]\n";
-    let output = generate(text, &GOLDEN).expect("generated");
+    let output = generate(text, &PLAIN).expect("generated");
     for (files, mark) in [(&output.rust, "///"), (&output.cpp, "//")] {
         let wanted = [
             format!("{mark} What one side says."),
@@ -1236,7 +1666,7 @@ fn an_empty_line_of_a_comment_stays_in_the_code_of_both_languages() {
 fn an_optional_list_is_reached_through_its_optional_in_parentheses() {
     let text = "; What one side says.\nmessage = ping / pong\n\n\
                 ; A ping.\nping = [0, ids: [0*4 bool] / null]\n\n; A pong.\npong = [1]\n";
-    let output = generate(text, &GOLDEN).expect("generated");
+    let output = generate(text, &PLAIN).expect("generated");
     let Some((_, source)) = output.cpp.iter().find(|(name, _)| name == "protocol.cc") else {
         panic!("no protocol.cc in {:?}", output.cpp);
     };
@@ -1273,6 +1703,6 @@ proptest! {
         )
     ) {
         let text = tokens.join(" ");
-        let _ = generate(&text, &GOLDEN);
+        let _ = generate(&text, &PLAIN);
     }
 }

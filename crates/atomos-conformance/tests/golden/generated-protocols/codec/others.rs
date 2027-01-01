@@ -9,24 +9,26 @@
 use atomos_cbor::Value;
 
 use crate::wire::{self, Item, Malformed, Reading, Unwritable, Writing};
-use super::super::{FieldValue, WebauthnPin};
+use super::super::{FieldValue, Login};
 
-impl Item for WebauthnPin {
-    const MOST: usize = 66;
+impl Item for Login {
+    const MOST: usize = 76;
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            wire::write_text(&self.secret, 4, 63, "webauthn-pin.secret")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(wire::write_secret(&self.password, 0, 9, "login.password")?);
+        members.push(wire::write_secret(&self.pin, 4, 63, "login.pin")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
         let _ = reading;
-        let [secret] = wire::record::<1>(value, None, "webauthn-pin")?;
+        let [password, pin] = wire::record::<2>(value, None, "login")?;
         Ok(Self {
-            secret: wire::read_text(secret, 4, 63, "webauthn-pin.secret")?,
+            password: wire::read_secret(password, 0, 9, "login.password")?,
+            pin: wire::read_secret(pin, 4, 63, "login.pin")?,
         })
     }
 }
@@ -37,18 +39,18 @@ impl Item for FieldValue {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            wire::write_integer(i128::from(self.field), 0, 9, "field-value.field")?,
-            wire::write_text(&self.secret, 0, 9, "field-value.secret")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(wire::write_integer(i128::from(self.field), 0, 9, "field-value.field")?);
+        members.push(wire::write_secret(&self.value, 0, 9, "field-value.value")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
         let _ = reading;
-        let [field, secret] = wire::record::<2>(value, None, "field-value")?;
+        let [field, value] = wire::record::<2>(value, None, "field-value")?;
         Ok(Self {
             field: wire::read_integer(field, 0, 9, "field-value.field")?,
-            secret: wire::read_text(secret, 0, 9, "field-value.secret")?,
+            value: wire::read_secret(value, 0, 9, "field-value.value")?,
         })
     }
 }

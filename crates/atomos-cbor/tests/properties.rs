@@ -4,8 +4,9 @@
 //! form reads back as itself and in that form; any serialisation of a value
 //! reads as the value, and is in a form exactly when the form writes the
 //! value as the same bytes; the first item of a longer input ends where its
-//! writing ends; any bytes are read or refused within the input; and the
-//! order values are kept in agrees with their equality.
+//! writing ends; any bytes are read or refused within the input; a writing
+//! is one allocation of its length; and the order values are kept in
+//! agrees with their equality.
 
 mod common;
 
@@ -102,6 +103,22 @@ proptest! {
             }
             Err(error) => prop_assert!(error.at <= input.len()),
         }
+    }
+
+    /// A writing is made in one allocation of its exact length, in either
+    /// form: no smaller vector it grew out of was left behind in freed
+    /// memory with the bytes written so far.
+    ///
+    /// Verifies: REQ-CBOR-12. Technique: property. Oracle: invariant.
+    #[test]
+    fn a_writing_is_made_in_one_allocation_of_its_length(
+        tagged in value(EVERY_KIND),
+        untagged in value(UNTAGGED),
+    ) {
+        let deterministic = write(&tagged, Form::Deterministic).expect("every value has a deterministic writing");
+        prop_assert_eq!(deterministic.capacity(), deterministic.len());
+        let ctap2 = write(&untagged, Form::Ctap2Canonical).expect("an untagged value has a CTAP2 writing");
+        prop_assert_eq!(ctap2.capacity(), ctap2.len());
     }
 
     /// The order values are kept in agrees with their equality, so that a
