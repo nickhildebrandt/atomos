@@ -13,6 +13,7 @@ use atomos_camera::application::PROGRAM;
 use atomos_camera::keys;
 use atomos_camera::messages::{self, translated};
 use atomos_camera::settings::{self, keys as setting};
+use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture, warnings};
 use atomos_layout::MINIMUM_SIZE;
@@ -222,6 +223,10 @@ fn shortcuts() {
 /// The window, its camera shown, held to §23 by the test kit.
 fn conforms() {
     let application = registered();
+    // The settings a launch opens, which the kit hands an activation: the
+    // check's Activate shows a window only where the app has them, whatever
+    // test ran before.
+    program::set_settings(&application, &fresh_settings());
     let root = scratch("conforms-");
     let (window, found) = conformance::violations(
         &PROGRAM,
