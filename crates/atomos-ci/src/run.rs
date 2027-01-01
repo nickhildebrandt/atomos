@@ -656,7 +656,10 @@ fn judging(job: &Job, setting: &Setting<'_>) -> Option<Program> {
     // The stages that run the workspace's own tests, a test of seconds
     // each: an acceptance test, minutes of a machine booted, is never run
     // again by the driver.
-    let tests = matches!(job.work, Work::Legacy { .. } | Work::Tests { .. })
+    // A test job built alone (`crate::plan::Job::built_only`) runs no test
+    // program and has none to judge.
+    let tests = job.handed != crate::building::BUILT_ONLY
+        && matches!(job.work, Work::Legacy { .. } | Work::Tests { .. })
         && matches!(
             job.stage,
             Stage::Affected | Stage::Mechanism | Stage::Coverage
@@ -1424,6 +1427,52 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-CI-6274. Technique: partition -- a test job run whole
+    /// and built alone. Oracle: specification (docs/ci.md, "A run that
+    /// builds alone"): the tests of a test job are judged; built alone, it
+    /// runs no test program, and none is judged.
+    #[test]
+    fn a_test_job_built_alone_has_no_tests_judged() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 1)
+                .expect("a jobserver");
+        let (output, _kept) = Output::kept(false);
+        let opening = opening();
+        let setting = Setting {
+            root,
+            driver: Path::new("/bin/false"),
+            directory: root,
+            environment: &[],
+            jobserver: &jobserver,
+            output: &output,
+            interrupted: &Arc::new(AtomicI32::new(0)),
+            keep_going: false,
+            deadline: &|_| BUILT,
+            opening: &opening,
+            record: None,
+            sysroot: None,
+        };
+        let machine = Machine {
+            cores: 64,
+            memory: 128 * GIB,
+            key: String::new(),
+        };
+        let tested = Job {
+            stage: Stage::Affected,
+            name: "tests",
+            work: Work::Tests { affected: true },
+            need: need_of(Stage::Affected, Tier::Feature, &machine),
+            why: String::new(),
+            handed: &[],
+            after: None,
+        };
+        assert!(super::judging(&tested, &setting).is_some());
+        assert!(super::judging(&tested.built_only(), &setting).is_none());
+    }
+
     /// Verifies: REQ-CI-663, REQ-CI-666, REQ-CI-6111, REQ-CI-774,
     /// REQ-CI-6265. Technique: partition of the jobs by how their tests
     /// share the machine and where they build. Oracle: specification -- a
@@ -1515,6 +1564,7 @@ mod tests {
                     inputs: crate::inputs::Inputs::default(),
                     keep_going: false,
                     part: None,
+                    built_only: None,
                 },
                 &setting,
             )
@@ -1645,6 +1695,7 @@ mod tests {
                     inputs: crate::inputs::Inputs::default(),
                     keep_going: false,
                     part: None,
+                    built_only: None,
                 },
                 &setting,
             )
