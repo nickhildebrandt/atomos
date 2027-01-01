@@ -1688,12 +1688,12 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_where_ipv6_is_on() {
     for guard in [
         "iifname \"home\" tcp dport 7443 meta nfproto ipv4 ct state established ct direction \
          original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | \
-         0x40000000 update @receive.home { ip saddr limit rate over 30/minute burst 5 packets } \
-         ct mark set ct mark | 0x80000000 reject with tcp reset",
+         0x40000000 update @receive.home { ip saddr limit rate over 600/minute burst 32 \
+         packets } ct mark set ct mark | 0x80000000 reject with tcp reset",
         "iifname \"home\" tcp dport 7443 meta nfproto ipv6 ct state established ct direction \
          original ct expiration > 1m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark | \
          0x40000000 update @receive.home.6 { ip6 saddr and ffff:ffff:ffff:ffff:: limit rate \
-         over 30/minute burst 5 packets } ct mark set ct mark | 0x80000000 reject with tcp \
+         over 600/minute burst 32 packets } ct mark set ct mark | 0x80000000 reject with tcp \
          reset\t# the same over IPv6, per /64, as one host may take any number of addresses of it",
         "update @receive.home.6.seen { ip6 saddr and ffff:ffff:ffff:ffff:: }",
         // And the page's, on the same network, by the address.

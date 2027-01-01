@@ -11,7 +11,7 @@ Every protection layer, for every topology the reference projects build, and the
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | A machine on a network it joins | planned, M5.72 | does not apply | 4 claims | does not apply | 2 claims | planned, M5.58 | planned, M5.128 | 9 claims | does not apply | 4 claims | does not apply | 1 claim | planned, M4.9 |
 | A router with networks, the internet reaching in | planned, M5.72 | 3 claims | 25 claims | 9 claims | 7 claims | planned, M5.58 | planned, M5.128 | 45 claims | 3 claims | 10 claims | 3 claims | 8 claims | planned, M4.9 |
-| A router going out by several ways | planned, M5.72 | 1 claim | 17 claims | 9 claims | 5 claims | planned, M5.58 | planned, M5.128 | 24 claims | 1 claim | 9 claims | 3 claims | 4 claims | planned, M4.9 |
+| A router going out by several ways | planned, M5.72 | 1 claim | 19 claims | 9 claims | 5 claims | planned, M5.58 | planned, M5.128 | 26 claims | 2 claims | 9 claims | 3 claims | 4 claims | planned, M4.9 |
 | A machine dialling its provider (PPPoE) | planned, M5.72 | does not apply | 4 claims | does not apply | does not apply | planned, M5.58 | planned, M5.128 | 3 claims | does not apply | 2 claims | does not apply | 1 claim | planned, M4.9 |
 | Three sites, one router the hub of two WireGuard links | 2 claims | 1 claim | 11 claims | 5 claims | 3 claims | planned, M5.58 | planned, M5.128 | 20 claims | does not apply | 6 claims | 3 claims | 4 claims | planned, M4.9 |
 | A router pair | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 | planned, M5.5 |
@@ -65,13 +65,13 @@ The machine of `crates/atomos-cli/data/machines/uplinks/router.atomos.yaml`, boo
 | --- | --- |
 | Admission | planned, roadmap row M5.72 |
 | Isolation | `networks:isolation` |
-| Firewall | `firewall:answers` (3), `firewall:before_the_network`, `firewall:bogons`, `firewall:closed` (2), `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:routes` (2), `firewall:synproxy` (2), `firewall:unspoofed` (3), `networks:peers_counted` |
+| Firewall | `firewall:answers` (3), `firewall:before_the_network`, `firewall:bogons`, `firewall:closed` (2), `firewall:kept_on`, `firewall:kept_through_isolation`, `firewall:routes` (2), `firewall:synproxy` (4), `firewall:unspoofed` (3), `networks:peers_counted` |
 | Threat lists | `dns:threats` (5), `firewall:blocked` (4) |
 | Ingress program | `ingress:attached` (3), `ingress:dhcp_flood`, `ingress:verdicts` |
 | Intrusion detection | planned, roadmap row M5.58 |
 | Decoys | planned, roadmap row M5.128 |
-| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (9), `ingress:judged`, `ingress:kept_on` (5), `ingress:kept_through_isolation` (5) |
-| Destination host | `ssh:unreachable` |
+| Rate limits | `firewall:ceiling` (2), `firewall:connection_table`, `firewall:handshake_thresholds`, `firewall:limit` (11), `ingress:judged`, `ingress:kept_on` (5), `ingress:kept_through_isolation` (5) |
+| Destination host | `services:unreachable`, `ssh:unreachable` |
 | Encryption | `dns:nothing_in_the_clear`, `dns:over_tls`, `firewall:resolver_walled`, `ssh:audited` (2), `ssh:policy`, `system:openssl-policy`, `time:nts_audited`, `traffic:encrypted` |
 | DNS validation | `dns:refuses_forgeries`, `dns:refuses_rebinding`, `dns:validates` |
 | NTS | `time:nts`, `time:nts_given`, `time:nts_served`, `time:steerer_alone` |

@@ -279,6 +279,7 @@ fn nothing_is_carried_through_the_connection_but_the_session() {
         "IgnoreRhosts yes",
         "UsePAM yes",
         "MaxStartups 10:30:60",
+        "PerSourceMaxStartups 10",
         "PerSourcePenalties yes",
         "LogLevel VERBOSE",
         "Compression no",

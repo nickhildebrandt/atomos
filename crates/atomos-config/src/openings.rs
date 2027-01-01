@@ -727,48 +727,73 @@ pub const CLOCK: Limit = Limit {
 ///
 /// A client agrees them when it starts, and again when it has used up the
 /// cookies they gave it -- eight, one an exchange, most of a day at its most
-/// eager. Thirty a minute is a machine restarting its NTP client in a loop
-/// and still being served, and a handshake of TLS each is a cost a flood
-/// would pay. Ten at once: the audit of the key exchange opens eight, one
-/// after another within a second (`atomos-testd`'s TLS checker: TLS 1.3,
-/// three older versions, a refused suite, a refused group and two offers
-/// of the key's group), and the clock's own exchange and a restart's come
-/// beside it -- a connection past the burst is refused with a reset
-/// ([`Counting::CompletedConnection`]), never kept waiting.
+/// eager. One address is many such clients, as it is for SSH ([`SSH`]):
+/// the machines of an office, the phones behind a carrier's address
+/// translation, all starting at once after a power cut. SSH's numbers,
+/// counted by the address as SSH's are (decision 0465); a handshake of TLS
+/// each is still a cost a flood pays. The burst holds the audit of the key
+/// exchange too, which opens eight one after another within a second
+/// (`atomos-testd`'s TLS checker: TLS 1.3, three older versions, a refused
+/// suite, a refused group and two offers of the key's group), beside the
+/// clock's own exchange and a restart's -- a connection past the burst is
+/// refused with a reset ([`Counting::CompletedConnection`]), never kept
+/// waiting.
 pub const CLOCK_KEYS: Limit = Limit {
-    by: Source::Address,
-    counting: Counting::CompletedConnection,
-    rate: count(30),
-    per: Interval::Minute,
-    burst: count(10),
-    counts: "key exchanges for the clock from one client",
-    reason: "a machine restarting its clock in a loop is still served, and the eight \
-             connections an audit of the exchange opens at once; each exchange is a TLS handshake \
-             a flood pays for",
+    counts: "key exchanges for the clock from one address",
+    reason: "the clients of an address many share, all starting at once, still served; each \
+             exchange is a TLS handshake a flood pays for",
+    ..SSH
 };
 
-/// How often one client may start an SSH connection, and how many at once.
+/// How often one address may start an SSH connection, and how many at once.
 ///
-/// A person makes one, or a few if they are careless with a terminal. Thirty a
-/// minute leaves that untouched and makes a password-guessing run -- which
-/// cannot succeed here anyway, since there are no passwords -- pointless as well
-/// as slow. The burst is said rather than left to nftables' own five: the
-/// prober waits on it after an SSH audit, which opens four connections
+/// **An address is not a person** (decision 0465): an office goes out by
+/// one, a carrier puts thousands of subscribers behind one of its own, and
+/// a test's machines all log in from QEMU's one. A person makes one
+/// connection, or a few if they are careless with a terminal; twenty of
+/// them behind one address, at the start of a day or after a line came
+/// back, make twenty at once. Thirty-two at once and ten a second leave
+/// that untouched -- and a password-guessing run, which cannot succeed here
+/// anyway since there are no passwords, is still held far below anything
+/// it could use.
+///
+/// The ceiling is the kernel's, spent only on what proves the address
+/// ([`Counting::CompletedConnection`]). Where the SYN proxy answers, it is
+/// kept once the proxy has checked the handshake (`firewall::senders`'
+/// `proven` in atomos-modules); SSH is the administrators' way in, which no
+/// set the machine fills itself may cut (A-8 (a)): no address is
+/// remembered past the ceiling there, and each handshake past it is
+/// dropped alone -- silently, the client learning it when it sends again.
+/// Below the proxy's threshold, and where no proxy answers, a connection
+/// past it is refused with a reset once its handshake completed, which its
+/// client sees at once. So it is set where no honest address meets it, and
+/// what bounds a stranger's share of the machine's unauthenticated places
+/// is the server's own: `sshd`'s `MaxStartups` and `LoginGraceTime`, and
+/// its penalties for an address that keeps failing. A bound per address
+/// there, `PerSourceMaxStartups`, is asked of the owner (question sshd-1),
+/// not set: past it `sshd` answers in the clear (decision 0465, Trades).
+/// What one address may leave in the connection table at this rate, ten a
+/// second for the two minutes a closed connection is kept, about 1,200
+/// entries, is a hundredth of the least table, well inside the sixteenth a
+/// client may hold (Q-156). The burst is said rather than left to
+/// nftables' own five: the prober waits on it after an SSH audit
 /// (atomos-testd's `AUDIT_REFILL`), and a test holds the two to the same
 /// numbers.
 pub const SSH: Limit = Limit {
     by: Source::Address,
     counting: Counting::CompletedConnection,
-    rate: count(30),
+    rate: count(600),
     per: Interval::Minute,
-    burst: count(5),
-    counts: "attempts from one client",
-    reason: "a person's few terminals untouched, a guessing run pointless",
+    burst: count(32),
+    counts: "attempts from one address",
+    reason: "twenty people behind one address, starting at once, untouched; a guessing run still \
+             held far below anything it could use",
 };
 
 /// How often an administrator's `atomos publish` may connect to the
 /// receiver of pushed versions (decision 0098): a report every quarter of a
-/// minute while it waits, and a push, never a flood -- SSH's numbers.
+/// minute while it waits, and a push, never a flood -- SSH's numbers, as
+/// the administrators of an office push from its one address.
 pub const RECEIVER: Limit = Limit {
     counts: "connections from one client",
     reason: "a report every quarter of a minute while a push waits, never a flood",
@@ -777,11 +802,18 @@ pub const RECEIVER: Limit = Limit {
 
 /// How often the backup's hub, or a machine fetching back, may connect to
 /// the backup's endpoint: a pull is a connection, a dataset and a few
-/// listings, never a flood -- SSH's numbers.
+/// listings, never a flood. The endpoint admits one machine's address
+/// alone, so no address is many people's here: a person's numbers, thirty
+/// a minute and five at once.
 pub const BACKUP: Limit = Limit {
+    by: Source::Address,
+    counting: Counting::CompletedConnection,
+    rate: count(30),
+    per: Interval::Minute,
+    burst: count(5),
     counts: "connections from one client",
-    reason: "a pull is a connection, a dataset and a few listings",
-    ..SSH
+    reason: "a pull is a connection, a dataset and a few listings, from the one address the \
+             endpoint admits",
 };
 
 /// How often a router pair's partner may begin a connection to this
@@ -790,11 +822,12 @@ pub const BACKUP: Limit = Limit {
 /// The partner keeps a connection open for each of its threads that asks
 /// (four), and sends a heartbeat every two seconds; while this member's Kea
 /// is down -- stopped, restarted, or between renewals of its certificate --
-/// each heartbeat begins a connection anew, thirty a minute, which SSH's
-/// ceiling would spend whole. Twice that, and a burst that lets every
-/// thread's connection through with its SYN sent again a few times, once
-/// this Kea is back and its partner syncs with it: measured with each
-/// member's own ruleset loaded (measurement 0114).
+/// each heartbeat begins a connection anew, thirty a minute, which a
+/// person's ceiling of thirty a minute ([`BACKUP`]'s) would spend whole.
+/// Twice that, and a burst that lets every thread's connection through
+/// with its SYN sent again a few times, once this Kea is back and its
+/// partner syncs with it: measured with each member's own ruleset loaded
+/// (measurement 0114).
 pub const FAILOVER: Limit = Limit {
     by: Source::Address,
     counting: Counting::CompletedConnection,
@@ -2114,8 +2147,8 @@ mod tests {
         // the bucket (oracle: nftables' grammar for `limit rate over`,
         // nft(8)).
         let ssh = Limit::of(&Of::Ssh, Protocol::Tcp);
-        assert_eq!(ssh.nft(), "30/minute burst 5 packets");
-        assert_eq!(ssh.said(), "30 a minute, 5 at once");
+        assert_eq!(ssh.nft(), "600/minute burst 32 packets");
+        assert_eq!(ssh.said(), "600 a minute, 32 at once");
         let resolver = Limit::of(&Of::Resolver, Protocol::Udp);
         assert_eq!(resolver.nft(), "200/second burst 100 packets");
         assert_eq!(super::Interval::Minute.seconds(), 60);

@@ -1045,14 +1045,20 @@ pub static FILL_MEMORY: Command = Command {
     ..Command::named("fill-memory", "Fill memory")
 };
 
-/// `flood-syns OWN ADDRESS PORT`.
+/// `flood-syns OWN ADDRESS PORT CROWD`.
 pub static FLOOD_SYNS: Command = Command {
-    description: "Floods forged SYNs from OWN's network to ADDRESS and PORT while a client \
-                  connects beside them, and says what the machine answered.",
+    description: "Floods forged SYNs from OWN's network to ADDRESS and PORT while CROWD \
+                  connections from one address begin at once beside them, and one after them, \
+                  and says what the machine answered.",
     operands: &[
         Operand::new(address("OWN"), Arity::One, "the address it floods from"),
         Operand::new(address("ADDRESS"), Arity::One, "the address flooded"),
         Operand::new(port("PORT"), Arity::One, "its port"),
+        Operand::new(
+            Argument::new("CROWD", Kind::Number).read_as::<u32>(),
+            Arity::One,
+            "how many connections begin at once",
+        ),
     ],
     exits: &EXITS,
     ..Command::named("flood-syns", "Flood forged SYNs")
@@ -1701,7 +1707,7 @@ mod tests {
         (&["fill-memory", "/dev/shm/x"], &["fill-memory"]),
         (&["fill-memory", "--held", "64"], &["fill-memory"]),
         (
-            &["flood-syns", "10.0.0.9", "10.0.0.1", "443"],
+            &["flood-syns", "10.0.0.9", "10.0.0.1", "443", "20"],
             &["flood-syns"],
         ),
         (

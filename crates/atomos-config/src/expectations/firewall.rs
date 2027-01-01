@@ -457,6 +457,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                     network: opening.network.clone(),
                     port: Port::tcp(opening.port),
                     scale: WINDOW_SCALE,
+                    crowd: crowd(opening.port),
                 },
             });
             out.push(Expectation {
@@ -847,6 +848,31 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
     }
     out
 }
+
+/// How many connections one address begins at once beside a flood at
+/// `port` (`Check::Synproxied`): twenty, as people behind an office's or a
+/// carrier's one address begin them (decision 0465) -- and at SSH's port
+/// eight, so that they, the one after them and the client that speaks
+/// first from the prober's own address are the ten unauthenticated
+/// connections `sshd` holds before it refuses any: its `MaxStartups` begins
+/// to refuse past ten, its `PerSourceMaxStartups` past ten of one address
+/// ([`super::ssh::SSH_POLICY`]). Past them `sshd` refuses at once with its
+/// own line -- the server's bound on a stranger, not the proxy's hand-on,
+/// which the twenty are held to at a port of another server.
+const fn crowd(port: u16) -> u32 {
+    if port == crate::openings::SSH_PORT {
+        SSH_CROWD
+    } else {
+        CROWD
+    }
+}
+
+/// The connections one address begins at once beside a flood, at a port of
+/// a server that bounds no address ([`crowd`]).
+const CROWD: u32 = 20;
+
+/// The same at SSH's port ([`crowd`]).
+const SSH_CROWD: u32 = 8;
 
 /// The ports the SYN proxy answers on that the prober is answered at: none
 /// narrowed to countries, whose rule in the early chain drops the prober's
@@ -2011,8 +2037,32 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Breaker, pooled};
+    use super::{Breaker, CROWD, SSH_CROWD, crowd, pooled};
     use crate::expectations::reading::tests::{daemon_words_in, held_by_the_daemon};
+    use crate::expectations::ssh::SSH_POLICY;
+
+    /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes -- SSH's
+    /// port and another's. Oracle: specification (decision 0465: the crowd
+    /// at SSH's port, the one after it and the speaking client are the ten
+    /// unauthenticated connections `sshd` holds before it refuses any).
+    #[test]
+    fn a_flood_s_crowd_at_ssh_is_what_sshd_holds_of_it_and_twenty_elsewhere() {
+        assert_eq!(
+            (crowd(22), crowd(8080), crowd(443)),
+            (SSH_CROWD, CROWD, CROWD)
+        );
+        assert_eq!(CROWD, 20);
+        let value = |keyword: &str| {
+            SSH_POLICY
+                .iter()
+                .find(|directive| directive.keyword == keyword)
+                .map_or_else(|| panic!("{keyword} is said"), |directive| directive.value)
+        };
+        let begins = value("MaxStartups").split(':').next().unwrap_or_default();
+        for held in [begins, value("PerSourceMaxStartups")] {
+            assert_eq!(held.parse::<u32>().ok(), Some(SSH_CROWD + 2), "{held}");
+        }
+    }
 
     /// Verifies: REQ-ARG-17. Technique: boundary value -- the address
     /// offered after the machine's, and the network's first where the

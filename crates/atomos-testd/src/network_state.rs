@@ -30,8 +30,12 @@ pub(crate) struct Network<'a> {
     /// The kernel's `/proc/net`, which says what it counted of the
     /// handshakes it was sent ([`counters`](crate::counters)).
     pub(crate) net: &'a str,
-    /// The command that prints the ruleset, each rule's counter and each
-    /// set's elements with them, as `nft list ruleset` does.
+    /// The command that prints the ruleset, each rule's counter with it
+    /// and each set without its elements, as `nft --terse list ruleset`
+    /// does: after a flood, the sets of a guard below the SYN proxy's
+    /// threshold hold thousands of its forged sources, whose lines the
+    /// machine's console took longer to say than `atomos test` waits for
+    /// the answer, and its next question went unanswered (decision 0465).
     pub(crate) ruleset: &'a [&'a str],
     /// The command that prints the neighbours the kernel knows, with their
     /// state, as `ip neigh show` does.
@@ -42,7 +46,7 @@ pub(crate) struct Network<'a> {
 pub(crate) const MACHINE: Network<'static> = Network {
     netfilter: tracked::NETFILTER,
     net: crate::counters::NET,
-    ruleset: &["nft", "list", "ruleset"],
+    ruleset: &["nft", "--terse", "list", "ruleset"],
     neighbours: &["ip", "neigh", "show"],
 };
 

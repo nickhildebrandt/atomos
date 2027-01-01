@@ -7,7 +7,10 @@ developer session within the owner's A-8 (a) of 2026-12-18 and the
 coordinator's brief `rulesproof` with its addenda (archreview-r6: Kani held,
 exhaustive enumeration on stable; archreview-r25 R25-5: V4 and the service
 forwards) · **Amends:** [0092](0092-ip-reputation-and-country-narrowing.md)
-(the administrators' way in exempt from the feeds' screen) · **Paragraphs:**
+(the administrators' way in exempt from the feeds' screen) · **Amended
+by:** [0465](0465-a-ceiling-per-address-is-sized-for-an-address-many-share.md)
+(proposed: a set a rule writes on an arriving packet's way; a reset) ·
+**Paragraphs:**
 §12, §12b · roadmap M21.24, M21.42, M21.43, M21.44 · [the
 specification](../specification/firewall.md) (REQ-FIREWALL-1 to
 REQ-FIREWALL-6) · [measurement
@@ -181,6 +184,14 @@ proxy outside the input hook's filter chains (in forward it completes a
 crossing), and a set looked up on an arriving packet's way that a rule of
 its table writes (the answer would change on the path; a lookup on the
 output hook, such as the ways out's learnt addresses, is never on it).
+*Amended 2027-01-01 by
+[0465](0465-a-ceiling-per-address-is-sized-for-an-address-many-share.md):*
+such a set is no longer refused but asked as one filled at run time, the
+path knowing from a write on that the set holds what the write put into
+it -- what the guard of a port the SYN proxy answers needs, whose loopback
+rule writes the set of the refused that the wire's rule looks up -- and
+`reject with tcp reset` is read, on the input, forward and output hooks,
+as a drop that answers its sender; any other reject is refused.
 
 **What the build cannot know is never guessed.** A set is fixed only where
 it is declared `flags constant` -- the kernel then lets no program add an

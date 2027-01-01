@@ -262,7 +262,7 @@ fn the_firewall_lets_the_partner_in_for_the_failover_and_nobody_else() {
             );
             // Its ceiling its own: the partner's heartbeat begins a
             // connection anew every two seconds while this Kea is down,
-            // which SSH's thirty a minute would spend whole.
+            // which a person's thirty a minute would spend whole.
             // Counted per connection (attack-r9-1); the handshakes begun
             // beside it are the table's guard, not the ceiling.
             let ceiling: Vec<&str> = ruleset

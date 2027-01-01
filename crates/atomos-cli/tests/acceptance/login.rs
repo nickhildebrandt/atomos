@@ -103,11 +103,12 @@ const SYN_AGAIN: [u64; 2] = [6, 18];
 const BANNER: u64 = 6;
 
 /// How long a client waits for a machine's banner, in seconds. The product
-/// limits new SSH connections from one address to 30 a minute with a burst
-/// of 5 (the firewall's `update @ssh.<net> { ip saddr limit rate over
-/// 30/minute burst 5 packets }`, one more allowed every two seconds, and one
-/// past it refused with a reset).
-/// Every connection of a test's waits its turn first
+/// limits new SSH connections from one address to 600 a minute with a
+/// burst of 32 (the firewall's `update @ssh.<net> { ip saddr limit rate
+/// over 600/minute burst 32 packets }`, decision 0465, and one past it
+/// refused with a reset), which a test's series of logins, all from
+/// 10.0.2.2, does not spend -- before that decision, 30 a minute and 5 at
+/// once, it did. Every connection of a test's waits its turn first
 /// ([`admitted_by_its_firewall`]), as this side reckons it; where the
 /// reckoning and the machine's clock part -- a machine that stood still
 /// counts its allowance by its own clock -- the connection is reset, which
