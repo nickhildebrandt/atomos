@@ -8,10 +8,10 @@
 //! flow-control credit and its final size (RFC 9000 sections 3.2 and 4), and
 //! the reads that hand its data to the application.
 
-use std::collections::hash_map;
 use std::fmt;
 use std::mem;
 
+use atomos_lookup::Entry;
 use thiserror::Error;
 
 use super::state::StreamRecv;
@@ -323,7 +323,7 @@ impl<'a> Chunks<'a> {
         streams: &'a mut StreamsState,
         pending: &'a mut Retransmits,
     ) -> Result<Self, Unreadable> {
-        let hash_map::Entry::Occupied(entry) = streams.recv.entry(id) else {
+        let Entry::Occupied(entry) = streams.recv.entry(id) else {
             return Err(Unreadable::ClosedStream);
         };
         let mut recv = match entry.remove() {

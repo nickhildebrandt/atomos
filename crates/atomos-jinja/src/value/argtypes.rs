@@ -13,7 +13,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::ops::Deref;
 use std::sync::Arc;
 
@@ -677,7 +677,7 @@ impl<'a> ArgType<'a> for Given {
 #[derive(Debug, Clone)]
 pub(crate) struct Kwargs {
     pub(crate) values: Arc<KwargsValues>,
-    used: RefCell<HashSet<String>>,
+    used: RefCell<BTreeSet<String>>,
 }
 
 /// The table inside [`Kwargs`]: the keyword arguments a call was given, by
@@ -758,7 +758,7 @@ impl Kwargs {
     fn new(map: Arc<KwargsValues>) -> Kwargs {
         Kwargs {
             values: map,
-            used: RefCell::new(HashSet::new()),
+            used: RefCell::new(BTreeSet::new()),
         }
     }
 

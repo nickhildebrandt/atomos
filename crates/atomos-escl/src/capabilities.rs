@@ -17,8 +17,7 @@
 //! mode eSCL names no other way is passed over, as is every element a
 //! reader does not ask for.
 
-use std::collections::HashSet;
-use std::hash::Hash;
+use std::collections::BTreeSet;
 use std::str::FromStr;
 
 use crate::Malformed;
@@ -93,7 +92,7 @@ pub struct Source {
 }
 
 /// A colour mode, and the bits of each pixel's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Mode {
     /// Black and white, a bit a pixel.
     BlackAndWhite1,
@@ -392,11 +391,11 @@ fn expanded(range: Stepped) -> Vec<u32> {
     values
 }
 
-/// `values` in their order, each once: a set of those seen beside the
-/// list, so that a document's 10,000 elements cost no more than their
-/// number.
-fn once_each<T: Clone + Eq + Hash>(values: impl Iterator<Item = T>) -> Vec<T> {
-    let mut seen = HashSet::new();
+/// `values` in their order, each once: an ordered set of those seen
+/// beside the list, so that a document's 10,000 elements are not each
+/// compared with every other.
+fn once_each<T: Clone + Ord>(values: impl Iterator<Item = T>) -> Vec<T> {
+    let mut seen = BTreeSet::new();
     values.filter(|value| seen.insert(value.clone())).collect()
 }
 

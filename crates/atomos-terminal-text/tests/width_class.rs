@@ -7,7 +7,7 @@
 //! `emoji-data.txt`'s emoji presentation, each a class where the columns
 //! the crate gives rest on it.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_terminal_text::{WidthClass, columns, width_class};
 
@@ -33,7 +33,7 @@ fn every_character_s_class_is_the_property_its_columns_rest_on() {
     let private = given("DerivedGeneralCategory.txt", "Co");
     let marks = given("DerivedGeneralCategory.txt", "Mn");
     let presentation = given("emoji-data.txt", "Emoji_Presentation");
-    let mut counted: HashMap<WidthClass, usize> = HashMap::new();
+    let mut counted: BTreeMap<WidthClass, usize> = BTreeMap::new();
     for character in (0..=0x10_ffff).filter_map(char::from_u32) {
         let code = u32::from(character);
         let expected = match columns(character) {

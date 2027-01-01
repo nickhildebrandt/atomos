@@ -40,7 +40,7 @@ pub fn hmac_sha256() -> Name {
 }
 
 /// What a transaction signature's record says (RFC 8945 section 4.2).
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Signature {
     /// The MAC's algorithm, [`hmac_sha256`].
     pub algorithm: Name,

@@ -166,7 +166,7 @@ fn resetting_a_stream_releases_its_send_storage_but_keeps_the_final_offset() {
         offsets: 0..16,
         fin: false,
     });
-    assert!(!server.send[&id].as_ref().unwrap().is_pending());
+    assert!(!server.send.get(&id).unwrap().as_ref().unwrap().is_pending());
     assert_eq!(server.write_limit(), 24);
 }
 
@@ -384,7 +384,7 @@ fn stopping_a_receive_stream_returns_credit_for_received_and_later_bytes() {
         ShouldTransmit(false)
     );
     assert_eq!(client.local_max_data - initial_max, 48);
-    assert!(!client.recv.contains_key(&id));
+    assert!(!client.recv.contains(&id));
 }
 
 /// Verifies: REQ-QUIC-3. Technique: state-transition. Oracle: specification.
@@ -431,7 +431,7 @@ fn a_reset_answering_a_stop_frees_the_stream_and_grants_a_new_one() {
                 .unwrap(),
             ShouldTransmit(false)
         );
-        assert!(!client.recv.contains_key(&id), "stream state is freed");
+        assert!(!client.recv.contains(&id), "stream state is freed");
         assert_eq!(client.max_remote[Dir::Uni as usize], prev_max + 1);
         assert_eq!(client.data_recvd, u64::from(final_offset));
         assert_eq!(
@@ -1315,10 +1315,7 @@ fn a_stream_window_of_one_byte_frames_and_gaps_is_held_and_read_back_whole() {
     let _ = chunks.release();
     let sent: Vec<u8> = (0..LENGTH).map(byte_at).collect();
     assert!(read == sent, "the stream read back differs");
-    assert!(
-        !client.recv.contains_key(&id),
-        "the stream read whole is freed"
-    );
+    assert!(!client.recv.contains(&id), "the stream read whole is freed");
 }
 
 /// Verifies: REQ-QUIC-2. Technique: state-transition. Oracle: specification.
@@ -1627,8 +1624,8 @@ fn a_read_after_the_end_or_a_reset_says_so_again() {
     assert_eq!(chunks.next(usize::MAX), Err(Unread::Reset(9u32.into())));
     assert_eq!(chunks.next(usize::MAX), Err(Unread::Reset(9u32.into())));
     let _ = chunks.release();
-    assert!(!client.recv.contains_key(&finished));
-    assert!(!client.recv.contains_key(&reset));
+    assert!(!client.recv.contains(&finished));
+    assert!(!client.recv.contains(&reset));
 }
 
 /// Verifies: REQ-QUIC-2. Technique: state-transition. Oracle: specification.
@@ -1654,7 +1651,7 @@ fn frames_for_a_stream_freed_already_are_ignored() {
         .is_some()
     {}
     let _ = chunks.release();
-    assert!(!client.recv.contains_key(&id));
+    assert!(!client.recv.contains(&id));
 
     assert_eq!(
         client.received(first_frame(id, true, data)),
@@ -1669,7 +1666,7 @@ fn frames_for_a_stream_freed_already_are_ignored() {
         Ok(ShouldTransmit(false))
     );
     assert_eq!(client.data_recvd, 3);
-    assert!(!client.recv.contains_key(&id));
+    assert!(!client.recv.contains(&id));
 }
 
 /// Verifies: REQ-QUIC-2. Technique: state-transition. Oracle: specification.
@@ -1727,7 +1724,7 @@ fn a_stopped_stream_returns_later_credit_at_once_and_waits_for_its_fin() {
     };
     assert_eq!(client.received(later), Ok(ShouldTransmit(false)));
     assert_eq!(client.local_max_data, initial_max + 48);
-    assert!(client.recv.contains_key(&id), "no FIN has come yet");
+    assert!(client.recv.contains(&id), "no FIN has come yet");
 }
 
 /// Verifies: REQ-QUIC-2. Technique: partition. Oracle: specification.
@@ -1740,7 +1737,7 @@ fn a_stop_sending_for_a_stream_without_a_send_half_changes_nothing() {
     let mut client = make(Side::Client);
     let unopened = StreamId::new(Side::Client, Dir::Bi, 200);
     assert_eq!(client.received_stop_sending(unopened, 0u32.into()), Ok(()));
-    assert!(!client.send.contains_key(&unopened));
+    assert!(!client.send.contains(&unopened));
     assert_eq!(client.poll(), None);
 }
 
@@ -1780,7 +1777,7 @@ fn an_acknowledged_reset_frees_only_a_stream_that_was_reset() {
     .write(b"hello")
     .expect("the peer's limits take five bytes");
     server.reset_acked(ids[0]);
-    assert!(server.send.contains_key(&ids[0]));
+    assert!(server.send.contains(&ids[0]));
     assert_eq!(server.send_streams, 1);
 }
 
@@ -1929,7 +1926,7 @@ fn a_stream_freed_after_its_reset_sends_no_stream_frame() {
         .expect("the peer's limits take five bytes");
     stream.reset(0u32.into()).expect("the stream was not reset");
     server.reset_acked(ids[0]);
-    assert!(!server.send.contains_key(&ids[0]));
+    assert!(!server.send.contains(&ids[0]));
     let mut buffer = Vec::new();
     assert!(
         server
@@ -1967,7 +1964,7 @@ fn a_stream_acknowledged_whole_ignores_late_acknowledgements_and_losses() {
 
     server.received_ack_of(meta.clone());
     assert_eq!(server.poll(), Some(StreamEvent::Finished { id }));
-    assert!(!server.send.contains_key(&id));
+    assert!(!server.send.contains(&id));
     assert_eq!(server.send_streams, 0);
 
     server.received_ack_of(meta.clone());
@@ -2028,7 +2025,7 @@ fn max_stream_data_for_a_stream_this_end_cannot_send_on_is_checked() {
         );
     }
     assert_eq!(server.received_max_stream_data(ids[0], 100), Ok(()));
-    assert!(!server.send.contains_key(&ids[0]));
+    assert!(!server.send.contains(&ids[0]));
     assert_eq!(server.poll(), None);
 }
 
@@ -2116,7 +2113,10 @@ fn a_stream_blocked_by_the_connection_is_told_writable_only_while_it_takes_write
     assert_eq!(server.poll(), None);
     assert_eq!(server.connection_blocked, []);
     assert!(
-        server.send[&ids[1]]
+        server
+            .send
+            .get(&ids[1])
+            .unwrap()
             .as_ref()
             .is_some_and(|stream| !stream.connection_blocked)
     );
@@ -2168,7 +2168,12 @@ fn transport_parameters_set_the_limit_of_a_peers_stream_made_before_them() {
     let id = StreamId::new(Side::Server, Dir::Bi, 0);
     assert_eq!(client.received_stop_sending(id, 0u32.into()), Ok(()));
     assert_eq!(
-        client.send[&id].as_ref().map(|stream| stream.max_data),
+        client
+            .send
+            .get(&id)
+            .unwrap()
+            .as_ref()
+            .map(|stream| stream.max_data),
         Some(0)
     );
     client.set_params(&TransportParameters {
@@ -2176,7 +2181,12 @@ fn transport_parameters_set_the_limit_of_a_peers_stream_made_before_them() {
         ..TransportParameters::default()
     });
     assert_eq!(
-        client.send[&id].as_ref().map(|stream| stream.max_data),
+        client
+            .send
+            .get(&id)
+            .unwrap()
+            .as_ref()
+            .map(|stream| stream.max_data),
         Some(500)
     );
 }

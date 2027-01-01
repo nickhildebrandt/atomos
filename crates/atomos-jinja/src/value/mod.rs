@@ -564,8 +564,9 @@ pub(crate) fn assert_shallow(value: &Value, holder: Option<&DynObject>) -> Resul
 /// it is known, and held until the walk ends. Held, because an object gone
 /// through makes its items afresh, and one let go before the walk ended
 /// leaves its place to the next one made -- which would be taken for it,
-/// its height and all.
-type Walked = std::collections::HashMap<usize, (Option<usize>, DynObject)>;
+/// its height and all. Keyed by address, so looked up and counted, never
+/// walked: an address gives no order a run repeats.
+type Walked = std::collections::BTreeMap<usize, (Option<usize>, DynObject)>;
 
 /// Whether an object is one level only: a range, or a list or a table the
 /// engine made with nothing in it that holds anything.

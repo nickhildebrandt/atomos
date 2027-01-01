@@ -63,7 +63,7 @@
 //! as one holder whatever its processes (roadmap M22.313) and runs as a
 //! kernel user of its own (M22.3).
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 
@@ -219,7 +219,7 @@ struct Counts {
     /// Of the roles' part.
     roles: Count,
     /// Of each holder that holds any.
-    by_holder: HashMap<Holder, usize>,
+    by_holder: BTreeMap<Holder, usize>,
 }
 
 /// One part's count.
@@ -986,7 +986,7 @@ mod tests {
     }
 
     mod properties {
-        use std::collections::HashMap;
+        use std::collections::BTreeMap;
 
         use atomos_wayland_protocols::role::ShellRole;
         use proptest::prelude::*;
@@ -1020,10 +1020,10 @@ mod tests {
             ) {
                 let (apps, roles, each) = (500, 200, 150);
                 let whole = Whole::new(bounds(apps, roles, each));
-                let mut model: HashMap<Holder, usize> = HashMap::new();
+                let mut model: BTreeMap<Holder, usize> = BTreeMap::new();
                 for (holder, count, passing) in steps {
                     let part = Part::of(&holder);
-                    let in_part = |model: &HashMap<Holder, usize>| -> usize {
+                    let in_part = |model: &BTreeMap<Holder, usize>| -> usize {
                         model.iter().filter(|(held, _)| Part::of(held) == part).map(|(_, count)| count).sum()
                     };
                     let held = model.get(&holder).copied().unwrap_or(0);

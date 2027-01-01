@@ -15,7 +15,7 @@
 mod common;
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_archive_decoder::{Lzw, brotli_memory};
 use atomos_budget::{Budget, Cancellation, Limits as BudgetLimits, Resource};
@@ -205,7 +205,7 @@ fn lzw(data: &[u8], early: bool, clear_when_full: bool) -> Vec<u8> {
         }
     };
     let mut bits = Bits::default();
-    let mut table: HashMap<(u16, u8), u16> = HashMap::new();
+    let mut table: BTreeMap<(u16, u8), u16> = BTreeMap::new();
     let mut next: u16 = 258;
     bits.put(256, 9);
     let mut prefix: Option<u16> = None;

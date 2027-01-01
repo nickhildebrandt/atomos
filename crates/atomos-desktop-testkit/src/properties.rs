@@ -34,7 +34,7 @@
 //! type's own tests.
 
 use std::cell::Cell;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -63,7 +63,7 @@ pub fn violations_within(window: &impl IsA<gtk::Window>, bound: Duration) -> Vec
     let window = window.as_ref();
     // What was logged before is the other checks'.
     let _ = warnings::taken();
-    let mut checked = HashSet::new();
+    let mut checked = BTreeSet::new();
     let mut found = Vec::new();
     for object in live(window.upcast_ref()) {
         for property in &object.list_properties() {
@@ -90,7 +90,9 @@ fn live(root: &gtk::Widget) -> Vec<glib::Object> {
         .chain(descendants(root))
         .map(Cast::upcast)
         .collect();
-    let mut seen = HashSet::new();
+    // Each object by its address, which orders nothing from run to run:
+    // asked whether it was seen, never walked.
+    let mut seen = BTreeSet::new();
     let mut found = Vec::new();
     while let Some(object) = pending.pop_front() {
         if seen.insert(object.clone()) {

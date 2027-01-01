@@ -17,7 +17,7 @@
 //! another is a step of the descent, counted against [`DEEPEST`] and
 //! refused past it; the XML reader's depth is derived from it.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use atomos_text_location::Location;
 use atomos_xml::{Bounds, Element, Namespace, Opened};
@@ -109,7 +109,7 @@ fn is_local(local: &str) -> bool {
 
 /// `properties`' names distinct.
 fn distinct(properties: &[(Property, Location)]) -> Result<(), Error> {
-    let mut names = HashSet::new();
+    let mut names = BTreeSet::new();
     for (property, at) in properties {
         if !names.insert(&property.name) {
             return Err(Error::Twice {

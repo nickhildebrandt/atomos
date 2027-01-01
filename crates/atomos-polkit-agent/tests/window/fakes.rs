@@ -9,7 +9,7 @@
 //! message of the bus ([`Monitor`]).
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -410,19 +410,19 @@ pub(crate) fn begin_arguments(
     subject: Option<u32>,
     identities: &[Identity],
 ) -> glib::Variant {
-    let mut details = HashMap::new();
+    let mut details = BTreeMap::new();
     details.insert("polkit.caller-pid".to_owned(), "1".to_owned());
     if let Some(subject) = subject {
         details.insert("polkit.subject-pid".to_owned(), subject.to_string());
     }
-    let identities: Vec<(String, HashMap<String, glib::Variant>)> = identities
+    let identities: Vec<(String, BTreeMap<String, glib::Variant>)> = identities
         .iter()
         .map(|identity| {
             let (kind, key, id) = match identity {
                 Identity::User(uid) => ("unix-user", "uid", uid),
                 Identity::Group(gid) => ("unix-group", "gid", gid),
             };
-            let mut values = HashMap::new();
+            let mut values = BTreeMap::new();
             values.insert(key.to_owned(), id.to_variant());
             (kind.to_owned(), values)
         })
