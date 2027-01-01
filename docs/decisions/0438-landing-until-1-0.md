@@ -103,15 +103,17 @@ landing on `develop` is proven in two parts:
 3. **A red before the landing** is sorted. One that repeats alone within
    15 minutes is run five times alone on the same tree and mended if it
    is real: the repetition says what it is and never turns it green. A
-   long one lands, with its row in `ci/quarantine.tsv` in the same act
-   and a worker started within the hour.
+   long one lands, with its row in the same act (point 5, as amended
+   2027-01-01) and a worker started within the hour.
 4. **What never goes in**, wave or not: what does not build or start; a
    loss of a person's data; a security property weakened, or a security
    module red; a secret (`develop` is public); a check weakened to pass;
    a grant only the owner gives that they have not given; an entry marked
    "do not join". A security red `develop` already has stops no other
    change, but no machine gets an image until it is mended.
-5. **The one list.** A red landed is a row of `ci/quarantine.tsv` of the
+5. **The one list** (as amended 2027-01-01 below: a landed row only where
+   the coordinator rules a check of the repository must know the red). A
+   red landed is a row of `ci/quarantine.tsv` of the
    kind `landed` (`kind: landed`), beside the flaky tests' (`kind:
    flaky`): its test, its signature, its sorter's class (`class:
    security` or `class: other`, with one line of reason), for a test of
@@ -126,7 +128,21 @@ landing on `develop` is proven in two parts:
    last day, the change that brought it is taken out or its mend goes
    before all other work, and its row fails every gate as every
    exception past its day does (C-LISTS-1). Over 20 rows, half of all new
-   starts are mends.
+   starts are mends. *(Amended 2027-01-01, D-20270101-1519, the
+   coordinator's ruling on the re-lay of processtexts: a red that stands on
+   `develop` is recorded by its dated row, with an owner, in the list of
+   open reds the project's coordination keeps, in the act that lands or
+   finds it (CONTRIBUTING §7). A landed row is entered where the
+   coordinator rules, with that row, that a check of the repository itself
+   must know the red -- what such a row does is hold the commit that makes
+   1.0 (C-QUARANTINE-1) and, where it is of security, the images (`release
+   request`), read as the base's (C-QUARANTINE-2). It cites the open row
+   and is never a second record of it; no run honours one. A release -- a
+   published one; an image for the test laptop is none -- is held while a
+   row of the coordination's list stands, by the release's own act, and by
+   machine while a landed row of security does, from 1.0 while any row of
+   either kind does; roadmap M0.598's 01-redcourse reads the two lists as
+   one. On that day `ci/quarantine.tsv` held no landed row.)*
 6. **A `develop` that does not build or start** is mended within the hour,
    or its culprit is taken out at once.
 7. **Small and often:** a train lands every prefix of its line that is
@@ -216,7 +232,10 @@ What the machine holds:
 ## Alternatives
 
 - **A second list, `ci/open-reds.tsv`**, as the rule's text names it:
-  not taken. CONTRIBUTING §10 honours no other list of known reds, the
+  not taken. *(Amended 2027-01-01, D-20270101-1519: a red's record is its
+  row in the list of open reds the coordination keeps, outside the
+  repository, point 5; the repository makes no second list.)*
+  CONTRIBUTING §10 honours no other list of known reds, the
   landing design asks one list with kinds of its own (§3.6), and the
   quarantine's list already has every column the rule names -- test,
   signature, a commit, owner, entry, a term of seven days -- with its

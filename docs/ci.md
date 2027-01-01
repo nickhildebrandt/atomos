@@ -848,8 +848,9 @@ a time kept in tenths and a job's start make twice a few tenths no
 slowness (decision 0358, amended 2026-12-25); again on the same tree,
 `slow-again`, ~~a failure~~ *(amended 2026-12-28, D-20261226-1633 and
 decision 0424 point 4: a slowness stops no landing by itself; a red by
-time alone lands with a row -- until 1.0 a landed row, decision 0438 --
-only where develop's own record shows
+time alone lands with a row -- until 1.0 its row in the list of open
+reds, a landed row only where the coordinator rules so, decision 0438
+point 5 as amended 2027-01-01 -- only where develop's own record shows
 the test slow too, 01-redcourse; until it lands, `slow-again` still fails
 the run, and the run's exit fails the landing's verdict with it)* --
 judged before three runs that agree move the
@@ -873,9 +874,13 @@ CONTRIBUTING §9): a landing on `develop` is proven in two parts -- before
 it, on the exact tree, every commit's build, stage 1, contract, clippy,
 docbuild, affected and the QEMU start set; after it, on `develop`,
 coverage, the replay, the flakes stage, the rest of the QEMU stage and
-stage 3 -- and a long red lands as a row of the same list of the kind
-`landed`: its test, signature, the commit it was first seen on and the run
-it failed in, its owner and seven days. The driver keeps the reader's
+stage 3 -- and a long red lands with its dated row in the list of open
+reds the coordination keeps (CONTRIBUTING §7); a row of the same list of
+the kind `landed` -- its test, signature, the commit it was first seen on
+and the run it failed in, its owner and seven days -- is entered only
+where the coordinator rules that a check of the repository must know the
+red, citing that row (decision 0438 point 5, as amended 2027-01-01,
+D-20270101-1519). The driver keeps the reader's
 flaky rows alone (`quarantine::read`'s `Listed::flaky`), so a landed red
 fails every run it fails, and a lane names it among its foreign reds by
 its row. The end is held by the workspace's version (`Cargo.toml`'s
