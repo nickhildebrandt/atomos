@@ -855,11 +855,11 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
     ));
 }
 
-/// Verifies: R22.37. Technique: scenario. Oracle: observation.
+/// Verifies: R22.37, R22.88. Technique: scenario. Oracle: observation.
 ///
 /// Each way text leaves a field -- keys, the context menu, a drag --,
-/// each with its control, judged by the page's own record of what each
-/// step left in its text area.
+/// each with its control, judged by the page's record of each step, once
+/// the person gave the window the focus it is shown without.
 #[test]
 fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
     // The owner's clip-1 (D-20261226-2101, answered again 2026-12-27),
@@ -867,8 +867,8 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
     // password in a page of Chromium's is neither copied, cut nor dragged
     // out; shown in the clear, it is ordinary text. Chromium starts once
     // the image's claims are answered -- one of them starts the person's
-    // session again -- and the session's own apps run, whose windows take
-    // the keyboard as they come.
+    // session again -- and the session's own apps run, beside whose
+    // windows its own shows without the focus (R22.88).
     let _machines = qemu::declared(desktops(1, Display::Vga));
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
