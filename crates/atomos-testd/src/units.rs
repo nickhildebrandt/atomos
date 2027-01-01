@@ -403,6 +403,28 @@ pub(crate) const MACHINE: Machine<'static> = Machine {
 /// and every change it tells is read until the one of the unit's. Why not,
 /// where the manager could not be asked or its changes read.
 pub(crate) fn main_ended(manager: &str, unit: &str, within: Duration) -> Result<bool, String> {
+    ended_from(manager, (unit, None), within)
+}
+
+/// [`main_ended`] of the run of the service `unit` whose main process was
+/// `main` as the caller read it: a unit whose main process is another by
+/// the look has ended that run, and the run that came after it is not
+/// waited for.
+pub(crate) fn run_ended(
+    manager: &str,
+    (unit, main): (&str, u32),
+    within: Duration,
+) -> Result<bool, String> {
+    ended_from(manager, (unit, Some(main)), within)
+}
+
+/// [`main_ended`], or where `known` names the main process of the run
+/// waited for, [`run_ended`].
+fn ended_from(
+    manager: &str,
+    (unit, known): (&str, Option<u32>),
+    within: Duration,
+) -> Result<bool, String> {
     let deadline = Instant::now() + within;
     let mut bus = PeerConnection::open(manager, PATIENCE)
         .map_err(|error| format!("its manager could not be reached: {}", said(&error)))?;
@@ -417,7 +439,7 @@ pub(crate) fn main_ended(manager: &str, unit: &str, within: Duration) -> Result<
         .of(Instance::System, &path)
         .and_then(|call| call.on(&mut bus, PATIENCE))
         .map_err(asked)?;
-    if main == 0 {
+    if main == 0 || known.is_some_and(|known| known != main) {
         return Ok(true);
     }
     loop {
@@ -836,7 +858,8 @@ mod tests {
 
     use super::{
         AUTO_RESTART, Ended, Kept, Machine, NOT_LOADED, Run, STEADY_FOR, ServiceRun, about_on,
-        in_full_on, line_said, main_ended, now_here, port_of, read, restarts, said_of, why, young,
+        in_full_on, line_said, main_ended, now_here, port_of, read, restarts, run_ended, said_of,
+        why, young,
     };
     use crate::answer::Answer;
     use crate::journal::Said;
@@ -1362,7 +1385,7 @@ mod tests {
     /// process is looked at, the time left at most. The manager is played;
     /// the classes are an end told among changes of other units and other
     /// interfaces, those changes alone within no time left, a process ended
-    /// at the look, a manager that hangs up and none there.
+    /// at the look, another than the run's a caller names, a manager that hangs up and none there.
     #[test]
     fn the_end_of_a_run_is_waited_for_by_its_manager_s_word_the_time_left_at_most() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1387,6 +1410,25 @@ mod tests {
             Ok(true),
             "ended at the look: told nothing, waited for nothing"
         );
+        // The run a caller names by its main process: another's at the look
+        // is its end, and its own is waited for.
+        for (name, known, within, ended) in [
+            ("another", 6, Timeout::Answer.duration(), true),
+            ("its-own", 7, Duration::ZERO, false),
+        ] {
+            let socket = directory.path().join(name);
+            let manager = a_service(&socket, 7, Then::Runs);
+            assert_eq!(
+                run_ended(
+                    &format!("unix:path={}", socket.display()),
+                    ("greeter.service", known),
+                    within,
+                ),
+                Ok(ended),
+                "{name}"
+            );
+            manager.join().expect("the manager ended");
+        }
         let why = waited("hangs-up", 7, Then::HangsUp, Timeout::Answer.duration())
             .expect_err("a manager that hung up");
         assert!(

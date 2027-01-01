@@ -286,8 +286,12 @@ the round's first: every service of `workload.slice` and the slices beneath
 it that ran, started or waited for its restart then is started again --
 `systemctl start`, which returns once its job is done -- and k3s, where it
 ran, is waited for until the machine's own node is ready (`kubectl wait`),
-within four minutes; a machine that does not come back fails that attack,
-saying why, and it is not made -- nor is any attack after it, each
+within four minutes: a k3s that an attack refused a thread ends after the
+attack, still counted as running as it is started and refusing its API's
+question, so that the end of its run is waited for, as systemd says it, and
+it is started and asked again in the time left. A machine that does not come
+back fails that attack, saying why and how long it was waited for, and it is
+not made -- nor is any attack after it, each
 `unjudged` at once and naming since when the machine has not been back, so
 that one machine that does not come back costs the round one wait; so too
 where what ran before the round could not be read. After
