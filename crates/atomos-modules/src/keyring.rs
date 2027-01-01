@@ -1143,7 +1143,7 @@ mod tests {
 
     use std::collections::BTreeSet;
 
-    use atomos_config::accounts::MACHINE_PIDS;
+    use atomos_config::accounts::{MACHINE_PIDS, STOP_ANSWERED};
     use atomos_config::schema::Config;
     use atomos_config::schema::vault::{
         EARLY_UNIT, KEPT_UNIT, KEYRING_UNIT, OPENED_UNIT, RECORD_UNIT, Unlock,
@@ -1557,13 +1557,14 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §7 as Q-499 amends it, with decisions 0067
-    /// and 0078 -- on a machine an administrator signs versions for, the
-    /// vault's gate that fails starts the updater's fallback, which starts
-    /// the version before where this one is on trial; the keyring stays up
-    /// and starts nothing; the early key still stops the machine, storage's
-    /// own failure. Technique: equivalence partitioning over the ways a
-    /// vault opens, the fallback asked. Oracle: systemd.unit(5) --
+    /// Verifies: REQ-VAULT-367. Requirement: decision 0152 §7 as Q-499
+    /// amends it, with decisions 0067 and 0078 -- on a machine an
+    /// administrator signs versions for, the vault's gate that fails starts
+    /// the updater's fallback, which starts the version before where this
+    /// one is on trial; the keyring stays up and starts nothing; the early
+    /// key still stops the machine, storage's own failure. Technique:
+    /// equivalence partitioning over the ways a vault opens, the fallback
+    /// asked. Oracle: systemd.unit(5) --
     /// `OnFailure=` starts its units as the unit enters the failed state --
     /// and decision 0152's Consequences.
     #[test]
@@ -1587,6 +1588,79 @@ mod tests {
                 "{early}"
             );
             assert!(set(&early, "OnFailure").is_empty(), "{early}");
+        }
+    }
+
+    /// Verifies: REQ-VAULT-367. Requirement: decision 0152 §7 as amended
+    /// 2026-12-29 -- the keyring's failure starts the fallback rather than
+    /// stopping the machine: the early unit that holds the unlock key for it
+    /// stops with it (`BindsTo=`), and ends inactive, never failed, so that
+    /// its `FailureAction=halt` does not fire. Technique: decision table over
+    /// the ways a vault opens at boot -- the unit bound to the keyring on
+    /// every way, in the machine's PID namespace, and its stop a clean
+    /// one. Oracle: systemd.service(5) -- `SIGTERM`, the stop's signal
+    /// where `KillSignal=` is not set (systemd.kill(5)), is a clean exit for
+    /// a unit that is not a oneshot, and `SuccessExitStatus=` only adds to
+    /// what is clean -- `pid_namespaces(7)` -- the first process of a PID
+    /// namespace of its own is sent only the signals it handles, so the unit
+    /// shares the machine's -- systemd.unit(5) (`BindsTo=`, `FailureAction=`,
+    /// which a unit that ends inactive does not take), and the build's one
+    /// answer to whether the early unit's program handles `SIGTERM` itself
+    /// ([`Root::answers_its_stop`]).
+    #[test]
+    fn the_early_key_stopped_with_the_keyring_ends_inactive_and_halts_nothing() {
+        // The early unit's program handles no `SIGTERM` of its own: the
+        // signal ends it, a clean exit.
+        assert_eq!(Root::EarlyKey.answers_its_stop(), None);
+        for way in AT_BOOT {
+            let image = installed_failing(way, true, Some("data"), true);
+            let early = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
+            assert_eq!(
+                set(&early, "BindsTo"),
+                ["BindsTo=atomos-keyring.service"],
+                "{early}"
+            );
+            // Not a oneshot, for which `SIGTERM` would not be clean.
+            assert_eq!(set(&early, "Type"), ["Type=notify"], "{early}");
+            // In the machine's PID namespace, not one of its own, whose first
+            // process the kernel sends no `SIGTERM` it does not handle: the
+            // stop would be dropped, `SIGKILL` follow at the stop's timeout,
+            // and the unit end failed.
+            assert!(set(&early, "PrivatePIDs").is_empty(), "{early}");
+            assert_eq!(set(&early, MACHINE_PIDS).len(), 1, "{early}");
+            // Stopped by `SIGTERM`, the default, with nothing run at the stop
+            // that could fail it, no `SIGKILL` sent first, and the stop's
+            // timeout the default.
+            for directive in [
+                "KillSignal",
+                "RestartKillSignal",
+                "SendSIGKILL",
+                "TimeoutStopSec",
+                // Which sets the stop's timeout as well as the start's
+                // (systemd.service(5)).
+                "TimeoutSec",
+                "ExecStop",
+                "ExecStopPost",
+                STOP_ANSWERED,
+            ] {
+                assert!(
+                    set(&early, directive).is_empty(),
+                    "{directive} in:\n{early}"
+                );
+            }
+            // What counts as its success beside the clean exits: the measured
+            // state's status alone.
+            assert_eq!(
+                set(&early, "SuccessExitStatus"),
+                ["SuccessExitStatus=69"],
+                "{early}"
+            );
+            // The halt, which a failure alone takes.
+            assert_eq!(
+                set(&early, "FailureAction"),
+                ["FailureAction=halt"],
+                "{early}"
+            );
         }
     }
 
@@ -2334,15 +2408,15 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-499, roadmap M7.34 and the coordinator's ruling of
-    /// 2026-12-24 -- one unit stands for the vault at this start: it looks
-    /// once the keyring started, stays active where the vault opened, ends
-    /// with the status declared its success where the machine's measured
-    /// state keeps it shut, and fails otherwise, once a boot; a keyring
-    /// stopped takes it nowhere; and the one link to it is
-    /// `multi-user.target`'s. Technique: equivalence partitioning over the
-    /// ways a vault opens, the unit and every link to it read back from the
-    /// image the step wrote. Oracle: systemd.service(5) (`Type=oneshot`,
+    /// Verifies: REQ-VAULT-367. Requirement: Q-499, roadmap M7.34 and the
+    /// coordinator's ruling of 2026-12-24 -- one unit stands for the vault at
+    /// this start: it looks once the keyring started, stays active where the
+    /// vault opened, ends with the status declared its success where the
+    /// machine's measured state keeps it shut, and fails otherwise, once a
+    /// boot; a keyring stopped takes it nowhere; and the one link to it is
+    /// `multi-user.target`'s. Technique: equivalence partitioning over the ways
+    /// a vault opens, the unit and every link to it read back from the image
+    /// the step wrote. Oracle: systemd.service(5) (`Type=oneshot`,
     /// `RemainAfterExit=`, `SuccessExitStatus=`), systemd.unit(5) (`Wants=`,
     /// `After=`, `StartLimitBurst=`, a `.wants/` or `.requires/` link is a
     /// dependency on the unit it names).

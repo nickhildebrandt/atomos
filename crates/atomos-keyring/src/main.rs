@@ -2352,13 +2352,15 @@ mod tests {
         assert_eq!(heard.said(), [KEYRING_MACHINE_UNNAMED.name], "{heard:?}");
     }
 
-    /// Requirement: Q-499, M7.34 and the coordinator's ruling of
-    /// 2026-12-24 -- `atomos-vault-opened.service` succeeds exactly where
-    /// the keyring holds the vault open, ends with the status declared its
-    /// success where the machine's measured state keeps it shut, and fails
-    /// otherwise. Technique: decision table over the keyring's socket that
-    /// gives secrets and its mark of the measured state. Oracle: the unit's
-    /// exit status as systemd reads it under `SuccessExitStatus=69`.
+    /// Verifies: REQ-VAULT-367. Requirement: Q-499, M7.34 and the
+    /// coordinator's ruling of 2026-12-24 -- `atomos-vault-opened.service`
+    /// succeeds exactly where the keyring holds the vault open, ends with
+    /// the status declared its success where the machine's measured state
+    /// keeps it shut, and fails otherwise, a keyring that failed among
+    /// them. Technique: decision table, fault-injection -- the keyring's
+    /// socket that gives secrets absent (the keyring failed) and there, and
+    /// its mark of the measured state. Oracle: the unit's exit status as
+    /// systemd reads it under `SuccessExitStatus=69`.
     #[test]
     fn the_gate_opens_where_the_keyring_gives_secrets_and_fails_where_the_version_may_be_at_fault()
     {
