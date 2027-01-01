@@ -483,6 +483,10 @@ mod without_settings;
 // (decision 0338).
 #[path = "qemu/previewed.rs"]
 mod previewed;
+// The accounts a running machine's programs find, asked of systemd's user
+// database as `userdbctl` asks it (decision 0317).
+#[path = "qemu/user_database.rs"]
+mod user_database;
 
 use std::path::Path;
 

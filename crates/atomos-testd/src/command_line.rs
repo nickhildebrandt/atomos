@@ -71,6 +71,7 @@ static ROOT: Command = Command {
         &HAND_JOURNAL,
         &READ_JOURNAL,
         &CONFINEMENT,
+        &ACCOUNT,
         &SERVICE_MANAGER,
         &SERVE_TIME,
         &XDP_STOPPED,
@@ -650,6 +651,19 @@ pub static UNIT_OF: Command = Command {
     )],
     exits: &EXITS,
     ..Command::named("unit-of", "Name a process's unit")
+};
+
+/// `account UID`.
+pub static ACCOUNT: Command = Command {
+    description: "Says the name and disposition systemd's user database gives the user ID UID, \
+                  and whether its listing of every user holds it (decision 0317).",
+    operands: &[Operand::new(
+        Argument::new("UID", Kind::Text),
+        Arity::One,
+        "the user ID asked",
+    )],
+    exits: &EXITS,
+    ..Command::named("account", "Name a user ID by the user database")
 };
 
 /// `service-manager QUESTION`.
@@ -1609,6 +1623,7 @@ mod tests {
         (&["read-journal"], &["read-journal"]),
         (&["confinement", "landlock"], &["confinement"]),
         (&["confinement", "seccomp"], &["confinement"]),
+        (&["account", "1000"], &["account"]),
         (
             &["service-manager", "unit", "a.service"],
             &["service-manager", "unit"],

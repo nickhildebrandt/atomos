@@ -16,7 +16,8 @@ type Prompt (style: (secret, visible), text: string)
 # prompt to answer; no prompt means the person is authenticated.
 type Step (notes: []Note, prompt: ?Prompt)
 
-# The people of this machine. The greeter alone may ask.
+# The people of this machine. The greeter alone may ask; where systemd's
+# user database does not answer just now, Unavailable, and it asks again.
 method ListPeople() -> (people: []Person)
 
 # Starts authenticating the account: the greeter, and root's programs
@@ -47,8 +48,8 @@ error AuthenticationFailed (notes: []Note)
 # so many seconds. Never for good: the wait grows to an hour at most.
 error LockedOut (seconds: int)
 
-# What the authentication needs could not be reached, or it took too long:
-# it failed closed.
+# What the authentication or the list of people needs could not be reached,
+# or it took too long: it failed closed.
 error Unavailable ()
 
 # An answer or a cancel without an authentication under way.

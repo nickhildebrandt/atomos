@@ -142,8 +142,9 @@ days for ninety) and to keep as many files as those days need in a hundred
 journals, and the 256 files its most of 4 GiB is cut into by size besides
 ([files of 16 MiB](#files-of-16-mib)) (`SystemMaxFiles=`,
 `RuntimeMaxFiles=`, 1 356 up to 304 days), and once an hour a
-oneshot unit, root with no capability, no network and only journald's two
-directories to write:
+oneshot unit, root with no capability, no network but local sockets --
+the user database's, which numbers the steerer's account (decision
+0317) -- and only journald's two directories to write:
 
 - dates each archived file by its newest entry, by the clock as the time
   service set it: an entry of a boot the steerer recorded set by its

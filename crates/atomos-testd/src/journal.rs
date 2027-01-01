@@ -54,6 +54,7 @@
 //! within what `atomos test` waits for a step's answer.
 
 use std::process::ExitCode;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use atomos_arguments::{Invocation, Unreadable};
@@ -61,6 +62,7 @@ use atomos_journal::Priority;
 use atomos_journal::identity::{self, Read};
 use atomos_monotonic::{Deadline, Monotonic};
 use atomos_testd::values::Within;
+use atomos_user_database::Database;
 
 use crate::answer::{Answer, Ran, Unran, ran_once};
 
@@ -810,17 +812,22 @@ fn answered(asking: Asking<'_>, asked: &Logged, (logged, since): (bool, Since<'_
 }
 
 /// What a journal claim asks of the machine: its journal, by `journalctl`;
-/// a unit's user, by `systemctl`; and that user's number, by the accounts'
-/// file -- the machine's ([`Self::machine`]), or a test's stand-ins.
+/// a unit's user, by `systemctl`; and that user's number, by systemd's
+/// user database -- the machine's ([`Self::machine`]), or a test's
+/// stand-ins.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Asking<'a> {
     /// The program that reads the journal.
     pub(crate) journalctl: &'a str,
     /// The program that asks the service manager of a unit.
     pub(crate) systemctl: &'a str,
-    /// The accounts' file, `/etc/passwd`'s format.
-    pub(crate) passwd: &'a str,
+    /// The user database that numbers a unit's user (decision 0317).
+    pub(crate) accounts: &'a Database,
 }
+
+/// The machine's own user database, asked by every claim that reads its
+/// journal.
+static ACCOUNTS: LazyLock<Database> = LazyLock::new(Database::machine);
 
 impl Asking<'static> {
     /// The machine's own.
@@ -828,14 +835,14 @@ impl Asking<'static> {
         Self {
             journalctl: JOURNALCTL,
             systemctl: "systemctl",
-            passwd: atomos_accounts::Database::Passwd.path(),
+            accounts: &ACCOUNTS,
         }
     }
 }
 
-/// The number of `unit`'s own user, as its `User=` names it and the
-/// accounts number it, where that is no root's: none for a unit of root's,
-/// or of a user of the moment, whom the accounts do not hold -- the
+/// The number of `unit`'s own user, as its `User=` names it and systemd's
+/// user database numbers it, where that is no root's: none for a unit of
+/// root's, or of a user the database does not hold -- the
 /// numbers its own lines came from stand for that ([`Whose`]). Asked of
 /// `systemctl show`, given `patience`.
 fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Option<u32>, Answer> {
@@ -853,21 +860,13 @@ fn users_number(asking: Asking<'_>, unit: &str, patience: Duration) -> Result<Op
     if name.is_empty() {
         return Ok(None);
     }
-    let accounts = std::fs::read_to_string(asking.passwd).map_err(|error| {
-        Answer::failed_by(
-            error.kind(),
-            format!(
-                "{} could not be read for the number of the unit's user {name}: {}",
-                asking.passwd,
-                atomos_error::said(&error)
-            ),
-        )
+    let record = asking.accounts.user_by_name(name).map_err(|error| {
+        Answer::Failed(format!(
+            "the number of the unit's user {name} is not known: {}",
+            atomos_error::said(&error)
+        ))
     })?;
-    Ok(atomos_accounts::Database::Passwd
-        .identities(&accounts)
-        .find(|identity| identity.name == name)
-        .map(|identity| identity.id)
-        .filter(|id| *id != 0))
+    Ok(record.map(|record| record.uid).filter(|uid| *uid != 0))
 }
 
 /// `journalctl --sync` at `journalctl`: journald has written every line
@@ -1302,20 +1301,28 @@ pub(crate) fn complained(verb: &str, why: &str) {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::path::PathBuf;
+    use std::sync::LazyLock;
     use std::time::Duration;
 
     use atomos_journal::message::keyring::{KEYRING_PERIODS, KEYRING_STOPPED};
+    use atomos_user_database::multiplexer::{self, Multiplexer, Records};
+    use atomos_user_database::{Database, WITHIN};
 
     use super::{Line, Logged, READS, answered, read_whole};
     use crate::answer::Answer;
 
+    /// A user database no one serves: asked, it cannot be reached.
+    pub(crate) static NOWHERE: LazyLock<Database> =
+        LazyLock::new(|| Database::at(PathBuf::from("/nonexistent-atomos/userdb"), WITHIN));
+
     /// What a claim asks of a test: `journalctl` its stand-in, a unit's user
-    /// none -- `true` prints no `User=` --, and no accounts' file it reads.
+    /// none -- `true` prints no `User=` --, and no user database it asks.
     pub(crate) fn asking(journalctl: &str) -> super::Asking<'_> {
         super::Asking {
             journalctl,
             systemctl: "true",
-            passwd: "/nonexistent-atomos/passwd",
+            accounts: &NOWHERE,
         }
     }
 
@@ -2043,21 +2050,28 @@ pub(crate) mod tests {
 
     /// Review 2's first finding (the coordinator's ruling (b)): a line of
     /// no unit is the unit's where it came from the unit's own user, its
-    /// `User=` as systemd holds it, numbered by the accounts -- a script's
-    /// `logger -t checker`, which ends at once, said as no name of the
-    /// unit's. Equivalence partitions of the user: the unit's, root's, one
-    /// the accounts do not hold, none; and a unit's user systemd cannot be
-    /// asked for fails the claim, saying so.
+    /// `User=` as systemd holds it, numbered by its user database
+    /// (decision 0317) -- a script's `logger -t checker`, which ends at
+    /// once, said as no name of the unit's. Equivalence partitions of the
+    /// user: the unit's, root's, one the database does not hold, none; and
+    /// a unit's user systemd cannot be asked for, or a database that cannot
+    /// be reached, fails the claim, saying so.
     #[test]
     fn a_line_of_no_unit_from_the_unit_s_own_user_is_weighed_as_the_unit_s() {
         let (directory, journalctl) = journal_of(WITH_SYSTEMD_S, OF_A_USER, "true");
-        let passwd = directory.path().join("passwd");
-        std::fs::write(
-            &passwd,
-            "root:x:0:0:root:/root:/bin/sh\nreadings:x:1001:1001::/:/usr/sbin/nologin\n",
+        let socket = directory.path().join("userdb");
+        let _database = Multiplexer::serving(
+            &socket,
+            Records {
+                users: vec![
+                    multiplexer::user("root", 0),
+                    multiplexer::user("readings", 1001),
+                ],
+                ..Records::default()
+            },
         )
-        .expect("the accounts written");
-        let passwd = passwd.to_str().expect("a path of text");
+        .expect("the user database served");
+        let accounts = Database::at(socket, WITHIN);
         let severe = Logged::of(&["readings.service", "err", "-"]).expect("fields");
         let user = |name: &str| {
             let (stand_in, systemctl) = counting(
@@ -2068,7 +2082,7 @@ pub(crate) mod tests {
                 super::Asking {
                     journalctl: &journalctl,
                     systemctl: &systemctl,
-                    passwd,
+                    accounts: &accounts,
                 },
                 &severe,
                 (false, super::Since::Boot),
@@ -2095,21 +2109,21 @@ pub(crate) mod tests {
                 "{name:?}"
             );
         }
-        // The user named, the accounts unread: not known, said.
+        // The user named, the user database unreachable: not known, said.
         let (_named, naming) = counting("systemctl", "echo readings");
         let answer = answered(
             super::Asking {
                 journalctl: &journalctl,
                 systemctl: &naming,
-                passwd: "/nonexistent-atomos/passwd",
+                accounts: &NOWHERE,
             },
             &severe,
             (false, super::Since::Boot),
         );
         assert!(
             matches!(&answer, Answer::Failed(why) if why.contains(
-                "/nonexistent-atomos/passwd could not be read for the number of the unit's user \
-                 readings: "
+                "the number of the unit's user readings is not known: the user database at \
+                 /nonexistent-atomos/userdb cannot be reached"
             )),
             "{answer:?}"
         );
@@ -2119,7 +2133,7 @@ pub(crate) mod tests {
             super::Asking {
                 journalctl: &journalctl,
                 systemctl: &failing,
-                passwd,
+                accounts: &accounts,
             },
             &severe,
             (false, super::Since::Boot),
@@ -2734,7 +2748,7 @@ pub(crate) mod tests {
         let asking = super::Asking {
             journalctl: &journalctl,
             systemctl: &systemctl,
-            passwd: "/nonexistent-atomos/passwd",
+            accounts: &NOWHERE,
         };
         assert_eq!(
             super::said_since(
@@ -2775,7 +2789,7 @@ pub(crate) mod tests {
             super::Asking {
                 journalctl: &failing,
                 systemctl: "/nonexistent-atomos/systemctl",
-                passwd: "/nonexistent-atomos/passwd",
+                accounts: &NOWHERE,
             },
             "hardware-seen.service",
             ("s=0", None),
@@ -2792,7 +2806,7 @@ pub(crate) mod tests {
             super::Asking {
                 journalctl: &failing,
                 systemctl: "/nonexistent-atomos/systemctl",
-                passwd: "/nonexistent-atomos/passwd",
+                accounts: &NOWHERE,
             },
             "atomos-ingress-card@trunk-1.service",
             ("s=1", Some(atomos_journal::Priority::Error)),

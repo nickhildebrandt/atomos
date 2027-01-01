@@ -36,8 +36,9 @@
 //!   restart in systemd's store, two descriptors at most, kept while it
 //!   restarts and let go when it is stopped (decision 0136);
 //! - its socket is in a runtime directory of its own;
-//! - it reads its plan; the accounts its callers' scopes are by
-//!   (`/etc/passwd`); what the kernel says of the cards -- its links under
+//! - it asks systemd's user database for the accounts its callers' scopes
+//!   are by (decision 0317), and reads no file of accounts;
+//! - it reads its plan; what the kernel says of the cards -- its links under
 //!   `/sys/class/net`, the controllers the PCI bus enumerated, and the
 //!   device tree both lead to; OpenSSL's configuration; and the ruleset
 //!   `ExplainPacket` reads -- each named here, as its trace in QEMU showed
@@ -186,8 +187,10 @@ pub fn unit() -> Service {
             ..Directories::default()
         },
         // It does not start without its plan, and says a missing one; it
-        // reads the accounts its callers' scopes are by (`/etc/passwd`),
-        // what the kernel says of the cards -- the paths its trace saw it
+        // asks systemd's user database for the accounts its callers' scopes
+        // are by, over the multiplexer's socket in the machine's `/run`
+        // (decision 0317), so it reads no file of accounts; it reads what
+        // the kernel says of the cards -- the paths its trace saw it
         // read, said here, never in its profile alone (decision 0411) --
         // OpenSSL's configuration, the ruleset `ExplainPacket` evaluates a
         // packet against, and on a member of a cluster the pods' own
@@ -195,8 +198,6 @@ pub fn unit() -> Service {
         // ruleset that includes them -- there only once k3s started.
         readable: [
             atomos_network_plan::PLACE.to_owned(),
-            // It starts without it, its callers then of no account's scope.
-            format!("-{}", atomos_accounts::Database::Passwd.path()),
             KERNEL_LINKS.to_owned(),
             DEVICE_TREE.to_owned(),
             format!("-{PCI_DEVICES}"),

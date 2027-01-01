@@ -103,6 +103,7 @@ pub mod text_editor;
 pub mod time;
 pub mod unbound_reload;
 pub mod update;
+pub mod user_database;
 pub mod weather;
 
 /// The field naming a device on a network a machine is on by its IP
@@ -475,6 +476,11 @@ pub static PROGRAMS: &[Program] = &[
         said_on: SaidOn::Machine,
     },
     Program {
+        name: "every program that asks systemd's user database",
+        messages: user_database::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
         name: "every program that verifies a TLS peer",
         messages: revocation::MESSAGES,
         said_on: SaidOn::Machine,
@@ -490,6 +496,22 @@ pub static PROGRAMS: &[Program] = &[
         said_on: SaidOn::Machine,
     },
 ];
+
+/// [`user_database::USER_DATABASE_NOT_ANSWERING`], for each program that
+/// asks systemd's user database: the one place every such crate reads it
+/// through, where it says it (C-WARNINGS-2).
+#[must_use]
+pub fn user_database_not_answering() -> &'static Entry {
+    &user_database::USER_DATABASE_NOT_ANSWERING
+}
+
+/// [`user_database::USER_RECORDS_REFUSED`], for each program that asks
+/// systemd's user database: the one place every such crate reads it
+/// through, where it says it (C-WARNINGS-2).
+#[must_use]
+pub fn user_records_refused() -> &'static Entry {
+    &user_database::USER_RECORDS_REFUSED
+}
 
 /// Every message of the catalogue, each with the program that says it, in
 /// the order of [`PROGRAMS`].

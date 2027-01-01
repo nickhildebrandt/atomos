@@ -10,8 +10,11 @@
 //! worker, and only against a base at least half a second older, so that
 //! a refresh soon after a table does not divide by a few hundredths of a
 //! second. The source is shared behind a read-write lock:
-//! a sample is taken under the write lock, as the source keeps the
-//! accounts it read; a signal needs only the read lock. The file systems
+//! a sample is taken under the write lock; a signal needs only the read
+//! lock. The accounts' names are asked for a table by a handle of their
+//! own ([`Source::names`]) once the lock is let go: a user database that
+//! does not answer holds that table for as long as it waits, and neither
+//! the End or Kill a person chose nor the graphs. The file systems
 //! are read by a handle of their own ([`Source::mounts`]), outside the
 //! lock and in a task of their own: a file system that does not answer --
 //! a hard-mounted NFS share whose server is gone, another user's FUSE
@@ -19,7 +22,7 @@
 //! does not, and holds up nothing else. A reading that panicked leaves the
 //! lock poisoned, and the next one goes on with what it holds, which a
 //! panic cannot have left half-written: the reader keeps no state between
-//! readings but its descriptors and the accounts, each replaced whole.
+//! readings but its descriptors.
 //!
 //! A process's own dialogs -- its properties, memory maps and open files --
 //! read only that process, through a handle of their own
@@ -30,6 +33,8 @@
 
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use atomos_journal::Priority;
+use atomos_system_monitor_model::accounts::Accounts;
 use atomos_system_monitor_model::file_systems::FileSystem;
 use atomos_system_monitor_model::open_files::OpenFile;
 use atomos_system_monitor_model::proc::maps::Map;
@@ -37,7 +42,7 @@ use atomos_system_monitor_model::processes::{self, Process};
 use atomos_system_monitor_model::reader;
 use atomos_system_monitor_model::resources;
 use atomos_system_monitor_model::sample::{
-    Details, Extras, FileSystems, ProcessFiles, Sample, Source, Wanted,
+    Details, Extras, FileSystems, Names, ProcessFiles, Sample, Source, Wanted,
 };
 use atomos_system_monitor_model::signal::{self, Action, Target};
 
@@ -78,6 +83,7 @@ pub struct Sampler {
     source: Arc<RwLock<Box<dyn Source>>>,
     mounts: Arc<dyn FileSystems>,
     process_files: Arc<dyn ProcessFiles>,
+    names: Arc<dyn Names>,
     own_uid: u32,
 }
 
@@ -97,10 +103,12 @@ impl Sampler {
         let own_uid = source.own_uid();
         let mounts = source.mounts();
         let process_files = source.process_files();
+        let names = source.names();
         Self {
             source: Arc::new(RwLock::new(source)),
             mounts,
             process_files,
+            names,
             own_uid,
         }
     }
@@ -115,7 +123,8 @@ impl Sampler {
     /// worker panicked.
     pub async fn read(&self, asked: Asked) -> Option<Reading> {
         let source = Arc::clone(&self.source);
-        let read = gio::spawn_blocking(move || reading(&source, asked));
+        let names = Arc::clone(&self.names);
+        let read = gio::spawn_blocking(move || reading(&source, names.as_ref(), asked));
         read.await.ok()
     }
 
@@ -189,10 +198,10 @@ fn shared(source: &RwLock<Box<dyn Source>>) -> RwLockReadGuard<'_, Box<dyn Sourc
 
 /// What `source` reads of what `asked` asks, under the write lock: the
 /// processes only for a table, and the table only against a base old
-/// enough to measure against, or none.
-fn reading(source: &RwLock<Box<dyn Source>>, asked: Asked) -> Reading {
-    let mut source = exclusive(source);
-    let sample = source.sample(&Wanted {
+/// enough to measure against, or none. The table's accounts are named by
+/// `names` once the lock is let go.
+fn reading(source: &RwLock<Box<dyn Source>>, names: &dyn Names, asked: Asked) -> Reading {
+    let sample = exclusive(source).sample(&Wanted {
         processes: asked.table.is_some(),
         extras: asked.extras,
     });
@@ -202,14 +211,38 @@ fn reading(source: &RwLock<Box<dyn Source>>, asked: Asked) -> Reading {
                 .as_ref()
                 .is_none_or(|base| resources::is_due(base, current, TABLE_PERIOD)) =>
         {
+            let accounts = names.named(&current.uids());
+            said(&accounts);
             Some(processes::table(
                 base.as_ref(),
                 current,
-                source.accounts(),
+                &accounts,
                 asked.divided,
             ))
         }
         _ => None,
     };
     Reading { sample, table }
+}
+
+/// What the program says of `accounts`' asking: the database's silence,
+/// and the records refused, each once.
+fn said(accounts: &Accounts) {
+    if let Some(fault) = accounts.fault_begun() {
+        atomos_journal::say(
+            Priority::Warning,
+            atomos_journal::message::user_database_not_answering(),
+            format_args!(
+                "it named no account, and the processes show numbers until it answers: {}",
+                atomos_desktop_kit::journal::said(fault)
+            ),
+        );
+    }
+    if let Some(refusal) = accounts.refusal_begun() {
+        atomos_journal::say(
+            Priority::Warning,
+            atomos_journal::message::user_records_refused(),
+            refusal,
+        );
+    }
 }

@@ -1345,30 +1345,33 @@ const fn unprofiled(unit: &'static str) -> Debt {
 
 /// The debt rows of `hardening:apparmor/every_process_profiled`, one for
 /// each unit a server image runs whose processes `AppArmor` does not
-/// confine yet: every unit seen running on the flagship (2026-12-22),
-/// every daemon a claim of its own holds under its ceiling in any
-/// configuration, atomos's units of a server image's storage, backup, SSH,
-/// time, health, vault, updates and Setup, systemd's that the claims' own
-/// questions start over the bus, and systemd's password agents, its
-/// `.path` units start wherever a passphrase is asked (the wall's and the
-/// console's; the serial line's is `atomos-ask-password-serial.service`).
-/// A unit that is none of them fails the claim, named; this crate's tests hold every unit [`holding`] knows to
-/// a row here.
+/// confine yet: every unit seen running on the flagship (2026-12-22), every
+/// daemon a claim of its own holds under its ceiling in any configuration,
+/// atomos's units of a server image's storage, backup, SSH, time, health,
+/// vault, updates and Setup, systemd's that the claims' own questions start
+/// over the bus, systemd's password agents, its `.path` units start
+/// wherever a passphrase is asked (the wall's and the console's; the serial
+/// line's is `atomos-ask-password-serial.service`), and
+/// `systemd-userdbd.service`, systemd's user database on every image
+/// (decision 0317 point 6), a daemon run from its package's own unit with
+/// no profile of its own until `SELinux` confines it (the owner's
+/// D-20261231-1857-3, the answer to uap-1, as Q-740). A unit that is none
+/// of them fails the claim, named; this crate's tests hold every unit
+/// [`holding`] knows to a row here.
 ///
 /// The rows are the owner's (D-20270101-0213), and they only go: this
 /// crate's test writes them into `ci/hardening-unprofiled.tsv`, which the
 /// lists' rule C-LISTS-2 holds against the change's base and never pairs as
 /// renamed -- a row added, or one exchanged for another, stands only by the
 /// owner's grant, which its row cites ([`Debt::granted`]). A new unit
-/// without a profile of its own enters it only by a settled question
-/// that cites D-20261231-1857-3, with its `SELinux` carrier.
-/// A row names one
-/// unit; one unit for each name the machine's configuration gives the
-/// named hole it holds (`<pool>`, `<machine>` or `<person>`, which
-/// [`unprofiled_on`] fills; never `*`), so that a new unit of a pool's is
-/// a row added; or a template's instances (`@*`). Roadmap M0.779 expanded
-/// the prefixes of units there were, under which a new unit entered
-/// without a row.
+/// without a profile of its own enters it only by a settled question that
+/// cites D-20261231-1857-3, with its `SELinux` carrier. A row names one
+/// unit; one unit for each name the machine's configuration gives the named
+/// hole it holds (`<pool>`, `<machine>` or `<person>`, which
+/// [`unprofiled_on`] fills; never `*`), so that a new unit of a pool's is a
+/// row added; or a template's instances (`@*`). Roadmap M0.779 expanded the
+/// prefixes of units there were, under which a new unit entered without a
+/// row.
 pub const UNPROFILED: &[Debt] = &[
     unprofiled(KEYRING),
     unprofiled("atomos-feeds.service"),
@@ -1425,6 +1428,13 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("systemd-hostnamed.service"),
     unprofiled("systemd-localed.service"),
     unprofiled("systemd-timedated.service"),
+    // systemd's user database on every image (decision 0317 point 6): a
+    // daemon run from its package's own unit, with no profile of its own
+    // until SELinux confines it (D-20261231-1857-3), granted by Q-740.
+    Debt {
+        granted: Some("Q-740"),
+        ..unprofiled("systemd-userdbd.service")
+    },
     unprofiled("systemd-ask-password-wall.service"),
     unprofiled("systemd-ask-password-console.service"),
     unprofiled("atomos-pool-create-<pool>.service"),

@@ -1146,6 +1146,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`command-line-refused`](#command-line-refused) | every program | A program refused its command line |
 | [`act-done-unheard`](#act-done-unheard) | every program | A program's act is done, and systemd did not hear it in time |
 | [`gstreamer-not-started`](#gstreamer-not-started) | every program on GStreamer | GStreamer could not start |
+| [`user-database-not-answering`](#user-database-not-answering) | every program that asks systemd's user database | systemd's user database did not answer |
+| [`user-records-refused`](#user-records-refused) | every program that asks systemd's user database | Accounts of the user database were left out |
 | [`revocation-list-missing`](#revocation-list-missing) | every program that verifies a TLS peer | No revocation list: certificates of the public web are taken unchecked |
 | [`revocation-list-late`](#revocation-list-late) | every program that verifies a TLS peer | The revocation list is late: revocations since it are not known |
 | [`revocation-list-unreadable`](#revocation-list-unreadable) | every program that verifies a TLS peer | Revocation list unreadable: certificates of the public web taken unchecked |
@@ -5385,11 +5387,11 @@ Nothing: systemd starts the owner again for its next caller, or at the next boot
 
 ### What it says
 
-atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the cache directory systemd makes for it, reads the machine's accounts, whose persons it holds forecasts for; its command line takes no word of its own (a word it does not know is command-line-refused). It ended at once, for the reason the entry says: systemd handed it no socket or named no cache directory, or the accounts could not be read -- read as none, they would take every person's forecasts away. No forecast is answered until it starts.
+atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the cache directory systemd makes for it, asks systemd's user database for the machine's accounts, whose persons it holds forecasts for; its command line takes no word of its own (a word it does not know is command-line-refused). It ended at once, for the reason the entry says: systemd handed it no socket or named no cache directory, or the user database did not answer -- read as none, the accounts would take every person's forecasts away. No forecast is answered until it starts.
 
 ### What to do
 
-Where a person started it by hand, nothing: it is started by its socket. Otherwise read the cause; a unit that hands it no socket or no cache directory is a fault of the version, and accounts that cannot be read a fault of the machine.
+Where a person started it by hand, nothing: it is started by its socket. Otherwise read the cause; a unit that hands it no socket or no cache directory is a fault of the version, and a user database that does not answer is mended as user-database-not-answering says.
 
 ## forecasts-connection-turned-away
 
@@ -11695,11 +11697,11 @@ See that the microphone is connected and the session's sound server runs, then o
 
 ### What it says
 
-The System Monitor reads the machine's processes, processors, memory, disks and network from /proc and /sys, and the names of the accounts from /etc/passwd. They could not be read, for the reason the entry says. Said as an error as the program starts -- its window then shows nothing of the machine -- and as a warning at a reading that failed later, after which the window keeps what it read last and a toast said so.
+The System Monitor reads the machine's processes, processors, memory, disks and network from /proc and /sys; the names of the accounts it asks of systemd's user database, whose silence is said apart (user-database-not-answering), the processes shown by their numbers meanwhile. The files could not be read, for the reason the entry says. Said as an error as the program starts -- its window then shows nothing of the machine -- and as a warning at a reading that failed later, after which the window keeps what it read last and a toast said so.
 
 ### What to do
 
-See that /proc is mounted and /etc/passwd may be read. A file of the kernel's refused as larger than the System Monitor reads is a defect of atomos: report the entry, with the file it names.
+See that /proc is mounted and may be read. A file of the kernel's refused as larger than the System Monitor reads is a defect of atomos: report the entry, with the file it names.
 
 ## system-monitor-process-unread
 
@@ -13039,7 +13041,7 @@ Where it lasts, the machine's randomness fails: report it with the entry.
 
 ### What it says
 
-The journal's retention dates the journal by the time service's steerer's records, which it knows by the number the machine's accounts (/etc/passwd) give the steerer (decision 0295). The accounts could not be read, named no steerer, or gave it another number than the one older boots' records were taken by; the entry says which, and nothing was removed.
+The journal's retention dates the journal by the time service's steerer's records, which it knows by the number the machine's accounts give the steerer (decision 0295), as systemd's user database answers it (decision 0317). The database did not answer, named no steerer, or gave it another number than the one older boots' records were taken by; the entry says which, and nothing was removed.
 
 ### What to do
 
@@ -14860,6 +14862,30 @@ The program starts GStreamer first in its main, before its window or any second 
 ### What to do
 
 Read the cause. A registry under the person's cache that does not read is removed and made again at the next start; a plugin missing from the image is a defect of atomos: report it with the entry.
+
+## user-database-not-answering
+
+**systemd's user database did not answer.** · Said by every program that asks systemd's user database · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7489f818ec6441a99f9eeed3f3d7f834`
+
+### What it says
+
+atomos's programs find who has an account by asking systemd's user database, at its multiplexer's socket /run/systemd/userdb/io.systemd.Multiplexer, which systemd-userdbd answers for every account the machine has: those of /etc/passwd and /etc/group and those systemd makes up for a service. A lookup was not answered within five seconds, the socket could not be reached, or it answered an error or a record that does not read; the entry says which. The program falls back to no file and guesses no account: the entry says what it does until the database answers again -- the login screen asks again and lets no password in, the System Monitor shows numbers, the print service refuses the caller every printer, the polkit agent refuses the request, the Network Manager grants no agent its scope, the forecast service does not start. A program that keeps running says it once until the database has answered in between.
+
+### What to do
+
+See whether systemd-userdbd runs and answers: systemctl status systemd-userdbd.socket systemd-userdbd.service, and userdbctl user, which asks the same socket. A socket stopped or masked is started again with systemctl start systemd-userdbd.socket; a service of accounts that hangs is named in systemd-userdbd's own entries. Logging in by a key over SSH still works meanwhile.
+
+## user-records-refused
+
+**Accounts of the user database were left out.** · Said by every program that asks systemd's user database · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1fde3afdb6794daba6a744058ec9c940`
+
+### What it says
+
+The program asked systemd's user database for several accounts, and one or more of the records it answered break the rules systemd holds a record to: a name that is empty, a number, or holds a colon, a slash, a control character or a space at either end; one of the two invalid numbers; a home that is no absolute, normalised path; a shell that is no file's name or normalised path; a path or a part of one too long. Each such record was left out, as if its account were not there, and every other record was taken, so that one odd account neither empties the login screen nor leaves every process unnamed. The entry says how many were left out and why the first was refused, naming its field and the rule it breaks, never its value: an account's name and home are the person's.
+
+### What to do
+
+Find the record whose field breaks the rule the entry names (userdbctl user shows every record) and mend it where it is kept: a line of /etc/passwd or /etc/group, a unit's DynamicUser= or User=, a home of systemd-homed's. The account is taken again at the program's next lookup.
 
 ## revocation-list-missing
 

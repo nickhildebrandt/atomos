@@ -370,6 +370,7 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
         "WantedBy=network-online.target",
     ),
     ("unbound.service", "", "WantedBy=multi-user.target"),
+    ("systemd-userdbd.socket", "", "WantedBy=sockets.target"),
     ("unbound-resolvconf.service", "", "WantedBy=unbound.service"),
     (
         "kea-dhcp4-server.service",

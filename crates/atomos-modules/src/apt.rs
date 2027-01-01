@@ -488,6 +488,16 @@ path-exclude /usr/share/man/*/systemd-sysv-generator.8.gz
 # 2026-12-26). A mask needs no file of the unit to hold.
 path-exclude /usr/lib/systemd/system/debug-shell.service
 
+# systemd-userdbd's part of sshd's configuration, its link in OpenSSH's own
+# directory and the line of systemd-tmpfiles that lays the link again at
+# every boot: it has sshd ask the user database for a person's keys, as
+# root, read before the ssh module's policy, which keeps each account's
+# keys in one file the image writes (decision 0317). The package's
+# multiplexer stays, which every program asks for an account.
+path-exclude /etc/ssh/sshd_config.d/20-systemd-userdb.conf
+path-exclude /usr/lib/systemd/sshd_config.d/20-systemd-userdb.conf
+path-exclude /usr/lib/tmpfiles.d/20-systemd-userdb.conf
+
 # The example scripts of the packages' documentation -- each file whose
 # first line names its interpreter, by its path or by a pattern that names
 # such files alone in its package -- which teach how to set a machine up
@@ -2274,7 +2284,8 @@ mod tests {
 
     /// The paths of the other files in
     /// [`the_files_no_machine_runs_are_left_out_and_their_neighbours_kept`]:
-    /// System V's, the documentation's example scripts, the helpers, `pam_namespace`'s,
+    /// System V's, systemd-userdbd's part of sshd's configuration, the
+    /// documentation's example scripts, the helpers, `pam_namespace`'s,
     /// man-db's cron jobs and reportbug's hooks; `true` where dpkg leaves the
     /// path out.
     const OTHER_PATHS: &[(&str, bool)] = &[
@@ -2300,6 +2311,17 @@ mod tests {
         ("/usr/share/man/man8/systemd-debug-generator.8.gz", false),
         ("/usr/lib/systemd/system/getty@.service", true),
         ("/usr/lib/systemd/system/debug-shell.service.d", false),
+        // systemd-userdbd's part of sshd's configuration, its link and
+        // the line that lays the link again; its other tmpfiles and OpenSSH's
+        // directory kept.
+        ("/etc/ssh/sshd_config.d/20-systemd-userdb.conf", true),
+        (
+            "/usr/lib/systemd/sshd_config.d/20-systemd-userdb.conf",
+            true,
+        ),
+        ("/usr/lib/tmpfiles.d/20-systemd-userdb.conf", true),
+        ("/usr/lib/tmpfiles.d/systemd.conf", false),
+        ("/etc/ssh/sshd_config.d", false),
         // The example scripts of the packages' documentation; the rest
         // of it kept, its other examples too.
         ("/usr/share/doc/nftables/examples/nat.nft", true),

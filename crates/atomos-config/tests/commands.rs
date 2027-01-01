@@ -73,7 +73,8 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("unbound-checkconf", "unbound"),
     ("unshare", "util-linux"),
     // systemd's own Varlink client, which calls a service on its socket as
-    // any other client does (`power:answers`).
+    // any other client does (`power:answers`; the user database's
+    // multiplexer, `nss:multiplexer`).
     ("varlinkctl", "systemd"),
     // A pool's layout, asked of OpenZFS's vdev properties. No package of
     // Debian's: every image with a pool carries the OpenZFS the `zfs`

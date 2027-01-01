@@ -1111,7 +1111,6 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
     for case in [
         Root::Storage,
         Root::PoolUpkeep,
-        Root::JournalRetention,
         Root::HostKey,
         Root::Update,
         Root::Consoles,
@@ -1214,6 +1213,27 @@ fn the_journal_s_return_alone_asks_journald() {
     for case in [Root::Barrier, Root::Vault, Root::JournalRetention] {
         assert!(!case.asks_journald(), "{case:?}");
     }
+}
+
+/// Requirement: decision 0317 -- the journal's retention asks the user
+/// database for the steerer's number over its socket, and reads no process:
+/// its processes stay hidden from it, it shares none, acts on no manager and
+/// runs outside the machine's user namespace. Technique: one case of the
+/// closed list against each of its answers. Oracle: decision 0317.
+#[test]
+fn the_journal_s_retention_asks_the_user_database_over_its_socket_and_reads_no_process() {
+    let retention = ProgramManifest {
+        user: User::Root(Root::JournalRetention),
+        ..plain()
+    };
+    assert_eq!(
+        values(&retention.walls().decided(), "ProtectProc"),
+        ["invisible"]
+    );
+    assert_eq!(Root::JournalRetention.shares_processes(), None);
+    assert!(Root::JournalRetention.local_sockets());
+    assert_eq!(Root::JournalRetention.acts_on_the_manager(), None);
+    assert_eq!(Root::JournalRetention.machine_users(), None);
 }
 
 /// Requirement: section 12b -- a daemon a package ships that its unit runs

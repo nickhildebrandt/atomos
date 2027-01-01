@@ -70,6 +70,7 @@ use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_unbound_control::command::Command;
 use atomos_unbound_control::reply::Reply;
+use atomos_user_database::multiplexer::{Multiplexer, Records};
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 
@@ -1110,6 +1111,17 @@ pub(crate) const EVERYTHING: Scope = Scope {
     administers: true,
 };
 
+/// A user database in `directory` that holds none of the table's
+/// accounts: an image without its agents, whose start says nothing of
+/// them.
+pub(crate) fn no_agents(directory: &Path) -> Multiplexer {
+    Multiplexer::serving(
+        &directory.join("io.systemd.Multiplexer"),
+        Records::default(),
+    )
+    .expect("the multiplexer serving")
+}
+
 /// A server on a socket in `directory`, the test's own account holding
 /// `scope`, and the socket's path.
 pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
@@ -1124,10 +1136,14 @@ pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
 pub(crate) fn scopes(scope: Scope) -> Scopes {
     let uid = atomos_syscall::process::geteuid().as_raw();
     let firewall = uid.wrapping_add(1).max(1);
-    let passwd = format!(
-        "tester:x:{uid}:{uid}::/:/bin/false\natomos-firewall:x:{firewall}:{firewall}::/:/bin/false\n"
-    );
-    Scopes::of(&passwd, &[("tester", scope), ("atomos-firewall", ANYONE)])
+    Scopes::of(
+        &[("tester", scope), ("atomos-firewall", ANYONE)],
+        |account| match account {
+            "tester" => Some(uid),
+            "atomos-firewall" => Some(firewall),
+            _ => None,
+        },
+    )
 }
 
 /// The fields of `value`, an object.

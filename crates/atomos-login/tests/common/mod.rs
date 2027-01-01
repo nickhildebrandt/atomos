@@ -13,7 +13,7 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -22,8 +22,9 @@ use atomos_cryptography::tpm::Lockout;
 use atomos_journal::detail::Detail;
 use atomos_journal::{Detailed, Recorded, Recording, Sending};
 use atomos_json::Value;
-use atomos_login::caller::Caller;
+use atomos_login::caller::{self, Caller};
 use atomos_login::offline::{OFFLINE, Offline};
+use atomos_login::people::Listed;
 use atomos_login::places::Places;
 use atomos_login::protocol;
 use atomos_login::server::{self, Daemon};
@@ -34,17 +35,37 @@ use atomos_password_policy::throttle::Throttle;
 use atomos_secret::{KEY, Key, SecretBox, SecretString};
 use atomos_systemd_client::Error;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, MOST_RECORDS, WITHIN};
 use atomos_varlink::message::{self, Message};
 
 /// A bound for PAM's next step that a module held by the test outlasts,
 /// so that the daemon gives the transaction up.
 pub(crate) const STEP_OUTLASTED: Duration = Duration::from_millis(500);
 
-/// The accounts: two persons, the greeter's, and a service's.
-pub(crate) const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                          atomos-greeter:x:990:990::/nonexistent:/usr/sbin/nologin\n\
-                          bob:x:1001:1001:Bob Example:/home/bob:/bin/bash\n\
-                          alice:x:1000:1000:Alice Example:/home/alice:/bin/bash\n";
+/// The accounts, as the test's user database answers them: two persons,
+/// the greeter's, and root's.
+fn accounts() -> Records {
+    let person = |name: &str, uid: u32, real_name: &str| {
+        let mut person = user(name, uid);
+        person["realName"] = real_name.into();
+        person["shell"] = "/bin/bash".into();
+        person
+    };
+    let mut root = user("root", 0);
+    root["shell"] = "/bin/bash".into();
+    let mut greeter = user(caller::GREETER_ACCOUNT, 990);
+    greeter["shell"] = "/usr/sbin/nologin".into();
+    Records {
+        users: vec![
+            root,
+            greeter,
+            person("bob", 1001, "Bob Example"),
+            person("alice", 1000, "Alice Example"),
+        ],
+        ..Records::default()
+    }
+}
 
 /// The checker `pam_exec` runs, given the password on its standard input
 /// with `expose_authtok`, and a NUL after it: the shell, told to accept
@@ -107,6 +128,34 @@ impl Sessions for Shared {
             .push(account.to_owned());
         Ok(())
     }
+}
+
+/// The caller a connection is told apart as: the greeter and a person's
+/// lock screen as `caller::of` judges the process their rule admitted, by
+/// the user database's one record of its user, as the daemon judges them
+/// -- the greeter by its account's uid, a person by being one -- root and
+/// anybody else as they are. The uid a process runs as is the kernel's,
+/// here the test's accounts' (`accounts`).
+fn judged(caller: Caller, named: &dyn Fn(u32) -> Listed) -> Caller {
+    let (rule, account) = match &caller {
+        Caller::Greeter => (caller::GREETER_RULE, caller::GREETER_ACCOUNT),
+        Caller::Session { account } => (caller::DESKTOP_RULE, account.as_str()),
+        Caller::Root | Caller::Other => return caller,
+    };
+    let Some(uid) = uid_of(account) else {
+        return Caller::Other;
+    };
+    caller::of(rule, uid, named)
+}
+
+/// The uid of `account` among the test's accounts.
+fn uid_of(account: &str) -> Option<u32> {
+    accounts()
+        .users
+        .iter()
+        .find(|user| user["userName"] == account)
+        .and_then(|user| user["uid"].as_u64())
+        .and_then(|uid| u32::try_from(uid).ok())
 }
 
 /// The TPM as a test stands it in: each store key sealed, with the
@@ -295,6 +344,10 @@ pub(crate) struct Bed {
     pub(crate) heard: mpsc::Receiver<Recorded>,
     /// What was heard so far, every entry kept.
     pub(crate) kept: RefCell<Recording>,
+    /// The user database the daemon asks, served for as long as the bed
+    /// is -- none where the bed is made with a database that does not
+    /// answer.
+    database: Option<Multiplexer>,
 }
 
 /// What a bed is made with.
@@ -307,11 +360,47 @@ pub(crate) struct Made {
     pub(crate) silent_within: Duration,
     pub(crate) refuse: bool,
     pub(crate) attempts_in_missing_directory: bool,
+    /// How the user database answers.
+    pub(crate) database: Held,
     /// What fails of the store key's way: nothing, by default.
     pub(crate) fault: Fault,
     /// How much the daemon says: normal, as a machine's, or debug, as one
     /// whose image raises its detail (decision 0352).
     pub(crate) detail: Detail,
+}
+
+/// How a bed's user database answers.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Held {
+    /// With the test's accounts.
+    #[default]
+    Answers,
+    /// Not at all: its socket is where the daemon looks and nothing listens
+    /// on it, as on a machine whose `systemd-userdbd` is stopped.
+    Silent,
+    /// With more users than a listing of it holds
+    /// ([`atomos_user_database::MOST_RECORDS`]), so that every listing
+    /// fails while each user's record is still answered.
+    Overflowing,
+}
+
+/// The user database a bed's daemon asks at `socket`, served as `held`
+/// says -- none where it is silent.
+fn served(socket: &Path, held: Held) -> Option<Multiplexer> {
+    let mut records = accounts();
+    match held {
+        Held::Silent => return None,
+        Held::Answers => {}
+        Held::Overflowing => {
+            records.users.extend((0..MOST_RECORDS).map(|at| {
+                user(
+                    &format!("u{at}"),
+                    100_000 + u32::try_from(at).expect("a uid"),
+                )
+            }));
+        }
+    }
+    Some(Multiplexer::serving(socket, records).expect("the multiplexer serving"))
 }
 
 /// What fails of the store key's way in a bed.
@@ -339,10 +428,43 @@ impl Default for Made {
             silent_within: Timeout::Answer.duration(),
             refuse: false,
             attempts_in_missing_directory: false,
+            database: Held::Answers,
             fault: Fault::None,
             detail: Detail::Normal,
         }
     }
+}
+
+/// The PAM stack `stack` in `root`'s own directory of stacks, its
+/// programs and the holder's two pipes named in it: the directory.
+fn stacked(root: &Path, stack: &str) -> PathBuf {
+    let pam = root.join("pam.d");
+    std::fs::create_dir(&pam).expect("the stacks");
+    for pipe in ["go", "held"] {
+        atomos_syscall::fs::mknodat(
+            atomos_syscall::fs::CWD,
+            root.join(pipe),
+            atomos_syscall::fs::FileType::Fifo,
+            atomos_syscall::fs::Mode::from_raw_mode(0o600),
+            0,
+        )
+        .expect("the holder's pipe");
+    }
+    std::fs::write(
+        pam.join("atomos-login"),
+        stack
+            .replace("CHECKER", CHECKER)
+            .replace("SLEEPER", SLEEPER)
+            .replace(
+                "HOLDER",
+                &HOLDER
+                    .replace("GO", &root.join("go").to_string_lossy())
+                    .replace("HELD", &root.join("held").to_string_lossy()),
+            )
+            .replace("ATTEMPTS", &root.join("attempts").to_string_lossy()),
+    )
+    .expect("the stack");
+    pam
 }
 
 impl Bed {
@@ -351,33 +473,9 @@ impl Bed {
         let directory =
             atomos_testkit::shallow::directory("login-bed").expect("a directory of the test's own");
         let root = directory.path();
-        std::fs::write(root.join("passwd"), PASSWD).expect("the accounts");
-        let pam = root.join("pam.d");
-        std::fs::create_dir(&pam).expect("the stacks");
-        for pipe in ["go", "held"] {
-            atomos_syscall::fs::mknodat(
-                atomos_syscall::fs::CWD,
-                root.join(pipe),
-                atomos_syscall::fs::FileType::Fifo,
-                atomos_syscall::fs::Mode::from_raw_mode(0o600),
-                0,
-            )
-            .expect("the holder's pipe");
-        }
-        std::fs::write(
-            pam.join("atomos-login"),
-            made.stack
-                .replace("CHECKER", CHECKER)
-                .replace("SLEEPER", SLEEPER)
-                .replace(
-                    "HOLDER",
-                    &HOLDER
-                        .replace("GO", &root.join("go").to_string_lossy())
-                        .replace("HELD", &root.join("held").to_string_lossy()),
-                )
-                .replace("ATTEMPTS", &root.join("attempts").to_string_lossy()),
-        )
-        .expect("the stack");
+        let database = root.join("userdb/io.systemd.Multiplexer");
+        let multiplexer = served(&database, made.database);
+        let pam = stacked(root, made.stack);
         let attempts = if made.attempts_in_missing_directory {
             root.join("missing").join("attempts")
         } else {
@@ -404,7 +502,7 @@ impl Bed {
         let held = Mutex::new(Vec::new());
         let (sender, heard) = mpsc::channel::<Recorded>();
         let daemon = Arc::new(Daemon {
-            passwd: root.join("passwd"),
+            accounts: server::Lookup::new(Database::at(database, WITHIN)),
             confdir: Some(pam),
             throttle: Mutex::new(Throttle::open(&attempts, NOW).0),
             list: Blocklist::common().expect("the common list reads"),
@@ -419,15 +517,16 @@ impl Bed {
             answer_within: made.answer_within,
             step_within: made.step_within,
             silent_within: made.silent_within,
-            identify: Box::new(move |stream, _, _| {
+            identify: Box::new(move |stream, named| {
                 held.lock()
                     .expect("not poisoned")
                     .push(stream.try_clone().expect("a second descriptor"));
-                taken
+                let caller = taken
                     .lock()
                     .expect("not poisoned")
                     .pop_front()
-                    .unwrap_or(Caller::Other)
+                    .unwrap_or(Caller::Other);
+                judged(caller, named)
             }),
             served: Places::new(),
             running: Arc::new(Places::new()),
@@ -450,7 +549,14 @@ impl Bed {
             daemon,
             heard,
             kept: RefCell::default(),
+            database: multiplexer,
         }
+    }
+
+    /// How many calls the user database has answered so far: none where
+    /// it does not answer.
+    pub(crate) fn database_calls(&self) -> usize {
+        self.database.as_ref().map_or(0, Multiplexer::calls)
     }
 
     /// What the daemon said so far, each entry whole and in order.
@@ -489,6 +595,25 @@ impl Bed {
         let mut said = Vec::new();
         held.read_to_end(&mut said).expect("the module ended");
         assert_eq!(said, b"", "the module says nothing");
+    }
+
+    /// The user database answering again, after a bed made with one that
+    /// does not: served at the socket the daemon asks, for as long as the
+    /// bed is.
+    pub(crate) fn answering(&mut self) {
+        assert!(self.database.is_none(), "the database answers already");
+        self.database = Some(
+            Multiplexer::serving(self.daemon.accounts.database().socket(), accounts())
+                .expect("the multiplexer serving"),
+        );
+    }
+
+    /// The user database silenced, as `systemd-userdbd` stopped silences
+    /// it: its socket gone with it, nothing is where the daemon asks.
+    pub(crate) fn silenced(&mut self) {
+        let database = self.database.take();
+        assert!(database.is_some(), "the database answers no more already");
+        drop(database);
     }
 
     /// The attempts' file.
