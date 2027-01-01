@@ -14,7 +14,11 @@ the coordinator's ruling of 2026-12-31 08:18: the bar a claim before
 1.0, roadmap M4.328); [0458](0458-the-serving-layers-each-stands-once.md)
 (2026-12-31: one listening form, the sockets systemd hands, points 3 and
 5; no datagram group of the reactor's own, point 7; the amendment of
-2026-12-31 below, "one listening form") · **Paragraphs:** §3, §5, §5d ·
+2026-12-31 below, "one listening form"); the amendment of 2026-12-31
+below, "the sending made whole" (block reactorsending, findings
+speed-r18-1 to -4 and -8,
+[measurement 0591](../measurements/0591-the-reactor-s-sending-unsent-bytes-records-and-silent-connections.md))
+· **Paragraphs:** §3, §5, §5d ·
 [decision 0149](0149-the-event-loop-adopted-from-calloop.md) ·
 [decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)
 
@@ -255,3 +259,65 @@ Point 4's bounds stand, with their defaults of 16,384 connections a thread
 and 256 a source (`Bounds::default`), until block 06-edge3's bound of a
 process, derived from the unit's `LimitNOFILE=`, is proven (decision 0458
 point 5: no bound that stands today goes before its successor is proven).
+
+## Amendment of 2026-12-31: the sending made whole
+
+speed-r18 loaded the reactor with HTTP/1.1 over `TLS_SERVING` and found
+five gaps in what point 4 bounds and points 5 and 6 send and read
+(findings speed-r18-1 to -4 and -8). Block reactorsending closes them in
+the reactor and the crates under it, for every server on it
+([measurement 0591](../measurements/0591-the-reactor-s-sending-unsent-bytes-records-and-silent-connections.md);
+REQ-SERVING-16):
+
+- **A request left for room is served once the answer is sent,
+  whichever event sent it.** `Handler::serve` promised it; a connection
+  whose handler answered one request and left the next for want of room
+  waited for bytes its peer would never send where the answer drained
+  over more than one write -- the turn that emptied the queue was a
+  write's readiness, which saw no answer queued. The answer queued as the
+  connection is driven now counts as well as the one queued in the drive:
+  sixteen of twenty pipelined connections stalled until the idle bound in
+  speed-r18's run; none does.
+- **Point 4 gains the send progress deadline.** While an answer is
+  queued, its connection is held to it, whatever its phase:
+  `Bounds::send` (60 s by default, nginx's `send_timeout`) from the
+  moment the answer begins to wait, moved on by each byte the kernel
+  takes by its share of a second at the least rate `Bounds::send_rate`
+  (1 KiB a second by default), and never further than `Bounds::send` from
+  now -- so that a peer that keeps taking keeps its answer, one that takes
+  nothing is ended a bound after its last byte, and one that takes a byte
+  a while, or less than the rate, falls behind and is ended: a byte every
+  59 seconds held a connection for the hour's lifetime before. A phase's
+  deadline counts from the moment the answer is all sent, or the phase is
+  set, whichever is later: the idle bound no longer cuts a reader that is
+  taking an answer (speed-r18's was cut at 60 s and 120 KiB of 200). It
+  is the connection's one entry in the thread's one store, moved by
+  `Deadlines::reschedule` once a drive that the kernel took bytes in --
+  neither the lazy postponement nor a second store, which the amendment of
+  2026-12-29 refused --, and its timer descriptor armed at most once a
+  turn, as decision 0149 arms it. The values the edge and the HTTP server
+  serve with are theirs to set (06-edge3, 04-httpserver).
+- **Point 5 gains a bound on what the kernel holds unsent.** The
+  listeners the reactor binds, and a TCP socket it is given, hold at most
+  `Bounds::unsent` bytes of a connection's answer unsent past the segment
+  being built (`TCP_NOTSENT_LOWAT`, through atomos-syscall's sockopt;
+  16 KiB by default, which at a 10 ms round trip costs a large answer
+  under half a send a MiB more than no bound, and no throughput,
+  measurement 0591), and each connection takes the bound from its
+  listener at its accept: the rest waits in the connection's queue,
+  bounded by `Bounds::output` and counted, where a peer that read fast and
+  stopped left megabytes in its socket's send buffer, autotuned to 4 MiB,
+  that no bound of the reactor's counted.
+- **Point 6: one read a record, and no session before the first byte.**
+  A server's session reads ahead (`SSL_CTX_set_read_ahead`): one
+  `read(2)` takes all its socket has, where it read a record's header and
+  then its body -- two of a kept request's five system calls --; the
+  reactor reads on while the session holds what it read ahead
+  (`SSL_has_pending`), so that whole records it holds are served without
+  the peer sending more, and a part of one waits for the socket. A TLS
+  connection's session is begun at its first bytes, not at its accept: a
+  connection that has said nothing holds the reactor's own entry, its
+  source and its deadline, not OpenSSL's objects and the 21.8 KB
+  handshake buffer its first step took -- 47.5 KB a silent connection by
+  DHAT before.
+

@@ -30,6 +30,7 @@
 use std::convert::Infallible;
 use std::io;
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -119,6 +120,12 @@ struct Connection<H> {
     peer: Peer,
     /// The phase it is in.
     phase: Phase,
+    /// Its handler set its phase since its deadline was set: the phase's
+    /// deadline is set once its answer is all sent.
+    phased: bool,
+    /// The send progress deadline, while an answer waits: renewed as the
+    /// kernel takes its bytes ([`crate::Bounds::send`]).
+    sending: Option<Instant>,
     /// The end of its life: [`crate::Bounds::lifetime`] after it was
     /// accepted.
     ends: Instant,
@@ -386,12 +393,13 @@ impl<S: Service> Worker<S> {
     }
 
     /// `socket` of `peer`, admitted to `place`, taken into the loop and
-    /// served what came with it.
+    /// served what came with it -- but a TLS one, served as its first bytes
+    /// are ready to be read.
     ///
     /// # Errors
     ///
-    /// [`Severed`] where its TLS session could not be begun or the loop
-    /// refused it: the connection is dropped.
+    /// [`Severed::Watch`] where the loop refused it: the connection is
+    /// dropped.
     fn take_in(&mut self, socket: OwnedFd, peer: Peer, place: Place) -> Result<(), Severed> {
         if let Peer::Address(_) = peer {
             // Its answers sent as they are queued; one that refuses is
@@ -400,11 +408,11 @@ impl<S: Service> Worker<S> {
         }
         let source = Generic::<_, Infallible>::new(Rc::new(socket));
         let held = source.watching();
-        let transport = match &self.settings.tls {
-            Some(acceptor) => Transport::Tls(Box::new(
-                acceptor.session(Socket(held)).map_err(Severed::Session)?,
-            )),
-            None => Transport::Plain(held),
+        // A TLS session is begun at the peer's first bytes.
+        let transport = if self.settings.tls.is_some() {
+            Transport::Silent(held)
+        } else {
+            Transport::Plain(held)
         };
         let at = self
             .vacant
@@ -429,6 +437,8 @@ impl<S: Service> Worker<S> {
             peer,
             _place: place,
             phase: Phase::Head,
+            phased: false,
+            sending: None,
             ends: later(now, self.settings.bounds.lifetime),
             deadline: None,
             course: Course::Open,
@@ -439,8 +449,16 @@ impl<S: Service> Worker<S> {
         self.connections[at] = Some(connection);
         self.held += 1;
         self.counts.accepted();
-        // A connection's first bytes may have come with it.
-        if !self.serve_place(at) {
+        // A connection's first bytes may have come with it -- but a TLS
+        // one's begin its session, and are read as the loop says they are
+        // ready: one that says nothing holds no session.
+        let plain = matches!(
+            self.connections[at]
+                .as_ref()
+                .map(|connection| &connection.transport),
+            Some(Transport::Plain(_))
+        );
+        if plain && !self.serve_place(at) {
             self.remove(at);
         }
         Ok(())
@@ -522,6 +540,15 @@ impl<S: Service> Worker<S> {
             // once one is given back -- in that list once, however often
             // room comes.
         }
+        // Its first bytes came, or its end: its TLS session begun.
+        if let (Transport::Silent(held), Some(acceptor)) =
+            (&connection.transport, &self.settings.tls)
+        {
+            let session = acceptor
+                .session(Socket(held.clone()))
+                .map_err(Severed::Session)?;
+            connection.transport = Transport::Tls(Box::new(session));
+        }
         if let Transport::Tls(session) = &mut connection.transport
             && !session.is_established()
             && let Step::Wants(want) = session.handshake().map_err(Severed::Handshake)?
@@ -531,6 +558,10 @@ impl<S: Service> Worker<S> {
                 interest(want == Want::Read, want == Want::Write),
             );
         }
+        // An answer queued when it was driven, whatever event drives it: what
+        // its handler left for want of room is served once it is sent.
+        let answered = !connection.output.is_empty();
+        let taken = connection.output.taken();
         let record = &mut self.record;
         connection
             .output
@@ -540,7 +571,7 @@ impl<S: Service> Worker<S> {
         if last == Read::Overflowed {
             return Ok(Driven::Closed(Ending::Overflow));
         }
-        let answering = !connection.output.is_empty();
+        let answering = answered || !connection.output.is_empty();
         let record = &mut self.record;
         let waits = connection
             .output
@@ -569,7 +600,40 @@ impl<S: Service> Worker<S> {
                 Course::Open | Course::Lingering { .. } => {}
             }
         }
+        self.reckon(place, connection, taken);
         self.watch(place, connection, last, waits)
+    }
+
+    /// `connection`, at `place`, due where its answer stands once it is
+    /// driven, the kernel having taken `taken` bytes of its queue all told
+    /// before. While an answer waits, the send progress deadline
+    /// ([`crate::Bounds::send`]): set as it begins to wait, then moved on
+    /// by each byte the kernel takes at [`crate::Bounds::send_rate`], never
+    /// further than the bound from now -- one renewal a drive in which the
+    /// kernel took any, none for one in which it took nothing. Once it is
+    /// all sent, or where none waits, the deadline of its phase from now,
+    /// where its handler set one or it was sending.
+    fn reckon(&mut self, place: usize, connection: &mut Connection<S::Handler>, taken: u64) {
+        let bounds = &self.settings.bounds;
+        if connection.output.is_empty() {
+            let sent = connection.sending.take().is_some();
+            if std::mem::take(&mut connection.phased) || sent {
+                let now = self.now();
+                self.arm(place, connection, now);
+            }
+            return;
+        }
+        let progress = connection.output.taken().saturating_sub(taken);
+        let at = match connection.sending {
+            None => later(self.now(), bounds.send),
+            Some(at) if progress > 0 => {
+                later(at, share(progress, bounds.send_rate)).min(later(self.now(), bounds.send))
+            }
+            Some(_) => return,
+        };
+        connection.sending = Some(at);
+        let due = at.min(connection.ends);
+        self.due(place, connection, due);
     }
 
     /// What came read and served, up to the turn's budget, what the
@@ -626,7 +690,7 @@ impl<S: Service> Worker<S> {
                 }
             }
             let unused = connection.input.bytes().len();
-            if self.serve(place, connection) == Verdict::Close {
+            if self.serve(connection) == Verdict::Close {
                 connection.course = Course::Closing;
             }
             // A handler that used nothing of what came while an answer
@@ -670,11 +734,12 @@ impl<S: Service> Worker<S> {
         let reads = connection.course == Course::Open
             && !connection.stalled
             && connection.waiting != Awaiting::Block;
-        // Over TLS, what a read had no room for stays in the session,
-        // where the socket says nothing of it: read at the next turn. Only
-        // that: a part of a record the session holds is read on once the
-        // socket says the rest came, and a connection served again for it
-        // would spin.
+        // Over TLS, what a read had no room for, and what the session read
+        // ahead, stays in the session, where the socket says nothing of
+        // it: read at the next turn. A part of a record read ahead is read
+        // again too, once: that read answers nothing, costs one `read(2)`
+        // the socket has nothing for, and leaves the connection waiting on
+        // the socket for the rest -- it does not come back, so no spin.
         if reads && last == (Read::Bytes { more: true }) {
             self.queue_again(place, connection);
         }
@@ -709,6 +774,7 @@ impl<S: Service> Worker<S> {
         net::shutdown(connection.transport.held(), Shutdown::Write).map_err(Severed::Shut)?;
         self.told(connection, Ending::Closed);
         connection.course = Course::Lingering { drained: 0 };
+        connection.sending = None;
         let at = later(self.now(), self.settings.bounds.linger);
         self.due(place, connection, at);
         let mut drained = 0;
@@ -755,8 +821,9 @@ impl<S: Service> Worker<S> {
     }
 
     /// The connection's handler served with what it has; its phase and
-    /// count of requests taken from what it said.
-    fn serve(&mut self, place: usize, connection: &mut Connection<S::Handler>) -> Verdict {
+    /// count of requests taken from what it said, its phase's deadline set
+    /// once it is driven ([`Worker::reckon`]).
+    fn serve(&mut self, connection: &mut Connection<S::Handler>) -> Verdict {
         let mut io = Io {
             input: &mut connection.input,
             output: &mut connection.output,
@@ -776,8 +843,7 @@ impl<S: Service> Worker<S> {
         }
         if let Some(phase) = phase {
             connection.phase = phase;
-            let now = self.now();
-            self.arm(place, connection, now);
+            connection.phased = true;
         }
         verdict
     }
@@ -974,6 +1040,13 @@ fn drain(held: &Held, drained: &mut usize, most: usize) -> Result<Driven, Severe
     }
 }
 
+/// The time the kernel taking `bytes` moves a send progress deadline on,
+/// at `rate` bytes a second.
+fn share(bytes: u64, rate: NonZeroU32) -> Duration {
+    let nanoseconds = u128::from(bytes) * 1_000_000_000 / u128::from(rate.get());
+    Duration::from_nanos(u64::try_from(nanoseconds).unwrap_or(u64::MAX))
+}
+
 /// `by` after `at`: a bound past a century is a century, as far as the
 /// clock can say.
 fn later(at: Instant, by: Duration) -> Instant {
@@ -995,12 +1068,14 @@ mod tests {
     use atomos_monotonic::{Monotonic, Moved, Now};
     use atomos_serving::accepting::{Descriptor, Listener};
     use atomos_serving::{Caps, Census};
-    use atomos_syscall::net::{self, AddressFamily, SocketType, Waiting};
+    use atomos_syscall::net::{self, AddressFamily, SocketType, Waiting, sockopt};
     use atomos_syscall_process::Errno;
 
-    use super::{Awaiting, Made, Taken, Worker, accepting_from};
+    use super::{Awaiting, Made, Taken, Worker, accepting_from, share};
     use crate::counts::Counts;
-    use crate::{Bounds, Cause, Handler, Io, Peer, Service, Settings, Sources, Verdict, sockets};
+    use crate::{
+        Bounds, Cause, Handler, Io, Peer, Phase, Service, Settings, Sources, Verdict, sockets,
+    };
 
     /// A service whose connections are closed at once.
     struct Closing;
@@ -1041,7 +1116,8 @@ mod tests {
     /// listener on the loopback.
     fn worker(bounds: Bounds) -> Made<Closing> {
         let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-        let (mut listeners, _) = sockets::listeners(loopback, 1, 16, None).expect("a listener");
+        let (mut listeners, _) =
+            sockets::listeners(loopback, 1, 16, None, crate::UNSENT).expect("a listener");
         made(listeners.remove(0), bounds)
     }
 
@@ -1448,7 +1524,8 @@ mod tests {
             ..
         } = worker(Bounds::default());
         let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
-        let (listeners, _) = sockets::listeners(loopback, 1, 16, None).expect("a listener");
+        let (listeners, _) =
+            sockets::listeners(loopback, 1, 16, None, crate::UNSENT).expect("a listener");
         let peer = net::getsockname(&listeners[0]).expect("an address");
         // A file epoll watches not, as a connection's descriptor.
         let file = std::fs::File::open("/dev/null").expect("/dev/null");
@@ -1526,6 +1603,301 @@ mod tests {
             .expect("dispatched");
         let counts = worker.counts.read();
         assert_eq!((counts.held, counts.severed(Cause::Read)), (0, 1));
+    }
+
+    /// Each line answered with a body of 200 KiB held once, where the
+    /// connection's room holds it: the server of speed-r18's slow-read
+    /// attack.
+    struct Bodies(Arc<[u8]>);
+
+    impl Service for Bodies {
+        type Handler = Bodies;
+
+        fn connected(&self, _thread: usize, _peer: &Peer) -> Bodies {
+            Bodies(Arc::clone(&self.0))
+        }
+    }
+
+    impl Handler for Bodies {
+        fn serve(&mut self, io: &mut Io<'_>) -> Verdict {
+            while let Some(end) = io.input().iter().position(|&byte| byte == b'\n') {
+                if io.room() < self.0.len() {
+                    break;
+                }
+                io.consume(end + 1);
+                io.served();
+                io.send_shared(&self.0).expect("room for the body");
+                io.phase(Phase::Idle);
+            }
+            Verdict::Keep
+        }
+    }
+
+    /// The most a segment the kernel builds holds on the loopback: its
+    /// device's `gso_max_size`, 64 KiB.
+    const SEGMENT: u32 = 64 << 10;
+
+    /// Verifies: REQ-SERVING-16 (the unsent bytes the kernel holds of a
+    /// connection bounded), finding speed-r18-4. Technique: scenario,
+    /// speed-r18's slow-read attack. Oracle: specification (tcp(7),
+    /// `tcpi_notsent_bytes`).
+    ///
+    /// Twenty peers each ask forty answers of 200 KiB at once, take 4 MiB
+    /// as fast as they can, and then nothing: each of the thread's sockets
+    /// holds at most the reactor's bound and one segment unsent, the rest
+    /// of the answers waiting in its queue -- where with the kernel's
+    /// default a socket's send buffer, megabytes on the loopback, holds
+    /// what its peer's receive buffer leaves. Each peer's receive buffer is
+    /// held at 256 KiB: one the kernel grows as its reader takes fast would
+    /// take the 4 MiB left itself, and leave its server's socket nothing
+    /// unsent to bound.
+    #[test]
+    fn a_peer_that_stops_taking_leaves_the_kernel_at_most_the_bound_and_a_segment_unsent() {
+        let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let (mut listeners, address) =
+            sockets::listeners(loopback, 1, 64, None, crate::UNSENT).expect("a listener");
+        let census = Sources::Addresses(Census::new(Caps::per_source(
+            std::num::NonZeroU32::MIN.saturating_add(63),
+        )));
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made_serving(
+            Bodies(Arc::from(vec![b'z'; 200 << 10])),
+            listeners.remove(0),
+            Bounds::default(),
+            census,
+            Arc::new(Monotonic),
+        );
+        // A turn waits for nothing: what the peers take, the kernel's
+        // loopback has made room for by the next.
+        let mut turn = |worker: &mut Worker<Bodies>| {
+            event_loop
+                .dispatch(Some(Duration::ZERO), worker)
+                .expect("dispatched");
+            worker.expire();
+            worker.unpark();
+            worker.serve_again();
+        };
+        let fast = 4 << 20;
+        let mut peers: Vec<(std::net::TcpStream, usize)> = (0..20)
+            .map(|_| {
+                let socket =
+                    net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
+                sockopt::set_socket_recv_buffer_size(&socket, 256 << 10)
+                    .expect("its receive buffer");
+                net::connect(&socket, &address).expect("connected");
+                let mut peer = std::net::TcpStream::from(socket);
+                peer.write_all(&b"a\n".repeat(40)).expect("asked");
+                peer.set_nonblocking(true).expect("not waiting");
+                (peer, 0)
+            })
+            .collect();
+        let bound = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+        let mut room = vec![0; 1 << 16];
+        while peers.iter().any(|(_, taken)| *taken < fast) {
+            assert!(
+                std::time::Instant::now() < bound,
+                "the peers took too little"
+            );
+            turn(&mut worker);
+            for (peer, taken) in &mut peers {
+                while *taken < fast {
+                    let want = room.len().min(fast - *taken);
+                    match peer.read(&mut room[..want]) {
+                        Ok(count) if count > 0 => *taken += count,
+                        _ => break,
+                    }
+                }
+            }
+        }
+        // They take nothing more: the thread sends until a turn finds the
+        // kernel taking no more of any.
+        let sent = |worker: &Worker<Bodies>| -> u64 {
+            worker
+                .connections
+                .iter()
+                .flatten()
+                .map(|connection| connection.output.taken())
+                .sum()
+        };
+        let bound = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+        loop {
+            assert!(std::time::Instant::now() < bound, "the kernel kept taking");
+            let before = sent(&worker);
+            turn(&mut worker);
+            if sent(&worker) == before {
+                break;
+            }
+        }
+        let unsent: Vec<u32> = worker
+            .connections
+            .iter()
+            .flatten()
+            .map(|connection| {
+                sockopt::tcp_unsent_bytes(connection.transport.held()).expect("counted")
+            })
+            .collect();
+        println!("unsent bytes a socket: {unsent:?}");
+        assert_eq!(unsent.len(), 20);
+        assert!(
+            unsent
+                .iter()
+                .all(|&bytes| bytes <= crate::UNSENT.get().saturating_add(SEGMENT)),
+            "{unsent:?}"
+        );
+    }
+
+    /// A thread on `clock` serving [`Bodies`] of 200 KiB under `bounds`,
+    /// the kernel holding 4 KiB of an answer unsent, and a peer of it
+    /// whose receive buffer is narrow, which does not wait: its one
+    /// request taken in and its answer queued, with no time passing.
+    fn sending(bounds: &Bounds, clock: &Arc<Moved>) -> (Made<Bodies>, std::net::TcpStream) {
+        let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let unsent = std::num::NonZeroU32::MIN.saturating_add((4 << 10) - 1);
+        let (mut listeners, address) =
+            sockets::listeners(loopback, 1, 16, None, unsent).expect("a listener");
+        let mut made = made_serving(
+            Bodies(Arc::from(vec![b'z'; 200 << 10])),
+            listeners.remove(0),
+            Bounds {
+                unsent,
+                ..bounds.clone()
+            },
+            Sources::Addresses(Census::new(caps())),
+            Arc::clone(clock) as Arc<dyn Now + Send + Sync>,
+        );
+        let socket = net::socket(AddressFamily::INET, SocketType::STREAM, None).expect("a socket");
+        sockopt::set_socket_recv_buffer_size(&socket, 4 << 10).expect("its receive buffer");
+        net::connect(&socket, &address).expect("connected");
+        let mut peer = std::net::TcpStream::from(socket);
+        peer.write_all(b"a\n").expect("asked");
+        peer.set_nonblocking(true).expect("not waiting");
+        // Accepted, then its request read and answered: each a wait of the
+        // loop's that its event ends.
+        let answer = atomos_testkit::timeout::Timeout::Answer.duration();
+        let bound = std::time::Instant::now() + answer;
+        while made.worker.counts.read().requests == 0 {
+            assert!(std::time::Instant::now() < bound, "no request was read");
+            made.event_loop
+                .dispatch(Some(answer), &mut made.worker)
+                .expect("dispatched");
+        }
+        assert_eq!(made.worker.counts.read().requests, 1);
+        (made, peer)
+    }
+
+    /// `peer` of `made`'s thread taking `piece` bytes of its answer each
+    /// time `clock` moves on by what the default least rate takes to take
+    /// them -- a second for 1 KiB --, the thread served after each, until
+    /// it has taken all 200 KiB or its connection is gone: how much it
+    /// took.
+    fn taken_at(
+        made: &mut Made<Bodies>,
+        clock: &Moved,
+        peer: &mut std::net::TcpStream,
+        piece: usize,
+    ) -> usize {
+        let whole = 200 << 10;
+        let mut taken = 0;
+        let mut room = vec![0; piece];
+        let tick = share(
+            u64::try_from(piece).expect("a piece's bytes"),
+            Bounds::default().send_rate,
+        );
+        while taken < whole && made.worker.counts.read().held == 1 {
+            // A read the socket has nothing for takes nothing this time.
+            taken += peer.read(&mut room).unwrap_or(0);
+            clock.advance(tick);
+            made.event_loop
+                .dispatch(Some(Duration::ZERO), &mut made.worker)
+                .expect("dispatched");
+            made.worker.expire();
+            made.worker.serve_again();
+        }
+        taken
+    }
+
+    /// Verifies: REQ-SERVING-16 (the idle bound counted once the answer is
+    /// all sent; a peer that keeps taking keeps its answer), finding
+    /// speed-r18-2. Technique: scenario, speed-r18's slow reader on the
+    /// reactor's clock. Oracle: specification.
+    ///
+    /// A peer that takes a 200 KiB answer at the default least rate gets
+    /// it whole, though the idle bound is the time that rate takes for 50
+    /// KiB -- a quarter of the answer's -- as speed-r18's reader at 1 KiB a
+    /// second outlasted an idle bound of 60 seconds: while it waits, its
+    /// connection is held to the send progress deadline, renewed as the
+    /// kernel takes, and not to the idle bound counted from the queuing,
+    /// which cut speed-r18's reader at 60 seconds and 120 KiB. The bound
+    /// is the rate's, not a number, so that the test holds whatever
+    /// default 06-edge3 or 04-httpserver give the rate.
+    #[test]
+    fn a_peer_that_keeps_taking_gets_an_answer_longer_than_the_idle_bound_whole() {
+        let clock = Arc::new(Moved::new());
+        let bounds = Bounds {
+            idle: share(50 << 10, Bounds::default().send_rate),
+            ..Bounds::default()
+        };
+        let (mut made, mut peer) = sending(&bounds, &clock);
+        let taken = taken_at(&mut made, &clock, &mut peer, 1 << 10);
+        assert_eq!(taken, 200 << 10);
+        assert!(clock.passed() > 3 * bounds.idle, "{:?}", clock.passed());
+        assert_eq!(made.worker.counts.read().expired, 0);
+    }
+
+    /// Verifies: REQ-SERVING-16 (the send progress deadline). Technique:
+    /// boundary, on the reactor's clock. Oracle: specification.
+    ///
+    /// A peer that takes nothing of its answer is ended at the send
+    /// progress deadline after it was queued, not a nanosecond before.
+    #[test]
+    fn a_peer_that_takes_nothing_is_ended_at_the_send_progress_deadline() {
+        let clock = Arc::new(Moved::new());
+        let send = Bounds::default().send;
+        let (mut made, _peer) = sending(
+            &Bounds {
+                idle: Bounds::default().lifetime,
+                ..Bounds::default()
+            },
+            &clock,
+        );
+        let worker = &mut made.worker;
+        clock.advance(send.saturating_sub(Duration::from_nanos(1)));
+        worker.expire();
+        assert_eq!(worker.counts.read().held, 1);
+        clock.advance(Duration::from_nanos(1));
+        worker.expire();
+        let counts = worker.counts.read();
+        assert_eq!((counts.held, counts.expired), (0, 1));
+    }
+
+    /// Verifies: REQ-SERVING-16 (the least rate an answer is taken at).
+    /// Technique: boundary, on the reactor's clock. Oracle: specification.
+    ///
+    /// A peer that takes at the default least rate where the least rate
+    /// is four times it falls behind by three quarters of a second each
+    /// second: renewed past the send progress deadline as it takes, it is
+    /// ended all the same, long before it has its answer. The send bound
+    /// is the time the default rate takes for 50 KiB, so the peer is ended
+    /// after about 67 KiB, whatever the default rate.
+    #[test]
+    fn a_peer_under_the_least_rate_is_ended_though_it_keeps_taking() {
+        let clock = Arc::new(Moved::new());
+        let rate = Bounds::default().send_rate;
+        let bounds = Bounds {
+            send_rate: rate.saturating_mul(std::num::NonZeroU32::MIN.saturating_add(3)),
+            send: share(50 << 10, rate),
+            idle: Bounds::default().lifetime,
+            ..Bounds::default()
+        };
+        let (mut made, mut peer) = sending(&bounds, &clock);
+        let taken = taken_at(&mut made, &clock, &mut peer, 1 << 10);
+        assert!(taken < 100 << 10, "{taken} bytes taken");
+        assert!(clock.passed() > bounds.send, "{:?}", clock.passed());
+        let counts = made.worker.counts.read();
+        assert_eq!((counts.held, counts.expired), (0, 1));
     }
 
     /// Verifies: REQ-SERVING-12. Technique: fault-injection. Oracle:

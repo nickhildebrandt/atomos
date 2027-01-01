@@ -907,10 +907,10 @@ rust-openssl's `openssl` crate keeps its tests beside its code, in each module's
 - `openssl:src/ssl/test/mod.rs` `peer_tmp_key_rsa` -- not ported: tests `SslRef::peer_tmp_key` and `tmp_key`, which the crate does not keep
 - `openssl:src/ssl/test/mod.rs` `test_connect_with_srtp_ctx` -- not ported: tests DTLS and SRTP, which the crate does not keep (`## Not taken`: `openssl:src/srtp.rs`)
 - `openssl:src/ssl/test/mod.rs` `test_connect_with_srtp_ssl` -- not ported: tests DTLS and SRTP, which the crate does not keep (`## Not taken`: `openssl:src/srtp.rs`)
-- `openssl:src/ssl/test/mod.rs` `test_alpn_server_advertise_multiple` -> `src/raw/ssl/tests.rs` `a_protocol_the_client_offered_is_agreed_and_said_on_both_sides` -- the same case, under the crate's name for it
-- `openssl:src/ssl/test/mod.rs` `test_alpn_server_select_none_fatal` -> `src/raw/ssl/tests.rs` `no_choice_or_one_the_client_did_not_offer_ends_the_handshake_with_the_fatal_alert` -- the same case, under the crate's name for it
+- `openssl:src/ssl/test/mod.rs` `test_alpn_server_advertise_multiple` -> `src/raw/ssl/callbacks.rs` `a_protocol_the_client_offered_is_agreed_and_said_on_both_sides` -- the same case, under the crate's name for it
+- `openssl:src/ssl/test/mod.rs` `test_alpn_server_select_none_fatal` -> `src/raw/ssl/callbacks.rs` `no_choice_or_one_the_client_did_not_offer_ends_the_handshake_with_the_fatal_alert` -- the same case, under the crate's name for it
 - `openssl:src/ssl/test/mod.rs` `test_alpn_server_select_none` -- not ported: tests `AlpnError::NOACK`, which the crate does not keep: no choice ends the handshake with the fatal alert RFC 7301 section 3.2 asks for (`no_choice_or_one_the_client_did_not_offer_ends_the_handshake_with_the_fatal_alert`)
-- `openssl:src/ssl/test/mod.rs` `test_alpn_server_unilateral` -> `src/raw/ssl/tests.rs` `a_client_that_offers_none_is_never_asked_of_and_agrees_none` -- the same case, under the crate's name for it
+- `openssl:src/ssl/test/mod.rs` `test_alpn_server_unilateral` -> `src/raw/ssl/callbacks.rs` `a_client_that_offers_none_is_never_asked_of_and_agrees_none` -- the same case, under the crate's name for it
 - `openssl:src/ssl/test/mod.rs` `write_panic` -> `src/raw/ssl/tests.rs` `a_panic_of_the_stream_resumes_in_the_caller_never_in_openssl` -- the same case, under the crate's name for it
 - `openssl:src/ssl/test/mod.rs` `read_panic` -> `src/raw/ssl/tests.rs` `a_panic_of_the_stream_resumes_in_the_caller_never_in_openssl` -- the same case, under the crate's name for it
 - `openssl:src/ssl/test/mod.rs` `flush_panic` -> `src/raw/ssl/tests.rs` `a_panic_of_the_stream_resumes_in_the_caller_never_in_openssl` -- the same case, under the crate's name for it
@@ -962,7 +962,7 @@ rust-openssl's `openssl` crate keeps its tests beside its code, in each module's
 - `openssl:src/ssl/test/mod.rs` `test_ssl_set_cert_chain_file` -- not ported: tests `SslRef::set_certificate_chain_file`, which the crate does not keep
 - `openssl:src/ssl/test/mod.rs` `set_num_tickets` -- not ported: tests `SslContextBuilder::num_tickets`, which the crate does not keep; `set_num_tickets` is held by `a_read_without_automatic_retry_goes_on_past_the_session_tickets`
 - `openssl:src/ssl/test/mod.rs` `set_security_level` -> `src/raw/ssl/tests.rs` `the_security_level_decides_whether_a_key_is_strong_enough` -- `security_level` is not kept
-- `openssl:src/ssl/test/mod.rs` `ssl_ctx_ex_data_leak` -> `src/raw/ssl/tests.rs` `a_choice_set_again_replaces_the_one_before_which_is_freed` -- the same case, under the crate's name for it
+- `openssl:src/ssl/test/mod.rs` `ssl_ctx_ex_data_leak` -> `src/raw/ssl/callbacks.rs` `a_choice_set_again_replaces_the_one_before_which_is_freed` -- the same case, under the crate's name for it
 - `openssl:src/ssl/test/mod.rs` `ssl_ex_data_leak` -> `src/raw/ssl/tests.rs` `a_slot_s_value_is_replaced_in_place_and_freed_with_its_session` -- the same case, under the crate's name for it
 - `openssl:src/ssl/test/mod.rs` `cipher_id` -- not ported: tests `SslCipherRef::protocol_id`, which the crate does not keep
 - `openssl:src/x509/tests.rs` `test_cert_loading` -> `src/raw/x509/mod.rs` `a_certificate_is_read_from_der_and_pem_and_refused_from_other_bytes` -- the crate's own chain, not upstream's `test/cert.pem`
