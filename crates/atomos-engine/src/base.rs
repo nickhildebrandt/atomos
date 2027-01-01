@@ -428,9 +428,12 @@ const FOUNDING: [(&str, u32); 2] = [("root", 0), ("nobody", 65_534)];
 
 /// What a lay puts at one path before owners are resolved: the entry, and
 /// the account names it belongs to where they are not root's.
-struct Placed {
-    entry: Entry,
-    owner: Option<(String, String)>,
+pub(crate) struct Placed {
+    /// The entry.
+    pub(crate) entry: Entry,
+    /// The user and the group it belongs to, by their names, where they
+    /// are not root's.
+    pub(crate) owner: Option<(String, String)>,
 }
 
 /// What the build installed below the directory `path`, installed whole:
@@ -542,8 +545,9 @@ pub fn hold(built: &Built<'_>) -> Result<(), Error> {
 }
 
 /// `built`'s destination held to its recipe's outputs: every runtime
-/// output's entries, by path, as they are laid.
-fn held(built: &Built<'_>) -> Result<BTreeMap<String, Placed>, Error> {
+/// output's entries, by path, as they are laid -- into layer zero by
+/// [`lay`], and above a base by [`crate::taken`], one holding for both.
+pub(crate) fn held(built: &Built<'_>) -> Result<BTreeMap<String, Placed>, Error> {
     let recipe = built.recipe.name.to_string();
     let entries = built.destination.entries();
     let mut declared: BTreeSet<String> = BTreeSet::new();
@@ -781,6 +785,36 @@ fn accounts(tree: &Tree<'_>) -> Result<(Accounts, RecipeBase), Error> {
     Ok((accounts, base))
 }
 
+/// `entry`, a recipe's output held to its declaration, laid at `path` (as
+/// the tree keys it) into `image`. What a recipe installs where systemd
+/// reads -- a unit, a link that enables one, a link above those
+/// directories -- is a package's, laid as the root's unpacking lays one:
+/// the tree's writers keep systemd's directories to the unit builder
+/// ([`Rootfs::admits`]). The one way an output is laid: into layer zero
+/// ([`lay`]) and above a base ([`crate::taken`]) alike.
+///
+/// # Errors
+///
+/// What the image refuses.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "what the base's recipes install is packages' trees, laid as the root's unpacking lays a package's, systemd's directories open to it (ci/owners.tsv)"
+)]
+pub(crate) fn put(
+    image: &mut Rootfs,
+    path: &str,
+    entry: Entry,
+) -> Result<(), atomos_modulekit::rootfs::Error> {
+    let at = format!("/{path}");
+    if image.admits(&at, &entry.content).is_err() {
+        image.undergo(&[], vec![(path.to_owned(), entry)])
+    } else if let Content::Symlink(target) = &entry.content {
+        image.link(&at, target)
+    } else {
+        image.put(&at, entry)
+    }
+}
+
 /// Lay the base of an image from `built` -- each recipe with what its build
 /// installed -- into `image`, with the account databases its declarations
 /// make dated by `epoch`, the image's `SOURCE_DATE_EPOCH`; note in it the
@@ -794,10 +828,6 @@ fn accounts(tree: &Tree<'_>) -> Result<(Accounts, RecipeBase), Error> {
 /// two recipes lay, mountfsd or nsresourced laid, an owner no account of
 /// the base is, declarations that make no one set of accounts or lack root
 /// or nobody at their fixed ids, or what the image refuses.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "what the base's recipes install is packages' trees, laid as the root's unpacking lays a package's, systemd's directories open to it (ci/owners.tsv)"
-)]
 pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<String>, Error> {
     if !image.is_empty() {
         return Err(Error::Occupied(image.len()));
@@ -858,23 +888,10 @@ pub fn lay(image: &mut Rootfs, built: &[Built<'_>], epoch: u64) -> Result<Vec<St
             let gid = accounts.gid(&group).ok_or_else(|| unknown(&group))?;
             entry = entry.owned_by(Owner::user(uid, gid));
         }
-        let unlaid = |why| Error::Unlaid {
+        put(image, &path, entry).map_err(|why| Error::Unlaid {
             path: path.clone(),
             why,
-        };
-        let at = format!("/{path}");
-        // What a recipe installs where systemd reads -- a unit, a link that
-        // enables one, a link above those directories -- is a package's,
-        // laid as the root's unpacking lays one: the tree's writers keep
-        // systemd's directories to the unit builder ([`Rootfs::admits`]).
-        let laid = if image.admits(&at, &entry.content).is_err() {
-            image.undergo(&[], vec![(path.clone(), entry)])
-        } else if let Content::Symlink(target) = &entry.content {
-            image.link(&at, target)
-        } else {
-            image.put(&at, entry)
-        };
-        laid.map_err(unlaid)?;
+        })?;
         paths.push(path);
     }
     image.note_base(Laid::Recipes(base));
@@ -896,7 +913,7 @@ pub(crate) mod tests {
     use super::{Built, By, Error, Fixed, Laid, Placed, Tree, lay};
 
     /// The image's date the tests lay with: 2025-12-17, day 20439.
-    const EPOCH: u64 = 1_766_000_000;
+    pub(crate) const EPOCH: u64 = 1_766_000_000;
 
     /// The sysusers.d(5) files systemd's build installs, as the line's
     /// recipe built them (`tests/fixtures/systemd/README.md`).
@@ -930,7 +947,7 @@ pub(crate) mod tests {
     /// What a build installs as `output`, a file: one declared to open no
     /// libraries a library that takes nothing from another object, as the
     /// build makes it, any other its [`content`].
-    fn made(output: &Output) -> Vec<u8> {
+    pub(crate) fn made(output: &Output) -> Vec<u8> {
         let path = output.path.to_string();
         match &output.kind {
             Kind::File {
@@ -980,7 +997,7 @@ pub(crate) mod tests {
         clippy::disallowed_methods,
         reason = "a recipe's destination is a package's own tree, holding its units as a package does (ci/owners.tsv)"
     )]
-    fn destination(recipe: &Recipe, mode: u32) -> Rootfs {
+    pub(crate) fn destination(recipe: &Recipe, mode: u32) -> Rootfs {
         let mut tree = Rootfs::payload();
         for output in recipe.outputs.all() {
             let path = output.path.to_string();
@@ -1092,7 +1109,7 @@ pub(crate) mod tests {
 
     /// The line's recipes, OpenSSL's with a runtime directory installed
     /// whole besides, so that every kind of output is laid.
-    fn every_kind() -> Vec<Recipe> {
+    pub(crate) fn every_kind() -> Vec<Recipe> {
         let mut recipes = recipes().expect("the line's recipes");
         for recipe in &mut recipes {
             if recipe.name.as_str() == "openssl" {

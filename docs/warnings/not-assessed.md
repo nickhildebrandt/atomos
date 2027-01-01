@@ -12,9 +12,10 @@ it to any feed. It names how many components, and why for each kind:
 
 ```text
 warning[not-assessed]: gw: 212 packages name no source package, which every vulnerability of Debian's is filed against
-warning[not-assessed]: gw: 1 component names no version -- of a Debian package's source package, or of a crate -- which no feed can be held to: odd
+warning[not-assessed]: gw: 1 component names no version -- of a Debian package's source package, of a crate, or of a recipe of atomos's line -- which no feed can be held to: odd
 warning[not-assessed]: gw: 3 components of an ecosystem a scan has no feed for yet (roadmap M4.82): a, b, c
 warning[not-assessed]: gw: 1 package atomos built from a release of no upstream a scan knows: atomos-other
+warning[not-assessed]: gw: 1 recipe of atomos's line taken above the image's base, whose upstream a scan knows no Debian source package of: kbd
 warning[not-assessed]: gw: 1 program atomos laid, whose crates no list names: atomos-keyring
 ```
 
@@ -56,3 +57,11 @@ release's programs, or lay their lists beside them with
 package atomos built from a release of no upstream a scan knows: that is a
 fault of atomos's, which a test of its own should have caught -- report it;
 until it is mended, follow that upstream's advisories.
+
+A recipe of atomos's base line that an image took above its base
+([what an image takes of the line](../build/recipes.md#what-an-image-takes-of-the-line))
+is no package atomos built, and is said apart: it is held to the Debian
+source package of its upstream, which the scan's list of the line's
+recipes names (`atomos_scan::upstream::LINE`). One the list does not name
+is a fault of atomos's as well -- report it; until it is mended, follow
+that upstream's advisories.
