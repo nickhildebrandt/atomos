@@ -33,6 +33,10 @@ atomos-archive-methods = { workspace = true }
 atomos-error = { workspace = true }
 # What the program says, in the build program's one voice.
 atomos-output = { workspace = true }
+# The names a record keeps its claims' transcripts and what it left out
+# under, and where it cut a console, one definition for the test kit that
+# writes them and this reader (atomos-test-record's `qemu`).
+atomos-test-record = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
 # definition.
 atomos-test-world = { workspace = true }

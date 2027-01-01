@@ -46,6 +46,7 @@ use std::time::Duration;
 
 use atomos_programs::Role;
 use atomos_syscall_process::Errno;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::claims::renderer;
 use crate::claims::resize::{self, Front, Screen};
@@ -57,7 +58,6 @@ use crate::machine::Machine;
 use crate::manager::{self, Manager, Spawns, Units};
 use crate::memory;
 use crate::overview;
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// The file that drops the kernel's clean page cache when `3` is written
@@ -405,8 +405,8 @@ pub fn opened<'m, D: Typing + Placing>(
     (uid, apps, within): (u32, &[App], Duration),
     by: By,
     (mut drive, screen): (D, impl FnOnce(u32) -> Result<Screen, (Verdict, String)>),
-    measure: impl FnOnce(&mut Person<Manager, Opener<'m, D>>, &[App]) -> Record,
-) -> Result<Record, (Verdict, String)> {
+    measure: impl FnOnce(&mut Person<Manager, Opener<'m, D>>, &[App]) -> Conclusion,
+) -> Result<Conclusion, (Verdict, String)> {
     let Some(seen) = resize::person(machine) else {
         return Err((
             Verdict::Unmet,
@@ -934,6 +934,8 @@ fn others(machine: &Machine, slice: &str, ours: &[&str]) -> Vec<u32> {
 pub(crate) mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::{Conclusion, Verdict};
+
     use super::{Alone, App, Cache, Reading, alone, opened, screen_of};
     use crate::claims::resize::{Front, Screen};
     use crate::injection::{self, Drive, Placing, Typing};
@@ -941,7 +943,6 @@ pub(crate) mod tests {
     use crate::machine::Machine;
     use crate::manager::tests::{Played, played};
     use crate::manager::{Spawns, Units};
-    use crate::record::{Record, Verdict};
     use crate::session::COMPOSITOR;
 
     /// What [`Keys`] refuses.
@@ -1083,7 +1084,7 @@ pub(crate) mod tests {
         machine: &Machine,
         by: super::By,
         hands: (Keys, impl FnOnce(u32) -> Result<Screen, (Verdict, String)>),
-    ) -> Result<Record, (Verdict, String)> {
+    ) -> Result<Conclusion, (Verdict, String)> {
         opened(
             machine,
             (1000, &[app("One"), app("Two")], Duration::ZERO),
@@ -1104,7 +1105,7 @@ pub(crate) mod tests {
                         .launched("org.example.Two")
                         .is_err_and(|error| error.to_string().contains("no way to be opened"))
                 );
-                Record {
+                Conclusion {
                     claim: "app-starts".to_owned(),
                     requirements: Vec::new(),
                     verdict: Verdict::Held,
@@ -1245,7 +1246,7 @@ pub(crate) mod tests {
 
     /// What [`opening`] came to on `machine` with `keys`, the person's
     /// manager served for it and its socket taken away after.
-    fn served(machine: &Machine, keys: Keys) -> Result<Record, (Verdict, String)> {
+    fn served(machine: &Machine, keys: Keys) -> Result<Conclusion, (Verdict, String)> {
         served_by(machine, super::By::Dock, keys)
     }
 
@@ -1255,7 +1256,7 @@ pub(crate) mod tests {
         machine: &Machine,
         by: super::By,
         keys: Keys,
-    ) -> Result<Record, (Verdict, String)> {
+    ) -> Result<Conclusion, (Verdict, String)> {
         let manager = played(machine, Played::Running);
         let came = opening(machine, by, (keys, shown));
         manager.join().expect("played");

@@ -52,9 +52,10 @@
 
 use std::fmt::Write as _;
 
+use atomos_test_record::{Measure, Unit};
+
 use crate::energy::{self, Reading};
 use crate::machine::Machine;
-use crate::record::{Measure, Unit};
 
 /// Where the processors are.
 pub const PROCESSORS: &str = "/sys/devices/system/cpu";
@@ -580,9 +581,10 @@ pub fn devices(machine: &Machine) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_record::{Measure, Unit};
+
     use super::{Counter, Counters, Scale, devices, labelled, statuses, word};
     use crate::machine::Machine;
-    use crate::record::{Measure, Unit};
 
     const PACKAGE_CSTATES: &str = include_str!("../tests/fixtures/power/package_cstate_show");
     const SUBSTATES: &str = include_str!("../tests/fixtures/power/substate_residencies");

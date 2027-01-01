@@ -52,13 +52,13 @@ use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::run;
 use atomos_frametrace::trace::{self, Kind as Event, Trace};
 use atomos_syscall::uinput::KEY_ESCAPE;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::motion::{Manager, Restarting, SETTLING};
 use crate::blink::Fades;
 use crate::injection::{self, Blanks, Hardware, Placing, Recording, Typing};
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The requirements the claim traces to: the primary menu (the rulebook's
 /// R23.2), the compositor's input (decision 0116), the harness (0263).
@@ -166,7 +166,7 @@ fn shifted(place: (u32, u32), by: (i32, i32)) -> (u32, u32) {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &crate::command::Settings) -> Record {
+pub fn run(machine: &Machine, settings: &crate::command::Settings) -> Conclusion {
     let Some(size) = output(machine) else {
         return record(
             Verdict::Unmet,
@@ -187,8 +187,8 @@ pub fn run(machine: &Machine, settings: &crate::command::Settings) -> Record {
 }
 
 /// The record of the claim.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: "click-after-drag".to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -209,7 +209,7 @@ pub fn clicked(
     runs: u32,
     drive: &mut (impl Typing + Placing + Recording),
     manager: &mut impl Restarting,
-) -> Record {
+) -> Conclusion {
     let attached = drive
         .attach_keyboard()
         .and_then(|keyboard| Ok((keyboard, drive.attach_placing(size.0, size.1)?)));
@@ -438,7 +438,7 @@ fn judged(text: &str) -> Seen {
 /// The claim's record from its runs `seen`: failed where a click drew
 /// nothing or a drag moved nothing, invalid where too few runs say
 /// anything, held otherwise.
-fn concluded(seen: &[Seen], detached: bool, mut evidence: Vec<String>) -> Record {
+fn concluded(seen: &[Seen], detached: bool, mut evidence: Vec<String>) -> Conclusion {
     let valid: Vec<&Seen> = seen.iter().filter(|seen| seen.invalid.is_empty()).collect();
     let unanswered = valid.iter().filter(|seen| seen.answer_ns.is_none()).count();
     let undragged = valid
@@ -485,6 +485,7 @@ mod tests {
 
     use atomos_frametrace::scene::Scene;
     use atomos_syscall::uinput::KEY_ESCAPE;
+    use atomos_test_record::{Conclusion, Verdict};
 
     use super::{
         CALCULATOR, DRAG_STEPS, HEADER, MENU, REFERENCE_SCREEN, clicked, output, placed, run,
@@ -494,7 +495,6 @@ mod tests {
     use crate::injection::{self, Blanks, Drive, Placing, Recording, Typing};
     use crate::machine::Machine;
     use crate::manager;
-    use crate::record::{Record, Verdict};
 
     /// The laptop's panel.
     const PANEL: (u32, u32) = (1920, 1080);
@@ -633,7 +633,7 @@ mod tests {
 
     /// The claim of `runs` runs driven by `scripted`, its restarts noted
     /// first.
-    fn claimed(runs: u32, scripted: &mut Scripted) -> Record {
+    fn claimed(runs: u32, scripted: &mut Scripted) -> Conclusion {
         let mut manager = Scripted::new(Vec::new());
         manager.restart = scripted.restart;
         let record = clicked(PANEL, runs, scripted, &mut manager);
@@ -641,7 +641,7 @@ mod tests {
         record
     }
 
-    fn measure(record: &Record, name: &str) -> Option<i64> {
+    fn measure(record: &Conclusion, name: &str) -> Option<i64> {
         record
             .measures
             .iter()

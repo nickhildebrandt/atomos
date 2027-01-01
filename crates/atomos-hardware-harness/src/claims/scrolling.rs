@@ -32,6 +32,7 @@
 use std::time::Duration;
 
 use atomos_session_driver::input::{fingers_down, fingers_moved, fingers_up};
+use atomos_test_record::Conclusion;
 
 use super::gestures::{self, FRAME, Gesture, Step};
 use super::resize::{Fault, Front, in_front};
@@ -39,7 +40,6 @@ use super::workload::Played;
 use crate::command::Settings;
 use crate::injection::Touching;
 use crate::machine::Machine;
-use crate::record::Record;
 
 /// The claim's word.
 pub const CLAIM: &str = "scrolling";
@@ -133,7 +133,7 @@ pub fn played(
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     super::workload::run(super::workload::Workload::Scrolling, machine, settings)
 }
 
