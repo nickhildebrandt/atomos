@@ -74,6 +74,7 @@ mod durations;
 mod errors;
 pub mod escapes;
 mod examples;
+mod exposed;
 pub mod fault_trailers;
 pub mod faults;
 pub mod fix;
@@ -501,7 +502,8 @@ pub enum Reads {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
-    /// program, no secret printed, the desktop's one motion, no global with interior
+    /// program, no secret printed, a secret compared in constant time, no
+    /// secret said, the desktop's one motion, no global with interior
     /// mutability in the user interface library's crates, the crates on its
     /// runtime and their components', the specification of
     /// requirements, no conflict's marker, every type the configuration's
@@ -645,6 +647,8 @@ pub const RULES: &[Rule] = &[
     transient::RULE,
     kernel_files::RULE,
     secrets::PRINTED,
+    exposed::COMPARED,
+    exposed::SAID,
     motion::RULE,
     globals::RULE,
     specification::pages::RULE,
@@ -1213,6 +1217,8 @@ mod tests {
         "C-PROCESS-3",
         "C-FORMATS-4",
         "C-SECRET-1",
+        "C-SECRET-2",
+        "C-SECRET-3",
         "C-MOTION-1",
         "C-GLOBALS-1",
         "C-SPEC-1",

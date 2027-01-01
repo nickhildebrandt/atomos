@@ -713,11 +713,10 @@ fn answered(request: &Request, published: Option<&Document>) -> Answer {
         return worded(status, &fields, Vec::new());
     }
     if document.authorization.as_ref().is_some_and(|wanted| {
-        request
+        !request
             .authorization
             .as_ref()
-            .map(SecretString::expose_secret)
-            != Some(wanted.expose_secret())
+            .is_some_and(|given| atomos_cryptography::secret::equal_held(given, wanted))
     }) {
         return worded(
             401,
