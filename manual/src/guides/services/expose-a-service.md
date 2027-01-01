@@ -7,11 +7,9 @@ area: services
 
 Make a service of the project's reachable from the networks you name and
 from no other. Two fields of the service's entry in the machine's file do
-it: `speaks` and `reachable_from`. Whether a program of your own runs as
-a workload from an image in the site's cluster or as a native service of a
-machine is the subject of [Choose where a program of your own
-runs](choose-where-a-program-runs.md) and of [Workloads and the entries
-that keep their data](../../concepts/workloads.md).
+it: `speaks` and `reachable_from`. [Choose where a program of your own
+runs](choose-where-a-program-runs.md) says which programs of your own suit
+a native service.
 
 ## Before you begin
 
@@ -57,6 +55,5 @@ machine from another machine, which it starts beside it on each network;
 ## Related
 
 - [Closed by default](../../concepts/closed-by-default.md)
-- [Workloads and the entries that keep their data](../../concepts/workloads.md)
 - [Acknowledge a warning](../projects/acknowledge-a-warning.md)
 - `atomos validate`

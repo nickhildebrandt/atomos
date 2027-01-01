@@ -40,7 +40,8 @@ behind a reverse proxy in the cluster, from a finished image; a program
 near the hardware, one small and self-contained and one that changes the
 system itself as a native service. [Choose where a program of your own
 runs](../../manual/src/guides/services/choose-where-a-program-runs.md), the
-guide, says so with one example of each.
+guide, says which programs suit a native service, with one example of each;
+a workload is refused as not built until roadmap M5.35 builds it.
 
 What the build writes for a service:
 

@@ -1562,15 +1562,24 @@ fn a_workload_s_document_named_twice_is_refused_at_its_line() {
         &["./vendor/a.cdx.json", "vendor/a.cdx.json"],
     );
     let source = fs::read_to_string(&file).expect("the project's file");
-    match atomos_config::project::read(atomos_config::project::FILE, &source) {
-        Err(Error::Invalid(invalid)) => {
-            assert_eq!(invalid.field, "workloads.security_documents");
-            assert_eq!(invalid.problem, "a document named twice");
-            assert_eq!(invalid.location.line, 16);
-        }
-        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
-        Ok(_) => panic!("taken"),
-    }
+    // Checked as its lines are read, before the workload is refused as
+    // not built (roadmap M5.35), which is said after it.
+    let error = atomos_config::project::read(atomos_config::project::FILE, &source)
+        .err()
+        .unwrap_or_else(|| panic!("taken"));
+    let Error::Refusals(each) = &error else {
+        panic!("refused otherwise: {}", atomos_error::said(&error));
+    };
+    let [Error::Invalid(invalid), Error::Unbuilt(unbuilt)] = each.as_slice() else {
+        panic!("refused otherwise: {}", atomos_error::said(&error));
+    };
+    assert_eq!(invalid.field, "workloads.security_documents");
+    assert_eq!(invalid.problem, "a document named twice");
+    assert_eq!(invalid.location.line, 16);
+    assert_eq!(
+        (unbuilt.field.as_str(), unbuilt.row),
+        ("workloads", "M5.35")
+    );
 }
 
 #[test]
@@ -1691,8 +1700,24 @@ fn every_file_the_check_reads_beside_the_sources_is_listed_and_followed() {
                      - network: uplink\n  - network: lan\n    role: provider\ndns:\n  upstream: \
                      [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
     let machine = ws.write("gw.atomos.yaml", machine_s);
-    let config = atomos_config::recommended::on(project_s, machine_s)
+    // A service's dashboards are refused as not built (roadmap M5.168): the
+    // machine is assembled without them, and its dashboard given to the
+    // machine assembled, so that the list is asked of it below the refusal.
+    let Err(Error::Unbuilt(refused)) = atomos_config::recommended::on(project_s, machine_s) else {
+        panic!("a service's dashboards taken, or refused otherwise");
+    };
+    assert_eq!(
+        (refused.field.as_str(), refused.row),
+        ("services.dashboards", "M5.168")
+    );
+    let unobserved = machine_s.replace("    dashboards:\n      - dashboards/one.json\n", "");
+    let mut config = atomos_config::recommended::on(project_s, &unobserved)
         .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)));
+    let service = &mut config.services[0];
+    service.dashboards.push(atomos_yaml::Spanned::new(
+        "dashboards/one.json".to_owned(),
+        service.name.defined,
+    ));
     let listed: Vec<(PathBuf, String, Option<bool>, bool)> =
         inputs::read_by_the_build(&config, &machine, Some(&project))
             .map(|input| {

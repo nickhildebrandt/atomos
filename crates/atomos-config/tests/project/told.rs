@@ -1171,3 +1171,34 @@ fn a_machine_assembled_beside_a_refused_file_is_what_the_mended_project_assemble
         }
     }
 }
+
+/// Verifies: REQ-CONFIG-732. Technique: equivalence partitioning -- the
+/// asked machine's own file refused while the project's file asks for a
+/// part nothing builds. Oracle: D-20261226-1701 -- a file is refused for
+/// every fault it holds, said at once, the parts not built after every
+/// other refusal of the files.
+#[test]
+fn the_asked_machine_s_refused_file_is_said_before_the_parts_not_built() {
+    let office = written(OFFICE, &office_texts());
+    let asking = OnDisk {
+        project: format!("{}passwords:\n  minimum_length: 20\n", office.project),
+        files: office.files.clone(),
+    }
+    .with("desk", unknown_key);
+    let every = match asking.one("desk") {
+        Err(Unassembled::Refused(Error::Refusals(every))) => every,
+        other => panic!("{other:?}"),
+    };
+    let [.., last] = every.as_slice() else {
+        panic!("{every:?}");
+    };
+    assert_eq!(every.len(), 2, "{every:?}");
+    assert!(
+        matches!(last, Error::Unbuilt(refused) if refused.field == "passwords"),
+        "the part not built last: {every:?}"
+    );
+    assert!(
+        !matches!(every.first(), Some(Error::Unbuilt(_))),
+        "the desk's own refusal first: {every:?}"
+    );
+}

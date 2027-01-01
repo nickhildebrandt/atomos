@@ -233,14 +233,13 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ replaced      /etc/motd by ./motd              `replaces_atomos` says so at line 28, and atomos  │
 │                                                would write it otherwise                          │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
-│ Admission            22 not built (M5.72), 2 gaps (control-plane-at-the-switch)                  │
-│ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │
-│ Firewall             23 held, 2 not built (M5.71), 2 gaps (control-plane-at-the-switch)          │
+│ Admission            2 gaps (control-plane-at-the-switch)                                        │
+│ Isolation            6 at run time (M5.74)                                                       │
+│ Firewall             23 held, 2 gaps (control-plane-at-the-switch)                               │
 │ Threat lists         8 held, 6 by design or another machine's                                    │
-│ Ingress program      22 held, 2 not built (M5.71), 1 by design or another machine's              │
-│ Intrusion detection  22 not built (M5.285, M5.58), 2 by design or another machine's              │
-│ Decoys               5 not built (M5.128)                                                        │
-│ Rate limits          23 held, 2 not built (M5.71), 2 by design or another machine's              │
+│ Ingress program      22 held, 1 by design or another machine's                                   │
+│ Intrusion detection  2 by design or another machine's                                            │
+│ Rate limits          23 held, 2 by design or another machine's                                   │
 │ Destination host     16 by design or another machine's                                           │
 │ Each cell            atomos protection show                                                      │
 ├─ Risk ───────────────────────────────────────────────────────────────────────────────────────────┤
@@ -364,51 +363,10 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ What the internet reaches, across the project ──────────────────────────────────────────────────┐
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
-│ Subject                   Aspect                 What follows                                    │
-│ workload wiki             runs                   2 to 6 copies, as their processor and memory    │
-│                                                  use ask, never more than the machines carry     │
-│                                                  beside what each keeps for itself (decision     │
-│                                                  0431) (line 151)                                │
-│ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 148)                      │
-│ workload wiki             objects                Namespace workload-wiki, Deployment             │
-│                                                  workload-wiki/wiki, HorizontalPodAutoscaler     │
-│                                                  workload-wiki/wiki, PodDisruptionBudget         │
-│                                                  workload-wiki/wiki; its image by its digest,    │
-│                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 148)                                │
-│ workload wiki             placement              spread by the scheduler                         │
-│ workload wiki             set                    interchangeable containers, a Deployment: any   │
-│                                                  copy stands in for another (line 150)           │
-│ workload wiki             spread                 one copy a machine as far as the machines       │
-│                                                  allow, and never left unscheduled for want of   │
-│                                                  one (topologySpreadConstraints over             │
-│                                                  kubernetes.io/hostname, maxSkew 1,              │
-│                                                  ScheduleAnyway) (line 150)                      │
-│ workload wiki             disruption budget      one copy away at a time in a drain, the next    │
-│                                                  once its replacement is ready                   │
-│                                                  (PodDisruptionBudget maxUnavailable 1) (line    │
-│                                                  150)                                            │
-│ workload wiki             machine lost           its copies there are started elsewhere 30 s     │
-│                                                  after the machine is found lost, about 85 s     │
-│                                                  after the loss (not-ready and unreachable       │
-│                                                  tolerated 30 s) (line 150)                      │
-│ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  148)                                            │
-...
-│ database cluster wiki-db  placement              on files, intranet (line 136)                   │
-...
-│ bucket wiki-attachments   placement              across the object storage's servers             │
-...
-│ the scheduler             memory                 3GiB at the most copies, spread over the        │
-│                                                  machines that may run it: wiki                  │
-└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
-│ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 148)                           │
+│ intranet  service row  verdict, open findings' count, link /d/d-726bb56ba325e8d489d3a24ef3672cf3 │
+│                        (examples/studio/intranet.atomos.yaml, line 31)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
-note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for no-vault-to-check-against, clients-isolated-on-a-wire, control-plane-at-the-switch, unlock-key-without-escrow, instance-root-not-made, zfs-device-open, unbuilt-network-sockets, unbuilt-tpm-staging, unbuilt-journal-sealing, backups-held-once, unbuilt-workloads
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for no-vault-to-check-against, clients-isolated-on-a-wire, control-plane-at-the-switch, unlock-key-without-escrow, instance-root-not-made, zfs-device-open, unbuilt-network-sockets, unbuilt-tpm-staging, unbuilt-journal-sealing, backups-held-once
 ```

@@ -38,8 +38,8 @@ fn journal(unit: &str) -> Argv {
 }
 
 /// What the shipper says it ships to, and the certificate it was given --
-/// on a machine that ships its journal, and nothing elsewhere: the warning
-/// `unbuilt-telemetry` says why there.
+/// on a machine that ships its journal, and nothing elsewhere: the assembly
+/// refuses `telemetry` there ([`crate::unbuilt::of_the_project`]).
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some(telemetry) = config
         .telemetry

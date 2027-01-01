@@ -693,6 +693,7 @@ static TWINS: Block = Block {
             absence: Absence::Nothing("none: nothing"),
             shape: Shape::Block(&TWIN_ONE),
             recommend: None,
+            not_built: None,
         },
         Field {
             key: "two",
@@ -701,6 +702,7 @@ static TWINS: Block = Block {
             absence: Absence::Nothing("none: nothing"),
             shape: Shape::List(&Shape::Block(&TWIN_TWO)),
             recommend: None,
+            not_built: None,
         },
     ],
 };
@@ -1274,15 +1276,24 @@ fn a_key_that_is_no_word_of_the_rules_is_found() {
 ///
 /// CONTRIBUTING §7 -- every field of the schema produces an expectation, which
 /// carries its path as the place a failure points at, or is listed with a
-/// reason in docs/unassertable-schema-fields.md; a field in neither is a silent
-/// gap.
+/// reason in docs/unassertable-schema-fields.md, or is refused wherever it
+/// is written as its part is not built (D-20261226-1701), which no row
+/// lists; a field in none is a silent gap.
 #[test]
 fn every_field_is_derived_into_an_expectation_or_listed_as_unassertable() {
     let claimed = checks::claimed_under(&crate_dir().join("src/expectations"));
     let table =
         std::fs::read_to_string(crate_dir().join("../../docs/unassertable-schema-fields.md"))
             .expect("the table of fields nothing asserts");
-    let exempt = checks::exempted(&table);
+    let listed = checks::exempted(&table);
+    let not_built = checks::not_built_paths();
+    assert_eq!(
+        listed.intersection(&not_built).collect::<Vec<_>>(),
+        Vec::<&String>::new(),
+        "a field refused as not built is no row of docs/unassertable-schema-fields.md: no \
+         machine has it, by construction"
+    );
+    let exempt: std::collections::BTreeSet<String> = listed.union(&not_built).cloned().collect();
     assert_eq!(
         checks::unclaimed(&checks::every_path(), &claimed, &exempt),
         Vec::<String>::new(),
@@ -1386,5 +1397,51 @@ fn a_step_s_field_is_claimed_where_the_test_s_field_is() {
             "tests.steps.value",
             "tests.stepsport"
         ]
+    );
+}
+
+/// Verifies: REQ-CONFIG-732. Technique: exhaustive over every property of
+/// both files' JSON Schemas. Oracle: the review of unbuiltfields, finding
+/// 7 -- a field nothing builds is refused wherever it is written, so no
+/// editor is offered a line of it: its property recommends none and its
+/// absence says why, while a field built that recommends one keeps it.
+#[test]
+fn a_field_nothing_builds_is_recommended_to_no_editor() {
+    let mut marked = 0;
+    for file in File::ALL {
+        let schema: atomos_json::Value =
+            atomos_json::from_str(&registry().json_schema(file)).expect("the schema is JSON");
+        let definitions = schema["definitions"].as_object().expect("its definitions");
+        for (block, definition) in definitions {
+            let Some(properties) = definition["properties"].as_object() else {
+                continue;
+            };
+            for (key, property) in properties {
+                if property["x-atomos-not-built"].is_null() {
+                    continue;
+                }
+                marked += 1;
+                assert!(
+                    property["x-atomos-recommended"].is_null(),
+                    "{block}.{key} recommends a line nothing builds"
+                );
+            }
+        }
+    }
+    assert!(marked > 0, "no field is marked not built");
+    let schema: atomos_json::Value =
+        atomos_json::from_str(&registry().json_schema(File::Project)).expect("the schema is JSON");
+    let retention = &schema["definitions"]["Retention"]["properties"];
+    assert!(
+        retention["personal_detail"]["x-atomos-absent"]
+            .as_str()
+            .is_some_and(|absent| absent
+                .ends_with("; no line is offered while it is not built (roadmap M7.69)")),
+        "{}",
+        retention["personal_detail"]
+    );
+    assert_eq!(
+        retention["security_evidence"]["x-atomos-recommended"].as_str(),
+        Some("90d")
     );
 }

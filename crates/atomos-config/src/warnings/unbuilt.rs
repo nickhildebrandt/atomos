@@ -7,6 +7,43 @@
 entries! {
     UNBUILT;
 
+    /// A field that asks for a part of atomos nothing builds yet: refused at
+    /// its line after every other finding of its file, with the part, what
+    /// to do meanwhile and the roadmap row that builds it -- never accepted
+    /// with something weaker in its place (D-20261226-1701,
+    /// D-20261229-1348-3; [`crate::unbuilt`]).
+    PART_NOT_BUILT = "part-not-built", Unbuilt, Refused, Configuration, None,
+        "A field asks for a part of atomos that is not built yet",
+        says: "A file writes a field whose meaning is settled and whose part of atomos nothing \
+               builds yet: the project's `passwords`, its `workloads` and the entries that keep \
+               their data, a service's `metrics` and `dashboards`, a pool's `accelerate`, a \
+               dataset's `holds` and `zfs`, a test's `upgrade` step, a period of a class of \
+               `retention` nothing keeps -- and a field built but for one case: `telemetry` where \
+               a machine cannot prove who it is to the receiver, a person's home on a dataset of \
+               an encrypted pool, a pool the standard lays out in several top-level devices. Said \
+               as an error at the field's line, after every other finding of its file, with the \
+               part not built, the roadmap row whose work builds it and what to do \
+               meanwhile:\n\n```text\nerror[part-not-built]: passwords: not built yet: the login \
+               daemon, which holds a password policy where a person's password is set or judged\n  \
+               --> ./atomos.project.yaml:41:1\n   |\n41 | passwords:\n   | ^^^^^^^^^\n   = built \
+               by roadmap M6.29\n   = help: take `passwords` out: no image lays the login daemon \
+               or a way to set a person's password yet, and every account's password stays locked \
+               until the login's wiring is built\n```\n\nThe fields nothing builds at all are marked so in \
+               the schema ([`fields.md`](../schema/fields.md), \"not built\" beside the kind, and \
+               the editor's schema's `x-atomos-not-built`); every key a file writes at such a field \
+               is refused wherever it is written, a `${name}` put in among them.",
+        matters: "A field read and then not acted on is a decision made silently: the machine \
+                  would lack what its file says it has, or have something weaker in its place. \
+                  atomos refuses it at its line instead -- never a warning that lets the build go \
+                  on without the part (the owner, D-20261226-1701 and D-20261229-1348-3). It is \
+                  said after every other finding of the file, so that a file written ahead of the \
+                  build still has the rest of it checked, and no acknowledgement answers it.",
+        remedy: "Take the field out, as the help says, until the roadmap row it names is built; \
+                 the commit that builds the part puts it back into the examples. A field built but \
+                 for one case says what makes the case work today: a vault opened at boot for a \
+                 machine that ships its journal, a pool not written `encrypted: true` for a \
+                 person's home, a count of disks laid out in one top-level device.";
+
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never
@@ -281,115 +318,6 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  needed, raise it for as few days as the search takes, and roll out the image \
                  without the block once it is found.";
 
-    /// A machine of a project that names a telemetry receiver, which does
-    /// not ship its journal to it: no vault opened at boot to give the
-    /// shipper its certificate, or a class's device (roadmap M7.5), until
-    /// the key a machine's TPM makes for itself (M18.10).
-    UNBUILT_TELEMETRY = "unbuilt-telemetry", Unbuilt, Held(Low), Configuration, None,
-        "The machine does not ship its journal to the project's receiver",
-        says: "The project names a receiver of its telemetry (`telemetry.to`), and this machine \
-               ships nothing to it: it has no vault, its vault is not opened at boot, or it is a \
-               device of a class.",
-        matters: "A machine proves who it is to the receiver with its own certificate from the \
-                  internal CA, which the keyring gives the shipper from the vault it opens at boot \
-                  ([`telemetry`](../modules/telemetry.md)); a machine with no vault has nowhere to \
-                  keep it. A class's devices would share one certificate between them, and one \
-                  device stolen would give it away for every other; what ends that is the device \
-                  key each machine's TPM makes for itself (roadmap M18.10). Until then the machine \
-                  keeps its journal for the project's `retention.security_evidence` and ships none \
-                  of it, and a receiver that hears from every machine but this one is a decision \
-                  made silently unless it is said.",
-        remedy: "Acknowledge it, and read the machine's journal on the machine meanwhile -- or \
-                 give the machine a vault opened at boot by its passphrase or its hypervisor, \
-                 which gives the shipper its certificate.";
-
-    /// A project's password policy, which no image holds yet: nothing lays
-    /// the login daemon or a way to set a person's password (decision
-    /// 0270, roadmap M6.29).
-    UNBUILT_PASSWORD_POLICY = "unbuilt-password-policy", Unbuilt, Held(Medium), Configuration, None,
-        "The project's password policy is not held on the machine yet",
-        says: "The project writes a `passwords` block -- a minimum length of its own -- and \
-               nothing on this machine holds it: the field changes nothing there yet.",
-        matters: "The password policy is held where a person's password is set or judged \
-                  ([decision \
-                  0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md)): \
-                  by the login daemon, for the greeter, a lock screen, the console and polkit \
-                  alike, and by every program that sets a password. No image lays the login daemon \
-                  yet, nor any way to set a person's password -- every account's password is \
-                  locked -- until the login's wiring (roadmap M22.16, with the policy's own stacks \
-                  and claims in M6.29). A minimum written and then not held is a decision made \
-                  silently unless it is said.",
-        remedy: "Acknowledge it in the project's file, once, for every machine: nobody logs in \
-                 with a password on an atomos machine until the login's wiring is built, and the \
-                 minimum written is held from then on. Or take the `passwords` block out, for the \
-                 standard's fifteen characters.\n\n```yaml\n# \
-                 atomos.project.yaml\nacknowledge:\n  - warning: \
-                 unbuilt-password-policy\n    digest: <the digest its refusal says>\n    because: \
-                 the minimum is held once the login daemon is in the images (M6.29)\n```";
-
-    /// A project's workloads and the entries that keep their data, given to
-    /// its cluster as objects while what runs them is not all built: the
-    /// images' delivery (roadmap M5.35), each kind of entry's provider, a
-    /// cluster where no site writes one.
-    UNBUILT_WORKLOADS = "unbuilt-workloads", Unbuilt, Held(Medium), Configuration, None,
-        "What runs the project's workloads and their entries is not all there yet",
-        says: "The project writes `workloads`, `database_clusters`, `key_value_stores`, `buckets` \
-               or `volumes`. `atomos validate` reads them, holds them to the rules -- their names, \
-               their references, where their data lives, every choice where it applies -- and \
-               prints what follows from them with the line it follows from ([the \
-               workloads](../schema/README.md#a-workload-keeps-its-data-in-entries-of-their-own)); \
-               the build derives each workload's objects and lays them in the site's cluster \
-               ([workloads](../../manual/src/concepts/workloads.md)). What runs them is not all \
-               built yet, and the finding names each part that is not, for this project:\n\n- **a \
-               cluster**, where no site writes one (`sites.cluster`, decision 0148);\n- **the \
-               images** on the cluster's machines: nothing is pulled from a registry (decision \
-               0148), and the delivery of a workload's image by its digest is roadmap M5.35;\n- \
-               **each kind of entry's provider**: a database cluster's is CloudNativePG (M5.9), a \
-               key-value store's Valkey (M5.101), a bucket's atomos's own object storage (M23), a \
-               volume's a claim on the storage class decision 0127 names, from atomos's CSI driver \
-               (M19.29). Until then no object of an entry is derived, and none is given another \
-               way.\n\nIt is raised once, at the project file's first line of them; its facts are \
-               the parts it names, so that each part built changes them and asks for the \
-               acknowledgement again.",
-        matters: "A line accepted and not acted on is a decision made silently: the project would \
-                  say it runs a shop with its database, and nothing would. The parts are rows of \
-                  the roadmap, each said where it is built.",
-        example: {
-            shows: "The studio example, whose wiki is a workload: its lines are checked, its file acknowledges that nothing runs it yet.",
-            listing: "examples/studio",
-            said: "Validate examples/studio/router.atomos.yaml \u{b7} 6 steps
-...
-warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
-...
-note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for no-vault-to-check-against, clients-isolated-on-a-wire, control-plane-at-the-switch, unlock-key-without-escrow, instance-root-not-made, zfs-device-open, unbuilt-network-sockets, unbuilt-tpm-staging, unbuilt-journal-sealing, backups-held-once, unbuilt-workloads
-",
-        },
-        remedy: "Acknowledge it in the project's file: the lines are checked now, and run from the \
-                 release that builds what the finding names.\n\n```yaml\n# \
-                 atomos.project.yaml\nacknowledge:\n  - warning: unbuilt-workloads\n    digest: \
-                 <the digest its refusal says>\n    because: the wiki's lines are checked now and \
-                 run once its images and database are (M5.35, M5.9)\n```";
-
-    /// A native service's `metrics` or `dashboards`, read, checked and
-    /// derived into its observation plan, which nothing scrapes or
-    /// provisions yet: the plane's stores and Grafana run it (roadmap
-    /// M5.168).
-    UNBUILT_OBSERVATION = "unbuilt-observation", Unbuilt, Held(Low), Configuration, None,
-        "A service's metrics and dashboards are not observed yet",
-        says: "A native service writes `metrics` or `dashboards`, and nothing scrapes the endpoint \
-               or provisions the dashboards yet. `atomos validate` reads them, holds them to the \
-               rules -- each dashboard file read as hostile and checked -- and prints the \
-               observation plan they derive, with the line each part follows from ([Observing a \
-               workload](../../manual/src/guides/services/observe-a-workload.md)), but no image \
-               lays the plane's stores and Grafana that run it. It is raised once per machine, at \
-               the first of the service's lines.",
-        matters: "A line accepted and not acted on is a decision made silently: the file would say \
-                  a service's metrics are read and its people's dashboards shown, and nothing \
-                  would. Scraping, the stores' routes and Grafana's provisioning are roadmap \
-                  M5.168, with the plane's stores (M7.6).",
-        remedy: "Acknowledge it in the machine's file: the lines and the dashboard files are \
-                 checked now, and observed from the release that builds the plane's stores.";
-
     /// The project's roles, which nothing holds yet: no Identity assigns
     /// one, and no kind of thing a role permits is built (Q-356, roadmap
     /// M3.34, M6.10, M7.6, M12.2).
@@ -414,36 +342,4 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  until then.\n\n```yaml\n# atomos.project.yaml\nacknowledge:\n  - warning: \
                  unbuilt-roles\n    digest: <the digest its refusal says>\n    because: Identity's \
                  assignments and what a role permits are not built yet\n```";
-
-    /// A person's home a dataset of an encrypted pool holds, which stays
-    /// root's: the dataset is mounted once the pool has its key, after the
-    /// start's rules gave each home to its person, and nothing gives it to
-    /// them after (roadmap M6.39) -- their Secret Service fails.
-    UNBUILT_ENCRYPTED_HOME = "unbuilt-encrypted-home", Unbuilt, Held(Medium), Configuration, None,
-        "A person's home on an encrypted pool stays root's",
-        says: "A dataset of an encrypted pool holds a person's home: it is mounted at the home, or \
-               at a directory that holds it, as one at `/home` holds every home. The finding is \
-               said at the first such dataset's `path`.",
-        matters: "Every home a filesystem other than the image's holds is given to its person, \
-                  `0700`, at every start: the storage module's rules, \
-                  `/etc/tmpfiles.d/atomos-homes.conf`, which `systemd-tmpfiles-setup.service` \
-                  applies once the local filesystems are mounted, before any session \
-                  ([`storage`](../modules/storage.md)). A dataset of an encrypted pool is mounted \
-                  later, once the vault gives the pool its key, so the rules find the image's own \
-                  home there, not the dataset's. The dataset's top stays as ZFS made it, \
-                  `root:root 0755`. The person cannot write in their own home, and their Secret \
-                  Service, which keeps its store under `~/.local/share`, fails as their session \
-                  starts. Their applications then keep no secret. The home's claims, \
-                  `storage:owner<home>`, `storage:group<home>` and `storage:mode<home>`, say so on \
-                  the booted machine.\n\nGiving the home to its person after the pool's key is \
-                  roadmap M6.39's open item. Until it is built, a home there works for nobody, \
-                  which is a decision made silently unless it is said.",
-        remedy: "Acknowledge it in the machine's file, at the dataset's line, where nobody logs in \
-                 on the machine until M6.39 is built, or where the person keeps no secret on it. \
-                 Or put the home on a pool that is not encrypted, where the home's data is then \
-                 kept in the clear on its disks.\n\n```yaml\n# \
-                 <machine>.atomos.yaml\nacknowledge:\n  - warning: \
-                 unbuilt-encrypted-home\n    digest: <the digest its refusal says>\n    because: \
-                 nobody logs in here until a home on an encrypted pool is given to its person \
-                 (M6.39)\n```";
 }

@@ -375,6 +375,29 @@ pub struct Field {
     /// (decision 0100: a choice is written, and atomos says which answer
     /// it would give): the value as a file writes it.
     pub recommend: Option<fn() -> String>,
+    /// The part of atomos it asks for, where nothing builds that part yet:
+    /// the field is then refused wherever a file writes it
+    /// ([`crate::unbuilt`]).
+    pub not_built: Option<&'static NotBuilt>,
+}
+
+/// A part of atomos a field asks for and nothing builds yet. The field is
+/// refused wherever a file writes it, after every other finding of the
+/// file, as `error[part-not-built]` with the part, what to do meanwhile and
+/// the roadmap row that builds it -- never read and left unacted on, and
+/// never answered with something weaker in the part's place
+/// (D-20261226-1701, D-20261229-1348-3). The commit that builds the part
+/// takes the attribute away, and puts the field back into the examples that
+/// lost it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotBuilt {
+    /// The part, as the refusal names it after the field: "a pool's faster
+    /// disks laid out".
+    pub part: &'static str,
+    /// What to do meanwhile: the refusal's help.
+    pub meanwhile: &'static str,
+    /// The roadmap row whose work builds it, `M<milestone>.<item>`.
+    pub row: &'static str,
 }
 
 impl Field {
@@ -426,6 +449,7 @@ impl Field {
             absence,
             shape: T::SHAPE,
             recommend: None,
+            not_built: None,
         }
     }
 
@@ -434,6 +458,33 @@ impl Field {
     pub const fn recommending(self, recommend: fn() -> String) -> Self {
         Self {
             recommend: Some(recommend),
+            ..self
+        }
+    }
+
+    /// The field, asking for `part`, which nothing builds yet: refused
+    /// wherever a file writes it.
+    ///
+    /// # Panics
+    ///
+    /// Where a file has to write it, or it is no field a person writes --
+    /// an identity, a record, a removed key, a consequence: in the const
+    /// that describes the block, which then does not build.
+    #[must_use]
+    pub const fn not_built(self, part: &'static NotBuilt) -> Self {
+        assert!(
+            !self.required(),
+            "a field nothing builds is one a file can leave out, and does"
+        );
+        assert!(
+            !matches!(
+                self.kind,
+                Kind::Identity | Kind::Record | Kind::Removed | Kind::Consequence
+            ),
+            "a field nothing builds is one a person writes for what it asks of the machine"
+        );
+        Self {
+            not_built: Some(part),
             ..self
         }
     }
@@ -838,8 +889,23 @@ impl Registry {
             .collect()
     }
 
+    /// The paths of `file` whose field asks for a part nothing builds yet
+    /// ([`Field::not_built`]), in the schema's order: each refused wherever
+    /// the file writes it ([`crate::unbuilt`]).
+    #[must_use]
+    pub fn not_built(self, file: File) -> Vec<(Path, &'static NotBuilt)> {
+        self.paths(file)
+            .into_iter()
+            .filter_map(|path| {
+                let part = path.field.not_built?;
+                Some((path, part))
+            })
+            .collect()
+    }
+
     /// The field table of `docs/schema/fields.md`: a section for each file,
-    /// a row for each of its paths in the schema's order, with its kind and
+    /// a row for each of its paths in the schema's order, with its kind --
+    /// and the roadmap row that builds it, where nothing does yet -- and
     /// what its absence means.
     #[must_use]
     pub fn field_table(self) -> String {
@@ -854,11 +920,17 @@ impl Registry {
                 file.heading()
             );
             for path in self.paths(file) {
+                let kind = match path.field.not_built {
+                    Some(not_built) => {
+                        format!("{}, not built ({})", path.field.kind.word(), not_built.row)
+                    }
+                    None => path.field.kind.word().to_owned(),
+                };
                 let _ = writeln!(
                     table,
                     "| `{}` | {} | {} | {} |",
                     path.path,
-                    path.field.kind.word(),
+                    kind,
                     column_of(path.field.shape),
                     path.field.absence.to_string().replace('|', "\\|")
                 );
@@ -935,12 +1007,28 @@ fn defined(block: &'static Block, definitions: &mut Vec<(String, Json)>) {
         let mut property = vec![("description".to_owned(), Json::text(field.help))];
         property.extend(shaped(field.shape));
         property.push(("x-atomos-kind".to_owned(), Json::text(field.kind.word())));
-        property.push((
-            "x-atomos-absent".to_owned(),
-            Json::Text(field.absence.to_string()),
-        ));
-        if let Some(recommend) = field.recommend {
+        // A field nothing builds recommends no line: one an editor offers
+        // would be refused at once (the review of unbuiltfields, finding 7).
+        let absent = match (field.recommend, field.not_built) {
+            (Some(_), Some(not_built)) => format!(
+                "{}; no line is offered while it is not built (roadmap {})",
+                field.absence, not_built.row
+            ),
+            _ => field.absence.to_string(),
+        };
+        property.push(("x-atomos-absent".to_owned(), Json::Text(absent)));
+        if let (Some(recommend), None) = (field.recommend, field.not_built) {
             property.push(("x-atomos-recommended".to_owned(), Json::Text(recommend())));
+        }
+        if let Some(not_built) = field.not_built {
+            property.push((
+                "x-atomos-not-built".to_owned(),
+                Json::Object(vec![
+                    ("part".to_owned(), Json::text(not_built.part)),
+                    ("meanwhile".to_owned(), Json::text(not_built.meanwhile)),
+                    ("row".to_owned(), Json::text(not_built.row)),
+                ]),
+            ));
         }
         properties.push((field.key.to_owned(), Json::Object(property)));
         if field.required() {
@@ -1021,7 +1109,7 @@ fn reference(name: &str) -> Vec<(String, Json)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Absence, Block, Field, File, Json, Kind, Shape, Value, defined, walk};
+    use super::{Absence, Block, Field, File, Json, Kind, NotBuilt, Shape, Value, defined, walk};
 
     /// Verifies: S-DOC-1. Technique: partition. Oracle: specification.
     ///
@@ -1063,6 +1151,7 @@ mod tests {
                 absence: Absence::Refused("nothing names it otherwise"),
                 shape: Shape::Value(Value::Text),
                 recommend: None,
+                not_built: None,
             },
             Field {
                 key: "inner",
@@ -1071,9 +1160,38 @@ mod tests {
                 absence: Absence::Nothing("none: nothing"),
                 shape: Shape::Block(&NESTED),
                 recommend: None,
+                not_built: None,
             },
         ],
     };
+
+    /// Verifies: REQ-CONFIG-732. Technique: one case. Oracle: D-20261226-1701
+    /// -- a field marked as asking for a part nothing builds carries that
+    /// part, its row with it, and is otherwise the field it was.
+    #[test]
+    fn a_field_marked_not_built_carries_its_part_and_is_otherwise_unchanged() {
+        static PART: NotBuilt = NotBuilt {
+            part: "a part",
+            meanwhile: "leave it out",
+            row: "M0.1",
+        };
+        let field = Field {
+            key: "inner",
+            help: "The block it holds.",
+            kind: Kind::Part,
+            absence: Absence::Nothing("none: nothing"),
+            shape: Shape::Value(Value::Text),
+            recommend: None,
+            not_built: None,
+        };
+        let marked = field.not_built(&PART);
+        assert_eq!(
+            marked.not_built.map(|part| (part.part, part.row)),
+            Some(("a part", "M0.1")),
+            "{marked:?}"
+        );
+        assert_eq!((marked.key, marked.help), (field.key, field.help));
+    }
 
     /// Verifies: S-CLASS-11, S-DOC-1. Technique: boundary. Oracle: specification.
     #[test]

@@ -177,15 +177,25 @@ impl Shape {
 const ROUTED: &str = "dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n";
 
 /// The project `text` read, and its machines assembled from `files`, every
-/// choice they leave out written as recommended.
+/// choice they leave out written as recommended. Its workloads, database
+/// clusters, volumes and key-value stores are refused as not built (roadmap
+/// M5.35, M5.9, M19.29, M5.101), and nothing else of it is: the model is
+/// drawn of what they ask all the same, below their refusal.
 fn assembled(text: &str, files: &[(String, String)]) -> (Project, Vec<Config>) {
     let project = read(FILE, text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let named: Vec<(&str, &str)> = files
         .iter()
         .map(|(name, file)| (name.as_str(), file.as_str()))
         .collect();
-    let machines = crate::recommended::by_name(text, &named)
+    let (machines, unbuilt) = crate::recommended::by_name_beside_unbuilt(text, &named)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for refused in unbuilt {
+        assert!(
+            ["M5.35", "M5.9", "M19.29", "M5.101"].contains(&refused.row),
+            "{}",
+            atomos_error::said(&crate::error::Error::from(refused))
+        );
+    }
     (project, machines)
 }
 

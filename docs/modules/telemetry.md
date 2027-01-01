@@ -368,9 +368,11 @@ own stores, which keep by `retention` (decision 0122, roadmap M7.6).
 - **Needs** the project's `domain` -- the machine's certificate is for
   `<machine>.<domain>` -- and a vault that opens at boot, which the keyring
   gives the certificate from.
-- **Nothing** without a `telemetry` block, or on a class's machine: the
-  warning [`unbuilt-telemetry`](../warnings/unbuilt-telemetry.md) says so, and
-  per-device certificates end it (roadmap M18.7, M18.10).
+- **Nothing** without a `telemetry` block. Where a machine of the project
+  cannot prove who it is -- no vault opened at boot, or a class's device --
+  `telemetry` is refused at its line as not built
+  ([`part-not-built`](../warnings/part-not-built.md)) until a machine's TPM
+  makes its own key (roadmap M18.7, M18.10).
 - **The program alone** on a machine that observes a network kept apart
   ([`networks`](networks.md#isolation-leaks-found-at-run-time),
   `atomos-node observe-isolation`) and ships no journal: the image holds

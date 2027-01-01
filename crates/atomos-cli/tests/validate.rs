@@ -79,6 +79,10 @@ mod homes;
 // An acceptance fixture formed as its test forms it before it builds it.
 #[path = "validate/formed.rs"]
 mod formed;
+// The fields of parts not built, refused after every finding, a seam of
+// their own.
+#[path = "validate/not_built.rs"]
+mod not_built;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -482,43 +486,6 @@ fn the_reference_grown_by_desks_validates_with_each_machine_judged() {
     assert_eq!(judged_whole(&project), Ok(()));
 }
 
-/// Technique: golden comparison of the lines that matter, end to end.
-/// Oracle: decision 0100 and roadmap M5.87 -- the studio's wiki and its
-/// entries are said once, after the machines, each line with the line of
-/// the project file it follows from, and what they raise is said with the
-/// project's acknowledgement.
-fn the_studio_s_workloads_are_said_once_with_their_lines() {
-    let out = atomos()
-        .args(["validate", "../../examples/studio"])
-        .output()
-        .expect("run");
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "{stdout}{stderr}");
-    assert_eq!(
-        stdout
-            .matches("Workloads and the entries that keep their data")
-            .count(),
-        1,
-        "{stdout}"
-    );
-    for line in [
-        "\u{2502} workload wiki             runs                   2 to 6 copies, as their processor and \
-         memory    \u{2502}",
-        "\u{2502} workload wiki             placement              spread by the scheduler",
-        "\u{2502} database cluster wiki-db  placement              on files, intranet (line 136)",
-        "\u{2502} bucket wiki-attachments   placement              across the object storage's \
-         servers",
-    ] {
-        assert!(stdout.contains(line), "{line}:\n{stdout}");
-    }
-    let said = format!("{stdout}{stderr}");
-    assert!(
-        said.contains("warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now"),
-        "{said}"
-    );
-}
-
 /// The studio copied into a directory of `name`'s, its project file
 /// changed by `change`: the project's directory.
 fn studio_changed(
@@ -537,32 +504,6 @@ fn studio_changed(
     assert_ne!(changed, text, "the change changes the project");
     std::fs::write(&file, changed).expect("written");
     (at, project)
-}
-
-/// Technique: equivalence partitioning, end to end. Oracle: decision 0154
-/// -- a finding of the project's own lines its file does not acknowledge
-/// holds `validate`, said at the project file's line with the lines to
-/// write, as a machine's is.
-fn a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged() {
-    let (_at, project) = studio_changed("unacknowledged-workloads", |text| {
-        without_acknowledgement(text, "unbuilt-workloads")
-    });
-    let out = atomos()
-        .args(["validate"])
-        .args([&project])
-        .output()
-        .expect("run");
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(!out.status.success(), "{said}");
-    assert!(
-        said.contains("warning[unbuilt-workloads] holds the build until it is acknowledged"),
-        "{said}"
-    );
-    assert!(said.contains("the project's file, line"), "{said}");
 }
 
 /// `text`, a project's file, without the item of its `acknowledge` list
@@ -683,6 +624,7 @@ fn a_workload_s_image_is_pinned_by_its_digest() {
         ),
     ] {
         let (_at, project) = studio_changed(case, |text| {
+            let text = format!("{text}{}", not_built::WIKI);
             let (before, after) = text.split_once("    image: ").expect("the wiki's image");
             let (_, rest) = after.split_once('\n').expect("a line");
             format!("{before}    image: {image}\n{rest}")
@@ -2732,12 +2674,28 @@ const TESTS: &[Test] = &[
         body: the_reference_grown_by_desks_validates_with_each_machine_judged,
     },
     Test {
-        name: "the_studio_s_workloads_are_said_once_with_their_lines",
-        body: the_studio_s_workloads_are_said_once_with_their_lines,
+        name: "a_field_not_built_is_said_after_another_file_s_refusal",
+        body: not_built::a_field_not_built_is_said_after_another_file_s_refusal,
     },
     Test {
-        name: "a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged",
-        body: a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged,
+        name: "the_studio_s_wiki_is_refused_as_not_built_by_validate_build_and_test_alike",
+        body: not_built::the_studio_s_wiki_is_refused_as_not_built_by_validate_build_and_test_alike,
+    },
+    Test {
+        name: "the_machines_findings_are_said_before_the_parts_not_built",
+        body: not_built::the_machines_findings_are_said_before_the_parts_not_built,
+    },
+    Test {
+        name: "a_finding_of_the_project_s_lines_is_said_once_while_a_part_is_not_built",
+        body: not_built::a_finding_of_the_project_s_lines_is_said_once_while_a_part_is_not_built,
+    },
+    Test {
+        name: "the_report_holds_the_findings_said_before_the_parts_not_built",
+        body: not_built::the_report_holds_the_findings_said_before_the_parts_not_built,
+    },
+    Test {
+        name: "one_part_not_built_is_said_after_the_project_s_findings_as_several_are",
+        body: not_built::one_part_not_built_is_said_after_the_project_s_findings_as_several_are,
     },
     Test {
         name: "a_machine_its_tpm_opens_holds_validate_where_nothing_escrows_its_key",

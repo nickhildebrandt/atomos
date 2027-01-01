@@ -85,24 +85,59 @@ pub fn assembled(
 /// and [`fill`] does not -- are filled from that refusal as the rest are,
 /// and the project assembled once more.
 fn assembled_in(
-    mut project: crate::project::Project,
+    project: crate::project::Project,
     project_path: &str,
     project_source: &str,
     machines: &[(&str, &str, &str)],
 ) -> Result<Vec<Config>, Error> {
+    let (assembled, unbuilt) = beside_unbuilt_in(project, project_path, project_source, machines)?;
+    Error::every(unbuilt.into_iter().map(Error::from).collect()).map_or(Ok(assembled), Err)
+}
+
+/// The machines assembled, and what of their files asks for a part nothing
+/// builds yet, each refused ([`crate::project::assemble_beside_unbuilt`]).
+type BesideUnbuilt = (Vec<Config>, Vec<crate::unbuilt::Refused>);
+
+/// [`assembled_in`], the machines beside what of their files asks for a
+/// part nothing builds yet rather than refused for it.
+fn beside_unbuilt_in(
+    mut project: crate::project::Project,
+    project_path: &str,
+    project_source: &str,
+    machines: &[(&str, &str, &str)],
+) -> Result<BesideUnbuilt, Error> {
     let mut files = read(&project, project_path, project_source, machines)?;
     fill(&mut project, project_path, &mut files)?;
-    match every_assembled(&project, project_path, files) {
-        Err(Error::Unwritten(unwritten)) => {
-            let mut files = read(&project, project_path, project_source, machines)?;
-            fill(&mut project, project_path, &mut files)?;
-            for missing in unwritten.missing {
-                written(&mut project, &mut files, missing.fill);
-            }
-            every_assembled(&project, project_path, files)
-        }
-        assembled => assembled,
+    let unwritten = match every_assembled(&project, project_path, files) {
+        Err(error) => unwritten_among(error)?,
+        assembled => return assembled,
+    };
+    let mut files = read(&project, project_path, project_source, machines)?;
+    fill(&mut project, project_path, &mut files)?;
+    for missing in unwritten.missing {
+        written(&mut project, &mut files, missing.fill);
     }
+    every_assembled(&project, project_path, files)
+}
+
+/// The choices not written `error` says, alone or among other refusals --
+/// a field that asks for what nothing builds is said after them
+/// ([`crate::unbuilt`]) -- or `error` as it is where it says none.
+fn unwritten_among(error: Error) -> Result<Box<crate::choices::Unwritten>, Error> {
+    let refusals = match error {
+        Error::Unwritten(unwritten) => return Ok(unwritten),
+        Error::Refusals(refusals) => refusals,
+        other => return Err(other),
+    };
+    let mut unwritten = None;
+    let mut rest = Vec::with_capacity(refusals.len());
+    for refused in refusals {
+        match refused {
+            Error::Unwritten(found) if unwritten.is_none() => unwritten = Some(found),
+            other => rest.push(other),
+        }
+    }
+    unwritten.ok_or(Error::Refusals(rest))
 }
 
 /// The machines `machines` names, each read from its text, with its entry's
@@ -132,20 +167,22 @@ fn read(
 }
 
 /// Every machine of `files` assembled with the others, as
-/// [`crate::project::assemble_every`] does.
+/// [`crate::project::assemble_beside_unbuilt`] does.
 fn every_assembled(
     project: &Project,
     project_path: &str,
     files: Vec<(usize, String, ImageFile)>,
-) -> Result<Vec<Config>, Error> {
+) -> Result<BesideUnbuilt, Error> {
     let read = files
         .into_iter()
         .map(|(index, path, file)| (&project.machines[index], path, file))
         .collect();
-    Ok(crate::project::assemble_every(project, project_path, read)?
-        .into_iter()
-        .map(|(_, _, config)| config)
-        .collect())
+    let (assembled, unbuilt) =
+        crate::project::assemble_beside_unbuilt(project, project_path, read)?;
+    Ok((
+        assembled.into_iter().map(|(_, _, config)| config).collect(),
+        unbuilt,
+    ))
 }
 
 /// A value written at no line of a file: line 0.
@@ -457,6 +494,22 @@ pub fn every(project_source: &str, sources: &[&str]) -> Result<Vec<Config>, Erro
 ///
 /// As [`assembled`].
 pub fn by_name(project_source: &str, files: &[(&str, &str)]) -> Result<Vec<Config>, Error> {
+    let (assembled, unbuilt) = by_name_beside_unbuilt(project_source, files)?;
+    Error::every(unbuilt.into_iter().map(Error::from).collect()).map_or(Ok(assembled), Err)
+}
+
+/// [`by_name`], the machines beside what of their files asks for a part
+/// nothing builds yet, each refused, rather than refused for it: for a test
+/// of what is derived of such a part below its refusal, as the model of a
+/// project whose workloads are not built yet (roadmap M5.35).
+///
+/// # Errors
+///
+/// As [`by_name`], but for the refusals of parts not built.
+pub fn by_name_beside_unbuilt(
+    project_source: &str,
+    files: &[(&str, &str)],
+) -> Result<(Vec<Config>, Vec<crate::unbuilt::Refused>), Error> {
     let project = crate::project::read(crate::project::FILE, project_source)?;
     let entries: Vec<(String, String)> = project
         .machines
@@ -473,7 +526,7 @@ pub fn by_name(project_source: &str, files: &[(&str, &str)]) -> Result<Vec<Confi
             (name.as_str(), path.as_str(), text)
         })
         .collect();
-    assembled(crate::project::FILE, project_source, &machines)
+    beside_unbuilt_in(project, crate::project::FILE, project_source, &machines)
 }
 
 /// The machine `name`'s file `source`, `path`, read as the one machine of a

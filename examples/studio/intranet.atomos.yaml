@@ -47,7 +47,7 @@ vault:
 acknowledge:
   - warning: backups-held-once
     digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0
-    because: a studio of four whose hub mirrors its disks; the copy at a second site follows once atomos builds it
+    because: a studio of four whose hub mirrors its disks, and which takes the risk of a fire here
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot

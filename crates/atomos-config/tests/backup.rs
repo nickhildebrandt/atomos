@@ -314,11 +314,14 @@ fn a_class_s_data_no_hub_pulls_is_said_as_what_a_device_lost_takes() {
     // The hub pulls `files`, and never `desks`, a class: its devices have no
     // fixed address it reaches them at, and nothing else copies their pools
     // -- so a class's finding says what a device lost takes, the homes its
-    // pools hold by their paths, and names no act (D-20261229-1348-3).
+    // pools hold by their paths, and names no act (D-20261229-1348-3). Its
+    // pool is plain, without a vault: a home on an encrypted pool is refused
+    // as not built (roadmap M6.27), and no hub pulls this one to need its
+    // ciphertext.
     let said = |people: &str, datasets: &str| {
         let desks = format!(
             "{people}{}",
-            file("dhcp", "passphrase", false, datasets).replace("    address: dhcp\n", "")
+            file("dhcp", "", true, datasets).replace("    address: dhcp\n", "")
         );
         let machines = site_assembled(
             &site_project(""),

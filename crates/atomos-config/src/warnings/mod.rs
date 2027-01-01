@@ -903,12 +903,26 @@ pub fn stops(said: &Said) -> bool {
 ///
 /// # Errors
 ///
-/// [`Unacknowledged`], naming every such finding at once.
+/// [`Unacknowledged`], naming every such finding at once ([`stopped`]).
 pub fn held(
     path: &str,
     config: &crate::schema::Config,
     said: &[Said],
 ) -> Result<(), crate::error::Error> {
+    stopped(path, config, said).map_err(crate::error::Error::from)
+}
+
+/// [`held`], its refusal as the type says it: nothing but the stops, for a
+/// caller that reads them (the review of unbuiltfields' fix round 6).
+///
+/// # Errors
+///
+/// [`Unacknowledged`], naming every such finding at once.
+pub fn stopped(
+    path: &str,
+    config: &crate::schema::Config,
+    said: &[Said],
+) -> Result<(), Box<Unacknowledged>> {
     let findings: Vec<Stopped> = said
         .iter()
         .filter(|said| stops(said))
@@ -946,7 +960,7 @@ pub fn held(
     if findings.is_empty() {
         Ok(())
     } else {
-        Err(Unacknowledged { findings }.at())
+        Err(Box::new(Unacknowledged { findings }))
     }
 }
 
@@ -959,12 +973,26 @@ pub fn held(
 ///
 /// # Errors
 ///
-/// As [`held`].
+/// As [`held`] ([`unanswered`]).
 pub fn acknowledged(
     path: &str,
     config: &crate::expectations::Claimed,
 ) -> Result<(), crate::error::Error> {
-    held(
+    unanswered(path, config).map_err(crate::error::Error::from)
+}
+
+/// [`acknowledged`], its refusal as the type says it: nothing but the
+/// stops, for a caller that reads them -- so that no other refusal can be
+/// taken for none (the review of unbuiltfields' fix round 6).
+///
+/// # Errors
+///
+/// As [`stopped`].
+pub fn unanswered(
+    path: &str,
+    config: &crate::expectations::Claimed,
+) -> Result<(), Box<Unacknowledged>> {
+    stopped(
         path,
         config,
         &said(

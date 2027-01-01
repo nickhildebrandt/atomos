@@ -24,66 +24,28 @@ fn mounting(more: &str) -> String {
     )
 }
 
-/// The findings `source` raises but the one every project with workloads
-/// raises while nothing runs them, which [`what_nothing_runs_yet_is_said_once`]
-/// holds.
+/// The findings `source` raises.
 fn raised_by(source: &str) -> Vec<Warning> {
     let project = taken_as_valid(source);
     raised(&platform(&project))
-        .into_iter()
-        .filter(|finding| finding.id() != "unbuilt-workloads")
-        .collect()
 }
 
-/// Technique: equivalence partitioning. Oracle: §6a -- a line accepted and
-/// not acted on is said: `unbuilt-workloads`, held, once, at the project
-/// file's first line of a workload or an entry; nothing where it declares
-/// none.
+/// Technique: equivalence partitioning. Oracle: D-20261226-1701 -- what
+/// nothing runs yet is refused as not built when the project is
+/// assembled (`part-not-built`), never said as a finding: a project of workloads and entries whose lines hold
+/// raises nothing of it, nor one that declares none.
 #[test]
-fn what_nothing_runs_yet_is_said_once() {
-    let source = mounting("");
-    let project = taken_as_valid(&source);
-    let unbuilt: Vec<Warning> = raised(&platform(&project))
-        .into_iter()
-        .filter(|finding| finding.id() == "unbuilt-workloads")
-        .collect();
-    assert_eq!(unbuilt.len(), 1);
-    assert_eq!(unbuilt[0].entry.kind, Kind::Held);
-    assert_eq!(unbuilt[0].subject, None);
-    let (field, at) = unbuilt[0].at.clone().expect("at a line");
-    assert_eq!(field, "volumes");
-    assert_eq!(at.line, line_of(&source, "- name: index"));
+fn what_nothing_runs_yet_is_no_finding() {
+    let project = taken_as_valid(&mounting(""));
+    assert!(
+        raised(&platform(&project))
+            .iter()
+            .all(|finding| !finding.id().starts_with("unbuilt-")),
+        "{:?}",
+        raised(&platform(&project))
+    );
     let none = taken_as_valid(&project_of_nothing());
     assert_eq!(raised(&platform(&none)), Vec::<Warning>::new());
-}
-
-/// Technique: equivalence partitioning of what a project declares.
-/// Oracle: decision 0154 and roadmap M5.87 -- `unbuilt-workloads` names
-/// only what this project waits for: a project of a bucket alone waits for
-/// a cluster and the bucket's provider (M23), and for no image, as it runs
-/// none; one with a workload waits for the images too (M5.35).
-#[test]
-fn what_nothing_runs_yet_names_only_what_the_project_waits_for() {
-    let facts = |source: &str| -> String {
-        let project = taken_as_valid(source);
-        raised(&platform(&project))
-            .into_iter()
-            .find(|finding| finding.id() == "unbuilt-workloads")
-            .and_then(|finding| finding.facts)
-            .map(String::from)
-            .expect("raised with its facts")
-    };
-    let bucket = facts(&project_of_machines(1, "buckets:\n  - name: media\n"));
-    assert_eq!(
-        bucket,
-        "a cluster: no site writes one (sites.cluster); each bucket's objects, from atomos's \
-         own object storage (roadmap M23)"
-    );
-    let running = facts(&mounting(""));
-    assert!(
-        running.contains("the images on the cluster's machines"),
-        "{running}"
-    );
 }
 
 /// A project with no workload and no entry.

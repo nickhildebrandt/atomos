@@ -1561,6 +1561,62 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
     assert!(acts.iter().all(|act| act.class != Class::Deletions));
 }
 
+/// Verifies: REQ-UPDATE-237 (decision 0097) -- an entry of whatever kind
+/// keeps a workload's data, taken out of the version a machine runs, is a
+/// deletion the machine counts, named by its kind and its name: what holds
+/// the count while no project an accepted file writes keeps an entry, the
+/// entries being refused as not built (the coordinator's ruling 3 on the
+/// review of unbuiltfields), until the first provider built puts the QEMU
+/// scenario back. Technique: exhaustive over the kinds an entry can be
+/// (`atomos_brake::kept::Kind::ALL`). Oracle: decision 0097 -- one
+/// deletion each, every one with a count as its consent.
+#[test]
+fn an_entry_of_every_kind_taken_out_is_one_deletion_counted() {
+    use atomos_brake::kept::{Entry, Kept, Kind};
+    let named = |kind: Kind| match kind {
+        Kind::Database => "kept-db/kept".to_owned(),
+        Kind::Mount => "keeper/kept".to_owned(),
+        other => format!("kept-{}", other.word().replace('_', "-")),
+    };
+    let machine = Machine::new(None);
+    let running = Declared {
+        entries: Kept::of(Kind::ALL.map(|kind| Entry {
+            kind,
+            name: named(kind),
+        })),
+        ..Declared::administrators(common::administrators(&machine.key))
+    };
+    let none = Declared {
+        entries: Kept::default(),
+        ..running.clone()
+    };
+    let acts = braked::acts(
+        &running,
+        &Publish {
+            statement: [0; 32],
+            signer: "nick",
+            version: NEWER,
+            declared: &none,
+            follows: None,
+        },
+        &[],
+    );
+    let deletions = acts
+        .iter()
+        .find(|act| act.class == Class::Deletions)
+        .expect("deletions");
+    assert_eq!(deletions.weight, 6);
+    assert_eq!(deletions.consent, Consent::Counted);
+    let mut objects = deletions.objects.clone();
+    objects.sort();
+    let mut expected: Vec<String> = Kind::ALL
+        .into_iter()
+        .map(|kind| format!("{}:{}", kind.word(), named(kind)))
+        .collect();
+    expected.sort();
+    assert_eq!(objects, expected);
+}
+
 /// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- the
 /// brake's clock unit begins the anchor a pass asked to begin and raises it
 /// to the count the next pass recorded, through `atomos-tpm`. Technique:

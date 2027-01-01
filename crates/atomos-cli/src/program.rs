@@ -794,6 +794,9 @@ fn tested_as_asked(
     if let [reading::Place::Machine { project, name, .. }] = places {
         let every = project.places();
         if every.len() > 1 {
+            // A part not built refuses the machine asked, after its own
+            // findings, before anything of the project is made for it.
+            project.machine(name)?;
             let assignment = assignment::assigned(&every, settings)?;
             derived::for_the_project(&every, asking, output)?;
             // Its test alone: nothing runs beside it for a number to bound.

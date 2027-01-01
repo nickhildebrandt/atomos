@@ -202,9 +202,7 @@ from 0, confined, to 10, exposed.
   it.
 - A service a project declares gets the same baseline. [Choose where a
   program of your own runs](../../guides/services/choose-where-a-program-runs.md)
-  is the guide to declaring one, and [Workloads and the entries that keep
-  their data](../../concepts/workloads.md) explains the other way a program
-  of a project's runs, from an image in the cluster.
+  is the guide to declaring one.
 - A build runs dpkg and its maintainer scripts in a user namespace of
   subordinate IDs, without root, and compiles sources in a sandbox with no
   network and no key, so that what a package or a source does at build time
