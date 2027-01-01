@@ -2674,8 +2674,9 @@ impl Updated {
     /// administrator whose key is `key`: each act shown, counted against
     /// the version the first build laid on the disk, as the machine counts
     /// it -- a manifest of it as `atomos publish` would have signed one
-    /// ([`as_published`]). What it said.
-    pub(crate) fn approved(&self, at: &Path, key: &Path) -> String {
+    /// ([`as_published`]), each of `acts` among them as the brake counts
+    /// it ("6 administrator grants"). What it said.
+    pub(crate) fn approved(&self, at: &Path, key: &Path, acts: &[String]) -> String {
         let keys = self.second.join("keys");
         let against = as_published((&self.slotted, &at.join("first")));
         let said = atomos_typed_as(
@@ -2696,10 +2697,15 @@ impl Updated {
             ],
             &[PASSPHRASE],
         );
-        assert!(
-            said.contains("administrator_grants") || said.contains("publications"),
-            "{said}"
-        );
+        // Read as words: the summary's table wraps a row at its width.
+        let words = said
+            .split_whitespace()
+            .filter(|word| *word != "\u{2502}")
+            .collect::<Vec<_>>()
+            .join(" ");
+        for act in acts {
+            assert!(words.contains(act.as_str()), "{act}: {said}");
+        }
         said
     }
 
