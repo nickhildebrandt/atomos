@@ -38,14 +38,14 @@ use crate::acceptance::building::{
     enrolled_firmware, its_raw_disk, laying, on_what_it_needs, output, setup_credential,
     started_from,
 };
-use crate::acceptance::kept::{machine_vault, with_ssh_forwarded_to};
+use crate::acceptance::kept::{machine_vault, vault_secret, with_ssh_forwarded_to};
 use crate::acceptance::keyring_order;
 use crate::acceptance::login::output_as;
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, ISP_PASSWORD, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL,
     VAULTED_CLAIMS, WITHOUT_ITS_VAULT, every_secret_reaches_only_its_consumer,
-    its_journal_and_powered_off, its_provider, named, on_its_office, the_sensor_is_handed_its_file,
+    its_journal_and_powered_off, its_provider, named, on_its_office,
     the_vaulted_machine_as_atomos_test_tests_it, vaulted, vaulted_built, vaulted_card,
     vaulted_office, vaulted_office_on, with_root_over_ssh,
 };
@@ -106,9 +106,32 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         with_root_over_ssh(&fixture) + OPERATORS_TESTS_OF_THE_CLOCK
     });
     acknowledging(&at, "vaulted.atomos.yaml", ROOT_READS_THE_JOURNAL);
+    let keys = [at.join("keys"), at.join("atomos.project.keys")];
+    let before = keys.each_ref().map(|keys| entries_under(keys));
     let own = vaulted_built(&at, &configuration);
+    // REQ: Q-487 ("shown once ... and never stored"), Q-489 (a private key
+    // lives with a person, in the project's vault or in a machine's TPM, and
+    // nowhere else), D-20261229-2152-19. Technique: scenario -- a build of a
+    // project that lets three devices in, two of them the test world's.
+    // Oracle: decision 0013 (a build keeps an account's pair, the private
+    // half and its `.pub`) and roadmap M3.5 (an access's server key made
+    // into the project's vault, its public half beside the project's
+    // keys): what the build adds to the machine's keys directory and to the
+    // project's is exactly the expected set, and nothing named for a
+    // device.
+    let kept: [Vec<String>; 2] = [0, 1].map(|index| {
+        entries_under(&keys[index])
+            .difference(&before[index])
+            .cloned()
+            .collect()
+    });
+    assert_eq!(
+        kept,
+        [KEPT_BY_THE_BUILD, KEPT_FOR_THE_PROJECT],
+        "before the build: {before:?}"
+    );
+    let joined = joins_with(&at);
     let vault = machine_vault(&at, "vaulted");
-    the_sensor_is_handed_its_file(&at);
     its_raw_disk(&at);
     // One start at a time, each gone before the next -- the last `atomos
     // test`'s boot of the machine, sized as it sizes an image, beside its
@@ -208,6 +231,91 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     runs_on_without_its_secrets(&at, &configuration);
 
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
+    // REQ: D-20261229-2152-19 ("a router installed anew gets it back with
+    // the access key and no access already given breaks"), decision 0066.
+    // Technique: state transition -- the router installed from the project,
+    // then installed anew from the same project and vault by `atomos test`,
+    // on a disk of its own, where the sensor joined (above). Oracle: the
+    // decision -- the device joins with what it was given before the first
+    // installation: the server's public half and its preshared key, as the
+    // project kept them then.
+    assert!(
+        joins_with(&at) == joined,
+        "a key the sensor joins with changed with an installation"
+    );
+}
+
+/// What the sensor, let in to `vpn` by the vaulted project in `at`, joins
+/// with of the router's, as the project's vault keeps them: the server key,
+/// whose public half the sensor's configuration names, and the preshared
+/// key it keeps for the sensor -- secrets, compared and never said.
+fn joins_with(at: &Path) -> [String; 2] {
+    [
+        vault_secret(at, "wireguard_vpn"),
+        vault_secret(
+            at,
+            &atomos_config::schema::wireguard::preshared_entry("vpn", "sensor-hall"),
+        ),
+    ]
+}
+
+/// What the vaulted machine's build adds to the keys directory it is
+/// given, by each file's path from it: the keys `atomos init` makes a
+/// project, which the test's build lays in their place first -- the key its
+/// UKI's Secure Boot database names, with its certificate and the lock it
+/// is made under, and the key its PCR policy is signed with -- and root's
+/// pair, which its file asks the build to make (decision 0013). Of the
+/// devices its accesses let in, nothing (D-20261229-2152-19).
+const KEPT_BY_THE_BUILD: &[&str] = &[
+    "pcr-policy.key",
+    "secure-boot-db.crt",
+    "secure-boot-db.key",
+    "secure-boot-db.lock",
+    "ssh-root",
+    "ssh-root.pub",
+];
+
+/// What the build adds beside the project's keys, by each file's path
+/// from them: what the project derives and trusts (roadmap M3.5) -- the
+/// internal CA's root, the certificate the machine's receiver answers with
+/// (decision 0098), the SSH host authority's public half, and the public
+/// half of each access's server key, which it makes into the project's
+/// vault --, the project's Secure Boot db key, with its certificate and its
+/// lock, which the test's build lays as `atomos init` makes a project's, and
+/// the machine's own vault as the project keeps it (Q-489). Of the devices
+/// the accesses let in, nothing (D-20261229-2152-19).
+const KEPT_FOR_THE_PROJECT: &[&str] = &[
+    "ca-root.crt",
+    "receiver-vaulted.pem",
+    "secure-boot-db.crt",
+    "secure-boot-db.key",
+    "secure-boot-db.lock",
+    "ssh-host-authority.pub",
+    "vaulted",
+    "vaulted/vault.kept",
+    "wireguard-lab.pub",
+    "wireguard-office.pub",
+    "wireguard-vpn.pub",
+];
+
+/// Every file and directory under `directory`, by its path from it.
+fn entries_under(directory: &Path) -> std::collections::BTreeSet<String> {
+    let mut found = std::collections::BTreeSet::new();
+    let mut waiting = vec![directory.to_owned()];
+    while let Some(at) = waiting.pop() {
+        let Ok(entries) = std::fs::read_dir(&at) else {
+            continue;
+        };
+        for entry in entries {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                waiting.push(path.clone());
+            }
+            let relative = path.strip_prefix(directory).expect("within");
+            found.insert(relative.display().to_string());
+        }
+    }
+    found
 }
 
 /// The provider's verdict numbered `number`, waited for up to `within`:

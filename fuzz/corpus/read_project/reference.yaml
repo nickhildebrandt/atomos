@@ -70,12 +70,12 @@ networks:
       passphrase: vault:shopfloor-wifi
   - name: vpn
     range: 10.99.0.0/24
-    wireguard:
+    vpn:
       port: 51821
       peers:
         - name: sensor-hall
           address: 10.99.0.2
-          key: generate
+          key: UTxqslSIDar7BGF0jwxxIqSh23hvJ/xAESX4p0r+etU=
           tunnel: full
   - name: vaduz-lan
     range: 192.168.30.0/24

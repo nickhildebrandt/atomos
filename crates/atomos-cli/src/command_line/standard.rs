@@ -124,6 +124,7 @@ pub const NOUNS: &[&str] = &[
     "doc",
     "protection",
     "ledger",
+    "vpn",
 ];
 
 /// The verbs below a noun (CLI-010): the closed vocabulary.
@@ -264,6 +265,7 @@ pub const PAIRS: &[[&str; 2]] = &[["FROM", "TO"]];
 pub const WORDS: &[&str] = &[
     "accept",
     "add",
+    "address",
     "administrator",
     "admit",
     "against",
@@ -342,6 +344,7 @@ pub const WORDS: &[&str] = &[
     "planned",
     "pool",
     "port",
+    "preshared",
     "preview",
     "programs",
     "project",
@@ -379,6 +382,7 @@ pub const WORDS: &[&str] = &[
     "test",
     "title",
     "trust",
+    "tunnel",
     "unbroken",
     "unlock",
     "update",
@@ -396,7 +400,7 @@ pub const WORDS: &[&str] = &[
 
 /// The acronyms a name may hold as words, each as the configuration and the
 /// API write it (CLI-004).
-pub const ACRONYMS: &[&str] = &["dns", "json", "sha256", "ssh"];
+pub const ACRONYMS: &[&str] = &["dns", "json", "sha256", "ssh", "vpn"];
 
 /// The abbreviations a name may hold: `admin` (CLI-003, the owner, Q-422)
 /// and `doc`, the noun the owner kept for the project's document (Q-318,

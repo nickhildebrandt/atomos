@@ -42,6 +42,9 @@ enum Ready {
     /// A project whose vault was put back from before its last write, as
     /// `git checkout -- .` puts a folder back ([`with_a_vault_put_back`]).
     PutBack,
+    /// A project whose `gw` ends a tunnel that lets the sensor in, its
+    /// preshared key kept ([`with_a_device_let_in`]).
+    Tunnelled,
 }
 
 /// A rehearsal: the command the surface names, the arguments after
@@ -217,6 +220,35 @@ const REHEARSALS: &[Rehearsal] = &[
         ],
         asks: false,
     },
+    Rehearsal {
+        command: "atomos vpn add",
+        arguments: &[
+            "vpn",
+            "add",
+            "phone",
+            "--network",
+            "vpn",
+            "--address",
+            "10.99.0.3",
+            "--key",
+            "BAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiM=",
+            "--tunnel",
+            "split",
+            "-n",
+        ],
+        ready: Ready::Tunnelled,
+        acting: None,
+        says: &["Device not let in: a dry run"],
+        asks: true,
+    },
+    Rehearsal {
+        command: "atomos vpn remove",
+        arguments: &["vpn", "remove", "sensor-hall", "--network", "vpn", "-n"],
+        ready: Ready::Tunnelled,
+        acting: None,
+        says: &["Device not removed: a dry run"],
+        asks: true,
+    },
 ];
 
 /// Where a rehearsal is told an SSH agent listens (`SSH_AUTH_SOCK`), in the
@@ -293,11 +325,13 @@ fn every_rehearsal_asks_nothing_and_leaves_every_file_as_it_was() {
     let registered = with_a_register();
     let administered = with_a_recovery_use();
     let put_back = with_a_vault_put_back();
+    let tunnelled = with_a_device_let_in();
     for rehearsal in REHEARSALS {
         let at: &Path = match rehearsal.ready {
             Ready::Registered => &registered,
             Ready::Administered => &administered,
             Ready::PutBack => &put_back,
+            Ready::Tunnelled => &tunnelled,
         };
         let key = rehearsal.acting.map_or_else(
             || common::administrator_key(at),
@@ -344,11 +378,13 @@ fn every_rehearsal_under_yes_at_a_terminal_refuses_where_its_run_would() {
     let registered = with_a_register();
     let administered = with_a_recovery_use();
     let put_back = with_a_vault_put_back();
+    let tunnelled = with_a_device_let_in();
     for rehearsal in REHEARSALS {
         let at: &Path = match rehearsal.ready {
             Ready::Registered => &registered,
             Ready::Administered => &administered,
             Ready::PutBack => &put_back,
+            Ready::Tunnelled => &tunnelled,
         };
         let key = rehearsal.acting.map_or_else(
             || common::administrator_key(at),
@@ -566,6 +602,71 @@ fn with_a_vault_put_back() -> Workspace {
     );
     assert!(ok, "{said}");
     std::fs::write(&vault, before).expect("put back");
+    at
+}
+
+/// The project of [`Ready::Tunnelled`]: `gw`, at a domain the internet
+/// resolves, ends the tunnel of `vpn`, which lets the sensor in by its own
+/// key; ada, its one administrator, made the vault, and `atomos vpn add`
+/// kept the sensor's preshared key, which its side made, in it.
+fn with_a_device_let_in() -> Workspace {
+    let at = common::vault::project_of_gw("rehearsed-tunnelled");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        common::vault::PROJECT
+            .replacen(
+                "name: office\n",
+                "name: office\ndomain: office.example.com\n",
+                1,
+            )
+            .replacen(
+                "machines:\n",
+                "  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - \
+                 name: sensor-hall\n          address: 10.99.0.2\n          key: \
+                 AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nmachines:\n",
+                1,
+            ),
+    )
+    .expect("a project with a tunnel");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "networks:\n  - network: wan\n    role: consumer\n    address: dhcp\n  \
+         - network: vpn\n    role: provider\n\
+         dns:\n  upstream: [9.9.9.9, 149.112.112.112]\nusers:\n  - name: nick\n    service: false\n\
+         vault:\n  unlock: passphrase\n",
+    )
+    .expect("a configuration");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "init",
+            "gw.atomos.yaml",
+            "ada",
+            "--mail=ada@example.org",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    common::administrator::held_acknowledged(&at, "a rehearsal, on a bench that boots nothing");
+    let (ok, said) = run(
+        &at,
+        &[
+            "vpn",
+            "add",
+            "sensor-hall",
+            "--network",
+            "vpn",
+            "--key",
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "--preshared-key",
+            "-",
+        ],
+        &[PHRASE, "cHJlc2hhcmVkIGtleSBvZiB0aGUgdmF1bHRlZCBsYWI="],
+    );
+    assert!(ok, "{said}");
     at
 }
 

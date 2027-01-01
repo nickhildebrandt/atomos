@@ -26,6 +26,7 @@
 mod common;
 mod made;
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -121,6 +122,14 @@ const EXTERNAL: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
 const OFFICE: &str = "0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff";
 const BROKEN: &str = "0f4e3c2a-1b2c-8d3e-9f40-000000000000";
 const GONE: &str = "0f4e3c2a-1b2c-8d3e-9f40-0000000000ff";
+/// A `WireGuard` access's profile, with two foreign devices.
+const TUNNEL: &str = "0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa";
+/// A `WireGuard` access's profile with no foreign device: a site link's,
+/// whose peers are atomos machines and keep no preshared key in the vault.
+const LINKED: &str = "0f4e3c2a-1b2c-8d3e-9f40-ffeeddcc0001";
+/// The foreign devices' public keys, one with a slash and a plus in it.
+const PHONE: &str = "A/XkExx6MBEb8xo1qz06XPX6fpOQPIY9wPIPjPEHXwM=";
+const ROAMING: &str = "oxWbvadMfZ9DItWGkShLdoHDV6eu+piFrTkatnUOFG4=";
 
 /// Where the keyring is asked, and what.
 const AGENT: &str = "/org/freedesktop/NetworkManager/SecretAgent";
@@ -476,8 +485,9 @@ fn state_changed(on: &mut Connection, path: &str, state: u32) {
     on.send(&signal, PATIENCE).expect("said");
 }
 
-/// A vault holding a PPPoE password, a WLAN's passphrase, and an entry that
-/// is not text.
+/// A vault holding a PPPoE password, a WLAN's passphrase, two `WireGuard`
+/// accesses' private keys and one's two devices' preshared keys, and an
+/// entry that is not text.
 fn vault_of_secrets() -> Arc<Vault> {
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let mut vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
@@ -485,20 +495,35 @@ fn vault_of_secrets() -> Arc<Vault> {
         ("isp", b"the ISP's password".to_vec()),
         ("office-wlan", b"a wireless passphrase".to_vec()),
         ("binary", vec![0xff, 0xfe]),
+        ("wireguard_vpn", b"the access's private key".to_vec()),
+        ("wireguard_site", b"the link's private key".to_vec()),
+        (
+            "wireguard_preshared_vpn_phone",
+            b"the phone's preshared key".to_vec(),
+        ),
+        (
+            "wireguard_preshared_vpn_roaming",
+            b"the laptop's preshared key".to_vec(),
+        ),
     ] {
         vault.put(name, &Buffer::from(secret)).expect("an entry");
     }
     Arc::new(vault)
 }
 
-/// The table beside the profiles of a machine with those three -- and one
-/// whose entry the vault does not hold.
+/// The table beside the profiles of a machine with those -- and one whose
+/// entry the vault does not hold.
 fn secrets_table() -> Table {
     secrets::read(&format!(
         "{EXTERNAL}\texternal\tpppoe\tpassword\tisp\n\
          {OFFICE}\toffice\t802-11-wireless-security\tpsk\toffice-wlan\n\
          {BROKEN}\tbroken\tpppoe\tpassword\tbinary\n\
-         {GONE}\tgone\tpppoe\tpassword\tno-such-entry\n"
+         {GONE}\tgone\tpppoe\tpassword\tno-such-entry\n\
+         {LINKED}\tsite\twireguard\tprivate-key\twireguard_site\n\
+         {TUNNEL}\tvpn\twireguard\tprivate-key\twireguard_vpn\n\
+         {TUNNEL}\tvpn\twireguard-peer.{PHONE}\tpreshared-key\twireguard_preshared_vpn_phone\n\
+         {TUNNEL}\tvpn\twireguard-peer.{ROAMING}\tpreshared-key\t\
+         wireguard_preshared_vpn_roaming\n"
     ))
     .expect("a table")
 }
@@ -720,6 +745,33 @@ fn secret(answer: &Value, setting: &str, key: &str) -> String {
         )
 }
 
+/// The preshared keys a `wireguard` answer holds, by each peer's public
+/// key: its `peers`, `aa{sv}`.
+fn preshared(answer: &Value) -> BTreeMap<String, String> {
+    let peers = answer
+        .array()
+        .and_then(|settings| settings.entry("wireguard"))
+        .and_then(Value::array)
+        .and_then(|keys| keys.entry("peers"))
+        .and_then(Value::variant)
+        .and_then(Value::array)
+        .unwrap_or_else(|| panic!("no wireguard.peers in {answer:?}"));
+    peers
+        .items()
+        .iter()
+        .map(|peer| {
+            let text = |key: &str| {
+                peer.array()
+                    .and_then(|keys| keys.entry(key))
+                    .and_then(Value::variant)
+                    .and_then(Value::string)
+                    .map_or_else(|| panic!("no {key} in {peer:?}"), ToOwned::to_owned)
+            };
+            (text("public-key"), text("preshared-key"))
+        })
+        .collect()
+}
+
 /// The call of `member` with `body` on the agent's interface, or on
 /// `interface`, to the keyring at `agent`.
 fn agent_call(
@@ -733,6 +785,75 @@ fn agent_call(
         .and_then(|call| call.with_destination(agent))
         .and_then(|call| call.with_body(body))
         .expect("a call")
+}
+
+/// The `WireGuard` access's secrets, as `nm` asks the keyring at `agent`
+/// for them: its private key, and each foreign device's preshared key in
+/// `peers` -- by its public key, as NetworkManager matches it to the peer
+/// its profile writes (decision 0066).
+fn the_access_is_answered_with_its_peers_preshared_keys(nm: &mut Connection, agent: &str) {
+    let answer = ask(nm, agent, TUNNEL, "wireguard").expect("the access's secrets");
+    assert_eq!(
+        secret(&answer, "wireguard", "private-key"),
+        "the access's private key"
+    );
+    assert_eq!(
+        preshared(&answer),
+        [
+            (PHONE.to_owned(), "the phone's preshared key".to_owned()),
+            (ROAMING.to_owned(), "the laptop's preshared key".to_owned()),
+        ]
+        .into_iter()
+        .collect::<BTreeMap<_, _>>(),
+        "{answer:?}"
+    );
+    // An access with no foreign device is answered its private key alone,
+    // and no `peers`: its peers are atomos machines, whose preshared key no
+    // vault keeps (D-20261222-2218).
+    let linked = ask(nm, agent, LINKED, "wireguard").expect("the link's secrets");
+    assert_eq!(
+        secret(&linked, "wireguard", "private-key"),
+        "the link's private key"
+    );
+    assert_eq!(
+        linked
+            .array()
+            .and_then(|settings| settings.entry("wireguard"))
+            .and_then(Value::array)
+            .map(|keys| keys.items().len()),
+        Some(1),
+        "the private key alone: {linked:?}"
+    );
+}
+
+/// Each secret the keyring gave, said in `said` as an audit record that
+/// names the network and the setting, in the order asked -- never the
+/// secret.
+fn secrets_given_said_by_their_network_and_setting(said: &Recording) {
+    let given = said.of(&KEYRING_NETWORK_SECRET_GIVEN);
+    for (record, (network, setting)) in given.iter().zip([
+        ("external", "pppoe.password"),
+        ("office", "802-11-wireless-security.psk"),
+        ("vpn", "wireguard.private-key"),
+        ("vpn", &format!("wireguard-peer.{PHONE}.preshared-key")),
+        ("vpn", &format!("wireguard-peer.{ROAMING}.preshared-key")),
+        ("site", "wireguard.private-key"),
+    ]) {
+        assert_eq!(record.priority, Priority::Info);
+        assert!(record.audit, "{record:?}");
+        // The network and the setting first: what the claim
+        // `networks:secret_from_vault` finds; never the secret.
+        assert!(
+            record.text.starts_with(&format!("{network}, {setting}: ")),
+            "{record:?}"
+        );
+        assert!(
+            ["the ISP's", "a wireless", "private key", "preshared key"]
+                .iter()
+                .all(|secret| !record.text.contains(secret)),
+            "{record:?}"
+        );
+    }
 }
 
 #[test]
@@ -778,6 +899,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
         secret(&answer, "802-11-wireless-security", "psk"),
         "a wireless passphrase"
     );
+    the_access_is_answered_with_its_peers_preshared_keys(&mut nm, &agent_name);
 
     // What the table does not name is nobody's here.
     assert_eq!(
@@ -818,6 +940,10 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
             KEYRING_DIAL_NOT_LET.id,
             KEYRING_DIAL_LET.id,
             KEYRING_NETWORK_SECRET_GIVEN.id,
+            KEYRING_NETWORK_SECRET_GIVEN.id,
+            KEYRING_NETWORK_SECRET_GIVEN.id,
+            KEYRING_NETWORK_SECRET_GIVEN.id,
+            KEYRING_NETWORK_SECRET_GIVEN.id,
             KEYRING_NETWORK_SECRET_GIVEN.id
         ],
         "{said:?}"
@@ -838,21 +964,7 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     let dialled = &said.of(&KEYRING_DIAL_LET)[0];
     assert_eq!(dialled.priority, Priority::Info);
     assert!(dialled.text.starts_with("external: "), "{dialled:?}");
-    let given = said.of(&KEYRING_NETWORK_SECRET_GIVEN);
-    for (record, (network, setting)) in given.iter().zip([
-        ("external", "pppoe.password"),
-        ("office", "802-11-wireless-security.psk"),
-    ]) {
-        assert_eq!(record.priority, Priority::Info);
-        assert!(record.audit, "{record:?}");
-        // The network and the setting first: what the claim
-        // `networks:secret_from_vault` finds; never the secret.
-        assert!(
-            record.text.starts_with(&format!("{network}, {setting}: ")),
-            "{record:?}"
-        );
-        assert!(!record.text.contains("the ISP's") && !record.text.contains("a wireless"));
-    }
+    secrets_given_said_by_their_network_and_setting(&said);
 }
 
 /// Requirement: Q-499 and roadmap M7.34 -- where the vault did not open,

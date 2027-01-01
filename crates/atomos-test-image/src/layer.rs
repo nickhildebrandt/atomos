@@ -977,7 +977,7 @@ fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, crate::
         let (Some(aside), Some(profile)) = (tunnel.aside, tunnel.profile) else {
             continue;
         };
-        let pair = atomos_engine::material::WireGuardPair::the_tests(&tunnel.network)?;
+        let pair = atomos_cryptography::wireguard::Pair::the_tests(&tunnel.network)?;
         let device = atomos_settings::Peer::device(pair.public(), &aside);
         let laid = atomos_settings::with_peer(&tunnel.network, &profile, &device)?;
         out.push(laid);

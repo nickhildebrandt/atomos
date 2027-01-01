@@ -1189,9 +1189,10 @@ below says what replaced it.
   by default; `tunnel: full` per peer (Q-197), refused where the network has no
   way out. The Raspberry Pi with sensors, reachable and pingable from the
   office: tested and documented. **Built**
-  ([`wireguard`](../modules/wireguard.md#a-device-whose-key-is-generate)): the
-  pair in the keys directory and the file beside it, held to WireGuard's own
-  tools; `tunnel: full` and its way out; the sensor joined from the internet
+  ([`wireguard`](../modules/wireguard.md#a-foreign-devices-configuration)): the
+  file the device joins with, held to WireGuard's own tools -- shown once by
+  `atomos vpn add` and written nowhere since 2026-12-31 (D-20261229-2152-19),
+  where the build had made the pair in the keys directory; `tunnel: full` and its way out; the sensor joined from the internet
   with its own file on a booted machine.
 - **The prober as a peer** (Q-159): with the real generated client files;
   `--peer` borrows keys; otherwise the test makes its own in the temporary
