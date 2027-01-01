@@ -56,14 +56,21 @@ const HANDLERS: &[&str] = &[
 ];
 
 /// The fields of ours a compositor's entry holds, and nothing else of ours:
-/// no title, no contents, no key.
+/// no title, no contents, no key. [`PERSONAL`] is the journal's own, beside
+/// every entry with a field that may name what a person does (decision
+/// 0352).
 const THE_COMPOSITOR_S: &[&str] = &[
     "ATOMOS_ANSWERED",
     "ATOMOS_APP_ID",
     "ATOMOS_AWAITED",
+    PERSONAL,
     "ATOMOS_UNANSWERED_MS",
     "ATOMOS_VISIBLE",
 ];
+
+/// The field naming an entry's personal fields, for whoever takes them out
+/// of what leaves the machine.
+const PERSONAL: &str = atomos_journal::field::PERSONAL_FIELDS;
 
 /// One entry of the journal, as `journalctl --output=export` writes it,
 /// read as it comes by the one reader of the format
@@ -433,6 +440,11 @@ pub(crate) fn an_app_that_hangs_is_recorded(
         .map(String::as_str)
         .collect();
     assert_eq!(ours, THE_COMPOSITOR_S, "{late:#?}");
+    assert_eq!(
+        late.get(PERSONAL).map(String::as_str),
+        Some(APP_ID.word()),
+        "the app's id alone is personal: {late:#?}"
+    );
 
     // Starved of the processor and maximised, its whole window drawn anew
     // in one frame: its own main loop held up.
