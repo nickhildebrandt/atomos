@@ -28,7 +28,7 @@ use atomos_modules::systemd::CONSOLE_AGENT;
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
-    Machine, Said, booted_from, card, credential, described, plain, user_network, workspace,
+    Machine, Said, asked, booted_from, card, credential, described, plain, user_network, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -565,17 +565,19 @@ impl Installation {
         firmware: &atomos_testkit::qemu::Firmware,
         handed: &[machine::Credential],
     ) -> Machine {
-        Machine::start(
-            firmware,
-            &self.directory,
-            &machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
-                disks: vec![booted_from(&self.disk)],
-                cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
-                credentials: handed.to_vec(),
-                ..described(&self.directory)
-            },
-        )
+        Machine::start(firmware, &self.directory, &self.described(handed))
+    }
+
+    /// The description of the machine of [`Self::started`], `handed` its
+    /// credentials.
+    fn described(&self, handed: &[machine::Credential]) -> machine::Machine {
+        machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&self.disk)],
+            cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
+            credentials: handed.to_vec(),
+            ..described(&self.directory)
+        }
     }
 
     /// Installed and started twice -- atomos Setup's start, which makes
@@ -1243,4 +1245,198 @@ fn sealing_kept_images(at: &Path, laid: &[&[Laid]]) -> Vec<Vec<u8>> {
     laid.iter()
         .map(|laid| fitted_for_a_test(at, &configuration, &uki, laid))
         .collect()
+}
+
+/// The unit the test image lays that starts a unit again by hand once the
+/// test daemon has summed up, as an administrator would -- the unit the
+/// ESP's file at [`AGAIN_ASKED`] names, on no start but one that asks --
+/// and says it on the console: [`STARTED_AGAIN`], the unit and how
+/// `systemctl restart` ended. In the test's slice, beside the daemon that
+/// wants it, among the processes no claim judges as the machine's.
+const STARTS_AGAIN: &str = "atomos-test-started-again.service";
+
+/// The ESP's place whose file names the unit [`STARTS_AGAIN`] starts again.
+const AGAIN_ASKED: &str = "EFI/ATOMOS/test-start-again";
+
+/// What [`STARTS_AGAIN`] says once `systemctl restart` ended.
+const STARTED_AGAIN: &str = "ATOMOS-TEST started again:";
+
+/// What the test image lays for [`STARTS_AGAIN`]: the unit, and a drop-in
+/// by which the test daemon wants it. It waits for the daemon's summary in
+/// the journal -- followed, never polled, and bounded -- and starts the
+/// unit named again at once.
+fn starts_again() -> Vec<Laid> {
+    let testd = "atomos-testd.service";
+    let unit = format!(
+        "[Unit]\n\
+         Description=Start a unit again by hand once the test daemon summed up (a test's)\n\
+         ConditionPathExists=/efi/{AGAIN_ASKED}\n\
+         \n\
+         [Service]\n\
+         Type=exec\n\
+         Slice={TEST_SLICE}\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart=/bin/bash -c \"grep -q -m1 '^TESTD summary' < <(timeout 1800 journalctl \
+         --follow --lines=all --output=cat --unit={testd}); read -r unit < /efi/{AGAIN_ASKED}; \
+         echo ATOMOS-TEST starting again: $$unit; systemctl restart $$unit; \
+         echo {STARTED_AGAIN} $$unit ended $$?\"\n",
+        TEST_SLICE = atomos_test_world::TEST_SLICE,
+    );
+    let wanted = format!("[Unit]\nWants={STARTS_AGAIN}\n");
+    [
+        (format!("/etc/systemd/system/{STARTS_AGAIN}"), unit),
+        (
+            format!("/etc/systemd/system/{testd}.d/96-atomos-test-again.conf"),
+            wanted,
+        ),
+    ]
+    .into_iter()
+    .map(|(path, text)| {
+        Laid::file(&path, 0o644, text.into_bytes()).unwrap_or_else(|why| panic!("{path}: {why}"))
+    })
+    .collect()
+}
+
+impl Installation {
+    /// Started with the unit `again` named for [`STARTS_AGAIN`], until it
+    /// said it started it again, then asked every claim again on its line:
+    /// what it said by then and what its journal holds, the round answered.
+    /// The machine powered off after.
+    ///
+    /// # Panics
+    ///
+    /// Where the machine halted, or said nothing of the start again within
+    /// `patience`, or answered no round.
+    fn started_again(
+        &self,
+        firmware: &atomos_testkit::qemu::Firmware,
+        handed: &[machine::Credential],
+        again: &str,
+        patience: std::time::Duration,
+    ) -> (Said, String) {
+        self.written_on_the_esp(AGAIN_ASKED, format!("{again}\n").as_bytes());
+        let mut machine = Machine::start(
+            firmware,
+            &self.directory,
+            &machine::Machine {
+                ports: vec![asked(&self.directory)],
+                ..self.described(handed)
+            },
+        );
+        let said = machine
+            .try_waiting_for(patience, |said| said.holds_any(&[STARTED_AGAIN]))
+            .unwrap_or_else(|unheard| {
+                panic!(
+                    "{again} started again: {}",
+                    unheard.told(&format!("{STARTED_AGAIN} {again}"))
+                )
+            })
+            .plain();
+        // The same machine, up, answers: a round of every claim asked on its
+        // line ends in its summary.
+        let round = machine.ask_again(Timeout::Scenario.duration());
+        assert!(
+            round.contains("TESTD summary"),
+            "no round after {again} started again:\n{round}"
+        );
+        let journal = String::from_utf8_lossy(&machine.own_journal()).into_owned();
+        machine
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{why}"));
+        (said, journal)
+    }
+}
+
+/// What systemd says where a start of the early unit is skipped as the
+/// moment its seal opens in is over: the barrier's directory there
+/// (`job_emit_done_message`, systemd 257).
+fn skipped_after_the_barrier() -> String {
+    format!(
+        "skipped, unmet condition check ConditionPathExists=!{}",
+        atomos_config::schema::vault::POOLS_PHASE_DIRECTORY
+    )
+}
+
+/// Verifies: REQ-VAULT-117. Technique: state-transition, breaker. Oracle:
+/// what systemd and the keyring say, and the claims asked again on the
+/// machine's line.
+#[test]
+fn the_early_unit_started_again_in_a_boot_is_skipped_and_the_machine_stays_up() {
+    // Where the TPM opens the vault, the early unit runs once a boot: the
+    // barrier's directory, made as it measures, is there from then on and
+    // keeps every later start of it from running (the coordinator,
+    // 2027-01-01 05:0x). After the daemon summed up, the keyring restarted
+    // as the remedy of `keyring-refusing-ended` says -- the keyring wants
+    // the early unit -- and, on a start whose pool did not import, the early
+    // key's unit started again by hand -- which requires it -- each skip
+    // it: the machine stays up and answers, where a start after PCR 11's
+    // moment had the TPM refuse the seal and the early unit's
+    // `FailureAction=halt` halt it. A first start that fails still halts:
+    // `a_pool_of_the_right_name_and_another_identity_or_a_changed_wrap_gets_no_key`.
+    let at = workspace();
+    let images = sealing_kept_images(&at, &[&starts_again()]);
+    let staged = staged_unlock_key(
+        &at.join("setup.credential"),
+        &machine_vault(&at, "kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
+    );
+    let firmware = enrolled_firmware(&at.join("keys"), &at);
+    let one = Installation::of(&at, "one", &images[0]);
+    let handed = std::slice::from_ref(&staged);
+    one.installed(&firmware, handed, &HELD);
+    let early = atomos_config::schema::vault::EARLY_UNIT;
+    let keyring = atomos_config::schema::vault::KEYRING_UNIT;
+    let skipped = skipped_after_the_barrier();
+
+    // The keyring restarted once the boot is up: handed nothing, it opens
+    // no seal and says so, as the remedy's words say for the TPM's way.
+    let (said, journal) =
+        one.started_again(&firmware, handed, keyring, Timeout::Boot.duration() * 2);
+    for line in [
+        format!("{STARTED_AGAIN} {keyring} ended 0"),
+        skipped.clone(),
+    ] {
+        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
+    }
+    assert_eq!(
+        said.matches(&format!("systemd[1]: Starting {early}"))
+            .count(),
+        1,
+        "{}",
+        tail(&said)
+    );
+    assert!(
+        journal.contains("the early unit handed the keyring no unlock key"),
+        "the restarted keyring did not say it was handed nothing:\n{}",
+        tail(&said)
+    );
+
+    // A start whose pool does not import, the early key's unit started
+    // again by hand: its import fails again, and the early unit it requires
+    // is skipped.
+    let record = Path::new(atomos_config::schema::storage::RECORD)
+        .strip_prefix("/efi")
+        .expect("on the ESP")
+        .display()
+        .to_string();
+    let kept = String::from_utf8(one.read_on_the_esp(&record)).expect("text");
+    one.written_on_the_esp(&record, another_identity(&kept).as_bytes());
+    let key = atomos_config::schema::storage::EARLY_KEY_UNIT;
+    let (said, _) = one.started_again(&firmware, handed, key, Timeout::Boot.duration() * 2);
+    for line in [
+        "Failed to start atomos-pool-import-data.service".to_owned(),
+        format!("{STARTED_AGAIN} {key} ended"),
+        skipped,
+    ] {
+        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
+    }
+    assert_eq!(
+        said.matches(&format!("systemd[1]: Starting {early}"))
+            .count(),
+        1,
+        "{}",
+        tail(&said)
+    );
+    one.written_on_the_esp(&record, kept.as_bytes());
 }
