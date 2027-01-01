@@ -68,11 +68,11 @@ networks:
     vlan: 30
   - name: vpn
     range: 10.99.0.0/24
-    wireguard:
+    vpn:
       peers:
         - name: sensor-hall
           address: 10.99.0.2
-          key: generate
+          key: iilWAhRBAojX/fl20K8rd0exmrVdAuvwIVO1NaBWR/g=
 
 machines:
   - name: gw-berlin
@@ -134,7 +134,7 @@ On the project:
 | `clients` | `together` or `isolated` |
 | `dhcp` | The run of addresses its provider hands out |
 | `wlan` | `ssid` and `passphrase`, a vault reference, for a wireless network machines join |
-| `wireguard` | `port` and `peers`, for a network devices reach through a tunnel ([WireGuard](#wireguard)) |
+| `vpn` | `port` and `peers`, for a network devices reach through a WireGuard tunnel ([WireGuard](#wireguard)) |
 
 *Noted 2026-12-23 (roadmap M3.176):* the language as built writes a network's
 `isolation: none | clients` where this table says `clients: together |
@@ -456,34 +456,40 @@ Q-489's amendment R-23 (roadmap M4.58).
 
 A network devices reach through a tunnel says so on the network, with its
 peers — the devices — and the machine that provides the network is the
-tunnel's end: the top-level `wireguard` block goes.
+tunnel's end: the top-level `wireguard` block goes. The network's key is
+`vpn` (the coordinator's ruling of 2026-12-31 12:2x on archreview-r160-7
+(b)): the noun of `atomos vpn add` and `remove`, whose entries are the
+`peers`; `wireguard:`, its word before, is no second spelling (decision
+0082).
 
 ```text
 networks:
   - name: vpn
     range: 10.99.0.0/24
-    wireguard:
+    vpn:
       port: 51821
       peers:
         - name: sensor-hall
           address: 10.99.0.2
-          key: generate
+          key: iilWAhRBAojX/fl20K8rd0exmrVdAuvwIVO1NaBWR/g=
 ```
 
 Built: the access is assembled into its provider's configuration, its lines
-the project file's; its server key is made by `atomos vault wireguard
+the project file's; a device is written by its public key alone, by
+`atomos vpn add`, which keeps its preshared key in the project's vault and
+shows its configuration once (D-20261229-2152-19, amended 2026-12-31); its server key is made by `atomos vault wireguard
 <project> <network>` into the project's vault, its public half beside the
 project, where the build and the test's own device read it; the provider's
 vault holds the key, and no other machine's
 ([wireguard](../modules/wireguard.md)).
 
-A tunnel no machine ends is refused: a network with `wireguard` that no
+A tunnel no machine ends is refused: a network with `vpn` that no
 machine of the project provides (`role: provider`) is a contradiction at the
-tunnel's first line, the one below `wireguard:`, naming the network's `name`
+tunnel's first line, the one below `vpn:`, naming the network's `name`
 line -- its peers would reach nothing, and nothing would check them, as a
 peer is held to its network inside the configuration of the machine that ends
 the tunnel. The remedy: the network's end is the machine that provides it;
-give it one, or take `wireguard` out. Checked with the project's other
+give it one, or take `vpn` out. Checked with the project's other
 guards across every machine, beside one provider each
 (`network_plan::tunnels_ended`).
 

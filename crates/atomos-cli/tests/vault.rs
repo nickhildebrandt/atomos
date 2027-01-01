@@ -26,6 +26,8 @@ mod project;
 mod rotation;
 #[path = "vault/terminal.rs"]
 mod terminal;
+#[path = "vault/tunnel.rs"]
+mod tunnel;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -720,6 +722,24 @@ fn gw_with_a_tunnel(name: &str) -> Workspace {
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
     as_its_bench(&at);
+    // The sensor's preshared key, which its side made and the project's
+    // vault keeps (decision 0066): no key of the build's is made for it.
+    let (ok, said) = run(
+        &at,
+        &[
+            "vpn",
+            "add",
+            "sensor-hall",
+            "--network",
+            "vpn",
+            "--key",
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "--preshared-key",
+            "-",
+        ],
+        &[PHRASE, "cHJlc2hhcmVkIGtleSBvZiB0aGUgdmF1bHRlZCBsYWI="],
+    );
+    assert!(ok && said.contains("nothing shown"), "{said}");
     at
 }
 
@@ -787,12 +807,14 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
     files.sort();
     // And the lock the vault was written under, which no other build held,
     // and the vaults written here, as they were sealed: the first
-    // administrator's, and the build's.
+    // administrator's, the one `atomos vpn add` kept the sensor's preshared
+    // key in, and the build's.
     assert_eq!(
         files,
         [
             "atomos.project.vault.1",
             "atomos.project.vault.2",
+            "atomos.project.vault.3",
             "ca-issuing-gw.crt",
             "ca-root.crt",
             "receiver-gw.pem",
@@ -1991,79 +2013,6 @@ fn receivers_chosen_by_name(at: &Path) {
     );
 }
 
-fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
-    // The access is the network's, declared in the project; its end is the
-    // network's provider, whose server key the build makes into the
-    // project's vault and whose public half it writes beside it.
-    let at = project_of_gw("project-tunnel");
-    std::fs::remove_file(at.join("gw.atomos.yaml")).expect("no single file here");
-    std::fs::write(
-        at.join("atomos.project.yaml"),
-        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
-         Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: vpn\n    \
-         range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: sensor-hall\n          \
-         tunnel: split\n          address: 10.99.0.2\n          key: \
-         AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=\nmachines:\n  - name: gw\n    instances: one\n",
-    )
-    .expect("a project");
-    std::fs::write(
-        at.join("gw.atomos.yaml"),
-        "networks:\n  - network: vpn\n    role: provider\n  - network: uplink\n    role: consumer\n    \
-         address: dhcp\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
-         passphrase\n",
-    )
-    .expect("a machine");
-    let (ok, said) = run(
-        &at,
-        &["admin", "init", "ada", "--mail", "ada@example.org"],
-        &[PHRASE, PHRASE],
-    );
-    assert!(ok, "{said}");
-    atomos_config::recommended::write(&at).expect("its choices written");
-    as_its_bench(&at);
-    // Its way out is the settings', as its build is given them (Q-119).
-    let settings = common::fixtures::settings_binding_slots(&at, "gw", &["uplink"]);
-    // Before its key is made, the router names a secret the build makes --
-    // and the root its clock's NTS is served with (Q-263).
-    let (ok, said) = run(
-        &at,
-        &["validate", ".", "--settings", settings.as_str()],
-        &[],
-    );
-    assert!(
-        ok && said.contains("ca_issuing_gw (for networks.role)")
-            && said.contains("wireguard_vpn (for"),
-        "{said}"
-    );
-    let said = built_until_it_stops(&at, "gw.atomos.yaml");
-    assert!(
-        said.contains("Make ca_root, ca_issuing_gw, wireguard_vpn"),
-        "{said}"
-    );
-    assert!(at.join("atomos.project.keys/wireguard-vpn.pub").is_file());
-    let (ok, said) = run(
-        &at,
-        &[
-            "validate",
-            ".",
-            "--expectations",
-            "--settings",
-            settings.as_str(),
-        ],
-        &[],
-    );
-    assert!(ok, "{said}");
-    // The tunnel's key, the CA's root, and the receiver's key (decision
-    // 0098).
-    assert!(said.contains("3 named, all in the vault"), "{said}");
-    assert!(said.contains("vault:holds/wireguard_vpn"), "{said}");
-    assert!(
-        said.contains("networks.wireguard.peers.address:16") && said.contains("networks.name:10"),
-        "{said}"
-    );
-    assert!(!said.contains("vault-entry-unused"), "{said}");
-}
-
 /// The passphrase [`under_a_passphrase`] seals its vault under.
 const BEFORE_0057: &str = "the passphrase of a vault sealed before decision 0057";
 
@@ -2729,7 +2678,7 @@ const TESTS: &[Test] = &[
     },
     Test {
         name: "a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault",
-        body: a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault,
+        body: tunnel::a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault,
     },
     Test {
         name: "a_vault_of_another_form_beside_a_project_is_refused_and_never_taken",

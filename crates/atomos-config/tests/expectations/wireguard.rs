@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `WireGuard`: a device's pair, a tunnel's network, port and fields.
+//! `WireGuard`: a device joined as, a tunnel's network, port and fields.
 
 use std::collections::BTreeSet;
 
@@ -18,13 +18,15 @@ fn with_its_tunnel(blocks: &str, source: &str) -> atomos_config::schema::Config 
     on(blocks, source).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
 }
 
+/// Verifies: Q-251 (a device the test world makes the pair of is joined
+/// as), D-20261229-2152-19 (no other device's private half is anyone's but
+/// its own). Technique: partition -- a device whose written key is the test
+/// world's pair for it, split and whole, and one whose key is another's.
+/// Oracle: the decisions -- the prober joins as the first two, and reaches
+/// the world as the whole one (Q-197); nothing is claimed of the third.
 #[test]
-fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_whole() {
-    // Q-159: the prober joins as the device, with the file it was handed;
-    // where the device sends everything through the tunnel (Q-197), it
-    // reaches the world too. A device whose key is written has no file of
-    // its own to join with, and nothing is claimed of it here.
-    let mut config = with_its_tunnel(
+fn a_device_the_test_world_makes_the_pair_of_is_claimed_joined_as_it_and_out_where_whole() {
+    let config = with_its_tunnel(
         indoc! {"
             domain: office.example.com
             networks:
@@ -32,14 +34,14 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
                 internet: exposed
               - name: vpn
                 range: 10.99.0.0/24
-                wireguard:
+                vpn:
                   peers:
                     - name: sensor-hall
                       address: 10.99.0.2
-                      key: generate
+                      key: 1D/Om9uiKO+wSoe5Ki6wwVwcFSh25GCL7uiAVG+iKCM=
                     - name: roaming
                       address: 10.99.0.3
-                      key: generate
+                      key: oxWbvadMfZ9DItWGkShLdoHDV6eu+piFrTkatnUOFG4=
                       tunnel: full
                     - name: camera
                       address: 10.99.0.4
@@ -60,9 +62,6 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
               unlock: passphrase
         "},
     );
-    // The key the build made, as the build puts it beside `generate`.
-    config.wireguard[0].peers.value[0].made =
-        Some("+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=".to_owned());
     let claims = derive(&config);
     let ids: BTreeSet<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
     for id in [
@@ -93,22 +92,34 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
         .find(|claim| claim.id == "wireguard:joined/vpn/sensor-hall")
         .expect("claimed");
     assert_eq!(joined.level, Level::Four);
-    // Broken by taking the device off the tunnel, by the key it was made:
-    // the daemon's, over WireGuard's generic family.
+    // Broken by the machine's side of its preshared key changed, by its
+    // key: the daemon's, over WireGuard's generic family -- Noise's IKpsk2
+    // refuses a handshake whose two sides hold two keys (decision 0066).
     assert_eq!(
         joined.breaker,
-        Breaker::WireguardPeerRemoved {
+        Breaker::WireguardPresharedChanged {
             device: "vpn".to_owned(),
-            key: "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=".to_owned(),
+            key: "1D/Om9uiKO+wSoe5Ki6wwVwcFSh25GCL7uiAVG+iKCM=".to_owned(),
             outcome: Outcome::Silent,
         }
+    );
+    // That a device reaches the world through it, by taking the device off
+    // the tunnel.
+    let out = claims
+        .iter()
+        .find(|claim| claim.id == "wireguard:out/vpn/roaming")
+        .expect("claimed");
+    assert!(
+        matches!(&out.breaker, Breaker::WireguardPeerRemoved { device, .. } if device == "vpn"),
+        "{:?}",
+        out.breaker
     );
     // And the machine lets it in by that key, from its address alone.
     assert_eq!(
         check_of(&claims, "wireguard:peer/vpn/sensor-hall"),
         Check::WireguardPeer {
             device: "vpn".to_owned(),
-            key: Some("+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=".to_owned()),
+            key: Some("1D/Om9uiKO+wSoe5Ki6wwVwcFSh25GCL7uiAVG+iKCM=".to_owned()),
             exactly: true,
             allowed: vec!["10.99.0.2/32".to_owned()],
         }
@@ -128,7 +139,7 @@ fn a_tunnel_network_with_no_free_address_asks_nobody_s_unanswered() {
               - name: vpn
                 vlan: 10
                 range: 10.99.0.0/30
-                wireguard:
+                vpn:
                   peers:
                     - name: phone
                       address: 10.99.0.2
@@ -164,7 +175,7 @@ fn wireguard_under_a_vault_a_tpm_opens_is_built_as_under_any_other() {
             internet: exposed
           - name: vpn
             range: 10.99.0.0/24
-            wireguard:
+            vpn:
               peers:
                 - name: sensor-hall
                   address: 10.99.0.2
@@ -220,7 +231,7 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
                 internet: exposed
               - name: vpn
                 range: 10.99.0.0/24
-                wireguard:
+                vpn:
                   port: 51821
                   peers:
                     - name: sensor-hall
@@ -323,7 +334,7 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
     let blocks = |range: &str, vlan: &str| {
         format!(
             "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
-             vpn\n{vlan}    range: {range}\n    wireguard:\n      peers:\n        - name: \
+             vpn\n{vlan}    range: {range}\n    vpn:\n      peers:\n        - name: \
              phone\n          address: 10.99.0.2\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
         )
@@ -419,7 +430,7 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
                 internet: exposed
               - name: vpn
                 range: 10.99.0.0/24
-                wireguard:
+                vpn:
                   port: 51820
                   peers:
                     - name: sensor-hall
@@ -427,7 +438,7 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
                       key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=
               - name: office
                 range: 10.98.0.0/24
-                wireguard:
+                vpn:
                   port: 51821
                   peers:
                     - name: laptop
@@ -480,7 +491,7 @@ fn the_address_nobody_holds_is_nobody_s_the_configuration_knows() {
                 vlan: 10
                 range: 192.168.10.0/24
                 dhcp: 192.168.10.5-192.168.10.200
-                wireguard:
+                vpn:
                   peers:
                     - name: branch-office
                       address: 192.168.10.2
@@ -522,7 +533,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
               - name: headquarters
                 vlan: 10
                 range: 192.168.10.0/24
-                wireguard:
+                vpn:
                   peers:
                     - name: branch-office
                       address: 192.168.10.201
@@ -628,7 +639,7 @@ fn a_tunnel_the_machine_provides_is_no_link_its_discovery_reaches() {
                 internet: exposed
               - name: vpn
                 range: 10.99.0.0/24
-                wireguard:
+                vpn:
                   peers:
                     - name: camera
                       address: 10.99.0.4
@@ -671,7 +682,7 @@ fn a_tunnel_s_seal_on_a_dial_is_asked_by_the_device_the_dial_runs_over() {
             vlan: 7
           - name: vpn
             range: 10.99.0.0/24
-            wireguard:
+            vpn:
               peers:
                 - name: camera
                   address: 10.99.0.4

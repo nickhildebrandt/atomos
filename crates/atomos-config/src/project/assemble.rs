@@ -695,7 +695,7 @@ fn written_of_the_tunnels(
             lines.extend(peer.tunnel.as_ref().map(at));
         }
         for line in lines {
-            take(line, "wireguard", "networks.wireguard");
+            take(line, "wireguard", "networks.vpn");
         }
     }
 }

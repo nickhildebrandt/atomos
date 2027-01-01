@@ -11,8 +11,10 @@
 //!
 //! The server's key is the vault's, made by the build where it lacks it. A peer is
 //! a device or a site -- a sensor, a camera, a branch office's router -- and
-//! never a person (Q-183): its key is written here as its public half, or
-//! `generate` for a pair the build makes once and hands over (decision 0013).
+//! never a person (Q-183): a foreign device written in the project, its key
+//! written here as its public half and nothing else (D-20261229-2152-19). Its
+//! private half is the device's own, or made by `atomos vpn add` in memory and
+//! shown once, and never stored (Q-487, Q-489): no build makes or keeps it.
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
@@ -24,8 +26,33 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 /// `WireGuard`'s own port, which a client expects where nobody says otherwise.
 pub const DEFAULT_PORT: u16 = 51_820;
 
-/// What a peer's key is written as when the build is to make the pair.
-pub const GENERATE: &str = "generate";
+/// The word a peer's key was written as for a pair the build made, which
+/// it makes no more (D-20261229-2152-19): refused where it is written,
+/// naming the decision and the command that makes a device's pair
+/// (decision 0082).
+const GENERATE: &str = "generate";
+
+/// What the vault entry of a device's preshared key begins with: the
+/// `WireGuard` keys' own word, and what the entry holds.
+const PRESHARED_ENTRY: &str = "wireguard_preshared_";
+
+/// The vault entry the preshared key of the device `peer` on `network` is
+/// kept under in the project's vault (decision 0066 as amended 2026-12-20,
+/// R-50; D-20261229-2152-20 as amended 2026-12-31): under the device's name
+/// and its network's, which no other entry has -- a network's name is no
+/// link's, and neither holds an underscore -- and which says what it
+/// holds, never a private half (Q-487).
+#[must_use]
+pub fn preshared_entry(network: &str, peer: &str) -> String {
+    format!("{PRESHARED_ENTRY}{network}_{peer}")
+}
+
+/// The network and the device of the vault entry `entry`, where it is a
+/// device's preshared key's ([`preshared_entry`]); none for any other.
+#[must_use]
+pub fn preshared_of(entry: &str) -> Option<(&str, &str)> {
+    entry.strip_prefix(PRESHARED_ENTRY)?.split_once('_')
+}
 
 /// One access: a network, the port it is reached on, and who may join it --
 /// the tunnel the project's network declares, at the machine that provides
@@ -65,20 +92,13 @@ pub struct Peer {
     /// network's rules know it by.
     pub address: Spanned<String>,
 
-    /// Its key: the public half, as `wg pubkey` prints it, or `generate`.
+    /// Its key: the public half, as `wg pubkey` prints it.
     pub key: Spanned<String>,
 
     /// What it sends through the tunnel: the network alone, unless written
     /// (Q-158, Q-197).
     #[serde(default)]
     pub tunnel: Option<Spanned<Tunnel>>,
-
-    /// The public half of the pair the build made, where its key is
-    /// `generate` and the build has made it: never written in a file, put
-    /// here before the configuration is bound, as the profile and the claims
-    /// name a peer by its key.
-    #[serde(skip)]
-    pub made: Option<String>,
 }
 
 impl Described for Peer {
@@ -89,7 +109,6 @@ impl Described for Peer {
                 address,
                 key,
                 tunnel,
-                made: _,
             }) => (Some(name), Some(address), Some(key), Some(tunnel)),
             None => (None, None, None, None),
         };
@@ -119,9 +138,10 @@ impl Described for Peer {
                     "key",
                     Kind::Fact,
                     Absence::Refused(
-                        "its public key, or `generate`: which of the two is the operator's to say",
+                        "its public key, which the device made or `atomos vpn add` made and \
+                         wrote",
                     ),
-                    "Its key: the public half, as `wg pubkey` prints it, or `generate`.",
+                    "Its key: the public half, as `wg pubkey` prints it.",
                 ),
                 Field::of(
                     tunnel,
@@ -175,20 +195,6 @@ impl Tunnel {
 }
 
 impl Peer {
-    /// Whether the build is to make this peer's pair.
-    #[must_use]
-    pub fn generated(&self) -> bool {
-        self.key.value == GENERATE
-    }
-
-    /// Its public half: the one written, or the one the build made --
-    /// `generate` itself where nothing was made, as `atomos validate` makes
-    /// nothing.
-    #[must_use]
-    pub fn public_key(&self) -> &str {
-        self.made.as_deref().unwrap_or(&self.key.value)
-    }
-
     /// Whether everything it sends goes through the tunnel.
     #[must_use]
     pub fn whole_tunnel(&self) -> bool {
@@ -224,6 +230,19 @@ pub(super) fn validate(path: &str, accesses: &[WireGuard]) -> Result<(), Error> 
         let mut seen: Vec<&str> = Vec::with_capacity(access.peers.value.len());
         for peer in &access.peers.value {
             validate_peer(path, peer)?;
+            let entry = preshared_entry(&access.network.value, &peer.name.value);
+            if let Err(why) = atomos_vault::usable_name(&entry) {
+                return Err(invalid(
+                    path,
+                    at(&peer.name),
+                    "wireguard.peers.name",
+                    "too long beside its network's name for the vault entry of its preshared key",
+                    "a device's name and its network's, together at most 43 characters",
+                    format!("{entry:?}: {}", atomos_error::said(&why)),
+                    "give the device a shorter name: its preshared key is kept in the project's \
+                     vault under both names (decision 0066)",
+                ));
+            }
             if seen.contains(&peer.name.value.as_str()) {
                 return Err(invalid(
                     path,
@@ -249,7 +268,7 @@ fn validate_peer(path: &str, peer: &Peer) -> Result<(), Error> {
         "wireguard.peers.name",
         &peer.name,
         atomos_brake::kept::NAME,
-        "names the files the build writes for the device; branch-office, say",
+        "names the device, and the vault entry of its preshared key; branch-office, say",
     )?;
     if super::networks::parse_octets(&peer.address.value).is_none() {
         return Err(invalid(
@@ -262,21 +281,33 @@ fn validate_peer(path: &str, peer: &Peer) -> Result<(), Error> {
             "a peer is one address, which it sends from and the network's rules know it by",
         ));
     }
-    if !peer.generated() && !public_key(&peer.key.value) {
+    if peer.key.value == GENERATE {
         return Err(invalid(
             path,
             at(&peer.key),
             "wireguard.peers.key",
-            "neither a WireGuard public key nor `generate`",
-            "the device's public key, 44 characters of base64 as `wg pubkey` prints it, or \
-             `generate`",
+            "`generate` is no key: a build makes no device's pair (D-20261229-2152-19)",
+            "the device's public key, 44 characters of base64 as `wg pubkey` prints it",
+            format!("{GENERATE:?}"),
+            "write the public half the device made; where it makes none, `atomos vpn add` \
+             makes its pair in memory, writes the public half here and shows the device's \
+             configuration once -- its private half is never stored (Q-487, Q-489)",
+        ));
+    }
+    if !public_key(&peer.key.value) {
+        return Err(invalid(
+            path,
+            at(&peer.key),
+            "wireguard.peers.key",
+            "not a WireGuard public key",
+            "the device's public key, 44 characters of base64 as `wg pubkey` prints it",
             // Never the value: what a person pastes here by mistake is the
             // device's private key (D-20261225-0413-6).
             "a value, not repeated here: a key written in this place may be the device's \
              private one"
                 .to_owned(),
-            "write the public half the device made — never its private key, which stays on \
-             the device — or `generate` for a pair the build makes and hands over once",
+            "write the public half the device made -- never its private key, which stays on \
+             the device -- or let `atomos vpn add` make the pair and write it",
         ));
     }
     Ok(())
