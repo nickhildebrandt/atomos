@@ -1,6 +1,7 @@
 # 0415 -- One revocation list on every machine: Mozilla's CRLite and OneCRL, verified by Mozilla's own signature, and the register's standing, asked by one check for every program
 
-**Date:** 2026-12-28 · **Status:** accepted; the aim the owner's (web-2,
+**Date:** 2026-12-28 · **Status:** amended (2026-12-31 by the block
+47-registeranswer, item 6; below); accepted; the aim the owner's (web-2,
 2026-12-27 15:55, D-20261227-1555-6: "das ist ja keine Browser-Sache ...
 zentral ... vielleicht sogar auf den Images ... dass wir mit diesen
 Servern keine Verbindung eingehen ... fuer unsere Zertifikatsverwaltung
@@ -24,7 +25,19 @@ the register for devices' and service certificates, by the table of
 standing of item 6 below, every issuer and RADIUS reading a subject's
 standing from that table -- is written into 0379 by 47-registeranswer,
 the block that compiles the table, as the study's build order B6 and the
-coordinator's ruling D-20261228-0255 give it) · **Research:** the
+coordinator's ruling D-20261228-0255 give it) · **Amended by:** the
+coordinator's K21 on the coldstart study (rulings-1229-2332), his r29 L4
+(b) and L2 on simpler-r30, D-20261230-0023, his ruling of 2026-12-29
+23:52 (the table's place), his ruling 1 on the block's review of
+2026-12-31 (kept across starts, compiled entry by entry), simpler-r53's
+finding 7 (the receiver's key) and acts-r20 (a revoke without a plane),
+written 2026-12-31 by the block 47-registeranswer (item 6: the table's
+form, its one list of locked keys, its place, and a project without a
+plane carrying it in its image) ·
+**Amends:**
+[decision 0094](0094-one-state-model.md) (the table of standing a kept
+place, on the ESP where no pool is; 2026-12-31) ·
+**Research:** the
 study certificaterevocation's report (`certificaterevocation-report.md`,
 sections 3 to 8), kept in the coordination
 
@@ -384,6 +397,59 @@ longest issuer's name was 272 bytes, the longest serial 21.
      row are two answers: no table is "not known" and admits, as for every
      chain; a table without an administrator's row refuses that
      administrator alone. Neither locks every administrator out.
+
+   > **Amended 2026-12-31** (simpler-r14's addendum item 2 to 47-registeranswer; the coldstart
+   > study's K21, whose amendment of this item the coordinator accepted, rulings-1229-2332.md;
+   > his r29 L4 (b) and L2 on simpler-r30; D-20261230-0023; written by the block
+   > 47-registeranswer): **one table of standing per machine**, the file
+   > `atomos-revocation-project`, which every reader of standing reads -- TLS, every issuer,
+   > RADIUS, the SSH door, the link agent, the updater -- and none compiles a second. Its form
+   > (`atomos_revocation::standing`): its moment; **its rows**, the SHA-256 of each
+   > `SubjectPublicKeyInfo` of the issuers and long-lived subject keys the register holds
+   > admitted and unlocked -- devices, guests, foreign devices, plane instances, issuing
+   > authorities, services --, each with its subject's kind and role and, where the register
+   > names it, its public key (a foreign device's `WireGuard` key); and **its one list of
+   > locked keys**, every key the register withdrew -- each key of a subject of those kinds
+   > locked, revoked, wiped, suspended or superseded, which its issuer would otherwise still
+   > vouch for -- and the digest of every leaf key the register holds locked, suspended or
+   > removed -- a person's SSH key, an administrator's key, a backup's client key, each by the
+   > SHA-256 of its public encoding in its own form --, each with the act that last decided it. The list
+   > grants nothing; issuers stay rows, so the table of revoked keys this record's Alternatives
+   > refuse is not made. **A leaf stands by its issuer's standing and its own validity and is
+   > never a row**: a chain to the project's root holding a key the list holds is refused, and
+   > one whose issuer is no row; its leaf stands as a row of its own or by its issuer, whose
+   > chain's verification judged its validity. No administrator's key is ever a row
+   > (D-20261230-0023): an administrator is judged by the chain of the credential an act carries
+   > to the project's root, and refused where the list holds its key. A table holds a row or a
+   > locked key at least: it is never shortened to nothing. **In a project without a plane** the
+   > table no longer comes with each push (no version is pushed and no machine listens for
+   > updates, D-20261229-2152-3, D-20261230-0028): the command line compiles the table from the
+   > register's logged entries as it builds every image, and the image carries the table -- never
+   > the register's log, whose grants name the administrators' keys --; every start of the
+   > machine installs it, never over a table of a later moment, the last good table kept where
+   > it is not installed ([0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md) items 9 and 15 as amended on 2026-12-31). A format changed
+   > before 1.0 needs no migration (decision 0082). **Where it lies** (the coordinator's ruling
+   > of 2026-12-29 23:52; his ruling 1 (a) on the block's review, 2026-12-31): at
+   > `/var/lib/atomos/standing/project` (`atomos_revocation::standing::{DIRECTORY, PATH}`), a
+   > directory of its own the image lays, its writer's, which no list's fetcher writes; kept
+   > across starts -- a dataset of the state model on a machine with a pool; where it has none, a
+   > copy on its ESP, which nothing signs and so only ever restricts the image's table at a start
+   > (the rows both hold, the keys either locks, the image's own locks held first) --, so that a
+   > fallback to an older version keeps what the later table locked and the last good one
+   > outlives a restart; a table planted on the ESP lifts nothing, but withholds the image's rows
+   > until it is taken away by hand, and every start it restricts says so (`standing-restricted`). **Entry by entry** (his ruling 1
+   > on the review, item 3): an entry of the register's log that does not read or that its rule
+   > refuses grants nothing, locks its subject's keys, and is named in what the build says.
+   > **The receiver's key** (simpler-r53's finding 7): the key each machine's update receiver is
+   > taken by is a row beside its device's where the device stands, for each machine without a
+   > plane whose receiver stands, locked where the register withdrew the device -- no row of a
+   > class's device until the coordinator rules (06-classhandin) --; the read door's key is that
+   > same row. **A revoke without a plane** (acts-r20, on the coordinator's ruling of 2026-12-31
+   > 12:2x, archreview-r160-7 (c)): where a plane serves the table, the register's revoke of a
+   > device refuses its project peer at once on every router of the project, as D-20261231-0645
+   > says; without a plane the router's table comes with the image, so a revoke there takes
+   > effect with the next version, which is a security-critical version and so enforces its
+   > restart within the project's time frame (D-20261229-2152-4).
 
 7. **Late or missing is said, never passed in silence, and never enforced**
    (D-20261223-0423-2, "detect and warn"; 0379 item 8). Every verdict

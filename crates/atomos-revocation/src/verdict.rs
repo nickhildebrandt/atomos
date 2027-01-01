@@ -94,7 +94,8 @@ impl<'a> Chain<'a> {
 
 /// The one call (decision 0415 item 5): `chain` asked of the part its
 /// anchor names -- a chain to the project's root of the register's
-/// standing, every certificate's key held or the chain revoked; a chain of
+/// standing, no certificate's key locked and every issuer a row, the leaf
+/// a row or standing by its issuer, or the chain revoked; a chain of
 /// the public web of OneCRL for every certificate and of CRLite for the
 /// leaf, any revocation revoking it; an organisation's chain not known
 /// until its revocation lists are configured.

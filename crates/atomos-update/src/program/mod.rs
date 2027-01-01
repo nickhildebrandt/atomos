@@ -23,6 +23,8 @@
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output -- the version written and not yet run among it, and its deadline, as its reason says them ([`Machine::waiting`]), and whether the restart's wait marked that it waits ([`Machine::waited_for`]) or, where it did not, its last words in the machine's journal since ([`crate::waited`]) --, 0 -- also where its reader ended the connection first, said at debug (CONTRIBUTING §6) --; 1 where it could not be read or its connection failed on its own side, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
+//! | `atomos-update standing` | `atomos-update-standing.service`, at every start, on a machine with a pool whose image carries a table of standing -- a project without a plane, whose command line compiles it from the register as it builds (decisions 0379 and 0415, amended 2026-12-31) -- the table's own place a dataset of the pool | installs the image's table as the machine's, whole ([`crate::standing`]), said with what it holds; where it does not read, is of an earlier moment than the table installed or cannot be written, the last good table kept and why said as a warning with that table's age, or that its age is not known where no clock read; 0 either way: a table not installed is said, never enforced |
+//! | `atomos-update standing esp` | the same unit, on such a machine without a pool | as `standing`, the image's table restricted by the later one the ESP keeps (`EFI/ATOMOS/standing`) -- the rows both hold and the keys either locks, at the image's moment, so that a fallback keeps what a later version locked and a table planted on the ESP lifts nothing --, and the image's table kept on the ESP once it is installed and the later; one the ESP cannot keep said as a warning |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097), by the clocks read now and the time service's first answer on whether the clock is set ([`crate::clock`]): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0 -- also where the connection carried what is no call, said at debug (CONTRIBUTING §6) --; 1 where its stream failed on its own side |
@@ -63,7 +65,9 @@ use crate::kept::{Kept, Unkept};
 use crate::machine::{Machine, Restart, Sensing, SlotName};
 use crate::push::{Pushed, Verdict};
 use crate::source;
+use crate::standing::Keeping;
 use crate::written;
+use installed::standing;
 
 /// What `take` exits with where it took nothing and nothing is wrong with
 /// the machine: what its unit counts as a success (`SuccessExitStatus=`),
@@ -524,6 +528,22 @@ pub const MODES: &[Mode] = &[
         reads_clocks: true,
         says_its_act_done: false,
         run: |machine, context, given, _, _| brake_keep(machine, context, given[0], false),
+    },
+    Mode {
+        words: &["standing"],
+        starter: Starter::Unit,
+        says_held: true,
+        reads_clocks: true,
+        says_its_act_done: false,
+        run: |machine, context, _, _, _| standing(machine, context, Keeping::Place, &mut Process),
+    },
+    Mode {
+        words: &["standing", "esp"],
+        starter: Starter::Unit,
+        says_held: true,
+        reads_clocks: true,
+        says_its_act_done: false,
+        run: |machine, context, _, _, _| standing(machine, context, Keeping::Esp, &mut Process),
     },
     Mode {
         words: &["slot-of", "<device>"],
@@ -2838,6 +2858,7 @@ fn refusal(error: &written::Error) -> Option<&'static atomos_catalogue::Entry> {
         written::Error::RankedBehind { .. } | written::Error::Unentered { .. } => {
             &update::UPDATE_RANKED_BEHIND
         }
+        written::Error::Braked(crate::braked::Error::SignerLocked { .. }) => &update::SIGNER_LOCKED,
         written::Error::Refused(Refusal::Twin { .. })
         | written::Error::Asked { .. }
         | written::Error::Cut { .. }
@@ -2967,5 +2988,6 @@ fn receive(machine: &Machine, context: &Context) -> u8 {
     })
 }
 
+mod installed;
 #[cfg(test)]
 mod tests;
