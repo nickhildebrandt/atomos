@@ -40,6 +40,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("bash", "bash"),
     ("busctl", "systemd"),
     ("cat", "coreutils"),
+    // The command line's formats in run0's session, each its own program
+    // (`system:locale/command_line/dates` and `/numbers`, and `/messages`
+    // by `ls`).
+    ("date", "coreutils"),
     ("dig", "bind9-dnsutils"),
     ("env", "coreutils"),
     ("find", "findutils"),
@@ -50,6 +54,7 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("iw", "iw"),
     ("journalctl", "systemd"),
     ("locale", "libc-bin"),
+    ("ls", "coreutils"),
     ("man", "man-db"),
     ("nft", "nftables"),
     ("nmcli", "network-manager"),
@@ -57,6 +62,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     // PipeWire's configuration, every drop-in merged as the server merges
     // them (`media:sound/clock/*`): Debian's `pipewire` depends on it.
     ("pw-config", "pipewire-bin"),
+    ("printf", "coreutils"),
+    // A command run in run0's session, as root asks for it: the command
+    // line's locale (`system:locale/command_line/*`, decision 0413 point 6).
+    ("run0", "systemd"),
     // A command run as another, to be refused as that other is.
     ("setpriv", "util-linux"),
     ("runuser", "util-linux"),
@@ -119,10 +128,10 @@ fn every_command_a_claim_asks_names_a_program_the_machine_has() {
                 })
                 .flatten()
                 .filter(|bounded| !bounded.starts_with('/'));
-            // And what `setpriv` runs as another, the first word after its
-            // options, which the claims write as `--option=value` -- none
-            // at all a program no machine has.
-            let as_another = (program == "setpriv").then(|| {
+            // And what `setpriv` runs as another, or `run0` in its session,
+            // the first word after its options, which the claims write as
+            // `--option=value` -- none at all a program no machine has.
+            let as_another = (program == "setpriv" || program == "run0").then(|| {
                 argv.iter()
                     .skip(1)
                     .map(String::as_str)
