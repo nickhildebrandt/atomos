@@ -263,6 +263,19 @@ impl Facts {
     }
 }
 
+/// The place of the machine `name`, whose file `file` is, in the plane's
+/// order of `project`, its plane `plane`: lower is better -- off the
+/// perimeter, without a desktop session, with a redundant pool, never
+/// sleeping. The sites' agreement group seats its member and its learner
+/// of a site by this one order ([`super::sitesgroup`]).
+pub(crate) fn plane_order(
+    project: &Project,
+    (name, file): (&str, &ImageFile),
+    plane: Option<&str>,
+) -> (bool, bool, bool, bool) {
+    Facts::of(project, (name, file), plane).rank(Placement::Plane)
+}
+
 /// The machine of `files` the placement model puts `placement` of `project`
 /// on, its plane, written or recommended, `plane`: a single machine
 /// (`instances: one`) -- with a pool, for builds and tests; for the plane a

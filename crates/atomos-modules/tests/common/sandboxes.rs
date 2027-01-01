@@ -55,6 +55,20 @@ pub(crate) struct Months;
 /// What stands in for k3s's binary.
 pub(crate) const K3S: &[u8] = b"k3s, as a test's build stands it in\n";
 
+/// etcd's program, as a test's build stands it in: a test's build reads no
+/// archive, and its sandbox hands the program of etcd's ([`Months`]).
+pub(crate) const ETCD: &[u8] = b"etcd, as a test's build stands it in\n";
+
+/// etcd's release archive pinned at its address, as the module pins it.
+pub(crate) fn etcd_pinned() -> Pin {
+    let archive = atomos_modules::sitesgroup::ARCHIVE;
+    Pin {
+        url: archive.template.to_owned(),
+        sha256: archive.sha256.unwrap_or_default().to_owned(),
+        size: archive.most,
+    }
+}
+
 /// What stands in for the faces' licence.
 pub(crate) const OFL: &[u8] = b"SIL Open Font License, as a test's build stands it in\n";
 
@@ -143,6 +157,13 @@ impl Downloads for Months {
         );
         if (name, entry) == fonts {
             return Ok(OFL.to_vec());
+        }
+        let etcd = (
+            atomos_modules::sitesgroup::ARCHIVE.name,
+            &atomos_modules::sitesgroup::PROGRAM,
+        );
+        if (name, entry) == etcd {
+            return Ok(ETCD.to_vec());
         }
         Shown::ScreenAndDocuments
             .faces()

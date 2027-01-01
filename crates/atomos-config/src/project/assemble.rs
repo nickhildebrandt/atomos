@@ -233,6 +233,9 @@ fn assemble_one(
         // Its cluster and the members' names; their network and addresses
         // once every machine is assembled (`cluster::clustered`).
         cluster: cluster::provisional(project, entry),
+        // Its seat of the sites' agreement group, once every machine is
+        // assembled (`sitesgroup::seated`).
+        sites_group: None,
     };
     if many {
         nothing_of_one_in_a_class(path, &config)?;
@@ -1315,13 +1318,12 @@ pub(super) fn assemble_without<'p>(
         .collect();
     let named = network_plan::addresses_from_names(project, project_path, &attached)?;
     network_plan::handed_where_handed_out(project, &read)?;
-    let management = {
-        let files: Vec<(&Entry, &str, &ImageFile)> = read
-            .iter()
-            .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
-            .collect();
-        plane::managed(project, &files)
-    };
+    let files: Vec<(&Entry, &str, &ImageFile)> = read
+        .iter()
+        .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
+        .collect();
+    let management = plane::managed(project, &files);
+    let seats = super::sitesgroup::seats(project, &files);
     // Every machine assembled, each one refused said: one machine's
     // mistake is no reason to keep quiet about another's.
     let mut assembled = Vec::new();
@@ -1365,6 +1367,7 @@ pub(super) fn assemble_without<'p>(
     cluster::clustered(project, project_path, &mut assembled, &left_out)?;
     introduce::introduce(&mut assembled)?;
     links::linked(project, project_path, &mut assembled)?;
+    super::sitesgroup::seated((project, project_path), &seats, &mut assembled)?;
     backups::derived(
         project,
         project_path,

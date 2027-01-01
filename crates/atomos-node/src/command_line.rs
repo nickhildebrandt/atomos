@@ -18,7 +18,11 @@
 //!   site's cluster does around k3s's start ([`crate::cluster`],
 //!   [`crate::pods`]);
 //! - `cluster-tasks GROUP LOGS`: the pods of a member watched for one
-//!   that reaches its bound of tasks ([`crate::pod_tasks`]).
+//!   that reaches its bound of tasks ([`crate::pod_tasks`]);
+//! - `sites-member anchor|start|promote`, `sites-member found MACHINE
+//!   VOTER...`, `sites-member replace MEMBER LEARNER planned|unplanned`:
+//!   what a seat of the sites' agreement group does around etcd's start
+//!   and to take a seat ([`crate::sites`]).
 //!
 //! [`role`] reads an invocation of the tree as the [`Role`] the program
 //! runs.
@@ -35,6 +39,7 @@ use atomos_arguments::{
 
 use crate::cluster::Told;
 use crate::pods::Network;
+use crate::sites::loss::Loss;
 
 /// The agent's command line.
 pub static COMMAND_LINE: Program = Program {
@@ -51,9 +56,10 @@ static ROOT: Command = Command {
     description: "The agent every machine runs: it ships the machine's journal and the metrics \
                   of atomos's own programs, and on a member of a site's cluster lays the \
                   cluster's authorities down, says how k3s joins, tells its pool's record that \
-                  etcd is up, says the addresses its pods send from, and says each pod that \
-                  reaches its bound of tasks. Its units start each command; what it says goes \
-                  to the journal.",
+                  etcd is up, says the addresses its pods send from, says each pod that reaches \
+                  its bound of tasks, and on a seat of the sites' agreement group holds its \
+                  member's state to the TPM and starts, founds and changes the group. Its units \
+                  start each command; what it says goes to the journal.",
     commands: &[
         &SHIP_JOURNAL,
         &SHIP_METRICS,
@@ -64,6 +70,7 @@ static ROOT: Command = Command {
         &CLUSTER_FOUNDED,
         &CLUSTER_PODS,
         &CLUSTER_TASKS,
+        &SITES_MEMBER,
     ],
     exits: &EXITS,
     ..Command::named("atomos-node", "Ship the machine's journal and metrics")
@@ -230,6 +237,100 @@ pub static CLUSTER_TASKS: Command = Command {
     )
 };
 
+/// `sites-member`.
+pub static SITES_MEMBER: Command = Command {
+    description: "What a seat of the sites' agreement group does: holds its member's state to \
+                  its TPM counter, decides how its etcd starts, founds the group, and takes a \
+                  seat by changes of the voter set.",
+    commands: &[
+        &SITES_ANCHOR,
+        &SITES_START,
+        &SITES_FOUND,
+        &SITES_PROMOTE,
+        &SITES_REPLACE,
+    ],
+    exits: &EXITS,
+    ..Command::named(
+        "sites-member",
+        "Hold, start and change a seat of the sites' group",
+    )
+};
+
+/// `sites-member anchor`.
+pub static SITES_ANCHOR: Command = Command {
+    description: "Holds the member's etcd state to its counter in the TPM: begins the counter \
+                  on a first start, raises it past the state kept, and refuses a state behind \
+                  it.",
+    exits: &EXITS,
+    ..Command::named("anchor", "Hold the member's state to its TPM counter")
+};
+
+/// `sites-member start`.
+pub static SITES_START: Command = Command {
+    description: "Decides how the member's etcd starts -- on the data it keeps, founding the \
+                  group, or joining it -- and lays that where etcd's unit reads it.",
+    exits: &EXITS,
+    ..Command::named("start", "Decide and lay how the member's etcd starts")
+};
+
+/// `sites-member found MACHINE VOTER...`.
+pub static SITES_FOUND: Command = Command {
+    description: "Founds the group anew on the machine named, with the voters named, where no \
+                  other seat answers.",
+    operands: &[
+        Operand::new(
+            Argument::new("MACHINE", Kind::Text),
+            Arity::One,
+            "the machine the group is founded on",
+        ),
+        Operand::new(
+            Argument::new("VOTER", Kind::Text),
+            Arity::Some,
+            "a machine that votes in the founded group",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("found", "Found the sites' group anew")
+};
+
+/// `sites-member promote`.
+pub static SITES_PROMOTE: Command = Command {
+    description: "Promotes this seat's learner to its site's voter once it has caught up.",
+    exits: &EXITS,
+    ..Command::named("promote", "Promote this seat's learner to a voter")
+};
+
+/// How a member was lost, by its words.
+impl Choice for Loss {
+    const NAMES: &'static [&'static [&'static str]] = &[&["planned"], &["unplanned"]];
+    const VALUES: &'static [Self] = &[Self::Planned, Self::Unplanned];
+}
+
+/// `sites-member replace MEMBER LEARNER LOSS`.
+pub static SITES_REPLACE: Command = Command {
+    description: "Gives a lost member's seat to its site's learner, by changes of the voter set \
+                  made one at a time.",
+    operands: &[
+        Operand::new(
+            Argument::new("MEMBER", Kind::Text),
+            Arity::One,
+            "the member whose seat is taken",
+        ),
+        Operand::new(
+            Argument::new("LEARNER", Kind::Text),
+            Arity::One,
+            "the learner that takes it",
+        ),
+        Operand::new(
+            Argument::choice::<Loss>("LOSS"),
+            Arity::One,
+            "planned: the member still answers; unplanned: it was lost without warning",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named("replace", "Give a lost member's seat to its learner")
+};
+
 /// What the program runs, as its command line says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
@@ -252,6 +353,11 @@ pub enum Role {
     /// `cluster-tasks`: the pods' group, and the kubelet's directory of
     /// their logs.
     ClusterTasks(PathBuf, PathBuf),
+    /// `sites-member anchor`.
+    SitesAnchor,
+    /// `sites-member start`, `found`, `promote` or `replace`: its words,
+    /// as [`crate::sites::step`] reads them.
+    SitesStep(Vec<String>),
 }
 
 /// The role `invocation` asks for; none where it names no command of the
@@ -289,6 +395,31 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
             PathBuf::from(group),
             PathBuf::from(logs),
         ))
+    } else if std::ptr::eq(command, &raw const SITES_ANCHOR) {
+        Some(Role::SitesAnchor)
+    } else if std::ptr::eq(command, &raw const SITES_START) {
+        Some(Role::SitesStep(vec!["start".to_owned()]))
+    } else if std::ptr::eq(command, &raw const SITES_PROMOTE) {
+        Some(Role::SitesStep(vec!["promote".to_owned()]))
+    } else if std::ptr::eq(command, &raw const SITES_FOUND) {
+        let on = invocation.operand::<String>(0).ok()?.into_iter().next()?;
+        let voters = invocation.operand::<String>(1).ok()?;
+        Some(Role::SitesStep(
+            ["found".to_owned(), on].into_iter().chain(voters).collect(),
+        ))
+    } else if std::ptr::eq(command, &raw const SITES_REPLACE) {
+        let member = invocation.operand::<String>(0).ok()?.into_iter().next()?;
+        let learner = invocation.operand::<String>(1).ok()?.into_iter().next()?;
+        let loss = match invocation.operand::<Loss>(2).ok()?.into_iter().next()? {
+            Loss::Planned => "planned",
+            Loss::Unplanned => "unplanned",
+        };
+        Some(Role::SitesStep(vec![
+            "replace".to_owned(),
+            member,
+            learner,
+            loss.to_owned(),
+        ]))
     } else {
         None
     }
@@ -321,14 +452,15 @@ mod tests {
 
     /// Verifies: REQ-ARG-17. Technique: partition, boundary -- each
     /// command; a founder with two others and a member with none; a range
-    /// given as a network and as an address in it, and 0 seconds. Oracle:
-    /// specification (decision 0148's join; a range is the network its
-    /// address is in).
+    /// given as a network and as an address in it, and 0 seconds; each step
+    /// of a seat, a founding with two voters and a takeover unplanned.
+    /// Oracle: specification (decision 0148's join; a range is the network
+    /// its address is in; the words `sites::step` reads).
     #[test]
     fn every_command_is_reached_with_its_operands() {
         let others = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
         let range = |text| Network::read(text).unwrap_or_else(|| panic!("{text}"));
-        let cases: [(&[&str], Role); 11] = [
+        let cases: [(&[&str], Role); 16] = [
             (&["ship-journal"], Role::ShipJournal),
             (&["ship-metrics"], Role::ShipMetrics),
             (&["observe-isolation"], Role::ObserveIsolation),
@@ -364,6 +496,35 @@ mod tests {
                     std::path::PathBuf::from("/var/log/pods"),
                 ),
             ),
+            (&["sites-member", "anchor"], Role::SitesAnchor),
+            (
+                &["sites-member", "start"],
+                Role::SitesStep(others(&["start"])),
+            ),
+            (
+                &["sites-member", "promote"],
+                Role::SitesStep(others(&["promote"])),
+            ),
+            (
+                &[
+                    "sites-member",
+                    "found",
+                    "gw-berlin",
+                    "gw-berlin",
+                    "gw-hamburg",
+                ],
+                Role::SitesStep(others(&["found", "gw-berlin", "gw-berlin", "gw-hamburg"])),
+            ),
+            (
+                &[
+                    "sites-member",
+                    "replace",
+                    "gw-berlin",
+                    "srv-berlin",
+                    "unplanned",
+                ],
+                Role::SitesStep(others(&["replace", "gw-berlin", "srv-berlin", "unplanned"])),
+            ),
         ];
         for (words, expected) in cases {
             assert_eq!(played(words), Ok(Some(expected)), "{words:?}");
@@ -373,11 +534,12 @@ mod tests {
     /// Verifies: REQ-ARG-17. Technique: partition -- no command, an unknown
     /// one, a word more, an operand missing, a standing of no word, an
     /// address that is none, a range without its length, seconds that are
-    /// none and seconds with a sign. Oracle: specification (GNU's refusals,
+    /// none and seconds with a sign, a loss of no word. Oracle:
+    /// specification (GNU's refusals,
     /// as `atomos-arguments` words them).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
-        let cases: [(&[&str], &str); 17] = [
+        let cases: [(&[&str], &str); 19] = [
             (&[], "missing command"),
             (&["upload"], "unknown command 'upload'"),
             (
@@ -417,6 +579,18 @@ mod tests {
                 &["cluster-tasks", "kubepods.slice", "/var/log/pods", "now"],
                 "extra operand 'now'",
             ),
+            (&["sites-member", "anchor", "now"], "extra operand 'now'"),
+            (
+                &[
+                    "sites-member",
+                    "replace",
+                    "gw-berlin",
+                    "srv-berlin",
+                    "sideways",
+                ],
+                "invalid argument 'sideways' for 'LOSS'\nValid arguments are:\n  - \
+                 'planned'\n  - 'unplanned'",
+            ),
         ];
         for (words, why) in cases {
             let refused = played(words).err();
@@ -429,7 +603,8 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: boundary -- an invocation of the
-    /// root, and of `cluster-join` and `cluster-pods` with no operand,
+    /// root, and of `cluster-join`, `cluster-pods`, `sites-member found` and
+    /// `sites-member replace` with no operand,
     /// which only a hand-made invocation is. Oracle: specification (no
     /// role: the program ends with the usage status).
     #[test]
@@ -453,6 +628,12 @@ mod tests {
             role(&of(vec![COMMAND_LINE.root, &super::CLUSTER_TASKS])),
             None
         );
+        for command in [&super::SITES_FOUND, &super::SITES_REPLACE] {
+            assert_eq!(
+                role(&of(vec![COMMAND_LINE.root, &super::SITES_MEMBER, command])),
+                None
+            );
+        }
         let ranged = Invocation {
             operands: vec!["10.42.0.0/16".into()],
             assigned: vec![0],

@@ -303,7 +303,13 @@ hold the register's tables as such a projection; an entry's commit never
 rests on PostgreSQL's copies across sites, which are asynchronous (the
 owner's F10), since a block acknowledged and then lost with the writer's
 site would let a stolen device back in; and never on etcd, which never
-spans sites (Q-361). Within a site, the plane's instances follow 0081's
+spans sites (Q-361). *(Amended 2026-12-31, D-20261229-2152-7, roadmap
+M5.30: one etcd group does span the sites -- the sites' agreement group
+of [decision 0081](0081-the-site-switch-by-majority.md) as amended
+2026-12-31, stand-alone, one voting member per site, never part of a
+k3s -- and holds the register's acts and its voter set; an entry's commit
+still rests on its majority's cosignatures, not on that group's copies.
+What never spans sites is a k3s's etcd.)* Within a site, the plane's instances follow 0081's
 and 0127's rules as every platform service does. This is how the register
 meets the high-availability records the block harecords stages (0376 to
 0378, not on develop at this writing): the register is atomos's own
