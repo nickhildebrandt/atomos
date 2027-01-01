@@ -242,13 +242,15 @@ pub(crate) fn shared_with_every_test(cache: &Path) {
     }
 }
 
-/// The steps' results of the run this test is part of, shared with the
-/// cache at `cache` -- or compared, by the nightly run that shares nothing
-/// -- where the runner that started the run names it
-/// ([`atomos_testkit::steps_of_the_run`], D-20261229-1656): a link in the
-/// cache to the run's directory, and the test's name, which the run's notes
-/// call its builds by. Outside such a run -- a person's `cargo test` --
-/// nothing, and every step runs in the test's own cache.
+/// The steps' results of the run this test is part of, and the index
+/// tables and compressed blocks with them, shared with the cache at
+/// `cache` -- or compared, by the nightly run that shares nothing -- where
+/// the runner that started the run names it
+/// ([`atomos_testkit::steps_of_the_run`], D-20261229-1656,
+/// D-20261230-1927-17): a link in the cache to the run's directory, and the
+/// test's name, which the run's notes call its builds by. Outside such a
+/// run -- a person's `cargo test` -- nothing, and every step runs, and
+/// every table and block is made, in the test's own cache.
 ///
 /// Called by the builders of the tests that share (`built`, `built_as`,
 /// `atomos test` through [`atomos_test_run`]); never by those whose builds
@@ -287,7 +289,10 @@ pub(crate) fn steps_of_the_run(cache: &Path) {
 
 /// Whether the cache at `cache` is its own alone: it names no run's share
 /// of steps nor a run's comparison of them, so that every step of a build
-/// into it runs, whatever the run shares ([`steps_of_the_run`]).
+/// into it runs, and every index table and compressed block of it is made
+/// or served from its own store, whatever the run shares
+/// ([`steps_of_the_run`]; the link is the one way into a run's share for
+/// all three, D-20261230-1927-17).
 pub(crate) fn its_steps_are_its_own(cache: &Path) -> bool {
     [
         atomos_engine::store::STEPS_SHARED,
@@ -295,6 +300,80 @@ pub(crate) fn its_steps_are_its_own(cache: &Path) -> bool {
     ]
     .iter()
     .all(|link| std::fs::symlink_metadata(cache.join(link)).is_err())
+}
+
+/// That the build into the cache at `cache`, recorded in `records`, made
+/// its index tables and compressed blocks there, its own, whatever the run
+/// shares (D-20261230-1927-17): the table of every index a record names
+/// is in the cache's own store, and so are blocks its compressor made. A
+/// build served them from the run's share, or that kept them there, holds
+/// none of them. `what` names the build in what fails.
+pub(crate) fn its_tables_and_blocks_are_its_own(
+    cache: &Path,
+    records: &[atomos_json::Value],
+    what: &str,
+) {
+    let own = atomos_engine::store::Cache::at(cache).expect("the build's cache");
+    let listed = |value: &atomos_json::Value| value.as_array().cloned().unwrap_or_default();
+    let indexes: Vec<String> = records
+        .iter()
+        .flat_map(|record| listed(&record["archive"]["releases"]))
+        .flat_map(|release| listed(&release["indexes"]))
+        .filter_map(|index| index["sha256"].as_str().map(str::to_owned))
+        .collect();
+    assert!(
+        !indexes.is_empty(),
+        "{what}: its record names the indexes it read"
+    );
+    for sha256 in &indexes {
+        assert!(
+            own.index_table(sha256).is_some(),
+            "{what}: the table of the index {sha256} is not in its own cache"
+        );
+    }
+    assert!(
+        blocks_kept(&cache.join(atomos_cache::places::STEPS)) > 0,
+        "{what}: no compressed block in its own cache"
+    );
+}
+
+/// How many entries of the store at `store` are compressed blocks as the
+/// image's compressor makes them: a Zstandard frame, by its magic number,
+/// after the hash the engine notes in front of every entry -- read through
+/// the store, which keeps a header of its own before each payload, and only
+/// as far as that.
+fn blocks_kept(store: &Path) -> usize {
+    /// The hash in front of every entry (`atomos_engine::store`'s `NOTED`).
+    const NOTED: usize = 32;
+    /// How a Zstandard frame begins (RFC 8878, 3.1.1).
+    const FRAME: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
+    let kept = atomos_cache::Store::open(store).expect("the cache's store of steps");
+    let names = |directory: &Path| -> Vec<String> {
+        std::fs::read_dir(directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect()
+    };
+    // The store's folders by a key's first two digits, each entry's name
+    // the rest of its key; its staging folder is none of them.
+    names(store)
+        .into_iter()
+        .filter(|head| head.len() == 2 && store.join(head).is_dir())
+        .flat_map(|head| {
+            names(&store.join(&head))
+                .into_iter()
+                .map(move |rest| format!("{head}{rest}"))
+        })
+        .filter(|key| {
+            let mut start = [0_u8; NOTED + FRAME.len()];
+            kept.reader(key).ok().flatten().is_some_and(|mut payload| {
+                std::io::Read::read_exact(&mut payload, &mut start).is_ok()
+                    && start[NOTED..] == FRAME
+            })
+        })
+        .count()
 }
 
 /// Whether the cache at `cache` names the run's share of steps, which

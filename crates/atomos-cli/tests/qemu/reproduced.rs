@@ -12,7 +12,7 @@
 
 use atomos_testkit::qemu::workspace;
 
-use crate::acceptance::atomos_test::its_steps_are_its_own;
+use crate::acceptance::atomos_test::{its_steps_are_its_own, its_tables_and_blocks_are_its_own};
 use crate::acceptance::building::{
     atomos_build_answered, build_alone, built_alone, built_from_record, flagship_in, signing_keys,
     the_flagship_is_as_checked_out, the_keys_of,
@@ -196,15 +196,22 @@ fn the_same_configuration_built_twice_is_the_same_image() {
 }
 
 /// Each build of `built`, compared with another, was built into a cache of
-/// its own alone, whatever the run shares (D-20261229-1656): every step
-/// ran in it -- its record says so, [`built_alone`] holds -- and none came
-/// from another test's run of it.
+/// its own alone, whatever the run shares (D-20261229-1656,
+/// D-20261230-1927-17): every step ran in it -- its record says so,
+/// [`built_alone`] holds -- and none came from another test's run of it;
+/// and its index tables and compressed blocks were made there, its own
+/// ([`its_tables_and_blocks_are_its_own`]), none of another test's making.
 fn each_in_a_cache_of_its_own(built: &[&std::path::Path]) {
     for at in built {
         assert!(
             its_steps_are_its_own(&at.join("cache")),
             "{} was built into a cache of its own alone",
             at.display()
+        );
+        its_tables_and_blocks_are_its_own(
+            &at.join("cache"),
+            &[record_of(at)],
+            &at.display().to_string(),
         );
     }
 }

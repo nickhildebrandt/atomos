@@ -2,14 +2,16 @@
 
 //! The run of QEMU acceptance tests whose image steps a test shares with
 //! the others of the run, or compares with them (D-20261229-1656, amending
-//! Q-081): a directory the runner that starts `cargo test` makes, names in
-//! one variable and takes away as the run ends -- the CI driver's effect
-//! stage, a lane's `vm-qemu.sh` -- [`SHARED`] where the run's tests share
-//! the results of steps with the same key, each distinct step run once,
-//! and [`COMPARED`] for the nightly run that shares nothing and holds
-//! every result to the first kept under its key. No variable, no run: a
-//! person's plain `cargo test` keeps every step in the test's own cache, as
-//! before.
+//! Q-081), and the index tables and compressed blocks with them
+//! (D-20261230-1927-17): a directory the runner that starts `cargo test`
+//! makes, names in one variable and takes away as the run ends -- the CI
+//! driver's effect stage, a lane's `vm-qemu.sh` -- [`SHARED`] where the
+//! run's tests share the results of steps with the same key, and the
+//! tables and blocks with the same name, each distinct one made once, and
+//! [`COMPARED`] for the nightly run that shares nothing and holds every
+//! one to the first kept under its key. No variable, no run: a person's
+//! plain `cargo test` keeps every step, table and block in the test's own
+//! cache, as before.
 //!
 //! What a test does with it is the acceptance harness's: the tests meant
 //! to share link the run's directory into their caches, and the engine
