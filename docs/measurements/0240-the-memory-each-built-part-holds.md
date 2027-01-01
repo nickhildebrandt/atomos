@@ -175,7 +175,7 @@ to spare, in whole mebibytes.
 | ZFS's event daemon | `zfs-zed.service` | 5,640,192 | 7 | on a machine with a pool | pooled (amended 2026-12-26, below) |
 | a pool's creation and import | `atomos-pool-create-data.service`, `atomos-pool-import-data.service` | 12,763,136 | 16 for each | for each of 1 pool | pooled |
 | the journal | `systemd-journald.service` | 11,972,608 | 15 | on every machine | pooled |
-| the keyring | `atomos-keyring.service` | 137,048,884 | 132 | where a vault opens, at the start; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
+| the keyring | `atomos-keyring.service` | 144,150,528 | 137.47, its parts each as it is (amended 2027-01-01) | where a vault opens, at the start; 134,217,728 of it the key derivation's; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
 | the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 21,307,392 | 26 | where a project publishes versions | vaulted, pooled, gateway; the hardware pushed (amended 2026-12-26, below); the floor and the raise in forty runs (amended 2026-12-27, below) |
 | a push | `atomos-update-receive@`, `atomos-update-brake-clock.service`, `atomos-update-reboot.service`, `atomos-update-report@` | 52,440,269 | 63 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts; one publication at a time, and beside it 15 connections that never authenticate, 2,723,840 each | pushed, pooled; the clocks, the report and the strangers pushed (amended 2026-12-26, below) |
 | a slot written | `system-atomos\x2dupdate\x2dpush\x2da.slice`, `-b.slice` | 12,339,045 | 15 and the image's UKI | where administrators push versions, one slot at a time, after the start, never beside the keyring's derivation: with a push, the larger of the two phases counts | pushed, from its console; the slot past the page cache, a push written whole and one taken up (amended 2026-12-27, below) |
@@ -729,3 +729,46 @@ hardware and its raise are counted by the 21,307,392 bytes measured there
 (26 MiB), and a slot written by the 12,339,045 bytes measured here (15 MiB)
 beside the image's UKI; neither run reads the other's part, and the figure
 each part is counted by is the one measured last of it.
+
+## Amended 2027-01-01: the keyring counted by its parts
+
+The keyring held more than its share of 132 MiB in four runs on three trees:
+- 138,461,184 bytes on b9511ece0e5;
+- 138,432,512 on 3ee34bd7e3f;
+- 138,444,800 on lj-cut8-m 3dcc5e3a935;
+- 138,432,512 on 695cd572984, a tree that had stayed within its share in two other runs.
+
+Two runs of one tree were 135,168 bytes apart. That is more than any tree moved the peak. So no part grew; what differs between starts is which pages are charged to the keyring. The group's `memory.peak` charges a page of a shared library to the service that touched it first, and which service that is changes with the order of a start.
+
+**How it was read.** The keyring logged its own `/proc/self` just before and just after OpenSSL's Argon2id (scratch, runs krkdf-695-1353 and krkdf-3ee-1353). After the vault opened, a root login read its group's `memory.stat` (runs kr-695-1317, kr-b95-1317 and kr-3ee-1325). Each was a QEMU start of `vault_opened::a_virtual_machine_opens_its_vault_from_its_hypervisor`.
+
+**What the keyring holds** (kB, the two trees' runs):
+
+| | 695cd572984 | 3ee34bd7e3f |
+| --- | --- | --- |
+| Before the derivation: RSS | 8,108 | 8,212 |
+| Of it, file pages | 7,108 | 7,208 |
+| Of it, anonymous | 1,000 | 1,004 |
+| After the derivation: VmHWM | 139,900 | 139,872 |
+
+- Of the file pages, its program was 1,364–1,456 kB, libcrypto 3,800–3,844, libc 1,476–1,508, libssl 324 and the TSS2 libraries 372.
+- Of the anonymous memory, the heap was 152 kB. The rest is the libraries' private data.
+- Beside the derivation's 128 MiB, the high-water mark leaves 8,800 to 8,828 kB.
+- The derivation's lanes ran as OpenSSL's threads and were joined: the process had one thread before and after.
+- The group's kernel memory once the vault is open was 561,152 to 565,248 bytes: slab, page tables and stacks.
+- The group's `memory.peak` was 4.1 MiB above the derivation's memory, where the process's own pages came to 8.6 MiB. The rest was charged to other services first.
+
+**Nothing to give back.** None of this memory is free at the derivation's moment: it is the program, its libraries and their data.
+
+**The count.** The keyring is now counted by the worst case of its parts, each as it is and without a quarter to spare. The table is `requirements::KEYRING_PARTS`:
+
+| Part | Bytes | Source |
+| --- | --- | --- |
+| the key derivation's memory | 134,217,728 | `Cost::DEFAULT`, m=128 MiB |
+| the key derivation's page tables | 262,144 | 8 bytes for each page of 4 KiB |
+| the kernel stacks of its lanes' threads | 65,536 | 16 KiB (x86-64's `THREAD_SIZE`) for each of 4 lanes |
+| every page it maps, each first touched by it | 9,039,872 | VmHWM 139,900 kB less the derivation's 131,072 kB, the most of the runs |
+| the kernel's beside | 565,248 | the group's `memory.stat`, the most of the runs |
+| **the keyring** | **144,150,528** | |
+
+This counts every page it maps as if no other service had touched one first. That covers what the spread between starts is made of, so the spread is not counted a second time. A library update shows in the pages' row, and a cost changed in the formulas' rows.

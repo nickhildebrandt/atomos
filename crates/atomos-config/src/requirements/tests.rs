@@ -318,13 +318,33 @@ fn the_keyring_counts_where_a_vault_opens_the_updater_where_published_a_push_whe
             every_machine() + pools + super::UPDATER.share(1) + super::KEYRING.share(1).max(push)
         )
     );
-    // The key derivation's memory is counted as it is, the rest of the
-    // keyring's with a quarter to spare.
-    let measured = super::KEYRING.held - 128 * MIB;
+}
+
+#[test]
+fn the_keyring_is_counted_by_the_sum_of_its_parts_each_as_it_is() {
+    // Technique: the share against the parts summed by hand; oracle:
+    // measurement 0240, amended 2027-01-01 -- the key derivation's
+    // 128 MiB, its page tables and its four lanes' kernel stacks by their
+    // formulas, the pages it maps and the kernel's beside as measured.
+    let parts: std::collections::BTreeMap<&str, u64> = super::KEYRING_PARTS.into_iter().collect();
     assert_eq!(
-        super::KEYRING.share(1) - 128 * MIB,
-        (measured + measured.div_ceil(4)).div_ceil(MIB) * MIB
+        parts.len(),
+        super::KEYRING_PARTS.len(),
+        "a part named twice"
     );
+    assert_eq!(parts["the key derivation's memory"], 128 * MIB);
+    assert_eq!(parts["the key derivation's page tables"], 256 << 10);
+    assert_eq!(
+        parts["the kernel stacks of its lanes' threads"],
+        4 * (16 << 10)
+    );
+    let sum: u64 = parts.values().sum();
+    assert_eq!(sum, 144_150_528);
+    // Counted as it is: no quarter on top, no mebibyte rounded up.
+    assert_eq!(super::KEYRING.held, sum);
+    assert_eq!(super::KEYRING.exact, sum);
+    assert_eq!(super::KEYRING.share(1), sum);
+    assert_eq!(super::KEYRING.held_by(1), sum);
 }
 
 #[test]
