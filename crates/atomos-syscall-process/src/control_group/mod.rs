@@ -481,6 +481,19 @@ impl Group {
         memory_peak::read(&read(&path)?).map_err(|source| Error::Uncounted { path, source })
     }
 
+    /// How many processes and threads this group and those beneath it have
+    /// now (`pids.current`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read -- `ENOENT` in a group
+    /// without the controller, and in the root --, [`Error::Uncounted`]
+    /// where it says no one count.
+    pub fn pids_current(&self) -> Result<u64, Error> {
+        let path = self.0.join("pids.current");
+        memory_peak::read(&read(&path)?).map_err(|source| Error::Uncounted { path, source })
+    }
+
     /// How many times a process or thread was refused this group, or one
     /// beneath it, at its bound (`pids.events`, its `max`: the kernel's
     /// `Documentation/admin-guide/cgroup-v2.rst`, "pids.events").
@@ -1041,10 +1054,12 @@ mod tests {
         file("memory.high", "8388608\n");
         file("pids.max", "16\n");
         file("pids.peak", "7\n");
+        file("pids.current", "5\n");
         file("pids.events", "max 0\n");
         assert_eq!(group.memory_high().expect("read"), Some(8 << 20));
         assert_eq!(group.pids_bound().expect("read"), Some(16));
         assert_eq!(group.pids_peak().expect("read"), 7);
+        assert_eq!(group.pids_current().expect("read"), 5);
         assert_eq!(group.pids_refused().expect("read"), 0);
         file("memory.high", "max\n");
         file("pids.max", "max\n");
@@ -1060,6 +1075,11 @@ mod tests {
         ));
         file("pids.peak", "-\n");
         assert!(matches!(group.pids_peak(), Err(Error::Uncounted { .. })));
+        file("pids.current", "five\n");
+        assert!(matches!(
+            group.pids_current(),
+            Err(Error::Uncounted { path, .. }) if path == group.path().join("pids.current")
+        ));
         for events in ["max 1\nmax 2\n", "max x\n", "max.imposed 1\n"] {
             file("pids.events", events);
             assert!(
