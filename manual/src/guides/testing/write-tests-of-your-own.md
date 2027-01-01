@@ -52,10 +52,14 @@ yet. A command is a check and an act at once.
 After each act the machine settles first: every claim atomos derives from
 its configuration that held is asked again, round after round, until each
 holds again -- five minutes at most, and otherwise the step fails and names
-the claims that did not. Then the next step is asked, once, never again. A
-`journal` step after an act reads only the unit's lines since the act, and
-by the time it is asked the line is in the journal: a program writes its
-line to journald, which reads it from the program's stream after the
+the claims that did not. After `disturb: reboot`, `reset` or, on a member
+of a cluster, `alone` the machine's first round of the new boot is waited
+for as a boot's is, fifteen minutes, and the five begin where it ends: what
+a machine does only a while after it starts, as a test after a restart asks
+of it, has time to come up. Then the next step is asked, once, never again.
+A `journal` step after an act reads only the unit's lines since the act,
+and by the time it is asked the line is in the journal: a program writes
+its line to journald, which reads it from the program's stream after the
 program has gone on, so the step first asks journald to store every line
 written before it (`journalctl --sync`) and then reads.
 
