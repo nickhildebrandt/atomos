@@ -147,7 +147,9 @@ pub static MACHINE_VERIFY: Command = Command {
                   seals: ask it once after each start. restore-rate writes a scratch file of \
                   /srv/work for --seconds, at most --samples MiB, and reads it back past the \
                   cache. undriven-graphics holds an NVIDIA card no driver takes asleep and \
-                  cut from its power. boot-authority, unlock-policy and tpm-parameters are \
+                  cut from its power. dmabuf reads the Calculator as the person opened it, \
+                  drawing on the GPU into buffers it shares as DMA-BUFs: it starts nothing. \
+                  boot-authority, unlock-policy and tpm-parameters are \
                   the firmware's and the TPM's. The claim rollback judges a trial machine restart --rollback left on the machine and \
                   takes it away.",
     flags: &[
@@ -252,7 +254,7 @@ pub static MACHINE: Command = Command {
 };
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 42] = [
+pub const CLAIMS: [&str; 43] = [
     "suspend",
     "power",
     "thermal",
@@ -295,6 +297,7 @@ pub const CLAIMS: [&str; 42] = [
     "seal-opening",
     "restore-rate",
     "undriven-graphics",
+    "dmabuf",
 ];
 
 /// The apps the at-once claims open (the driver's `AT_ONCE`), by the words

@@ -306,9 +306,7 @@ impl Reading {
             .map(str::to_owned)
             .collect();
         let locale = crate::launcher::locale(&entries);
-        let desktops = entries
-            .iter()
-            .find_map(|entry| entry.strip_prefix("XDG_CURRENT_DESKTOP="))
+        let desktops = crate::session::variable(environment, "XDG_CURRENT_DESKTOP")
             .filter(|desktops| !desktops.is_empty())
             .map_or_default(|desktops| desktops.split(':').map(str::to_owned).collect());
         Self { locale, desktops }
@@ -674,10 +672,8 @@ pub fn run(way: Way, machine: &Machine, settings: &Settings) -> Record {
 /// How the session of the compositor `pid` reads desktop entries: by its
 /// environment, the person's session's; C where it cannot be read.
 fn reading_of(machine: &Machine, pid: u32) -> Reading {
-    std::fs::read(machine.path(&format!("/proc/{pid}/environ"))).map_or_else(
-        |_| Reading::of(b""),
-        |environment| Reading::of(&environment),
-    )
+    crate::session::environment(machine, pid)
+        .map_or_else(|| Reading::of(b""), |environment| Reading::of(&environment))
 }
 
 /// `record`, once the app's unit was stopped and the devices taken away:
@@ -976,8 +972,9 @@ fn opening_of(entry: &Entry) -> Option<(i64, String)> {
 mod tests {
     use atomos_frametrace::suites::FirstPresented;
 
-    use super::{App, Docked, Reading, Used, Way, dock_place, docked, judged};
+    use super::{App, Docked, Reading, Used, Way, dock_place, docked, judged, reading_of};
     use crate::claims::resize::Screen;
+    use crate::machine::Machine;
     use crate::record::Verdict;
 
     /// A screen of 1280 x 800, as the desktop machine's.
@@ -1647,5 +1644,27 @@ mod tests {
         assert_eq!(App::Files.identifier(), "de.ts13.atomos.Files");
         assert_eq!(App::Weather.identifier(), "de.ts13.atomos.Weather");
         assert_eq!(App::Weather.keys().len(), "weather".len());
+    }
+
+    /// Verifies: M22.751. Technique: equivalence partitioning. Oracle:
+    /// specification.
+    ///
+    /// The session's reading is its compositor's environment, as the one
+    /// reader of a process's variables has it; a compositor whose
+    /// environment cannot be read reads as C.
+    #[test]
+    fn a_session_reads_by_its_compositor_s_environment_or_as_c() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = Machine::under(directory.path());
+        std::fs::create_dir_all(machine.path("/proc/314")).expect("laid out");
+        std::fs::write(
+            machine.path("/proc/314/environ"),
+            b"LANG=de_DE.UTF-8\0XDG_CURRENT_DESKTOP=atomos\0",
+        )
+        .expect("written");
+        let read = reading_of(&machine, 314);
+        assert_eq!(read.locale, "de_DE.UTF-8".parse().ok());
+        assert_eq!(read.desktops, ["atomos"]);
+        assert_eq!(reading_of(&machine, 315), Reading::default());
     }
 }

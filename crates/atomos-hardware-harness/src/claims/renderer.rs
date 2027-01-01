@@ -103,7 +103,7 @@ impl Said {
 
     /// Whether it is an instance of `message`, by its field or its text
     /// ([`atomos_journal::identity`]).
-    fn is(&self, message: &Message) -> bool {
+    pub(crate) fn is(&self, message: &Message) -> bool {
         identity::is(&self.read(), message)
     }
 }
