@@ -271,40 +271,54 @@ pub fn shipped(directory: &Path) -> Result<Vec<String>, Error> {
         .collect())
 }
 
-/// The `po/` directory of atomos's one writer of quantities, whose domain
-/// the kit binds beside every app's (CONTRIBUTING §5d rule 55).
-const QUANTITIES_PO: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../atomos-quantity-notation/po"
-);
+/// The `po/` directories of the libraries whose domains the kit binds
+/// beside every app's, each by its domain: atomos's one writer of
+/// quantities (CONTRIBUTING §5d rule 55) and the desktop's one writer of
+/// times (roadmap M22.352).
+const LIBRARIES_PO: [(&str, &str); 2] = [
+    (
+        atomos_quantity_notation::DOMAIN,
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../atomos-quantity-notation/po"
+        ),
+    ),
+    (
+        atomos_time_notation::DOMAIN,
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../atomos-time-notation/po"),
+    ),
+];
 
 /// A directory to bind a domain to, made under `under` -- an integration
 /// test's `CARGO_TARGET_TMPDIR` (§5d rule 31) -- holding a PO file compiled
 /// as the catalogue of the domain in [`display::LOCALE`]; and beside it,
 /// as an app's installed catalogues have it, the catalogue of the same
-/// language of atomos's one writer of quantities, where it has one, so
-/// that a test in a language writes its sizes and shares in it too.
+/// language of atomos's one writer of quantities and of the desktop's one
+/// writer of times, where each has one, so that a test in a language
+/// writes its sizes, shares and times in it too.
 ///
 /// # Errors
 ///
 /// When a PO file cannot be read, or the directory cannot be written.
 pub fn compiled(po: &Path, domain: &str, under: &Path) -> Result<TempDir, Error> {
     let directory = compiled_from(&read(po)?, domain, under)?;
-    let quantities = po
-        .file_name()
-        .map(|name| Path::new(QUANTITIES_PO).join(name))
-        .filter(|quantities| quantities.exists() && domain != atomos_quantity_notation::DOMAIN);
-    if let Some(quantities) = quantities {
-        let messages = directory.path().join(display::LOCALE).join("LC_MESSAGES");
-        let mo = messages.join(format!("{}.mo", atomos_quantity_notation::DOMAIN));
-        std::fs::write(&mo, read(&quantities)?.mo()).map_err(unwritten(&mo))?;
+    for (library, library_po) in LIBRARIES_PO {
+        let beside = po
+            .file_name()
+            .map(|name| Path::new(library_po).join(name))
+            .filter(|beside| beside.exists() && domain != library);
+        if let Some(beside) = beside {
+            let messages = directory.path().join(display::LOCALE).join("LC_MESSAGES");
+            let mo = messages.join(format!("{library}.mo"));
+            std::fs::write(&mo, read(&beside)?.mo()).map_err(unwritten(&mo))?;
+        }
     }
     Ok(directory)
 }
 
 /// [`compiled`], of a catalogue already read or made: a pseudo-locale's,
 /// made from the app's template ([`crate::pseudolocale`]), which no
-/// language of the writer of quantities is beside.
+/// language of the writer of quantities or of times is beside.
 ///
 /// # Errors
 ///

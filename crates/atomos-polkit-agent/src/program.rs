@@ -27,6 +27,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_TOOLKIT_NOT_STARTED;
 use atomos_journal::message::polkit_agent::{POLKIT_AGENT_ENDED, POLKIT_AGENT_NOT_UNREGISTERED};
 use atomos_syscall_process::process::Signal;
+use atomos_textdomain::Category;
 use gio::prelude::*;
 
 use crate::agent::{self, Agent, Settings};
@@ -64,16 +65,12 @@ pub fn machine() -> Settings {
     }
 }
 
-/// The locale of the messages, as the C library chooses it: the first of
-/// `LC_ALL`, `LC_MESSAGES` and `LANG` that is set and not empty, and `C`
-/// where none is.
+/// The locale of the messages, as the C library chooses it
+/// ([`atomos_textdomain::locale_of`]: the first of `LC_ALL`, `LC_MESSAGES`
+/// and `LANG` that is set and not empty), and `C` where none is.
 #[must_use]
 pub fn locale(variable: impl Fn(&str) -> Option<String>) -> String {
-    ["LC_ALL", "LC_MESSAGES", "LANG"]
-        .into_iter()
-        .filter_map(variable)
-        .find(|value| !value.is_empty())
-        .unwrap_or_else(|| "C".to_owned())
+    atomos_textdomain::locale_of(Category::Messages, variable).unwrap_or_else(|| "C".to_owned())
 }
 
 /// Runs the agent on the machine.

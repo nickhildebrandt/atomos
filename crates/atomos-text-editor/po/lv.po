@@ -591,19 +591,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr "Par teksta _redaktoru"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Apmēram pirms %u gada"
-msgstr[1] "Apmēram pirms %u gadiem"
-msgstr[2] "Apmēram pirms %u gadiem"
-
-msgid "About a year ago"
-msgstr "Apmēram pirms gada"
-
-msgid "An hour ago"
-msgstr "Pirms stundas"
-
 msgid "Arabic"
 msgstr ""
 
@@ -632,7 +619,6 @@ msgstr ""
 msgid "Chinese Traditional"
 msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Clear File History?"
 msgstr "Attīrīt datņu vēsturi?"
 
@@ -709,9 +695,6 @@ msgstr ""
 
 msgid "Japanese"
 msgstr ""
-
-msgid "Just now"
-msgstr "Tikko"
 
 msgid "Korean"
 msgstr ""
@@ -897,11 +880,6 @@ msgstr "Ir nesaglabāti dokumenti"
 msgid "This file is not text (%s)"
 msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Today"
-msgstr "Šodien"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Noņemt beigu atstarpes"
 
@@ -931,9 +909,6 @@ msgstr ""
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Vakar"
 
 msgid "You can read this file but not change it"
 msgstr ""

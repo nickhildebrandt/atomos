@@ -270,8 +270,11 @@ fn walked_history() {
     window.destroy();
     // A browser that has read nothing yet goes where it is sent with no
     // place before it: what it was made at is no place it showed.
-    let unread =
-        atomos_files::browser::Browser::new(&root, &super::fixture("mounts").join("mountinfo"));
+    let unread = atomos_files::browser::Browser::new(
+        &root,
+        &super::fixture("mounts").join("mountinfo"),
+        super::clock(),
+    );
     unread.go(Location::Folder(root.join("docs")));
     until("the place read", || unread.state() != State::Loading);
     assert_eq!(unread.place(), Location::Folder(root.join("docs")));
@@ -1400,6 +1403,7 @@ fn unread_table() {
         mount_table: gone.path().join("mountinfo"),
         installed: super::fixture("file-actions"),
         backup: gone.path().join("backup"),
+        clock: super::clock(),
     };
     let window = Window::new(
         &super::registered(),
@@ -1463,6 +1467,7 @@ fn unlisted_trash() {
         mount_table,
         installed: super::fixture("file-actions"),
         backup: table.path().join("backup"),
+        clock: super::clock(),
     };
     let window = Window::new(
         &super::registered(),
@@ -1996,21 +2001,36 @@ fn unthumbnailed() {
     window.destroy();
 }
 
-/// The date a view writes: the time alone today, the day and month this
-/// year, the year too before it; nothing for a time GLib cannot place.
+/// The date a view writes, by the desktop's one scheme of ages, as Files's
+/// clock says now in its zone: the time alone today, "Yesterday", the
+/// weekday within the week, the month and day this year, the year too
+/// before it; nothing for a moment that is no instant; in the clock's
+/// zone, which a test moves.
 fn dates() {
-    let at = |year, month, day, hour| {
-        glib::DateTime::from_local(year, month, day, hour, 30, 0.0)
+    let clock = super::clock();
+    let at = |text: &str| {
+        text.parse::<jiff::Timestamp>()
             .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .as_second()
     };
-    let now = at(2026, 12, 21, 10);
-    assert_eq!(format::written(&at(2026, 12, 21, 9), &now), "09:30");
-    assert_eq!(format::written(&at(2026, 3, 1, 9), &now), "1 Mar");
-    assert_eq!(format::written(&at(2024, 3, 1, 9), &now), "1 Mar 2024");
-    assert_eq!(format::date(i64::MAX), "");
-    let today = glib::DateTime::now_local()
-        .map_or_else(|error| panic!("{}", said(&error)), |now| now.to_unix());
-    assert_eq!(format::date(today).len(), "09:30".len());
+    let cases = [
+        ("2026-12-21T09:30:00Z", "09\u{2236}30"),
+        ("2026-12-20T23:59:00Z", "Yesterday"),
+        ("2026-12-16T09:30:00Z", "Wednesday"),
+        ("2026-12-14T23:59:00Z", "December 14"),
+        ("2026-03-01T09:30:00Z", "March 1"),
+        ("2025-12-31T09:30:00Z", "December 31 2025"),
+    ];
+    for (moment, expected) in cases {
+        assert_eq!(format::date(at(moment), &clock), expected, "{moment}");
+    }
+    assert_eq!(format::date(i64::MAX, &clock), "");
+    // Two hours east, yesterday's 23:59 is today's 01:59.
+    clock.set_zone(jiff::tz::TimeZone::fixed(jiff::tz::offset(2)));
+    assert_eq!(
+        format::date(at("2026-12-20T23:59:00Z"), &clock),
+        "01\u{2236}59"
+    );
 }
 
 /// An item of a file and of a folder, as the views show them; the icon of
@@ -2022,7 +2042,8 @@ fn items_and_icons() {
     let read =
         |path: &Path| listing::entry(path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let notes = root.join("notes.txt");
-    let file = Item::new(&notes, &read(&notes), "text/plain", "");
+    let clock = super::clock();
+    let file = Item::new(&notes, &read(&notes), "text/plain", "", &clock);
     assert_eq!(file.name(), "notes.txt");
     assert_eq!(file.path(), notes);
     assert_eq!(file.size(), 7);
@@ -2033,7 +2054,7 @@ fn items_and_icons() {
         format!("7\u{a0}B \u{b7} {}", file.modified_text())
     );
     let docs = root.join("docs");
-    let folder = Item::new(&docs, &read(&docs), "inode/directory", "/elsewhere");
+    let folder = Item::new(&docs, &read(&docs), "inode/directory", "/elsewhere", &clock);
     assert!(folder.folder());
     assert_eq!(folder.size_text(), "");
     assert_eq!(
@@ -2190,6 +2211,7 @@ fn drive_drawn() {
         mount_table,
         installed: super::fixture("file-actions"),
         backup: super::fixture("no-backup"),
+        clock: super::clock(),
     };
     let window = pictured_over(&machine, Location::Folder(home), |_| ());
     let sidebar: Sidebar = part(&window, "sidebar");

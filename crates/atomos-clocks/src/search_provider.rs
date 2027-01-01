@@ -33,6 +33,7 @@ use adw::prelude::*;
 use atomos_clocks_model::clock_face;
 use atomos_clocks_model::search::{self, Asking};
 use atomos_clocks_model::world;
+use atomos_desktop_kit::calendar;
 use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_KERNEL_CLOCK_REFUSED;
 use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
@@ -258,8 +259,20 @@ async fn metas(identifiers: Vec<String>, clock: Option<&Clock>) -> Vec<Meta> {
 #[must_use]
 pub fn time_there(place: &Place, zone: &atomos_clocks_model::TimeZone, clock: &Clock) -> String {
     let words = clock.words();
-    let reading = world::read(place, zone, &clock.zone(), clock.timestamp(), words.radix);
-    let time = clock_face::written(reading.time, clock.format(), false, &words);
+    let reading = world::read(
+        place,
+        zone,
+        &clock.zone(),
+        clock.timestamp(),
+        &calendar::Notation,
+    );
+    let time = clock_face::written(
+        reading.time,
+        clock.format(),
+        false,
+        &calendar::Notation,
+        &words,
+    );
     let difference = messages::text(&reading.difference);
     match reading.day.as_ref().map(messages::text) {
         Some(day) => format!("{time} \u{2022} {day} \u{2022} {difference}"),

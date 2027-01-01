@@ -223,6 +223,7 @@ fn capabilities_refused() {
         &registered(),
         &super::fresh_settings(),
         atomos_document_scanner::scanning::Scanning::at(service.socket()),
+        super::clock(),
     );
     window.present();
     assert_eq!(alert(&window), advised(&Refusal::Unreachable));
@@ -315,6 +316,7 @@ fn changed_key() {
         &registered(),
         &super::fresh_settings(),
         atomos_document_scanner::scanning::Scanning::at(service.socket()),
+        super::clock(),
     );
     window.present();
     let dialog = dialog_of::<adw::AlertDialog>(&window);
@@ -361,6 +363,7 @@ fn confirmation_refused() {
         &registered(),
         &super::fresh_settings(),
         atomos_document_scanner::scanning::Scanning::at(service.socket()),
+        super::clock(),
     );
     window.present();
     // The key nobody confirmed, said before the confirmation is asked.
@@ -380,6 +383,7 @@ fn opened_panicking(service: &ScanService, call: Call) -> Window {
         &registered(),
         &super::fresh_settings(),
         Scanning::at(service.socket()).panicking_in(call),
+        super::clock(),
     );
     window.present();
     window

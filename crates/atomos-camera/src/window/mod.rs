@@ -52,6 +52,7 @@ use atomos_journal::message::camera::{
     CAMERA_WINDOW_STATE, Counted, said_frames,
 };
 use atomos_microphones::Microphones;
+use atomos_system_clock::SystemClock;
 use gstreamer::prelude::DeviceExt as _;
 use gstreamer::prelude::*;
 
@@ -73,14 +74,16 @@ glib::wrapper! {
 
 impl Window {
     /// A window of `application` keeping its choices in `settings`, writing
-    /// to `places` and taking its cameras and microphone from `devices`.
-    /// It asks for the camera once [`Self::open`] is called.
+    /// to `places`, taking its cameras and microphone from `devices` and
+    /// naming its captures by `clock`'s time in the machine's zone. It asks
+    /// for the camera once [`Self::open`] is called.
     #[must_use]
     pub fn new(
         application: &adw::Application,
         settings: &gio::Settings,
         places: Places,
         devices: Devices,
+        clock: SystemClock,
     ) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
@@ -89,6 +92,7 @@ impl Window {
         let imp = window.imp();
         imp.places.replace(places);
         imp.devices.set(devices);
+        imp.clock.replace(imp::Clock(clock));
         settings
             .bind(keys::CAPTURE_MODE, &*imp.mode_toggles, "active-name")
             .build();
