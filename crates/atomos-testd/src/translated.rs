@@ -7,7 +7,7 @@
 //!
 //! The C library opens `<locale>/LC_MESSAGES/<domain>.mo` under
 //! `/usr/share/locale` in each directory of the locale's lookup order
-//! ([`atomos_gettext::lookup_order`]), the most particular first, and a
+//! ([`atomos_gettext::locale::Locale::lookup_order`]), the most particular first, and a
 //! message the first catalogue there does not hold is looked for in the
 //! next (`dcigettext.c`'s successors). So it is asked here: the catalogues
 //! that are there read by the one MO reader, [`atomos_gettext::mo::read`],
@@ -19,7 +19,7 @@
 
 use std::path::Path;
 
-use atomos_gettext::{Catalogue, lookup_order, mo};
+use atomos_gettext::{Catalogue, mo};
 
 use crate::answer::Answer;
 
@@ -47,11 +47,14 @@ pub(crate) fn answer(
             messages.len()
         ));
     }
+    // A name that is no locale's names no directory: no catalogue is there.
+    let order = atomos_gettext::locale::read(locale)
+        .map_or_else(|_| Vec::new(), |locale| locale.lookup_order());
     let mut catalogues: Vec<(String, Catalogue)> = Vec::new();
-    for language in lookup_order(locale) {
+    for language in &order {
         let path = root
             .join(LOCALE_DIRECTORY)
-            .join(&language)
+            .join(language)
             .join("LC_MESSAGES")
             .join(format!("{domain}.mo"));
         let Ok(bytes) = std::fs::read(&path) else {
@@ -71,7 +74,7 @@ pub(crate) fn answer(
     if catalogues.is_empty() {
         return Answer::Failed(format!(
             "no catalogue of {domain} is there for {locale}: looked in {}",
-            lookup_order(locale).join(", ")
+            order.join(", ")
         ));
     }
     let mut said = Vec::new();

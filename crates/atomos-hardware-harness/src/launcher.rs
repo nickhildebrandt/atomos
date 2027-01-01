@@ -36,12 +36,11 @@
 
 use std::fmt::Write as _;
 use std::path::Path;
-use std::str::FromStr;
 use std::time::Duration;
 
 use atomos_desktop_entry::entry::{self, Entry as DesktopEntry, Flag};
-use atomos_desktop_entry::keyfile::Locale;
 use atomos_frametrace::suites::{FirstPresented, first_presented};
+use atomos_gettext::locale::Locale;
 use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
 use atomos_node::journal::file::Entry;
 use atomos_syscall::time::{self, ClockId};
@@ -273,9 +272,9 @@ pub fn keys(typed: &str) -> Vec<u16> {
 /// resolved by the desktop's one resolver of a category's locale
 /// ([`atomos_textdomain::locale_of`]: `LC_ALL`, `LC_MESSAGES`, then
 /// `LANG`, the first set, as gettext takes the messages'); none for C or
-/// POSIX in any encoding or modifier, or none: the harness's one reader of
-/// a session's language, which the claims that read a session's desktop
-/// entries take too.
+/// POSIX in any codeset or modifier ([`Locale::untranslated`]), or none:
+/// the harness's one reader of a session's language, which the claims that
+/// read a session's desktop entries take too.
 #[must_use]
 pub fn locale(environment: &[String]) -> Option<Locale> {
     let named = atomos_textdomain::locale_of(Category::Messages, |variable| {
@@ -284,10 +283,9 @@ pub fn locale(environment: &[String]) -> Option<Locale> {
             .find_map(|line| line.strip_prefix(variable)?.strip_prefix('='))
             .map(str::to_owned)
     })?;
-    if ["C", "POSIX"].contains(&named.split(['.', '@']).next().unwrap_or(&named)) {
-        return None;
-    }
-    Locale::from_str(&named).ok()
+    atomos_gettext::locale::read(&named)
+        .ok()
+        .filter(|locale| !locale.untranslated())
 }
 
 /// A desktop entry of the machine's, named.
@@ -679,11 +677,10 @@ mod tests {
     use std::cell::RefCell;
     use std::path::Path;
     use std::rc::Rc;
-    use std::str::FromStr;
     use std::time::Duration;
 
-    use atomos_desktop_entry::keyfile::Locale;
     use atomos_frametrace::suites::FirstPresented;
+    use atomos_gettext::locale;
     use atomos_node::journal::file::Entry;
     use atomos_session_driver::input::keyboard_description;
     use atomos_syscall::uinput::{KEY_ENTER, KEY_ESCAPE, KEY_LEFT_META};
@@ -810,7 +807,7 @@ mod tests {
         let environment = |lines: &[&str]| -> Vec<String> {
             lines.iter().map(|line| (*line).to_owned()).collect()
         };
-        let de = Locale::from_str("de_DE.UTF-8").ok();
+        let de = locale::read("de_DE.UTF-8").ok();
         assert_eq!(locale(&environment(&["LANG=de_DE.UTF-8"])), de);
         assert_eq!(
             locale(&environment(&[
@@ -875,7 +872,7 @@ mod tests {
             "/home/p/.local/share/applications/org.example.Data.desktop",
             &entry("Data", "Name[de]=Datenbank\n"),
         );
-        let de = Locale::from_str("de_DE.UTF-8").ok();
+        let de = locale::read("de_DE.UTF-8").ok();
         let read = names(&machine, Some(Path::new("/home/p")), de.as_ref());
         let pairs = |list: &[(&str, &str)]| -> Vec<(String, String)> {
             list.iter()

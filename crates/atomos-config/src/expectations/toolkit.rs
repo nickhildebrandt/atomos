@@ -8,7 +8,7 @@
 //! (Q-465): for each catalogue the desktop's toolkit loads, the messages
 //! [`ASKED`] of it are looked up as the C library looks them up for the
 //! configuration's `locale` -- the directories
-//! [`atomos_gettext::lookup_order`] names, the most particular first, a
+//! [`atomos_gettext::locale::Locale::lookup_order`] names, the most particular first, a
 //! message missing from one looked for in the next -- and each is the
 //! translation its upstream release gives it.
 //!
@@ -220,7 +220,9 @@ pub fn rows() -> Vec<Row<'static>> {
 /// catalogue it lays, of each message of it a language of the locale's
 /// lookup order translates.
 pub(super) fn claims(locale: &str, carried: &[&Program], origin: &Origin) -> Vec<Expectation> {
-    let order = atomos_gettext::lookup_order(locale);
+    // The configuration's check read the locale's name already.
+    let order = atomos_gettext::locale::read(locale)
+        .map_or_else(|_| Vec::new(), |locale| locale.lookup_order());
     let rows = rows();
     let mut out: Vec<Expectation> = Vec::new();
     let mut domains: Vec<&str> = Vec::new();
