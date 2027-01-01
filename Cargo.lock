@@ -5720,6 +5720,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-selinux-compiler"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hexadecimal",
+ "atomos-selinux-policy",
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-selinux-policy"
 version = "0.1.0"
 dependencies = [

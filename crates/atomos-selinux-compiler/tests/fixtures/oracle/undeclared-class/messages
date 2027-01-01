@@ -1,0 +1,3 @@
+Failed to resolve allow statement at /cases/undeclared-class/policy.cil:5
+Failed to resolve AST
+Failed to compile cildb: -2

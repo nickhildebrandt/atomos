@@ -1,0 +1,4 @@
+Failed to resolve permission append
+Failed to resolve allow statement at /cases/permission-of-no-class/policy.cil:5
+Failed to resolve AST
+Failed to compile cildb: -2
