@@ -17849,26 +17849,30 @@ A lower layer ordered after, or requiring, a higher one is a defect: the
 network waits for nothing a person has to type.
 
 **Enforcement:** the type: the unit builder writes `Slice=` from a
-`Layer` and from nothing else -- for a template whose instances are held
-together to one bound, a slice of their own below the layer's, named from
-the layer and the template (`systemd::accepting::instances_slice`) -- but
-the units a shutdown waits for (`AtShutdown::Awaited`), in systemd's own
-`system.slice`, which no shutdown stops -- the builder refuses `Awaited`
-for any unit but `atomos-consoles-halted.service` (decision 0152 §2 as
-amended 2026-12-28, the coordinator's ruling of that day) and the loader of
-its enforced profile, which it requires (§2 as amended 2026-12-30, the
-coordinator's ruling of 2026-12-30 14:45); and
+`Layer` and from nothing else, through one writer of a layer's place,
+which in the workload says the unit's own share of the processors too --
+for a template whose instances are held together to one bound, a slice of
+their own below the layer's, named from the layer and the template
+(`systemd::accepting::instances_slice`) -- but the units a shutdown waits
+for (`AtShutdown::Awaited`), in systemd's own `system.slice`, which no
+shutdown stops -- the builder refuses `Awaited` for any unit but
+`atomos-consoles-halted.service` (decision 0152 §2 as amended 2026-12-28,
+the coordinator's ruling of that day) and the loader of its enforced
+profile, which it requires (§2 as amended 2026-12-30, the coordinator's
+ruling of 2026-12-30 14:45); and
 `every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
 every service of every golden case to the slice of the layer the decision
-assigns it, by an oracle written from the decision; the claims `layers:floor`,
-`layers:workload_bounded`, `layers:manager_share`, `layers:tasks_from_the_start`, `layers:workload_unpressed`,
-`layers:killed_in_order` and `layers:lower_layers_serve` hold every running image to it, and the catalogue of exhaustion
-attacks sets upon it. Upward
-edges are not checked yet: the units' graph checked at build time, and a
-claim `layers:no_upward_edge` with it, are still to come (DM-e, decision
-0152). Until then, the two left -- a router pair member's Kea ordered after
-the keyring, chrony's NTS requiring it -- are named in decision 0152 with
-the rows that take them away (M7.34, R-110), and the keyring's own claim
+assigns it, by an oracle written from the decision; the claims
+`layers:floor`, `layers:workload_bounded`, `layers:manager_share`,
+`layers:workload_units_weighed`, `layers:tasks_from_the_start`,
+`layers:workload_unpressed`, `layers:killed_in_order` and
+`layers:lower_layers_serve` hold every running image to it, and the
+catalogue of exhaustion attacks sets upon it. Upward edges are not checked
+yet: the units' graph checked at build time, and a claim
+`layers:no_upward_edge` with it, are still to come (DM-e, decision 0152).
+Until then, the two left -- a router pair member's Kea ordered after the
+keyring, chrony's NTS requiring it -- are named in decision 0152 with the
+rows that take them away (M7.34, R-110), and the keyring's own claim
 `vault:network_never_waits` holds it before none of the network's units.
 
 ### Not every service needs the same hardening

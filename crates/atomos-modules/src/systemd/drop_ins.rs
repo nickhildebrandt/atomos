@@ -313,11 +313,10 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         .comment(
             "every unit of atomos's carries (§12), and what this daemon is granted on top of it.",
         );
-    // The layer's slice, as every unit atomos writes is placed, and the
+    // The layer's place, as every unit atomos writes is placed, and the
     // weight the kernel kills its layer's processes by (decision 0152).
     let weight = daemon.layer.oom_score_adjust().to_string();
-    part.directive("Slice", daemon.layer.slice());
-    part.directive("OOMScoreAdjust", weight);
+    super::placed(&mut part, daemon.layer).directive("OOMScoreAdjust", weight);
     for (directive, value) in BASELINE {
         if daemon.lifted.iter().any(|(lifted, _)| lifted == directive) {
             continue;
@@ -817,11 +816,12 @@ pub struct Changed<'a> {
     /// The drop-in, without `.conf`: `20-atomos-ed25519`. Read after the
     /// conditions' `10-atomos` and before the hardening's `90-atomos-hardening`.
     pub name: &'a str,
-    /// The layer the service stands in (decision 0152), its slice said
-    /// (`Slice=`) in place of the package's: a package's service atomos runs
-    /// as shipped, placed as each unit of atomos's own is. `None` leaves it
-    /// where it stands.
-    pub slice: Option<Layer>,
+    /// The layer the service stands in (decision 0152), its place said in
+    /// place of the package's ([`Layer::placement`]: `Slice=`, and in the
+    /// workload `CPUWeight=`): a package's service atomos runs as shipped,
+    /// placed as each unit of atomos's own is. `None` leaves it where it
+    /// stands.
+    pub layer: Option<Layer>,
     /// Why, written into the drop-in, a line each.
     pub because: &'a [&'a str],
     /// What systemd says the unit is, on the console and in the journal, in
@@ -931,8 +931,8 @@ pub const PLACED: &str = "40-atomos-layer";
 
 /// Place a service a package ships, which a module runs as the package wrote
 /// it -- neither written by atomos nor confined by [`super::harden`], each of
-/// which says the slice itself -- in `layer`'s slice, in a drop-in of this
-/// project's own.
+/// which says its place itself -- in `layer` ([`Layer::placement`]), in a
+/// drop-in of this project's own.
 ///
 /// # Errors
 ///
@@ -944,7 +944,7 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
         &Changed {
             unit,
             name: PLACED,
-            slice: Some(layer),
+            layer: Some(layer),
             because: &[
                 "The layer this service stands in (decision 0152): a package's unit,",
                 "run as the package wrote it, placed as every unit of atomos's is.",
@@ -978,7 +978,7 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
     ) {
         return Some(problem);
     }
-    if changed.slice.is_some() && !changed.unit.ends_with(".service") {
+    if changed.layer.is_some() && !changed.unit.ends_with(".service") {
         return Some("a layer said of no service".to_owned());
     }
     if let Some(unit) = changed
@@ -1395,10 +1395,10 @@ fn unit_section(changed: &Changed<'_>) -> Option<Part> {
 }
 
 /// Whether `changed` says anything of the unit's `[Service]` section: a
-/// slice, a command, a stop, a credential, the environment, groups, a
+/// layer, a command, a stop, a credential, the environment, groups, a
 /// reload or a directory of logs.
 fn says_of_the_service(changed: &Changed<'_>) -> bool {
-    changed.slice.is_some()
+    changed.layer.is_some()
         || !changed.start.is_empty()
         || !changed.start_before.is_empty()
         || !changed.then.is_empty()
@@ -1499,9 +1499,8 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
     }
     if says_of_the_service(changed) {
         let mut service = Part::new("Service");
-        if let Some(layer) = changed.slice {
-            service
-                .directive("Slice", layer.slice())
+        if let Some(layer) = changed.layer {
+            super::placed(&mut service, layer)
                 .directive("OOMScoreAdjust", layer.oom_score_adjust().to_string());
         }
         for before in changed.start_before {
@@ -2428,9 +2427,10 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §2 and §5 as amended 2026-12-27 -- a
-    /// package's service run as shipped is placed in its layer's slice, at
-    /// its layer's weight to the kernel's killer, by a drop-in that says
+    /// Requirement: decision 0152 §2 and §5 as amended 2026-12-27 and
+    /// 2026-12-31 -- a package's service run as shipped is placed in its
+    /// layer's slice, in the workload with its own share of the processors,
+    /// at its layer's weight to the kernel's killer, by a drop-in that says
     /// that alone, and nothing that is no service's name is placed. Technique:
     /// equivalence partitioning -- a service, a unit of another kind, a
     /// name no unit has. Oracle: systemd.resource-control(5), `Slice=` under
@@ -2454,6 +2454,28 @@ mod tests {
                 "[Service]",
                 "Slice=base-network.slice",
                 "OOMScoreAdjust=-999"
+            ],
+            "{drop_in}"
+        );
+        // In the workload, with a share of the processors of its own
+        // (decision 0152 §2 as amended 2026-12-31).
+        let mut rootfs = Rootfs::new();
+        place(&mut rootfs, "nginx.service", Layer::Workload).expect("placed");
+        let drop_in = body(
+            &rootfs,
+            &format!("/etc/systemd/system/nginx.service.d/{PLACED}.conf"),
+        );
+        let directives: Vec<&str> = drop_in
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .collect();
+        assert_eq!(
+            directives,
+            [
+                "[Service]",
+                "Slice=workload.slice",
+                "CPUWeight=100",
+                "OOMScoreAdjust=500"
             ],
             "{drop_in}"
         );

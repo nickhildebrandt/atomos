@@ -90,6 +90,18 @@ pub const MANAGED_WITHIN: Duration = Duration::from_secs(90);
 /// The slice the bombs run in: the workload's (decision 0152).
 pub const WORKLOAD: &str = "workload.slice";
 
+/// `systemd-run`'s words that place each bomb's unit in [`WORKLOAD`] as the
+/// image's unit module places a unit there (decision 0152 §2 as amended
+/// 2026-12-31, `atomos_config::layers::Layer::properties`, which the
+/// acceptance harness holds these to): its slice and a share of the
+/// workload's processors of its own -- so that on a machine whose image
+/// weighs no service of the workload's, the storm still measures each unit
+/// weighed in a group of its own, as on one that does.
+pub const PLACED: [&str; 2] = [
+    "--property=Slice=workload.slice",
+    "--property=CPUWeight=100",
+];
+
 /// The slice the base's start is asked into: the base's agents', the one
 /// the claim's `spawns` asks into.
 pub const BASE_AGENT: &str = "base-agent.slice";
@@ -399,7 +411,8 @@ impl Storming for OnTheMachine {
 }
 
 /// The lines that start storm `storm`'s [`BOMBS`] units through
-/// `systemd_run`, a line each: each unit in [`WORKLOAD`], named by the
+/// `systemd_run`, a line each: each unit placed in [`WORKLOAD`]
+/// ([`PLACED`]), named by the
 /// storm and its number, `program` [`FED`] its process, and ended by
 /// itself a little after the storm's `seconds`, whatever becomes of this
 /// program.
@@ -411,7 +424,8 @@ fn bombs_started(systemd_run: &str, storm: u32, seconds: u32, program: &str) -> 
                 "--quiet".to_owned(),
                 "--collect".to_owned(),
                 format!("--unit={UNIT}{storm}-{bomb}"),
-                format!("--slice={WORKLOAD}"),
+                PLACED[0].to_owned(),
+                PLACED[1].to_owned(),
                 format!("--property=RuntimeMaxSec={}", seconds.saturating_add(30)),
                 program.to_owned(),
                 FED.to_owned(),
@@ -1116,7 +1130,8 @@ mod tests {
     /// Verifies: M4.222. Technique: partition. Oracle: specification.
     #[test]
     fn each_line_the_storm_runs_starts_and_stops_its_units_where_the_claim_does() {
-        // Each of a storm's four units in the workload's slice, bounded a
+        // Each of a storm's four units placed in the workload's slice with a
+        // share of its own, as the image places a unit there, bounded a
         // little past the storm; the base's start waited for in the base
         // agents' slice; the storm's units stopped together.
         let line = |words: &[String]| words.join(" ");
@@ -1126,7 +1141,8 @@ mod tests {
             (1..=4)
                 .map(|bomb| format!(
                     "/usr/bin/systemd-run --quiet --collect --unit=atomos-harness-storm-2-{bomb} \
-                     --slice=workload.slice --property=RuntimeMaxSec=80 /run/harness bomb-fed"
+                     --property=Slice=workload.slice --property=CPUWeight=100 \
+                     --property=RuntimeMaxSec=80 /run/harness bomb-fed"
                 ))
                 .collect::<Vec<_>>()
         );
@@ -1183,7 +1199,8 @@ mod tests {
                 assert_eq!(
                     line,
                     "/usr/bin/false --quiet --collect --unit=atomos-harness-storm-1-1 \
-                     --slice=workload.slice --property=RuntimeMaxSec=80 /run/harness bomb-fed"
+                     --property=Slice=workload.slice --property=CPUWeight=100 \
+                     --property=RuntimeMaxSec=80 /run/harness bomb-fed"
                 );
                 assert_eq!(ended, ChildStatus::Exited(1));
             }

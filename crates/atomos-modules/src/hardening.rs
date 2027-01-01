@@ -527,7 +527,7 @@ fn messages_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
             image,
             &systemd::Changed {
                 unit,
-                slice: None,
+                layer: None,
                 name: MESSAGE_DROP_IN,
                 because: &[
                     "No login on any console (D-20261226-1715): atomos-init says what",

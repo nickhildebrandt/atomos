@@ -887,7 +887,7 @@ fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), 
         build.image,
         &Changed {
             unit: network,
-            slice: None,
+            layer: None,
             name: atomos_config::expectations::BACKEND_AFTER_RULESET,
             because: &[
                 "The firewall is always on (§12): the networks come up once the ruleset",

@@ -523,8 +523,9 @@ fn a_daemon_is_hardened_as_it_is_described() {
         "ReadWritePaths=\n",
         "DeviceAllow=\nPrivateDevices=yes\n",
         "ProtectClock=yes\n",
-        // In the slice of the layer it is described in (decision 0152).
-        "\nSlice=workload.slice\n",
+        // In the slice of the layer it is described in, with a share of
+        // the processors of its own (decision 0152 §2).
+        "\nSlice=workload.slice\nCPUWeight=100\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }

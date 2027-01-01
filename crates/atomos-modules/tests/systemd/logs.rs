@@ -20,7 +20,7 @@ use crate::{changed, keygen_changed};
 #[test]
 fn a_change_of_its_directory_of_logs_empties_the_package_s_and_names_one() {
     let written = changed(&Changed {
-        slice: None,
+        layer: None,
         description: None,
         requires: &[],
         after: &[],

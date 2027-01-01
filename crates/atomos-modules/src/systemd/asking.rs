@@ -137,7 +137,7 @@ pub(super) fn agent_after_the_keymap(
         &Changed {
             unit: CONSOLE_AGENT,
             name: &drop_in_name(program),
-            slice: None,
+            layer: None,
             because: &[
                 "What a person types at the console is read once its keymap is loaded:",
                 "systemd's own unit waits only for systemd-vconsole-setup.",

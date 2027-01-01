@@ -809,7 +809,7 @@ fn the_grant_beside_a_fork_bomb_is_claimed_where_the_machine_runs_it_and_broken_
     };
     assert!(
         breaks.starts_with("mkdir -p '/run/systemd/system/atomos-realtime.service.d' && ")
-            && breaks.contains("Slice=workload.slice")
+            && breaks.contains("[Service]\nSlice=workload.slice\nCPUWeight=100\n")
             && breaks.ends_with(" && systemctl restart atomos-realtime.service"),
         "{breaks}"
     );
@@ -1618,7 +1618,7 @@ fn every_timeout_inside_a_claim_of_the_layers_runs_in_the_claim_s_group() {
          path: /srv\n",
     );
     let mut inside = 0;
-    for claim in &claims {
+    for claim in super::layers::scripted(&claims) {
         let script = super::layers::script_in(&claims, &claim.id);
         let run = timeouts_run(script);
         let own: Vec<&&str> = run

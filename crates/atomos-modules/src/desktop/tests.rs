@@ -737,8 +737,10 @@ mod scanning {
             "Requires=atomos-scand.socket\n".to_owned(),
             "After=atomos-scand.socket\n".to_owned(),
             // A workload, as every service not declared in the base is
-            // (decision 0152), killed for the machine's memory first.
-            "Type=notify\nSlice=workload.slice\nOOMScoreAdjust=500\nStandardInput=socket\n\
+            // (decision 0152), with a share of the processors of its own,
+            // killed for the machine's memory first.
+            "Type=notify\nSlice=workload.slice\nCPUWeight=100\nOOMScoreAdjust=500\n\
+             StandardInput=socket\n\
              StandardOutput=journal\nStandardError=journal\n"
                 .to_owned(),
             "ExecStart=/usr/lib/atomos/atomos-scand\n".to_owned(),

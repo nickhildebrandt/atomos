@@ -732,7 +732,7 @@ fn sets(build: &mut Build<'_>) -> Result<(), Error> {
         build.image,
         &systemd::Changed {
             unit: NFTABLES,
-            slice: None,
+            layer: None,
             name: RELOADED_NAME,
             because: &[
                 "A reload loads the ruleset again, which empties the sets: they are",

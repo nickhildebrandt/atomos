@@ -1093,17 +1093,58 @@ fn slice_of(service: &Service) -> String {
     }
 }
 
-/// The slice `service` runs in, said ([`slice_of`]); in its layer's, with
-/// the weight the kernel kills its layer's processes by where its program
-/// says none of its own ([`Layer::oom_score_adjust`]).
+/// The slice `service` runs in, said ([`slice_of`]); in its layer's, placed
+/// there as every unit of the layer is ([`placed_within`]: in the workload
+/// with its own share of the processors), with the weight the kernel kills
+/// its layer's processes by where its program says none of its own
+/// ([`Layer::oom_score_adjust`]). A unit a shutdown waits for stands below
+/// no layer, in systemd's own slice ([`AWAITED_SLICE`]), which keeps
+/// systemd's default sharing (decision 0152 §2 as amended 2026-12-28 and
+/// 2026-12-31): it says its slice alone, and no share of the processors.
 fn its_slice(part: &mut Part, service: &Service) {
-    part.directive("Slice", slice_of(service));
-    if matches!(service.program.slice, Slice::Layer) && service.program.oom_score_adjust.is_none() {
-        part.directive(
-            "OOMScoreAdjust",
-            service.layer.oom_score_adjust().to_string(),
-        );
+    if matches!(service.program.slice, Slice::Layer) {
+        match service.at_shutdown {
+            AtShutdown::Ended => {
+                placed_within(part, service.layer, slice_of(service));
+            }
+            AtShutdown::Awaited => {
+                part.directive("Slice", slice_of(service));
+            }
+        }
+        if service.program.oom_score_adjust.is_none() {
+            part.directive(
+                "OOMScoreAdjust",
+                service.layer.oom_score_adjust().to_string(),
+            );
+        }
+    } else {
+        part.directive("Slice", slice_of(service));
     }
+}
+
+/// Places the unit whose `part` this is in `layer` (decision 0152 §2): its
+/// layer's slice and, in the workload, its own share of the processors, as
+/// [`Layer::placement`] says them -- with [`placed_within`], the one writer
+/// of a layer's `Slice=`, for a service the unit builder writes, a daemon it
+/// confines ([`harden`]) and a package's service it changes or places
+/// ([`change`], [`place`]).
+pub(crate) fn placed(part: &mut Part, layer: Layer) -> &mut Part {
+    placed_within(part, layer, layer.slice().to_owned())
+}
+
+/// [`placed`], in `slice` in place of the layer's own where the unit builder
+/// places a service below it ([`slice_of`]: the slice of a template's
+/// instances held together): every other directive of [`Layer::placement`]
+/// as it says it, so that a workload unit in its instances' slice is
+/// weighed in a group of its own there as well.
+fn placed_within(part: &mut Part, layer: Layer, slice: String) -> &mut Part {
+    part.directive("Slice", slice);
+    for (directive, value) in layer.placement() {
+        if directive != "Slice" {
+            part.directive(directive, value);
+        }
+    }
+    part
 }
 
 /// When `service` is started again, and how long it waits each time.

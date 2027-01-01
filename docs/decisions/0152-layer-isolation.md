@@ -101,6 +101,12 @@ profile: in systemd's own `system.slice`, beside no layer and without
 consoles' unit's start it has queued; weighed to the kernel's killer as
 the clock's layer, which ends the interim placement above; the halting
 desktop's QEMU claims hold that it finishes before the consoles' unit ·
+**Amended 2026-12-31** (block workloadweight, [measurement
+0500](../measurements/0500-a-group-of-its-own-for-each-workload-unit.md),
+the coordinator's ruling of 2026-12-29 on roadmap M4.271, (A)): §2 --
+every unit placed in the workload says, beside its slice, a share of the
+processors of its own, systemd's default, so that each is weighed in a
+group of its own; §3 -- why; §8 -- `layers:workload_units_weighed` ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -163,18 +169,29 @@ third of its pace beside a busy workload at equal shares and all of it at
    below storage, keyed datasets above the vault) are an order of starting,
    which the units say, not a difference of protection.
 2. **A unit is placed where it is written, by a typed layer**
-   (`atomos_config::layers::Layer`): the unit builder's `Service` carries
-   its layer and says `Slice=` its layer's slice, a package's daemon the unit
+   (`atomos_config::layers::Layer`): the unit builder's `Service` carries its
+   layer and says `Slice=` its layer's slice, a package's daemon the unit
    module confines names its layer in the same description (`Daemon`), and a
    package's service run as shipped is placed by the one drop-in that says
-   nothing but its slice (`systemd::place`). There is no other way to name a
-   slice. **A unit nobody declared is in the workload**: protection is a
-   privilege, and a privilege is declared, as a capability is -- an
-   operator's service is above the base by default. A test holds every
-   service of every golden case to the layer this decision assigns it (the
-   table in `crates/atomos-modules/tests/layers.rs`, its oracle written from
-   this paragraph and the layers' list in §1), so that a unit of atomos's
-   left undeclared is seen, rather than placed below the floor it serves.
+   nothing but its place (`systemd::place`). There is no other way to name a
+   slice. *(Amended 2026-12-31, measurement 0500.)* In the workload a unit's
+   place is its slice and a processor's weight of systemd's default,
+   `CPUWeight=100`, so that each unit there is a group of its own; both are
+   said by one function of the layer (`Layer::placement`), which the unit
+   builder's `Service`, the confined `Daemon` and `systemd::place` write
+   through one writer (`systemd::placed`, and `systemd::placed_within` where a
+   template's instances held together run in a slice of their own below the
+   layer's), and which the layers' and the attacks' claims give every unit
+   they start in the workload. A base unit says no weight: the base's slices
+   share as systemd's default does, and so does a unit a shutdown waits for,
+   below no layer in systemd's own `system.slice`. **A unit nobody declared is
+   in the workload**: protection is a privilege, and a privilege is declared,
+   as a capability is -- an operator's service is above the base by default. A
+   test holds every service of every golden case to the layer this decision
+   assigns it (the table in `crates/atomos-modules/tests/layers.rs`, its
+   oracle written from this paragraph and the layers' list in §1), so that a
+   unit of atomos's left undeclared is seen, rather than placed below the
+   floor it serves.
    *(Amended 2026-12-23: first written as a table of names in
    `atomos_config::layers` that the renderer looked a unit's name up in --
    a second statement of what the unit's own description now says, and one
@@ -229,6 +246,23 @@ third of its pace beside a busy workload at equal shares and all of it at
    guest's first storm left out; the built image had 6 of 335 past 5 s,
    and 2 storms of 36 failed whole in the test console's lock. The base
    itself ran as much. `system.slice` stays at the default (§6).)*
+   *(Amended 2026-12-31, measurement 0500.)* Inside the workload every
+   unit has an equal share in a group of its own, from its executor's first
+   instruction (PID 1 spawns it into its group by `CLONE_INTO_CGROUP`): one
+   unit's tasks no longer take another's turn, and a unit's start is not
+   queued behind a storm's tasks. A weight on any loaded unit of the slice
+   has systemd enable the processor's controller in the slice's
+   `cgroup.subtree_control`; without one the controller was off, every
+   workload task was scheduled in the slice's one group, and the console's
+   lock was held by a workload unit's executor, runnable and unrun among
+   the bomb's twenty thousand tasks (measurement 0484). Weighed, 338 of 339
+   asks held and no workload task was read in a terminal's code; the bomb
+   meets its bound later, the base waits no more. A cluster's member had
+   the controller on already, k3s's unit delegating it (decision 0148); its
+   delegated group's children stay the kubelet's to weigh, below k3s's one
+   share. What it does not end: a lock held by a storm's own task, which
+   shares its unit's group -- the shared libraries' `i_mmap_rwsem` a fork, an
+   mmap and an exit take (breakwaits; roadmap M4.222) -- and M4.266.
 4. **The workload is bounded, throttled, its swap bounded and its tasks
    counted**: `MemoryMax=` the memory less the floor and the room kept (a
    twentieth, at least a gibibyte or a quarter of the memory, whichever is
@@ -606,6 +640,7 @@ third of its pace beside a busy workload at equal shares and all of it at
    keyring's is earlywindow's.)*
 8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`,
    `layers:manager_share` (amended 2026-12-28, measurement 0491),
+   `layers:workload_units_weighed` (amended 2026-12-31, measurement 0500),
    `layers:tasks_from_the_start` and `layers:workload_unpressed`
    *(amended 2026-12-27)* (L2), `layers:killed_in_order` *(amended
    2026-12-27)* and `layers:lower_layers_serve` (L3) -- the workload frozen, killed

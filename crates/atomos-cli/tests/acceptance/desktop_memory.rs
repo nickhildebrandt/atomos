@@ -37,6 +37,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_config::layers::Layer;
 use atomos_config::memory::Shares;
 use atomos_hardware_harness::claims::{gpu, memory};
 use atomos_testkit::qemu::{Machine, PoweredOn, plain};
@@ -1362,8 +1363,9 @@ fn bombed(port: u16, root: &Path, weight: i16, name: &str) -> (f64, String, Stri
         root,
         &format!(
             "cut -d' ' -f1 /proc/uptime; for n in 1 2 3 4; do systemd-run --quiet \
-             --unit=atomos-probe-attack-$n --slice=workload.slice -p OOMScoreAdjust={weight} \
+             --unit=atomos-probe-attack-$n {placed} -p OOMScoreAdjust={weight} \
              /usr/lib/atomos/atomos-testd fill-memory || exit 1; done",
+            placed = Layer::Workload.properties(),
         ),
     );
     assert!(started, "{name}: the attack could not be started: {began}");
@@ -1668,10 +1670,11 @@ fn the_workload_s_service_holds_its_working_set(port: u16, root: &Path, name: &s
         port,
         root,
         &format!(
-            "systemd-run --quiet --unit={SERVICE} --slice=workload.slice -p MemoryMax=384M -p \
+            "systemd-run --quiet --unit={SERVICE} {placed} -p MemoryMax=384M -p \
              MemorySwapMax=0 /usr/lib/atomos/atomos-testd fill-memory --held 192 && for i in \
              $(seq 1 30); do [ \"$(systemctl show -P MemoryCurrent {SERVICE})\" -ge 201326592 ] \
-             && exit 0; sleep 1; done; exit 1"
+             && exit 0; sleep 1; done; exit 1",
+            placed = Layer::Workload.properties(),
         ),
     );
     assert!(

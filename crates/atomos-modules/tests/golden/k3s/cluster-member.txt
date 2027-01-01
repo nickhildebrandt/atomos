@@ -511,6 +511,7 @@ ConditionPathExists=/run/atomos-keyring/give
 [Service]
 Type=oneshot
 Slice=workload.slice
+CPUWeight=100
 OOMScoreAdjust=500
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
@@ -636,6 +637,7 @@ RequiresMountsFor=/var/lib/rancher/k3s
 [Service]
 Type=notify
 Slice=workload.slice
+CPUWeight=100
 # By its stream (decision 0256): a command beside its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/usr/lib/atomos/atomos-node cluster-join founder 10.9.1.12 10.9.1.13

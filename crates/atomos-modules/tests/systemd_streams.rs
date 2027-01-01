@@ -259,7 +259,7 @@ fn a_drop_in_that_adds_a_command_withholds_the_stream_and_one_that_adds_none_doe
     let none = Changed {
         unit: "sshd-keygen.service",
         name: "20-atomos-test",
-        slice: None,
+        layer: None,
         because: &["Kept."],
         description: None,
         requires: &[],
