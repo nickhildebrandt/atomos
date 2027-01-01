@@ -1117,7 +1117,7 @@ fn an_answer_that_came_in_time_is_read_before_its_deadline_is_judged() {
     // session. Technique: boundary value (served first past the deadline,
     // the answer waiting in the socket). Oracle: the played server answers
     // each request at once.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("sound").expect("a directory");
     let place = directory.path().join(SOUND);
     let played = played::Sound::start(&place, Graph::laptop());
     let mut journal = Journal::default();
@@ -1162,7 +1162,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
     // read of one closed over bytes it never read is reset (ECONNRESET,
     // which atomos-pipewire takes as the daemon gone); atomos-pipewire's
     // bound on what is queued.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("sound").expect("a directory");
     let place = directory.path().join(SOUND);
     let played = played::Sound::start(&place, Graph::laptop());
     let mut journal = Journal::default();
@@ -1257,7 +1257,7 @@ fn a_device_chosen_where_nothing_keeps_the_defaults_is_refused_unwritten() {
     // Requirement: decision 0241, amended 2026-12-29 -- a default is the
     // session manager's key. Technique: partition (no `default` metadata).
     // Oracle: the played daemon's changes.
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("sound").expect("a directory");
     let place = directory.path().join(SOUND);
     let mut unmanaged = Graph::laptop();
     unmanaged.unmanaged = true;

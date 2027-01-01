@@ -40,9 +40,6 @@ atomos-testkit = { workspace = true }
 # Property tests over a frame and a refusal read (§7: every parser
 # boundary); the afl target is fuzz/targets/read_feed_answers.rs.
 proptest = { workspace = true }
-# A test's place for a socket, removed when the test ends (§5d rule 31,
-# decision 0052).
-tempfile = { workspace = true }
 
 [lints]
 workspace = true

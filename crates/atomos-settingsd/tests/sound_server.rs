@@ -104,7 +104,7 @@ impl Drop for Ended {
 
 /// The test's PipeWire daemon, its socket in its runtime directory.
 struct Daemon {
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
     _child: Ended,
 }
 

@@ -255,7 +255,7 @@ const SAID_FRAMES: usize = 16;
 #[derive(Debug)]
 pub struct Memcheck {
     /// The instrument's own directory.
-    directory: tempfile::TempDir,
+    directory: crate::shallow::Directory,
 }
 
 /// Why a program's retention could not be measured.

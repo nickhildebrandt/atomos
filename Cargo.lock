@@ -2593,7 +2593,6 @@ dependencies = [
  "glib-unix",
  "gtk4",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -3030,7 +3029,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -3647,7 +3645,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -4637,7 +4634,6 @@ dependencies = [
  "glib-unix",
  "gtk4",
  "libadwaita",
- "tempfile",
  "thiserror",
 ]
 
@@ -5600,7 +5596,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -5737,7 +5732,6 @@ dependencies = [
  "atomos-test-harness",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -6830,7 +6824,6 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
 ]
 
@@ -6845,7 +6838,6 @@ dependencies = [
  "atomos-testkit",
  "atomos-unbound-control",
  "atomos-version",
- "tempfile",
  "thiserror",
 ]
 
@@ -7157,7 +7149,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
- "tempfile",
  "thiserror",
  "wayland-backend",
 ]

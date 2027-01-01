@@ -200,10 +200,10 @@ mod tests {
     /// Oracle: the file system read back by std.
     #[test]
     fn each_fault_is_put_and_the_tree_says_what_is_there() {
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = crate::shallow::directory("faults").expect("a directory");
         let at = |name: &str| scratch.path().join(name);
         std::fs::write(at("kept"), b"abc").expect("written");
-        let before = Tree::of(scratch.path());
+        let before = Tree::of(scratch.place());
         assert_eq!(before.names().collect::<Vec<_>>(), [Path::new("kept")]);
         for (kind, name) in Placed::ALL
             .into_iter()
@@ -213,7 +213,7 @@ mod tests {
         }
         std::fs::write(at("directory/inner"), b"x").expect("written");
         changed(&at("kept"), 1);
-        let after = Tree::of(scratch.path());
+        let after = Tree::of(scratch.place());
         assert_ne!(after, before);
         assert!(
             matches!(after.at(Path::new("kept")), Some(Node::File(_, bytes)) if bytes == b"acc")
@@ -242,7 +242,7 @@ mod tests {
         );
         let _socket = std::os::unix::net::UnixListener::bind(at("socket")).expect("bound");
         assert_eq!(
-            Tree::of(scratch.path()).at(Path::new("socket")),
+            Tree::of(scratch.place()).at(Path::new("socket")),
             Some(&Node::Other)
         );
         assert_eq!(after.at(Path::new("absent")), None);

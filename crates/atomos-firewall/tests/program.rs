@@ -148,7 +148,7 @@ fn written(name: &str) -> String {
 /// with the declaration, its socket's directory, and systemd's socket.
 struct Places {
     configuration: tempfile::TempDir,
-    run: tempfile::TempDir,
+    run: atomos_testkit::shallow::Directory,
     systemd: UnixDatagram,
 }
 

@@ -491,6 +491,15 @@ fn headless() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mode = std::os::unix::fs::PermissionsExt::mode(&metadata.permissions());
     assert_eq!(mode & 0o7777, 0o700, "{mode:o}");
+    // The data below where the runtime directory lies, not below the kit's
+    // short link: only the runtime directory, where the sockets are, is
+    // named by the link. Whatever links the host's own directories pass
+    // through are the host's, and judged by neither.
+    let lies = std::fs::canonicalize(&runtime)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let resolved = |path: &Path| {
+        std::fs::canonicalize(path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
     // The home in a directory of its own in the temporary directory, never
     // in the runtime directory, which lies in /dev/shm by rule 31 -- a mount
     // GIO keeps no trash on, unless the home lies on it.
@@ -523,7 +532,13 @@ fn headless() {
     // programs the machine has installed.
     let data = std::env::var_os("XDG_DATA_DIRS").unwrap_or_else(|| panic!("no data directories"));
     let data = Path::new(&data);
-    assert_eq!(data, Path::new(&runtime).join("share"));
+    assert!(
+        !data.starts_with(&runtime),
+        "{} below the link {}",
+        data.display(),
+        Path::new(&runtime).display()
+    );
+    assert_eq!(resolved(data), lies.join("share"));
     assert!(data.join("icons").is_dir());
     assert!(data.join("mime").is_dir());
     assert!(!data.join("applications").exists());
@@ -1759,7 +1774,11 @@ fn nothing_left() {
     if let Some(outcome) = std::env::var_os(OUTCOME) {
         let runtime =
             std::env::var_os("XDG_RUNTIME_DIR").unwrap_or_else(|| panic!("no runtime directory"));
-        println!("{RUNTIME}{}", Path::new(&runtime).display());
+        // Where it lies: its path is the kit's short one, a link in /tmp to
+        // the directory itself.
+        let runtime = std::fs::canonicalize(&runtime)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        println!("{RUNTIME}{}", runtime.display());
         // What a test's process leaves in the directory, and what started
         // the services that kept it.
         let home = std::env::var_os("HOME").unwrap_or_else(|| panic!("no home"));
@@ -1780,11 +1799,11 @@ fn nothing_left() {
         ("fails", 101, "the test fails as asked"),
         ("exits", 3, RUNTIME),
     ] {
-        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
-        // 31): the display's sockets are bound by path under it, and a
-        // socket's path is cut at 108 bytes. Its topic short, as the
-        // display's own is made in it: named to the run as the driver
-        // names a job's (`atomos_testkit::shallow::VARIABLE`), and as its
+        // The kit's directory, not CARGO_TARGET_TMPDIR (§5d rule 31), whose
+        // path is short wherever it lies: the display's sockets are bound by
+        // path under it, and a socket's path is cut at 108 bytes. The
+        // display's own is made in it: named to the run as the driver names
+        // a job's (`atomos_testkit::shallow::VARIABLE`), and as its
         // temporary directory.
         let temporary = atomos_testkit::shallow::directory("runs")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1813,11 +1832,15 @@ fn nothing_left() {
             // After libtest's own `test ... ` on the line.
             .find_map(|line| line.split_once(RUNTIME).map(|(_, path)| path))
             .unwrap_or_else(|| panic!("{outcome}: no display: {written}"));
+        // The run's display lay where the directory lies.
+        let place = std::fs::canonicalize(temporary.place())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(
-            Path::new(runtime).starts_with(temporary.path()),
-            "{outcome}: {runtime}"
+            Path::new(runtime).starts_with(&place),
+            "{outcome}: {runtime} not under {}",
+            place.display()
         );
-        let left: Vec<_> = std::fs::read_dir(temporary.path())
+        let left: Vec<_> = std::fs::read_dir(temporary.place())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
             .map(|entry| entry.map(|entry| entry.file_name()))
             .collect::<Result<_, _>>()

@@ -450,7 +450,10 @@ mod tests {
 
     #[test]
     fn a_tree_is_taken_away_whole_on_every_core_and_through_no_link() {
-        let (temporary, _) = opened("atomos-removed-");
+        // The kit's directory (§5d rule 31), whose path is short wherever it
+        // lies: the tree holds a socket bound by its path.
+        let temporary = atomos_testkit::shallow::directory("engine-removed")
+            .expect("a directory of the test's own");
         let at = temporary.path().join("tree");
         let (kept, _) = opened("atomos-kept-");
         let outside = kept.path();

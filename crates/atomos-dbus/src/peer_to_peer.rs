@@ -381,7 +381,7 @@ pub(crate) mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn a_client_opens_a_connection_to_a_listening_peer_by_its_address() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("dbus-peer").expect("a directory");
         let path = directory.path().join("socket");
         let listener = std::os::unix::net::UnixListener::bind(&path).expect("bound");
         let serving = std::thread::spawn(move || {

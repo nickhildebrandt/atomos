@@ -116,7 +116,8 @@ mod tests {
     /// error.
     #[test]
     fn a_place_is_used_only_as_the_object_of_its_kind_and_its_user_s() {
-        let directory = tempfile::tempdir().expect("a test's directory");
+        let directory = atomos_testkit::shallow::directory("syscall-handed")
+            .expect("a directory of the test's own");
         let own = geteuid();
         let place = directory.path().join("dconf");
         std::fs::create_dir(&place).expect("a directory");

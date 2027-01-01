@@ -245,7 +245,7 @@ mod tests {
 
     /// A socket that takes datagrams, as journald's does, and a journal
     /// that sends to it.
-    fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, System) {
+    fn journald(directory: &atomos_testkit::shallow::Directory) -> (UnixDatagram, System) {
         let path = directory.path().join("socket");
         let socket = UnixDatagram::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -267,8 +267,11 @@ mod tests {
         datagrams
     }
 
-    fn temporary() -> tempfile::TempDir {
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    /// The kit's directory (§5d rule 31), whose path is short wherever it
+    /// lies: journald's socket is bound in it.
+    fn temporary() -> atomos_testkit::shallow::Directory {
+        atomos_testkit::shallow::directory("desktop-kit-journal")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
     /// `name`, which ends in a zero, as GLib's field key.

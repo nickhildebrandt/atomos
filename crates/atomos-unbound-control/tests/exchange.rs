@@ -40,9 +40,13 @@ enum Answering {
 )]
 fn stand_in(
     answering: Answering,
-) -> (PathBuf, tempfile::TempDir, std::thread::JoinHandle<Vec<u8>>) {
-    // Shallow: a socket's address holds 108 bytes, which the coverage
-    // stage's target directory is deeper than (§5d rule 31).
+) -> (
+    PathBuf,
+    atomos_testkit::shallow::Directory,
+    std::thread::JoinHandle<Vec<u8>>,
+) {
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: a socket's address holds 108 bytes.
     let directory = atomos_testkit::shallow::directory("unbound-control")
         .expect("a directory of the test's own");
     let socket = directory.path().join("control");
@@ -155,8 +159,8 @@ fn nothing_said_is_an_empty_list_of_zones_and_no_answer_to_another_command() {
 /// Verifies: REQ-UNBOUND-3. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_socket_nobody_listens_on_is_not_reached() {
-    // Shallow: a socket's address holds 108 bytes, which the coverage
-    // stage's target directory is deeper than (§5d rule 31).
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: a socket's address holds 108 bytes.
     let directory = atomos_testkit::shallow::directory("unbound-control")
         .expect("a directory of the test's own");
     let socket = directory.path().join("control");

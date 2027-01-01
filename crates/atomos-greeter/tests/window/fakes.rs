@@ -532,10 +532,11 @@ impl Sessions for Shared {
     }
 }
 
-/// The real login daemon, served from a thread on a socket in a directory
-/// of the test's own, every connection taken for the greeter's.
+/// The real login daemon, served from a thread on a socket in the kit's
+/// directory (§5d rule 31), whose path is short wherever it lies, every
+/// connection taken for the greeter's.
 pub(crate) struct Daemon {
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_testkit::shallow::Directory,
     pub(crate) started: Arc<Started>,
     served: Arc<Served>,
 }
@@ -620,9 +621,7 @@ impl Drop for Daemon {
 impl Daemon {
     /// The daemon on `stack`, its attempts' file holding `attempts`.
     pub(crate) fn serve(stack: &str, attempts: &str) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-greeter-")
-            .tempdir()
+        let directory = atomos_testkit::shallow::directory("greeter-daemon")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let root = directory.path();
         let write = |path: &std::path::Path, text: &str| {

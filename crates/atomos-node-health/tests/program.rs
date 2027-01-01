@@ -67,7 +67,10 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
 /// read, never written.
 #[test]
 fn started_by_systemd_it_says_it_is_ready_with_its_verdict_and_rests() {
-    let directory = tempfile::tempdir().expect("a directory");
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the notification socket is named to the program by its path.
+    let directory =
+        atomos_testkit::shallow::directory("node-health").expect("a directory of the test's own");
     let path = directory.path().join("notify");
     let notify = UnixDatagram::bind(&path).expect("a socket");
     let mut child = atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-node-health"))

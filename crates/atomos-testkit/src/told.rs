@@ -97,7 +97,8 @@ mod tests {
     #[test]
     fn a_pipe_that_cannot_be_made_or_read_says_so() {
         let directory = crate::shallow::directory("told").expect("a directory of the test's own");
-        let taken = directory.path().to_owned();
+        // Where it lies: a directory itself, not the kit's link to it.
+        let taken = directory.place().to_owned();
         let made = std::panic::catch_unwind(|| pipe(&taken)).expect_err("a directory is there");
         assert!(
             made.downcast_ref::<String>()

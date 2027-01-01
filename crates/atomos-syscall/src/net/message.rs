@@ -370,7 +370,8 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn pair(kind: SocketType) -> (OwnedFd, OwnedFd) {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("syscall-message")
+            .expect("a directory of the test's own");
         let path = directory.path().join("socket");
         let listener = super::super::socket(AddressFamily::UNIX, kind, None).expect("made");
         super::super::bind(&listener, &SocketAddrUnix::new(&path).expect("short")).expect("bound");
@@ -466,7 +467,8 @@ mod tests {
     /// Verifies: SC-6, SC-10
     #[test]
     fn a_datagram_with_a_descriptor_reaches_an_address_and_is_cut_to_the_buffer() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("syscall-message")
+            .expect("a directory of the test's own");
         let path = directory.path().join("notify");
         let other_end =
             super::super::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("made");
@@ -509,7 +511,8 @@ mod tests {
         let heard = super::recvmsg(&other_end, &mut buffer, RecvFlags::empty()).expect("heard");
         assert_eq!((heard.length, heard.from), (1, None));
 
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("syscall-message")
+            .expect("a directory of the test's own");
         let (listening, named) = (
             directory.path().join("listening"),
             directory.path().join("named"),

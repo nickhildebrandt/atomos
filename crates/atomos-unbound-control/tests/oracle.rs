@@ -187,9 +187,10 @@ fn commands() -> Vec<Command> {
 #[test]
 #[ignore = "an oracle: needs the pinned unbound, unbound-control and dig, ip and unshare, and the mechanism stage runs it"]
 fn unbound_answers_each_command_as_it_answers_its_own_client() {
-    // Shallow: Unbound's control socket is in it, and a socket's address
-    // holds 108 bytes, which the coverage stage's target directory is
-    // deeper than (§5d rule 31).
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: Unbound's control socket is in it, and a socket's address
+    // holds 108 bytes. Unbound's namespaces share the test's /proc, so it
+    // reaches the directory by the same path.
     let directory = atomos_testkit::shallow::directory("unbound-control")
         .expect("a directory of the test's own");
     let at = directory.path();

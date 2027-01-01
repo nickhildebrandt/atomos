@@ -257,8 +257,7 @@ pub struct Run {
     pub results: PathBuf,
     /// Whether the tests are ignored ones, a measurement's, run as such.
     pub ignored: bool,
-    /// Where the broker's socket is made: the temporary directory where
-    /// none is named.
+    /// Where the broker's socket is made: `/tmp` where none is named.
     pub sockets: Option<PathBuf>,
     /// What the stage and the driver placed for every test ([`PLACED`]),
     /// each by its name, in that order (`placed`): handed on to each test,

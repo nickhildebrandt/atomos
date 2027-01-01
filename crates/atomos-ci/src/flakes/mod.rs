@@ -91,7 +91,7 @@
 //! - A run whose budget ended its rounds passes and says its numbers,
 //!   and how many of its rows had no round and which ([`cut_said`]), as
 //!   its note in the summary and the run's events
-//!   ([`crate::inputs::NOTE`]): eleven rows that do not fit a change's
+//!   ([`crate::inputs::NOTE`]): twelve rows that do not fit a change's
 //!   budget are named, never answered by a raised bound. In
 //!   a run over every crate's programs (stage 3), a program run fewer than
 //!   [`record::FLOOR`] times over the last seven days fails the stage, once
@@ -168,9 +168,9 @@ use crate::task::Within;
 /// The rounds of a change's repetition in stage 2: one a row, so that each
 /// condition meets each test once: a test that fails every fifth run fails
 /// here, and one that fails at random one run in five with a chance of
-/// 1 - 0.8^11, 91 % -- a number named, until the shared history of the
+/// 1 - 0.8^12, 93 % -- a number named, until the shared history of the
 /// tests' durations (01-durationhistory) can size it.
-pub const CHANGE_ROUNDS: u32 = 11;
+pub const CHANGE_ROUNDS: u32 = 12;
 
 const _: () = assert!(CHANGE_ROUNDS as usize == conditions::ROWS.len());
 
@@ -1861,7 +1861,7 @@ pub fn rows_without_round(setting: &Setting<'_>, run: u32) -> Vec<usize> {
 
 /// What a run of `setting` its budget cut after `run` rounds says: how
 /// many of its rows had no round, and which ([`rows_without_round`]) --
-/// the figure a change's eleven rows over its budget are named by, never
+/// the figure a change's twelve rows over its budget are named by, never
 /// a raised bound (the coordinator, 2026-12-30) -- and that the rounds did
 /// not fit the budget. The run passes all the same (the coordinator's
 /// ruling of 2026-12-25 on a spent budget), and its line of the summary
