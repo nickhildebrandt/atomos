@@ -14,6 +14,7 @@
 //     --rust-edition 2024 \
 //     --rust-target 1.85 \
 //     --allowlist-item "^(<the symbols of bindings.list, joined by |>)$" \
+//     --blocklist-item "^(<the symbols of the crate's other lists, joined by |>)$" \
 //     --opaque-type conf_method_st \
 //     --opaque-type v3_ext_ctx \
 //     --use-core \

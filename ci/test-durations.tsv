@@ -81,7 +81,7 @@ crates/atomos-cli/tests/qemu/clocked_floor.rs	Duration::from_hours(1)	the hour t
 crates/atomos-cli/tests/qemu/clocked_floor.rs	Duration::from_hours(24)	the claim: the breaker's step goes back past the time vouched for, by more than those 45 days less a day, the time between the two starts left as margin
 crates/atomos-config/src/advisories.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	the claim: silence runs out within it
 crates/atomos-cryptography/src/tpm/nv.rs	Duration::from_mins(15)	the recovery interval the TPM's answer names in seconds, the subject: the figure read from it
-crates/atomos-cryptography/src/tls/mod.rs	Duration::from_millis(200)	the stream's bound under test, which a peer that never answers outlasts
+crates/atomos-cryptography/src/tls/tests.rs	Duration::from_millis(200)	the stream's bound under test, which a peer that never answers outlasts
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	until: 2027-01-31	row: M0.162	a window: nothing more is to arrive within it; and how often a scripted peer gives a byte
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	the bound under test, which a scripted answer outlasts
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(40)	how long a scripted socket takes to answer, past the bound under test

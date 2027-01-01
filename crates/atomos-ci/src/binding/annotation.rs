@@ -887,6 +887,28 @@ pub struct Said<'a> {
     pub defines: &'a str,
 }
 
+/// `line` as the binding writes it: a callback's type after the line
+/// `callback` above it (step 6). A type alias's callback, which bindgen
+/// writes on the line after the alias's `=`, its `Option` opened on the
+/// same line, has the line inside the `Option`, directly above its
+/// `unsafe extern "C" fn`: rustfmt drops a comment that stands between an
+/// alias's `=` and its type.
+fn called_back(line: String, callback: &str) -> Vec<String> {
+    let Some(at) = line.find(CALLBACK) else {
+        return vec![line];
+    };
+    let indent = &line[..line.len() - line.trim_start().len()];
+    let head = line[..at].trim();
+    if head.ends_with("::option::Option<") && !head.contains(' ') {
+        return vec![
+            format!("{indent}{head}"),
+            format!("{indent}    {callback}"),
+            format!("{indent}    {}", &line[at..]),
+        ];
+    }
+    vec![format!("{indent}{callback}"), line]
+}
+
 /// The binding's file before rustfmt: `header`, then bindgen's output with
 /// every change of this module's made, `said` saying where each C name is
 /// under `directories`, `list` what each line of `bindings.list` marks,
@@ -975,11 +997,7 @@ pub fn annotated(
             }
         }
         out.append(&mut pending);
-        if line.contains(CALLBACK) {
-            let indent = &line[..line.len() - line.trim_start().len()];
-            out.push(format!("{indent}{callback}"));
-        }
-        out.push(line);
+        out.extend(called_back(line, &callback));
         number += 1;
     }
     if !pending.is_empty() {
@@ -1394,6 +1412,38 @@ mod tests {
         assert_eq!(
             defined["__WORDSIZE"],
             "/usr/include/x86_64-linux-gnu/bits/wordsize.h"
+        );
+    }
+
+    /// Verifies: REQ-CI-640. Technique: equivalence partitioning: a line
+    /// of no callback, a callback in a field or a parameter, and one a type
+    /// alias wraps on the line after its `=`. Oracle: the header's step 6,
+    /// and rustfmt, which drops a comment between an alias's `=` and its
+    /// type: the callback line stands inside the alias's `Option` instead.
+    #[test]
+    fn a_callback_s_line_stands_directly_above_its_type_in_an_alias_too() {
+        let callback = "// SAFETY: X-1: a function X calls back.";
+        let lines = |line: &str| super::called_back(line.to_owned(), callback);
+        assert_eq!(
+            lines("pub type kept = ::core::ffi::c_int;"),
+            ["pub type kept = ::core::ffi::c_int;"]
+        );
+        assert_eq!(
+            lines("    pub function: ::core::option::Option<unsafe extern \"C\" fn()>,"),
+            [
+                "    // SAFETY: X-1: a function X calls back.",
+                "    pub function: ::core::option::Option<unsafe extern \"C\" fn()>,"
+            ]
+        );
+        assert_eq!(
+            lines(
+                "    ::core::option::Option<unsafe extern \"C\" fn(context: *mut ::core::ffi::c_void)>;"
+            ),
+            [
+                "    ::core::option::Option<",
+                "        // SAFETY: X-1: a function X calls back.",
+                "        unsafe extern \"C\" fn(context: *mut ::core::ffi::c_void)>;"
+            ]
         );
     }
 
