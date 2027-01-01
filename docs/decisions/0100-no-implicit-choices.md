@@ -123,7 +123,7 @@ choice whose home is the project refused in a machine's file:
 | `journal.keep` | machine | always | `90d` |
 | **`file_cache`** | machine | with a pool | `50%` of the memory left once what the machine runs has its share; M19.21's budget computes it |
 | **`holds: state`** | machine, on one pool | with several pools | the first pool, as the reader takes today |
-| `updates.reachable_from` | machine | a single machine of a project that admits an administrator, and -- once M9.2 builds it -- has no Management Server | decision 0098's rule |
+| `updates.reachable_from` | machine | a single machine of a project that admits an administrator, and -- once M9.2 builds it -- has no Management Server | decision 0098's rule. **Amended 2026-12-31** (D-20261231-0202, the coordinator, on the owner's Q-360): on a machine that ends a WireGuard access, the access first among the networks recommended, then the rest in its file's order -- its administrators reach the receiver and the read door through the tunnel, the receiver opened on no network the internet reaches into, and the access asks no plane while the project writes its peers; an access on a network whose DHCP pool hands an address to any device is left out, as every such network is |
 | `vault.unlock` | machine | where a vault is carried | none until M8.4 seals to the TPM (D2, rung 5) |
 | `networks.wireguard.peers.tunnel` | project | each peer | `split` |
 | `users.shell` | machine | a person's account | `/bin/bash` |
