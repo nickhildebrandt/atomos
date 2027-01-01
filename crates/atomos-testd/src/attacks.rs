@@ -1042,7 +1042,7 @@ mod tests {
 
     /// Verifies: decision 0152, amended 2026-12-25: an attack's machine is
     /// waited for to be back within the round's bound. Technique:
-    /// state-transition. Oracle: specification.
+    /// state-transition. Oracle: specification. Escape: ESC-101.
     /// A k3s an attack refused a thread still counts as running as the
     /// units are started, and refuses its API's question: its run's end is
     /// waited for, the units started and k3s asked again, in the time left

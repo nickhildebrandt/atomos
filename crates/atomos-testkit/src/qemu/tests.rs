@@ -2871,7 +2871,7 @@ mod quitting {
     /// with its status 0 (the TEST area's rows are owed, roadmap M0.129;
     /// measurement 0417: an end of QEMU's monitor answers `quit` as much
     /// as its answer does). Technique: partition, fault-injection.
-    /// Oracle: specification.
+    /// Oracle: specification. Escape: ESC-102.
     #[test]
     fn a_qemu_told_to_quit_has_quit_only_once_it_ended_with_its_status_0() {
         let patience = Timeout::Answer.duration();
