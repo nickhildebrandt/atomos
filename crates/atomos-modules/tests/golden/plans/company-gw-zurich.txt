@@ -28,6 +28,7 @@ setup	Write atomos Setup's target, its install program's service and what the im
 sleep	Install the power service: the power profiles and the empty battery's power-off
 telemetry	Serve the machine's status (atomos-node serve-status)
 identity	Write OS identification: gw-zurich
+keyring	Write the unit that says the keyring's end
 networks	Configure DHCP and DNS for network zurich-office
 networks	Observe zurich-line for a network that overlaps what a tunnel carries
 storage	Create and import the pools system and mount /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
