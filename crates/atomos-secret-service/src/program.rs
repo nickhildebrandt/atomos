@@ -387,7 +387,7 @@ fn serving(
         .map_err(Error::Undumpable)?;
     let kept = made(&places.data)?;
     let key = unlock::kept(&kept)?;
-    let store = Store::open(&places.data, &key, now())?;
+    let store = Store::open(&places.data, key.key(), now())?;
     let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
         address: places.bus.clone(),
         source,
@@ -412,11 +412,10 @@ fn serving(
     bus.add_match(&changes, PATIENCE)
         .map_err(Error::Unmatched)?;
     let listener = listening(&places.runtime)?;
-    let data = places.data.clone();
     // The key twice: the service seals each secret under it, and keeping
-    // seals the whole.
-    let sealing = atomos_secret::SecretBox::copied(key.expose_secret());
-    let keep = move |bytes: &[u8]| store::keep(bytes, &data, &key);
+    // seals the whole, once the key is proven on the disk.
+    let sealing = atomos_secret::SecretBox::copied(key.key().expose_secret());
+    let keep = keeping(places.data.clone(), kept, key);
     let provider = Provider {
         processes: processes.to_owned(),
         service: Service::new(store, sealing, keep),
@@ -467,6 +466,19 @@ fn listening(runtime: &Path) -> Result<UnixListener, Error> {
         path: socket.clone(),
         source,
     })
+}
+
+/// How the store in `data`, the kept place `kept`, is kept under `key`:
+/// each change sealed whole under it and written, the key proven on the
+/// disk before the first change ([`unlock::Kept::proven`]) -- a key whose
+/// proof fails, as on a full home, seals nothing, and the change is
+/// refused and undone as any change that cannot be kept.
+fn keeping(
+    data: PathBuf,
+    kept: Directory,
+    mut key: unlock::Kept,
+) -> impl FnMut(&[u8]) -> Result<(), store::Error> + 'static {
+    move |bytes: &[u8]| store::keep(bytes, &data, key.proven(&kept)?)
 }
 
 /// `directory` the person's alone: made so where it is not there, and
@@ -853,5 +865,77 @@ pub fn told(identified: Result<Option<Placement>, Unidentified>) -> Program {
             Program::Unadmitted(said(&why))
         }
         Err(why) => Program::Untold(said(&why)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_syscall_process::kept::Directory;
+    use atomos_syscall_process::replacement::injected;
+
+    use super::keeping;
+    use crate::store::{self, Store};
+    use crate::unlock;
+
+    /// Verifies: REQ-FILE-2. Technique: fault injection -- the syncs of a
+    /// key found and of the store's first write failed in turn, through the
+    /// replacement's seam. Oracle: specification (assurance-r6-1,
+    /// secretsroom) -- the key is proven on the disk before the first change
+    /// is sealed under it: where its proof fails, as on a full home, no
+    /// store is written and the change is refused; where the store's own
+    /// write fails after the proof held, none is either; the proof is made
+    /// once per process, and the store then kept opens under the key.
+    #[test]
+    fn no_change_is_kept_under_a_key_not_proven_on_the_disk() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let directory = || Directory::handed(dir.path()).expect("handed");
+        let made = unlock::kept(&directory())
+            .expect("made")
+            .key()
+            .expose_secret()
+            .to_vec();
+        let found = unlock::kept(&directory()).expect("found");
+        let mut keep = keeping(dir.path().to_owned(), directory(), found);
+        let bytes = Store::first(1).bytes();
+        let sealed = dir.path().join(store::FILE);
+        // The key's first sync fails: unproven, nothing sealed under it.
+        let failing = injected::syncs_failing(0, 1);
+        let refused = keep(&bytes).expect_err("unproven");
+        drop(failing);
+        assert!(
+            matches!(
+                &refused,
+                store::Error::Unproven(unlock::Error::File {
+                    doing: "proven",
+                    ..
+                })
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(!sealed.exists());
+        // The key's two syncs pass, the store's first fails: proven first,
+        // and no store written.
+        let failing = injected::syncs_failing(2, 1);
+        let unkept = keep(&bytes).expect_err("the store's write failed");
+        drop(failing);
+        assert!(
+            matches!(unkept, store::Error::File { .. }),
+            "{}",
+            atomos_error::said(&unkept)
+        );
+        assert!(!sealed.exists());
+        // Proven once: the next change syncs the store alone.
+        let counted = injected::syncs_counted();
+        keep(&bytes).expect("kept");
+        assert_eq!(counted.taken(), 2, "the store's sync and its directory's");
+        drop(counted);
+        assert_eq!(
+            std::fs::read(dir.path().join(unlock::FILE)).expect("read"),
+            made
+        );
+        let key = unlock::kept(&directory()).expect("found again");
+        let opened = Store::open(dir.path(), key.key(), 2).expect("opened");
+        assert_eq!(opened.bytes(), bytes);
     }
 }

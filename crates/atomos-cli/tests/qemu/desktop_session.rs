@@ -835,10 +835,11 @@ fn a_person_s_secrets_are_served_from_a_full_home_and_a_change_it_cannot_keep_is
     // with the reason and says it as an error, and keeps it once room is
     // made again.
     use acceptance::full_home::secrets_are_served_from_a_full_home;
+    use acceptance::secrets::CLIENT;
     use acceptance::versions::a_desktop_whose_home_is_a_dataset;
 
     let at = workspace();
-    let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at);
+    let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at, CLIENT);
     let said = machine
         .until(&["TESTD summary"], Timeout::Boot.duration())
         .plain();
@@ -2257,7 +2258,7 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     };
 
     let at = workspace();
-    let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at);
+    let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at, "");
     let said = machine
         .until(&["TESTD summary"], Timeout::Boot.duration())
         .plain();

@@ -80,9 +80,13 @@ fn snapshot_of(moment: &str) -> String {
 }
 
 /// The machine: the bounded fixture with `ada`'s desktop session, her home
-/// the dataset `data/ada` of its pool, built in `at` and started. Answers
-/// the machine, the port its SSH is reached at, `ada`'s key and root's.
-pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, PathBuf, PathBuf) {
+/// the dataset `data/ada` of its pool, and `also` -- what a test lays on
+/// it of its own -- built in `at` and started. Answers the machine, the
+/// port its SSH is reached at, `ada`'s key and root's.
+pub(crate) fn a_desktop_whose_home_is_a_dataset(
+    at: &Path,
+    also: &str,
+) -> (Machine, u16, PathBuf, PathBuf) {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "versions@test", "-f"])
@@ -94,7 +98,7 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         let keyed = edited(&fixture, EXAMPLE_KEY, public.trim());
         format!(
-            "{}\ndesktop:\n  users: [ada]\n{HOME_ON_A_POOL}",
+            "{}\ndesktop:\n  users: [ada]\n{HOME_ON_A_POOL}{also}",
             edited(
                 &keyed,
                 ROOT_ACKNOWLEDGED,

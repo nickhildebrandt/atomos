@@ -36,7 +36,7 @@ use crate::common::value_of;
 /// command-line client, which speaks the Secret Service API on the
 /// session bus as every app linking libsecret does -- the test's client,
 /// never the product's.
-const CLIENT: &str = "packages: [libsecret-tools]\n";
+pub(crate) const CLIENT: &str = "packages: [libsecret-tools]\n";
 
 /// A desktop to log in to ([`super::alarms::a_desktop_to_log_in_to`]), with
 /// [`CLIENT`] laid on it.
