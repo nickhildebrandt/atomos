@@ -459,6 +459,8 @@ fn retried(config: &Config) -> Option<Expectation> {
 fn turned_off(written: Option<crate::error::Location>) -> Expectation {
     Expectation {
         breaker: told_the_resolver(&[
+            POLICY_READ[0],
+            POLICY_READ[1],
             "rpz:",
             concat!(
                 "    name: \"",
@@ -691,11 +693,26 @@ const TESTD: &str = super::reading::TESTD;
 /// in, for the claim's moment.
 const COUNTED: &str = "atomos_claimed";
 
+/// The modules a resolver runs to read a zone of a policy's: `respip`
+/// before the rest, which Unbound asks of every `rpz:` and ends without --
+/// "RPZ requires the respip module" -- where it was not running it. Told
+/// with every zone a breaker gives the resolver, so that the one a machine
+/// without a feed of threats runs (`validator iterator`, or `iterator`
+/// alone) reads it too, and the resolver answers as it is told (g8-applied,
+/// 2027-01-01: the desk's Unbound ended at the breaker's reload, and every
+/// name of the round with it).
+const POLICY_READ: [&str; 2] = [
+    "server:",
+    "    module-config: \"respip validator iterator\"",
+];
+
 /// A zone of a policy's told the resolver without the zone forwarded at its
 /// name that covers it: the hole of rootleak (2026-12-26), through which a
 /// name beneath it is resolved from the root's servers in the clear. What
 /// breaks the claim that nothing leaves in the clear.
-const UNCOVERED: [&str; 3] = [
+const UNCOVERED: [&str; 5] = [
+    POLICY_READ[0],
+    POLICY_READ[1],
     "rpz:",
     concat!(
         "    name: \"",
@@ -1387,7 +1404,13 @@ const BROKEN_RESOLVER: &str = "/etc/unbound/atomos.d/zz-atomos-broken.conf";
 /// all, whatever the breaker's mask: Unbound reads its configuration again as
 /// its own user, and one it cannot read ends it at the reload (decision
 /// 0313, its amendment of 2026-12-26) -- every name unanswered until it is
-/// mended, not the one claim the breaker asks of it.
+/// mended, not the one claim the breaker asks of it. So the mend starts the
+/// resolver anew (`restart`) rather than having it read its configuration
+/// again: a reload keeps the zones of a policy's it held while it sets up
+/// its modules from the file without them, and Unbound ends ("RPZ requires
+/// the respip module", the desk's mend in g8-applied, 2027-01-01); and a
+/// resolver that ended is started, so a breaker that failed never silences
+/// the rest of a round.
 fn told_the_resolver(lines: &[&str]) -> Breaker {
     let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
     Breaker::Commands {
@@ -1396,7 +1419,7 @@ fn told_the_resolver(lines: &[&str]) -> Breaker {
              reload {RESOLVER_UNIT}",
             words.join(" ")
         ),
-        mends: format!("rm {BROKEN_RESOLVER} && systemctl reload {RESOLVER_UNIT}"),
+        mends: format!("rm {BROKEN_RESOLVER} && systemctl restart {RESOLVER_UNIT}"),
         outcome: Outcome::Otherwise,
     }
 }
