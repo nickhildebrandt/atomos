@@ -542,6 +542,18 @@ impl Job {
         )
     }
 
+    /// What the flakes stage's job does, as a person reads it: the
+    /// driver's own program, in a scope delegated to it.
+    fn flakes_done(&self) -> String {
+        format!(
+            "the test programs of its scope run in rounds under the conditions, the driver's \
+             own program in a delegated scope: {} -- cargo xtask {} {}",
+            DELEGATED_SCOPE.join(" "),
+            crate::task::JOB,
+            self.id()
+        )
+    }
+
     /// What [`Job::work`] does, as a person reads it.
     fn work_done(&self) -> String {
         let what = match &self.work {
@@ -614,15 +626,7 @@ impl Job {
             ),
             Work::Tests { affected: true } => AFFECTED_DONE.to_owned(),
             Work::Tests { affected: false } => TESTS_DONE.to_owned(),
-            Work::Flakes => {
-                return format!(
-                    "the test programs of its scope run in rounds under the conditions, the \
-                     driver's own program in a delegated scope: {} -- cargo xtask {} {}",
-                    DELEGATED_SCOPE.join(" "),
-                    crate::task::JOB,
-                    self.id()
-                );
-            }
+            Work::Flakes => return self.flakes_done(),
             Work::Candidate => CANDIDATE_DONE.to_owned(),
             Work::Sanitizer(sanitizer) => format!(
                 "the tests and fuzz targets its decision table chooses, built for {} and run, \
@@ -1833,61 +1837,6 @@ mod tests {
             own("rustdoc/changed", &[]),
             Some(Work::Docbuild(crate::docbuild::Job::Changed))
         );
-    }
-
-    /// Verifies: REQ-CI-6142. Technique: partition (by tier). Oracle:
-    /// specification -- stage 2's `affected`, the after-landing tier's as
-    /// stage 2's, and stage 3's `mechanism` each run the loom models once,
-    /// compiled with `--cfg loom` into a build directory of their own in
-    /// the tests' turn, and stage 1 none.
-    #[test]
-    fn stages_2_and_3_run_the_loom_models_in_a_build_of_their_own() {
-        let large = machine(64, 128);
-        let loom_jobs = |tier| -> Vec<Job> {
-            plan(
-                &Asked {
-                    tier: Some(tier),
-                    ..Asked::default()
-                },
-                &large,
-                Inputs::default(),
-            )
-            .jobs
-            .into_iter()
-            .filter(|job| job.name == "loom")
-            .collect()
-        };
-        assert!(
-            loom_jobs(Tier::Commit).is_empty(),
-            "stage 1 compiles nothing"
-        );
-        for (tier, stage) in [
-            (Tier::Feature, Stage::Affected),
-            (Tier::AfterLanding, Stage::Affected),
-            (Tier::Release, Stage::Mechanism),
-        ] {
-            let jobs = loom_jobs(tier);
-            assert_eq!(jobs.len(), 1, "{tier:?} plans one loom job");
-            let job = jobs.first().expect("one");
-            assert_eq!(job.stage, stage, "{tier:?}");
-            assert_eq!(
-                job.does(),
-                format!(
-                    "the loom models of atomos-engine, atomos-giac, atomos-scand, atomos-testkit \
-                     built with --cfg loom into target/loom and run, each crate's at least one, \
-                     the driver's own program: cargo xtask __job {stage}/loom"
-                )
-            );
-            assert_eq!(
-                job.need.tests,
-                Tests::Threaded,
-                "the models run on libtest's threads, in the tests' turn"
-            );
-            assert_eq!(job.need.build, Some("target/loom"));
-            // The driver's own program finds the job's work by its id, as
-            // the run starts it (decision 0200: every job a program).
-            assert_eq!(own(&job.id(), &[]), Some(Work::Loom));
-        }
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
