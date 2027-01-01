@@ -17,9 +17,10 @@ use crate::common::transcript::{held, shown};
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
 
 /// What the command says of a cache that holds its recipes, in trycmd's
-/// notation: `[..]` one field of a line -- on the kernel's three lines, the
+/// notation: `[..]` one field of a line -- on the kernel's two lines, the
 /// box's edge after the white space its column leaves, and the rule after a
-/// section's title --, `...` lines left out.
+/// section's title --, white space beside one any run of it, `...` lines
+/// left out.
 const TRANSCRIPT: &str = "\
 $ atomos build examples/office/gw01.atomos.yaml --recipes-only
 \u{250c}\u{2500} Recipes [..]
@@ -28,9 +29,8 @@ $ atomos build examples/office/gw01.atomos.yaml --recipes-only
 \u{2502} OpenZFS 2.4.5, its modules for [..] [..] the cache [..] \u{2502}
 \u{2502} the XDP ingress program [..] the cache [..] \u{2502}
 \u{251c}\u{2500} Steps kept whole [..]
-\u{2502} kernel: Install Linux kernel, [..] the cache, its step's whole result with its recipes [..]
-\u{2502} lay its devices' firmware and [..]
-\u{2502} the microcode [..]
+\u{2502} kernel: Install Linux kernel, firmware and microcode [..] the cache, its step's whole result with [..]
+\u{2502} [..] recipes [..]
 \u{2514}[..]
 ...
 ";

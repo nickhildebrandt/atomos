@@ -160,15 +160,11 @@ fn an_initramfs_that_appeared_anyway_does_not_ship() {
 #[test]
 fn the_step_is_there_whatever_the_configuration_says_and_lays_a_real_machine_s_firmware() {
     for (blocks, source, summary) in [
-        (
-            "",
-            "",
-            "Install Linux kernel, lay its devices' firmware and the microcode",
-        ),
+        ("", "", "Install Linux kernel, firmware and microcode"),
         (
             "",
             "packages:\n  - vim\n",
-            "Install Linux kernel, lay its devices' firmware and the microcode",
+            "Install Linux kernel, firmware and microcode",
         ),
         ("", "target: vm\n", "Install Linux kernel"),
         (

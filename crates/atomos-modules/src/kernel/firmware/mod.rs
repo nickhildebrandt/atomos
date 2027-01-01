@@ -111,10 +111,11 @@ const NVIDIA: &str = "nvidia/";
 const MODE: u32 = 0o755;
 
 /// What the kernel's step is called where it lays firmware too: with the
-/// microcode, where it is taken, and without it, where it is left out.
-const SUMMARY: &str = "Install Linux kernel, lay its devices' firmware";
-const SUMMARY_WITH_MICROCODE: &str =
-    "Install Linux kernel, lay its devices' firmware and the microcode";
+/// microcode, where it is taken, and without it, where it is left out --
+/// short, as a person reads it in a build's list of steps and in a column
+/// of the recipes' table (the coordinator, 2027-01-01).
+const SUMMARY: &str = "Install Linux kernel and firmware";
+const SUMMARY_WITH_MICROCODE: &str = "Install Linux kernel, firmware and microcode";
 
 /// How long the kernel's step may take where it lays firmware: the
 /// install's two minutes, fetching the three releases' 717 MB at the

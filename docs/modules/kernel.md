@@ -140,10 +140,10 @@ Where it lays firmware, the step carries the families, what it admits
 (`proprietary`, every file asked for), whether the microcode is taken, and each
 release's version and pin as its inputs, so that one machine's step is
 never served another's from the cache, and says so in its summary:
-`Install Linux kernel, lay its devices' firmware and the microcode` where
-the microcode is taken, `Install Linux kernel, lay its devices' firmware`
-where it is left out, and `Install Linux kernel` on a virtual machine,
-which lays no firmware whatever hardware category it names (Q-466).
+`Install Linux kernel, firmware and microcode` where the microcode is
+taken, `Install Linux kernel and firmware` where it is left out, and
+`Install Linux kernel` on a virtual machine, which lays no firmware
+whatever hardware category it names (Q-466).
 
 There is no field for a kernel flavour, a version or a set of modules: the
 kernel is Debian's, untouched, with every module it ships but the ones every
