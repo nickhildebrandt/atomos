@@ -13,18 +13,21 @@
 //! either.
 //!
 //! The server, an [`Acceptor`], speaks as every server of atomos's does
-//! ([`crate::policy::TLS_SERVING`]: TLS 1.3 alone, the highest post-quantum
-//! exchange and the middle one, the 256-bit suites), and agrees an application protocol
-//! by ALPN (RFC 7301) in its own order of preference among those the
-//! client offers (`SSL_select_next_proto`) -- a client that offers none
-//! agrees none, and one that offers only others is refused with the fatal
-//! alert RFC 7301 section 3.2 names. It issues no session ticket and
-//! resumes no session (decision 0261, as amended on 2026-12-26); it asks
-//! no client for a certificate. A client's session is made by [`Client::session`], as
-//! every client of atomos's is, as its [`Client`] was made for its peer,
-//! a declared exception for the host applied, offering
-//! the protocols it is given by ALPN. Every buffer
-//! OpenSSL holds for a connection is let go while it is idle
+//! ([`crate::policy::TLS_SERVING`]: TLS 1.3 alone, the highest
+//! post-quantum exchange and the middle one, the 256-bit suites), and
+//! agrees an application protocol by ALPN (RFC 7301) in its own order of
+//! preference among those the client offers (`SSL_select_next_proto`) --
+//! a client that offers none agrees none, and one that offers only others
+//! is refused with the fatal alert RFC 7301 section 3.2 names. It issues
+//! no session ticket and resumes no session (decision 0261, as amended on
+//! 2026-12-26); it asks no client for a certificate. Its sessions read
+//! ahead: one `read(2)` takes all the socket has, whole records and a part
+//! of one, rather than a record's header and then its body, and a session
+//! says what it holds unread ([`Session::holds_unread`]). A client's
+//! session is made by [`Client::session`], as every client of atomos's
+//! is, as its [`Client`] was made for its peer, a declared exception for
+//! the host applied, offering the protocols it is given by ALPN. Every
+//! buffer OpenSSL holds for a connection is let go while it is idle
 //! (`SSL_MODE_RELEASE_BUFFERS`, which atomos-openssl's server and client
 //! contexts set), which a server of many idle connections is measured by.
 //!
@@ -217,6 +220,10 @@ impl Acceptor {
         own: &X509,
     ) -> Result<Self, Error> {
         let list = alpn_list(protocols).map_err(|why| Error::Unmade { why })?;
+        // Each read takes all the socket has, records whole and in part,
+        // rather than a record's header and then its body: one `read(2)` a
+        // record where the socket holds it whole (measurements 0568 and 0591).
+        acceptor.set_read_ahead(true);
         let made = (|| -> Result<_, ErrorStack> {
             if !list.is_empty() {
                 acceptor.set_alpn_select_callback(move |_, offered| {
@@ -394,6 +401,17 @@ impl<S> Session<S> {
     #[must_use]
     pub fn resumed(&self) -> bool {
         self.stream.ssl().session_reused()
+    }
+
+    /// Whether it holds bytes of the peer's that no read has handed over:
+    /// a server's session reads all its socket has at once, and hands over
+    /// a record at a read, so that it may hold whole records the socket
+    /// says nothing of, which a read hands over without the socket -- or a
+    /// part of one, which waits for the rest from the socket
+    /// (`SSL_has_pending`).
+    #[must_use]
+    pub fn holds_unread(&self) -> bool {
+        self.stream.ssl().has_pending()
     }
 
     /// The protocol agreed by ALPN, where one was.
@@ -652,6 +670,31 @@ mod tests {
         // A close is read as the end, nought bytes.
         assert_eq!(client.close().expect("closed"), Step::Done(()));
         assert_eq!(server.read(&mut room).expect("read"), Step::Done(0));
+    }
+
+    /// Verifies: decision 0381 §6 (a TLS record a read). Technique:
+    /// scenario, two records in the socket at once. Oracle: specification
+    /// (`SSL_has_pending(3)`).
+    ///
+    /// A server's session reads both records the socket holds at its
+    /// first read, hands over one a read, and says it holds the second
+    /// until a read hands it over, the socket asked nothing more.
+    #[test]
+    fn a_server_s_session_reads_ahead_and_says_it_holds_the_next_record() {
+        let (mut server, mut client, _) = established();
+        assert!(!server.holds_unread());
+        assert_eq!(client.write(b"one").expect("written"), Step::Done(3));
+        assert_eq!(client.write(b"two").expect("written"), Step::Done(3));
+        let mut room = [0; 16];
+        assert_eq!(server.read(&mut room).expect("read"), Step::Done(3));
+        assert_eq!((&room[..3], server.holds_unread()), (&b"one"[..], true));
+        // The socket ends: the second record is the session's alone.
+        client
+            .get_ref()
+            .shutdown(std::net::Shutdown::Write)
+            .expect("ended");
+        assert_eq!(server.read(&mut room).expect("read"), Step::Done(3));
+        assert_eq!((&room[..3], server.holds_unread()), (&b"two"[..], false));
     }
 
     #[test]
