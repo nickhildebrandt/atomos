@@ -146,9 +146,11 @@ fn the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone
         "\nAfter=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
          atomos-early-unlock.service\n",
-        // The early unit, which opens the seal and hands it the unlock key
-        // (REQ-VAULT-117, roadmap M4.60).
-        "\nWants=systemd-tmpfiles-setup.service atomos-early-unlock.service\n",
+        // Never the early unit, which opens the seal and hands it the
+        // unlock key (REQ-VAULT-117, roadmap M4.60): the target reached once
+        // the keyring runs wants it, so that nothing the keyring pulls in
+        // pulls it in again.
+        "\nWants=systemd-tmpfiles-setup.service\n",
         "\nDevicePolicy=closed\n",
         "\nDeviceAllow=/dev/tpmrm0 rw\n",
         "\nSupplementaryGroups=tss\n",
@@ -363,10 +365,16 @@ fn the_tpm_s_seal_is_opened_and_closed_before_a_pool_is_read_and_the_key_loaded_
         assert!(starts_before(&plain, step, step.0 != EARLY), "{step:?}");
     }
     assert!(!plain.exists(&format!("/etc/systemd/system/{KEY}")));
-    // Pulled in by the keyring, which takes what it hands on, there being
-    // no early key to want it.
+    // Pulled in by the target reached once the keyring runs, which takes
+    // what it hands on, there being no early key to want it -- never by the
+    // keyring, which would close a ring with that target's `Requisite=`.
+    let handed = atomos_config::schema::vault::EARLY_HANDED_TARGET;
     assert!(
-        units_named_in(&plain, KEYRING_UNIT, "Wants").contains(&EARLY.to_owned()),
+        units_named_in(&plain, handed, "Wants").contains(&EARLY.to_owned()),
+        "the target the early unit hands over to wants it"
+    );
+    assert!(
+        !units_named_in(&plain, KEYRING_UNIT, "Wants").contains(&EARLY.to_owned()),
         "the keyring wants the early unit"
     );
     assert!(starts_before(&plain, (EARLY, KEYRING_UNIT), false));
