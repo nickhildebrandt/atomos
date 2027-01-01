@@ -425,7 +425,9 @@ fn run() -> Result<(), Error> {
     // mode: no other process of the person's opens it anew through this
     // process's `/proc/<pid>/fd`, or changes its mode there, nor reads this
     // process's memory -- as the secret service keeps its own
-    // (`lock_record`).
+    // (`lock_record`). That holds because PID 1 executes it in the
+    // machine's user namespace: in one of the person's own she would hold
+    // the capability the kernel asks of a tracer.
     atomos_syscall::process::set_dumpable(false).map_err(Error::Undumpable)?;
     // What a client's window took given back when it goes
     // (REQ-COMPOSITOR-10, desktop-quality ST-5): every allocation of a
