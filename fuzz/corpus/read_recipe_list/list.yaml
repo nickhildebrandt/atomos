@@ -91,6 +91,8 @@ chromium:
   recipe: [chromium]
 curl:
   recipe: [curl]
+etcd:
+  recipe: [etcd]
 expat:
   recipe: [expat]
 gmp:

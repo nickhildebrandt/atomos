@@ -107,12 +107,13 @@ use atomos_recipe::value::Sha256;
 use atomos_recipe::{BASE, Recipe, Refused, read_with};
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 61] = [
+const RECIPES: [(&str, &str); 62] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
     ("dav1d", include_str!("../data/recipes/dav1d.yaml")),
     ("elfutils", include_str!("../data/recipes/elfutils.yaml")),
+    ("etcd", include_str!("../data/recipes/etcd.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
     (
         "ffmpeg-corpus",
@@ -272,11 +273,12 @@ const FINISHED: [(&str, &str); 3] = [
 /// Every key the recipes, the finished releases and the build's other
 /// pinned sources (OpenZFS's, `atomos-modules`' `zfs`) name, by its file's
 /// name.
-const KEYS: [(&str, &[u8]); 35] = [
+const KEYS: [(&str, &[u8]); 36] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("elfutils.asc", include_bytes!("../data/keys/elfutils.asc")),
     ("emersion.asc", include_bytes!("../data/keys/emersion.asc")),
+    ("etcd.asc", include_bytes!("../data/keys/etcd.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
     ("ffmpeg.asc", include_bytes!("../data/keys/ffmpeg.asc")),
     ("gcc.asc", include_bytes!("../data/keys/gcc.asc")),
@@ -341,7 +343,11 @@ const KEYS: [(&str, &[u8]); 35] = [
 const HOLDERS: [(&str, &str); 1] = [("giac.tsv", include_str!("../data/holders/giac.tsv"))];
 
 /// Every tag object the recipes name, by its file's name.
-const TAGS: [(&str, &[u8]); 4] = [
+const TAGS: [(&str, &[u8]); 5] = [
+    (
+        "etcd-v3.7.4.tag",
+        include_bytes!("../data/tags/etcd-v3.7.4.tag"),
+    ),
     (
         "libbz2-rs-v0.2.8.tag",
         include_bytes!("../data/tags/libbz2-rs-v0.2.8.tag"),
