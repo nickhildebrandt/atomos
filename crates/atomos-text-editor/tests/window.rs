@@ -142,6 +142,13 @@ fn fixture(topic: &str) -> PathBuf {
         .join(topic)
 }
 
+/// How a person reads a moment a restored bar names, the specification
+/// the tests judge the program by: the weekday, the day unpadded, the month
+/// and the year, and the time of day, as Files writes the moment a version
+/// was kept ("Friday, 1 January 2027, 01:28"). Written here, not read from
+/// the program, so that a form the program changes is seen.
+const MOMENT_AS_READ: &str = "%A, %-e %B %Y, %R";
+
 /// A golden of this target's.
 fn golden(topic: &str, file: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
