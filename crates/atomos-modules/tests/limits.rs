@@ -997,6 +997,62 @@ fn a_source_flooding_an_opening_is_counted_once_its_namespaces_are_there_whateve
     held_to_their_ceilings(&said, &floods);
 }
 
+/// How many machines behind one address begin the clock's key exchange in
+/// one instant: twenty, the people of an office starting after a power cut
+/// or at nine in the morning (decision 0465) -- named here, not read from
+/// the limit, so that a ceiling lowered beneath them is red.
+const BEHIND_ONE_ADDRESS: u32 = 20;
+
+#[test]
+#[ignore = "an oracle: needs the pinned nft, ip and python3, and nsenter and unshare, and the mechanism stage runs it"]
+fn the_machines_behind_one_address_all_agree_their_clock_s_keys_at_once() {
+    // Verifies: STD-SEC-53
+    // Class: P.
+    // Decision 0465: an address is not a person. Twenty machines behind
+    // one address, starting at once, each begin the clock's key exchange
+    // (RFC 8915) in the same instant, and every one is served: each
+    // connection counted once its handshake completed, on its first
+    // packet past it, and greeted by the server. Technique: boundary
+    // value at the decision's twenty, and a breaker -- the key exchange's
+    // numbers before, a person's thirty a minute and ten at once -- under
+    // which the connections past ten are refused with a reset (oracle:
+    // TCP's handshake between namespaces of the test's own, the server's
+    // greeting within 0.8 s, before any SYN is sent again).
+    let (router, written) = built_router();
+    let keys = openings(&router)
+        .into_iter()
+        .find(|opening| opening.network() == "private" && matches!(opening.of(), Of::ClockKeys))
+        .expect("the router serves the clock's keys on private");
+    let port = keys.port();
+    let opening = format!("tcp/{port}");
+    let line = format!("tcp {port} {BEHIND_ONE_ADDRESS} 1\n");
+    let said = asked_of_the_oracle(&written, "private", &line, &[]);
+    let (sent, took, answered) = said_of(&said, &opening, "a");
+    assert!(
+        sent == BEHIND_ONE_ADDRESS && answered == sent,
+        "{opening}: {answered} of {sent} machines behind one address greeted, begun in {took} \
+         s:\n{said}"
+    );
+
+    // A person's numbers, as the key exchange had them: ten greeted, the
+    // rest refused.
+    let counted = keys.limit().nft();
+    let person = mutated(&written, |rule| {
+        vec![if rule.contains(&format!("tcp dport {port} ")) {
+            rule.replace(&counted, "30/minute burst 10 packets")
+        } else {
+            rule.to_owned()
+        }]
+    });
+    assert_ne!(person, written);
+    let said = asked_of_the_oracle(&person, "private", &line, &[]);
+    let (sent, _, answered) = said_of(&said, &opening, "a");
+    assert!(
+        answered < sent,
+        "{opening}: {answered} of {sent} greeted at a person's ceiling:\n{said}"
+    );
+}
+
 /// What the oracle says, with `FORGED` set, of `floods` against `ruleset`
 /// loaded where the machine is on `network`: what a forger sending in
 /// `b`'s name did to `b` (flood.sh).
