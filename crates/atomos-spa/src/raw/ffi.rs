@@ -6,9 +6,9 @@
 // from the headers this package installs:
 // libspa-0.2-dev 1.4.2-1, /usr/include/spa-0.2
 //
-// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding atomos-spa`
-// (atomos-ci's binding), which does all that follows. In this crate's
-// directory, it runs
+// Do not edit: change bindings.list or bindings.h and run
+// `cargo xtask build binding atomos-spa` (atomos-ci's binding), which does
+// all that follows. In this crate's directory, it runs
 //
 //   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \
 //     --rust-edition 2024 \
@@ -344,8 +344,10 @@ pub struct spa_handle {
             iface: *mut *mut ::core::ffi::c_void,
         ) -> ::core::ffi::c_int,
     >,
-    pub clear:
-        ::core::option::Option<unsafe extern "C" fn(handle: *mut spa_handle) -> ::core::ffi::c_int>,
+    pub clear: ::core::option::Option<
+        // SAFETY: SP-1: a function SPA calls back, typed as its header declares it.
+        unsafe extern "C" fn(handle: *mut spa_handle) -> ::core::ffi::c_int,
+    >,
 }
 /// SPA's `spa_interface_info`, defined in `<spa/support/plugin.h>`.
 #[repr(C)]
