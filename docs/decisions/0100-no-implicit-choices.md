@@ -125,7 +125,7 @@ choice whose home is the project refused in a machine's file:
 | **`holds: state`** | machine, on one pool | with several pools | the first pool, as the reader takes today |
 | `updates.reachable_from` | machine | a single machine of a project that admits an administrator, and -- once M9.2 builds it -- has no Management Server | decision 0098's rule. **Amended 2026-12-31** (D-20261231-0202, the coordinator, on the owner's Q-360): on a machine that ends a WireGuard access, the access first among the networks recommended, then the rest in its file's order -- its administrators reach the receiver and the read door through the tunnel, the receiver opened on no network the internet reaches into, and the access asks no plane while the project writes its peers; an access on a network whose DHCP pool hands an address to any device is left out, as every such network is |
 | `vault.unlock` | machine | where a vault is carried | none until M8.4 seals to the TPM (D2, rung 5) |
-| `networks.wireguard.peers.tunnel` | project | each peer | `split` |
+| `networks.wireguard.peers.tunnel`. **Amended 2026-12-31:** `networks.vpn.peers.tunnel` (see the amendment at the end) | project | each peer | `split` |
 | `users.shell` | machine | a person's account | `/bin/bash` |
 | `sites`, with a `timezone` | project | at least one, always | the computer's zone; `UTC` for a cloud project. **Amended 2026-12-27 by 0413:** `automatic` where it is valid (a desktop session) and the machine provides nothing others depend on; the computer's zone with a desktop session where `automatic` is not valid; the site's zone, with both reasons, for a machine with a desktop session that provides something; `UTC` without a desktop session (see the amendment at the end) |
 | **`time.servers`** | project, moved from the machine | where a machine takes time from the internet | PTB's two, Netnod's two, BEV's two, TimeNL's two and Cloudflare's, over NTS (decision 0207, amended 2026-12-25 and 2026-12-31) |
@@ -317,3 +317,11 @@ becomes "What follows from a configuration".
 > practice of Fedora CoreOS and Flatcar ("keep UTC"), since a fixed UTC
 > has no daylight-saving gaps and repeats and logs compare across sites.
 > `locale`'s recommendation is unchanged.
+
+> **Amended 2026-12-31** (01-wireguardpeers; the coordinator's ruling of
+> 2026-12-31 12:2x on archreview-r160-7 (b)): the row
+> `networks.wireguard.peers.tunnel` is `networks.vpn.peers.tunnel`. The
+> project file's key follows the command line's noun `vpn`, and
+> `wireguard:` is refused with no alias (decision 0082). Its home, its
+> condition and its recommendation (`split`) are unchanged; `atomos vpn
+> add` writes the recommendation where `--tunnel` is not given.

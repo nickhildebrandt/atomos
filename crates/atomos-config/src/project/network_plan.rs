@@ -251,7 +251,7 @@ pub(super) fn subdomains_hide_no_name(
 ///
 /// # Errors
 ///
-/// [`Error::Contradiction`] at the network's `wireguard` line,
+/// [`Error::Contradiction`] at the network's `vpn` line,
 /// naming its `name` line.
 pub(super) fn tunnels_ended(
     project: &Project,
@@ -278,7 +278,7 @@ pub(super) fn tunnels_ended(
             primary: Anchor {
                 file: None,
                 location: at(tunnelled),
-                field: "networks.wireguard".to_owned(),
+                field: "networks.vpn".to_owned(),
                 note: format!("its peers join {name:?} through it, at the network's provider"),
             },
             related: vec![Anchor {
@@ -288,7 +288,7 @@ pub(super) fn tunnels_ended(
                 note: "which no machine's file says `role: provider` on".to_owned(),
             }],
             remedy: "the network's end is the machine that provides it: give it one -- `role: \
-                     provider` on this network in that machine's file -- or take `wireguard` out"
+                     provider` on this network in that machine's file -- or take `vpn` out"
                 .to_owned(),
         }
         .at());
@@ -676,7 +676,7 @@ impl Held<'_> {
                 ),
             ),
             Holder::Peer { name } => (
-                "networks.wireguard.peers.address",
+                "networks.vpn.peers.address",
                 format!("{name} sends from it through the tunnel"),
             ),
             Holder::Pair { name, written } => (

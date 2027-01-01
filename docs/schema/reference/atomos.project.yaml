@@ -290,7 +290,7 @@ networks:
     range: 10.99.0.0/24
     # The devices that reach the network through a tunnel, its provider their
     # end; with no vlan, the network is the tunnel's own. Default: none.
-    wireguard:
+    vpn:
       # The UDP port the provider answers on. Default: 51820.
       port: 51821
       # The devices that may join. Required.
@@ -299,8 +299,9 @@ networks:
         - name: sensor-hall
           # Its address on the network, outside the run handed out. Required.
           address: 10.99.0.2
-          # Its public key as `wg pubkey` prints it, or `generate`. Required.
-          key: generate
+          # Its public key as `wg pubkey` prints it: the one the device made,
+          # or the one `atomos vpn add` made and wrote. Required.
+          key: UTxqslSIDar7BGF0jwxxIqSh23hvJ/xAESX4p0r+etU=
           # `split`, the network alone through the tunnel, or `full`,
           # everything. A choice, written on every peer; split is recommended.
           tunnel: full

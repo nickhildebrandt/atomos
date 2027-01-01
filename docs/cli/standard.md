@@ -465,6 +465,7 @@ generated from the API (M6.19) one mechanical step.
 | `doc` | The project's release document | Q-318, R-69 (the owner kept `atomos doc`); decision 0314 |
 | `protection` | Each machine's protection matrix: which layer holds each flow | Q-494 (roadmap M5.69); the coordinator's ruling of 2026-12-27 on train O's move onto R |
 | `ledger` | The project ledger: the project's acts, each verified where it stands | Q-491, decision 0349 (research `project-store.md` §6.14) |
+| `vpn` | A WireGuard access of the project and its peers | the coordinator's ruling of 2026-12-31 06:45, with his acceptance of 07:00 |
 
 `diff` (the owner, 2026-12-24 14:34 and 14:40: what a change does to each
 image is shown before the build, in one tool with who reaches what) acts
@@ -489,8 +490,13 @@ a unit.
 | Kind | Words |
 | --- | --- |
 | abbreviation | `admin`, `doc` |
-| acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `following`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
+| acronym | `dns`, `json`, `sha256`, `ssh`, `vpn` |
+| word | `accept`, `add`, `address`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `following`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preshared`, `preview`, `programs`, `project`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `subject`, `test`, `title`, `trust`, `tunnel`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `why`, `wipe`, `write`, `yes` |
+
+The acronym `vpn` is the coordinator's word (his ruling of 2026-12-31
+06:45 and his acceptance of 07:00), the noun of `atomos vpn add` and
+`remove`, and the configuration's key with it (his ruling of 2026-12-31
+12:2x): a network's `vpn` block, whose `peers` the verbs add and remove.
 
 ### C.2 Verbs
 
@@ -629,7 +635,7 @@ and `lock` the verb belongs to `device` and `admin`.
 
 | Area | Its words | Where it is usable |
 | --- | --- | --- |
-| Project | `init`, `format`, `validate`, `diff`, `build`, `test`, `run`, `scan`, `publish`, `install`, `set`; `admin`, `key`, `vault`, `lock`, `cache`, `module`, `doc`, `ledger`, `reach`, `protection`, `installer` | where the project and fleet program is carried: an administrator's computer, atomos on a foreign system, a development environment |
+| Project | `init`, `format`, `validate`, `diff`, `build`, `test`, `run`, `scan`, `publish`, `install`, `set`; `admin`, `key`, `vault`, `lock`, `cache`, `module`, `doc`, `ledger`, `reach`, `protection`, `installer`, `vpn` | where the project and fleet program is carried: an administrator's computer, atomos on a foreign system, a development environment |
 | Fleet | `machine`, `site`, `device`, `disk`'s machine's verbs, `pool`, `workload`, `service`, `database-cluster`, `backup`, `ssh`, `printer`, `incident`, `privacy`'s officer's verbs, and the kinds the management API generates (`person`, `group`, ...; M6.19) | likewise; the acts at the machine the owner names -- the disk replacement (D-20261223-0346) -- also on the machine, where 05-diskacts' signed procedure runs there |
 | State | `status`, `logs`, `trace` | everywhere; `status -m` and `-p` with the project and fleet program |
 | This machine | `preference`, `network`, `wifi`, `bluetooth`, `display`, `sound`, `grant`, `credential`, `privacy`'s person's verbs | on an image, as its programs are carried |
@@ -714,6 +720,7 @@ lists above hold is marked built, and what it names is said there.
 | `reach` | Project | `show` | How much of the surface the project's own tests reach, the word of [decision 0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) as amended 2026-12-26 ("flows" for the protection matrix); `coverage` leaves for it | decision 0277 | train P |
 | `protection` | Project | `show` | built | Q-494 | built |
 | `installer` | Project | `write` | built | [decision 0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | built |
+| `vpn` | Project | `add`, `remove` | built | the coordinator's ruling of 2026-12-31 06:45, with his acceptance of 07:00; `remove` his ruling of 2026-12-31 08:07 (finding archreview-r160-7) | 01-wireguardpeers |
 | `machine` | Fleet | `list show drain evacuate resume stop replace forfeit create set delete` *`recover setup`* | A machine of the project | M5.30; D-20261229-2331 | 47-plannedmove2 to 4, 47-sitestart, 47-machinereplace, 01-vaultgivenup, 47-assistantcommands, 05-recovervault, 07-setupoverself; `list`, `show` no brief yet |
 | `site` | Fleet | `list show drain evacuate resume restore choose create set delete` | A site of the project | M5.30; D-20261229-2331 | 47-sitestart, 47-plannedmove2 to 4, 47-clusterrestore, 47-assistantcommands; `list`, `show` no brief yet |
 | `device` | Fleet | `list show admit lock unlock revoke lift wipe` | built | [decision 0379](../decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md) item 15 | built but `list`, `show`: 06-assignedperson, 00-devicerightsrecord; `lock --lost` 47-lostdevice; the plane's admission 09-planekeys |

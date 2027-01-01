@@ -55,7 +55,7 @@ fn beside_a_tunnel(peer: &str) -> String {
     PROJECT.replace(
         "dhcp: 192.168.10.100-192.168.10.200\n",
         &format!(
-            "dhcp: 192.168.10.100-192.168.10.200\n    wireguard:\n      peers:\n        - name: {peer}\n          \
+            "dhcp: 192.168.10.100-192.168.10.200\n    vpn:\n      peers:\n        - name: {peer}\n          \
              address: 192.168.10.20\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
         ),
     )

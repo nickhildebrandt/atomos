@@ -308,6 +308,9 @@ atomos-qemu = { workspace = true }
 # a quantity for a person, in English and the C locale's numbers (§5d rule
 # 54).
 atomos-quantity-notation = { workspace = true }
+# `atomos vpn add`: a device's configuration shown as a QR code its
+# WireGuard app scans, by the one writer of QR codes (decision 0333).
+atomos-qr = { workspace = true }
 # The project's recovery key's words: its ceremony, presentation and
 # reader, the one engine of every recovery code (decision 0060, amended
 # 2026-12-24).

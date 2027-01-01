@@ -203,12 +203,12 @@ networks:
     internet: exposed
   - name: vpn
     range: 10.99.0.0/24
-    wireguard:
+    vpn:
       port: 51821
       peers:
         - name: sensor-hall
           address: 10.99.0.2
-          key: generate
+          key: 1D/Om9uiKO+wSoe5Ki6wwVwcFSh25GCL7uiAVG+iKCM=
 machines:
   - name: gw
     instances: one

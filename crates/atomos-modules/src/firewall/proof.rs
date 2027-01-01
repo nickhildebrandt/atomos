@@ -1247,7 +1247,7 @@ mod tests {
     fn a_tunnel_an_administrator_comes_in_by_is_a_way_in_from_the_internet() {
         let config = configured(
             "domain: home.arpa\nnetworks:\n  - name: external\n    internet: exposed\n  - name: \
-             vpn\n    range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        \
+             vpn\n    range: 10.99.0.0/24\n    vpn:\n      port: 51821\n      peers:\n        \
              - name: laptop\n          address: 10.99.0.2\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             &format!(

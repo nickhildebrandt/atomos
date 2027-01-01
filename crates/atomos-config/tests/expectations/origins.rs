@@ -421,6 +421,7 @@ const fn written_as_a_reference(field: SecretField) -> bool {
         | SecretField::WorkloadsEnvironmentSecret
         | SecretField::WorkloadsSecretFiles => true,
         SecretField::WireguardNetwork
+        | SecretField::WireguardPeersName
         | SecretField::LinksName
         | SecretField::NetworksRole
         | SecretField::MachinesInstances
@@ -635,6 +636,6 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "wireguard",
         "reference.atomos.yaml wireguard:listens/vpn",
-        "atomos.project.yaml: networks.wireguard.port:295:13",
+        "atomos.project.yaml: networks.vpn.port:295:13",
     ),
 ];

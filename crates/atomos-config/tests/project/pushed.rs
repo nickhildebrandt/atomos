@@ -374,8 +374,8 @@ fn an_access_on_a_network_whose_pool_serves_any_device_is_left_out_as_a_guests_n
         "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    dhcp: \
          192.168.20.100-192.168.20.200\n",
         "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    dhcp: \
-         192.168.20.100-192.168.20.200\n    wireguard:\n      peers:\n        - name: phone\n          \
-         address: 192.168.20.2\n          key: generate\n",
+         192.168.20.100-192.168.20.200\n    vpn:\n      peers:\n        - name: phone\n          \
+         address: 192.168.20.2\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         1,
     );
     assert_ne!(source, office_project());

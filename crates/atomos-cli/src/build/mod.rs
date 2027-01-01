@@ -29,7 +29,7 @@ use crate::cache::Caching;
 use crate::program::{Inputs, Wanted, Where};
 use crate::reading::{self, Place, Read, Reading};
 use crate::shipped::Directory;
-use crate::{material, peers, placing};
+use crate::{material, placing};
 
 /// The programs of atomos's own the configuration's modules run
 /// ([`atomos_modulekit::registry::Registry::runs`]) or pack into a
@@ -139,10 +139,6 @@ struct Ready {
     /// What the build signs with.
     keys: Signing,
     wants: Vec<atomos_engine::material::Want>,
-    /// The devices whose pair the build made, and the public half of each
-    /// one's server, for the files they are handed.
-    handed: Vec<peers::Handed>,
-    servers: std::collections::BTreeMap<String, String>,
     sources: atomos_modulekit::sources::Sources,
     prepared: atomos_engine::build::Prepared,
     /// The project's lock list, as this build takes it.
@@ -317,15 +313,15 @@ fn signing(
 }
 
 /// The key material the configuration wants, loaded from where the build
-/// keeps it and generated where it lacks, and the peers handed a pair of it.
+/// keeps it and generated where it lacks: an account's alone (decision 0013),
+/// never a `WireGuard` device's (D-20261229-2152-19).
 fn key_material(
     route: &Route,
     kept_in: &Path,
     wants: &[atomos_engine::material::Want],
-    config: &mut atomos_config::schema::Config,
-) -> Result<(atomos_engine::material::Material, Vec<peers::Handed>), Error> {
+) -> Result<atomos_engine::material::Material, Error> {
     if wants.is_empty() {
-        return Ok((atomos_engine::material::Material::default(), Vec::new()));
+        return Ok(atomos_engine::material::Material::default());
     }
     let given = route.step(
         format!("Load key material from {}", kept_in.display()),
@@ -337,12 +333,10 @@ fn key_material(
             Ok::<_, anyhow::Error>(given)
         },
     )?;
-    let made = route.step("Generate key material", || {
+    route.step("Generate key material", || {
         atomos_engine::material::Material::produced(wants, &given)
             .context("generating the key material")
-    })?;
-    let handed = peers::handed(config, &made);
-    Ok((made, handed))
+    })
 }
 
 /// What the machine is bound with: the instance's public halves -- its
@@ -437,7 +431,7 @@ fn ready(
     // function, so that what the image claims, and the build report's
     // matrix, are what they say of the same files. Between the SSH host
     // authority's binding and the sockets', what the build makes of its own.
-    let (protection, (wants, made, handed)) =
+    let (protection, (wants, made)) =
         crate::claiming::bound(&display, &mut read, &binding, |read| {
             ending_root_said(output, &read.lagging);
             // The machine's certificate of the authority just bound, issued
@@ -458,17 +452,15 @@ fn ready(
             // What the operator already has, before anything is built: a
             // second image of one machine is an update, and an update that
             // rotates the identity every client trusts is an update that
-            // breaks them all (§13). Made before the sockets are bound, as a
-            // generated peer's public half is in the profiles that binding
-            // writes (Q-158).
+            // breaks them all (§13).
             let wants = atomos_engine::material::Material::wanted(&read.config);
-            let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
-            Ok((wants, made, handed))
+            let made = key_material(route, &kept_in, &wants)?;
+            Ok((wants, made))
         })?;
     let config = &read.config;
     unbound_refused(wanted, (&display, config))?;
     let (opens, own) = own_vault(place, config, (route, asking))?;
-    let (booted, vaulted, crates, named, servers) =
+    let (booted, vaulted, crates, named) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
                 init: asked.programs.program(&atomos_programs::INIT)?,
@@ -480,11 +472,7 @@ fn ready(
             let crates = built_from(asked, (&booted, &programs))?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
             named.can_go(config)?;
-            // The server's public half each generated peer's file names, from
-            // the keys or from beside the configuration, before minutes of
-            // building (Q-158).
-            let servers = material::servers_of_peers(&kept_in, place.home(), &handed)?;
-            Ok::<_, anyhow::Error>((booted, vaulted, crates, named, servers))
+            Ok::<_, anyhow::Error>((booted, vaulted, crates, named))
         })?;
 
     // A build that is told to be fresh runs every step again and nothing
@@ -529,8 +517,6 @@ fn ready(
         kept_in,
         keys,
         wants,
-        handed,
-        servers,
         sources,
         prepared,
         taking,
@@ -651,22 +637,14 @@ pub(crate) struct Made {
     pub(crate) measured: crate::testing::measuring::Measured,
 }
 
-/// Keep a build's key material in `kept_in`: the machine's own, then the
-/// files each peer it was handed a settings file for is given.
+/// Keep a build's key material in `kept_in`: the machine's own, an
+/// account's pair by decision 0013, and nothing of a `WireGuard` device's,
+/// whose private half no build makes (D-20261229-2152-19, Q-487, Q-489).
 fn keep_material(
     kept_in: &Path,
-    (config, material): (
-        &atomos_config::schema::Config,
-        &atomos_engine::material::Material,
-    ),
-    handed: &[peers::Handed],
-    servers: &std::collections::BTreeMap<String, String>,
+    material: &atomos_engine::material::Material,
 ) -> Result<Vec<PathBuf>, Error> {
     material::keep(kept_in, material)
-        .and_then(|mut written| {
-            written.extend(peers::write(kept_in, (config, material), handed, servers)?);
-            Ok(written)
-        })
         .with_context(|| format!("keeping the material in {}", kept_in.display()))
 }
 
@@ -836,8 +814,6 @@ pub(crate) fn build(
         kept_in,
         keys,
         wants,
-        handed,
-        servers,
         sources,
         prepared,
         taking,
@@ -890,9 +866,7 @@ pub(crate) fn build(
     // build afterwards -- a report into a closed pipe, a full disk for the
     // manifest -- must not be able to come between the two (§13).
     let written = match steps.keeping {
-        Some(keeping) => route.run(keeping, || {
-            keep_material(&kept_in, (&read.config, &built.material), &handed, &servers)
-        })?,
+        Some(keeping) => route.run(keeping, || keep_material(&kept_in, &built.material))?,
         None => Vec::new(),
     };
     let lock = crate::lock::updated(&route, steps.locking, (&image, built.lock.as_ref()))?;

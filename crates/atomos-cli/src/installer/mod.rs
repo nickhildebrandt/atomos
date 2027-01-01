@@ -2084,7 +2084,7 @@ mod tests {
         // A WireGuard network of the machine's own, which no socket carries.
         let config = atomos_config::recommended::machine(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    internet: exposed\n  - name: \
-             vpn\n    range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      \
+             vpn\n    range: 10.99.0.0/24\n    vpn:\n      port: 51821\n      \
              peers:\n        - name: sensor-hall\n          address: 10.99.0.2\n          \
              key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nname: gw\nmachines:\n  - \
              name: gw\n    instances: one\n",

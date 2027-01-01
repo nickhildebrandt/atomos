@@ -65,7 +65,7 @@ pub enum Error {
     /// The test's own device on a network of the machine's could not be
     /// made (Q-251).
     #[error("the test's own WireGuard device")]
-    Device(#[from] atomos_engine::material::Error),
+    Device(#[from] atomos_cryptography::wireguard::Error),
 
     /// A file a test lays over the root at a place that is none
     /// ([`fitting::Laid`]).

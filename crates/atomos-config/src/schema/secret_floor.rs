@@ -94,6 +94,9 @@ pub enum SecretField {
     WorkloadsEnvironmentSecret,
     /// A file of the vault's a workload is given.
     WorkloadsSecretFiles,
+    /// A foreign device a `WireGuard` access lets in, whose preshared key
+    /// the vault keeps under its name and its network's.
+    WireguardPeersName,
 }
 
 impl SecretField {
@@ -118,6 +121,7 @@ impl SecretField {
         Self::WorkloadsEnvironmentSecretFile,
         Self::WorkloadsEnvironmentSecret,
         Self::WorkloadsSecretFiles,
+        Self::WireguardPeersName,
     ];
 
     /// The field's path, as the file writes it.
@@ -143,6 +147,7 @@ impl SecretField {
             Self::WorkloadsEnvironmentSecretFile => "workloads.environment.secret_file",
             Self::WorkloadsEnvironmentSecret => "workloads.environment.secret",
             Self::WorkloadsSecretFiles => "workloads.secret_files",
+            Self::WireguardPeersName => "wireguard.peers.name",
         }
     }
 }
@@ -171,7 +176,8 @@ impl SecretField {
             | Self::SitesCluster
             | Self::WorkloadsEnvironmentSecretFile
             | Self::WorkloadsEnvironmentSecret
-            | Self::WorkloadsSecretFiles => None,
+            | Self::WorkloadsSecretFiles
+            | Self::WireguardPeersName => None,
         }
     }
 }

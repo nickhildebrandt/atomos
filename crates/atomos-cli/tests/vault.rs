@@ -714,6 +714,24 @@ fn gw_with_a_tunnel(name: &str) -> Workspace {
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
     as_its_bench(&at);
+    // The sensor's preshared key, which its side made and the project's
+    // vault keeps (decision 0066): no key of the build's is made for it.
+    let (ok, said) = run(
+        &at,
+        &[
+            "vpn",
+            "add",
+            "sensor-hall",
+            "--network",
+            "vpn",
+            "--key",
+            "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+            "--preshared-key",
+            "-",
+        ],
+        &[PHRASE, "cHJlc2hhcmVkIGtleSBvZiB0aGUgdmF1bHRlZCBsYWI="],
+    );
+    assert!(ok && said.contains("nothing shown"), "{said}");
     at
 }
 
@@ -2238,7 +2256,7 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
         at.join("atomos.project.yaml"),
         "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
          Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: vpn\n    \
-         range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: sensor-hall\n          \
+         range: 10.99.0.0/24\n    vpn:\n      peers:\n        - name: sensor-hall\n          \
          tunnel: split\n          address: 10.99.0.2\n          key: \
          AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=\nmachines:\n  - name: gw\n    instances: one\n",
     )
@@ -2261,23 +2279,50 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
     // Its way out is the settings', as its build is given them (Q-119).
     let settings = common::fixtures::settings_binding_slots(&at, "gw", &["uplink"]);
     // Before its key is made, the router names a secret the build makes --
-    // and the root its clock's NTS is served with (Q-263).
+    // and the root its clock's NTS is served with (Q-263) -- and the
+    // sensor's preshared key, which no build makes: refused, naming the
+    // command that keeps it (decision 0066).
     let (ok, said) = run(
         &at,
         &["validate", ".", "--settings", settings.as_str()],
         &[],
     );
     assert!(
-        ok && said.contains("ca_issuing_gw (for networks.role)")
-            && said.contains("wireguard_vpn (for"),
+        !ok && said.contains("wireguard_preshared_vpn_sensor-hall")
+            && said.contains("atomos vpn add sensor-hall --network vpn"),
         "{said}"
     );
-    let said = built_until_it_stops(&at, "gw.atomos.yaml");
+    // Kept as the device's side is given it, and the access's server key
+    // made with it, which the device's configuration names.
+    let (ok, said) = run(
+        &at,
+        &[
+            "vpn",
+            "add",
+            "sensor-hall",
+            "--network",
+            "vpn",
+            "--key",
+            "AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=",
+        ],
+        &[PHRASE],
+    );
     assert!(
-        said.contains("Make ca_root, ca_issuing_gw, wireguard_vpn"),
+        ok && said.contains("Make wireguard_vpn") && said.contains("PresharedKey = "),
         "{said}"
     );
     assert!(at.join("atomos.project.keys/wireguard-vpn.pub").is_file());
+    let (ok, said) = run(
+        &at,
+        &["validate", ".", "--settings", settings.as_str()],
+        &[],
+    );
+    assert!(
+        ok && said.contains("ca_issuing_gw (for networks.role)"),
+        "{said}"
+    );
+    let said = built_until_it_stops(&at, "gw.atomos.yaml");
+    assert!(said.contains("Make ca_root, ca_issuing_gw"), "{said}");
     let (ok, said) = run(
         &at,
         &[
@@ -2290,15 +2335,79 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
         &[],
     );
     assert!(ok, "{said}");
-    // The tunnel's key, the CA's root, and the receiver's key (decision
-    // 0098).
-    assert!(said.contains("3 named, all in the vault"), "{said}");
+    // The tunnel's key, the sensor's preshared key, the CA's root, and the
+    // receiver's key (decision 0098).
+    assert!(said.contains("4 named, all in the vault"), "{said}");
     assert!(said.contains("vault:holds/wireguard_vpn"), "{said}");
     assert!(
-        said.contains("networks.wireguard.peers.address:16") && said.contains("networks.name:10"),
+        said.contains("vault:holds/wireguard_preshared_vpn_sensor-hall"),
+        "{said}"
+    );
+    assert!(
+        said.contains("networks.vpn.peers.address:16") && said.contains("networks.name:10"),
         "{said}"
     );
     assert!(!said.contains("vault-entry-unused"), "{said}");
+    a_second_device_is_let_in_and_taken_out_again(&at);
+}
+
+/// A second device of the project of [`a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault`]
+/// at `at`, let in from the command line with what it sends through the
+/// tunnel -- refused full, which the router routes nowhere, before anything
+/// is asked; rehearsed and let in split -- and taken out again: the
+/// project's file as the sensor alone left it.
+fn a_second_device_is_let_in_and_taken_out_again(at: &Path) {
+    let project = at.join("atomos.project.yaml");
+    let before = std::fs::read_to_string(&project).expect("the project");
+    let phone = [
+        "vpn",
+        "add",
+        "phone",
+        "--network",
+        "vpn",
+        "--address",
+        "10.99.0.3",
+        "--key",
+        "BAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiM=",
+        "--tunnel",
+    ];
+    let (ok, said) = run(at, &[&phone[..], &["full"][..]].concat(), &[]);
+    assert!(
+        !ok && said.contains("nothing routes it from \"vpn\" to uplink"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&project).expect("the project"),
+        before
+    );
+    let (ok, said) = run(at, &[&phone[..], &["split", "--dry-run"][..]].concat(), &[]);
+    assert!(
+        ok && said.contains("Device not let in: a dry run"),
+        "{said}"
+    );
+    let (ok, said) = run(at, &[&phone[..], &["split"][..]].concat(), &[PHRASE]);
+    assert!(
+        ok && said.contains("Device written into the project"),
+        "{said}"
+    );
+    let written = std::fs::read_to_string(&project).expect("the project");
+    assert!(
+        written.contains("phone") && written.contains("10.99.0.3"),
+        "{written}"
+    );
+    let (ok, said) = run(
+        at,
+        &["vpn", "remove", "phone", "--network", "vpn"],
+        &[PHRASE],
+    );
+    assert!(
+        ok && said.contains("Device removed") && said.contains("wireguard_preshared_vpn_phone"),
+        "{said}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(&project).expect("the project"),
+        before
+    );
 }
 
 /// The passphrase [`under_a_passphrase`] seals its vault under.

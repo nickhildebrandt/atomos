@@ -782,41 +782,6 @@ pub(crate) fn keep(directory: &Path, material: &Material) -> Result<Vec<PathBuf>
     Ok(written)
 }
 
-/// The public half of each server whose network has a peer the build makes a
-/// pair for, by network: what the peer's file names (Q-158) -- from the keys
-/// directory the build keeps its material in, or else from beside the
-/// configuration, where the build that makes the key writes it.
-///
-/// # Errors
-///
-/// A server whose public half is in neither, which the peer's file could not
-/// name.
-pub(crate) fn servers_of_peers(
-    directory: &Path,
-    configuration: &Path,
-    handed: &[crate::peers::Handed],
-) -> Result<std::collections::BTreeMap<String, String>, Error> {
-    let mut out = std::collections::BTreeMap::new();
-    for network in handed.iter().map(|device| &device.network) {
-        let file = format!("wireguard-{network}.pub");
-        let public = [directory.join(&file), beside(configuration).join(&file)]
-            .iter()
-            .find_map(|path| std::fs::read_to_string(path).ok())
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "{}: the access to {network:?} hands its devices a file that names this \
-                     machine's public key, and {file} is neither in {} nor beside the \
-                     configuration, though the vault holds the key: `atomos key rotate \
-                     wireguard --of {network}` makes it anew and writes it there",
-                    configuration.display(),
-                    directory.display()
-                )
-            })?;
-        out.insert(network.clone(), public.trim().to_owned());
-    }
-    Ok(out)
-}
-
 /// Make sure the material can be kept, before anything is built.
 ///
 /// A key this build generates exists only in memory until it is written, and it

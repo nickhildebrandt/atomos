@@ -272,8 +272,52 @@ pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> Path
         (project, "tsig"),
         "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=",
     );
+    // Each device's preshared key, kept as `atomos vpn add` keeps the one
+    // of a device the project lets in already (decision 0066): the router
+    // mixes it into every handshake, and the prober joins as the sensor
+    // with it from the test's copy of the vault.
+    for device in DEVICES {
+        preshared_kept(project, device);
+    }
     configuration
 }
+
+/// The preshared key of `device` -- its name, network and key, as the
+/// project at `project` lets it in -- kept in the project's vault as `atomos
+/// vpn add` keeps the one its side made ([`PRESHARED`]): what every project
+/// that lets a foreign device in holds (decision 0066).
+pub(crate) fn preshared_kept(project: &std::ffi::OsStr, device: (&str, &str, &str)) {
+    crate::common::administrator::atomos_vpn_added_as(
+        ADMINISTRATOR_KEY.as_ref(),
+        project,
+        device,
+        (PASSPHRASE, PRESHARED),
+    );
+}
+
+/// The devices the vaulted project lets in: each name, network and key, as
+/// its file writes them.
+const DEVICES: [(&str, &str, &str); 3] = [
+    (
+        "sensor-hall",
+        "vpn",
+        "1D/Om9uiKO+wSoe5Ki6wwVwcFSh25GCL7uiAVG+iKCM=",
+    ),
+    (
+        "camera",
+        "lab",
+        "AwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISI=",
+    ),
+    (
+        "branch-office",
+        "office",
+        "+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=",
+    ),
+];
+
+/// The preshared key the vaulted project keeps for each of its devices:
+/// 32 bytes, as `wg genpsk` prints them.
+const PRESHARED: &str = "cHJlc2hhcmVkIGtleSBvZiB0aGUgdmF1bHRlZCBsYWI=";
 
 /// A build of the vaulted machine's project in `at`, its disk written by
 /// the installer ([`super::building::its_raw_disk`]): the project's vault's
@@ -320,6 +364,11 @@ pub(crate) const VAULTED_CLAIMS: &[&str] = &[
     "wireguard:listens/vpn",
     "wireguard:peer/vpn/sensor-hall",
     "wireguard:routed/vpn/sensor-hall",
+    // And each device's preshared key, which only the keyring can have
+    // given NetworkManager, with the access's key (decision 0066).
+    "wireguard:preshared_from_vault/vpn/sensor-hall",
+    "wireguard:preshared_from_vault/lab/camera",
+    "wireguard:preshared_from_vault/office/branch-office",
     "firewall:reverse_path/vpn",
     // And the test's own device on each network of its own with room for
     // one, let in by the profile the test's layer laid over the image's
@@ -388,6 +437,10 @@ pub(crate) const WITHOUT_ITS_VAULT: &[(&str, &str)] = &[
     ("wireguard:keyed/", "with no key of its own"),
     ("wireguard:peer/", "and no peer"),
     ("wireguard:routed/", "and no route to one"),
+    (
+        "wireguard:preshared_from_vault/",
+        "nor any device its preshared key",
+    ),
     ("wireguard:up/office", "the office's tunnel among them"),
     (
         "dyndns:reads/",
@@ -440,8 +493,9 @@ pub(crate) const OPERATORS_TESTS_OF_THE_CLOCK: &str = "\ntests:\n  - name: the-c
 /// claims (Q-239): the tunnel beside the office's wire,
 /// the program that keeps its domain and the record it keeps, the session
 /// and the keyring, each mended again -- and the sensor on the network of its
-/// own `WireGuard` makes, which the prober joins as, with the file the build
-/// made it (Q-159), and the provider of its domain, which the prober stands
+/// own `WireGuard` makes, which the prober joins as, with the pair the test
+/// world makes for it and the preshared key the project's vault keeps for it
+/// (Q-251, decision 0066), and the provider of its domain, which the prober stands
 /// for (Q-135).
 pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configuration: &Path) {
     // Its cables and the world's resolvers are the gateway's to disturb: a session's keepalive outlasts ten seconds of cable, and a
@@ -485,7 +539,9 @@ pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configurati
     // keys directory beside the configuration (Q-198): trusted as a device
     // that was given it trusts it, and audited with its chain (Q-249), by
     // the claims and by the operator's own tests of it. The sensor, joined
-    // from the internet with its own file. And the domain, kept at the
+    // from the internet as the test world's own device there, whose pair
+    // the test world alone makes and whose public half the project writes
+    // (Q-251, D-20261229-2152-19). And the domain, kept at the
     // provider the prober stands for with the key the vault holds: the
     // address the PPPoE session brought (Q-135). And the lab, whose camera's
     // key is its own, asked from as the test's own device there (Q-251) --
@@ -519,37 +575,6 @@ pub(crate) fn the_vaulted_machine_as_atomos_test_tests_it(at: &Path, configurati
             "{claim} did not hold:\n{said}"
         );
     }
-}
-
-/// The file the build made for the sensor, whose pair is the build's (Q-158):
-/// kept for the operator alone, naming the device's key, the machine's --
-/// the one the build wrote as it made the key -- and the domain it is
-/// reached at.
-/// That the machine lets that key in is `wireguard:peer/vpn/sensor-hall`'s.
-pub(crate) fn the_sensor_is_handed_its_file(at: &Path) {
-    use std::os::unix::fs::PermissionsExt as _;
-
-    let handed = at.join("keys/wireguard/sensor-hall/vpn.conf");
-    let file = std::fs::read_to_string(&handed).expect("the sensor's file");
-    let mode = std::fs::metadata(&handed)
-        .expect("there")
-        .permissions()
-        .mode();
-    assert_eq!(mode & 0o777, 0o600, "the operator's alone");
-    // Beside the project, where the build that made the key wrote it.
-    let server = std::fs::read_to_string(at.join("atomos.project.keys/wireguard-vpn.pub"))
-        .expect("the server's public half");
-    for line in [
-        format!("PublicKey = {}\n", server.trim()),
-        "Endpoint = office.example.com:51820\n".to_owned(),
-        "Address = 10.99.0.2/32\n".to_owned(),
-        "AllowedIPs = 10.99.0.0/24\n".to_owned(),
-    ] {
-        assert!(file.contains(&line), "{line:?} in:\n{file}");
-    }
-    let private = std::fs::read_to_string(at.join("keys/wireguard-vpn-sensor-hall"))
-        .expect("the device's key");
-    assert!(file.contains(&format!("PrivateKey = {}\n", private.trim())));
 }
 
 /// The journal of the vaulted machine's boot, every field of every record as

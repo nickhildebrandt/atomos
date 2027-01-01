@@ -235,9 +235,9 @@ fn misplanted(claim: &Expectation) -> Option<String> {
         Breaker::Stopped(stopped) | Breaker::TakesAVoter(Guarded::Stopped(stopped)) => {
             stopped.outcome
         }
-        Breaker::WireguardPeerRemoved { outcome, .. } | Breaker::Refusing { outcome, .. } => {
-            *outcome
-        }
+        Breaker::WireguardPeerRemoved { outcome, .. }
+        | Breaker::WireguardPresharedChanged { outcome, .. }
+        | Breaker::Refusing { outcome, .. } => *outcome,
         Breaker::OfItsKind | Breaker::Unbreakable(..) => return None,
     };
     let can = reachable(&claim.check);
