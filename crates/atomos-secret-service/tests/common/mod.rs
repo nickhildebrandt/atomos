@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the provider's tests share: calls made as a bus or a peer delivers
-//! them, a client of the core without a socket, and a bus of the test's
-//! own -- atomos's own broker, hosted by atomos-testkit -- with a
-//! connection to it.
+//! What the provider's tests share: calls made as a bus delivers them, a
+//! client of the core without a socket, secrets carried through an
+//! encrypted session, and a bus of the test's own -- atomos's own broker,
+//! hosted by atomos-testkit -- with a connection to it.
 
 #![allow(
     dead_code,
@@ -139,14 +139,6 @@ impl Client {
         }
     }
 
-    /// The sender a bus would write, where the client is on the bus.
-    fn sender(&self) -> Option<String> {
-        match &self.caller.peer {
-            Peer::Bus(name) => Some(name.clone()),
-            Peer::Direct(_) => None,
-        }
-    }
-
     /// The outcome of `member` of `interface` on `path` with `body`.
     pub(crate) fn outcome(
         &mut self,
@@ -156,16 +148,15 @@ impl Client {
         body: Vec<Value>,
     ) -> Outcome {
         self.serial += 1;
-        let sender = self.sender();
-        let mut message = call(
+        let message = call(
             path,
             Some(interface),
             member,
             body,
             self.serial,
-            sender.as_deref(),
+            Some(&self.caller.peer.0),
         );
-        self.service.answer(&mut message, &self.caller, self.now)
+        self.service.answer(&message, &self.caller, self.now)
     }
 
     /// The answer to `member` of `interface` on `path` with `body`.
@@ -194,17 +185,6 @@ impl Client {
         reply.body().expect("a body").to_vec()
     }
 
-    /// A plain session's path.
-    pub(crate) fn plain(&mut self) -> String {
-        let opened = self.values(
-            SERVICE,
-            "org.freedesktop.Secret.Service",
-            "OpenSession",
-            vec!["plain".into(), Value::Variant(Box::new("".into()))],
-        );
-        opened[1].string_or_path().expect("a path").to_owned()
-    }
-
     /// An encrypted session's path and its key.
     pub(crate) fn encrypted(&mut self) -> (String, TransferKey) {
         let exchange = Exchange::new().expect("a pair");
@@ -223,6 +203,26 @@ impl Client {
             exchange.agree(&theirs).expect("agreed"),
         )
     }
+}
+
+/// `value`, of `content_type`, as the API carries it through the encrypted
+/// `session` whose key is `key`: encrypted under it, with a fresh IV.
+pub(crate) fn carried(session: &str, key: &TransferKey, value: &[u8], content_type: &str) -> Value {
+    let (iv, sealed) = key.encrypt(value).expect("encrypted");
+    secret(session, &iv, &sealed, content_type)
+}
+
+/// The secret a `(oayays)` the provider handed out through a session whose
+/// key is `key` carries, decrypted.
+pub(crate) fn decrypted(key: &TransferKey, handed: &Value) -> Vec<u8> {
+    let fields = handed.fields().expect("a secret");
+    key.decrypt(
+        &byte_array(&fields[1]).expect("its IV"),
+        &byte_array(&fields[2]).expect("its value"),
+    )
+    .expect("decrypted")
+    .expose_secret()
+    .to_vec()
 }
 
 /// A secret as the API carries it.

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end"
+description = "A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted"
 
 [package.metadata.atomos]
 desktop = true
@@ -15,14 +15,12 @@ domain = "desktop/session/secret-service"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
-# freedesktop.org's Secret Service: its bus name, its interfaces, and the
-# portal's back end of an app's secret.
+# freedesktop.org's Secret Service: its bus name and its interfaces.
 serves = [
     "org.freedesktop.Secret.Collection",
     "org.freedesktop.Secret.Item",
     "org.freedesktop.Secret.Service",
     "org.freedesktop.Secret.Session",
-    "org.freedesktop.impl.portal.Secret",
     "org.freedesktop.secrets",
 ]
 
@@ -36,18 +34,17 @@ atomos-arguments = { workspace = true }
 # The one catalogue, whose entries are the messages the program says in the
 # journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
 atomos-catalogue = { workspace = true }
-# The secrets sealed at rest, the encrypted transfer of the API, the keys
-# and IVs made: atomos's one cryptography (decision 0074).
+# The secrets sealed at rest, the encrypted transfer of the API and its
+# keys: atomos's one cryptography (decision 0074).
 atomos-cryptography = { workspace = true }
-# The session bus, and the peer-to-peer connections of its own socket:
-# atomos's own D-Bus (decision 0150).
+# The session bus: atomos's own D-Bus (decision 0150).
 atomos-dbus = { workspace = true }
-# The session's runtime and data directories, by the one reader of a
-# person's directories (§5d rule 28).
+# The session's data directory, by the one reader of a person's
+# directories (§5d rule 28).
 atomos-directories = { workspace = true }
 # An error said whole, its causes under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The loop it waits on: the bus, its socket and its peers (decision 0149).
+# The loop it waits on: the bus (decision 0149).
 atomos-event-loop = { workspace = true }
 # Its journal lines' priorities (§5d rule 27), and its service manager told
 # it is ready.
@@ -65,8 +62,8 @@ atomos-peer = { workspace = true }
 # Every secret it stores and hands over is held in the one box: wiped when
 # it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
-# The serving loop: its socket's connections accepted and capped, the
-# person's alone admitted (decision 0136 point 2).
+# The serving loop it answers the bus on: one thread, one wait (decision
+# 0136 point 2).
 atomos-serving = { workspace = true }
 # The process's user, and its memory undumpable.
 atomos-syscall = { workspace = true }

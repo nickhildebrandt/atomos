@@ -1,69 +1,55 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The program on a session bus of the test's own (atomos's broker) and on
-//! its own socket: a secret stored on the socket and read on the bus, with
-//! a monitor of the bus that finds the secret nowhere in what the bus
-//! carried -- the breaker -- and finds the item's attribute there, the
-//! control that it saw the traffic; every caller told by the unit its
-//! process runs in, the Secret portal's back end answering its front end's
-//! alone; a change kept before it is answered, and undone where it cannot
-//! be; the store kept across a restart, sealed; one provider at a time; and
-//! each start that cannot be, said.
+//! The program on a session bus of the test's own (atomos's broker): a
+//! secret stored by one connection and read by another, with a monitor of
+//! the bus that finds the secret nowhere in what the bus carried -- the
+//! breaker -- and finds the item's attribute there, the control that it
+//! saw the traffic; every caller told by the unit its process runs in; a
+//! change kept before it is answered, and undone where it cannot be; the
+//! store kept across a restart, sealed; one provider at a time; and each
+//! start that cannot be, said.
 
 mod common;
 
 use std::cell::RefCell;
 use std::ffi::OsString;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use std::time::Instant;
 
 use atomos_cryptography::secret_service::{Exchange, TransferKey};
-use atomos_dbus::authentication::{Client, GREETING};
 use atomos_dbus::connection::{Connection, Credentials, Error};
 use atomos_dbus::message::{Kind, Message};
-use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH, MONITORING, PEER};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::FieldName;
-use atomos_journal::message::journal::CONNECTION_CLOSED_AS_IT_CAME;
 use atomos_journal::message::secret_service::{
-    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, ITEM, PROGRAM, SECRET_SERVICE_CHANGE_UNDONE,
-    SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED, SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED,
-    SECRET_SERVICE_PORTAL_REFUSED, SECRET_SERVICE_PORTAL_SECRET_HANDED,
-    SECRET_SERVICE_PORTAL_SECRET_MADE, SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
-    SECRET_SERVICE_SERVING, SECRET_STORE_LOST,
+    COLLECTION as COLLECTION_FIELD, CONNECTION, ITEM, PROGRAM, SECRET_SERVICE_CHANGE_UNDONE,
+    SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED, SECRET_SERVICE_SECRET_GIVEN,
+    SECRET_SERVICE_SECRET_KEPT, SECRET_SERVICE_SERVING, SECRET_STORE_LOST,
 };
 use atomos_journal::notify::Systemd;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
-use atomos_secret_service::program::{
-    self, CALLERS, MOST_CONNECTIONS, NAME, Places, SOCKET, Unidentified, identified,
-    identified_peer, refusal, serve, told,
-};
+use atomos_secret_service::program::{self, NAME, Places, Unidentified, identified, serve, told};
 use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
 use atomos_secret_service::transfer::{byte_array, bytes_value};
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
 use atomos_testkit::peers::own_uid;
 
 use common::{
-    Bus, DEFAULT, DH, PATIENCE, SERVICE, attributes, connected, item_properties, object_paths,
-    path, paths_of, secret, watched_bus,
+    Bus, DEFAULT, DH, PATIENCE, SERVICE, attributes, carried, connected, decrypted,
+    item_properties, object_paths, path, paths_of, watched_bus,
 };
 
 const SERVICE_INTERFACE: &str = "org.freedesktop.Secret.Service";
 const COLLECTION: &str = "org.freedesktop.Secret.Collection";
-const PORTAL: &str = "org.freedesktop.impl.portal.Secret";
-const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 
 /// The value of `entry`'s field `name`, where it has it.
 fn field<'a>(entry: &'a Recorded, name: &FieldName) -> Option<&'a str> {
@@ -163,7 +149,6 @@ impl Heard {
 struct Provider {
     said: Heard,
     ended: mpsc::Receiver<u8>,
-    socket: PathBuf,
 }
 
 /// The machine's processes, where every caller is told as it runs.
@@ -187,12 +172,10 @@ fn placed_in(directory: &Path, unit: &str) -> PathBuf {
     processes
 }
 
-/// Where a provider keeps things: a shallow directory, as a socket's path
-/// is short.
+/// Where a provider keeps things, in `directory`, on `bus`.
 fn places(directory: &Path, bus: &Bus) -> Places {
     Places {
         data: directory.join("data"),
-        runtime: directory.join("run"),
         bus: bus.address().to_owned(),
     }
 }
@@ -200,8 +183,7 @@ fn places(directory: &Path, bus: &Bus) -> Places {
 impl Provider {
     /// A provider at `places` on `bus`, telling its callers by their
     /// processes under `processes`, serving once this returns: its name
-    /// taken, and a call answered -- which the loop does once the socket
-    /// listens.
+    /// taken, and a call answered -- which the loop does once it serves.
     fn start(places: Places, processes: PathBuf, bus: &Bus, monitor: &mut Monitor) -> Self {
         let (saying, receiver) = mpsc::channel();
         let said = Heard {
@@ -209,7 +191,6 @@ impl Provider {
             kept: RefCell::default(),
         };
         let mut journal = Sending(saying);
-        let socket = places.runtime.join(SOCKET);
         let (sender, ended) = mpsc::channel();
         std::thread::spawn(move || {
             let _ = sender.send(serve(
@@ -226,17 +207,7 @@ impl Provider {
             .and_then(|call| call.with_destination(NAME.word()))
             .expect("a call");
         client.call(&ping, PATIENCE).expect("the provider answers");
-        Self {
-            said,
-            ended,
-            socket,
-        }
-    }
-
-    /// A connection to its socket.
-    fn direct(&self) -> PeerConnection {
-        PeerConnection::open(&format!("unix:path={}", self.socket.display()), PATIENCE)
-            .expect("a connection to the socket")
+        Self { said, ended }
     }
 
     /// The exit code, once its bus went.
@@ -261,16 +232,6 @@ fn method(path: &str, interface: &'static str, member: &str, body: Vec<Value>) -
         .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
-}
-
-/// The body of the answer to `call` on the socket.
-fn on_the_socket(direct: &mut PeerConnection, call: &Message) -> Vec<Value> {
-    direct
-        .call(call, PATIENCE)
-        .expect("an answer")
-        .body()
-        .expect("a body")
-        .to_vec()
 }
 
 /// The body of the answer to `call` on the bus.
@@ -313,32 +274,31 @@ fn encrypted(client: &mut Connection) -> (String, TransferKey) {
     )
 }
 
-/// `secret`, stored on the socket with an attribute `purpose`, plain: the
-/// item's path.
-fn stored(direct: &mut PeerConnection, label: &str, purpose: &str, value: &[u8]) -> String {
-    let opened = on_the_socket(
-        direct,
-        &method(
-            SERVICE,
-            SERVICE_INTERFACE,
-            "OpenSession",
-            vec!["plain".into(), Value::Variant(Box::new("".into()))],
-        ),
-    );
-    let session = opened[1].string_or_path().expect("a session").to_owned();
-    let made = on_the_socket(
-        direct,
-        &method(
-            DEFAULT,
-            COLLECTION,
-            "CreateItem",
-            vec![
-                item_properties(label, &[("purpose", purpose)]),
-                secret(&session, b"", value, "text/plain"),
-                true.into(),
-            ],
-        ),
-    );
+/// The call that keeps `value` labelled `label`, with an attribute
+/// `purpose`, through the encrypted `session` whose key is `key`.
+fn create(
+    label: &str,
+    purpose: &str,
+    value: &[u8],
+    (session, key): &(String, TransferKey),
+) -> Message {
+    method(
+        DEFAULT,
+        COLLECTION,
+        "CreateItem",
+        vec![
+            item_properties(label, &[("purpose", purpose)]),
+            carried(session, key, value, "text/plain"),
+            true.into(),
+        ],
+    )
+}
+
+/// `value`, stored on the bus by `client` through a session of its own
+/// with an attribute `purpose`: the item's path.
+fn stored(client: &mut Connection, label: &str, purpose: &str, value: &[u8]) -> String {
+    let session = encrypted(client);
+    let made = on_the_bus(client, &create(label, purpose, value, &session));
     made[0].string_or_path().expect("an item").to_owned()
 }
 
@@ -350,22 +310,22 @@ const SECRET: &[u8] = b"the breaker's secret, 7d1e0c52a9f4b3e8";
 const PURPOSE: &str = "the breaker's control, 52a9f4b3e87d1e0c";
 
 /// Holds `provider`'s records of the item at `item`, handed out on the
-/// connection `unique` and kept on the socket's: each caller named by the
-/// unit its process runs in, and the item by its collection and its number
-/// there -- never by its label, the person's words (CONTRIBUTING §12d,
-/// REQ-SEC-250).
-fn said_by_its_number(provider: &Provider, item: &str, unique: &str) {
+/// connection `unique` and kept on the connection `keeping`: each caller
+/// named by the unit its process runs in, and the item by its collection
+/// and its number there -- never by its label, the person's words
+/// (CONTRIBUTING §12d, REQ-SEC-250).
+fn said_by_its_number(provider: &Provider, item: &str, unique: &str, keeping: &str) {
     let breaker = "app.slice/app-org.example.Breaker.service";
     let number = item.rsplit('/').next().expect("the item's number");
     let recording = provider.said.recording();
     for (message, connection) in [
-        (&SECRET_SERVICE_SECRET_GIVEN, unique.to_owned()),
-        (&SECRET_SERVICE_SECRET_KEPT, "1".to_owned()),
+        (&SECRET_SERVICE_SECRET_GIVEN, unique),
+        (&SECRET_SERVICE_SECRET_KEPT, keeping),
     ] {
         let said = recording.of(message);
         assert!(
             said.iter()
-                .any(|entry| of_the_item(entry, number, breaker, &connection)),
+                .any(|entry| of_the_item(entry, number, breaker, connection)),
             "{said:?}"
         );
     }
@@ -379,7 +339,7 @@ fn said_by_its_number(provider: &Provider, item: &str, unique: &str) {
 }
 
 #[test]
-fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unencrypted() {
+fn a_secret_stored_and_read_on_the_bus_never_crosses_it_unencrypted() {
     let bus = watched_bus();
     let mut monitor = Monitor::of(&bus);
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
@@ -392,10 +352,11 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
         &bus,
         &mut monitor,
     );
-    let mut direct = provider.direct();
-    let item = stored(&mut direct, "Breaker", PURPOSE, SECRET);
+    // Kept by one connection, and read by another.
+    let mut keeping = connected(&bus);
+    let item = stored(&mut keeping, "Breaker", PURPOSE, SECRET);
 
-    // On the bus: plain refused, then a session of the encrypted transfer.
+    // plain refused, then a session of the encrypted transfer.
     let mut client = connected(&bus);
     let plain = method(
         SERVICE,
@@ -447,7 +408,8 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
         .expect("decrypted");
     assert_eq!(read.expose_secret(), SECRET);
 
-    // Everything the bus carried, until the answer to GetSecrets.
+    // Everything the bus carried, until the answer to GetSecrets: the
+    // secret kept and read by the two connections.
     let unique = client.unique_name().to_string();
     let seen = monitor.until(|message| {
         message.kind() == Kind::MethodReturn
@@ -466,125 +428,7 @@ fn a_secret_stored_on_the_socket_and_read_on_the_bus_never_crosses_the_bus_unenc
     );
     assert!(!carries(SECRET), "the secret crossed the bus unencrypted");
 
-    said_by_its_number(&provider, &item, &unique);
-}
-
-#[test]
-fn the_secret_portal_s_back_end_answers_its_front_end_alone() {
-    let bus = watched_bus();
-    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
-    // At first where the test's process runs cannot be read: no file.
-    let processes = directory.path().join("processes");
-    std::fs::create_dir_all(&processes).expect("the processes' directory");
-    // The monitor goes once the provider serves: a monitor is handed a copy
-    // of every descriptor a message carries, and one it never reads would
-    // hold the pipe's end open.
-    let provider = Provider::start(
-        places(directory.path(), &bus),
-        processes,
-        &bus,
-        &mut Monitor::of(&bus),
-    );
-    let mut client = connected(&bus);
-    let retrieve = |client: &mut Connection| -> Result<Vec<u8>, String> {
-        let (mut reader, writer) = std::io::pipe().expect("a pipe");
-        let options = Array::dictionary(Type::String, Type::Variant, Vec::new()).expect("options");
-        let call = method(
-            PORTAL_PATH,
-            PORTAL,
-            "RetrieveSecret",
-            vec![
-                path("/org/freedesktop/portal/desktop/request/1_1/t"),
-                "org.example.App".into(),
-                Value::UnixFd(0),
-                Value::Array(options),
-            ],
-        )
-        .with_fds(vec![OwnedFd::from(writer)]);
-        match client.call(&call, PATIENCE) {
-            Ok(answer) => {
-                assert_eq!(answer.body().expect("a body")[0], Value::from(0_u32));
-                drop(call);
-                let mut secret = Vec::new();
-                reader.read_to_end(&mut secret).expect("the secret");
-                Ok(secret)
-            }
-            Err(Error::Refused { name, .. }) => Err(name),
-            Err(error) => panic!("an answer, not {}", atomos_error::said(&error)),
-        }
-    };
-    assert_eq!(
-        retrieve(&mut client),
-        Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
-    );
-    // Told as a process that could not be told -- `untold`, and why in the
-    // text.
-    let recording = provider.said.recording();
-    let refused = recording.of(&SECRET_SERVICE_PORTAL_REFUSED);
-    assert!(
-        refused.len() == 1
-            && refused[0].audit
-            && refused[0].priority == Priority::Info
-            && field(refused[0], &PROGRAM) == Some("untold")
-            && refused[0]
-                .text
-                .contains("where its process runs could not be read: ")
-            && field(refused[0], &CONNECTION) == Some(client.unique_name().to_string().as_str()),
-        "{refused:?}"
-    );
-    // The test's process is the front end: the bus hands over its pidfd,
-    // and it runs in the front end's unit -- the same connection, asked
-    // again, as what could not be told is not remembered.
-    placed_in(directory.path(), "session.slice/atomos-portal.service");
-    let first = retrieve(&mut client).expect("the front end is answered");
-    assert_eq!(first.len(), 64);
-    assert_eq!(
-        retrieve(&mut client).expect("again"),
-        first,
-        "an app's secret is kept"
-    );
-    // Made once, and handed each time, each said by the app's id.
-    let apps = |message| -> Vec<Option<String>> {
-        provider
-            .said
-            .recording()
-            .of(message)
-            .iter()
-            .map(|entry| {
-                assert!(entry.audit && entry.priority == Priority::Info, "{entry:?}");
-                field(entry, &APP).map(str::to_owned)
-            })
-            .collect()
-    };
-    let app = Some("org.example.App".to_owned());
-    assert_eq!(
-        apps(&SECRET_SERVICE_PORTAL_SECRET_MADE),
-        std::slice::from_ref(&app)
-    );
-    assert_eq!(
-        apps(&SECRET_SERVICE_PORTAL_SECRET_HANDED),
-        [app.clone(), app]
-    );
-
-    // The control: a caller in an app's unit -- a connection of its own,
-    // as a sender is told once.
-    placed_in(directory.path(), "app.slice/app-org.example.App.service");
-    let mut app = connected(&bus);
-    assert_eq!(
-        retrieve(&mut app),
-        Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
-    );
-    let recording = provider.said.recording();
-    let refused = recording.of(&SECRET_SERVICE_PORTAL_REFUSED);
-    assert!(
-        refused.len() == 2
-            && refused[1].audit
-            && field(refused[1], &PROGRAM) == Some("app.slice/app-org.example.App.service")
-            && field(refused[1], &CONNECTION) == Some(app.unique_name().to_string().as_str()),
-        "{refused:?}"
-    );
-    // The front end, told when it first called, is answered still.
-    assert_eq!(retrieve(&mut client).expect("again"), first);
+    said_by_its_number(&provider, &item, &unique, keeping.unique_name().as_ref());
 }
 
 /// Verifies: REQ-SECRETS-85. Technique: scenario. Oracle: specification.
@@ -604,8 +448,7 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
             &bus,
             &mut monitor,
         );
-        let mut direct = provider.direct();
-        let item = stored(&mut direct, "Kept", "kept", SECRET);
+        let item = stored(&mut connected(&bus), "Kept", "kept", SECRET);
         // The provider made its process undumpable: the test's, here.
         assert!(!atomos_syscall::process::dumpable().expect("asked"));
 
@@ -660,11 +503,6 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
     assert_eq!(mode(&data.join("key")), 0o600, "the key");
     assert_eq!(mode(&data.join(FILE)), 0o600, "the store");
     assert_eq!(mode(&data), 0o700, "the data directory");
-    assert_eq!(
-        mode(&directory.path().join("run")),
-        0o700,
-        "the runtime directory"
-    );
 
     let bus = watched_bus();
     let mut monitor = Monitor::of(&bus);
@@ -674,19 +512,10 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
         &bus,
         &mut monitor,
     );
-    let mut direct = provider.direct();
-    let opened = on_the_socket(
-        &mut direct,
-        &method(
-            SERVICE,
-            SERVICE_INTERFACE,
-            "OpenSession",
-            vec!["plain".into(), Value::Variant(Box::new("".into()))],
-        ),
-    );
-    let session = opened[1].string_or_path().expect("a session").to_owned();
-    let read = on_the_socket(
-        &mut direct,
+    let mut client = connected(&bus);
+    let (session, key) = encrypted(&mut client);
+    let read = on_the_bus(
+        &mut client,
         &method(
             &item,
             "org.freedesktop.Secret.Item",
@@ -694,35 +523,28 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
             vec![path(&session)],
         ),
     );
-    let fields = read[0].fields().expect("a secret");
-    assert_eq!(byte_array(&fields[2]).expect("its value"), SECRET);
-    serving_said_by_its_place(&provider);
-}
-
-/// Holds `provider`'s one line that it serves, said at info, with its
-/// socket said by its place in the runtime directory, never by a path that
-/// names the person (CONTRIBUTING §12d, REQ-SEC-250).
-fn serving_said_by_its_place(provider: &Provider) {
+    assert_eq!(decrypted(&key, &read[0]), SECRET);
     let recording = provider.said.recording();
     let serving = recording.of(&SECRET_SERVICE_SERVING);
     assert!(
         serving.len() == 1 && serving[0].priority == Priority::Info,
         "{serving:?}"
     );
+    // Said by its name on the bus, never by a path that names the person
+    // (CONTRIBUTING §12d, REQ-SEC-250).
     assert_eq!(
         serving[0].text,
         "serves the person's 1 secrets in 1 collections, as org.freedesktop.secrets on the \
-         session bus and on its socket, atomos-secret-service/socket in the person's runtime \
-         directory"
+         session bus"
     );
 }
 
 #[test]
-fn a_caller_that_leaves_takes_its_sessions_and_the_socket_takes_so_many_people() {
+fn a_caller_that_leaves_takes_its_sessions() {
     let bus = watched_bus();
     let mut monitor = Monitor::of(&bus);
     let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
-    let provider = Provider::start(
+    let _provider = Provider::start(
         places(directory.path(), &bus),
         machine(),
         &bus,
@@ -755,60 +577,55 @@ fn a_caller_that_leaves_takes_its_sessions_and_the_socket_takes_so_many_people()
     });
     let mut staying = connected(&bus);
     on_the_bus(&mut staying, &dh);
+}
 
-    // On the socket: one that does not authenticate, one that breaks the
-    // protocol after it did, and then as many as may be at once.
-    // Each is waited for until the provider hangs up on it.
-    let hung_up = |mut stream: UnixStream| {
-        let mut rest = Vec::new();
-        stream
-            .read_to_end(&mut rest)
-            .expect("read until the provider hung up");
-    };
-    let mut silent = UnixStream::connect(&provider.socket).expect("connected");
-    silent.write_all(b"\0NOT D-BUS\r\n").expect("written");
-    silent.shutdown(std::net::Shutdown::Write).expect("shut");
-    hung_up(silent);
-    let mut broken = provider.direct();
-    let ping = method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new());
-    on_the_socket(&mut broken, &ping);
-    let mut raw = UnixStream::from(broken.as_fd().try_clone_to_owned().expect("a copy"));
-    raw.set_nonblocking(false).expect("blocking");
-    raw.write_all(b"B\x01\0\x01garbage that is no message")
-        .expect("written");
-    hung_up(raw);
-    let mut held: Vec<PeerConnection> = (0..MOST_CONNECTIONS.get())
-        .map(|_| provider.direct())
-        .collect();
-    for connection in &mut held {
-        on_the_socket(connection, &ping);
+/// A store that cannot be kept: the change is undone and answered Failed,
+/// and said as an error -- before the answer is sent; once the disk takes
+/// it again, the next change is kept.
+#[test]
+fn a_change_the_disk_cannot_keep_is_undone_and_said() {
+    let bus = watched_bus();
+    let mut monitor = Monitor::of(&bus);
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let provider = Provider::start(
+        places(directory.path(), &bus),
+        machine(),
+        &bus,
+        &mut monitor,
+    );
+    let kept_at = directory.path().join("data").join(FILE);
+    // The first store, written with its key at the start, taken away and a
+    // directory put in its place.
+    std::fs::remove_file(&kept_at).expect("the first store");
+    std::fs::create_dir(&kept_at).expect("a directory in its place");
+    let mut client = connected(&bus);
+    let session = encrypted(&mut client);
+    match client.call(&create("Unkept", "unkept", b"one", &session), PATIENCE) {
+        Err(Error::Refused { name, .. }) => {
+            assert_eq!(name, "org.freedesktop.DBus.Error.Failed");
+        }
+        other => panic!("a refusal, not {other:?}"),
     }
-    hung_up(UnixStream::connect(&provider.socket).expect("connected"));
-    on_the_bus(&mut staying, &dh);
     let recording = provider.said.recording();
-    let unauthenticated = recording.of(&SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED);
+    let undone = recording.of(&SECRET_SERVICE_CHANGE_UNDONE);
     assert!(
-        !unauthenticated.is_empty()
-            && unauthenticated
-                .iter()
-                .all(|entry| entry.priority == Priority::Warning),
+        undone.len() == 1 && undone[0].priority == Priority::Error,
         "{recording:?}"
     );
-    // The one past the most there may be, closed as it came for that
-    // reason: the reason as the serving loop gives it.
-    let full = format!(
-        "a connection was closed as it came, 1 time(s) in a row: the service holds its most \
-         connections, {MOST_CONNECTIONS} (user {})",
-        own_uid()
+    let found = on_the_bus(
+        &mut client,
+        &method(
+            SERVICE,
+            SERVICE_INTERFACE,
+            "SearchItems",
+            vec![attributes(&[("purpose", "unkept")])],
+        ),
     );
-    let recording = provider.said.recording();
-    let closed = recording.of(&CONNECTION_CLOSED_AS_IT_CAME);
-    assert!(
-        closed
-            .iter()
-            .any(|entry| entry.priority == Priority::Warning && entry.text.ends_with(&full)),
-        "{closed:?}"
-    );
+    assert_eq!(paths_of(&found[0]), Vec::<String>::new());
+    std::fs::remove_dir(&kept_at).expect("out of the way");
+    stored(&mut client, "Kept", "kept now", b"two");
+    let kept = std::fs::read(directory.path().join("data").join(FILE)).expect("kept");
+    assert!(kept.starts_with(MAGIC));
 }
 
 /// A caller's sessions close when the bus says its name left, and on
@@ -912,317 +729,16 @@ fn a_call_the_bus_brought_while_the_provider_asked_is_answered() {
     assert_eq!(answered, [Some(1000), Some(1001)]);
 }
 
-/// A blocking copy of `connection`'s socket, to write raw bytes into.
-fn raw(connection: &PeerConnection) -> UnixStream {
-    let stream = UnixStream::from(connection.as_fd().try_clone_to_owned().expect("a copy"));
-    stream.set_nonblocking(false).expect("blocking");
-    stream
-}
-
-/// What `write` writes down `stream`, read by its peer, within
-/// [`PATIENCE`]. The kernel frees what a Unix stream socket wrote as its
-/// peer reads it, and then says the writer has room again
-/// (`unix_write_space`, `net/unix/af_unix.c`): an edge that an
-/// edge-triggered epoll(7) watch of `EPOLLOUT` tells each time it comes.
-/// An edge says only that something written was read, so at each the
-/// socket is asked what is still unread (`SIOCOUTQ`, unix(7)), and the
-/// wait ends at nought; it is waited for before `write` writes too, so
-/// that what was read is what `write` wrote, not an earlier write.
-fn read_by_the_peer(stream: &UnixStream, write: impl FnOnce()) {
-    use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
-    let watch = epoll::create().expect("an epoll descriptor");
-    epoll::add(
-        &watch,
-        stream,
-        Event {
-            flags: EventFlags::OUT | EventFlags::EDGE_TRIGGERED,
-            data: 0,
-        },
-    )
-    .expect("the socket watched");
-    let mut events = Events::with_capacity(1);
-    let deadline = Instant::now() + PATIENCE;
-    let mut all_read = || loop {
-        let unsent = atomos_syscall::net::ioctl_siocoutq(stream)
-            .unwrap_or_else(|error| panic!("what is unread: {}", atomos_error::said(&error)));
-        if unsent == 0 {
-            return;
-        }
-        let told = atomos_testkit::polled::within(deadline, |left| {
-            epoll::wait(&watch, &mut events, Some(left))
-        })
-        .unwrap_or_else(|error| panic!("the peer's read: {}", atomos_error::said(&error)));
-        assert_eq!(
-            told, 1,
-            "the peer did not read what was written: {unsent} unread"
-        );
-    };
-    all_read();
-    write();
-    all_read();
-}
-
-/// `ping` written down `stream`, a peer's socket that reads no more: the
-/// provider's answer fails and it lets the peer go -- its end closed hangs
-/// the socket up -- and what the peer writes then is refused.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
-)]
-fn let_go_once_deaf(mut stream: UnixStream, ping: &[u8]) {
-    stream
-        .shutdown(std::net::Shutdown::Read)
-        .expect("hears no more");
-    stream.write_all(ping).expect("written");
-    // Nothing asked for: a hang-up is said unasked, and a socket that
-    // reads no more is readable at once.
-    let mut polled = [atomos_syscall::event::PollFd::new(
-        &stream,
-        atomos_syscall::event::PollFlags::empty(),
-    )];
-    let ready = atomos_syscall::event::poll(
-        &mut polled,
-        Some(&atomos_syscall::time::Timespec::from(PATIENCE)),
-    )
-    .expect("polled");
-    assert_eq!(ready, 1, "the peer is let go");
-    assert!(
-        polled[0]
-            .revents()
-            .contains(atomos_syscall::event::PollFlags::HUP),
-        "{:?}",
-        polled[0].revents()
-    );
-    assert!(stream.write_all(ping).is_err(), "refused once let go");
-}
-
-#[test]
-fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more_is_let_go() {
-    let bus = watched_bus();
-    let mut monitor = Monitor::of(&bus);
-    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
-    let provider = Provider::start(
-        places(directory.path(), &bus),
-        machine(),
-        &bus,
-        &mut monitor,
-    );
-    let ping = |serial: u32| {
-        method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new())
-            .encode(NonZeroU32::new(serial).expect("a serial"))
-            .expect("encoded")
-    };
-    let answered = |connection: &mut PeerConnection| {
-        let answer = connection
-            .receive(PATIENCE)
-            .expect("an answer")
-            .expect("a message");
-        assert_eq!(answer.kind(), Kind::MethodReturn);
-    };
-
-    // A message in two parts, the first read alone before the second is
-    // written: answered once whole.
-    let mut parted = provider.direct();
-    let mut stream = raw(&parted);
-    let first = ping(1);
-    read_by_the_peer(&stream, || {
-        (&stream).write_all(&first[..10]).expect("written");
-    });
-    stream.write_all(&first[10..]).expect("written");
-    stream.set_nonblocking(true).expect("as it was");
-    answered(&mut parted);
-
-    // Two messages in one write: both answered.
-    let mut stream = raw(&parted);
-    stream
-        .write_all(&[ping(2), ping(3)].concat())
-        .expect("written");
-    stream.set_nonblocking(true).expect("as it was");
-    answered(&mut parted);
-    answered(&mut parted);
-
-    // A peer that hears no more: its answer fails, and it is let go.
-    let deaf = provider.direct();
-    let_go_once_deaf(raw(&deaf), &ping(4));
-
-    // A store that cannot be kept: the change is undone and answered
-    // Failed, and said as an error -- before the answer is sent.
-    let kept_at = directory.path().join("data").join(FILE);
-    // The first store, written with its key at the start, taken away and a
-    // directory put in its place.
-    std::fs::remove_file(&kept_at).expect("the first store");
-    std::fs::create_dir(&kept_at).expect("a directory in its place");
-    let mut direct = provider.direct();
-    let opened = on_the_socket(
-        &mut direct,
-        &method(
-            SERVICE,
-            SERVICE_INTERFACE,
-            "OpenSession",
-            vec!["plain".into(), Value::Variant(Box::new("".into()))],
-        ),
-    );
-    let session = opened[1].string_or_path().expect("a session").to_owned();
-    let create = method(
-        DEFAULT,
-        COLLECTION,
-        "CreateItem",
-        vec![
-            item_properties("Unkept", &[("purpose", "unkept")]),
-            secret(&session, b"", b"one", "text/plain"),
-            true.into(),
-        ],
-    );
-    match direct.call(&create, PATIENCE) {
-        Err(Error::Refused { name, .. }) => {
-            assert_eq!(name, "org.freedesktop.DBus.Error.Failed");
-        }
-        other => panic!("a refusal, not {other:?}"),
-    }
-    let recording = provider.said.recording();
-    let undone = recording.of(&SECRET_SERVICE_CHANGE_UNDONE);
-    assert!(
-        undone.len() == 1 && undone[0].priority == Priority::Error,
-        "{recording:?}"
-    );
-    let found = on_the_socket(
-        &mut direct,
-        &method(
-            SERVICE,
-            SERVICE_INTERFACE,
-            "SearchItems",
-            vec![attributes(&[("purpose", "unkept")])],
-        ),
-    );
-    assert_eq!(paths_of(&found[0]), Vec::<String>::new());
-    std::fs::remove_dir(&kept_at).expect("out of the way");
-    stored(&mut direct, "Kept", "kept now", b"two");
-    let kept = std::fs::read(directory.path().join("data").join(FILE)).expect("kept");
-    assert!(kept.starts_with(MAGIC));
-    on_the_socket(
-        &mut parted,
-        &method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new()),
-    );
-}
-
-/// Verifies: REQ-SECRETS-76. Technique: fault-injection. Oracle: specification.
-#[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
-)]
-fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
-    // A client may send its first call right behind `BEGIN`, and the
-    // provider reads whatever came by then in one read: the call is read
-    // with the end of the authentication, and the peer's socket never says
-    // it again. Here both go in one write, so the call is always read so.
-    let bus = watched_bus();
-    let mut monitor = Monitor::of(&bus);
-    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
-    let provider = Provider::start(
-        places(directory.path(), &bus),
-        machine(),
-        &bus,
-        &mut monitor,
-    );
-    let mut stream = UnixStream::connect(&provider.socket).expect("connected");
-    let ping = method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new())
-        .encode(NonZeroU32::MIN)
-        .expect("encoded");
-    let bytes = [GREETING, &ping].concat();
-    assert_eq!(
-        stream.write(&bytes).expect("written"),
-        bytes.len(),
-        "written in one"
-    );
-    // The provider's replies to the authentication, read as a client
-    // reads them, then its answer; every read waited for until one
-    // deadline.
-    let deadline = Instant::now() + PATIENCE;
-    let mut client = Client::new();
-    let mut heard = Vec::new();
-    let mut messages: Option<Vec<u8>> = None;
-    let answer = loop {
-        if let Some(bytes) = &messages
-            && let Some(length) = Message::length(bytes).expect("a message's start")
-            && bytes.len() >= length
-        {
-            break Message::read(&bytes[..length]).expect("a message");
-        }
-        let mut polled = [PollFd::new(&stream, PollFlags::IN)];
-        let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
-        let ready = atomos_syscall::event::poll(&mut polled, Some(&left)).expect("polled");
-        assert_eq!(
-            ready,
-            1,
-            "the provider did not answer within {PATIENCE:?} the call it read with the \
-             authentication, after it said {:?}",
-            String::from_utf8_lossy(&heard)
-        );
-        let mut chunk = [0_u8; 4096];
-        let count = stream.read(&mut chunk).expect("read");
-        assert_ne!(
-            count,
-            0,
-            "the provider hung up after it said {:?}",
-            String::from_utf8_lossy(&heard)
-        );
-        heard.extend_from_slice(&chunk[..count]);
-        if let Some(bytes) = messages.as_mut() {
-            bytes.extend_from_slice(&chunk[..count]);
-        } else {
-            messages = client
-                .receive(&chunk[..count])
-                .expect("the provider's replies to the authentication")
-                .map(|authenticated| authenticated.rest);
-        }
-    };
-    assert_eq!(answer.kind(), Kind::MethodReturn, "{answer:?}");
-    assert_eq!(answer.reply_serial(), Some(NonZeroU32::MIN));
-}
-
-/// Verifies: REQ-PERM-168, REQ-PERM-290. Technique: partition. Oracle:
-/// specification.
-///
-/// A connection to the provider's own socket is admitted by atomos-peer's
-/// rule of any process bound to the person (the person's-user bound,
-/// coretech-r46 B1): another user and a peer the kernel cannot name are
-/// refused, each said -- a full socket is the socket's caps', which the
-/// provider's own test of a flood holds it to.
-#[test]
-fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
-    let (ours, _theirs) = UnixStream::pair().expect("a pair");
-    let caller = atomos_peer::Caller::of(&ours).expect("named");
-    let uid = own_uid();
-    let stranger = uid.wrapping_add(1);
-    assert_eq!(CALLERS, [atomos_peer::Rule::AnyUser]);
-    // The test's own user, as another person's provider sees it.
-    let kind = atomos_peer::Stranger::of(uid);
-    assert_eq!(
-        refusal(Ok(&caller), stranger),
-        Some(format!(
-            "the caller rule 0 admits runs as {kind}, not as the person the service serves"
-        ))
-    );
-    let untold = atomos_peer::Refusal::Untold(std::io::Error::other("no peer"));
-    assert_eq!(
-        refusal(Err(&untold), uid).as_deref(),
-        Some("the kernel could not say who connected: no peer")
-    );
-    assert_eq!(refusal(Ok(&caller), uid), None);
-}
-
 /// Requirement: the owner's D-20261225-0413-3 -- what the person kept is
 /// never made again, empty: a store whose key is there and which is not is
 /// lost, said, and the provider serves nothing in its place. Technique: a
 /// provider's first start over the real file system and a real session bus
-/// makes key and store together; its store taken away, the next start,
-/// on a bus of its own, is watched. Oracle: the brief of madeonce, item 5
+/// makes key and store together; its store taken away, the next start, on
+/// a bus of its own, is watched. Oracle: the brief of madeonce, item 5
 /// ("key present, store absent: a loss, said to the person and in the
 /// journal at error, and the provider serves nothing rather than an empty
 /// store") -- `secret-store-lost` at the error level naming the store, no
-/// store written, no socket bound and `org.freedesktop.secrets` owned by
-/// nobody on the bus.
+/// store written and `org.freedesktop.secrets` owned by nobody on the bus.
 /// Verifies: D-20261225-0413-3
 #[test]
 fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
@@ -1245,15 +761,9 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
 
     let bus = watched_bus();
     let mut journal = Recording::default();
-    // A runtime directory of this start's own: the first start's socket is
-    // left in its own.
-    let runtime = directory.path().join("run-again");
     assert_eq!(
         serve(
-            &Places {
-                runtime: runtime.clone(),
-                ..places(directory.path(), &bus)
-            },
+            &places(directory.path(), &bus),
             &machine(),
             &mut Systemd::default(),
             &mut journal
@@ -1290,9 +800,8 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
              the provider's directory, and log in again."
         )
     );
-    // Nothing made in the store's place, nothing listening, no name taken.
+    // Nothing made in the store's place, no name taken.
     assert!(!data.join(FILE).exists());
-    assert!(!runtime.join(SOCKET).exists());
     let owned = on_the_bus(
         &mut connected(&bus),
         &Message::method_call(BUS_PATH, "NameHasOwner")
@@ -1305,10 +814,9 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
 }
 
 /// Verifies: REQ-SEC-250. Technique: partition -- a data directory below a
-/// file, a bus not there, a short key, a foreign store, a runtime directory
-/// below a file and the sockets in the way. Oracle: the journal's content
-/// rule (CONTRIBUTING §12d): each is said, the provider's own files by
-/// their roles -- its data or runtime directory, the store's key, the
+/// file, a bus not there, a short key and a foreign store. Oracle: the
+/// journal's content rule (CONTRIBUTING §12d): each is said, the provider's
+/// own files by their roles -- its data directory, the store's key, the
 /// secrets' store --, never by a path below the person's home.
 #[test]
 fn a_start_that_cannot_be_says_why() {
@@ -1333,7 +841,6 @@ fn a_start_that_cannot_be_says_why() {
     std::fs::write(base.join("file"), "a file").expect("a file");
     let nowhere = Places {
         data: base.join("file/data"),
-        runtime: base.join("run"),
         bus: "unix:path=/nonexistent".to_owned(),
     };
     let data = started(&nowhere);
@@ -1374,57 +881,6 @@ fn a_start_that_cannot_be_says_why() {
         "the secrets' store could not be opened: the secrets' store is not of the provider's \
          format"
     );
-    // Key and store taken away together: the next start's are the
-    // person's first, never a store lost (D-20261225-0413-3).
-    std::fs::remove_file(base.join("data").join(FILE)).expect("removed");
-    std::fs::remove_file(base.join("data/key")).expect("removed");
-
-    // Each on a bus of its own: the name an earlier start took is the
-    // bus's to free, once it saw that start's connection go.
-    let bus = Bus::start("secrets");
-    let unrun = Places {
-        runtime: base.join("file/run"),
-        bus: bus.address().to_owned(),
-        ..unbussed.clone()
-    };
-    let runtime = started(&unrun);
-    assert!(
-        runtime.starts_with(
-            "the provider's runtime directory could not be taken as the person's alone: it \
-             could not be made: "
-        ) && !names(runtime.clone(), base),
-        "{runtime}"
-    );
-    std::fs::create_dir_all(base.join("run").join(SOCKET).join("full")).expect("a directory");
-    // The runtime directory the person's alone, as the provider takes it.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "made here: the runtime directory this test made, the person's alone"
-    )]
-    std::fs::set_permissions(
-        base.join("run"),
-        std::os::unix::fs::PermissionsExt::from_mode(0o700),
-    )
-    .expect("the person's alone");
-    let bus = Bus::start("secrets");
-    let blocked = Places {
-        runtime: base.join("run"),
-        bus: bus.address().to_owned(),
-        ..unrun
-    };
-    assert!(names(started(&blocked), &base.join("run").join(SOCKET)));
-
-    // A runtime directory so deep that no socket's address holds the path
-    // of one in it (108 bytes): no socket bound, whoever runs the test --
-    // a directory it may not write in would not stop root.
-    let deep = base.join("d".repeat(120));
-    let bus = Bus::start("secrets");
-    let unbound = Places {
-        runtime: deep.clone(),
-        bus: bus.address().to_owned(),
-        ..blocked
-    };
-    assert!(names(started(&unbound), &deep.join(SOCKET)));
 }
 
 /// Verifies: REQ-SECRETS-84. Technique: state-transition. Oracle:
@@ -1463,7 +919,6 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     };
     let found = Places {
         data: opened.clone(),
-        runtime: directory.path().join("run"),
         bus: "unix:path=/nonexistent".to_owned(),
     };
     mode(0o750);
@@ -1484,13 +939,18 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     assert!(started(&found).contains("unix:path=/nonexistent"));
 }
 
+/// Verifies: REQ-PERM-290. Technique: partition -- a process in an app's
+/// unit, one outside the person's manager, another user's, one whose user
+/// the bus did not say, and one that cannot be placed. Oracle:
+/// specification -- each told by the unit its pidfd's process runs in, and
+/// a caller of another user refused, the rule and the kind of user named.
 #[test]
 fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     let uid = own_uid();
     let directory = tempfile::tempdir().expect("a directory");
     // The test's process, as the bus would hand its pidfd over: a socket's
     // peer is the test itself.
-    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let (ours, _theirs) = UnixStream::pair().expect("a pair");
     let pidfd =
         || atomos_syscall::net::sockopt::socket_peerpidfd(&ours).expect("the test's own pidfd");
     let told_by = |uid: u32, process: OwnedFd, processes: &Path| {
@@ -1506,11 +966,6 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
         unit: "app-org.example.App.service".to_owned(),
     });
     assert_eq!(told_by(uid, pidfd(), &app), in_app);
-    // A socket's peer, by the kernel's pidfd of it.
-    assert_eq!(
-        told(identified_peer(atomos_peer::Caller::of(&theirs), &app)),
-        in_app
-    );
     // Outside the person's manager.
     let own = app.join(std::process::id().to_string());
     std::fs::write(own.join("cgroup"), "0::/system.slice/cron.service\n").expect("written");
@@ -1532,8 +987,7 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
         Program::Unadmitted(why)
             if why.starts_with("the bus did not say who it is: the bus handed no pidfd")
     ));
-    // What cannot be told says why: a descriptor that is no pidfd, and a
-    // peer that is no socket's.
+    // What cannot be told says why: a descriptor that is no pidfd.
     let untold = |program: Program| match program {
         Program::Untold(why) => why,
         other => panic!("untold, not {other}"),
@@ -1542,14 +996,6 @@ fn a_caller_is_told_by_the_unit_its_process_runs_in_and_never_by_its_word() {
     assert!(
         untold(told_by(uid, OwnedFd::from(reader), &app))
             .starts_with("where its process runs could not be read")
-    );
-    let (reader, _writer) = std::io::pipe().expect("a pipe");
-    assert!(
-        untold(told(identified_peer(
-            atomos_peer::Caller::of(&reader),
-            &app
-        )))
-        .starts_with("the kernel named no process at the socket's other end")
     );
 }
 
@@ -1568,7 +1014,6 @@ fn the_provider_s_places_are_the_session_s_base_directories() {
         of(&[("XDG_RUNTIME_DIR", "/run/user/1000"), ("HOME", "/home/ada")]),
         Ok(Places {
             data: PathBuf::from("/home/ada/.local/share/atomos-secret-service"),
-            runtime: PathBuf::from("/run/user/1000/atomos-secret-service"),
             bus: "unix:path=/run/user/1000/bus".to_owned(),
         })
     );
@@ -1587,15 +1032,16 @@ fn the_provider_s_places_are_the_session_s_base_directories() {
         ]),
         Ok(Places {
             data: PathBuf::from("/data/atomos-secret-service"),
-            runtime: PathBuf::from("/run/user/1000/atomos-secret-service"),
             bus: "unix:path=/elsewhere".to_owned(),
         })
     );
     // A relative directory is none: the base directories' specification
-    // says to ignore it.
+    // says to ignore it, and then nothing names the session bus.
     assert_eq!(
         of(&[("XDG_RUNTIME_DIR", "run"), ("HOME", "/home/ada")]),
-        Err("the session names no runtime directory (XDG_RUNTIME_DIR): the provider runs in a person's session".to_owned())
+        Err(
+            "neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus".to_owned()
+        )
     );
     assert_eq!(
         of(&[
