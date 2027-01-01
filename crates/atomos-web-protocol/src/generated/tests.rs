@@ -287,7 +287,7 @@ impl Drawn for PrivateProfile {
 impl Drawn for AppProfile {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            app: source.text(1, 255),
+            app: crate::wire::Personal::new(source.text(1, 255)),
         }
     }
 }
@@ -347,7 +347,7 @@ impl Drawn for BlankStart {
 impl Drawn for LoadStart {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
         }
     }
 }
@@ -431,7 +431,7 @@ impl Drawn for Load {
     fn drawn(source: &mut Source) -> Self {
         Self {
             tab: source.integer(1, 4_294_967_295),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
             transition: Transition::drawn(source),
         }
     }
@@ -483,7 +483,7 @@ impl Drawn for Prerender {
     fn drawn(source: &mut Source) -> Self {
         Self {
             tab: source.integer(1, 4_294_967_295),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
         }
     }
 }
@@ -492,7 +492,7 @@ impl Drawn for Preconnect {
     fn drawn(source: &mut Source) -> Self {
         Self {
             profile: source.integer(1, 65_535),
-            origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
         }
     }
 }
@@ -501,7 +501,7 @@ impl Drawn for ClassifyInput {
     fn drawn(source: &mut Source) -> Self {
         Self {
             request: source.integer(0, 9_223_372_036_854_775_807),
-            text: source.text(0, 4096),
+            text: crate::wire::Personal::new(source.text(0, 4096)),
         }
     }
 }
@@ -510,7 +510,7 @@ impl Drawn for FormatUrl {
     fn drawn(source: &mut Source) -> Self {
         Self {
             request: source.integer(0, 9_223_372_036_854_775_807),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
         }
     }
 }
@@ -520,7 +520,7 @@ impl Drawn for Find {
         Self {
             tab: source.integer(1, 4_294_967_295),
             request: source.integer(0, 9_223_372_036_854_775_807),
-            text: source.text(1, 1024),
+            text: crate::wire::Personal::new(source.text(1, 1024)),
             forward: source.below(2) == 1,
             match_case: source.below(2) == 1,
             new_session: source.below(2) == 1,
@@ -670,7 +670,7 @@ impl Drawn for DialogAnswer {
         Self {
             request: source.integer(0, 9_223_372_036_854_775_807),
             accepted: source.below(2) == 1,
-            text: (source.below(2) == 1).then(|| source.text(0, 16_384)),
+            text: (source.below(2) == 1).then(|| crate::wire::Personal::new(source.text(0, 16_384))),
         }
     }
 }
@@ -678,8 +678,8 @@ impl Drawn for DialogAnswer {
 impl Drawn for Credentials {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            user: source.text(0, 1024),
-            password: source.text(0, 1024),
+            user: crate::wire::Personal::new(source.text(0, 1024)),
+            password: atomos_secret::SecretString::from(source.text(0, 1024)),
         }
     }
 }
@@ -706,7 +706,7 @@ impl Drawn for FileChoice {
     fn drawn(source: &mut Source) -> Self {
         Self {
             request: source.integer(0, 9_223_372_036_854_775_807),
-            files: source.list(0, 48, |source| source.text(1, 1024)),
+            files: source.list(0, 48, |source| crate::wire::Personal::new(source.text(1, 1024))),
         }
     }
 }
@@ -715,7 +715,7 @@ impl Drawn for DownloadTarget {
     fn drawn(source: &mut Source) -> Self {
         Self {
             request: source.integer(0, 9_223_372_036_854_775_807),
-            path: (source.below(2) == 1).then(|| source.text(1, 1024)),
+            path: (source.below(2) == 1).then(|| crate::wire::Personal::new(source.text(1, 1024))),
         }
     }
 }
@@ -743,7 +743,7 @@ impl Each for WebauthnReply {
 impl Drawn for WebauthnPin {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            secret: source.text(4, 63),
+            pin: atomos_secret::SecretString::from(source.text(4, 63)),
         }
     }
 }
@@ -852,7 +852,7 @@ impl Drawn for SiteSettings {
     fn drawn(source: &mut Source) -> Self {
         Self {
             profile: source.integer(1, 65_535),
-            origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
             permissions: source.list(0, 24, PermissionSetting::drawn),
         }
     }
@@ -870,7 +870,7 @@ impl Drawn for FilterSiteSwitch {
     fn drawn(source: &mut Source) -> Self {
         Self {
             profile: source.integer(1, 65_535),
-            origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
             filtering: source.below(2) == 1,
         }
     }
@@ -888,7 +888,7 @@ impl Drawn for HttpsException {
     fn drawn(source: &mut Source) -> Self {
         Self {
             profile: source.integer(1, 65_535),
-            origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
             excepted: source.below(2) == 1,
         }
     }
@@ -897,8 +897,8 @@ impl Drawn for HttpsException {
 impl Drawn for NetworkSettings {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            proxy: (source.below(2) == 1).then(|| source.text(0, 1024)),
-            resolver: (source.below(2) == 1).then(|| source.text(0, 1024)),
+            proxy: (source.below(2) == 1).then(|| crate::wire::Personal::new(source.text(0, 1024))),
+            resolver: (source.below(2) == 1).then(|| crate::wire::Personal::new(source.text(0, 1024))),
             anchors: (source.below(2) == 1).then(|| source.descriptor()),
         }
     }
@@ -916,7 +916,7 @@ impl Drawn for FieldValue {
     fn drawn(source: &mut Source) -> Self {
         Self {
             field: source.integer(0, 4_294_967_295),
-            secret: source.text(0, 4096),
+            value: atomos_secret::SecretString::from(source.text(0, 4096)),
         }
     }
 }
@@ -927,7 +927,7 @@ impl Drawn for Fill {
             request: source.integer(0, 9_223_372_036_854_775_807),
             tab: source.integer(1, 4_294_967_295),
             frame: source.integer(1, 9_223_372_036_854_775_807),
-            origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
             fields: source.list(0, 12, FieldValue::drawn),
         }
     }
@@ -956,7 +956,7 @@ impl Drawn for NavigationStarted {
         Self {
             tab: source.integer(1, 4_294_967_295),
             navigation: source.integer(1, 9_223_372_036_854_775_807),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
             renderer_initiated: source.below(2) == 1,
         }
     }
@@ -967,7 +967,7 @@ impl Drawn for NavigationRedirected {
         Self {
             tab: source.integer(1, 4_294_967_295),
             navigation: source.integer(1, 9_223_372_036_854_775_807),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
         }
     }
 }
@@ -988,8 +988,8 @@ impl Drawn for NavigationCommitted {
         Self {
             tab: source.integer(1, 4_294_967_295),
             navigation: source.integer(1, 9_223_372_036_854_775_807),
-            url: source.text(0, 16_384),
-            origin: source.text(1, 2048),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
             entry: source.integer(0, 255),
             entries: source.integer(1, 256),
             page_state: source.descriptor(),
@@ -1004,7 +1004,7 @@ impl Drawn for NavigationFailed {
         Self {
             tab: source.integer(1, 4_294_967_295),
             navigation: source.integer(1, 9_223_372_036_854_775_807),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
             net_error: source.integer(-1000, -1),
         }
     }
@@ -1014,7 +1014,7 @@ impl Drawn for TitleChanged {
     fn drawn(source: &mut Source) -> Self {
         Self {
             tab: source.integer(1, 4_294_967_295),
-            title: source.text(0, 12_288),
+            title: crate::wire::Personal::new(source.text(0, 12_288)),
         }
     }
 }
@@ -1058,9 +1058,9 @@ impl Drawn for AudibleChanged {
 impl Drawn for MediaMetadata {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            title: source.text(0, 1024),
-            artist: source.text(0, 1024),
-            album: source.text(0, 1024),
+            title: crate::wire::Personal::new(source.text(0, 1024)),
+            artist: crate::wire::Personal::new(source.text(0, 1024)),
+            album: crate::wire::Personal::new(source.text(0, 1024)),
         }
     }
 }
@@ -1131,7 +1131,7 @@ impl Drawn for PopupBlocked {
     fn drawn(source: &mut Source) -> Self {
         Self {
             tab: source.integer(1, 4_294_967_295),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
         }
     }
 }
@@ -1151,7 +1151,7 @@ impl Drawn for DangerousPage {
     fn drawn(source: &mut Source) -> Self {
         Self {
             tab: source.integer(1, 4_294_967_295),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
             threat: Threat::drawn(source),
         }
     }
@@ -1161,7 +1161,7 @@ impl Drawn for HttpsFallback {
     fn drawn(source: &mut Source) -> Self {
         Self {
             tab: source.integer(1, 4_294_967_295),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
         }
     }
 }
@@ -1172,7 +1172,7 @@ impl Drawn for PermissionRequest {
             request: source.integer(0, 9_223_372_036_854_775_807),
             deadline: source.integer(1, 3_600_000),
             tab: source.integer(1, 4_294_967_295),
-            origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
             permission: PermissionKind::drawn(source),
         }
     }
@@ -1195,10 +1195,10 @@ impl Drawn for JavascriptDialog {
             request: source.integer(0, 9_223_372_036_854_775_807),
             deadline: source.integer(1, 3_600_000),
             tab: source.integer(1, 4_294_967_295),
-            origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
             dialog: DialogKind::drawn(source),
-            message: source.text(0, 16_384),
-            default_text: source.text(0, 16_384),
+            message: crate::wire::Personal::new(source.text(0, 16_384)),
+            default_text: crate::wire::Personal::new(source.text(0, 16_384)),
         }
     }
 }
@@ -1209,8 +1209,8 @@ impl Drawn for HttpAuth {
             request: source.integer(0, 9_223_372_036_854_775_807),
             deadline: source.integer(1, 3_600_000),
             tab: source.integer(1, 4_294_967_295),
-            origin: source.text(1, 2048),
-            realm: source.text(0, 1024),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
+            realm: crate::wire::Personal::new(source.text(0, 1024)),
             proxy: source.below(2) == 1,
         }
     }
@@ -1222,7 +1222,7 @@ impl Drawn for CertificateProblem {
             request: source.integer(0, 9_223_372_036_854_775_807),
             deadline: source.integer(1, 3_600_000),
             tab: source.integer(1, 4_294_967_295),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
             net_error: source.integer(-1000, -1),
             certificates: (source.below(2) == 1).then(|| source.descriptor()),
         }
@@ -1246,8 +1246,8 @@ impl Drawn for FileChooser {
             request: source.integer(0, 9_223_372_036_854_775_807),
             tab: source.integer(1, 4_294_967_295),
             mode: ChooserMode::drawn(source),
-            accept: source.list(0, 32, |source| source.text(1, 255)),
-            default_name: source.text(0, 255),
+            accept: source.list(0, 32, |source| crate::wire::Personal::new(source.text(1, 255))),
+            default_name: crate::wire::Personal::new(source.text(0, 255)),
         }
     }
 }
@@ -1271,10 +1271,10 @@ impl Drawn for ContextMenu {
             tab: source.integer(1, 4_294_967_295),
             x: source.integer(-32_768, 32_767),
             y: source.integer(-32_768, 32_767),
-            link: (source.below(2) == 1).then(|| source.text(0, 16_384)),
-            source: (source.below(2) == 1).then(|| source.text(0, 16_384)),
+            link: (source.below(2) == 1).then(|| crate::wire::Personal::new(source.text(0, 16_384))),
+            source: (source.below(2) == 1).then(|| crate::wire::Personal::new(source.text(0, 16_384))),
             media: ContextMedia::drawn(source),
-            selection: source.text(0, 8192),
+            selection: crate::wire::Personal::new(source.text(0, 8192)),
             editable: source.below(2) == 1,
             edit_flags: source.integer(0, 65_535),
         }
@@ -1299,9 +1299,9 @@ impl Drawn for DownloadStarted {
             deadline: source.integer(1, 3_600_000),
             download: source.integer(1, 4_294_967_295),
             tab: (source.below(2) == 1).then(|| source.integer(1, 4_294_967_295)),
-            url: source.text(0, 16_384),
-            suggested_name: source.text(0, 255),
-            media_type: source.text(0, 1024),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
+            suggested_name: crate::wire::Personal::new(source.text(0, 255)),
+            media_type: crate::wire::Personal::new(source.text(0, 1024)),
             total: (source.below(2) == 1).then(|| source.integer(0, 9_223_372_036_854_775_807)),
             danger: Danger::drawn(source),
         }
@@ -1354,7 +1354,7 @@ impl Drawn for NewWindowRequest {
             request: source.integer(0, 9_223_372_036_854_775_807),
             deadline: source.integer(1, 3_600_000),
             opener: source.integer(1, 4_294_967_295),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
             disposition: Disposition::drawn(source),
             user_gesture: source.below(2) == 1,
         }
@@ -1366,12 +1366,12 @@ impl Drawn for NotificationShow {
         Self {
             notification: source.integer(1, 9_223_372_036_854_775_807),
             profile: source.integer(1, 65_535),
-            origin: source.text(1, 2048),
-            title: source.text(0, 1024),
-            body: source.text(0, 4096),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
+            title: crate::wire::Personal::new(source.text(0, 1024)),
+            body: crate::wire::Personal::new(source.text(0, 4096)),
             icon: (source.below(2) == 1).then(|| source.descriptor()),
             silent: source.below(2) == 1,
-            actions: source.list(0, 4, |source| source.text(1, 256)),
+            actions: source.list(0, 4, |source| crate::wire::Personal::new(source.text(1, 256))),
         }
     }
 }
@@ -1415,7 +1415,7 @@ impl Drawn for PinPrompt {
 impl Drawn for AccountPrompt {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            accounts: source.list(1, 16, |source| source.text(0, 512)),
+            accounts: source.list(1, 16, |source| crate::wire::Personal::new(source.text(0, 512))),
         }
     }
 }
@@ -1433,7 +1433,7 @@ impl Drawn for WebauthnRequest {
             request: source.integer(0, 9_223_372_036_854_775_807),
             deadline: source.integer(1, 3_600_000),
             tab: source.integer(1, 4_294_967_295),
-            origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
             prompt: WebauthnPrompt::drawn(source),
         }
     }
@@ -1443,7 +1443,7 @@ impl Drawn for ExternalProtocol {
     fn drawn(source: &mut Source) -> Self {
         Self {
             tab: source.integer(1, 4_294_967_295),
-            url: source.text(0, 16_384),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
             user_gesture: source.below(2) == 1,
         }
     }
@@ -1454,8 +1454,8 @@ impl Drawn for PageAgent {
         Self {
             tab: source.integer(1, 4_294_967_295),
             frame: source.integer(1, 9_223_372_036_854_775_807),
-            origin: source.text(1, 2048),
-            top_origin: source.text(1, 2048),
+            origin: crate::wire::Personal::new(source.text(1, 2048)),
+            top_origin: crate::wire::Personal::new(source.text(1, 2048)),
             report: source.descriptor(),
         }
     }
@@ -1465,7 +1465,7 @@ impl Drawn for InputClassified {
     fn drawn(source: &mut Source) -> Self {
         Self {
             request: source.integer(0, 9_223_372_036_854_775_807),
-            destination: (source.below(2) == 1).then(|| source.text(0, 16_384)),
+            destination: (source.below(2) == 1).then(|| crate::wire::Personal::new(source.text(0, 16_384))),
         }
     }
 }
@@ -1474,7 +1474,7 @@ impl Drawn for UrlFormatted {
     fn drawn(source: &mut Source) -> Self {
         Self {
             request: source.integer(0, 9_223_372_036_854_775_807),
-            display: source.text(0, 16_384),
+            display: crate::wire::Personal::new(source.text(0, 16_384)),
         }
     }
 }
@@ -1549,9 +1549,9 @@ impl Drawn for Filled {
 impl Drawn for HistoryEntry {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            url: source.text(0, 16_384),
-            title: source.text(0, 12_288),
-            page_state: source.bytes(0, 1_048_576),
+            url: crate::wire::Personal::new(source.text(0, 16_384)),
+            title: crate::wire::Personal::new(source.text(0, 12_288)),
+            page_state: crate::wire::Personal::new(source.bytes(0, 1_048_576)),
         }
     }
 }

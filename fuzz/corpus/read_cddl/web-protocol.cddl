@@ -64,6 +64,9 @@ descriptor = uint .le 252
 ; The FNV-1a of 128 bits of this schema, its most significant byte first.
 digest = bstr .size 16
 
+; Chromium's version (`version_info::GetVersionNumber`). Public.
+engine-version = tstr .size (1..64)
+
 ; A request's id, chosen by the side that asks; its answer names it.
 ; Chromium's `cbor::Value` holds integers as `int64_t`.
 request = 0..9223372036854775807
@@ -147,7 +150,7 @@ net-error = -1000..-1
 hello-engine = [0, schema: digest, display: descriptor / null]
 
 ; The engine host's hello: the schema's digest, and Chromium's version.
-hello-surface = [0, schema: digest, engine: tstr .size (1..64)]
+hello-surface = [0, schema: digest, engine: engine-version]
 
 ; Profiles and the engine's life.
 
@@ -352,8 +355,11 @@ permission-answer = [30, request: request, decision: permission-decision]
 ; Answer a `javascript-dialog`: accepted or not, and a prompt's text.
 dialog-answer = [31, request: request, accepted: bool, text: dialog-text / null]
 
+; A password, as a site or a proxy asks for one. A secret.
+password = tstr .size (0..1024)
+
 ; A user name and its password.
-credentials = [user: label, password: label]
+credentials = [user: label, password: password]
 
 ; Answer an `http-auth`: the credentials, or none to cancel.
 auth-answer = [32, request: request, credentials: credentials / null]
@@ -372,8 +378,12 @@ download-target = [35, request: request, path: path / null]
 ; The person's answer to an authenticator's prompt.
 webauthn-reply = webauthn-pin / webauthn-account / webauthn-cancel
 
-; A PIN, as CTAP 2.1 bounds one: 4 to 63 bytes.
-webauthn-pin = [0, pin: tstr .size (4..63)]
+; An authenticator's PIN, as CTAP 2.1 bounds one: 4 to 63 bytes. A
+; secret.
+pin = tstr .size (4..63)
+
+; The authenticator's PIN.
+webauthn-pin = [0, pin: pin]
 
 ; An account of the ones offered, by its place in their list.
 webauthn-account = [1, account: 0..15]
@@ -474,7 +484,10 @@ pki-metadata = [46, metadata: descriptor]
 
 ; A form field's value to fill: the field as the agent's report numbered
 ; it, and its value.
-field-value = [field: count, value: tstr .size (0..4096)]
+field-value = [field: count, value: filled-value]
+
+; A value the password manager fills into a form's field. A secret.
+filled-value = tstr .size (0..4096)
 
 ; Fill fields of a frame, only while its committed origin is `origin`;
 ; `filled` answers.

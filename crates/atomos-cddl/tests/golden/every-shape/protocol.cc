@@ -228,6 +228,12 @@ std::optional<cbor::Value> Write(const Big& item, Writing& writing);
 bool Read(const cbor::Value& value, Reading& reading, Big& out);
 std::optional<cbor::Value> Write(const Login& item, Writing& writing);
 bool Read(const cbor::Value& value, Reading& reading, Login& out);
+std::optional<cbor::Value> Write(const Stored& item, Writing& writing);
+bool Read(const cbor::Value& value, Reading& reading, Stored& out);
+std::optional<cbor::Value> Write(const Keep& item, Writing& writing);
+bool Read(const cbor::Value& value, Reading& reading, Keep& out);
+std::optional<cbor::Value> Write(const Printed& item, Writing& writing);
+bool Read(const cbor::Value& value, Reading& reading, Printed& out);
 std::optional<cbor::Value> Write(const Message& item, Writing& writing);
 bool Read(const cbor::Value& value, Reading& reading, Message& out);
 
@@ -726,27 +732,162 @@ bool Read(const cbor::Value& value, Reading& reading, Big& out) {
 
 std::optional<cbor::Value> Write(const Login& item, Writing& writing) {
   cbor::Value::ArrayValue array;
-  array.reserve(3);
+  array.reserve(5);
   array.emplace_back(int64_t{5});
   if (!WriteText(array, item.user, 0u, 8u)) {
     return std::nullopt;
   }
-  if (!WriteText(array, item.password, 0u, 8u)) {
+  if (!WriteText(array, item.password, 1u, 8u)) {
     return std::nullopt;
+  }
+  if (!item.maybe_password) {
+    AppendNull(array);
+  } else {
+    if (!WriteText(array, *item.maybe_password, 1u, 8u)) {
+      return std::nullopt;
+    }
+  }
+  if (!Counted(item.passwords.size(), 0u, 2u)) {
+    return std::nullopt;
+  }
+  {
+    cbor::Value::ArrayValue list1;
+    list1.reserve(item.passwords.size());
+    for (const auto& one1 : item.passwords) {
+      if (!WriteText(list1, one1, 1u, 8u)) {
+        return std::nullopt;
+      }
+    }
+    array.emplace_back(std::move(list1));
   }
   return cbor::Value(std::move(array));
 }
 
 bool Read(const cbor::Value& value, Reading& reading, Login& out) {
-  const cbor::Value::ArrayValue* items = Record(value, 3, int64_t{5});
+  const cbor::Value::ArrayValue* items = Record(value, 5, int64_t{5});
   if (!items) {
     return false;
   }
   if (!ReadText((*items)[1], 0u, 8u, out.user)) {
     return false;
   }
-  if (!ReadText((*items)[2], 0u, 8u, out.password)) {
+  if (!ReadText((*items)[2], 1u, 8u, out.password)) {
     return false;
+  }
+  if ((*items)[3].is_null()) {
+    out.maybe_password.reset();
+  } else {
+    out.maybe_password.emplace();
+    if (!ReadText((*items)[3], 1u, 8u, *out.maybe_password)) {
+      return false;
+    }
+  }
+  {
+    const cbor::Value::ArrayValue* list1 = Listed((*items)[4], 0u, 2u);
+    if (!list1) {
+      return false;
+    }
+    out.passwords.clear();
+    for (const cbor::Value& one1 : *list1) {
+      out.passwords.emplace_back();
+      if (!ReadText(one1, 1u, 8u, out.passwords.back())) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+std::optional<cbor::Value> Write(const Stored& item, Writing& writing) {
+  cbor::Value::ArrayValue array;
+  array.reserve(1);
+  if (!WriteText(array, item.password, 1u, 8u)) {
+    return std::nullopt;
+  }
+  return cbor::Value(std::move(array));
+}
+
+bool Read(const cbor::Value& value, Reading& reading, Stored& out) {
+  const cbor::Value::ArrayValue* items = Record(value, 1, std::nullopt);
+  if (!items) {
+    return false;
+  }
+  if (!ReadText((*items)[0], 1u, 8u, out.password)) {
+    return false;
+  }
+  return true;
+}
+
+std::optional<cbor::Value> Write(const Keep& item, Writing& writing) {
+  cbor::Value::ArrayValue array;
+  array.reserve(2);
+  array.emplace_back(int64_t{6});
+  if (!WriteItem(array, item.login, writing)) {
+    return std::nullopt;
+  }
+  return cbor::Value(std::move(array));
+}
+
+bool Read(const cbor::Value& value, Reading& reading, Keep& out) {
+  const cbor::Value::ArrayValue* items = Record(value, 2, int64_t{6});
+  if (!items) {
+    return false;
+  }
+  if (!Read((*items)[1], reading, out.login)) {
+    return false;
+  }
+  return true;
+}
+
+std::optional<cbor::Value> Write(const Printed& item, Writing& writing) {
+  cbor::Value::ArrayValue array;
+  array.reserve(4);
+  array.emplace_back(int64_t{7});
+  if (!WriteText(array, item.version, 1u, 9u)) {
+    return std::nullopt;
+  }
+  if (!WriteBytes(array, item.digest, 2u, 2u)) {
+    return std::nullopt;
+  }
+  if (!Counted(item.versions.size(), 0u, 2u)) {
+    return std::nullopt;
+  }
+  {
+    cbor::Value::ArrayValue list1;
+    list1.reserve(item.versions.size());
+    for (const auto& one1 : item.versions) {
+      if (!WriteText(list1, one1, 1u, 9u)) {
+        return std::nullopt;
+      }
+    }
+    array.emplace_back(std::move(list1));
+  }
+  return cbor::Value(std::move(array));
+}
+
+bool Read(const cbor::Value& value, Reading& reading, Printed& out) {
+  const cbor::Value::ArrayValue* items = Record(value, 4, int64_t{7});
+  if (!items) {
+    return false;
+  }
+  if (!ReadText((*items)[1], 1u, 9u, out.version)) {
+    return false;
+  }
+  if (!ReadBytes((*items)[2], 2u, 2u, out.digest)) {
+    return false;
+  }
+  {
+    const cbor::Value::ArrayValue* list1 = Listed((*items)[3], 0u, 2u);
+    if (!list1) {
+      return false;
+    }
+    out.versions.clear();
+    for (const cbor::Value& one1 : *list1) {
+      out.versions.emplace_back();
+      if (!ReadText(one1, 1u, 9u, out.versions.back())) {
+        return false;
+      }
+    }
   }
   return true;
 }
@@ -797,6 +938,22 @@ bool Read(const cbor::Value& value, Reading& reading, Message& out) {
     }
     case 5: {
       Login record;
+      if (!Read(value, reading, record)) {
+        return false;
+      }
+      out.alternative = std::move(record);
+      return true;
+    }
+    case 6: {
+      Keep record;
+      if (!Read(value, reading, record)) {
+        return false;
+      }
+      out.alternative = std::move(record);
+      return true;
+    }
+    case 7: {
+      Printed record;
       if (!Read(value, reading, record)) {
         return false;
       }
@@ -955,14 +1112,63 @@ bool Decode(base::span<const uint8_t> bytes, Big& out, uint32_t& descriptors) {
 
 std::optional<std::vector<uint8_t>> Encode(const Login& item) {
   Writing writing;
-  return Encoded(Write(item, writing), 20);
+  return Encoded(Write(item, writing), 48);
 }
 
 bool Decode(base::span<const uint8_t> bytes,
             Login& out,
             uint32_t& descriptors) {
   Reading reading;
-  std::optional<cbor::Value> value = Decoded(bytes, 20);
+  std::optional<cbor::Value> value = Decoded(bytes, 48);
+  if (!value || !Read(*value, reading, out)) {
+    return false;
+  }
+  descriptors = reading.next;
+  return true;
+}
+
+std::optional<std::vector<uint8_t>> Encode(const Stored& item) {
+  Writing writing;
+  return Encoded(Write(item, writing), 10);
+}
+
+bool Decode(base::span<const uint8_t> bytes,
+            Stored& out,
+            uint32_t& descriptors) {
+  Reading reading;
+  std::optional<cbor::Value> value = Decoded(bytes, 10);
+  if (!value || !Read(*value, reading, out)) {
+    return false;
+  }
+  descriptors = reading.next;
+  return true;
+}
+
+std::optional<std::vector<uint8_t>> Encode(const Keep& item) {
+  Writing writing;
+  return Encoded(Write(item, writing), 12);
+}
+
+bool Decode(base::span<const uint8_t> bytes, Keep& out, uint32_t& descriptors) {
+  Reading reading;
+  std::optional<cbor::Value> value = Decoded(bytes, 12);
+  if (!value || !Read(*value, reading, out)) {
+    return false;
+  }
+  descriptors = reading.next;
+  return true;
+}
+
+std::optional<std::vector<uint8_t>> Encode(const Printed& item) {
+  Writing writing;
+  return Encoded(Write(item, writing), 36);
+}
+
+bool Decode(base::span<const uint8_t> bytes,
+            Printed& out,
+            uint32_t& descriptors) {
+  Reading reading;
+  std::optional<cbor::Value> value = Decoded(bytes, 36);
   if (!value || !Read(*value, reading, out)) {
     return false;
   }

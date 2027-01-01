@@ -32,6 +32,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use atomos_confinement::channel::{self, Bounds, Channel};
 use atomos_confinement::sealed;
+use atomos_secret::Zeroize as _;
 
 use crate::wire::{self, Descriptor as _, Item, Kind, Malformed, Socket, Unwritable};
 use crate::{Command, Event, HelloEngine, HelloSurface, MOST_MESSAGE, SCHEMA_DIGEST};
@@ -267,12 +268,16 @@ impl<Out: Item, In: Item> Seam<Out, In> {
     }
 
     /// The next message, the greeting's or after it, or none where the
-    /// peer has closed its end.
+    /// peer has closed its end. The record's bytes are wiped once they are
+    /// decoded, whatever the outcome: they may hold a secret or a person's
+    /// data, which the message decoded holds in its own types.
     fn take(&self) -> Result<Option<Received<In>>, Error> {
-        let Some(record) = self.channel.receive().map_err(Error::Channel)? else {
+        let Some(mut record) = self.channel.receive().map_err(Error::Channel)? else {
             return Ok(None);
         };
-        let decoded = wire::decode::<In>(&record.bytes).map_err(Error::Malformed)?;
+        let decoded = wire::decode::<In>(&record.bytes);
+        record.bytes.zeroize();
+        let decoded = decoded.map_err(Error::Malformed)?;
         if decoded.descriptors.len() != record.descriptors.len() {
             return Err(Error::Descriptors {
                 named: decoded.descriptors.len(),

@@ -16,12 +16,21 @@
 //!   (0..16384)`), resolved into each place that names it.
 //!
 //! A member's shape is an integer in a range, a boolean, a text or byte
-//! string of bounded length, a descriptor (an index into the descriptors
-//! that travel beside a message, by the rule the options name), a list of
-//! a shape bounded in count (`[0*48 path]`), an optional shape (`T /
-//! null`), or a record, choice or enumeration by its name. A string without
-//! `.size`, a list without an upper bound and an integer without a range
-//! are refused: every length a reader admits is stated in the schema.
+//! string of bounded length, a secret text, a descriptor (an index into the
+//! descriptors that travel beside a message, by the rule the options name),
+//! a list of a shape bounded in count (`[0*48 path]`), an optional shape
+//! (`T / null`), or a record, choice or enumeration by its name. A string
+//! without `.size`, a list without an upper bound and an integer without a
+//! range are refused: every length a reader admits is stated in the schema.
+//!
+//! What a string holds is its rule's, as the options name it: a text whose
+//! rule is named a secret is a [`Shape::Secret`], held where it is wiped
+//! and never printed; a text or byte string whose rule is named public is
+//! [`Holding::Public`], printed whole; every other one is
+//! [`Holding::Personal`] -- something of a person's, an address, a page's
+//! words, what they typed -- printed by its length alone. A rule is named
+//! once, and every member that names it, through any alias, takes what it
+//! holds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -55,6 +64,12 @@ pub struct Options<'a> {
     /// is the generator's, 0 to [`crate::MOST_DESCRIPTORS`], whatever the
     /// rule says.
     pub descriptors: &'a [&'a str],
+    /// The rules whose names make a member a secret: each an alias of a
+    /// text string ([`Shape::Secret`]).
+    pub confidential: &'a [&'a str],
+    /// The rules whose names make a member's text or bytes public: nothing
+    /// of a person's ([`Holding::Public`]).
+    pub public: &'a [&'a str],
     /// The most bytes one message may take, encoded.
     pub most_message: u64,
 }
@@ -133,6 +148,15 @@ pub enum Gap {
     /// A name resolved through more than [`MOST_THROUGH`] others.
     #[error("{0}, resolved through more than {MOST_THROUGH} names")]
     Chain(String),
+    /// A rule the options name as a secret that is no text string: a secret
+    /// is held as text alone, and named where it is the text itself, never
+    /// an optional or a list of it.
+    #[error("{0}, named as a secret, is no text string")]
+    Confidential(String),
+    /// A rule the options name as public that is no text or byte string,
+    /// or that names a secret.
+    #[error("{0}, named as public, is no text or byte string, or is a secret")]
+    Public(String),
     /// A message that may name more descriptors than one `sendmsg(2)`
     /// carries ([`crate::MOST_DESCRIPTORS`] and one).
     #[error("{name} may name {most} descriptors, more than the {} one message carries", u64::from(crate::MOST_DESCRIPTORS) + 1)]
@@ -258,9 +282,21 @@ pub enum Shape {
         least: u64,
         /// The most bytes.
         most: u64,
+        /// Whose it is.
+        holding: Holding,
     },
     /// A byte string of `least` to `most` bytes.
     Bytes {
+        /// The fewest bytes.
+        least: u64,
+        /// The most bytes.
+        most: u64,
+        /// Whose it is.
+        holding: Holding,
+    },
+    /// A secret text string of `least` to `most` bytes of UTF-8: its rule
+    /// is named a secret.
+    Secret {
         /// The fewest bytes.
         least: u64,
         /// The most bytes.
@@ -283,6 +319,36 @@ pub enum Shape {
     Optional(Box<Self>),
     /// A record, choice or enumeration, by its name.
     Named(String),
+}
+
+impl Shape {
+    /// Whether it is a secret: alone, optional or in a list.
+    fn secret(&self) -> bool {
+        match self {
+            Self::Secret { .. } => true,
+            Self::Optional(inner) | Self::List { item: inner, .. } => inner.secret(),
+            Self::Integer { .. }
+            | Self::Bool
+            | Self::Text { .. }
+            | Self::Bytes { .. }
+            | Self::Descriptor(_)
+            | Self::Named(_) => false,
+        }
+    }
+}
+
+/// The line the documentation of a member that holds a secret ends with.
+pub const SECRET_NOTE: &str = "A secret: wipe it when it goes; never print or log it.";
+
+/// Whose a text or byte string that is no secret is, as the options name
+/// its rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Holding {
+    /// A person's, or what may be: an address they visit, a page's words,
+    /// what they typed, a file's name. What is not named public is so.
+    Personal,
+    /// Nothing of a person's: its rule is named public.
+    Public,
 }
 
 /// The most bytes the head of an item with the argument `argument` takes
@@ -412,9 +478,11 @@ impl Modeller<'_> {
                 Ok(Some(Kind::Choice(self.choice(alternatives, at)?)))
             }
             other => {
-                // An alias: its shape is checked once here, and resolved where
-                // it is named.
-                self.shape(other, at, &mut Vec::new())?;
+                // An alias: its shape, and what the options name it as
+                // holding, checked once here, and resolved where it is
+                // named.
+                let shape = self.shape(other, at, &mut Vec::new())?;
+                self.held(&rule.name, shape, at)?;
                 Ok(None)
             }
         }
@@ -445,9 +513,18 @@ impl Modeller<'_> {
                 return Err(gap(member.at, Gap::Repeated(name.clone())));
             }
             let shape = self.member_shape(member)?;
+            let mut documentation = member.documentation.clone();
+            if shape.secret() {
+                // Both generators write it, so that the C++ that holds the
+                // secret in a plain string is told what it owes it.
+                if documentation.iter().all(String::is_empty) {
+                    documentation = vec![format!("Its `{name}`.")];
+                }
+                documentation.push(SECRET_NOTE.to_owned());
+            }
             fields.push(Field {
                 name: name.clone(),
-                documentation: member.documentation.clone(),
+                documentation,
                 shape,
             });
         }
@@ -613,9 +690,40 @@ impl Modeller<'_> {
                 through.push(name.to_owned());
                 let shape = self.shape(other, rule.at, through);
                 through.pop();
-                shape
+                self.held(name, shape?, rule.at)
             }
         }
+    }
+
+    /// `shape`, the alias `name`'s at `at`, as what the options name it as
+    /// holding makes it: a secret where it is a text string named a secret,
+    /// public where it is a text or byte string named public, and as it is
+    /// where it is named neither.
+    fn held(&self, name: &str, shape: Shape, at: Location) -> Result<Shape, Unmodelled> {
+        if self.options.confidential.contains(&name) {
+            return match shape {
+                Shape::Text { least, most, .. } => Ok(Shape::Secret { least, most }),
+                // An alias of a secret's rule, itself named a secret.
+                secret @ Shape::Secret { .. } => Ok(secret),
+                _ => Err(gap(at, Gap::Confidential(name.to_owned()))),
+            };
+        }
+        if self.options.public.contains(&name) {
+            return match shape {
+                Shape::Text { least, most, .. } => Ok(Shape::Text {
+                    least,
+                    most,
+                    holding: Holding::Public,
+                }),
+                Shape::Bytes { least, most, .. } => Ok(Shape::Bytes {
+                    least,
+                    most,
+                    holding: Holding::Public,
+                }),
+                _ => Err(gap(at, Gap::Public(name.to_owned()))),
+            };
+        }
+        Ok(shape)
     }
 }
 
@@ -645,10 +753,20 @@ fn controlled(
         (Control::Size, Some(text)) => {
             let least = u64::try_from(low).map_err(|_| gap(at, Gap::OutOfRange))?;
             let most = u64::try_from(high).map_err(|_| gap(at, Gap::OutOfRange))?;
+            // A person's until its rule is named otherwise.
+            let holding = Holding::Personal;
             Ok(if text {
-                Shape::Text { least, most }
+                Shape::Text {
+                    least,
+                    most,
+                    holding,
+                }
             } else {
-                Shape::Bytes { least, most }
+                Shape::Bytes {
+                    least,
+                    most,
+                    holding,
+                }
             })
         }
         (Control::AtMost, None) => {
@@ -873,7 +991,7 @@ fn shape_measure(
             only(below.max(above))
         }
         Shape::Bool => only(1),
-        Shape::Text { most, .. } | Shape::Bytes { most, .. } => {
+        Shape::Text { most, .. } | Shape::Bytes { most, .. } | Shape::Secret { most, .. } => {
             only(head(*most).saturating_add(*most))
         }
         Shape::Descriptor(_) => Measure {
