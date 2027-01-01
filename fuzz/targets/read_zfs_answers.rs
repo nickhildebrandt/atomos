@@ -5,8 +5,9 @@
 //! every parser boundary; roadmap M19.49 slice 3): the lists of
 //! `lzc_get_bookmarks()`, `lzc_get_holds()`, `zfs_get_fsacl()` and
 //! `zfs_get_user_props()`, the failures a call of libzfs_core names, the
-//! list libzfs makes of a resume token, and the token's header, which
-//! atomos checks before libzfs reads a byte of it.
+//! list libzfs makes of a resume token -- with the remainder a copy asks
+//! of it, written as the words its sender reads -- and the token's header,
+//! which atomos checks before libzfs reads a byte of it.
 //!
 //! Structure-aware: the first byte chooses the reader, and the rest builds
 //! an answer of the shape that reader takes, each part kept or, where the
@@ -20,9 +21,9 @@
 //! properties by name with their values; a header is read as its parts
 //! within 4096 characters and a list of at most 16384 bytes, any text
 //! read or refused within them. The answers are the kernel's, which cross
-//! the binding, and a resume token a sender reads is a hub's or a site's.
-//! Its seeds are one answer of each, a token's header built and as text,
-//! and a packed list.
+//! the binding, and a resume token is the copy's own kernel's, which no
+//! other machine reads (D-20261231-0818-4). Its seeds are one answer of
+//! each, a token's header built and as text, and a packed list.
 //!
 //! Checksums: none: the lists are packed in XDR and hold no checksum, and
 //! a resume token's header names its payload's Fletcher-4 checksum, which
@@ -324,20 +325,28 @@ fn resumed(bytes: &mut Bytes<'_>) {
         assert!(read.is_err(), "a token's list missing a part is refused");
         return;
     }
+    let built = resume::Token {
+        to_name,
+        to_guid: numbers[0].1,
+        from_guid,
+        object: numbers[1].1,
+        offset: numbers[2].1,
+        bytes: numbers[3].1,
+        raw,
+        redacted,
+    };
+    assert_eq!(read, Ok(built.clone()), "a token's list read as built");
+    let asked = resume::Remainder::of(&built);
+    let askable = raw && !redacted && built.to_guid != 0 && from_guid != Some(0);
     assert_eq!(
-        read,
-        Ok(resume::Token {
-            to_name,
-            to_guid: numbers[0].1,
-            from_guid,
-            object: numbers[1].1,
-            offset: numbers[2].1,
-            bytes: numbers[3].1,
-            raw,
-            redacted,
-        }),
-        "a token's list read as built"
+        asked.is_ok(),
+        askable,
+        "a remainder asked of a raw send alone"
     );
+    if let Ok(remainder) = asked {
+        let words = remainder.to_string();
+        assert_eq!(words.parse(), Ok(remainder), "a remainder read as written");
+    }
 }
 
 /// A token's header: one built of its four parts read as built where it
