@@ -63,7 +63,10 @@ the same passphrase again:
 │             it prints                                                                            │
 │ Then        type the 27 words back below, from the paper: nothing is made until they match       │
 │ Use it      `atomos admin add --recovery <name>` admits an administrator with it when none is    │
-│             left; every use is recorded and said                                                 │
+│             left, and that is recorded and said; but its words open the project's vault, and     │
+│             with a device's disk that device's vault and pools, offline and seen by nobody:      │
+│             never photograph or scan the paper, and keep it in a sealed envelope whose seal you  │
+│             check                                                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 the recovery key's 27 words, typed back from your paper:
 ┌─ Recovery key made ──────────────────────────────────────────────────────────────────────────────┐
