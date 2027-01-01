@@ -1,0 +1,5 @@
+Conflicting type rules (scontext=init_t tcontext=kernel_t tclass=file result=sshd_t), existing=unbound_t
+Expanded from type rule (scontext=init_t tcontext=kernel_t tclass=file result=sshd_t)
+Binary policy creation failed at /cases/conflicting-type-transitions/policy.cil:34
+Failed to generate binary
+Failed to build policydb

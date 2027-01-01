@@ -2836,6 +2836,7 @@ can test.
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
+| `atomos-selinux-compiler` | atomos's SELinux policy compiler: the typed policy model's names resolved as CIL resolves them, its attributes expanded to their types and its rules to the pairs of types they reach, and every neverallow proven over what the policy grants, a violation refused naming both rules by their reasons; linked by the policy module alone |
 | `atomos-web-model` | The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
@@ -5400,6 +5401,14 @@ inherited from the workspace, each by the crate it is:
   (simpler-r22-2): the compiler, the base and the binary policy
   (04-cilresolve, 05-cilbinary) are to link it from above and never lie
   below it. Nothing links it yet.
+- `atomos-selinux-compiler` depends of this project on
+  `atomos-selinux-policy` alone, whose model it takes (roadmap M4.329,
+  D-20261229-2247): the names resolved as CIL resolves them, the
+  attributes and rules expanded to types, every neverallow proven over
+  what the policy grants -- and the compiler's steps that follow
+  (05-cilbinary, 06-cilmls). Only the policy module is to link it, so that
+  a change of the compiler moves that step's key alone (simpler-r22-2);
+  nothing links it yet.
 - `atomos-rollout` depends on `atomos-cryptography`, whose SHA-256 names
   a plan, and on `atomos-update-interface` for the grammar of a machine's
   name, a version and a digest, which the updater's manifest is written in
