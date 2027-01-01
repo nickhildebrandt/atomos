@@ -951,8 +951,10 @@ not close:
   stays: moving it would change its name, not who reads it.
 - **The agent's memory**, through `ptrace` (`kernel.yama.ptrace_scope`,
   `2` -- or `1` where a desktop session is configured, under which a
-  process traces only what it started, and PID 1 starts the agent, Q-577
-  -- leaves that to root), and **the keyring itself**, from the agent's
+  process traces only what it started, and PID 1 starts the agent in the
+  machine's user namespace, Q-577 -- leaves that to root:
+  [an account holds the capability only in namespaces of its own](hardening.md#who-may-trace-a-process)),
+  and **the keyring itself**, from the agent's
   cgroup.
 - **The agent itself**: as long as it runs, root in `sshd` may ask it to
   sign whatever it likes (above).
