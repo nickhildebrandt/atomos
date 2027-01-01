@@ -431,9 +431,10 @@ mod tests {
     }
 
     // The run's directory (`super::entered`): each image entered as a
-    // file before any is read, files being written passed over, anything
-    // else in the directory refused, and a directory that cannot be written
-    // said so.
+    // file before any is read, and a directory that cannot be written said
+    // so. What the directory holds is read back by the concordance
+    // (`atomos_concordance::every_image_entered`), whose own tests hold a
+    // file still being written passed over and anything else refused.
 
     /// Verifies: REQ-BUILD-695. Technique: scenario. Oracle: specification.
     #[test]
@@ -543,50 +544,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// Verifies: REQ-BUILD-695. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_file_still_being_written_is_passed_over_and_any_other_file_refused() {
-        let run = tempfile::tempdir().expect("a run's directory");
-        let directory = run.path().join(RUN_DIRECTORY);
-        std::fs::create_dir_all(&directory).expect("the directory");
-        std::fs::write(directory.join(".partial.1"), "{").expect("a file being written");
-        let gw = carried("gw", Vec::new(), vec![program("atomos-pools", "01")]);
-        super::entered(&directory, &gw).expect("the file being written is no image yet");
-
-        std::fs::write(directory.join("stray.txt"), "").expect("a stray file");
-        let refused = super::entered(&directory, &gw).expect_err("a stray file");
-        assert_eq!(
-            atomos_error::said(&refused),
-            format!(
-                "the run's images entered could not be read at {}: it is no image entered, whose \
-                 files end in .json",
-                directory.join("stray.txt").display()
-            )
-        );
-        std::fs::remove_file(directory.join("stray.txt")).expect("taken away");
-
-        std::fs::write(directory.join("broken.json"), "{").expect("a file that is no summary");
-        let refused = super::entered(&directory, &gw).expect_err("no summary");
-        let said = atomos_error::said(&refused);
-        assert!(
-            said.starts_with(&format!(
-                "the run's images entered could not be read at {}: it is not what an image \
-                 carries, as a build enters it: ",
-                directory.join("broken.json").display()
-            )),
-            "{said}"
-        );
-        std::fs::remove_file(directory.join("broken.json")).expect("taken away");
-
-        std::fs::create_dir(directory.join("unreadable.json")).expect("a directory by that name");
-        let refused = super::entered(&directory, &gw).expect_err("a directory");
-        assert!(
-            matches!(&refused, Unjoined::Unread { path, .. } if *path == directory.join("unreadable.json")),
-            "{}",
-            atomos_error::said(&refused)
-        );
     }
 
     /// Verifies: REQ-BUILD-695. Technique: partition. Oracle: specification.

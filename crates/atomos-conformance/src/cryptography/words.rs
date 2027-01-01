@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::iter::Peekable;
 
 use crate::flat::{Delimiter, Iter, Spacing, Stream, Token};
+use crate::lists::subjects::is_identifier;
 
 /// A group still open in the walk of [`Words::flatten`]: its tokens still to
 /// read, and its closing with its line -- none for the file's own.
@@ -96,16 +97,6 @@ impl Words {
 /// The word at `at`, or the empty word past either end.
 fn at(words: &[String], at: usize) -> &str {
     words.get(at).map_or("", String::as_str)
-}
-
-/// Whether `word` is an identifier: a letter or `_`, then letters, digits
-/// and `_`.
-pub(crate) fn is_identifier(word: &str) -> bool {
-    let mut characters = word.chars();
-    characters
-        .next()
-        .is_some_and(|first| first.is_ascii_alphabetic() || first == '_')
-        && characters.all(|rest| rest.is_ascii_alphanumeric() || rest == '_')
 }
 
 /// The index past the item that begins at `start`: its `;`, or the `}`
@@ -410,7 +401,7 @@ pub(crate) fn exposures(words: &[String], test: &[bool], names: &BTreeSet<String
 mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Words, exposures, is_identifier, namings, scopes};
+    use super::{Words, exposures, namings, scopes};
 
     /// The words of `text`, which lexes.
     fn words(text: &str) -> Words {
@@ -719,22 +710,6 @@ mod tests {
             ),
             Vec::<usize>::new()
         );
-    }
-
-    /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification.
-    /// An identifier is a letter or `_` and then letters, digits and `_`.
-    #[test]
-    fn an_identifier_begins_with_a_letter_or_an_underscore() {
-        for (word, wanted) in [
-            ("_", true),
-            ("a1_b", true),
-            ("1a", false),
-            ("", false),
-            ("a-b", false),
-            ("::", false),
-        ] {
-            assert_eq!(is_identifier(word), wanted, "{word}");
-        }
     }
 
     /// Verifies: REQ-CI-39. Technique: partition. Oracle: specification.

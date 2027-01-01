@@ -1725,6 +1725,7 @@ fn readable(project: &Path, changed: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::administrators::entry;
     use atomos_vault::administrator::{Administrator, PrivateKey};
     use atomos_yaml_edit::Replacement;
 
@@ -1732,17 +1733,6 @@ mod tests {
         ADMITTING, Rotation, applied, confirmation, directory_of, expiry, keep_key, public_file,
         rotation, same_recipients, taken_away, undone,
     };
-
-    fn entry(name: &str) -> Administrator {
-        Administrator {
-            name: name.to_owned(),
-            key: PrivateKey::generate()
-                .and_then(|key| key.public())
-                .expect("a key"),
-            created: "2026-12-12".parse().expect("a day"),
-            expires: "2027-12-12".parse().expect("a day"),
-        }
-    }
 
     /// Technique: an event -- another command's change of the
     /// administrators while this one ran, against one nobody made. Oracle:
