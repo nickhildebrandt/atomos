@@ -133,7 +133,10 @@ fn served_over_tls(config: &Config) -> Vec<Expectation> {
     // there asked over TLS of its address there, the chain proving the name,
     // and the whole answer judged -- its address there, or the answer's
     // response code and addresses said.
-    out.extend(runs.iter().filter_map(|network| answered_over_tls(config, network)));
+    out.extend(
+        runs.iter()
+            .filter_map(|network| answered_over_tls(config, network)),
+    );
     // Issued at every start: one at least, as it runs a network.
     out.extend(runs.first().map(|first| Expectation {
         breaker: Breaker::OfItsKind,
