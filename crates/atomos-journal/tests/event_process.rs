@@ -9,8 +9,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
-use atomos_journal::event::{Here, Listener, Span};
+use atomos_journal::event::{Here, Listener};
 use atomos_journal::message::Message;
+use atomos_journal::span::Span;
 
 /// The message the test's lines are instances of.
 static SAID: Message = Message {

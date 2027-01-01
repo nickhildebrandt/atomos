@@ -44,8 +44,9 @@ use std::time::Instant;
 
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
-use atomos_journal::event::{self, Span};
+use atomos_journal::event;
 use atomos_journal::message::Message;
+use atomos_journal::span::Span;
 
 /// Listen to what is said on this thread, and on every thread its listener
 /// is handed to, at every priority, for as long as the answer is held.
