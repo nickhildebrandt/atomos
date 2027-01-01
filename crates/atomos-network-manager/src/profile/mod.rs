@@ -443,13 +443,10 @@ impl PrivateKey {
 
 impl PartialEq for PrivateKey {
     /// The same text, compared in a time that depends on its length alone
-    /// (`atomos_cryptography::secret::equal`): the secret type itself has
-    /// no comparison, as its crate links no cryptography.
+    /// (`atomos_cryptography::secret::equal_held`): the secret type itself
+    /// has no comparison, as its crate links no cryptography.
     fn eq(&self, other: &Self) -> bool {
-        secret::equal(
-            self.expose_secret().as_bytes(),
-            other.expose_secret().as_bytes(),
-        )
+        secret::equal_held(&self.0, &other.0)
     }
 }
 
