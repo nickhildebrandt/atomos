@@ -227,6 +227,10 @@ atomos-unit-file = { workspace = true }
 # The printer-uri an IPP request names, read by the one reader of URI
 # references (RFC 3986): the printer judges its path alone (ipp).
 atomos-uri = { workspace = true }
+# An administrator's entry as a project's list holds one, which the tests
+# of the configuration and of the command line both list (the
+# administrators module, §5d rule 30): the vault's one type of it.
+atomos-vault = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }

@@ -27,6 +27,8 @@
 use std::borrow::Borrow;
 use std::fmt;
 
+use atomos_namespace::same;
+
 /// The variables that would hand OpenSSL another policy than the
 /// machine's, as OpenSSL reads them (`openssl-env(7ossl)`): its
 /// configuration file, its directory of providers and its directory of
@@ -129,21 +131,6 @@ const fn a_name(name: &[u8]) -> bool {
         at += 1;
     }
     !name.is_empty()
-}
-
-/// Whether `one` and `other` are the same bytes.
-const fn same(one: &[u8], other: &[u8]) -> bool {
-    if one.len() != other.len() {
-        return false;
-    }
-    let mut at = 0;
-    while at < one.len() {
-        if one[at] != other[at] {
-            return false;
-        }
-        at += 1;
-    }
-    true
 }
 
 #[cfg(test)]
