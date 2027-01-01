@@ -621,22 +621,19 @@ fn a_project_with_no_plane_says_why_on_every_machine_and_what_would_ask_one() {
         ("router", ROUTER),
         ("desk", "networks:\n  - network: lan\n"),
     ];
-    let reason = "no machine of the project serves a VPN access, offers a service of its own or \
-                  holds its site's backups, no site link joins two of its machines, and no \
-                  `plane` is written (Q-511, Q-621)";
-    let asked = "; any one of these makes the project managed, and `atomos validate` then asks \
-                 where its plane runs";
     let router = decided_in(ROUTED, &files, "router");
     let said = about(&router, "plane");
     assert_eq!(said.decided, "none: an image project");
     assert_eq!(
         said.because,
-        format!("{reason}; serving lan, as this machine does, is none (D-20261229-2348-3){asked}")
+        format!(
+            "{NO_REASON}; serving lan, as this machine does, is none (D-20261229-2348-3){ASKED}"
+        )
     );
     let desk = decided_in(ROUTED, &files, "desk");
     let said = about(&desk, "plane");
     assert_eq!(said.decided, "none: an image project");
-    assert_eq!(said.because, format!("{reason}{asked}"));
+    assert_eq!(said.because, format!("{NO_REASON}{ASKED}"));
     // The breaker: a service of the router's own makes the project managed,
     // and every machine says where its plane runs -- the desk, off the
     // perimeter, as atomos recommends it.
@@ -655,6 +652,53 @@ fn a_project_with_no_plane_says_why_on_every_machine_and_what_would_ask_one() {
         about(&desk, "plane").decided,
         "the project's Management Plane runs here, whole"
     );
+}
+
+/// Why a machine of an image project has no plane, as its row says it
+/// before what it serves: the reasons none of which holds.
+const NO_REASON: &str = "no machine of the project offers a service of its own or holds its \
+                         site's backups, no site link joins two of its machines, no site of it \
+                         runs a cluster, and no `plane` is written (Q-511, Q-621)";
+
+/// What the row says after: what would ask a plane.
+const ASKED: &str = "; any one of these makes the project managed, and `atomos validate` then \
+                     asks where its plane runs";
+
+/// Verifies: REQ-PLANE-31. Technique: partition. Oracle: specification.
+#[test]
+fn a_router_ending_a_wireguard_access_of_written_peers_says_they_ask_no_plane() {
+    // D-20261231-0202, on the owner's Q-360: the router of [`ROUTED`]
+    // ending `vpn`, whose peers the project writes, is no reason for a
+    // plane, and its row says so beside the networks it serves; the desk,
+    // which ends none, says nothing of it.
+    let source = ROUTED.replacen(
+        "machines:\n",
+        &format!("{}machines:\n", common::wireguard::VPN),
+        1,
+    );
+    let router_file = ROUTER.replacen(
+        "    role: provider\n",
+        "    role: provider\n  - network: vpn\n    role: provider\n",
+        1,
+    );
+    assert_ne!(router_file, ROUTER);
+    let files = [
+        ("router", router_file.as_str()),
+        ("desk", "networks:\n  - network: lan\n"),
+    ];
+    let router = decided_in(&source, &files, "router");
+    let said = about(&router, "plane");
+    assert_eq!(said.decided, "none: an image project");
+    assert_eq!(
+        said.because,
+        format!(
+            "{NO_REASON}; serving lan, vpn, as this machine does, is none \
+             (D-20261229-2348-3){ASKED}; admitting the WireGuard peers of vpn, each written in \
+             the project, asks none either (Q-360, D-20261231-0202)"
+        )
+    );
+    let desk = decided_in(&source, &files, "desk");
+    assert_eq!(about(&desk, "plane").because, format!("{NO_REASON}{ASKED}"));
 }
 
 /// Verifies: REQ-PLANE-31. Technique: partition. Oracle: specification.

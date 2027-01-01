@@ -277,12 +277,14 @@ fn velocity_brake(config: &Config) -> Option<Decision> {
 /// Where the project's atomos Management Plane runs, as this machine is to
 /// it (Q-511, roadmap M9.56), said on every machine: of a managed project,
 /// where; of an image project's, why it has none and what would ask one
-/// (D-20261229-2348-3) -- the networks this machine serves named, as they
-/// are the reason a reader expects. On a router pair's members, where it
-/// runs on one of them, what each is to the other besides: the plane on one
-/// member alone, the other serving on where it is lost and the plane then
-/// down, never moved by itself (D-20261226-1644, D-20261227-2253). On the
-/// plane's machine, where the project's images are built ([`built`]).
+/// (D-20261229-2348-3) -- the networks this machine serves and the
+/// `WireGuard` accesses it ends named, as they are the reasons a reader
+/// expects, an access's peers each written in the project
+/// (D-20261231-0202). On a router pair's members, where it runs on one of
+/// them, what each is to the other besides: the plane on one member alone,
+/// the other serving on where it is lost and the plane then down, never
+/// moved by itself (D-20261226-1644, D-20261227-2253). On the plane's
+/// machine, where the project's images are built ([`built`]).
 fn plane(config: &Config) -> Vec<Decision> {
     use crate::project::plane::{Management, Unmanaged};
     let because =
@@ -316,14 +318,29 @@ fn plane(config: &Config) -> Vec<Decision> {
                     served.join(", ")
                 )
             };
+            let accesses: Vec<&str> = config
+                .wireguard
+                .iter()
+                .map(|access| access.network.value.as_str())
+                .collect();
+            let admitting = if accesses.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "; admitting the WireGuard peers of {}, each written in the project, asks \
+                     none either (Q-360, D-20261231-0202)",
+                    accesses.join(", ")
+                )
+            };
             vec![Decision {
                 about: "plane",
                 decided: "none: an image project".to_owned(),
                 because: format!(
-                    "no machine of the project serves a VPN access, offers a service of its own \
-                     or holds its site's backups, no site link joins two of its machines, and \
-                     no `plane` is written (Q-511, Q-621){serving}; any one of these makes \
-                     the project managed, and `atomos validate` then asks where its plane runs"
+                    "no machine of the project offers a service of its own or holds its site's \
+                     backups, no site link joins two of its machines, no site of it runs a \
+                     cluster, and no `plane` is written (Q-511, Q-621){serving}; any one of \
+                     these makes the project managed, and `atomos validate` then asks where its \
+                     plane runs{admitting}"
                 ),
             }]
         }

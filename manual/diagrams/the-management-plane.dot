@@ -13,7 +13,7 @@ digraph "A managed project with its one Management Plane, and an image project w
     internet [label="The internet", class="external"];
 
     subgraph cluster_managed {
-        label="A managed project\na service, a VPN access, a site link or a backup hub";
+        label="A managed project\na service, a site link, a backup hub or a cluster";
 
         router [label="Router\non the perimeter: the internet\nreaches it, it serves networks", class="atomos"];
 

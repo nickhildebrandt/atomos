@@ -239,14 +239,37 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
     // 0136): its measured share at the least -- k3s itself, before anyone's
     // applications -- and two processors, two gibibytes and four
     // recommended; the desk, the same image otherwise, needs none of it.
+    // Of node2, a member as node1 is but for the plane its site's cluster
+    // asks (Q-621), which the placement model puts on node1, the first of
+    // three alike, and which holds node1 to the plane's floor besides
+    // (Q-513).
     let image = atomos_config::requirements::Image {
         uki: 100 << 20,
         fixed: 1 << 30,
     };
+    let second = machines
+        .iter()
+        .find(|config| config.name.value == "node2")
+        .expect("node2");
     let (member, alone) = (
-        atomos_config::requirements::derived(node, &image),
+        atomos_config::requirements::derived(second, &image),
         atomos_config::requirements::derived(desk, &image),
     );
+    assert!(matches!(
+        node.management,
+        atomos_config::project::plane::Management::Plane { .. }
+    ));
+    assert!(matches!(
+        second.management,
+        atomos_config::project::plane::Management::Consumer { .. }
+    ));
+    let held = atomos_config::requirements::held_to(node);
+    assert!(
+        held.memory >= atomos_config::requirements::PLANE_MEMORY
+            && held.nvme == atomos_config::requirements::PLANE_NVME,
+        "{held:?}"
+    );
+    assert_eq!(atomos_config::requirements::held_to(second).nvme, 0);
     let k3s = atomos_config::requirements::K3S.share(1);
     assert_eq!(k3s, 836 << 20);
     assert!(
@@ -892,13 +915,13 @@ fn a_network_within_the_pods_or_the_services_addresses_is_refused() {
 fn a_member_read_without_the_others_is_refused() {
     let written = format!(
         "{LAB}retention:\n  security_evidence: 90d\norganisation: Example \
-         Lab\ntitle: The lab's cluster\nlanguage: en\n"
+         Lab\ntitle: The lab's cluster\nlanguage: en\nplane: node1\n"
     );
     let read = project::read(project::FILE, &written).expect("the lab reads");
-    // Every choice of the project's and the member's written, so that what
-    // refuses it is the cluster's.
-    let file =
-        member("10.9.1.11") + "keyboard: us\nlocale: C.UTF-8\nsleep: never\nfile_cache: 25%\n";
+    // Every choice of the project's and the member's written -- the plane
+    // its cluster asks (Q-621) on the member, which never sleeps for it --,
+    // so that what refuses it is the cluster's.
+    let file = member("10.9.1.11") + "keyboard: us\nlocale: C.UTF-8\nfile_cache: 25%\n";
     let alone: Vec<_> = read
         .machines
         .iter()
