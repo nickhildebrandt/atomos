@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
+# built, and nothing in the program.
+atomos-error = { workspace = true }
 # The ESP behind a mounted volume, its GUID read off the disk's GPT by
 # the one reader of a GPT's header PID 1 finds its ESP by: the raw
 # medium's one trait, a leaf on the system-call crate (decision 0304 §3).
@@ -26,17 +29,12 @@ atomos-hexadecimal = { workspace = true }
 # for PID 1, the build and the claims alike: a leaf on nothing, whose
 # amounts are filled into the slices' drop-ins here.
 atomos-layer-memory = { workspace = true }
-# Its errors' types (CONTRIBUTING.md 5d, rule 22): a derive, run when it is
-# built, and nothing in the program.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one base64 (Q-205, decision 0074): the tests write a credential
 # changed field by field with it, and hold PID 1's own reader to it. A
 # development dependency alone: nothing PID 1 links reaches OpenSSL.
 atomos-cryptography = { workspace = true }
-# An error said whole, as the console says it.
-atomos-error = { workspace = true }
 # Credentials systemd 257 sealed itself, every way it seals one, and the
 # configuration every property test runs by (§5d rule 51).
 atomos-testkit = { workspace = true }

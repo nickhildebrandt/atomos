@@ -220,15 +220,17 @@ impl Bounded {
     }
 }
 
-/// A wait for input that passed with nothing arriving for as long as the
-/// client allows a peer to stand still ([`Connect::still`]): said apart
-/// from the times a policy gives a request's steps, which bound a part of
-/// the conversation as a whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("nothing came for {}", Interval(*after))]
-pub struct StoodStill {
-    /// How long nothing came.
-    pub after: Duration,
+atomos_error::error! {
+    /// A wait for input that passed with nothing arriving for as long as the
+    /// client allows a peer to stand still ([`Connect::still`]): said apart
+    /// from the times a policy gives a request's steps, which bound a part of
+    /// the conversation as a whole.
+    #[error("nothing came for {}", Interval(*after))]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct StoodStill {
+        /// How long nothing came.
+        pub after: Duration,
+    }
 }
 
 /// Whether `error` is the deadline a read or write was given passing --

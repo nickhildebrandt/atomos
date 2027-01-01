@@ -582,64 +582,66 @@ pub struct Declaration {
     pub on_failure: FailurePolicy,
 }
 
-/// Why a declaration is no migration: each a rule of §2.3 it breaks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// `to` is not after `from`: generations only go up (Q-383).
-    #[error("{component} goes from {from} to {to}: a generation only goes up")]
-    Backwards {
-        /// The component.
-        component: Name,
-        /// Where it starts.
-        from: Generation,
-        /// Where it ends.
-        to: Generation,
-    },
-    /// No step.
-    #[error("{0} has no step: a migration does something")]
-    Empty(Name),
-    /// Irreversible in an expand (rule 3).
-    #[error(
-        "{0} is irreversible in an expand: what cannot be undone waits for the group's \
-         finalisation, a contract or a convert"
-    )]
-    IrreversibleBeforeFinalisation(Name),
-    /// Invisible where no other instance serves, or not rolled or online
-    /// (rule 4).
-    #[error(
-        "{0} says it is invisible, which needs a group of two instances or more, rolled one by \
-         one or changed online together: declare its pause or outage"
-    )]
-    InvisibleWithoutProof(Name),
-    /// Every member stopped, and less than an outage said.
-    #[error("{0} stops every member of its group, which is an outage, and says less")]
-    ExclusiveWithoutOutage(Name),
-    /// A background migration outside a convert (§2.5 point 3).
-    #[error("{0} runs in the background, which is a conversion after finalisation: a convert")]
-    BackgroundOutsideConvert(Name),
-    /// SQL changes in a convert: `sql.apply` is an expand's or a contract's
-    /// (rule 7).
-    #[error("{0} applies SQL in a convert: sql.apply is an expand's or a contract's")]
-    SqlOutsideExpandOrContract(Name),
-    /// An application's own command run without a snapshot before (rule 1).
-    #[error("{0} runs an application's own command, which needs it snapshotted first")]
-    JobWithoutSnapshot(Name),
-    /// Snapshotted, and the first step takes no snapshot.
-    #[error("{0} is snapshotted, and its first step takes no snapshot")]
-    SnapshotNotFirst(Name),
-    /// Snapshotted, rewriting a database, and the snapshot it begins with
-    /// holds no backup of the database.
-    #[error(
-        "{0} rewrites a database, and the snapshot it begins with holds no cnpg.backup: a \
-         database is restored from its own backup, never from a ZFS snapshot"
-    )]
-    DatabaseNotBackedUp(Name),
-    /// Restored on failure, and not snapshotted.
-    #[error("{0} is restored on failure, which needs it snapshotted")]
-    RestoreWithoutSnapshot(Name),
-    /// Undone on failure, and neither compatible nor checkpointed.
-    #[error("{0} is undone on failure, which only a compatible or checkpointed migration can be")]
-    RevertWithoutUndo(Name),
+atomos_error::error! {
+    /// Why a declaration is no migration: each a rule of §2.3 it breaks.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// `to` is not after `from`: generations only go up (Q-383).
+        #[error("{component} goes from {from} to {to}: a generation only goes up")]
+        Backwards {
+            /// The component.
+            component: Name,
+            /// Where it starts.
+            from: Generation,
+            /// Where it ends.
+            to: Generation,
+        },
+        /// No step.
+        #[error("{0} has no step: a migration does something")]
+        Empty(Name),
+        /// Irreversible in an expand (rule 3).
+        #[error(
+            "{0} is irreversible in an expand: what cannot be undone waits for the group's \
+             finalisation, a contract or a convert"
+        )]
+        IrreversibleBeforeFinalisation(Name),
+        /// Invisible where no other instance serves, or not rolled or online
+        /// (rule 4).
+        #[error(
+            "{0} says it is invisible, which needs a group of two instances or more, rolled one by \
+             one or changed online together: declare its pause or outage"
+        )]
+        InvisibleWithoutProof(Name),
+        /// Every member stopped, and less than an outage said.
+        #[error("{0} stops every member of its group, which is an outage, and says less")]
+        ExclusiveWithoutOutage(Name),
+        /// A background migration outside a convert (§2.5 point 3).
+        #[error("{0} runs in the background, which is a conversion after finalisation: a convert")]
+        BackgroundOutsideConvert(Name),
+        /// SQL changes in a convert: `sql.apply` is an expand's or a contract's
+        /// (rule 7).
+        #[error("{0} applies SQL in a convert: sql.apply is an expand's or a contract's")]
+        SqlOutsideExpandOrContract(Name),
+        /// An application's own command run without a snapshot before (rule 1).
+        #[error("{0} runs an application's own command, which needs it snapshotted first")]
+        JobWithoutSnapshot(Name),
+        /// Snapshotted, and the first step takes no snapshot.
+        #[error("{0} is snapshotted, and its first step takes no snapshot")]
+        SnapshotNotFirst(Name),
+        /// Snapshotted, rewriting a database, and the snapshot it begins with
+        /// holds no backup of the database.
+        #[error(
+            "{0} rewrites a database, and the snapshot it begins with holds no cnpg.backup: a \
+             database is restored from its own backup, never from a ZFS snapshot"
+        )]
+        DatabaseNotBackedUp(Name),
+        /// Restored on failure, and not snapshotted.
+        #[error("{0} is restored on failure, which needs it snapshotted")]
+        RestoreWithoutSnapshot(Name),
+        /// Undone on failure, and neither compatible nor checkpointed.
+        #[error("{0} is undone on failure, which only a compatible or checkpointed migration can be")]
+        RevertWithoutUndo(Name),
+    }
 }
 
 /// A declaration that keeps every rule a declaration alone can break, of

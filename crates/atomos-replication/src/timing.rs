@@ -165,49 +165,51 @@ pub struct Spans {
     pub drift: Drift,
 }
 
-/// Why a timing is not one a Lease can safely be held by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unsound {
-    /// Nothing renews, stops, waits or watches in no time: a span is
-    /// nought.
-    #[error("the {what} of a Lease's timing is nought")]
-    Nought {
-        /// Which span.
-        what: &'static str,
-    },
-    /// The belief a renewal buys ends before the next renewal is due, so a
-    /// holder would fence itself between two renewals that both succeed.
-    #[error(
-        "a renewal buys a belief of {belief:?}, no longer than the {renewal:?} until the next one"
-    )]
-    BeliefTooShort {
-        /// What a renewal buys: `L·(1 − d) − m_stop`, nought where the
-        /// margin exceeds it.
-        belief: Duration,
-        /// The renewal's period.
-        renewal: Duration,
-    },
-    /// The holder may hold no more a renewal's period or longer before the
-    /// belief ends, so it would fence itself between two renewals that both
-    /// succeed.
-    #[error(
-        "the watchdog's {watchdog:?} is not shorter than the {outage:?} between a renewal and the belief's end"
-    )]
-    WatchdogTooLong {
-        /// The watchdog.
-        watchdog: Duration,
-        /// The belief less the renewal's period.
-        outage: Duration,
-    },
-    /// A stop may take more than half the watchdog's time, so the watchdog
-    /// could kill a healthy agent fencing itself.
-    #[error("the {stop:?} a stop may take is more than half the watchdog's {watchdog:?}")]
-    StopTooLong {
-        /// The holder's margin, the most a stop may take.
-        stop: Duration,
-        /// The watchdog.
-        watchdog: Duration,
-    },
+atomos_error::error! {
+    /// Why a timing is not one a Lease can safely be held by.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unsound {
+        /// Nothing renews, stops, waits or watches in no time: a span is
+        /// nought.
+        #[error("the {what} of a Lease's timing is nought")]
+        Nought {
+            /// Which span.
+            what: &'static str,
+        },
+        /// The belief a renewal buys ends before the next renewal is due, so a
+        /// holder would fence itself between two renewals that both succeed.
+        #[error(
+            "a renewal buys a belief of {belief:?}, no longer than the {renewal:?} until the next one"
+        )]
+        BeliefTooShort {
+            /// What a renewal buys: `L·(1 − d) − m_stop`, nought where the
+            /// margin exceeds it.
+            belief: Duration,
+            /// The renewal's period.
+            renewal: Duration,
+        },
+        /// The holder may hold no more a renewal's period or longer before the
+        /// belief ends, so it would fence itself between two renewals that both
+        /// succeed.
+        #[error(
+            "the watchdog's {watchdog:?} is not shorter than the {outage:?} between a renewal and the belief's end"
+        )]
+        WatchdogTooLong {
+            /// The watchdog.
+            watchdog: Duration,
+            /// The belief less the renewal's period.
+            outage: Duration,
+        },
+        /// A stop may take more than half the watchdog's time, so the watchdog
+        /// could kill a healthy agent fencing itself.
+        #[error("the {stop:?} a stop may take is more than half the watchdog's {watchdog:?}")]
+        StopTooLong {
+            /// The holder's margin, the most a stop may take.
+            stop: Duration,
+            /// The watchdog.
+            watchdog: Duration,
+        },
+    }
 }
 
 impl Timing {

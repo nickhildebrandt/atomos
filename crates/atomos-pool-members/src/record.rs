@@ -38,72 +38,79 @@ use atomos_syscall_process::replacement::{Attributes, Existing};
 /// the machine's ID.
 pub const FILE: &str = "pools.id";
 
-/// A whole line of the record that is no pool and its GUID, or a pool's
-/// second.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no pool and its GUID")]
-pub struct Malformed(pub String);
+atomos_error::error! {
+    /// A whole line of the record that is no pool and its GUID, or a pool's
+    /// second.
+    #[error("{0:?} is no pool and its GUID")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed(pub String);
+}
 
-/// Why the record could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Unrecorded {
-    /// The ESP is not where the record is kept.
-    #[error(
-        "{directory} is not there, so the ESP the machine booted from is not at /efi, where the \
-         GUID of each pool it creates is kept"
-    )]
-    NoEsp {
-        /// The directory the record is in.
-        directory: String,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The record could not be read or written.
-    #[error("{path}")]
-    Unread {
-        /// The record.
-        path: String,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The record could not be written as on a read-only file system, the
-    /// kernel naming its directory otherwise than the unit's place
-    /// ([`atomos_init::esp::spelt_otherwise`]).
-    #[error("{path} is refused as on a read-only file system, because {misspelt}")]
-    Misspelt {
-        /// The record.
-        path: String,
-        /// What the system said.
-        source: std::io::Error,
-        /// The directory as the kernel names it.
-        misspelt: atomos_init::esp::Misspelt,
-    },
-    /// A line of the record is no pool's and its GUID.
-    #[error(
-        "{path} holds {line:?}, which is no pool and its GUID: a record that cannot be read binds \
-         no pool"
-    )]
-    Unreadable {
-        /// The record.
-        path: String,
-        /// The line.
-        line: String,
-    },
-    /// The pool is recorded already, with another GUID.
-    #[error(
-        "the pool {pool} is recorded with the GUID {recorded} in {path}, and never recorded over \
-         with {guid}"
-    )]
-    Recorded {
-        /// The record.
-        path: String,
-        /// The pool.
-        pool: String,
-        /// Its GUID, as recorded.
-        recorded: u64,
-        /// The GUID it was to be recorded with.
-        guid: u64,
-    },
+atomos_error::error! {
+    /// Why the record could not be read or written.
+    #[derive(Debug)]
+    pub enum Unrecorded {
+        /// The ESP is not where the record is kept.
+        #[error(
+            "{directory} is not there, so the ESP the machine booted from is not at /efi, where the \
+             GUID of each pool it creates is kept"
+        )]
+        NoEsp {
+            /// The directory the record is in.
+            directory: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The record could not be read or written.
+        #[error("{path}")]
+        Unread {
+            /// The record.
+            path: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The record could not be written as on a read-only file system, the
+        /// kernel naming its directory otherwise than the unit's place
+        /// ([`atomos_init::esp::spelt_otherwise`]).
+        #[error("{path} is refused as on a read-only file system, because {misspelt}")]
+        Misspelt {
+            /// The record.
+            path: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+            /// The directory as the kernel names it.
+            misspelt: atomos_init::esp::Misspelt,
+        },
+        /// A line of the record is no pool's and its GUID.
+        #[error(
+            "{path} holds {line:?}, which is no pool and its GUID: a record that cannot be read binds \
+             no pool"
+        )]
+        Unreadable {
+            /// The record.
+            path: String,
+            /// The line.
+            line: String,
+        },
+        /// The pool is recorded already, with another GUID.
+        #[error(
+            "the pool {pool} is recorded with the GUID {recorded} in {path}, and never recorded over \
+             with {guid}"
+        )]
+        Recorded {
+            /// The record.
+            path: String,
+            /// The pool.
+            pool: String,
+            /// Its GUID, as recorded.
+            recorded: u64,
+            /// The GUID it was to be recorded with.
+            guid: u64,
+        },
+    }
 }
 
 /// The pools and GUIDs `text` records, in its order: every whole line --

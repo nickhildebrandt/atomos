@@ -59,25 +59,29 @@ pub struct Place {
     pub index: u64,
 }
 
-/// Why a record was not sealed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unsealed {
-    /// It is longer than a record may be.
-    #[error("a record is {LONGEST} bytes at the most, and this one is {length}")]
-    Long {
-        /// How long it is.
-        length: usize,
-    },
-    /// The seal failed.
-    #[error("the record could not be sealed")]
-    Refused(#[source] Refused),
+atomos_error::error! {
+    /// Why a record was not sealed.
+    #[derive(Debug)]
+    pub enum Unsealed {
+        /// It is longer than a record may be.
+        #[error("a record is {LONGEST} bytes at the most, and this one is {length}")]
+        Long {
+            /// How long it is.
+            length: usize,
+        },
+        /// The seal failed.
+        #[error("the record could not be sealed")]
+        Refused(#[source] Refused),
+    }
 }
 
-/// A sealed record that did not open: under the key it names, at the place
-/// it stands, it is not what was sealed, or its padding is not the form's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the record does not open under its generation's key at its place")]
-pub struct Unopened;
+atomos_error::error! {
+    /// A sealed record that did not open: under the key it names, at the place
+    /// it stands, it is not what was sealed, or its padding is not the form's.
+    #[error("the record does not open under its generation's key at its place")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unopened;
+}
 
 /// `content` sealed at `place` under `key`.
 ///

@@ -48,91 +48,93 @@ pub const FEATURES: &str = "crates/atomos-epoch/data/resolved-features.tsv";
 /// The root the release set is recorded under.
 pub const ROOT: &str = "release";
 
-/// Why a commit is not signed yet.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Held {
-    /// The commit holds no file of the generator's.
-    #[error(
-        "{commit} holds no {FEATURES}: the release set is no root of the epoch generator yet, and no release is signed until it is (decision 0159's gap; the coordinator, 2026-12-22)"
-    )]
-    NoFile {
-        /// The commit.
-        commit: String,
-    },
-    /// The file names no release root.
-    #[error(
-        "{FEATURES} at {commit} records no root `{ROOT}`: the release set is no root of the epoch generator yet, and no release is signed until it is (decision 0159's gap; the coordinator, 2026-12-22)"
-    )]
-    NoRoot {
-        /// The commit.
-        commit: String,
-    },
-    /// The file is out of its form: whether it records the root is not
-    /// known, and nothing is signed until it is read.
-    #[error(
-        "{FEATURES} at {commit} cannot be read, so whether it records the root `{ROOT}` is not known, and no release is signed until it is"
-    )]
-    Unread {
-        /// The commit.
-        commit: String,
-        /// The file's reader's refusal.
-        #[source]
-        source: atomos_cargo::Error,
-    },
-    /// The commit's apps' lists of untranslated messages could not be read.
-    #[error(
-        "{commit}'s lists of untranslated messages (crates/<app>/po/untranslated.tsv) could not be read ({why}), and no release is signed that cannot show it ships every message translated (the owner, 2026-12-18; R9.5)"
-    )]
-    Unlisted {
-        /// The commit.
-        commit: String,
-        /// Why.
-        why: String,
-    },
-    /// The commit is of 1.0 or later, and its list of known reds holds a
-    /// row.
-    #[error(
-        "{commit} is of 1.0 or later and its {list} holds {rows}, and no release of 1.0 or later is signed while a known red stands (decision 0438): mend each, and take its row out with its mend",
-        list = quarantine::LIST
-    )]
-    Reds {
-        /// The commit.
-        commit: String,
-        /// Each row: its line, its test and its cause.
-        rows: String,
-    },
-    /// The commit's list of known reds holds a landed red of security
-    /// ([`quarantine::of_security`]).
-    #[error(
-        "{commit}'s {list} holds landed reds of security -- {tests} -- and no machine gets an image until each is mended (decision 0438; the owner, 2026-12-29 02:15)",
-        list = quarantine::LIST
-    )]
-    Insecure {
-        /// The commit.
-        commit: String,
-        /// Each test, and why it is or may be of security.
-        tests: String,
-    },
-    /// What the commit's known reds are could not be read.
-    #[error(
-        "whether {commit}'s known reds let it be signed is not known -- {why} -- and nothing is signed until it is (decision 0438)"
-    )]
-    Unknown {
-        /// The commit.
-        commit: String,
-        /// Why.
-        why: String,
-    },
-    /// The commit ships messages untranslated in a language that ships.
-    #[error(
-        "{commit} ships messages its catalogues do not translate -- {lists} -- and no release is signed while an app's po/untranslated.tsv holds a row for a language its po/LINGUAS names (the owner, 2026-12-18: always fully translated; R9.5): translate them in every language of the desktop's"
-    )]
-    Untranslated {
-        /// The commit.
-        commit: String,
-        /// Each list, its messages and the languages that ship them.
-        lists: String,
-    },
+atomos_error::error! {
+    /// Why a commit is not signed yet.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Held {
+        /// The commit holds no file of the generator's.
+        #[error(
+            "{commit} holds no {FEATURES}: the release set is no root of the epoch generator yet, and no release is signed until it is (decision 0159's gap; the coordinator, 2026-12-22)"
+        )]
+        NoFile {
+            /// The commit.
+            commit: String,
+        },
+        /// The file names no release root.
+        #[error(
+            "{FEATURES} at {commit} records no root `{ROOT}`: the release set is no root of the epoch generator yet, and no release is signed until it is (decision 0159's gap; the coordinator, 2026-12-22)"
+        )]
+        NoRoot {
+            /// The commit.
+            commit: String,
+        },
+        /// The file is out of its form: whether it records the root is not
+        /// known, and nothing is signed until it is read.
+        #[error(
+            "{FEATURES} at {commit} cannot be read, so whether it records the root `{ROOT}` is not known, and no release is signed until it is"
+        )]
+        Unread {
+            /// The commit.
+            commit: String,
+            /// The file's reader's refusal.
+            #[source]
+            source: atomos_cargo::Error,
+        },
+        /// The commit's apps' lists of untranslated messages could not be read.
+        #[error(
+            "{commit}'s lists of untranslated messages (crates/<app>/po/untranslated.tsv) could not be read ({why}), and no release is signed that cannot show it ships every message translated (the owner, 2026-12-18; R9.5)"
+        )]
+        Unlisted {
+            /// The commit.
+            commit: String,
+            /// Why.
+            why: String,
+        },
+        /// The commit is of 1.0 or later, and its list of known reds holds a
+        /// row.
+        #[error(
+            "{commit} is of 1.0 or later and its {list} holds {rows}, and no release of 1.0 or later is signed while a known red stands (decision 0438): mend each, and take its row out with its mend",
+            list = quarantine::LIST
+        )]
+        Reds {
+            /// The commit.
+            commit: String,
+            /// Each row: its line, its test and its cause.
+            rows: String,
+        },
+        /// The commit's list of known reds holds a landed red of security
+        /// ([`quarantine::of_security`]).
+        #[error(
+            "{commit}'s {list} holds landed reds of security -- {tests} -- and no machine gets an image until each is mended (decision 0438; the owner, 2026-12-29 02:15)",
+            list = quarantine::LIST
+        )]
+        Insecure {
+            /// The commit.
+            commit: String,
+            /// Each test, and why it is or may be of security.
+            tests: String,
+        },
+        /// What the commit's known reds are could not be read.
+        #[error(
+            "whether {commit}'s known reds let it be signed is not known -- {why} -- and nothing is signed until it is (decision 0438)"
+        )]
+        Unknown {
+            /// The commit.
+            commit: String,
+            /// Why.
+            why: String,
+        },
+        /// The commit ships messages untranslated in a language that ships.
+        #[error(
+            "{commit} ships messages its catalogues do not translate -- {lists} -- and no release is signed while an app's po/untranslated.tsv holds a row for a language its po/LINGUAS names (the owner, 2026-12-18: always fully translated; R9.5): translate them in every language of the desktop's"
+        )]
+        Untranslated {
+            /// The commit.
+            commit: String,
+            /// Each list, its messages and the languages that ship them.
+            lists: String,
+        },
+    }
 }
 
 /// The name of an app's list of messages not translated yet, in its `po/`.

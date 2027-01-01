@@ -30,63 +30,65 @@ use crate::task::{Misread, required};
 /// The record of the files, in [`DIRECTORY`].
 pub const SOURCES: &str = "sources.tsv";
 
-/// Why the files could not be taken in.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The directory the task was started in could not be read.
-    #[error("the working directory could not be read")]
-    Unplaced(#[source] std::io::Error),
-    /// The repository could not be found.
-    #[error(transparent)]
-    Repository(#[from] crate::repository::Error),
-    /// A file could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file could not be written.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of the record is not a file, its place and its two SHA-256.
-    #[error("{SOURCES} holds a line that is not a file, its place, and its two SHA-256")]
-    Malformed(#[source] atomos_tsv::Refused),
-    /// A row of the record could not be written again.
-    #[error("{SOURCES} could not be written again with the digests as held")]
-    Unrecorded(#[source] atomos_tsv::Unwritable),
-    /// A file fetched is not the one Unicode published.
-    #[error(
-        "{file} is not the file Unicode published: its SHA-256 is {found}, and {SOURCES} records \
-         {recorded}; fetch it again from {place}"
-    )]
-    Digest {
-        /// The file.
-        file: String,
-        /// Where Unicode publishes it.
-        place: String,
-        /// The published digest the record holds.
-        recorded: String,
-        /// The fetched file's.
-        found: String,
-    },
-    /// A file fetched is not text.
-    #[error("{file} is not UTF-8")]
-    Unreadable {
-        /// The file.
-        file: String,
-    },
-    /// The width table could not be written again.
-    #[error(transparent)]
-    Table(#[from] crate::task::Error),
+atomos_error::error! {
+    /// Why the files could not be taken in.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The directory the task was started in could not be read.
+        #[error("the working directory could not be read")]
+        Unplaced(#[source] std::io::Error),
+        /// The repository could not be found.
+        #[error(transparent)]
+        Repository(#[from] crate::repository::Error),
+        /// A file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file could not be written.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of the record is not a file, its place and its two SHA-256.
+        #[error("{SOURCES} holds a line that is not a file, its place, and its two SHA-256")]
+        Malformed(#[source] atomos_tsv::Refused),
+        /// A row of the record could not be written again.
+        #[error("{SOURCES} could not be written again with the digests as held")]
+        Unrecorded(#[source] atomos_tsv::Unwritable),
+        /// A file fetched is not the one Unicode published.
+        #[error(
+            "{file} is not the file Unicode published: its SHA-256 is {found}, and {SOURCES} records \
+             {recorded}; fetch it again from {place}"
+        )]
+        Digest {
+            /// The file.
+            file: String,
+            /// Where Unicode publishes it.
+            place: String,
+            /// The published digest the record holds.
+            recorded: String,
+            /// The fetched file's.
+            found: String,
+        },
+        /// A file fetched is not text.
+        #[error("{file} is not UTF-8")]
+        Unreadable {
+            /// The file.
+            file: String,
+        },
+        /// The width table could not be written again.
+        #[error(transparent)]
+        Table(#[from] crate::task::Error),
+    }
 }
 
 /// A row of the record.

@@ -47,18 +47,20 @@ const MONITORS: &[u8] = b"hwmon";
 /// the directory above them is of the subsystem `edac`.
 const CONTROLLERS: &[u8] = b"/devices/system/edac/";
 
-/// Why the watch cannot wait.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel's announcements could not be listened to.
-    #[error("the kernel's announcements of its devices cannot be listened to")]
-    Listen(#[source] Errno),
-    /// The boot clock's timer could not be made or set.
-    #[error("a timer of the boot clock could not be made or set")]
-    Timer(#[source] Errno),
-    /// The wait failed.
-    #[error("the kernel's announcements and the alarms could not be waited for")]
-    Wait(#[source] Errno),
+atomos_error::error! {
+    /// Why the watch cannot wait.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel's announcements could not be listened to.
+        #[error("the kernel's announcements of its devices cannot be listened to")]
+        Listen(#[source] Errno),
+        /// The boot clock's timer could not be made or set.
+        #[error("a timer of the boot clock could not be made or set")]
+        Timer(#[source] Errno),
+        /// The wait failed.
+        #[error("the kernel's announcements and the alarms could not be waited for")]
+        Wait(#[source] Errno),
+    }
 }
 
 /// What woke the watch.

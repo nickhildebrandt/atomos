@@ -44,14 +44,14 @@ atomos-error = { workspace = true }
 atomos-fnmatch = { workspace = true }
 # The desktop's one list of languages, which every app's `po/LINGUAS`
 # names, and the one reader of such a list (R9.5, D-20261227-2016):
-# a pure leaf of thiserror alone, which the driver links already.
+# a pure leaf of atomos-error alone, which the driver links already.
 atomos-gettext = { workspace = true }
 # A digest the rule computes, said in the hexadecimal a row writes it in,
 # through the one hexadecimal of the workspace (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The workspace's version read and ordered by the workspace's one reader of
 # a version, by which the list of known reds holds no landed red from 1.0
-# on (decision 0438): a leaf of jiff and thiserror.
+# on (decision 0438): a leaf of jiff and atomos-error.
 atomos-intake = { workspace = true }
 # A test target's path, made lexically normal as every crate makes a path
 # (§5d rule 28): a leaf.
@@ -122,12 +122,6 @@ regex = { workspace = true }
 # Its printing gives a type's place, whose source text a finding quotes in
 # the form it asks for.
 syn = { features = ["full", "parsing", "printing", "visit"], workspace = true }
-# What is wrong with a list of `ci/` as the lists' rules read it, and
-# the refusals of a member's declaration of its domain: each condition a
-# variant of its own with its sentence (§5d rules 16 and 22, decision 0007);
-# and why a file of the Unicode Character Database does not read, typed
-# (§5d rule 22).
-thiserror = { workspace = true }
 # The manifests, the locks and cargo-deny's configuration, read as Cargo
 # reads them, each key with its place (§4, §5, §5d rules 1 and 2, §11,
 # C-FORM-1; decision 0200).

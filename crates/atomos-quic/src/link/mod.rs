@@ -26,15 +26,17 @@ use crate::prefilter::{Budgets, Dropped, Prefilter};
 use crate::shared::{ConnectionEvent, EcnCodepoint, EndpointEvent};
 use crate::{Instant, Transmit};
 
-/// Why a link's transport could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A configuration's keys could not be drawn.
-    #[error("the transport's configuration could not be made")]
-    Configured(#[source] Misconfigured),
-    /// The endpoint's seed could not be drawn.
-    #[error("the endpoint's seed could not be drawn")]
-    Unseeded(#[source] atomos_cryptography::random::Unavailable),
+atomos_error::error! {
+    /// Why a link's transport could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A configuration's keys could not be drawn.
+        #[error("the transport's configuration could not be made")]
+        Configured(#[source] Misconfigured),
+        /// The endpoint's seed could not be drawn.
+        #[error("the endpoint's seed could not be drawn")]
+        Unseeded(#[source] atomos_cryptography::random::Unavailable),
+    }
 }
 
 /// What a datagram the transport took in came to.

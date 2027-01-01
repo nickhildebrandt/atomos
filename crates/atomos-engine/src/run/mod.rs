@@ -43,206 +43,208 @@ use crate::plan::{Plan, Planned};
 use crate::progress::{Ended, Progress, Silent};
 use crate::store::{Cache, Unstored};
 
-/// What went wrong while building.
-///
-/// Where a step was declared is boxed in each variant that carries it: it is
-/// there for the message, and unboxed it would make every `Result` this
-/// module returns larger than a failure is worth.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A step names a module the registry does not have.
+atomos_error::error! {
+    /// What went wrong while building.
     ///
-    /// Only possible if the plan and the registry came from different places,
-    /// which is worth saying rather than treating as impossible.
-    #[error(
-        "step {position} of {total} names the module {module:?}, which is not registered. \
-         The plan and the modules available to this build do not match"
-    )]
-    Unknown {
-        /// Which step, counting from one.
-        position: usize,
-        /// How many there are.
-        total: usize,
-        /// What it named.
-        module: ModuleId,
-    },
+    /// Where a step was declared is boxed in each variant that carries it: it is
+    /// there for the message, and unboxed it would make every `Result` this
+    /// module returns larger than a failure is worth.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A step names a module the registry does not have.
+        ///
+        /// Only possible if the plan and the registry came from different places,
+        /// which is worth saying rather than treating as impossible.
+        #[error(
+            "step {position} of {total} names the module {module:?}, which is not registered. \
+             The plan and the modules available to this build do not match"
+        )]
+        Unknown {
+            /// Which step, counting from one.
+            position: usize,
+            /// How many there are.
+            total: usize,
+            /// What it named.
+            module: ModuleId,
+        },
 
-    /// A module wrote where a package's units live.
-    ///
-    /// §12a, and it is the one rule in this project that is not negotiable: a
-    /// unit a package shipped stays as it was shipped. Whether it *starts* is
-    /// this project's business and lives in `/etc`; the file itself is the
-    /// distribution's.
-    #[error(
-        "the {module} module wrote /{path}{}, where the units a package installed live. §12a: a \
-         unit a package shipped stays as it was shipped -- what this project decides is whether \
-         it starts, which is a link under /etc/systemd/system and what `systemctl enable` and \
-         `disable` write. A project that edits the distribution's units has taken over their \
-         maintenance without saying so, and every upgrade becomes a merge",
-        crate::plan::declared_as(.declared.as_deref())
-    )]
-    PackagedUnit {
-        /// Which module.
-        module: ModuleId,
-        /// The path, as the image keys it.
-        path: String,
-        /// Where the configuration asked for the step.
-        declared: Option<Box<Declared>>,
-    },
+        /// A module wrote where a package's units live.
+        ///
+        /// §12a, and it is the one rule in this project that is not negotiable: a
+        /// unit a package shipped stays as it was shipped. Whether it *starts* is
+        /// this project's business and lives in `/etc`; the file itself is the
+        /// distribution's.
+        #[error(
+            "the {module} module wrote /{path}{}, where the units a package installed live. §12a: a \
+             unit a package shipped stays as it was shipped -- what this project decides is whether \
+             it starts, which is a link under /etc/systemd/system and what `systemctl enable` and \
+             `disable` write. A project that edits the distribution's units has taken over their \
+             maintenance without saying so, and every upgrade becomes a merge",
+            crate::plan::declared_as(declared.as_deref())
+        )]
+        PackagedUnit {
+            /// Which module.
+            module: ModuleId,
+            /// The path, as the image keys it.
+            path: String,
+            /// Where the configuration asked for the step.
+            declared: Option<Box<Declared>>,
+        },
 
-    /// A module wrote over a file another module wrote.
-    #[error(
-        "{module} writes /{path}{}, which {first} wrote first. One file has one writer (§11c): \
-         which of the two the machine got would depend on the order the steps ran in. If one \
-         of them is a `files` copy, leave the path to the module that generates it",
-        crate::plan::declared_as(.declared.as_deref())
-    )]
-    Overwrites {
-        /// The module that wrote second.
-        module: ModuleId,
-        /// The path, as the image keys it.
-        path: String,
-        /// The module that wrote it first.
-        first: ModuleId,
-        /// Where the configuration asked for the step that wrote second.
-        declared: Option<Box<Declared>>,
-    },
+        /// A module wrote over a file another module wrote.
+        #[error(
+            "{module} writes /{path}{}, which {first} wrote first. One file has one writer (§11c): \
+             which of the two the machine got would depend on the order the steps ran in. If one \
+             of them is a `files` copy, leave the path to the module that generates it",
+            crate::plan::declared_as(declared.as_deref())
+        )]
+        Overwrites {
+            /// The module that wrote second.
+            module: ModuleId,
+            /// The path, as the image keys it.
+            path: String,
+            /// The module that wrote it first.
+            first: ModuleId,
+            /// Where the configuration asked for the step that wrote second.
+            declared: Option<Box<Declared>>,
+        },
 
-    /// A module took away a file another module wrote.
-    #[error(
-        "{module} removes /{path}{}, which {first} wrote. One file has one writer (§11c): \
-         whether the machine has it would depend on the order the steps ran in. Leave it to \
-         {first}, which is where the configuration decides it",
-        crate::plan::declared_as(.declared.as_deref())
-    )]
-    Removes {
-        /// The module that removed it.
-        module: ModuleId,
-        /// The path, as the image keys it.
-        path: String,
-        /// The module that wrote it.
-        first: ModuleId,
-        /// Where the configuration asked for the step that removed it.
-        declared: Option<Box<Declared>>,
-    },
+        /// A module took away a file another module wrote.
+        #[error(
+            "{module} removes /{path}{}, which {first} wrote. One file has one writer (§11c): \
+             whether the machine has it would depend on the order the steps ran in. Leave it to \
+             {first}, which is where the configuration decides it",
+            crate::plan::declared_as(declared.as_deref())
+        )]
+        Removes {
+            /// The module that removed it.
+            module: ModuleId,
+            /// The path, as the image keys it.
+            path: String,
+            /// The module that wrote it.
+            first: ModuleId,
+            /// Where the configuration asked for the step that removed it.
+            declared: Option<Box<Declared>>,
+        },
 
-    /// A step touched the image where it did not declare it would (Q-106).
-    #[error(
-        "the {module} module {did}{}. The order steps run in is worked out from what each \
-         declares it reads and writes (Q-106), so a step that goes outside that ran where \
-         nothing checked it could: say it in the step",
-        crate::plan::declared_as(.declared.as_deref())
-    )]
-    Undeclared {
-        /// Which module.
-        module: ModuleId,
-        /// What it did, and where.
-        did: String,
-        /// Where the configuration asked for the step.
-        declared: Option<Box<Declared>>,
-    },
+        /// A step touched the image where it did not declare it would (Q-106).
+        #[error(
+            "the {module} module {did}{}. The order steps run in is worked out from what each \
+             declares it reads and writes (Q-106), so a step that goes outside that ran where \
+             nothing checked it could: say it in the step",
+            crate::plan::declared_as(declared.as_deref())
+        )]
+        Undeclared {
+            /// Which module.
+            module: ModuleId,
+            /// What it did, and where.
+            did: String,
+            /// Where the configuration asked for the step.
+            declared: Option<Box<Declared>>,
+        },
 
-    /// A step's result read back from the cache and could not be put back,
-    /// part of the way through.
-    #[error(
-        "step {position} of {total}, {summary:?}{}, could not be taken from the cache: {stopped}. \
-         The image is changed part of the way, so the build stops rather than run the step \
-         over it. Build again with --fresh to do the step's work instead -- and report it: a \
-         result that reads back whole should go back whole",
-        crate::plan::declared_as(.declared.as_deref())
-    )]
-    Restore {
-        /// Which step, counting from one.
-        position: usize,
-        /// How many there are.
-        total: usize,
-        /// What it was doing, in the module's own words.
-        summary: String,
-        /// Where the configuration asked for it.
-        declared: Option<Box<Declared>>,
-        /// Where it stopped. In the message rather than the error's cause,
-        /// because the remedy has to come after it -- and as a cause it would
-        /// be said twice.
-        stopped: crate::layer::Error,
-    },
+        /// A step's result read back from the cache and could not be put back,
+        /// part of the way through.
+        #[error(
+            "step {position} of {total}, {summary:?}{}, could not be taken from the cache: {stopped}. \
+             The image is changed part of the way, so the build stops rather than run the step \
+             over it. Build again with --fresh to do the step's work instead -- and report it: a \
+             result that reads back whole should go back whole",
+            crate::plan::declared_as(declared.as_deref())
+        )]
+        Restore {
+            /// Which step, counting from one.
+            position: usize,
+            /// How many there are.
+            total: usize,
+            /// What it was doing, in the module's own words.
+            summary: String,
+            /// Where the configuration asked for it.
+            declared: Option<Box<Declared>>,
+            /// Where it stopped. In the message rather than the error's cause,
+            /// because the remedy has to come after it -- and as a cause it would
+            /// be said twice.
+            stopped: crate::layer::Error,
+        },
 
-    /// Another machine of the run failed first, and the run starts nothing
-    /// more ([`crate::actions`]).
-    #[error(
-        "step {position} of {total}, {summary:?}, was not started: another machine this run \
-         builds failed first, and a run starts nothing after a failure"
-    )]
-    Stopped {
-        /// Which step, counting from one.
-        position: usize,
-        /// How many there are.
-        total: usize,
-        /// What it would have done, in the module's own words.
-        summary: String,
-    },
+        /// Another machine of the run failed first, and the run starts nothing
+        /// more ([`crate::actions`]).
+        #[error(
+            "step {position} of {total}, {summary:?}, was not started: another machine this run \
+             builds failed first, and a run starts nothing after a failure"
+        )]
+        Stopped {
+            /// Which step, counting from one.
+            position: usize,
+            /// How many there are.
+            total: usize,
+            /// What it would have done, in the module's own words.
+            summary: String,
+        },
 
-    /// A step took its image out of the build's custody (roadmap M0.266):
-    /// its module made the record of what was done through the image its
-    /// own, or put another tree in the place of the one it was handed.
-    #[error(
-        "the {module} module took the image out of the build's custody{}: it took the record \
-         of what was done through it, or put another tree in the place of the one it was \
-         handed. A step is held to what it declared by that record (Q-106), and the cache \
-         keeps its layer by it, so the build takes it, once a step, and no module does",
-        crate::plan::declared_as(.declared.as_deref())
-    )]
-    Unrecorded {
-        /// Which module.
-        module: ModuleId,
-        /// Where the configuration asked for the step.
-        declared: Option<Box<Declared>>,
-    },
+        /// A step took its image out of the build's custody (roadmap M0.266):
+        /// its module made the record of what was done through the image its
+        /// own, or put another tree in the place of the one it was handed.
+        #[error(
+            "the {module} module took the image out of the build's custody{}: it took the record \
+             of what was done through it, or put another tree in the place of the one it was \
+             handed. A step is held to what it declared by that record (Q-106), and the cache \
+             keeps its layer by it, so the build takes it, once a step, and no module does",
+            crate::plan::declared_as(declared.as_deref())
+        )]
+        Unrecorded {
+            /// Which module.
+            module: ModuleId,
+            /// Where the configuration asked for the step.
+            declared: Option<Box<Declared>>,
+        },
 
-    /// A module failed.
-    #[error("step {position} of {total}, {summary:?}{}", crate::plan::declared_as(.declared.as_deref()))]
-    Step {
-        /// Which step, counting from one.
-        position: usize,
-        /// How many there are.
-        total: usize,
-        /// What it was doing, in the module's own words.
-        summary: String,
-        /// Where the configuration asked for it (§6).
-        declared: Option<Box<Declared>>,
-        /// What the module said.
-        #[source]
-        source: atomos_modulekit::module::Error,
-    },
+        /// A module failed.
+        #[error("step {position} of {total}, {summary:?}{}", crate::plan::declared_as(declared.as_deref()))]
+        Step {
+            /// Which step, counting from one.
+            position: usize,
+            /// How many there are.
+            total: usize,
+            /// What it was doing, in the module's own words.
+            summary: String,
+            /// Where the configuration asked for it (§6).
+            declared: Option<Box<Declared>>,
+            /// What the module said.
+            #[source]
+            source: atomos_modulekit::module::Error,
+        },
 
-    /// A declared action reads a download no pin names: the build resolves
-    /// every download before a step runs, so a plan run without that is
-    /// refused before its first step, not at the action.
-    #[error(
-        "the declared action of {module} reads the download {name}, which no pin names: the build \
-         resolves every download -- as the lock list pins it, or fetched and pinned -- before \
-         a step runs"
-    )]
-    Unpinned {
-        /// The declaring module.
-        module: ModuleId,
-        /// The download, by its name.
-        name: String,
-    },
+        /// A declared action reads a download no pin names: the build resolves
+        /// every download before a step runs, so a plan run without that is
+        /// refused before its first step, not at the action.
+        #[error(
+            "the declared action of {module} reads the download {name}, which no pin names: the build \
+             resolves every download -- as the lock list pins it, or fetched and pinned -- before \
+             a step runs"
+        )]
+        Unpinned {
+            /// The declaring module.
+            module: ModuleId,
+            /// The download, by its name.
+            name: String,
+        },
 
-    /// A declared action that carries a legacy step's work as well --
-    /// packages, downloads, a program's writes anywhere -- which no realiser
-    /// does: refused before the first step, never run in part.
-    #[error(
-        "the declared action of {module} {carries} as well, which a legacy step does and no \
-         realiser: a module's declared action is its resources alone (roadmap M15.79), and the \
-         rest of its work is a step of its own"
-    )]
-    Mixed {
-        /// The declaring module.
-        module: ModuleId,
-        /// What it carries, in words.
-        carries: &'static str,
-    },
+        /// A declared action that carries a legacy step's work as well --
+        /// packages, downloads, a program's writes anywhere -- which no realiser
+        /// does: refused before the first step, never run in part.
+        #[error(
+            "the declared action of {module} {carries} as well, which a legacy step does and no \
+             realiser: a module's declared action is its resources alone (roadmap M15.79), and the \
+             rest of its work is a step of its own"
+        )]
+        Mixed {
+            /// The declaring module.
+            module: ModuleId,
+            /// What it carries, in words.
+            carries: &'static str,
+        },
+    }
 }
 
 /// The legacy step's work a declared action carries as well, in words:

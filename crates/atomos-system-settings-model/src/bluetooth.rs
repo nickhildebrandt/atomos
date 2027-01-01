@@ -82,12 +82,14 @@ pub(crate) fn all() -> Vec<Message> {
     ]
 }
 
-/// Why a state could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The reply's parameters are not `Watch`'s.
-    #[error("the Bluetooth service's reply is not its state")]
-    Malformed(#[source] atomos_json::Error),
+atomos_error::error! {
+    /// Why a state could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The reply's parameters are not `Watch`'s.
+        #[error("the Bluetooth service's reply is not its state")]
+        Malformed(#[source] atomos_json::Error),
+    }
 }
 
 /// An adapter, as `Watch` says it.

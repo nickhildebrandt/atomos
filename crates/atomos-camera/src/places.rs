@@ -19,35 +19,37 @@ const FOLDER: &str = "Camera";
 /// How many names a capture tries before it says it cannot be written.
 pub const ATTEMPTS: u32 = 100;
 
-/// Why no file could be made for a capture: by the folder's kind, never
-/// its path, which is below the person's home and so their content, which
-/// no journal entry holds (CONTRIBUTING §12d).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The folder could not be made.
-    #[error("the {} could not be made", folder(*.kind))]
-    Directory {
-        /// The kind of capture whose folder it is.
-        kind: Kind,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file could not be made.
-    #[error("a file in the {} could not be made", folder(*.kind))]
-    File {
-        /// The kind of capture the file is for.
-        kind: Kind,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Every name tried is taken.
-    #[error("{ATTEMPTS} names in the {} are taken", folder(*.kind))]
-    Taken {
-        /// The kind of capture whose folder it is.
-        kind: Kind,
-    },
+atomos_error::error! {
+    /// Why no file could be made for a capture: by the folder's kind, never
+    /// its path, which is below the person's home and so their content, which
+    /// no journal entry holds (CONTRIBUTING §12d).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The folder could not be made.
+        #[error("the {} could not be made", folder(*kind))]
+        Directory {
+            /// The kind of capture whose folder it is.
+            kind: Kind,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file could not be made.
+        #[error("a file in the {} could not be made", folder(*kind))]
+        File {
+            /// The kind of capture the file is for.
+            kind: Kind,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Every name tried is taken.
+        #[error("{ATTEMPTS} names in the {} are taken", folder(*kind))]
+        Taken {
+            /// The kind of capture whose folder it is.
+            kind: Kind,
+        },
+    }
 }
 
 /// The folder of a capture of `kind`, as an error says it: by its kind.

@@ -22,6 +22,7 @@ harness = false
 name = "owned"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The prefixes and families the route family's objects are said in, the
 # plan's own, so that what the kernel has and what the plan wants are
 # compared in one vocabulary (decisions 0121, 0364).
@@ -34,11 +35,8 @@ atomos-secret = { workspace = true }
 # Netlink's messages and the route family's (decisions 0121, 0312).
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, as every program says it.
-atomos-error = { workspace = true }
 # The kernel's own answers, asked on a socket of its route family
 # (`tests/kernel.rs`): the socket is atomos-syscall's (decision 0125).
 atomos-syscall = { workspace = true }

@@ -25,6 +25,7 @@ version = "51.0"
 # The one reader of command lines, whose model the program's tree is
 # declared in (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+atomos-error = { workspace = true }
 # The console host's name on the bus, built from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
@@ -44,14 +45,11 @@ atomos-systemd-client = { workspace = true }
 # every link read as a URI reference, a relative one resolved against the
 # shell's directory, by the one reader of them (RFC 3986).
 atomos-uri = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The Console's app ID read by the one grammar of an app's ID (decision
 # 0239).
 atomos-app-id = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

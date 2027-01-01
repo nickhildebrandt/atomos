@@ -98,21 +98,23 @@ pub struct Kept {
     gids: BTreeMap<u32, Name>,
 }
 
-/// One number kept for two names.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{name} and {holder} are both kept at the {what} identifier {identifier}: the lock list keeps \
-     a number for one name alone"
-)]
-pub struct Doubled {
-    /// `user` or `group`.
-    pub what: &'static str,
-    /// The name to be kept.
-    pub name: Name,
-    /// The name the number is kept for already.
-    pub holder: Name,
-    /// The number.
-    pub identifier: u32,
+atomos_error::error! {
+    /// One number kept for two names.
+    #[error(
+        "{name} and {holder} are both kept at the {what} identifier {identifier}: the lock list keeps \
+         a number for one name alone"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Doubled {
+        /// `user` or `group`.
+        pub what: &'static str,
+        /// The name to be kept.
+        pub name: Name,
+        /// The name the number is kept for already.
+        pub holder: Name,
+        /// The number.
+        pub identifier: u32,
+    }
 }
 
 impl Kept {
@@ -267,97 +269,99 @@ impl fmt::Display for Displaced {
     }
 }
 
-/// Why the identifiers cannot be given.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unallocated {
-    /// Every identifier of a range is taken.
-    #[error(
-        "every {what} identifier from {} to {} is taken, so {name} gets none: the project's lock \
-         list keeps a removed account's identifier until its line is dropped",
-        range.start(),
-        range.end()
-    )]
-    Full {
-        /// `user` or `group`.
-        what: &'static str,
-        /// The range.
-        range: RangeInclusive<u32>,
-        /// The account or group that gets none.
-        name: Name,
-    },
-    /// A name the base's fixed table makes, contributed again.
-    #[error(
-        "{name} is made by the base's fixed table, at {identifier}: a module needs it rather \
-         than making it again"
-    )]
-    Made {
-        /// The name.
-        name: Name,
-        /// Its identifier in the table.
-        identifier: u32,
-    },
-    /// A name contributed as an account and as a group: the account's own
-    /// group takes the account's name.
-    #[error(
-        "{name} is contributed as an account and as a group, and an account's own group takes \
-         the account's name"
-    )]
-    Own {
-        /// The name.
-        name: Name,
-    },
-    /// A fixed identifier other than the one the lock list keeps for the
-    /// name.
-    #[error(
-        "{name} is to have the {what} identifier {identifier}, and the project's lock list keeps \
-         {kept} for it: an identifier given stays until the project drops its line"
-    )]
-    Changed {
-        /// `user` or `group`.
-        what: &'static str,
-        /// The account or group.
-        name: Name,
-        /// The identifier it is to have.
-        identifier: u32,
-        /// The one the lock list keeps.
-        kept: u32,
-    },
-    /// A number the lock list would keep for two names.
-    #[error("the identifiers given cannot all be kept")]
-    Kept(#[source] Doubled),
-    /// The owner's table, unread.
-    #[error("the accounts' owner carries no table to give identifiers around")]
-    Table(#[source] Untabled),
-    /// A name, or a fixed identifier, no account database holds.
-    #[error("{name} cannot be written into the account databases")]
-    Unwritable {
-        /// The account or group.
-        name: Name,
-        /// Why.
-        #[source]
-        error: sysusers::Error,
-    },
-    /// One name contributed twice, differently.
-    #[error(
-        "{name} is contributed twice, differently: one contribution of a name, or the same again"
-    )]
-    Twice {
-        /// The name.
-        name: Name,
-    },
-    /// A fixed identifier that is another's already.
-    #[error("{name} is to have the {what} identifier {identifier}, which {holder} has")]
-    Taken {
-        /// `user` or `group`.
-        what: &'static str,
-        /// The account or group that asks for it.
-        name: Name,
-        /// The identifier.
-        identifier: u32,
-        /// Who has it: an entry of the base's fixed table, a name the lock
-        /// list keeps it for, or another contribution.
-        holder: String,
-    },
+atomos_error::error! {
+    /// Why the identifiers cannot be given.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unallocated {
+        /// Every identifier of a range is taken.
+        #[error(
+            "every {what} identifier from {} to {} is taken, so {name} gets none: the project's lock \
+             list keeps a removed account's identifier until its line is dropped",
+            range.start(),
+            range.end()
+        )]
+        Full {
+            /// `user` or `group`.
+            what: &'static str,
+            /// The range.
+            range: RangeInclusive<u32>,
+            /// The account or group that gets none.
+            name: Name,
+        },
+        /// A name the base's fixed table makes, contributed again.
+        #[error(
+            "{name} is made by the base's fixed table, at {identifier}: a module needs it rather \
+             than making it again"
+        )]
+        Made {
+            /// The name.
+            name: Name,
+            /// Its identifier in the table.
+            identifier: u32,
+        },
+        /// A name contributed as an account and as a group: the account's own
+        /// group takes the account's name.
+        #[error(
+            "{name} is contributed as an account and as a group, and an account's own group takes \
+             the account's name"
+        )]
+        Own {
+            /// The name.
+            name: Name,
+        },
+        /// A fixed identifier other than the one the lock list keeps for the
+        /// name.
+        #[error(
+            "{name} is to have the {what} identifier {identifier}, and the project's lock list keeps \
+             {kept} for it: an identifier given stays until the project drops its line"
+        )]
+        Changed {
+            /// `user` or `group`.
+            what: &'static str,
+            /// The account or group.
+            name: Name,
+            /// The identifier it is to have.
+            identifier: u32,
+            /// The one the lock list keeps.
+            kept: u32,
+        },
+        /// A number the lock list would keep for two names.
+        #[error("the identifiers given cannot all be kept")]
+        Kept(#[source] Doubled),
+        /// The owner's table, unread.
+        #[error("the accounts' owner carries no table to give identifiers around")]
+        Table(#[source] Untabled),
+        /// A name, or a fixed identifier, no account database holds.
+        #[error("{name} cannot be written into the account databases")]
+        Unwritable {
+            /// The account or group.
+            name: Name,
+            /// Why.
+            #[source]
+            error: sysusers::Error,
+        },
+        /// One name contributed twice, differently.
+        #[error(
+            "{name} is contributed twice, differently: one contribution of a name, or the same again"
+        )]
+        Twice {
+            /// The name.
+            name: Name,
+        },
+        /// A fixed identifier that is another's already.
+        #[error("{name} is to have the {what} identifier {identifier}, which {holder} has")]
+        Taken {
+            /// `user` or `group`.
+            what: &'static str,
+            /// The account or group that asks for it.
+            name: Name,
+            /// The identifier.
+            identifier: u32,
+            /// Who has it: an entry of the base's fixed table, a name the lock
+            /// list keeps it for, or another contribution.
+            holder: String,
+        },
+    }
 }
 
 /// What one allocation gave.

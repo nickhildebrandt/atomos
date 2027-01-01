@@ -43,12 +43,14 @@ impl fmt::Display for Card {
     }
 }
 
-/// Why a text is no card's identity.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{written:?} names no card: a card is named by {A_SOCKET}")]
-pub struct Unidentified {
-    /// The text as it was given.
-    pub written: String,
+atomos_error::error! {
+    /// Why a text is no card's identity.
+    #[error("{written:?} names no card: a card is named by {A_SOCKET}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unidentified {
+        /// The text as it was given.
+        pub written: String,
+    }
 }
 
 impl FromStr for Card {

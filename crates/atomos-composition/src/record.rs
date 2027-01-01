@@ -129,183 +129,185 @@ pub struct Attributes {
     pub sha256: Option<[u8; 32]>,
 }
 
-/// Why a composition cannot be made. Each refusal holds one of decision
-/// 0264's rules ([`Error::rule`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The graph refused: an edge to a node not given.
-    #[error("the composition's graph cannot be made")]
-    Graph(#[source] Box<atomos_graph::Error<Node>>),
+atomos_error::error! {
+    /// Why a composition cannot be made. Each refusal holds one of decision
+    /// 0264's rules ([`Error::rule`]).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The graph refused: an edge to a node not given.
+        #[error("the composition's graph cannot be made")]
+        Graph(#[source] Box<atomos_graph::Error<Node>>),
 
-    /// A node whose text reads back as another node.
-    #[error("the node {node} is written \"{text}\", which reads back as {read}")]
-    Spelling {
-        /// The node, by its structure.
-        node: String,
-        /// Its text.
-        text: String,
-        /// What the text reads back as, by its structure.
-        read: String,
-    },
+        /// A node whose text reads back as another node.
+        #[error("the node {node} is written \"{text}\", which reads back as {read}")]
+        Spelling {
+            /// The node, by its structure.
+            node: String,
+            /// Its text.
+            text: String,
+            /// What the text reads back as, by its structure.
+            read: String,
+        },
 
-    /// A node whose text reads as no node.
-    #[error("the node {node} has no text of its own")]
-    Unspelled {
-        /// The node, by its structure.
-        node: String,
-        /// Why its text reads as none.
-        #[source]
-        cause: NoNode,
-    },
+        /// A node whose text reads as no node.
+        #[error("the node {node} has no text of its own")]
+        Unspelled {
+            /// The node, by its structure.
+            node: String,
+            /// Why its text reads as none.
+            #[source]
+            cause: NoNode,
+        },
 
-    /// An edge its derivation may not draw.
-    #[error("\"{from} {relation} {to}\" is no edge {derivation} draws")]
-    Inadmissible {
-        /// Where it starts.
-        from: String,
-        /// Its relation.
-        relation: Relation,
-        /// Where it ends.
-        to: String,
-        /// What it says derived it.
-        derivation: &'static str,
-    },
+        /// An edge its derivation may not draw.
+        #[error("\"{from} {relation} {to}\" is no edge {derivation} draws")]
+        Inadmissible {
+            /// Where it starts.
+            from: String,
+            /// Its relation.
+            relation: Relation,
+            /// Where it ends.
+            to: String,
+            /// What it says derived it.
+            derivation: &'static str,
+        },
 
-    /// An edge whose derivation needs evidence and has none.
-    #[error("\"{from} {relation} {to}\" says no evidence, which {derivation} needs")]
-    Evidence {
-        /// Where it starts.
-        from: String,
-        /// Its relation.
-        relation: Relation,
-        /// Where it ends.
-        to: String,
-        /// Its derivation.
-        derivation: &'static str,
-    },
+        /// An edge whose derivation needs evidence and has none.
+        #[error("\"{from} {relation} {to}\" says no evidence, which {derivation} needs")]
+        Evidence {
+            /// Where it starts.
+            from: String,
+            /// Its relation.
+            relation: Relation,
+            /// Where it ends.
+            to: String,
+            /// Its derivation.
+            derivation: &'static str,
+        },
 
-    /// A group that is not an interface with members, each met by one.
-    #[error("{node} is no interface met by one of its members, but is held as a group of {needed}")]
-    Group {
-        /// The node.
-        node: String,
-        /// What it needs of its members, 0 for none.
-        needed: usize,
-    },
+        /// A group that is not an interface with members, each met by one.
+        #[error("{node} is no interface met by one of its members, but is held as a group of {needed}")]
+        Group {
+            /// The node.
+            node: String,
+            /// What it needs of its members, 0 for none.
+            needed: usize,
+        },
 
-    /// A file no component ships.
-    #[error("{file} has no owner: no component contains it")]
-    Unowned {
-        /// The file.
-        file: String,
-    },
+        /// A file no component ships.
+        #[error("{file} has no owner: no component contains it")]
+        Unowned {
+            /// The file.
+            file: String,
+        },
 
-    /// A file two components ship.
-    #[error("{file} has two owners, {first} and {second}")]
-    Owners {
-        /// The file.
-        file: String,
-        /// One owner.
-        first: String,
-        /// The other.
-        second: String,
-    },
+        /// A file two components ship.
+        #[error("{file} has two owners, {first} and {second}")]
+        Owners {
+            /// The file.
+            file: String,
+            /// One owner.
+            first: String,
+            /// The other.
+            second: String,
+        },
 
-    /// An object no resource claims.
-    #[error("{object} is claimed by no resource")]
-    Unclaimed {
-        /// The object.
-        object: String,
-    },
+        /// An object no resource claims.
+        #[error("{object} is claimed by no resource")]
+        Unclaimed {
+            /// The object.
+            object: String,
+        },
 
-    /// An object two resources claim.
-    #[error("{object} is claimed by two resources, {first} and {second}")]
-    Claims {
-        /// The object.
-        object: String,
-        /// One claimant.
-        first: String,
-        /// The other.
-        second: String,
-    },
+        /// An object two resources claim.
+        #[error("{object} is claimed by two resources, {first} and {second}")]
+        Claims {
+            /// The object.
+            object: String,
+            /// One claimant.
+            first: String,
+            /// The other.
+            second: String,
+        },
 
-    /// A resource that does not claim the object it is identified by.
-    #[error("{resource} does not claim the object it is identified by")]
-    Identity {
-        /// The resource.
-        resource: String,
-    },
+        /// A resource that does not claim the object it is identified by.
+        #[error("{resource} does not claim the object it is identified by")]
+        Identity {
+            /// The resource.
+            resource: String,
+        },
 
-    /// A path claimed by a resource that neither owns nor writes its file.
-    #[error("{resource} claims {object}, but neither ships nor writes {file}")]
-    Claimant {
-        /// The resource.
-        resource: String,
-        /// The path it claims.
-        object: String,
-        /// The file at that path.
-        file: String,
-    },
+        /// A path claimed by a resource that neither owns nor writes its file.
+        #[error("{resource} claims {object}, but neither ships nor writes {file}")]
+        Claimant {
+            /// The resource.
+            resource: String,
+            /// The path it claims.
+            object: String,
+            /// The file at that path.
+            file: String,
+        },
 
-    /// A node given two different sets of attributes.
-    #[error("{node} is given two different sets of attributes")]
-    Attributes {
-        /// The node.
-        node: String,
-    },
+        /// A node given two different sets of attributes.
+        #[error("{node} is given two different sets of attributes")]
+        Attributes {
+            /// The node.
+            node: String,
+        },
 
-    /// An attribute of a node of a kind that cannot have it.
-    #[error("{node} cannot have the attribute {attribute}")]
-    Attribute {
-        /// The node.
-        node: String,
-        /// The attribute's word.
-        attribute: &'static str,
-    },
+        /// An attribute of a node of a kind that cannot have it.
+        #[error("{node} cannot have the attribute {attribute}")]
+        Attribute {
+            /// The node.
+            node: String,
+            /// The attribute's word.
+            attribute: &'static str,
+        },
 
-    /// Attributes of a node the graph does not hold.
-    #[error("{node} has attributes, but is no node of the composition")]
-    Absent {
-        /// The node.
-        node: String,
-    },
+        /// Attributes of a node the graph does not hold.
+        #[error("{node} has attributes, but is no node of the composition")]
+        Absent {
+            /// The node.
+            node: String,
+        },
 
-    /// A writer that is no resource of the graph, does not claim the
-    /// file's path, or writes a file no package ships.
-    #[error(
-        "{writer} cannot be the writer of {file}: a writer is a resource that claims the file's \
-         path and decides it over a package's"
-    )]
-    Writer {
-        /// The file.
-        file: String,
-        /// The writer named.
-        writer: String,
-    },
+        /// A writer that is no resource of the graph, does not claim the
+        /// file's path, or writes a file no package ships.
+        #[error(
+            "{writer} cannot be the writer of {file}: a writer is a resource that claims the file's \
+             path and decides it over a package's"
+        )]
+        Writer {
+            /// The file.
+            file: String,
+            /// The writer named.
+            writer: String,
+        },
 
-    /// A resource for an account or a group a base or a package makes, by
-    /// the derivation `accounts`: a module states a need on it instead
-    /// (decision 0026 as decision 0300 amends it, [`crate::Accounts`]).
-    #[error("{resource} declares {object}, which {maker} makes: a module needs it instead")]
-    Made {
-        /// The resource.
-        resource: String,
-        /// The account or group.
-        object: String,
-        /// A package interface that makes it.
-        maker: String,
-    },
+        /// A resource for an account or a group a base or a package makes, by
+        /// the derivation `accounts`: a module states a need on it instead
+        /// (decision 0026 as decision 0300 amends it, [`crate::Accounts`]).
+        #[error("{resource} declares {object}, which {maker} makes: a module needs it instead")]
+        Made {
+            /// The resource.
+            resource: String,
+            /// The account or group.
+            object: String,
+            /// A package interface that makes it.
+            maker: String,
+        },
 
-    /// A provenance that names no module instance of the graph.
-    #[error(
-        "the provenance of {resource} names {instance}, which is no module instance of the composition"
-    )]
-    Provenance {
-        /// The resource.
-        resource: String,
-        /// What it names.
-        instance: String,
-    },
+        /// A provenance that names no module instance of the graph.
+        #[error(
+            "the provenance of {resource} names {instance}, which is no module instance of the composition"
+        )]
+        Provenance {
+            /// The resource.
+            resource: String,
+            /// What it names.
+            instance: String,
+        },
+    }
 }
 
 impl Error {
@@ -474,40 +476,42 @@ pub struct Composition {
     attributes: BTreeMap<Node, Attributes>,
 }
 
-/// Why a text is no composition record.
-#[derive(Debug, thiserror::Error)]
-pub enum Malformed {
-    /// A first line that is not the record's name.
-    #[error("line 1 of the record: {HEADER:?} was expected")]
-    Name,
+atomos_error::error! {
+    /// Why a text is no composition record.
+    #[derive(Debug)]
+    pub enum Malformed {
+        /// A first line that is not the record's name.
+        #[error("line 1 of the record: {HEADER:?} was expected")]
+        Name,
 
-    /// A line that is not the one the record has there.
-    #[error("line {line} of the record: {expected} was expected")]
-    Line {
-        /// Where, from 1.
-        line: usize,
-        /// What the record has there.
-        expected: &'static str,
-    },
+        /// A line that is not the one the record has there.
+        #[error("line {line} of the record: {expected} was expected")]
+        Line {
+            /// Where, from 1.
+            line: usize,
+            /// What the record has there.
+            expected: &'static str,
+        },
 
-    /// The graph's section, which is no graph's canonical form; its line
-    /// numbers count from the section's first line, the record's third.
-    #[error("the record's graph, whose first line is the record's third, cannot be read")]
-    Graph(#[source] atomos_graph::Malformed),
+        /// The graph's section, which is no graph's canonical form; its line
+        /// numbers count from the section's first line, the record's third.
+        #[error("the record's graph, whose first line is the record's third, cannot be read")]
+        Graph(#[source] atomos_graph::Malformed),
 
-    /// An attribute line that says no attribute of a node of the graph,
-    /// out of order, or a second time.
-    #[error("line {line} of the record: {why}")]
-    Attribute {
-        /// Where, from 1.
-        line: usize,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+        /// An attribute line that says no attribute of a node of the graph,
+        /// out of order, or a second time.
+        #[error("line {line} of the record: {why}")]
+        Attribute {
+            /// Where, from 1.
+            line: usize,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// A record in the form whose composition is refused.
-    #[error("the record holds no sound composition")]
-    Refused(#[source] Error),
+        /// A record in the form whose composition is refused.
+        #[error("the record holds no sound composition")]
+        Refused(#[source] Error),
+    }
 }
 
 /// The attributes, in their order in a record's line.

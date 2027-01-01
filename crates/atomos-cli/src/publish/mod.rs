@@ -70,7 +70,7 @@ pub(crate) mod store;
 use std::path::Path;
 use std::time::Duration;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_monotonic::{Clock, Monotonic};
 use atomos_output::Output;
 use atomos_terminal_text::Foreign;
@@ -125,13 +125,15 @@ pub(crate) fn command(
     let following = following(arguments.following.as_deref())?;
     let places = reading::places(arguments.config.as_deref())?;
     let [place] = places.as_slice() else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "a version is published to one machine, and this names {}: name the machine",
             places.len()
-        );
+        )));
     };
     let reading::Place::Machine { project, name, .. } = place else {
-        anyhow::bail!("a version is published to a machine of a project: name the machine's file");
+        return Err(Error::message(
+            "a version is published to a machine of a project: name the machine's file",
+        ));
     };
     // Its settings, held to it as every command that builds holds them,
     // before anybody is asked for a key or anything is written.
@@ -238,22 +240,25 @@ pub(crate) struct Asked<'a> {
 ///
 /// Any does not hold, saying how the machine is updated instead.
 fn pushable(config: &atomos_config::schema::Config, name: &str) -> Result<(), Error> {
-    anyhow::ensure!(
-        config.device_of().is_none(),
-        "{name} is a class, whose devices would answer with one key between them: it runs no \
+    if config.device_of().is_some() {
+        return Err(Error::message(format!(
+            "{name} is a class, whose devices would answer with one key between them: it runs no \
          receiver, and nothing is pushed to it -- its devices take their versions by their \
          installer stick"
-    );
-    anyhow::ensure!(
-        config.pushed().is_some(),
-        "{name} takes its versions by an installer stick alone -- no network reaches its \
+        )));
+    }
+    if config.pushed().is_none() {
+        return Err(Error::message(format!(
+            "{name} takes its versions by an installer stick alone -- no network reaches its \
          receiver (updates.reachable_from) -- and nothing is pushed to it"
-    );
-    anyhow::ensure!(
-        config.receives_pushes(),
-        "{name} has no vault to give its receiver the key its project made for it, so it runs \
+        )));
+    }
+    if !config.receives_pushes() {
+        return Err(Error::message(format!(
+            "{name} has no vault to give its receiver the key its project made for it, so it runs \
          no receiver, and nothing is pushed to it: update it by its installer stick"
-    );
+        )));
+    }
     Ok(())
 }
 
@@ -333,7 +338,9 @@ pub(crate) fn published(
     output: &Output,
 ) -> Result<String, Error> {
     let reading::Place::Machine { project, name, .. } = asked.place else {
-        anyhow::bail!("a version is published to a machine of a project: name the machine's file");
+        return Err(Error::message(
+            "a version is published to a machine of a project: name the machine's file",
+        ));
     };
     let project_name = project.project().name.value.clone();
     let administrator = signer(project, asked.key)?;
@@ -351,14 +358,15 @@ pub(crate) fn published(
     // which is to be there: a UKI their firmware would not start is never
     // signed for them.
     let certificate = install::finished::db_certificate(asked.place);
-    anyhow::ensure!(
-        certificate.is_file(),
-        "{} is not there, and a version is held to the db certificate its machine enrols: a \
+    if !certificate.is_file() {
+        return Err(Error::message(format!(
+            "{} is not there, and a version is held to the db certificate its machine enrols: a \
          UKI its firmware does not start is never signed for it -- the project's db key is in \
          its keys, above its machines' own, where `atomos init` made it, and `atomos key \
          create secure-boot-db` makes it for a project that has none",
-        certificate.display()
-    );
+            certificate.display()
+        )));
+    }
     // One publication to the machine at a time, from what it runs to the
     // prune: its store locked for all of it.
     let store = Store::at(asked.keys.join(store::DIRECTORY), store::LOCK_WAIT)?;
@@ -503,13 +511,13 @@ fn pushed_once(
 /// That `report` is of the machine `machine` of `project`: nothing is
 /// pushed to a machine that says it is another.
 fn held_to(report: &Report, (project, machine): (&str, &str)) -> Result<(), Error> {
-    anyhow::ensure!(
-        report.project == project && report.machine == machine,
-        "the machine reached says it is {} of {}, and this publishes {machine} of {project}: \
+    if !(report.project == project && report.machine == machine) {
+        return Err(Error::message(format!(
+            "the machine reached says it is {} of {}, and this publishes {machine} of {project}: \
          nothing is pushed -- name the machine's address with --at",
-        report.machine,
-        report.project
-    );
+            report.machine, report.project
+        )));
+    }
     Ok(())
 }
 
@@ -576,21 +584,21 @@ fn pushed(
     output.note(&format!("Push {} to {machine}", hop.version));
     match link.push(&files)? {
         Verdict::Written { version } if version == hop.version => Ok(statement),
-        Verdict::Written { version } => anyhow::bail!(
+        Verdict::Written { version } => Err(Error::message(format!(
             "{machine} says it wrote {version}, and {} was pushed",
             hop.version
-        ),
+        ))),
         // The writer's words, as every text of another is shown (§6b).
-        Verdict::Refused { said } => anyhow::bail!(
+        Verdict::Refused { said } => Err(Error::message(format!(
             "{machine} refused {}: {}",
             hop.version,
             Foreign::new(said.as_bytes()).quoted()
-        ),
-        Verdict::Failed { said } => anyhow::bail!(
+        ))),
+        Verdict::Failed { said } => Err(Error::message(format!(
             "{machine} could not write {}: {}",
             hop.version,
             Foreign::new(said.as_bytes()).quoted()
-        ),
+        ))),
     }
 }
 
@@ -654,11 +662,9 @@ fn signed_for(
             hop.version
         )
     };
-    anyhow::ensure!(
-        !read_kept(store::PLANNED)?.is_some_and(|planned| this_hop(&planned)),
-        "{}",
-        waiting()
-    );
+    if read_kept(store::PLANNED)?.is_some_and(|planned| this_hop(&planned)) {
+        return Err(Error::message(waiting()));
+    }
     let deadline = atomos_update::deadline::of(jiff::Timestamp::now(), CLASS);
     let manifest = store.described(
         publishing.whose,
@@ -683,7 +689,9 @@ fn signed_for(
         said.onto(output);
     }
     store::put(directory, &signed, counted.held_back)?;
-    anyhow::ensure!(!counted.held_back, "{}", waiting());
+    if counted.held_back {
+        return Err(Error::message(waiting()));
+    }
     Ok(signed.into_bytes())
 }
 
@@ -758,22 +766,21 @@ impl Waiting<'_> {
                     // a fall back: the machine did not start again yet,
                     // however often it was not reached meanwhile.
                     if let Admission::Held(why) = &report.admission {
-                        anyhow::bail!(
+                        return Err(Error::message(format!(
                             "{} did not start again into {version}: {why} -- {}",
                             report.machine,
                             atomos_update::quorum::WHAT_TO_DO
-                        );
+                        )));
                     }
                     let admitting = matches!(report.admission, Admission::Admitting(_));
                     if report.version == version {
                         away = true;
                     } else if away && report.boot == Boot::Good && !admitting {
-                        anyhow::bail!(
+                        return Err(Error::message(format!(
                             "{} fell back to {}: {version} did not complete a start -- its \
                              journal says why",
-                            report.machine,
-                            report.version
-                        );
+                            report.machine, report.version
+                        )));
                     }
                     let admitting = match &report.admission {
                         Admission::Admitting(why) => format!("; it admits its restart: {why}"),
@@ -811,12 +818,13 @@ impl Waiting<'_> {
                     written: Some(pending),
                 });
             }
-            anyhow::ensure!(
-                !out_of_patience,
-                "the machine did not run {version}, marked good, within {} minutes; \
+            if out_of_patience {
+                return Err(Error::message(format!(
+                    "the machine did not run {version}, marked good, within {} minutes; \
                  last, {last}",
-                self.patience.settling.as_secs() / 60
-            );
+                    self.patience.settling.as_secs() / 60
+                )));
+            }
             self.output.note(&format!("Waiting for {version}: {last}"));
             self.clock.pause(self.patience.every);
         }
@@ -843,12 +851,13 @@ impl Waiting<'_> {
             let last = match &report.rejoin {
                 Rejoin::Unasked if restarted => "k3s starts".to_owned(),
                 Rejoin::None | Rejoin::Whole | Rejoin::Unasked => return Ok(report),
-                Rejoin::Short(why) if restarted => anyhow::bail!(
-                    "{} runs {}, and its cluster's quorum is not whole: {why} -- no other server \
+                Rejoin::Short(why) if restarted => {
+                    return Err(Error::message(format!(
+                        "{} runs {}, and its cluster's quorum is not whole: {why} -- no other server \
                      of its cluster is to be published to until it is",
-                    report.machine,
-                    report.version
-                ),
+                        report.machine, report.version
+                    )));
+                }
                 Rejoin::Short(why) => {
                     self.output.note(&format!(
                         "{} found its cluster's quorum short when it started: {why} -- its \
@@ -860,15 +869,16 @@ impl Waiting<'_> {
                 Rejoin::Rejoining(why) => why.clone(),
             };
             if self.clock.now() + self.patience.every > deadline {
-                anyhow::ensure!(
-                    !restarted,
-                    "{} runs {}, and was not back in its cluster with the quorum whole within {} \
+                if restarted {
+                    return Err(Error::message(format!(
+                        "{} runs {}, and was not back in its cluster with the quorum whole within {} \
                      minutes; last, {last} -- no other server of its cluster is to be published \
                      to until it is",
-                    report.machine,
-                    report.version,
-                    self.patience.rejoining.as_secs() / 60
-                );
+                        report.machine,
+                        report.version,
+                        self.patience.rejoining.as_secs() / 60
+                    )));
+                }
                 self.output.note(&format!(
                     "{} is still looking at its cluster: {last} -- its restart waits for the \
                      quorum itself",

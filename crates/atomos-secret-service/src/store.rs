@@ -149,117 +149,119 @@ pub const LOGIN: &str = "login";
 /// The alias libsecret stores into where an app names no collection.
 pub const DEFAULT: &str = "default";
 
-/// Why a store's bytes, or its file, are not a store.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A sealed secret shorter than a seal's nonce and tag, which no
-    /// sealing writes.
-    #[error(
-        "the sealed secret at byte {at} is {length} bytes, shorter than a seal's nonce and tag"
-    )]
-    Short {
-        /// Where.
-        at: usize,
-        /// What it says.
-        length: usize,
-    },
-    /// The bytes end before what they say comes.
-    #[error("the store ends {needed} bytes before what it says comes, at byte {at}")]
-    Truncated {
-        /// Where.
-        at: usize,
-        /// How many more were needed.
-        needed: usize,
-    },
-    /// A text is not UTF-8.
-    #[error("a text at byte {at} is not UTF-8")]
-    Text {
-        /// Where.
-        at: usize,
-    },
-    /// A length or a count beyond the store's bounds.
-    #[error("{what} at byte {at} is {length}, beyond the store's {most}")]
-    Bound {
-        /// What it counts.
-        what: &'static str,
-        /// Where.
-        at: usize,
-        /// What it says.
-        length: usize,
-        /// The most there may be.
-        most: usize,
-    },
-    /// A name that is no element of an object path, or no app's id.
-    #[error("{name:?} is no {what}")]
-    Name {
-        /// What it names.
-        what: &'static str,
-        /// The name.
-        name: String,
-    },
-    /// Something out of the order the store is written in, or there
-    /// twice: a collection, an item's number, an attribute, an alias, an
-    /// app. Each is written in the order of its name, so that a store has
-    /// one writing.
-    #[error("{what} {name:?} is out of order or there twice")]
-    Order {
-        /// What.
-        what: &'static str,
-        /// Its name.
-        name: String,
-    },
-    /// An item numbered 0, or at or past its collection's next number.
-    #[error("item {number} of collection {collection} is numbered outside 1 to {next}")]
-    Numbered {
-        /// The collection.
-        collection: String,
-        /// The item's number.
-        number: u32,
-        /// The collection's next number.
-        next: u32,
-    },
-    /// An alias that names no collection.
-    #[error("the alias {alias} names {collection}, which is no collection")]
-    Dangling {
-        /// The alias.
-        alias: String,
-        /// What it names.
-        collection: String,
-    },
-    /// Bytes after the store's end.
-    #[error("{length} bytes come after the store's end")]
-    Trailing {
-        /// How many.
-        length: usize,
-    },
-    /// The file is not a store's: its first line is not [`MAGIC`]. Named,
-    /// as each of the file's errors, by its role, never by its path, which
-    /// is below the person's home and which the journal does not hold
-    /// (CONTRIBUTING §12d).
-    #[error("the secrets' store is not of the provider's format")]
-    Foreign,
-    /// The file's seal did not open: another key, or bytes changed.
-    #[error(
-        "the secrets' store did not open under the session's key: another key sealed it, or it \
-         was changed"
-    )]
-    Shut,
-    /// The file could not be read or written.
-    #[error("the secrets' store could not be {doing}")]
-    File {
-        /// What was being done: `read`, `written`.
-        doing: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The store could not be sealed.
-    #[error("the store could not be sealed")]
-    Unsealed(#[source] seal::Error),
-    /// The store's key is not proven on the disk, and nothing is sealed
-    /// under it ([`crate::unlock::Kept::proven`]).
-    #[error(transparent)]
-    Unproven(#[from] crate::unlock::Error),
+atomos_error::error! {
+    /// Why a store's bytes, or its file, are not a store.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A sealed secret shorter than a seal's nonce and tag, which no
+        /// sealing writes.
+        #[error(
+            "the sealed secret at byte {at} is {length} bytes, shorter than a seal's nonce and tag"
+        )]
+        Short {
+            /// Where.
+            at: usize,
+            /// What it says.
+            length: usize,
+        },
+        /// The bytes end before what they say comes.
+        #[error("the store ends {needed} bytes before what it says comes, at byte {at}")]
+        Truncated {
+            /// Where.
+            at: usize,
+            /// How many more were needed.
+            needed: usize,
+        },
+        /// A text is not UTF-8.
+        #[error("a text at byte {at} is not UTF-8")]
+        Text {
+            /// Where.
+            at: usize,
+        },
+        /// A length or a count beyond the store's bounds.
+        #[error("{what} at byte {at} is {length}, beyond the store's {most}")]
+        Bound {
+            /// What it counts.
+            what: &'static str,
+            /// Where.
+            at: usize,
+            /// What it says.
+            length: usize,
+            /// The most there may be.
+            most: usize,
+        },
+        /// A name that is no element of an object path, or no app's id.
+        #[error("{name:?} is no {what}")]
+        Name {
+            /// What it names.
+            what: &'static str,
+            /// The name.
+            name: String,
+        },
+        /// Something out of the order the store is written in, or there
+        /// twice: a collection, an item's number, an attribute, an alias, an
+        /// app. Each is written in the order of its name, so that a store has
+        /// one writing.
+        #[error("{what} {name:?} is out of order or there twice")]
+        Order {
+            /// What.
+            what: &'static str,
+            /// Its name.
+            name: String,
+        },
+        /// An item numbered 0, or at or past its collection's next number.
+        #[error("item {number} of collection {collection} is numbered outside 1 to {next}")]
+        Numbered {
+            /// The collection.
+            collection: String,
+            /// The item's number.
+            number: u32,
+            /// The collection's next number.
+            next: u32,
+        },
+        /// An alias that names no collection.
+        #[error("the alias {alias} names {collection}, which is no collection")]
+        Dangling {
+            /// The alias.
+            alias: String,
+            /// What it names.
+            collection: String,
+        },
+        /// Bytes after the store's end.
+        #[error("{length} bytes come after the store's end")]
+        Trailing {
+            /// How many.
+            length: usize,
+        },
+        /// The file is not a store's: its first line is not [`MAGIC`]. Named,
+        /// as each of the file's errors, by its role, never by its path, which
+        /// is below the person's home and which the journal does not hold
+        /// (CONTRIBUTING §12d).
+        #[error("the secrets' store is not of the provider's format")]
+        Foreign,
+        /// The file's seal did not open: another key, or bytes changed.
+        #[error(
+            "the secrets' store did not open under the session's key: another key sealed it, or it \
+             was changed"
+        )]
+        Shut,
+        /// The file could not be read or written.
+        #[error("the secrets' store could not be {doing}")]
+        File {
+            /// What was being done: `read`, `written`.
+            doing: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The store could not be sealed.
+        #[error("the store could not be sealed")]
+        Unsealed(#[source] seal::Error),
+        /// The store's key is not proven on the disk, and nothing is sealed
+        /// under it ([`crate::unlock::Kept::proven`]).
+        #[error(transparent)]
+        Unproven(#[from] crate::unlock::Error),
+    }
 }
 
 /// One secret of the person's, with what describes it.

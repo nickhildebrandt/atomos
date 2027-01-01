@@ -126,167 +126,169 @@ impl Plan {
     }
 }
 
-/// What can go wrong before anything is built.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A module cannot serve this configuration.
-    #[error("planning")]
-    Module(#[from] atomos_modulekit::module::Error),
+atomos_error::error! {
+    /// What can go wrong before anything is built.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A module cannot serve this configuration.
+        #[error("planning")]
+        Module(#[from] atomos_modulekit::module::Error),
 
-    /// Two steps that are the same work under the same name.
-    ///
-    /// Not an error about the cache — an error about the plan. Two identical
-    /// steps mean the second does nothing, and a build that silently does
-    /// nothing twice is one whose log does not describe it (§6a).
-    #[error(
-        "planning: {module} asks for the same work twice: {summary:?}{}. \
-         The second would do nothing, and a plan that lists it says otherwise",
-        declared_as(.declared.as_ref())
-    )]
-    Duplicate {
-        /// Which module.
-        module: ModuleId,
-        /// What it asked for twice.
-        summary: String,
-        /// Where the configuration asked for it the second time.
-        declared: Option<Declared>,
-    },
+        /// Two steps that are the same work under the same name.
+        ///
+        /// Not an error about the cache — an error about the plan. Two identical
+        /// steps mean the second does nothing, and a build that silently does
+        /// nothing twice is one whose log does not describe it (§6a).
+        #[error(
+            "planning: {module} asks for the same work twice: {summary:?}{}. \
+             The second would do nothing, and a plan that lists it says otherwise",
+            declared_as(declared.as_ref())
+        )]
+        Duplicate {
+            /// Which module.
+            module: ModuleId,
+            /// What it asked for twice.
+            summary: String,
+            /// Where the configuration asked for it the second time.
+            declared: Option<Declared>,
+        },
 
-    /// Steps that wait for each other in circles: declarations that cannot
-    /// all hold (Q-106).
-    #[error(
-        "planning: these steps wait for each other, and no order satisfies them: {}. A step's \
-         declared reads or writes are wrong, or a module's `after` contradicts what its steps \
-         touch -- nothing in the plan is guessed to break a circle",
-        waiting(.circles)
-    )]
-    Contradiction {
-        /// Each circle by its shortest way round: each step on it, the
-        /// step it waits for, and why.
-        circles: Vec<Vec<(String, String, String)>>,
-    },
+        /// Steps that wait for each other in circles: declarations that cannot
+        /// all hold (Q-106).
+        #[error(
+            "planning: these steps wait for each other, and no order satisfies them: {}. A step's \
+             declared reads or writes are wrong, or a module's `after` contradicts what its steps \
+             touch -- nothing in the plan is guessed to break a circle",
+            waiting(circles)
+        )]
+        Contradiction {
+            /// Each circle by its shortest way round: each step on it, the
+            /// step it waits for, and why.
+            circles: Vec<Vec<(String, String, String)>>,
+        },
 
-    /// A step wants a download no build could pin, or one name for two
-    /// files ([`crate::download`]).
-    #[error(
-        "planning: {module} wants the download {name:?}, {why}{}",
-        declared_as(.declared.as_ref())
-    )]
-    Download {
-        /// Which module.
-        module: ModuleId,
-        /// The download, by its name.
-        name: String,
-        /// What is wrong with it.
-        why: String,
-        /// Where the configuration asked for the step.
-        declared: Option<Declared>,
-    },
+        /// A step wants a download no build could pin, or one name for two
+        /// files ([`crate::download`]).
+        #[error(
+            "planning: {module} wants the download {name:?}, {why}{}",
+            declared_as(declared.as_ref())
+        )]
+        Download {
+            /// Which module.
+            module: ModuleId,
+            /// The download, by its name.
+            name: String,
+            /// What is wrong with it.
+            why: String,
+            /// Where the configuration asked for the step.
+            declared: Option<Declared>,
+        },
 
-    /// A step that runs programs in the build sandbox, and says nothing of
-    /// how much they may write (Q-308): one that installs packages, or one
-    /// of a module that builds from source.
-    #[error(
-        "planning: {module}'s step {summary:?}{} runs programs in the build sandbox and does \
-         not say how much they may write: every step that runs one declares its room \
-         (`Step::bounded`, Q-308), as it declares its limit",
-        declared_as(.declared.as_ref())
-    )]
-    Roomless {
-        /// Which module.
-        module: ModuleId,
-        /// The step.
-        summary: String,
-        /// Where the configuration asked for it.
-        declared: Option<Declared>,
-    },
+        /// A step that runs programs in the build sandbox, and says nothing of
+        /// how much they may write (Q-308): one that installs packages, or one
+        /// of a module that builds from source.
+        #[error(
+            "planning: {module}'s step {summary:?}{} runs programs in the build sandbox and does \
+             not say how much they may write: every step that runs one declares its room \
+             (`Step::bounded`, Q-308), as it declares its limit",
+            declared_as(declared.as_ref())
+        )]
+        Roomless {
+            /// Which module.
+            module: ModuleId,
+            /// The step.
+            summary: String,
+            /// Where the configuration asked for it.
+            declared: Option<Declared>,
+        },
 
-    /// A module that both declares resources and plans legacy steps: a
-    /// module moves to `declare` whole, its legacy part going in the same
-    /// change (decision 0275; roadmap M3.137's ratchet, M15.79).
-    #[error(
-        "planning: {module} declares resources and plans legacy steps besides: a module is \
-         realised by its declarations or by its legacy steps, never by both"
-    )]
-    Twofold {
-        /// Which module.
-        module: ModuleId,
-    },
+        /// A module that both declares resources and plans legacy steps: a
+        /// module moves to `declare` whole, its legacy part going in the same
+        /// change (decision 0275; roadmap M3.137's ratchet, M15.79).
+        #[error(
+            "planning: {module} declares resources and plans legacy steps besides: a module is \
+             realised by its declarations or by its legacy steps, never by both"
+        )]
+        Twofold {
+            /// Which module.
+            module: ModuleId,
+        },
 
-    /// A module declares a resource no realiser of the build makes
-    /// (`atomos_composition::realisers::Realisers::built`) -- of a kind none
-    /// makes, or of a form its kind's realiser does not make -- refused
-    /// before anything is built rather than when its action runs.
-    #[error("planning: {module} declares {resource}, which no realiser makes yet: {why}")]
-    Unrealised {
-        /// Which module.
-        module: ModuleId,
-        /// The resource, as its canonical term.
-        resource: String,
-        /// Why, as the realisers say it.
-        why: String,
-    },
+        /// A module declares a resource no realiser of the build makes
+        /// (`atomos_composition::realisers::Realisers::built`) -- of a kind none
+        /// makes, or of a form its kind's realiser does not make -- refused
+        /// before anything is built rather than when its action runs.
+        #[error("planning: {module} declares {resource}, which no realiser makes yet: {why}")]
+        Unrealised {
+            /// Which module.
+            module: ModuleId,
+            /// The resource, as its canonical term.
+            resource: String,
+            /// Why, as the realisers say it.
+            why: String,
+        },
 
-    /// Something a step says it reads could not be read.
-    #[error("planning: {name:?}, which a step reads{}", declared_as(.declared.as_ref()))]
-    Unreadable {
-        /// The path as the configuration wrote it.
-        name: String,
-        /// Where the configuration named it.
-        declared: Option<Declared>,
-        /// What the tree said.
-        #[source]
-        source: Box<sources::Error>,
-    },
+        /// Something a step says it reads could not be read.
+        #[error("planning: {name:?}, which a step reads{}", declared_as(declared.as_ref()))]
+        Unreadable {
+            /// The path as the configuration wrote it.
+            name: String,
+            /// Where the configuration named it.
+            declared: Option<Declared>,
+            /// What the tree said.
+            #[source]
+            source: Box<sources::Error>,
+        },
 
-    /// A step reads something nobody gathered.
-    ///
-    /// Only possible if the plan was derived from a different set of sources
-    /// than the one [`Answers::gather`] saw — and keying the step as if it read nothing
-    /// is exactly the defect auxiliary inputs exist to prevent, so it is said
-    /// rather than papered over.
-    #[error(
-        "planning: {module} reads {name:?} and nothing gathered it. The plan and the sources it \
-         was derived from do not match"
-    )]
-    Ungathered {
-        /// Which module.
-        module: ModuleId,
-        /// What it says it reads.
-        name: String,
-    },
+        /// A step reads something nobody gathered.
+        ///
+        /// Only possible if the plan was derived from a different set of sources
+        /// than the one [`Answers::gather`] saw — and keying the step as if it read nothing
+        /// is exactly the defect auxiliary inputs exist to prevent, so it is said
+        /// rather than papered over.
+        #[error(
+            "planning: {module} reads {name:?} and nothing gathered it. The plan and the sources it \
+             was derived from do not match"
+        )]
+        Ungathered {
+            /// Which module.
+            module: ModuleId,
+            /// What it says it reads.
+            name: String,
+        },
 
-    /// Answers of one registry derived with another: a module of the
-    /// registry the plan is derived with that was never asked, or one that
-    /// was asked and that registry does not have.
-    ///
-    /// Only possible where a caller hands [`Answers::derive`] a registry other
-    /// than the one [`Answers::of`] asked -- and a module whose steps are taken
-    /// as none because nobody asked it is a plan that leaves its work out
-    /// unsaid, so it is said rather than papered over.
-    #[error(
-        "planning: the modules asked for their steps and the registry the plan is derived with \
-         part at {module}. The plan and the answers it was derived from are of two registries"
-    )]
-    Unasked {
-        /// The first module the two part at.
-        module: ModuleId,
-    },
+        /// Answers of one registry derived with another: a module of the
+        /// registry the plan is derived with that was never asked, or one that
+        /// was asked and that registry does not have.
+        ///
+        /// Only possible where a caller hands [`Answers::derive`] a registry other
+        /// than the one [`Answers::of`] asked -- and a module whose steps are taken
+        /// as none because nobody asked it is a plan that leaves its work out
+        /// unsaid, so it is said rather than papered over.
+        #[error(
+            "planning: the modules asked for their steps and the registry the plan is derived with \
+             part at {module}. The plan and the answers it was derived from are of two registries"
+        )]
+        Unasked {
+            /// The first module the two part at.
+            module: ModuleId,
+        },
 
-    /// Answers planned against one generated material derived with
-    /// auxiliary inputs holding another.
-    ///
-    /// Only possible where a caller hands [`Answers::derive`] auxiliary
-    /// inputs other than the ones [`Answers::gather`] made of them -- and a
-    /// step keyed as if it were planned against material it was not planned
-    /// against is two builds of two keys served one step, the cache defect
-    /// generated material reaches the keys to prevent (decision 0013), so it
-    /// is said rather than papered over.
-    #[error(
-        "planning: the modules were asked for their steps against other generated material than \
-         the plan is derived with. The plan and the answers it was derived from are of two builds"
-    )]
-    Ungenerated,
+        /// Answers planned against one generated material derived with
+        /// auxiliary inputs holding another.
+        ///
+        /// Only possible where a caller hands [`Answers::derive`] auxiliary
+        /// inputs other than the ones [`Answers::gather`] made of them -- and a
+        /// step keyed as if it were planned against material it was not planned
+        /// against is two builds of two keys served one step, the cache defect
+        /// generated material reaches the keys to prevent (decision 0013), so it
+        /// is said rather than papered over.
+        #[error(
+            "planning: the modules were asked for their steps against other generated material than \
+             the plan is derived with. The plan and the answers it was derived from are of two builds"
+        )]
+        Ungenerated,
+    }
 }
 
 /// Everything a plan needs that the configuration does not contain.

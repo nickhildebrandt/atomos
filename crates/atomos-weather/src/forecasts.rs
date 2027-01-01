@@ -54,34 +54,36 @@ pub fn deadline(method: Method) -> Duration {
     }
 }
 
-/// Why no forecast came.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The service's socket could not be connected to: no service runs.
-    #[error("the forecast service at {path} could not be reached")]
-    Unreachable {
-        /// The socket.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: connection::Error,
-    },
-    /// The call was not answered, or its answer could not be read.
-    #[error("the forecast service did not answer {method}")]
-    Unanswered {
-        /// The method called.
-        method: &'static str,
-        /// Why.
-        #[source]
-        source: connection::Error,
-    },
-    /// The service answered no forecast: one of its interface's errors,
-    /// or an answer the engine does not read as one.
-    #[error("the forecast service answered no forecast")]
-    Answered(#[source] forecast::Error),
-    /// The thread that asked ended by a panic.
-    #[error("the call of the forecast service ended by a panic")]
-    Panicked,
+atomos_error::error! {
+    /// Why no forecast came.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The service's socket could not be connected to: no service runs.
+        #[error("the forecast service at {path} could not be reached", path = path.display())]
+        Unreachable {
+            /// The socket.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: connection::Error,
+        },
+        /// The call was not answered, or its answer could not be read.
+        #[error("the forecast service did not answer {method}")]
+        Unanswered {
+            /// The method called.
+            method: &'static str,
+            /// Why.
+            #[source]
+            source: connection::Error,
+        },
+        /// The service answered no forecast: one of its interface's errors,
+        /// or an answer the engine does not read as one.
+        #[error("the forecast service answered no forecast")]
+        Answered(#[source] forecast::Error),
+        /// The thread that asked ended by a panic.
+        #[error("the call of the forecast service ended by a panic")]
+        Panicked,
+    }
 }
 
 /// The service: the socket it listens on.

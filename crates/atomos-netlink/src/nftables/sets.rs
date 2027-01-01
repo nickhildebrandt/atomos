@@ -196,27 +196,29 @@ impl Value {
     }
 }
 
-/// Why a key, a value of it or a set cannot be what it is asked to be.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A key of no field, of more than five, or longer than the kernel's
-    /// registers hold.
-    #[error("a set's key has between one and five fields, of 64 bytes at most")]
-    KeySize,
-    /// Values that are not one of each of the key's fields, in its order.
-    #[error("the values are not one of each of the key's fields, in its order")]
-    Fields,
-    /// Ranges of a key of several fields, which `nf_tables` holds by another
-    /// kind of set than atomos writes.
-    #[error("only a key of one field holds ranges")]
-    RangedConcatenation,
-    /// A range whose first value is beyond its last, or a value beyond the
-    /// key's.
-    #[error("a range's first value is beyond its last, or beyond the key's greatest")]
-    Range,
-    /// A set's name empty, longer than 255 bytes or holding a NUL.
-    #[error("a set's name has between 1 and 255 bytes and no NUL")]
-    Name,
+atomos_error::error! {
+    /// Why a key, a value of it or a set cannot be what it is asked to be.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A key of no field, of more than five, or longer than the kernel's
+        /// registers hold.
+        #[error("a set's key has between one and five fields, of 64 bytes at most")]
+        KeySize,
+        /// Values that are not one of each of the key's fields, in its order.
+        #[error("the values are not one of each of the key's fields, in its order")]
+        Fields,
+        /// Ranges of a key of several fields, which `nf_tables` holds by another
+        /// kind of set than atomos writes.
+        #[error("only a key of one field holds ranges")]
+        RangedConcatenation,
+        /// A range whose first value is beyond its last, or a value beyond the
+        /// key's.
+        #[error("a range's first value is beyond its last, or beyond the key's greatest")]
+        Range,
+        /// A set's name empty, longer than 255 bytes or holding a NUL.
+        #[error("a set's name has between 1 and 255 bytes and no NUL")]
+        Name,
+    }
 }
 
 /// A set's key: its fields, in order.

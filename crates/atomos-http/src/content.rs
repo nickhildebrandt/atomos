@@ -45,55 +45,57 @@ pub struct Piece {
     pub content: Range<usize>,
 }
 
-/// Why a content cannot be read on: its framing is broken, or it outgrew
-/// its reader's limits, or its connection closed before its end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A chunk's line that is no `chunk-size [ chunk-ext ] CRLF`.
-    #[error(
-        "a chunk's line is no size of hexadecimal digits with extensions and its end (RFC 9112 section 7.1)"
-    )]
-    ChunkLine,
-    /// A chunk's size of more than sixteen digits.
-    #[error("a chunk's size is written with more than 16 digits")]
-    ChunkSize,
-    /// A chunk's data not followed by a carriage return and a line feed.
-    #[error("a chunk's data is not followed by its line's end (RFC 9112 section 7.1)")]
-    ChunkEnd,
-    /// A line of the content's framing ended by a line feed alone.
-    #[error("a line of the content's framing ends in a line feed alone (RFC 9112 section 2.2)")]
-    BareLineFeed,
-    /// A carriage return that no line feed follows in the content's
-    /// framing.
-    #[error(
-        "a line of the content's framing holds a carriage return that no line feed follows (RFC 9112 section 2.2)"
-    )]
-    BareCarriageReturn,
-    /// Chunk extensions beyond the reader's limit, over the whole content.
-    #[error("the chunks' extensions hold more than {most} bytes")]
-    Extensions {
-        /// The limit.
-        most: usize,
-    },
-    /// Content beyond the reader's limit.
-    #[error("the content is longer than {most} bytes")]
-    Long {
-        /// The limit.
-        most: u64,
-    },
-    /// A trailer section that does not read as fields.
-    #[error("the trailer section is no fields")]
-    Trailers(#[source] Error),
-    /// A trailer that frames the message, routes it or rules its
-    /// connection.
-    #[error("the trailer section holds {name}, which is never a trailer (RFC 9110 section 6.5.1)")]
-    Untrailed {
-        /// The field's name.
-        name: &'static str,
-    },
-    /// The connection closed before the content's end.
-    #[error("the connection closed before the content's end")]
-    Truncated,
+atomos_error::error! {
+    /// Why a content cannot be read on: its framing is broken, or it outgrew
+    /// its reader's limits, or its connection closed before its end.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A chunk's line that is no `chunk-size [ chunk-ext ] CRLF`.
+        #[error(
+            "a chunk's line is no size of hexadecimal digits with extensions and its end (RFC 9112 section 7.1)"
+        )]
+        ChunkLine,
+        /// A chunk's size of more than sixteen digits.
+        #[error("a chunk's size is written with more than 16 digits")]
+        ChunkSize,
+        /// A chunk's data not followed by a carriage return and a line feed.
+        #[error("a chunk's data is not followed by its line's end (RFC 9112 section 7.1)")]
+        ChunkEnd,
+        /// A line of the content's framing ended by a line feed alone.
+        #[error("a line of the content's framing ends in a line feed alone (RFC 9112 section 2.2)")]
+        BareLineFeed,
+        /// A carriage return that no line feed follows in the content's
+        /// framing.
+        #[error(
+            "a line of the content's framing holds a carriage return that no line feed follows (RFC 9112 section 2.2)"
+        )]
+        BareCarriageReturn,
+        /// Chunk extensions beyond the reader's limit, over the whole content.
+        #[error("the chunks' extensions hold more than {most} bytes")]
+        Extensions {
+            /// The limit.
+            most: usize,
+        },
+        /// Content beyond the reader's limit.
+        #[error("the content is longer than {most} bytes")]
+        Long {
+            /// The limit.
+            most: u64,
+        },
+        /// A trailer section that does not read as fields.
+        #[error("the trailer section is no fields")]
+        Trailers(#[source] Error),
+        /// A trailer that frames the message, routes it or rules its
+        /// connection.
+        #[error("the trailer section holds {name}, which is never a trailer (RFC 9110 section 6.5.1)")]
+        Untrailed {
+            /// The field's name.
+            name: &'static str,
+        },
+        /// The connection closed before the content's end.
+        #[error("the connection closed before the content's end")]
+        Truncated,
+    }
 }
 
 /// Where a content's reading stands.
@@ -497,31 +499,33 @@ fn extended(mut bytes: &[u8]) -> bool {
     }
 }
 
-/// Why content could not be written as its framing says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritten {
-    /// More content than the length said.
-    #[error("the content is longer than the {length} bytes its Content-Length said")]
-    Excess {
-        /// The length said.
-        length: u64,
-    },
-    /// Less content than the length said, at its end.
-    #[error("the content ended {left} bytes short of its Content-Length")]
-    Short {
-        /// The bytes not written.
-        left: u64,
-    },
-    /// Trailers for a content that is not chunked.
-    #[error("trailers end a chunked content alone (RFC 9112 section 7.1.2)")]
-    Trailers,
-    /// A trailer that frames the message, routes it or rules its
-    /// connection.
-    #[error("the trailers hold {name}, which is never a trailer (RFC 9110 section 6.5.1)")]
-    Untrailed {
-        /// The field's name.
-        name: &'static str,
-    },
+atomos_error::error! {
+    /// Why content could not be written as its framing says.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unwritten {
+        /// More content than the length said.
+        #[error("the content is longer than the {length} bytes its Content-Length said")]
+        Excess {
+            /// The length said.
+            length: u64,
+        },
+        /// Less content than the length said, at its end.
+        #[error("the content ended {left} bytes short of its Content-Length")]
+        Short {
+            /// The bytes not written.
+            left: u64,
+        },
+        /// Trailers for a content that is not chunked.
+        #[error("trailers end a chunked content alone (RFC 9112 section 7.1.2)")]
+        Trailers,
+        /// A trailer that frames the message, routes it or rules its
+        /// connection.
+        #[error("the trailers hold {name}, which is never a trailer (RFC 9110 section 6.5.1)")]
+        Untrailed {
+            /// The field's name.
+            name: &'static str,
+        },
+    }
 }
 
 /// How far a content's writing has come.

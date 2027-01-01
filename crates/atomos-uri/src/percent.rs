@@ -83,12 +83,14 @@ pub const SEGMENT: Bare = UNRESERVED.with(b"!$&'()*+,;=:@");
 /// either.
 pub const TRASH_PATH: Bare = UNRESERVED.with(b"/");
 
-/// A `%` not followed by two hexadecimal digits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the `%` at byte {offset} is not followed by two hexadecimal digits")]
-pub struct Error {
-    /// Where the `%` stands, counted in bytes from the start of the input.
-    pub offset: usize,
+atomos_error::error! {
+    /// A `%` not followed by two hexadecimal digits.
+    #[error("the `%` at byte {offset} is not followed by two hexadecimal digits")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// Where the `%` stands, counted in bytes from the start of the input.
+        pub offset: usize,
+    }
 }
 
 /// The bytes `input` percent-decodes to.

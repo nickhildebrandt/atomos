@@ -68,34 +68,36 @@ impl Priority {
     }
 }
 
-/// Why a dlopen note's description is no list of libraries: each a
-/// sentence about "it", the note.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Not UTF-8 up to its NUL, or a NUL inside the text.
-    #[error("it is not text")]
-    NotText,
-    /// Not JSON.
-    #[error("it is not JSON")]
-    NotJson,
-    /// JSON, and not an array.
-    #[error("it is not a JSON array")]
-    NotArray,
-    /// An entry that is not an object.
-    #[error("an entry of it is not a JSON object")]
-    NotObject,
-    /// An entry without `soname`, or with an empty list of them.
-    #[error("an entry of it names no soname")]
-    NoSoname,
-    /// A soname that is not a string, or no file's name.
-    #[error("a soname of it is not a file's name")]
-    SonameUnnamed,
-    /// A `feature` or a `description` that is not a string.
-    #[error("a feature or a description of it is not a string")]
-    NotString,
-    /// A `priority` of none of the three words.
-    #[error("a priority of it is none of required, recommended and suggested")]
-    PriorityUnknown,
+atomos_error::error! {
+    /// Why a dlopen note's description is no list of libraries: each a
+    /// sentence about "it", the note.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Not UTF-8 up to its NUL, or a NUL inside the text.
+        #[error("it is not text")]
+        NotText,
+        /// Not JSON.
+        #[error("it is not JSON")]
+        NotJson,
+        /// JSON, and not an array.
+        #[error("it is not a JSON array")]
+        NotArray,
+        /// An entry that is not an object.
+        #[error("an entry of it is not a JSON object")]
+        NotObject,
+        /// An entry without `soname`, or with an empty list of them.
+        #[error("an entry of it names no soname")]
+        NoSoname,
+        /// A soname that is not a string, or no file's name.
+        #[error("a soname of it is not a file's name")]
+        SonameUnnamed,
+        /// A `feature` or a `description` that is not a string.
+        #[error("a feature or a description of it is not a string")]
+        NotString,
+        /// A `priority` of none of the three words.
+        #[error("a priority of it is none of required, recommended and suggested")]
+        PriorityUnknown,
+    }
 }
 
 /// The libraries a dlopen note's description `description` names, in its

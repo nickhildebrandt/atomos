@@ -122,28 +122,30 @@ pub struct Opening {
     pub opener: Opener,
 }
 
-/// Why a statement is no opening.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A statement of another ledger or kind.
-    #[error("the statement is no opening of an epoch of the drive's ledger ({LEDGER}/{KIND})")]
-    Namespace,
-    /// A field that is not the one an opening writes there.
-    #[error("field {place} of the opening is not `{expected}`, which an opening writes there")]
-    Order {
-        /// Its place among the fields, from one.
-        place: usize,
-        /// What an opening writes there: a key, or its end.
-        expected: &'static str,
-    },
-    /// A value its field does not hold.
-    #[error("the opening's `{key}` holds no {holds}")]
-    Value {
-        /// The field.
-        key: &'static str,
-        /// What it should hold.
-        holds: &'static str,
-    },
+atomos_error::error! {
+    /// Why a statement is no opening.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A statement of another ledger or kind.
+        #[error("the statement is no opening of an epoch of the drive's ledger ({LEDGER}/{KIND})")]
+        Namespace,
+        /// A field that is not the one an opening writes there.
+        #[error("field {place} of the opening is not `{expected}`, which an opening writes there")]
+        Order {
+            /// Its place among the fields, from one.
+            place: usize,
+            /// What an opening writes there: a key, or its end.
+            expected: &'static str,
+        },
+        /// A value its field does not hold.
+        #[error("the opening's `{key}` holds no {holds}")]
+        Value {
+            /// The field.
+            key: &'static str,
+            /// What it should hold.
+            holds: &'static str,
+        },
+    }
 }
 
 /// The fields an opening writes, in their order.
@@ -260,38 +262,40 @@ pub enum Accepted {
     },
 }
 
-/// Why a device refuses a log.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// Older than the last checkpoint the device saw, without an opening.
-    #[error(
-        "the log holds {offered} entries, fewer than the {held} the device saw, and opens no epoch"
-    )]
-    Older {
-        /// The entries the device saw.
-        held: u64,
-        /// The entries the log holds.
-        offered: u64,
-    },
-    /// Not an extension of the checkpoint it is held to: a fork.
-    #[error("the log does not extend the checkpoint it is held to: it is forked")]
-    Forked,
-    /// Of another epoch than the device's without its opening, or of
-    /// another than its opening opens.
-    #[error("the log is of an epoch no opening it carries opens")]
-    Unopened,
-    /// An opening of another space.
-    #[error("the opening is of another space")]
-    Space,
-    /// An opening of an epoch the device is in or has left.
-    #[error("the opening is of epoch {opens}, which the device is in or has left")]
-    Replayed {
-        /// The epoch it opens.
-        opens: Epoch,
-    },
-    /// An opening no signer of its kind vouches for.
-    #[error("no signer of the opening's kind vouches for it")]
-    Unvouched,
+atomos_error::error! {
+    /// Why a device refuses a log.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refused {
+        /// Older than the last checkpoint the device saw, without an opening.
+        #[error(
+            "the log holds {offered} entries, fewer than the {held} the device saw, and opens no epoch"
+        )]
+        Older {
+            /// The entries the device saw.
+            held: u64,
+            /// The entries the log holds.
+            offered: u64,
+        },
+        /// Not an extension of the checkpoint it is held to: a fork.
+        #[error("the log does not extend the checkpoint it is held to: it is forked")]
+        Forked,
+        /// Of another epoch than the device's without its opening, or of
+        /// another than its opening opens.
+        #[error("the log is of an epoch no opening it carries opens")]
+        Unopened,
+        /// An opening of another space.
+        #[error("the opening is of another space")]
+        Space,
+        /// An opening of an epoch the device is in or has left.
+        #[error("the opening is of epoch {opens}, which the device is in or has left")]
+        Replayed {
+            /// The epoch it opens.
+            opens: Epoch,
+        },
+        /// An opening no signer of its kind vouches for.
+        #[error("no signer of the opening's kind vouches for it")]
+        Unvouched,
+    }
 }
 
 /// Whether the log of `head` extends `first` by `proof`: every log extends

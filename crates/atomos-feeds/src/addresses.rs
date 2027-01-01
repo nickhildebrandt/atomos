@@ -12,16 +12,18 @@
 use std::collections::BTreeSet;
 use std::net::IpAddr;
 
-/// Why a version is no list of addresses a feed publishes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}, {text:?}, is no address of the internet's: {why}")]
-pub struct Error {
-    /// Its number, from one.
-    pub line: usize,
-    /// What it says, cut to 80 characters.
-    pub text: String,
-    /// What about it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a version is no list of addresses a feed publishes.
+    #[error("line {line}, {text:?}, is no address of the internet's: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// Its number, from one.
+        pub line: usize,
+        /// What it says, cut to 80 characters.
+        pub text: String,
+        /// What about it.
+        pub why: &'static str,
+    }
 }
 
 /// The addresses `text` lists, each once, in order.

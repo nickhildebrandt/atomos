@@ -366,14 +366,16 @@ impl Tool {
     }
 }
 
-/// A list out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{LIST}, line {line}: {why}")]
-pub struct Malformed {
-    /// The line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// A list out of its form.
+    #[error("{LIST}, line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// `stages` by their words, as a sentence lists them: `a, b and c`.
@@ -593,33 +595,35 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
     Ok(tools)
 }
 
-/// Why the list could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It is out of its form.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
-    /// Its header does not declare the columns a row is read by.
-    #[error("{LIST} does not declare the columns a row is read by")]
-    Undeclared(#[source] atomos_tsv::Undeclared),
-    /// A program the setup runs is not on the machine.
-    #[error("{program}, which the setup runs, is not found along PATH")]
-    Uninstalled {
-        /// Its name.
-        program: &'static str,
-    },
-    /// A program the setup runs could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] crate::process::Error),
+atomos_error::error! {
+    /// Why the list could not be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It is out of its form.
+        #[error(transparent)]
+        Malformed(#[from] Malformed),
+        /// Its header does not declare the columns a row is read by.
+        #[error("{LIST} does not declare the columns a row is read by")]
+        Undeclared(#[source] atomos_tsv::Undeclared),
+        /// A program the setup runs is not on the machine.
+        #[error("{program}, which the setup runs, is not found along PATH")]
+        Uninstalled {
+            /// Its name.
+            program: &'static str,
+        },
+        /// A program the setup runs could not be started or waited for.
+        #[error(transparent)]
+        Program(#[from] crate::process::Error),
+    }
 }
 
 /// The list in `path`, read.
@@ -1650,25 +1654,27 @@ fn pinned(host: &Host, program: Program) -> Program {
     }
 }
 
-/// Why a scheduled job could not have what it builds with.
-#[derive(Debug, thiserror::Error)]
-pub enum Unprovided {
-    /// The setup could not run.
-    #[error(transparent)]
-    Setup(#[from] Error),
-    /// The setup ran, and the machine still lacks something.
-    #[error(
-        "this machine lacks what the stage {stage} needs -- the release {pin} names, a tool of {LIST}, or root's part of it -- each said above, so the job builds nothing, with no other toolchain either"
-    )]
-    Lacking {
-        /// The stage.
-        stage: &'static str,
-        /// The pin, by its file's name.
-        pin: &'static str,
-    },
-    /// The checkout's pin names no release.
-    #[error("{0}: the job builds with the release the checkout pins, and with none other")]
-    Unpinned(String),
+atomos_error::error! {
+    /// Why a scheduled job could not have what it builds with.
+    #[derive(Debug)]
+    pub enum Unprovided {
+        /// The setup could not run.
+        #[error(transparent)]
+        Setup(#[from] Error),
+        /// The setup ran, and the machine still lacks something.
+        #[error(
+            "this machine lacks what the stage {stage} needs -- the release {pin} names, a tool of {LIST}, or root's part of it -- each said above, so the job builds nothing, with no other toolchain either"
+        )]
+        Lacking {
+            /// The stage.
+            stage: &'static str,
+            /// The pin, by its file's name.
+            pin: &'static str,
+        },
+        /// The checkout's pin names no release.
+        #[error("{0}: the job builds with the release the checkout pins, and with none other")]
+        Unpinned(String),
+    }
 }
 
 /// What a scheduled job builds with, provided before it builds: the person's

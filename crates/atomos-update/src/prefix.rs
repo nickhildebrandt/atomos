@@ -51,14 +51,16 @@ pub struct Prefix {
     pub written: Held,
 }
 
-/// A note that does not read: what was expected, at which line.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of the note of a system's beginning is not {expected}")]
-pub struct Unread {
-    /// Its number, from one.
-    pub line: usize,
-    /// What was expected there.
-    pub expected: &'static str,
+atomos_error::error! {
+    /// A note that does not read: what was expected, at which line.
+    #[error("line {line} of the note of a system's beginning is not {expected}")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unread {
+        /// Its number, from one.
+        pub line: usize,
+        /// What was expected there.
+        pub expected: &'static str,
+    }
 }
 
 impl Prefix {

@@ -189,116 +189,117 @@ struct Tested {
     keys: bool,
 }
 
-/// Why the compositor did not start or stopped.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// An argument it does not know.
-    #[error(
-        "unknown argument {0:?}; known: --check-every-frame, --frame-records, --count-keys, \
-         --headless, --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
-         --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH"
-    )]
-    Unknown(String),
-    /// `--device` without the path after it.
-    #[error("--device needs the path of a DRM device")]
-    NoDevicePath,
-    /// `--bus` without the address after it.
-    #[error("--bus needs the session bus's address, a D-Bus address such as unix:path=...")]
-    NoBusAddress,
-    /// `--session-target` without the unit after it.
-    #[error("--session-target needs the session's target, a unit such as atomos-desktop.target")]
-    NoSessionTarget,
-    /// A session's target named to a kiosk's compositor.
-    #[error("--session-target is a desktop's: a kiosk's program is started by its own unit")]
-    KioskSessionTarget,
-    /// A session's target named to a greeter's compositor.
-    #[error(
-        "--session-target is a desktop's: a greeter's session starts no person's session, the \
-         compositor of the session the login opens does"
-    )]
-    GreeterSessionTarget,
-    /// `--state` without the directory after it.
-    #[error("--state needs the directory the windows' layouts are kept in")]
-    NoStateDirectory,
-    /// `--state` with a directory that is not absolute.
-    #[error("--state needs an absolute path, not {0:?}")]
-    RelativeStateDirectory(PathBuf),
-    /// No runtime directory named.
-    #[error(
-        "no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of the \
-         unit's RuntimeDirectory=, is unset"
-    )]
-    NoRuntimeDirectory,
-    /// A runtime directory that is no absolute path.
-    #[error("RUNTIME_DIRECTORY needs an absolute path, not {0:?}")]
-    RelativeRuntimeDirectory(PathBuf),
-    /// Several runtime directories, which systemd joins with `:` where a
-    /// unit names more than one: the compositor binds in one alone.
-    #[error(
-        "RUNTIME_DIRECTORY names more than one directory, {0:?}, as systemd joins a unit's \
-         RuntimeDirectory= entries with ':': the compositor's unit names one"
-    )]
-    JoinedRuntimeDirectories(PathBuf),
-    /// `--administrator-key` without the chord after it.
-    #[error("--administrator-key needs a chord, as in Ctrl+Alt+F12")]
-    NoChord,
-    /// `--administrator-key` with what is no chord.
-    #[error(transparent)]
-    Chord(#[from] atomos_kiosk_options::Malformed),
-    /// `--blank-after` without the seconds after it.
-    #[error("--blank-after needs a number of seconds")]
-    NoSeconds,
-    /// `--blank-after` with what is no number of seconds.
-    #[error(transparent)]
-    Seconds(#[from] kiosk::NoSeconds),
-    /// An option of a kiosk's with no `--kiosk` after it.
-    #[error("{0} is a kiosk's, and needs --kiosk after it")]
-    NotKiosk(&'static str),
-    /// An argument after the one asked.
-    #[error("unexpected argument {0:?}")]
-    Unexpected(String),
-    /// The headless screen could not be made.
-    #[error(transparent)]
-    Headless(session::Error),
-    /// The DRM device could not be set up.
-    #[error(transparent)]
-    Kms(#[from] kms::Error),
-    /// No keymap could be compiled.
-    #[error(transparent)]
-    Keyboard(#[from] keyboard::Error),
-    /// The session in logind could not be had.
-    #[error(transparent)]
-    Logind(#[from] logind::Error),
-    /// The session failed.
-    #[error(transparent)]
-    Session(#[from] session::Error),
-    /// The filter against switching the consoles was not put in place.
-    #[error(transparent)]
-    Console(#[from] console::Error),
-    /// The process could not be made undumpable.
-    #[error("the compositor could not be made undumpable")]
-    Undumpable(#[source] atomos_syscall_process::Errno),
-    /// The C library's allocator did not take the threshold of what it
-    /// maps on its own.
-    #[error(
-        "the allocator did not take {} bytes as its threshold of what it maps alone",
-        MAPPED_FROM
-    )]
-    Allocator(#[source] atomos_syscall_process::Errno),
-    /// A desktop's lock's record could not be kept where its unit keeps
-    /// one: the session is not served without it.
-    #[error(transparent)]
-    Unkept(#[from] lock_record::Unkept),
-    /// The monotonic clock, which the headless screen's frames are timed
-    /// by, did not read.
-    #[error("the monotonic clock could not be read")]
-    Clock(#[from] atomos_syscall_process::Errno),
-    /// No socket could be bound.
-    #[error("no Wayland socket could be bound")]
-    Socket(#[source] atomos_wayland::socket::Unbound),
-    /// A kiosk's socket could not be opened to its group.
-    #[error("the kiosk's socket could not be opened to its group")]
-    SocketMode(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the compositor did not start or stopped.
+    #[derive(Debug)]
+    enum Error {
+        /// An argument it does not know.
+        #[error(
+            "unknown argument {0:?}; known: --check-every-frame, --frame-records, --count-keys, \
+             --headless, --device PATH, --bus ADDRESS, --session-target UNIT, --state DIRECTORY, \
+             --administrator-key CHORD, --blank-after SECONDS, --kiosk, --greeter, --drawing PATH"
+        )]
+        Unknown(String),
+        /// `--device` without the path after it.
+        #[error("--device needs the path of a DRM device")]
+        NoDevicePath,
+        /// `--bus` without the address after it.
+        #[error("--bus needs the session bus's address, a D-Bus address such as unix:path=...")]
+        NoBusAddress,
+        /// `--session-target` without the unit after it.
+        #[error("--session-target needs the session's target, a unit such as atomos-desktop.target")]
+        NoSessionTarget,
+        /// A session's target named to a kiosk's compositor.
+        #[error("--session-target is a desktop's: a kiosk's program is started by its own unit")]
+        KioskSessionTarget,
+        /// A session's target named to a greeter's compositor.
+        #[error(
+            "--session-target is a desktop's: a greeter's session starts no person's session, the \
+             compositor of the session the login opens does"
+        )]
+        GreeterSessionTarget,
+        /// `--state` without the directory after it.
+        #[error("--state needs the directory the windows' layouts are kept in")]
+        NoStateDirectory,
+        /// `--state` with a directory that is not absolute.
+        #[error("--state needs an absolute path, not {0:?}")]
+        RelativeStateDirectory(PathBuf),
+        /// No runtime directory named.
+        #[error(
+            "no runtime directory: RUNTIME_DIRECTORY, which systemd sets to the directory of the \
+             unit's RuntimeDirectory=, is unset"
+        )]
+        NoRuntimeDirectory,
+        /// A runtime directory that is no absolute path.
+        #[error("RUNTIME_DIRECTORY needs an absolute path, not {0:?}")]
+        RelativeRuntimeDirectory(PathBuf),
+        /// Several runtime directories, which systemd joins with `:` where a
+        /// unit names more than one: the compositor binds in one alone.
+        #[error(
+            "RUNTIME_DIRECTORY names more than one directory, {0:?}, as systemd joins a unit's \
+             RuntimeDirectory= entries with ':': the compositor's unit names one"
+        )]
+        JoinedRuntimeDirectories(PathBuf),
+        /// `--administrator-key` without the chord after it.
+        #[error("--administrator-key needs a chord, as in Ctrl+Alt+F12")]
+        NoChord,
+        /// `--administrator-key` with what is no chord.
+        #[error(transparent)]
+        Chord(#[from] atomos_kiosk_options::Malformed),
+        /// `--blank-after` without the seconds after it.
+        #[error("--blank-after needs a number of seconds")]
+        NoSeconds,
+        /// `--blank-after` with what is no number of seconds.
+        #[error(transparent)]
+        Seconds(#[from] kiosk::NoSeconds),
+        /// An option of a kiosk's with no `--kiosk` after it.
+        #[error("{0} is a kiosk's, and needs --kiosk after it")]
+        NotKiosk(&'static str),
+        /// An argument after the one asked.
+        #[error("unexpected argument {0:?}")]
+        Unexpected(String),
+        /// The headless screen could not be made.
+        #[error(transparent)]
+        Headless(session::Error),
+        /// The DRM device could not be set up.
+        #[error(transparent)]
+        Kms(#[from] kms::Error),
+        /// No keymap could be compiled.
+        #[error(transparent)]
+        Keyboard(#[from] keyboard::Error),
+        /// The session in logind could not be had.
+        #[error(transparent)]
+        Logind(#[from] logind::Error),
+        /// The session failed.
+        #[error(transparent)]
+        Session(#[from] session::Error),
+        /// The filter against switching the consoles was not put in place.
+        #[error(transparent)]
+        Console(#[from] console::Error),
+        /// The process could not be made undumpable.
+        #[error("the compositor could not be made undumpable")]
+        Undumpable(#[source] atomos_syscall_process::Errno),
+        /// The C library's allocator did not take the threshold of what it
+        /// maps on its own.
+        #[error(
+            "the allocator did not take {} bytes as its threshold of what it maps alone", MAPPED_FROM
+        )]
+        Allocator(#[source] atomos_syscall_process::Errno),
+        /// A desktop's lock's record could not be kept where its unit keeps
+        /// one: the session is not served without it.
+        #[error(transparent)]
+        Unkept(#[from] lock_record::Unkept),
+        /// The monotonic clock, which the headless screen's frames are timed
+        /// by, did not read.
+        #[error("the monotonic clock could not be read")]
+        Clock(#[from] atomos_syscall_process::Errno),
+        /// No socket could be bound.
+        #[error("no Wayland socket could be bound")]
+        Socket(#[source] atomos_wayland::socket::Unbound),
+        /// A kiosk's socket could not be opened to its group.
+        #[error("the kiosk's socket could not be opened to its group")]
+        SocketMode(#[source] std::io::Error),
+    }
 }
 
 fn main() -> ExitCode {
@@ -928,26 +929,28 @@ fn handed_bus(
         })
 }
 
-/// A bus the unit was handed that is not the person's own: said as an
-/// error, as the compositor then serves its privileged interfaces on no
-/// bus, and the session's target, where it was to start one, is not
-/// started -- so that the person's graphical session, and the session's
-/// infrastructure with it, is not.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the bus handed at {} is not the person's own socket, so the compositor serves its \
-     privileged interfaces on no bus{started}",
-    path.display()
-)]
-struct NotHers {
-    /// Where it was bound.
-    path: PathBuf,
-    /// What is not started on it, said after the interfaces: nothing where
-    /// no session's target was to be.
-    started: String,
-    /// Why it is not hers.
-    #[source]
-    unfit: atomos_syscall::fs::Unfit,
+atomos_error::error! {
+    /// A bus the unit was handed that is not the person's own: said as an
+    /// error, as the compositor then serves its privileged interfaces on no
+    /// bus, and the session's target, where it was to start one, is not
+    /// started -- so that the person's graphical session, and the session's
+    /// infrastructure with it, is not.
+    #[error(
+        "the bus handed at {} is not the person's own socket, so the compositor serves its \
+         privileged interfaces on no bus{started}",
+        path.display()
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct NotHers {
+        /// Where it was bound.
+        path: PathBuf,
+        /// What is not started on it, said after the interfaces: nothing where
+        /// no session's target was to be.
+        started: String,
+        /// Why it is not hers.
+        #[source]
+        unfit: atomos_syscall::fs::Unfit,
+    }
 }
 
 /// Serves the privileged interfaces on the session's bus at `address`, in

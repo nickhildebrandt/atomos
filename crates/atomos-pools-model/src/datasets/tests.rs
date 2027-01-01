@@ -62,27 +62,29 @@ impl Pool {
     }
 }
 
-/// Why the pool in memory refused a call, as ZFS would.
-#[derive(Debug, thiserror::Error)]
-enum Refused {
-    /// Whether a dataset is there was not asked.
-    #[error("not asked")]
-    NotAsked,
-    /// The record was not read.
-    #[error("not read")]
-    NotRead,
-    /// The record was not written: refused, or the power lost.
-    #[error("not written")]
-    NotWritten,
-    /// The dataset was not made: refused, or the power lost.
-    #[error("no room")]
-    NoRoom,
-    /// The dataset to make is there already.
-    #[error("{0} exists")]
-    Exists(String),
-    /// The dataset to make is below one that is not there.
-    #[error("{0} is not there")]
-    NoParent(String),
+atomos_error::error! {
+    /// Why the pool in memory refused a call, as ZFS would.
+    #[derive(Debug)]
+    enum Refused {
+        /// Whether a dataset is there was not asked.
+        #[error("not asked")]
+        NotAsked,
+        /// The record was not read.
+        #[error("not read")]
+        NotRead,
+        /// The record was not written: refused, or the power lost.
+        #[error("not written")]
+        NotWritten,
+        /// The dataset was not made: refused, or the power lost.
+        #[error("no room")]
+        NoRoom,
+        /// The dataset to make is there already.
+        #[error("{0} exists")]
+        Exists(String),
+        /// The dataset to make is below one that is not there.
+        #[error("{0} is not there")]
+        NoParent(String),
+    }
 }
 
 impl Store for Pool {

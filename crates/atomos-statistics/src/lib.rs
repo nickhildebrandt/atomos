@@ -53,9 +53,9 @@
 //!   coding, read against its first ([measurement
 //!   0578](../../../docs/measurements/0578-the-fault-table-coded-twice.md)).
 //!
-//! The crate depends on nothing of this project, and of others on
-//! `thiserror`'s derive alone: it is a leaf every side of the workspace may
-//! reach.
+//! The crate depends on nothing of this project but `atomos-error`, whose
+//! macro declares its errors, and on no other crate: it is a leaf every
+//! side of the workspace may reach.
 //!
 //! ```
 //! use atomos_statistics::{Level, Sample};

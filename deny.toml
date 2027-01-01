@@ -152,13 +152,17 @@ deny = [
     { crate = "inquire", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
     { crate = "ratatui", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
     { crate = "termion", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
-    # anyhow, the command line's alone (CONTRIBUTING.md §6): only atomos-cli, at
-    # the boundary where an error becomes what a person reads, and the manual's
-    # toolchain, which atomos-manual-build alone reaches, may depend on it, so no
-    # library can return its untyped error -- a crate without the dependency
-    # cannot name it (in place of the contract stage's scan of the manifests and
-    # the sources, decision 0259 §14).
-    { crate = "anyhow", wrappers = ["atomos-cli", "mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product" },
+    # anyhow and thiserror, replaced by atomos-error (D-20261227-1953-2,
+    # decision 0455): every error type is declared in atomos_error::error!, and
+    # the command line's error with its context is atomos_error::Error, so a
+    # crate that takes either again does not build, and a branch begun before
+    # the move is told so by name. The manual's toolchain, which
+    # atomos-manual-build alone reaches, still brings anyhow; GStreamer's
+    # bindings, handlebars and vello_common bring thiserror, its derive coming
+    # with it alone.
+    { crate = "anyhow", wrappers = ["mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "one way to make an error: atomos-error declares every error type and makes the command line's error with its context (D-20261227-1953-2, decision 0455); the manual's toolchain brings anyhow to atomos-manual-build, which links no product" },
+    { crate = "thiserror", wrappers = ["gstreamer", "gstreamer-pbutils", "gstreamer-video", "handlebars", "vello_common"], reason = "one way to make an error: atomos_error::error! declares every error type, its Display, Error and From (D-20261227-1953-2, decision 0455); foreign crates alone bring thiserror" },
+    { crate = "thiserror-impl", wrappers = ["thiserror"], reason = "thiserror's derive, under foreign crates alone: every error type is declared in atomos_error::error! (D-20261227-1953-2, decision 0455)" },
     # serde_json, adopted as atomos-json (decision 0007 as amended 2026-12-27,
     # roadmap M3.104): atomos's JSON is atomos-json's alone, so a crate that
     # takes serde_json again does not build, whatever it names, and a branch

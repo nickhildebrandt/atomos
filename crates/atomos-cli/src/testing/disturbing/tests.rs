@@ -2179,7 +2179,7 @@ const PROBED: &str = "TESTD probed ok networks:lease_names_reloaded/lan [network
 fn disturbed_once(
     what: Disturbance,
     (image, prober): (&mut Scripted, Option<&mut Scripted>),
-) -> Result<Disturbed, anyhow::Error> {
+) -> Result<Disturbed, atomos_error::Error> {
     let links = super::super::impairment::Conditions::default();
     // Without a prober the image's claims alone held first.
     let held_first = if prober.is_some() { PROBED } else { "" };
@@ -2443,11 +2443,11 @@ struct Restarted<'d> {
 }
 
 impl super::Asked for Restarted<'_> {
-    fn said(&self) -> Result<String, anyhow::Error> {
+    fn said(&self) -> Result<String, atomos_error::Error> {
         super::Asked::said(&self.line)
     }
 
-    fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
+    fn tell(&mut self, line: &str) -> Result<(), atomos_error::Error> {
         self.done.borrow_mut().push(format!("told {line}"));
         super::Asked::tell(&mut self.line, line)
     }
@@ -2457,7 +2457,7 @@ impl super::Asked for Restarted<'_> {
         waiting_for: &str,
         patience: std::time::Duration,
         enough: &dyn Fn(&str) -> bool,
-    ) -> Result<String, anyhow::Error> {
+    ) -> Result<String, atomos_error::Error> {
         super::Asked::until(&mut self.line, waiting_for, patience, enough)
     }
 
@@ -2466,7 +2466,7 @@ impl super::Asked for Restarted<'_> {
         line: &str,
         patience: std::time::Duration,
         answered: &dyn Fn(&str) -> bool,
-    ) -> Result<String, anyhow::Error> {
+    ) -> Result<String, atomos_error::Error> {
         self.done.borrow_mut().push(format!("told {line}"));
         self.within.push(patience);
         super::Asked::told(&mut self.line, line, patience, answered)
@@ -2480,7 +2480,7 @@ impl super::Asked for Restarted<'_> {
 /// The image's cables at a start alone, each pulled or plugged written
 /// in `done`: a start alone pulls none.
 impl Wire for Restarted<'_> {
-    fn cable(&mut self, card: usize, plugged: bool) -> Result<(), anyhow::Error> {
+    fn cable(&mut self, card: usize, plugged: bool) -> Result<(), atomos_error::Error> {
         let how = if plugged { "in" } else { "out" };
         self.done
             .borrow_mut()
@@ -2492,12 +2492,12 @@ impl Wire for Restarted<'_> {
 /// The image's hypervisor at a start alone, what it does written in
 /// `done`: whether a reboot it asks for starts it again in place.
 impl Hypervised for Restarted<'_> {
-    fn reset(&mut self) -> Result<(), anyhow::Error> {
+    fn reset(&mut self) -> Result<(), atomos_error::Error> {
         self.done.borrow_mut().push("image reset".to_owned());
         Ok(())
     }
 
-    fn reboots_in_place(&mut self, in_place: bool) -> Result<(), anyhow::Error> {
+    fn reboots_in_place(&mut self, in_place: bool) -> Result<(), atomos_error::Error> {
         let to = if in_place { "in place" } else { "to its end" };
         self.done.borrow_mut().push(format!("image reboots {to}"));
         Ok(())
@@ -2514,9 +2514,12 @@ struct Member<'d> {
 }
 
 impl super::Pausing for Member<'_> {
-    fn paused(&self, paused: bool) -> Result<(), anyhow::Error> {
+    fn paused(&self, paused: bool) -> Result<(), atomos_error::Error> {
         if paused && self.stuck {
-            anyhow::bail!("{}'s hypervisor: QMP refused stop", self.name);
+            return Err(atomos_error::Error::message(format!(
+                "{}'s hypervisor: QMP refused stop",
+                self.name
+            )));
         }
         let does = if paused { "stopped" } else { "goes on" };
         self.done.borrow_mut().push(format!("{} {does}", self.name));

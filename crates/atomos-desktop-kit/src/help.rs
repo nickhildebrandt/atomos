@@ -28,27 +28,29 @@ use crate::{toast, translation};
 /// contract stage holds this to).
 pub const DIRECTORY: &str = "/usr/share/doc/atomos/html";
 
-/// Why the manual's page could not be opened.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The page is not on the machine.
-    #[error("the manual's page {page} is not installed")]
-    Missing {
-        /// The page.
-        page: String,
-        /// What GIO said.
-        #[source]
-        source: glib::Error,
-    },
-    /// The page is there, and nothing could show it.
-    #[error("the manual's page {uri} could not be opened")]
-    Unopened {
-        /// The page.
-        uri: String,
-        /// What GTK said.
-        #[source]
-        source: glib::Error,
-    },
+atomos_error::error! {
+    /// Why the manual's page could not be opened.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The page is not on the machine.
+        #[error("the manual's page {page} is not installed")]
+        Missing {
+            /// The page.
+            page: String,
+            /// What GIO said.
+            #[source]
+            source: glib::Error,
+        },
+        /// The page is there, and nothing could show it.
+        #[error("the manual's page {uri} could not be opened")]
+        Unopened {
+            /// The page.
+            uri: String,
+            /// What GTK said.
+            #[source]
+            source: glib::Error,
+        },
+    }
 }
 
 impl Error {

@@ -965,23 +965,25 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
     }
 }
 
-/// Why a start asks no claim: what the daemon says instead, `TESTD
-/// nothing` and why ([`asked_of`]).
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-enum Unasked {
-    /// The start was handed both [`UNASKED`] and [`DEFERRED`].
-    #[error(
-        "TESTD nothing atomos.unasked and atomos.deferred were both handed: a start that asks \
-         no round has none to defer"
-    )]
-    BothHanded,
-    /// The claims' file could not be read: the path alone is said, and
-    /// nothing else (docs/boot/testd.md).
-    #[error("TESTD nothing {path} could not be read")]
-    Unreadable {
-        /// The claims' file.
-        path: String,
-    },
+atomos_error::error! {
+    /// Why a start asks no claim: what the daemon says instead, `TESTD
+    /// nothing` and why ([`asked_of`]).
+    #[derive(Debug, PartialEq, Eq)]
+    enum Unasked {
+        /// The start was handed both [`UNASKED`] and [`DEFERRED`].
+        #[error(
+            "TESTD nothing atomos.unasked and atomos.deferred were both handed: a start that asks \
+             no round has none to defer"
+        )]
+        BothHanded,
+        /// The claims' file could not be read: the path alone is said, and
+        /// nothing else (docs/boot/testd.md).
+        #[error("TESTD nothing {path} could not be read")]
+        Unreadable {
+            /// The claims' file.
+            path: String,
+        },
+    }
 }
 
 /// The claims a start asks, the file at `path` read -- or, where it asks

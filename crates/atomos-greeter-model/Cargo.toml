@@ -23,6 +23,7 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
 version = "48.7"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The desktop's one message type, which the greeter's messages are named by
 # (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of
 # GTK.
@@ -36,7 +37,6 @@ atomos-namespace = { workspace = true }
 # The login daemon's replies, read from the parameters Varlink's reader
 # hands over (decision 0136): a JSON object each.
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

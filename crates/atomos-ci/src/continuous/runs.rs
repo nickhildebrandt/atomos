@@ -81,27 +81,29 @@ impl Name {
     }
 }
 
-/// What makes a name no run's, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misread {
-    /// Neither form's parts.
-    #[error(
-        "{0:?} is none of <shard>-<revision>-<time>, diff-<from>-<to>-<time> and <crate>.<part>of<parts>-<revision>-<time>"
-    )]
-    Form(String),
-    /// A crate's part that is not `<crate>.<part>of<parts>`, the part
-    /// below the parts.
-    #[error("{0:?} names its crate's part otherwise than as <crate>.<part>of<parts>")]
-    Part(String),
-    /// A shard that is not two digits.
-    #[error("{0:?} names its shard otherwise than by two digits")]
-    Shard(String),
-    /// A revision that is not seven to forty hexadecimal digits.
-    #[error("{0:?} names a revision otherwise than by seven to forty hexadecimal digits")]
-    Revision(String),
-    /// A time that is not `YYYYMMDDTHHMM`.
-    #[error("{0:?} names its time otherwise than as YYYYMMDDTHHMM")]
-    Time(String),
+atomos_error::error! {
+    /// What makes a name no run's, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misread {
+        /// Neither form's parts.
+        #[error(
+            "{0:?} is none of <shard>-<revision>-<time>, diff-<from>-<to>-<time> and <crate>.<part>of<parts>-<revision>-<time>"
+        )]
+        Form(String),
+        /// A crate's part that is not `<crate>.<part>of<parts>`, the part
+        /// below the parts.
+        #[error("{0:?} names its crate's part otherwise than as <crate>.<part>of<parts>")]
+        Part(String),
+        /// A shard that is not two digits.
+        #[error("{0:?} names its shard otherwise than by two digits")]
+        Shard(String),
+        /// A revision that is not seven to forty hexadecimal digits.
+        #[error("{0:?} names a revision otherwise than by seven to forty hexadecimal digits")]
+        Revision(String),
+        /// A time that is not `YYYYMMDDTHHMM`.
+        #[error("{0:?} names its time otherwise than as YYYYMMDDTHHMM")]
+        Time(String),
+    }
 }
 
 /// The run a directory named `name` holds.

@@ -6,7 +6,7 @@
 //! `Deserialize`; then every other crate's derive (clap's `Parser`, `Args`,
 //! `Subcommand`, `ValueEnum`; zeroize's `Zeroize`, `ZeroizeOnDrop`) in the
 //! alphabetical order of its name, the path before it not counted; then
-//! the error derive, `thiserror::Error` or `Error`, last.
+//! a derive named `Error`, by any path, last.
 //!
 //! A `derive` inside a `cfg_attr` is a list of its own, held to the same
 //! order. A list whose names are not all paths -- a macro's `$trait` -- is
@@ -102,7 +102,7 @@ pub(crate) const RULE: Rule = Rule {
             name: "the error derive before another",
             files: &[(
                 "crates/atomos-ci/src/plan.rs",
-                "#[derive(thiserror::Error, Debug)]\nenum E {}\n",
+                "#[derive(errors::Error, Debug)]\nenum E {}\n",
             )],
             links: &[],
         },
@@ -145,7 +145,7 @@ pub(crate) const RULE: Rule = Rule {
                 "#[derive(\n    Debug,\n    Clone,\n    Copy,\n    PartialEq,\n    Eq,\n    PartialOrd,\n    \
                  Ord,\n    Hash,\n    Default,\n    Serialize,\n    serde::Deserialize,\n    \
                  clap::Args,\n    Parser,\n    ValueEnum,\n    Zeroize,\n    ZeroizeOnDrop,\n    \
-                 thiserror::Error,\n)]\nstruct A;\n",
+                 errors::Error,\n)]\nstruct A;\n",
             )],
             links: &[],
         },
@@ -418,7 +418,7 @@ mod tests {
         assert_eq!(rank("core::hash::Hash"), (0, 7, ""));
         assert_eq!(rank("serde::Deserialize"), (1, 1, ""));
         assert_eq!(rank("clap::ValueEnum"), (2, 0, "ValueEnum"));
-        assert_eq!(rank("thiserror::Error"), (3, 0, ""));
+        assert_eq!(rank("errors::Error"), (3, 0, ""));
         assert_eq!(rank("Error"), (3, 0, ""));
         let mut tiers: Vec<&str> = STD.iter().chain(&SERDE).copied().collect();
         tiers.extend(["Args", "Parser", "Error"]);
@@ -535,7 +535,7 @@ mod tests {
         "ValueEnum",
         "zeroize::Zeroize",
         "ZeroizeOnDrop",
-        "thiserror::Error",
+        "errors::Error",
     ];
 
     proptest! {

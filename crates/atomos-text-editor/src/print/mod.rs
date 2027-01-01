@@ -92,16 +92,18 @@ const PAGE_SETUP: &str = "page-setup";
 /// (`data/resources/styles/printing.xml`, in the program's resource).
 const PRINTING_SCHEME: &str = "printing";
 
-/// A print that failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// GTK's print operation failed, with the error it gave where it gave
-    /// one.
-    #[error("the print failed")]
-    Print(#[source] Option<glib::Error>),
-    /// The settings the person applied could not be kept.
-    #[error("the print settings could not be kept")]
-    Keep(#[source] glib::Error),
+atomos_error::error! {
+    /// A print that failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// GTK's print operation failed, with the error it gave where it gave
+        /// one.
+        #[error("the print failed")]
+        Print(#[source] Option<glib::Error>),
+        /// The settings the person applied could not be kept.
+        #[error("the print settings could not be kept")]
+        Keep(#[source] glib::Error),
+    }
 }
 
 impl Error {

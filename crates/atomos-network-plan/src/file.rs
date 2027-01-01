@@ -12,58 +12,60 @@ use crate::bridge::{PortFlag, Vlans};
 use crate::entities::{Addressing, Link, LinkKind, Plan};
 use crate::names::InterfaceName;
 
-/// Why a plan cannot be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bytes are no plan.
-    #[error("the network plan is not one: it is no JSON of a plan's form")]
-    Malformed(#[source] atomos_json::Error),
-    /// Something declared twice.
-    #[error("the network plan declares {what} twice")]
-    Twice {
-        /// What, with its name.
-        what: String,
-    },
-    /// A name nothing declares.
-    #[error("{what} names {name}, which the network plan does not declare")]
-    Undeclared {
-        /// Who names it.
-        what: String,
-        /// What it names.
-        name: String,
-    },
-    /// A reference to something of the wrong kind.
-    #[error("{what} names {name}, which is {found}: it has to be {wanted}")]
-    Mismatched {
-        /// Who names it.
-        what: String,
-        /// What it names.
-        name: String,
-        /// What that is.
-        found: &'static str,
-        /// What it has to be.
-        wanted: &'static str,
-    },
-    /// Links that are each other's lower links, or that each wait for
-    /// another to be made.
-    #[error(
-        "the network plan's links go round: {}. The kernel makes no such link",
-        .cycles.join("; ")
-    )]
-    Cycle {
-        /// Each cycle by its shortest way round, every link on it named:
-        /// "lab has the member tagged, tagged is on lab".
-        cycles: Vec<String>,
-    },
-    /// A number out of its protocol's bounds, or addresses of two families
-    /// where one is meant.
-    #[error("{what}: {why}")]
-    Unbounded {
-        /// What, with its name.
-        what: String,
-        /// Why it cannot be.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a plan cannot be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bytes are no plan.
+        #[error("the network plan is not one: it is no JSON of a plan's form")]
+        Malformed(#[source] atomos_json::Error),
+        /// Something declared twice.
+        #[error("the network plan declares {what} twice")]
+        Twice {
+            /// What, with its name.
+            what: String,
+        },
+        /// A name nothing declares.
+        #[error("{what} names {name}, which the network plan does not declare")]
+        Undeclared {
+            /// Who names it.
+            what: String,
+            /// What it names.
+            name: String,
+        },
+        /// A reference to something of the wrong kind.
+        #[error("{what} names {name}, which is {found}: it has to be {wanted}")]
+        Mismatched {
+            /// Who names it.
+            what: String,
+            /// What it names.
+            name: String,
+            /// What that is.
+            found: &'static str,
+            /// What it has to be.
+            wanted: &'static str,
+        },
+        /// Links that are each other's lower links, or that each wait for
+        /// another to be made.
+        #[error(
+            "the network plan's links go round: {}. The kernel makes no such link",
+            cycles.join("; ")
+        )]
+        Cycle {
+            /// Each cycle by its shortest way round, every link on it named:
+            /// "lab has the member tagged, tagged is on lab".
+            cycles: Vec<String>,
+        },
+        /// A number out of its protocol's bounds, or addresses of two families
+        /// where one is meant.
+        #[error("{what}: {why}")]
+        Unbounded {
+            /// What, with its name.
+            what: String,
+            /// Why it cannot be.
+            why: &'static str,
+        },
+    }
 }
 
 impl Plan {

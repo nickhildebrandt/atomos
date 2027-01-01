@@ -15,12 +15,14 @@ use std::collections::BTreeMap;
 /// 1,300, which keeps a response within an Ethernet frame.
 pub const LONGEST: usize = 1_300;
 
-/// A TXT record longer than [`LONGEST`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a TXT record of {length} bytes, more than the 1,300 kept")]
-pub struct Oversized {
-    /// How many bytes its data had.
-    pub length: usize,
+atomos_error::error! {
+    /// A TXT record longer than [`LONGEST`].
+    #[error("a TXT record of {length} bytes, more than the 1,300 kept")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Oversized {
+        /// How many bytes its data had.
+        pub length: usize,
+    }
 }
 
 /// The pairs of a TXT record.

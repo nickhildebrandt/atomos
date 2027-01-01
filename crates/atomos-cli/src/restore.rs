@@ -20,10 +20,10 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use anyhow::{Context as _, Error};
 use atomos_backup_moment::{FIRST_YEAR, Moment};
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{ORDER_FILE, Order, REPLACED};
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -78,20 +78,22 @@ pub(crate) fn ordered(
 ) -> Result<PathBuf, Error> {
     let places = reading::places(asked.config)?;
     let [place] = places.as_slice() else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "a restore is of one machine, and this names {}: name the machine",
             places.len()
-        );
+        )));
     };
     let reading::Place::Machine { project, name, .. } = place else {
-        anyhow::bail!("a restore is of a machine of a project: name the machine's file");
+        return Err(Error::message(
+            "a restore is of a machine of a project: name the machine's file",
+        ));
     };
     let config = project.alone(name, output)?.machine.config;
     let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{name} is backed up by no hub, so there is nothing to restore it from: a pool that \
              `holds: [backups]` at its site makes one (Q-454)"
-        );
+        )));
     };
     let (pools, at) = chosen(&config, asked, name)?;
     let keys = asked.keys.map_or_else(|| place.keys(), Path::to_path_buf);
@@ -99,21 +101,21 @@ pub(crate) fn ordered(
     let mut orders = carried(&file)?;
     let stamp = atomos_engine::moment::stamped(now);
     let order: Moment = stamp.parse().map_err(|_| {
-        anyhow::anyhow!(
+        Error::message(format!(
             "the clock says {stamp}, which no moment of the backup's is -- they are of the \
              years {FIRST_YEAR} to 9999: set the clock right, and order again"
-        )
+        ))
     })?;
     let mut said = Vec::new();
     for pool in &pools {
         let earlier = orders.iter().position(|known| known.pool() == pool);
         let new = if asked.confirm {
             let Some(Order::Restore { order, .. }) = earlier.map(|index| &orders[index]) else {
-                anyhow::bail!(
+                return Err(Error::message(format!(
                     "{} holds no restore of the pool {pool} to confirm: `atomos restore` \
                      without --confirm orders one",
                     file.display()
-                );
+                )));
             };
             said.push(format!(
                 "It confirms the restore {order} of the pool {pool}: what that kept \
@@ -179,29 +181,31 @@ fn chosen(
         asked.pools.to_vec()
     };
     for pool in &pools {
-        anyhow::ensure!(
-            config.pools.iter().any(|known| &known.name.value == pool),
-            "{name} has no pool called {pool:?}: it has {}",
-            config
-                .pools
-                .iter()
-                .map(|known| known.name.value.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        );
+        if !config.pools.iter().any(|known| &known.name.value == pool) {
+            return Err(Error::message(format!(
+                "{name} has no pool called {pool:?}: it has {}",
+                config
+                    .pools
+                    .iter()
+                    .map(|known| known.name.value.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )));
+        }
     }
     let Some(at) = asked.at else {
         return Ok((pools, None));
     };
-    anyhow::ensure!(
-        !asked.confirm,
-        "--at names the moment a restore puts back, and --confirm orders none"
-    );
+    if asked.confirm {
+        return Err(Error::message(
+            "--at names the moment a restore puts back, and --confirm orders none",
+        ));
+    }
     let moment = at.parse().map_err(|_| {
-        anyhow::anyhow!(
+        Error::message(format!(
             "{at:?} is not a moment as a backup's snapshot names one: YYYYMMDDTHHMMSSZ, in UTC, \
              as `atomos restore` and the hub's list say them -- 20261214T020000Z"
-        )
+        ))
     })?;
     Ok((pools, Some(moment)))
 }
@@ -219,12 +223,12 @@ fn carried(file: &Path) -> Result<Vec<Order>, Error> {
             continue;
         }
         orders.push(Order::read(line).map_err(|unordered| {
-            anyhow::anyhow!(
+            Error::message(format!(
                 "line {} of {} is no restore order: {}; take it away, and order again",
                 index + 1,
                 file.display(),
                 atomos_error::said(&unordered)
-            )
+            ))
         })?);
     }
     Ok(orders)
@@ -326,7 +330,7 @@ mod tests {
         keys: &Path,
         asked: (&[String], Option<&str>, bool),
         seconds: u64,
-    ) -> Result<String, anyhow::Error> {
+    ) -> Result<String, atomos_error::Error> {
         let (pools, at, confirm) = asked;
         let file = ordered(
             &Asked {

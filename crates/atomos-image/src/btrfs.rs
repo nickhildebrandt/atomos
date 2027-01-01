@@ -179,44 +179,46 @@ pub struct Written {
     pub pieces: Vec<(u64, Vec<u8>)>,
 }
 
-/// Why a filesystem was not written.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A partition too small for the chunks.
-    #[error("a partition of {bytes} bytes is smaller than a pool can be made on, {SMALLEST} bytes")]
-    TooSmall {
-        /// The partition's size.
-        bytes: u64,
-    },
-    /// A label the superblock has no room for.
-    #[error("the label {label:?} is longer than the 255 bytes a btrfs label holds")]
-    Label {
-        /// The label.
-        label: String,
-    },
-    /// A name no directory entry can hold.
-    #[error("{name:?} is not a name a subvolume can have: one to 255 bytes, no slash, no NUL")]
-    Name {
-        /// The name.
-        name: String,
-    },
-    /// One name twice: two entries of one directory under one name.
-    #[error("the subvolume {name:?} is named twice, and a directory holds a name once")]
-    Twice {
-        /// The name.
-        name: String,
-    },
-    /// More than a leaf of a tree holds.
-    #[error(
-        "{subvolumes} subvolume(s) with these names do not fit the one leaf the {tree} starts \
-         as; a pool is made with fewer, or shorter names"
-    )]
-    Full {
-        /// How many subvolumes were asked for.
-        subvolumes: usize,
-        /// Which tree overflowed.
-        tree: &'static str,
-    },
+atomos_error::error! {
+    /// Why a filesystem was not written.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// A partition too small for the chunks.
+        #[error("a partition of {bytes} bytes is smaller than a pool can be made on, {SMALLEST} bytes")]
+        TooSmall {
+            /// The partition's size.
+            bytes: u64,
+        },
+        /// A label the superblock has no room for.
+        #[error("the label {label:?} is longer than the 255 bytes a btrfs label holds")]
+        Label {
+            /// The label.
+            label: String,
+        },
+        /// A name no directory entry can hold.
+        #[error("{name:?} is not a name a subvolume can have: one to 255 bytes, no slash, no NUL")]
+        Name {
+            /// The name.
+            name: String,
+        },
+        /// One name twice: two entries of one directory under one name.
+        #[error("the subvolume {name:?} is named twice, and a directory holds a name once")]
+        Twice {
+            /// The name.
+            name: String,
+        },
+        /// More than a leaf of a tree holds.
+        #[error(
+            "{subvolumes} subvolume(s) with these names do not fit the one leaf the {tree} starts \
+             as; a pool is made with fewer, or shorter names"
+        )]
+        Full {
+            /// How many subvolumes were asked for.
+            subvolumes: usize,
+            /// Which tree overflowed.
+            tree: &'static str,
+        },
+    }
 }
 
 /// The metadata chunk's length for a device of this many bytes: a quarter of

@@ -37,37 +37,39 @@ use atomos_syscall_process::replacement::{self, Existing, Name};
 /// name nothing reads as what the directory was.
 pub const GONE: &str = ".gone";
 
-/// Why a directory was not taken away.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be renamed out of its name: it is there, as it was.
-    #[error("moving {} aside", path.display())]
-    Moved {
-        /// The directory.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The directory it is in could not be synced after the rename.
-    #[error("syncing {}", path.display())]
-    Synced {
-        /// The directory it is in.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What is at the path could not be removed.
-    #[error("taking away {}", path.display())]
-    Removed {
-        /// What could not be removed: a directory out of its name already,
-        /// where it was one being taken away.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a directory was not taken away.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be renamed out of its name: it is there, as it was.
+        #[error("moving {} aside", path.display())]
+        Moved {
+            /// The directory.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The directory it is in could not be synced after the rename.
+        #[error("syncing {}", path.display())]
+        Synced {
+            /// The directory it is in.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What is at the path could not be removed.
+        #[error("taking away {}", path.display())]
+        Removed {
+            /// What could not be removed: a directory out of its name already,
+            /// where it was one being taken away.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 impl Error {

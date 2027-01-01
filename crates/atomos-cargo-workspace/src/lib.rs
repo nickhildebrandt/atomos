@@ -48,38 +48,40 @@ pub mod manifest;
 pub mod members;
 pub mod origin;
 
-/// Why a manifest is refused: the one error of reading it ([`manifest`]),
-/// each refusal by the line it is on -- and the cause of a manifest's
-/// origin unread for its TOML ([`origin::Error::Toml`]), which the
-/// repository's rule of origins, the register of adopted code and the
-/// upstream watch are handed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A text TOML does not read: its line, and TOML's own error as its
-    /// cause.
-    #[error("line {line}, {text:?}, is no TOML")]
-    Unparsed {
-        /// Which, counting from one.
-        line: usize,
-        /// What it says.
-        text: String,
-        /// What TOML says of it, boxed: it carries the text it was read
-        /// from, and every error that holds this one would grow by it.
-        #[source]
-        source: Box<toml::de::Error>,
-    },
-    /// A line the reading refuses for its form.
-    #[error(
-        "line {line}, {text:?}, is {form}, which the reading of what a crate links does not know"
-    )]
-    Line {
-        /// Which, counting from one.
-        line: usize,
-        /// What it says.
-        text: String,
-        /// What it is.
-        form: &'static str,
-    },
+atomos_error::error! {
+    /// Why a manifest is refused: the one error of reading it ([`manifest`]),
+    /// each refusal by the line it is on -- and the cause of a manifest's
+    /// origin unread for its TOML ([`origin::Error::Toml`]), which the
+    /// repository's rule of origins, the register of adopted code and the
+    /// upstream watch are handed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A text TOML does not read: its line, and TOML's own error as its
+        /// cause.
+        #[error("line {line}, {text:?}, is no TOML")]
+        Unparsed {
+            /// Which, counting from one.
+            line: usize,
+            /// What it says.
+            text: String,
+            /// What TOML says of it, boxed: it carries the text it was read
+            /// from, and every error that holds this one would grow by it.
+            #[source]
+            source: Box<toml::de::Error>,
+        },
+        /// A line the reading refuses for its form.
+        #[error(
+            "line {line}, {text:?}, is {form}, which the reading of what a crate links does not know"
+        )]
+        Line {
+            /// Which, counting from one.
+            line: usize,
+            /// What it says.
+            text: String,
+            /// What it is.
+            form: &'static str,
+        },
+    }
 }
 
 impl Error {

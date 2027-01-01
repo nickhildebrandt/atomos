@@ -659,22 +659,24 @@ pub enum Scope {
 /// The word a scope's copy at another site ends with.
 const OTHER_SITE: &str = "other-site";
 
-/// Why a forced scope is none the endpoint has.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unscoped {
-    /// Words not one space apart, or a space before the first or after the
-    /// last.
-    #[error("its words are not one space apart, with none before or after")]
-    Spaced,
-    /// No scope's word, or the wrong number of words after it.
-    #[error("{} is no scope it has", asked_word(.0))]
-    Unknown(String),
-    /// A machine that is none.
-    #[error("{} is no machine", printable(.0))]
-    NoMachine(String),
-    /// A volume that is none.
-    #[error("{} is no volume", printable(.0))]
-    NoVolume(String),
+atomos_error::error! {
+    /// Why a forced scope is none the endpoint has.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unscoped {
+        /// Words not one space apart, or a space before the first or after the
+        /// last.
+        #[error("its words are not one space apart, with none before or after")]
+        Spaced,
+        /// No scope's word, or the wrong number of words after it.
+        #[error("{} is no scope it has", asked_word(.0))]
+        Unknown(String),
+        /// A machine that is none.
+        #[error("{} is no machine", printable(.0))]
+        NoMachine(String),
+        /// A volume that is none.
+        #[error("{} is no volume", printable(.0))]
+        NoVolume(String),
+    }
 }
 
 impl Scope {
@@ -849,56 +851,58 @@ pub enum Request {
     Resume(Remainder),
 }
 
-/// Why a line is no request the endpoint answers: in the words the endpoint
-/// refuses it with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unrequested {
-    /// Words not one space apart, or a space before the first or after the
-    /// last: a line of no one writing, whatever its words.
-    #[error("its words are not one space apart, with none before or after")]
-    Spaced,
-    /// A first word that is no request's, or none.
-    #[error("{} is no request it answers", asked_word(.0))]
-    Unanswered(String),
-    /// `list` with words after it.
-    #[error("list takes nothing")]
-    ListArity,
-    /// `send` with fewer than two words after it, or more than three.
-    #[error("send takes a dataset, a snapshot and a GUID")]
-    SendArity,
-    /// A dataset that is none.
-    #[error("{} is no dataset of the scope", printable(.0))]
-    NoDataset(String),
-    /// A snapshot that is none of the backup's.
-    #[error("{} is no snapshot of the backup's", printable(.0))]
-    NoSnapshot(String),
-    /// A GUID that is none.
-    #[error("{} is no GUID", printable(.0))]
-    NoGuid(String),
-    /// A volume that is none, or not the scope's.
-    #[error("{} is no volume of the scope", printable(.0))]
-    NoVolume(String),
-    /// `resume` with other than five words after it.
-    #[error(
-        "resume takes a snapshot, its GUID, the GUID it goes on from or -, an object and an offset"
-    )]
-    ResumeArity,
-    /// A snapshot a resumption names that is no snapshot's name of one
-    /// word.
-    #[error("{} is no snapshot's name of one word", printable(.0))]
-    NoSnapshotName(String),
-    /// A start a resumption goes on from that is neither a GUID nor `-`.
-    #[error("{} is neither a GUID nor -", printable(.0))]
-    NoStart(String),
-    /// An object's number a resumption names that is none.
-    #[error("{} is no object's number", printable(.0))]
-    NoObject(String),
-    /// An offset a resumption names that is none.
-    #[error("{} is no offset", printable(.0))]
-    NoOffset(String),
-    /// `resume` in a scope that is no copy's at another site.
-    #[error("a send is resumed only for a copy at another site")]
-    InSite,
+atomos_error::error! {
+    /// Why a line is no request the endpoint answers: in the words the endpoint
+    /// refuses it with.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unrequested {
+        /// Words not one space apart, or a space before the first or after the
+        /// last: a line of no one writing, whatever its words.
+        #[error("its words are not one space apart, with none before or after")]
+        Spaced,
+        /// A first word that is no request's, or none.
+        #[error("{} is no request it answers", asked_word(.0))]
+        Unanswered(String),
+        /// `list` with words after it.
+        #[error("list takes nothing")]
+        ListArity,
+        /// `send` with fewer than two words after it, or more than three.
+        #[error("send takes a dataset, a snapshot and a GUID")]
+        SendArity,
+        /// A dataset that is none.
+        #[error("{} is no dataset of the scope", printable(.0))]
+        NoDataset(String),
+        /// A snapshot that is none of the backup's.
+        #[error("{} is no snapshot of the backup's", printable(.0))]
+        NoSnapshot(String),
+        /// A GUID that is none.
+        #[error("{} is no GUID", printable(.0))]
+        NoGuid(String),
+        /// A volume that is none, or not the scope's.
+        #[error("{} is no volume of the scope", printable(.0))]
+        NoVolume(String),
+        /// `resume` with other than five words after it.
+        #[error(
+            "resume takes a snapshot, its GUID, the GUID it goes on from or -, an object and an offset"
+        )]
+        ResumeArity,
+        /// A snapshot a resumption names that is no snapshot's name of one
+        /// word.
+        #[error("{} is no snapshot's name of one word", printable(.0))]
+        NoSnapshotName(String),
+        /// A start a resumption goes on from that is neither a GUID nor `-`.
+        #[error("{} is neither a GUID nor -", printable(.0))]
+        NoStart(String),
+        /// An object's number a resumption names that is none.
+        #[error("{} is no object's number", printable(.0))]
+        NoObject(String),
+        /// An offset a resumption names that is none.
+        #[error("{} is no offset", printable(.0))]
+        NoOffset(String),
+        /// `resume` in a scope that is no copy's at another site.
+        #[error("a send is resumed only for a copy at another site")]
+        InSite,
+    }
 }
 
 /// The endpoint's refusal of a remainder whose field `refused` names is out
@@ -1098,68 +1102,70 @@ pub enum Listed {
     },
 }
 
-/// Why a line is none of the backup's list.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlisted {
-    /// None of the shapes a line has.
-    #[error(
-        "not `<pool>/<dataset>@atomos-<moment> <guid> <signature|->`, \
-         `<pool>/<dataset>#atomos-<moment> <guid>`, \
-         `<volume>@atomos-<moment> <guid> <generation> <signature>`, \
-         `<volume>#atomos-<moment> <guid>` or \
-         `deposit <pool>[/<dataset>] SHA256:<fingerprint> <share> <key> <signature>`"
-    )]
-    Unshaped,
-    /// Words not one space apart, or a space before the first or after the
-    /// last.
-    #[error("its words are not one space apart, with none before or after")]
-    Spaced,
-    /// A dataset that is none.
-    #[error("{0:?} is not a dataset as the machine names it, <pool>/<dataset>")]
-    NoDataset(String),
-    /// A volume that is none, or a dataset where only a volume's snapshot
-    /// carries a generation.
-    #[error("{0:?} is not a volume, a name")]
-    NoVolume(String),
-    /// A snapshot's or bookmark's name that is none of the backup's.
-    #[error("{0:?} is not a name of the backup's, atomos-YYYYMMDDTHHMMSSZ")]
-    NoSnapshot(String),
-    /// A GUID that is none.
-    #[error("{0:?} is not a GUID, a whole number from 1 without a leading zero")]
-    NoGuid(String),
-    /// A volume's snapshot listed without the generation it was taken in.
-    #[error("a volume's snapshot is listed with the generation it was taken in")]
-    Ungenerated,
-    /// A generation that is none.
-    #[error("{word:?} is not a generation")]
-    NoGeneration {
-        /// The word.
-        word: String,
-        /// Why.
-        #[source]
-        why: generation::Error,
-    },
-    /// A volume's snapshot listed without its signature, `-`.
-    #[error("a volume's snapshot is listed with its signature, never `-`")]
-    Unsigned,
-    /// A deposit listed without the machine's signature, `-`.
-    #[error("a deposit is listed with the signature of the machine whose key it is, never `-`")]
-    UnsignedDeposit,
-    /// A signature that is none: not quoted, as it may be long.
-    #[error("its signature is neither `-` nor standard base64 of fewer than 8192 bytes")]
-    NoSignature,
-    /// What a deposit opens that is neither a pool nor a dataset.
-    #[error(
-        "{0:?} is neither a pool's name nor a dataset as the machine names it, <pool>/<dataset>"
-    )]
-    NoOpens(String),
-    /// A deposit's last three words that are none: not quoted, as they are
-    /// long.
-    #[error(
-        "its deposit is not a key's fingerprint, `SHA256:` and 43 characters of base64, then the \
-         base64 of a share of 32 bytes and of a key wrapped in 48"
-    )]
-    NoDeposit,
+atomos_error::error! {
+    /// Why a line is none of the backup's list.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unlisted {
+        /// None of the shapes a line has.
+        #[error(
+            "not `<pool>/<dataset>@atomos-<moment> <guid> <signature|->`, \
+             `<pool>/<dataset>#atomos-<moment> <guid>`, \
+             `<volume>@atomos-<moment> <guid> <generation> <signature>`, \
+             `<volume>#atomos-<moment> <guid>` or \
+             `deposit <pool>[/<dataset>] SHA256:<fingerprint> <share> <key> <signature>`"
+        )]
+        Unshaped,
+        /// Words not one space apart, or a space before the first or after the
+        /// last.
+        #[error("its words are not one space apart, with none before or after")]
+        Spaced,
+        /// A dataset that is none.
+        #[error("{0:?} is not a dataset as the machine names it, <pool>/<dataset>")]
+        NoDataset(String),
+        /// A volume that is none, or a dataset where only a volume's snapshot
+        /// carries a generation.
+        #[error("{0:?} is not a volume, a name")]
+        NoVolume(String),
+        /// A snapshot's or bookmark's name that is none of the backup's.
+        #[error("{0:?} is not a name of the backup's, atomos-YYYYMMDDTHHMMSSZ")]
+        NoSnapshot(String),
+        /// A GUID that is none.
+        #[error("{0:?} is not a GUID, a whole number from 1 without a leading zero")]
+        NoGuid(String),
+        /// A volume's snapshot listed without the generation it was taken in.
+        #[error("a volume's snapshot is listed with the generation it was taken in")]
+        Ungenerated,
+        /// A generation that is none.
+        #[error("{word:?} is not a generation")]
+        NoGeneration {
+            /// The word.
+            word: String,
+            /// Why.
+            #[source]
+            why: generation::Error,
+        },
+        /// A volume's snapshot listed without its signature, `-`.
+        #[error("a volume's snapshot is listed with its signature, never `-`")]
+        Unsigned,
+        /// A deposit listed without the machine's signature, `-`.
+        #[error("a deposit is listed with the signature of the machine whose key it is, never `-`")]
+        UnsignedDeposit,
+        /// A signature that is none: not quoted, as it may be long.
+        #[error("its signature is neither `-` nor standard base64 of fewer than 8192 bytes")]
+        NoSignature,
+        /// What a deposit opens that is neither a pool nor a dataset.
+        #[error(
+            "{0:?} is neither a pool's name nor a dataset as the machine names it, <pool>/<dataset>"
+        )]
+        NoOpens(String),
+        /// A deposit's last three words that are none: not quoted, as they are
+        /// long.
+        #[error(
+            "its deposit is not a key's fingerprint, `SHA256:` and 43 characters of base64, then the \
+             base64 of a share of 32 bytes and of a key wrapped in 48"
+        )]
+        NoDeposit,
+    }
 }
 
 /// The shape of a list's line, by its words after the name: a bookmark's
@@ -1368,45 +1374,47 @@ pub struct List {
     pub entries: Vec<Listed>,
 }
 
-/// Why an answer to `list` is none of the backup's lists.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Mislisted {
-    /// Its last line is not ended: an answer cut short.
-    #[error("its last line has no end, as an answer cut short has none")]
-    Unended,
-    /// A line that is none of the list's.
-    #[error("its line {number} is no line of a backup's list")]
-    Line {
-        /// The line, from one.
-        number: usize,
-        /// What about it.
-        #[source]
-        why: Unlisted,
-    },
-    /// A bookmark in the hub's list.
-    #[error("its line {number} is a bookmark, which only a machine lists")]
-    Bookmark {
-        /// The line, from one.
-        number: usize,
-    },
-    /// A line naming what the sender's scope does not reach: a volume in a
-    /// machine's or the hub's list, a dataset, another volume or a deposit
-    /// in a home's.
-    #[error("its line {number} names what the scope does not reach")]
-    Foreign {
-        /// The line, from one.
-        number: usize,
-    },
-    /// A second deposit of what an earlier line's deposit opens: a list
-    /// holds one deposit of each pool and of each dataset with a key of its
-    /// own.
-    #[error("its line {number} deposits the key of {opens} again, where a list holds one of each")]
-    Deposited {
-        /// The line, from one.
-        number: usize,
-        /// What both deposits open.
-        opens: String,
-    },
+atomos_error::error! {
+    /// Why an answer to `list` is none of the backup's lists.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Mislisted {
+        /// Its last line is not ended: an answer cut short.
+        #[error("its last line has no end, as an answer cut short has none")]
+        Unended,
+        /// A line that is none of the list's.
+        #[error("its line {number} is no line of a backup's list")]
+        Line {
+            /// The line, from one.
+            number: usize,
+            /// What about it.
+            #[source]
+            why: Unlisted,
+        },
+        /// A bookmark in the hub's list.
+        #[error("its line {number} is a bookmark, which only a machine lists")]
+        Bookmark {
+            /// The line, from one.
+            number: usize,
+        },
+        /// A line naming what the sender's scope does not reach: a volume in a
+        /// machine's or the hub's list, a dataset, another volume or a deposit
+        /// in a home's.
+        #[error("its line {number} names what the scope does not reach")]
+        Foreign {
+            /// The line, from one.
+            number: usize,
+        },
+        /// A second deposit of what an earlier line's deposit opens: a list
+        /// holds one deposit of each pool and of each dataset with a key of its
+        /// own.
+        #[error("its line {number} deposits the key of {opens} again, where a list holds one of each")]
+        Deposited {
+            /// The line, from one.
+            number: usize,
+            /// What both deposits open.
+            opens: String,
+        },
+    }
 }
 
 impl List {
@@ -1543,18 +1551,20 @@ pub enum Order {
     },
 }
 
-/// Why a line is no restore order.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unordered {
-    /// Neither of the two shapes an order has.
-    #[error("not `restore <pool> <order> <moment|newest>` or `confirm <pool> <order>`")]
-    Unshaped,
-    /// A pool's name that is none.
-    #[error("{0:?} is not a pool's name")]
-    NoPool(String),
-    /// A moment that is none.
-    #[error("{0:?} is not a moment, YYYYMMDDTHHMMSSZ")]
-    NoMoment(String),
+atomos_error::error! {
+    /// Why a line is no restore order.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unordered {
+        /// Neither of the two shapes an order has.
+        #[error("not `restore <pool> <order> <moment|newest>` or `confirm <pool> <order>`")]
+        Unshaped,
+        /// A pool's name that is none.
+        #[error("{0:?} is not a pool's name")]
+        NoPool(String),
+        /// A moment that is none.
+        #[error("{0:?} is not a moment, YYYYMMDDTHHMMSSZ")]
+        NoMoment(String),
+    }
 }
 
 /// A restore's moment as an order says it: `newest` where it names none.

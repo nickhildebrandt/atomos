@@ -133,7 +133,6 @@ netlink-packet-route = { workspace = true }
 # The model's objects, as the interface carries them and the
 # file-descriptor store keeps them (decision 0136).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The Ethernet frames a PPPoE line's tests play its concentrator by.

@@ -21,14 +21,16 @@ use core::ffi::c_int;
 
 use crate::raw::sys as ffi;
 
-/// OpenSSL built without its thread pool -- configured `no-thread-pool`,
-/// `no-default-thread-pool` or `no-threads` -- whose
-/// `OSSL_set_max_threads` refuses every limit and queues no error
-/// (`crypto/thread/api.c`): every computation runs on the thread that asks
-/// for it, and one that asks for more is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("OpenSSL was built without its thread pool")]
-pub struct Unthreaded;
+atomos_error::error! {
+    /// OpenSSL built without its thread pool -- configured `no-thread-pool`,
+    /// `no-default-thread-pool` or `no-threads` -- whose
+    /// `OSSL_set_max_threads` refuses every limit and queues no error
+    /// (`crypto/thread/api.c`): every computation runs on the thread that asks
+    /// for it, and one that asks for more is refused.
+    #[error("OpenSSL was built without its thread pool")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unthreaded;
+}
 
 /// `OSSL_set_max_threads()` (`openssl/thread.h`): lifts the limit of the
 /// default library context's thread pool to the widest OpenSSL counts

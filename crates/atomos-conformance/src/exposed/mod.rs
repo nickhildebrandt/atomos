@@ -38,8 +38,8 @@
 //! a macro's format string as a capture, `{name}`; nor an operand of an
 //! error's construction: a struct literal, or a call, of a path one of
 //! whose segments is an error's type -- one the product's code of the tree
-//! declares so, deriving `Error` by any path or implementing a trait named
-//! `Error`, whatever its name (`Unkeyed::Short { .. }`,
+//! declares so, in atomos-error's `error!`, deriving `Error` by any path or
+//! implementing a trait named `Error`, whatever its name (`Unkeyed::Short { .. }`,
 //! `Refusal::Wrong(..)`), or a type named `Error` or ending in `Error`,
 //! another crate's among them (`Error::Refused { .. }`,
 //! `std::io::Error::other(..)`); `Self` is read as the type of the `impl`
@@ -195,9 +195,14 @@ const KEEPER: [&str; 2] = ["SecretString", "from"];
 /// The crate whose type [`KEEPER`] names.
 const SECRET_CRATE: &str = "atomos_secret";
 
-/// The word every declaration of an error holds, a derive's or an
-/// `impl`'s: a file without it declares none and is not read for them.
+/// The word every declaration of an error by a derive or an `impl` holds:
+/// a file without it, or [`ERROR_MACRO`], declares none and is not read for
+/// them.
 const ERROR: &[u8] = b"Error";
+
+/// The word every declaration of an error by atomos-error's macro holds,
+/// whatever the type's name.
+const ERROR_MACRO: &[u8] = b"error!";
 
 /// The constructors whose one field an exposed secret's binding keeps:
 /// `Ok(text)`, `Some(text)`.
@@ -536,6 +541,18 @@ pub(crate) const SAID: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "an error atomos-error's macro declares, whatever its name",
+            files: &[(
+                "crates/atomos-dyndns/src/tsig.rs",
+                "atomos_error::error! {\n    #[derive(Debug)]\n    \
+                 pub(crate) enum Unkeyed {\n        #[error(\"the key is short\")]\n        \
+                 Short { key: String },\n    }\n}\n\
+                 fn keyed(secret: &SecretString) -> Unkeyed {\n    \
+                 Unkeyed::Short { key: secret.expose_secret().to_owned() }\n}\n",
+            )],
+            links: &[],
+        },
+        Case {
             name: "errors built by Self within their own impls",
             files: &[
                 (
@@ -793,17 +810,20 @@ fn said(tree: &Tree) -> Vec<Finding> {
 }
 
 /// The names of the types the product's code of the tree declares as
-/// errors: each struct and enum that derives `Error` by any path
-/// (`thiserror::Error`), and each type an `impl` of a trait named `Error`
-/// is for (`std::error::Error`, `core::error::Error`, `Error` brought in
-/// by name). A file that does not parse declares none here; where it
+/// errors: each struct and enum declared in `atomos_error::error!`, which
+/// [`syntax::read`] lays out as the item it is with its `#[error(...)]`
+/// marks, or that derives `Error` by any path, and each type an `impl` of a
+/// trait named `Error` is for (`std::error::Error`, `core::error::Error`,
+/// `Error` brought in by name). A file that does not parse declares none here; where it
 /// exposes a secret, it is a finding of its own.
 fn error_types(tree: &Tree, code: &TestCode) -> BTreeSet<String> {
     let mut declared = Declared {
         errors: BTreeSet::new(),
     };
     tree.under(&[CRATES])
-        .filter(|(path, bytes)| code.is_product(path) && holds(bytes, ERROR))
+        .filter(|(path, bytes)| {
+            code.is_product(path) && (holds(bytes, ERROR) || holds(bytes, ERROR_MACRO))
+        })
         .filter_map(|(path, bytes)| syntax::read(path, bytes, SAID_ID).ok())
         .for_each(|file| declared.visit_file(&file));
     declared.errors
@@ -823,13 +843,16 @@ impl<'ast> Visit<'ast> for Declared {
     }
 
     fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
-        if derives(&item.attrs, "Error") {
+        if derives(&item.attrs, "Error") || marked(&item.attrs) {
             self.errors.insert(item.ident.to_string());
         }
     }
 
     fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
-        if derives(&item.attrs, "Error") {
+        if derives(&item.attrs, "Error")
+            || marked(&item.attrs)
+            || item.variants.iter().any(|variant| marked(&variant.attrs))
+        {
             self.errors.insert(item.ident.to_string());
         }
     }
@@ -843,6 +866,14 @@ impl<'ast> Visit<'ast> for Declared {
         }
         visit::visit_item_impl(self, item);
     }
+}
+
+/// Whether `attributes` hold an `#[error(...)]` mark, which only an error's
+/// declaration takes: atomos-error's macro, or a derive of `Error`.
+fn marked(attributes: &[syn::Attribute]) -> bool {
+    attributes
+        .iter()
+        .any(|attribute| attribute.path().is_ident("error"))
 }
 
 /// Whether `file` defines a function named `name` among its items.

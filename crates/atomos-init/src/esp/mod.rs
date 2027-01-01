@@ -121,20 +121,22 @@ pub fn named_otherwise(text: &str) -> Option<String> {
         })
 }
 
-/// [`DIRECTORY`] named otherwise by the kernel ([`spelt_otherwise`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the kernel names atomos's directory on the ESP {named}, and every unit {esp}/{directory}, \
-     which systemd compares with it byte for byte, so it left the directory read-only for the \
-     unit: the directory was looked up by the disk's other spelling before PID 1 or after the \
-     kernel let go of PID 1's lookup. Nothing on the machine mends it: an installation lays the \
-     directory anew, as {directory}",
-    esp = RUNNING_AT,
-    directory = DIRECTORY
-)]
-pub struct Misspelt {
-    /// The directory, as the kernel names it.
-    pub named: String,
+atomos_error::error! {
+    /// [`DIRECTORY`] named otherwise by the kernel ([`spelt_otherwise`]).
+    #[error(
+        "the kernel names atomos's directory on the ESP {named}, and every unit {esp}/{directory}, \
+         which systemd compares with it byte for byte, so it left the directory read-only for the \
+         unit: the directory was looked up by the disk's other spelling before PID 1 or after the \
+         kernel let go of PID 1's lookup. Nothing on the machine mends it: an installation lays the \
+         directory anew, as {directory}",
+        esp = RUNNING_AT,
+        directory = DIRECTORY
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Misspelt {
+        /// The directory, as the kernel names it.
+        pub named: String,
+    }
 }
 
 /// What the name of a file the running machine writes into the ESP's

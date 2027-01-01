@@ -78,45 +78,47 @@ pub const TOKEN_LENGTH: usize = 255;
 /// capture or a location runs: a toolkit holds a handful.
 pub const LIVE: usize = 64;
 
-/// Why a handle was not made, or is not the caller's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The token is empty.
-    #[error("the token is empty")]
-    Empty,
-    /// The token is longer than [`TOKEN_LENGTH`].
-    #[error("the token is {length} bytes long, longer than {TOKEN_LENGTH}")]
-    Long {
-        /// Its length.
-        length: usize,
-    },
-    /// The token holds a character no element of an object path may.
-    #[error("the token holds {0:?}, which is no letter, digit or underscore")]
-    Character(char),
-    /// The option is no string.
-    #[error("the option {key} is of the type {found}, not a string")]
-    Kind {
-        /// The option's key.
-        key: String,
-        /// Its value's type.
-        found: String,
-    },
-    /// The caller's unique name makes no element of an object path.
-    #[error("the caller's name {0} makes no element of an object path")]
-    Unnamed(String),
-    /// The path the caller's token makes is that of a live handle.
-    #[error("{0} is live already")]
-    Live(String),
-    /// The caller holds [`LIVE`] handles of the kind already.
-    #[error("{0} holds {LIVE} already")]
-    Limit(String),
-    /// The caller holds no handle at the path.
-    #[error("the caller holds nothing at {0}")]
-    Unheld(String),
-    /// The path made is none: the token's and the name's elements are
-    /// checked before, so this names a fault of the portal's own.
-    #[error("the handle's path is none")]
-    Path(#[source] names::Error),
+atomos_error::error! {
+    /// Why a handle was not made, or is not the caller's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The token is empty.
+        #[error("the token is empty")]
+        Empty,
+        /// The token is longer than [`TOKEN_LENGTH`].
+        #[error("the token is {length} bytes long, longer than {TOKEN_LENGTH}")]
+        Long {
+            /// Its length.
+            length: usize,
+        },
+        /// The token holds a character no element of an object path may.
+        #[error("the token holds {0:?}, which is no letter, digit or underscore")]
+        Character(char),
+        /// The option is no string.
+        #[error("the option {key} is of the type {found}, not a string")]
+        Kind {
+            /// The option's key.
+            key: String,
+            /// Its value's type.
+            found: String,
+        },
+        /// The caller's unique name makes no element of an object path.
+        #[error("the caller's name {0} makes no element of an object path")]
+        Unnamed(String),
+        /// The path the caller's token makes is that of a live handle.
+        #[error("{0} is live already")]
+        Live(String),
+        /// The caller holds [`LIVE`] handles of the kind already.
+        #[error("{0} holds {LIVE} already")]
+        Limit(String),
+        /// The caller holds no handle at the path.
+        #[error("the caller holds nothing at {0}")]
+        Unheld(String),
+        /// The path made is none: the token's and the name's elements are
+        /// checked before, so this names a fault of the portal's own.
+        #[error("the handle's path is none")]
+        Path(#[source] names::Error),
+    }
 }
 
 impl Error {

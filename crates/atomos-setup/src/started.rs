@@ -52,81 +52,83 @@ const NODES: &str = "/sys/devices/system/node";
 /// sysfs, whatever its own.
 const SECTOR: u64 = 512;
 
-/// Why what the machine started from was not found as `atomos-init` left
-/// it.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A file or variable that does not read.
-    #[error("reading {path}, {what}")]
-    Read {
-        /// What was read.
-        path: PathBuf,
-        /// What it is.
-        what: &'static str,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A variable of the firmware's that does not read.
-    #[error("{what}")]
-    Variable {
-        /// What it is.
-        what: &'static str,
-        /// Why it does not read.
-        #[source]
-        source: atomos_uefi_variables::Error,
-    },
-    /// A variable of the firmware's that is not set.
-    #[error("{}, {what}, is not set: nothing has been written", path.display())]
-    Unset {
-        /// The variable's file.
-        path: PathBuf,
-        /// What it is.
-        what: &'static str,
-    },
-    /// What does not say what the machine started from as it is written.
-    #[error("{0}: nothing has been written")]
-    Unsaid(String),
-    /// The verified root's identifier names no root hash as `atomos-init`
-    /// makes it.
-    #[error(
-        "{path} names no root hash the system was verified against, as atomos-init makes it: \
-         nothing has been written"
-    )]
-    Unrooted {
-        /// Where the kernel shows the identifier.
-        path: PathBuf,
-        /// Why it names none.
-        #[source]
-        source: atomos_init::verity::identifier::Error,
-    },
-    /// What the running image believes or says of itself, not read.
-    #[error(
-        "the certificates of its project or the version the running image names could not be \
-         read, and nothing has been written"
-    )]
-    Running(#[source] atomos_update::machine::Error),
-    /// The UKI that started the machine, refused (roadmap M8.51).
-    #[error(
-        "atomos Setup does not install {uki}, the UKI this machine started from: {refusal}. \
-         Write the medium again from the project's newest build with `atomos installer write`, \
-         and start the machine from it; nothing has been written"
-    )]
-    Refused {
-        /// Where the UKI was read.
-        uki: PathBuf,
-        /// What it was found to be.
-        refusal: atomos_image::admission::Refusal,
-    },
-    /// The entry systemd-boot started names no version.
-    #[error("{path}: nothing has been written")]
-    Version {
-        /// The variable.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_init::slot::Entry,
-    },
+atomos_error::error! {
+    /// Why what the machine started from was not found as `atomos-init` left
+    /// it.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A file or variable that does not read.
+        #[error("reading {path}, {what}", path = path.display())]
+        Read {
+            /// What was read.
+            path: PathBuf,
+            /// What it is.
+            what: &'static str,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A variable of the firmware's that does not read.
+        #[error("{what}")]
+        Variable {
+            /// What it is.
+            what: &'static str,
+            /// Why it does not read.
+            #[source]
+            source: atomos_uefi_variables::Error,
+        },
+        /// A variable of the firmware's that is not set.
+        #[error("{}, {what}, is not set: nothing has been written", path.display())]
+        Unset {
+            /// The variable's file.
+            path: PathBuf,
+            /// What it is.
+            what: &'static str,
+        },
+        /// What does not say what the machine started from as it is written.
+        #[error("{0}: nothing has been written")]
+        Unsaid(String),
+        /// The verified root's identifier names no root hash as `atomos-init`
+        /// makes it.
+        #[error(
+            "{path} names no root hash the system was verified against, as atomos-init makes it: \
+             nothing has been written", path = path.display()
+        )]
+        Unrooted {
+            /// Where the kernel shows the identifier.
+            path: PathBuf,
+            /// Why it names none.
+            #[source]
+            source: atomos_init::verity::identifier::Error,
+        },
+        /// What the running image believes or says of itself, not read.
+        #[error(
+            "the certificates of its project or the version the running image names could not be \
+             read, and nothing has been written"
+        )]
+        Running(#[source] atomos_update::machine::Error),
+        /// The UKI that started the machine, refused (roadmap M8.51).
+        #[error(
+            "atomos Setup does not install {uki}, the UKI this machine started from: {refusal}. \
+             Write the medium again from the project's newest build with `atomos installer write`, \
+             and start the machine from it; nothing has been written", uki = uki.display()
+        )]
+        Refused {
+            /// Where the UKI was read.
+            uki: PathBuf,
+            /// What it was found to be.
+            refusal: atomos_image::admission::Refusal,
+        },
+        /// The entry systemd-boot started names no version.
+        #[error("{path}: nothing has been written", path = path.display())]
+        Version {
+            /// The variable.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_init::slot::Entry,
+        },
+    }
 }
 
 /// Where what atomos Setup installs is kept on the ESP the machine started

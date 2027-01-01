@@ -92,37 +92,39 @@ pub struct Reading {
     pub refused: u64,
 }
 
-/// What a control group's files said that is not what Linux writes there.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A directory or a file could not be read.
-    #[error("reading {path}")]
-    Read {
-        /// Where.
-        path: String,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file says something Linux does not write there.
-    #[error("{path} says {said:?}, not {what}")]
-    Unsaid {
-        /// Where.
-        path: String,
-        /// What it said.
-        said: String,
-        /// What was looked for.
-        what: &'static str,
-    },
-    /// The kernel's watch could not be had or waited on.
-    #[error("watching {path}")]
-    Watch {
-        /// What was watched.
-        path: String,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// What a control group's files said that is not what Linux writes there.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A directory or a file could not be read.
+        #[error("reading {path}")]
+        Read {
+            /// Where.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file says something Linux does not write there.
+        #[error("{path} says {said:?}, not {what}")]
+        Unsaid {
+            /// Where.
+            path: String,
+            /// What it said.
+            said: String,
+            /// What was looked for.
+            what: &'static str,
+        },
+        /// The kernel's watch could not be had or waited on.
+        #[error("watching {path}")]
+        Watch {
+            /// What was watched.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// How often a group was refused a task at a bound, as its `pids.events`

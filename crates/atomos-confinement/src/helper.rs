@@ -69,19 +69,28 @@ pub fn given(further: &[Kind]) -> Result<Given, io::Error> {
     })
 }
 
-/// Why a helper's requests ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Ended<M: std::error::Error + 'static> {
-    /// Its parent closed the channel.
-    #[error("its parent closed the channel")]
-    Closed,
-    /// A request was not received, or broke the channel, or does not
-    /// read.
-    #[error("a request was refused")]
-    Refused(#[source] Fault<M>),
-    /// An answer could not be sent, or made: why.
-    #[error("an answer could not be sent")]
-    Unsent(#[source] io::Error),
+atomos_error::error! {
+    /// Why a helper's requests ended.
+    #[derive(Debug)]
+    pub enum Ended<M: std::error::Error + 'static> {
+        /// Its parent closed the channel.
+        Closed,
+        /// A request was not received, or broke the channel, or does not
+        /// read.
+        Refused(#[source] Fault<M>),
+        /// An answer could not be sent, or made: why.
+        Unsent(#[source] io::Error),
+    }
+}
+
+impl<M: std::error::Error + 'static> std::fmt::Display for Ended<M> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Closed => formatter.write_str("its parent closed the channel"),
+            Self::Refused(..) => formatter.write_str("a request was refused"),
+            Self::Unsent(..) => formatter.write_str("an answer could not be sent"),
+        }
+    }
 }
 
 /// Each request of `M` on `channel` received, held to its kind and handed
@@ -155,9 +164,11 @@ mod tests {
     /// files beside it; another byte does not read.
     struct Asked;
 
-    #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-    #[error("no request")]
-    struct Unasked;
+    atomos_error::error! {
+        #[error("no request")]
+        #[derive(Debug, PartialEq, Eq)]
+        struct Unasked;
+    }
 
     impl Messages for Asked {
         const LONGEST: usize = 1;

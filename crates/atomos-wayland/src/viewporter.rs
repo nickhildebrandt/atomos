@@ -204,16 +204,18 @@ pub fn surface_to_buffer(
     ))
 }
 
-/// Why a commit's viewport was refused, as the protocol names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A source of a fractional size, with no destination: the surface
-    /// would measure a fraction (`bad_size`).
-    #[error("a source of a fractional size needs a destination")]
-    BadSize,
-    /// A source that leaves the buffer (`out_of_buffer`).
-    #[error("the source rectangle leaves the buffer")]
-    OutOfBuffer,
+atomos_error::error! {
+    /// Why a commit's viewport was refused, as the protocol names it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refused {
+        /// A source of a fractional size, with no destination: the surface
+        /// would measure a fraction (`bad_size`).
+        #[error("a source of a fractional size needs a destination")]
+        BadSize,
+        /// A source that leaves the buffer (`out_of_buffer`).
+        #[error("the source rectangle leaves the buffer")]
+        OutOfBuffer,
+    }
 }
 
 impl From<Refused> for wp_viewport::Error {

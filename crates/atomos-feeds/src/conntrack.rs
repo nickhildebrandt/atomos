@@ -121,11 +121,13 @@ fn answered(
     }
 }
 
-/// The kernel's answer to a deletion that is no acknowledgement: the end
-/// of a dump, which no deletion is answered with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the kernel answered the deletion of a tracked connection with the end of a dump")]
-pub struct Unacknowledged;
+atomos_error::error! {
+    /// The kernel's answer to a deletion that is no acknowledgement: the end
+    /// of a dump, which no deletion is answered with.
+    #[error("the kernel answered the deletion of a tracked connection with the end of a dump")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unacknowledged;
+}
 
 /// What one datagram of the kernel's answer to a deletion counts: one
 /// entry forgotten, none where it was gone already, or nothing yet.

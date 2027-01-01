@@ -129,74 +129,76 @@ const SYSFS: &str = "/sys";
 /// compositor says so rather than freezing with it.
 pub const ANSWER: Duration = Duration::from_secs(5);
 
-/// Why the session could not be had or asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus could not be reached.
-    #[error("the system bus could not be reached")]
-    Connect(#[source] connection::Error),
-    /// The system bus's variable holds what is no address's text.
-    #[error("the system bus is not named")]
-    Unnamed(#[source] atomos_dbus::address::Unnamed),
-    /// logind refused, or did not answer, what it was asked.
-    #[error("logind did not {asked}")]
-    Refused {
-        /// What it was asked, as a sentence's end.
-        asked: &'static str,
-        /// What the bus said.
-        #[source]
-        source: connection::Error,
-    },
-    /// logind refused an inhibitor of sleep, as the sleep runs already.
-    #[error("logind did not let the compositor delay sleep: the sleep runs already")]
-    SleepUnderway(#[source] connection::Error),
-    /// The bus did not say who holds logind's name: it refused to send its
-    /// changes, or to name its holder.
-    #[error("the bus did not say who holds logind's name")]
-    Follow(#[source] connection::Error),
-    /// Nobody holds logind's name, as the bus said: logind is not running.
-    #[error("nobody holds logind's name on the bus")]
-    Absent,
-    /// The bus refused to send the compositor its session's signals.
-    #[error("the bus refused to send the compositor its session's signals")]
-    Listen(#[source] connection::Error),
-    /// The session is on no seat: it has no screen or keyboard of its own.
-    #[error("the session is on no seat")]
-    NoSeat,
-    /// The session has no virtual terminal to switch from.
-    #[error("the session has no virtual terminal to switch from")]
-    NoTerminal,
-    /// What the kernel says of a device could not be read.
-    #[error("the device {path} could not be read")]
-    Device {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file asked for as a device is none.
-    #[error("{path} is no character device")]
-    NotADevice {
-        /// The file.
-        path: String,
-    },
-    /// The connection's socket could not be had for the event loop.
-    #[error("the bus connection's socket could not be had for the event loop")]
-    Watch(#[source] std::io::Error),
-    /// The connection failed while what came was read.
-    #[error("the bus connection failed while what logind said was read")]
-    Read(#[source] connection::Error),
-    /// logind left the bus, or another process holds its name now.
-    #[error("logind left the bus, and the session can no longer follow its seat")]
-    Lost,
-    /// logind said more while a call waited than the connection keeps:
-    /// what was let go is lost, and the session's devices with it.
-    #[error(
-        "logind said more while the compositor waited for an answer than its connection keeps; \
-         {0} of its messages were let go, and what the session's devices are is no longer known"
-    )]
-    Overrun(u64),
+atomos_error::error! {
+    /// Why the session could not be had or asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus could not be reached.
+        #[error("the system bus could not be reached")]
+        Connect(#[source] connection::Error),
+        /// The system bus's variable holds what is no address's text.
+        #[error("the system bus is not named")]
+        Unnamed(#[source] atomos_dbus::address::Unnamed),
+        /// logind refused, or did not answer, what it was asked.
+        #[error("logind did not {asked}")]
+        Refused {
+            /// What it was asked, as a sentence's end.
+            asked: &'static str,
+            /// What the bus said.
+            #[source]
+            source: connection::Error,
+        },
+        /// logind refused an inhibitor of sleep, as the sleep runs already.
+        #[error("logind did not let the compositor delay sleep: the sleep runs already")]
+        SleepUnderway(#[source] connection::Error),
+        /// The bus did not say who holds logind's name: it refused to send its
+        /// changes, or to name its holder.
+        #[error("the bus did not say who holds logind's name")]
+        Follow(#[source] connection::Error),
+        /// Nobody holds logind's name, as the bus said: logind is not running.
+        #[error("nobody holds logind's name on the bus")]
+        Absent,
+        /// The bus refused to send the compositor its session's signals.
+        #[error("the bus refused to send the compositor its session's signals")]
+        Listen(#[source] connection::Error),
+        /// The session is on no seat: it has no screen or keyboard of its own.
+        #[error("the session is on no seat")]
+        NoSeat,
+        /// The session has no virtual terminal to switch from.
+        #[error("the session has no virtual terminal to switch from")]
+        NoTerminal,
+        /// What the kernel says of a device could not be read.
+        #[error("the device {path} could not be read")]
+        Device {
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file asked for as a device is none.
+        #[error("{path} is no character device")]
+        NotADevice {
+            /// The file.
+            path: String,
+        },
+        /// The connection's socket could not be had for the event loop.
+        #[error("the bus connection's socket could not be had for the event loop")]
+        Watch(#[source] std::io::Error),
+        /// The connection failed while what came was read.
+        #[error("the bus connection failed while what logind said was read")]
+        Read(#[source] connection::Error),
+        /// logind left the bus, or another process holds its name now.
+        #[error("logind left the bus, and the session can no longer follow its seat")]
+        Lost,
+        /// logind said more while a call waited than the connection keeps:
+        /// what was let go is lost, and the session's devices with it.
+        #[error(
+            "logind said more while the compositor waited for an answer than its connection keeps; \
+             {0} of its messages were let go, and what the session's devices are is no longer known"
+        )]
+        Overrun(u64),
+    }
 }
 
 impl Error {

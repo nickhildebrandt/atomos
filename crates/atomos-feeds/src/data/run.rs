@@ -159,18 +159,20 @@ pub struct Invocation {
     pub serving: bool,
 }
 
-/// Why a run's words are none it takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "asked {words:?}: `atomos-feeds data` is started as `data <program>`, then `--language <code>` \
-     for each language its people read, `--from <address>` of the project's router -- HTTPS, \
-     ending in `/` -- and `--serving` on a router, by its unit: {why}"
-)]
-pub struct Unasked {
-    /// The words.
-    pub words: Vec<String>,
-    /// What is wrong with them.
-    pub why: String,
+atomos_error::error! {
+    /// Why a run's words are none it takes.
+    #[error(
+        "asked {words:?}: `atomos-feeds data` is started as `data <program>`, then `--language <code>` \
+         for each language its people read, `--from <address>` of the project's router -- HTTPS, \
+         ending in `/` -- and `--serving` on a router, by its unit: {why}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unasked {
+        /// The words.
+        pub words: Vec<String>,
+        /// What is wrong with them.
+        pub why: String,
+    }
 }
 
 /// What `words`, those after `data`, ask.

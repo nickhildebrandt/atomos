@@ -211,153 +211,157 @@ pub struct Order<'a> {
     pub steps: &'a [Step],
 }
 
-/// Why a plan did not carry out.
-#[derive(Debug, thiserror::Error)]
-pub enum Failed {
-    /// What its steps unpack first.
-    #[error("the build's releases were not laid")]
-    Unpacked(#[source] unpack::Refused),
-    /// The programs' home ([`HOME`]).
-    #[error("the programs' home {} could not be made", path.display())]
-    Home {
-        /// The directory.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A step.
-    #[error("step {index} of the plan failed: {step}")]
-    Step {
-        /// Its place in the plan, from 1.
-        index: usize,
-        /// The step, as the plan prints it.
-        step: String,
-        /// Why.
-        #[source]
-        cause: Cause,
-    },
+atomos_error::error! {
+    /// Why a plan did not carry out.
+    #[derive(Debug)]
+    pub enum Failed {
+        /// What its steps unpack first.
+        #[error("the build's releases were not laid")]
+        Unpacked(#[source] unpack::Refused),
+        /// The programs' home ([`HOME`]).
+        #[error("the programs' home {} could not be made", path.display())]
+        Home {
+            /// The directory.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A step.
+        #[error("step {index} of the plan failed: {step}")]
+        Step {
+            /// Its place in the plan, from 1.
+            index: usize,
+            /// The step, as the plan prints it.
+            step: String,
+            /// Why.
+            #[source]
+            cause: Cause,
+        },
+    }
 }
 
-/// Why a step failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Cause {
-    /// The program could not be started.
-    #[error("the program could not be started")]
-    Unstarted(#[source] std::io::Error),
-    /// The program ended otherwise than with success.
-    #[error("the program ended with {0}")]
-    Program(String),
-    /// A file of the step could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A file of the step could not be made or written.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A file of the release the plan removes could not be removed -- one
-    /// the release lacks among them.
-    #[error("{} could not be removed", path.display())]
-    Unremoved {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A directory a file of the step is laid in could not be made.
-    #[error("the directory {} could not be made", path.display())]
-    Directory {
-        /// The directory.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A file installed could not be given its mode.
-    #[error("{} could not be given its mode", path.display())]
-    Permissions {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A file the build left could not be installed.
-    #[error("{} could not be copied to {}", from.display(), to.display())]
-    Uncopied {
-        /// The file the build left.
-        from: PathBuf,
-        /// Where it was to be installed.
-        to: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// A file handed by its SHA-256 holds other bytes than the digest
-    /// names.
-    #[error(
-        "{} holds a file of SHA-256 {found}, not the {sha256} it was handed by: the build is \
-         refused, since it would not be built from what its key names",
-        path.display()
-    )]
-    Altered {
-        /// The file.
-        path: PathBuf,
-        /// The SHA-256 it was handed by.
-        sha256: Sha256,
-        /// The SHA-256 of what it holds.
-        found: Sha256,
-    },
-    /// A kernel's step that lays its module certificate, in a build handed
-    /// none.
-    #[error(
-        "the build is handed no certificate for its kernel's modules: a kernel is built only \
-         with the certificate its key names, which the release's signer issues before the \
-         build (roadmap M24.11)"
-    )]
-    Uncertified,
-    /// A file the step makes empty is a file of the release: the release is
-    /// never changed.
-    #[error("{0} is a file of the release, which a build never changes")]
-    Exists(String),
-    /// A release beside the recipe's own could not be unpacked.
-    #[error("the release could not be unpacked")]
-    Unpacked(#[from] unpack::Refused),
-    /// The configuring script does not take every option asked.
-    #[error("the configuring script does not take every option asked")]
-    Untaken(#[from] options::Untaken),
-    /// The build system's record of its switches does not hold.
-    #[error("the build's switches do not hold")]
-    Switches(#[from] effective::Refused),
-    /// The configuration's log of its checks does not hold.
-    #[error("the configuration's checks do not hold")]
-    Checks(#[from] checks::Refused),
-    /// The strings a Go build's link was asked to set do not each name a
-    /// variable of its programs.
-    #[error("the strings the link sets do not hold")]
-    Symbols(#[from] symbols::Refused),
-    /// The flags GN gives a target's link do not take each the recipe
-    /// names.
-    #[error("the flags of the target's link do not hold")]
-    Linked(#[from] linked::Refused),
-    /// A mode that is not one.
-    #[error("{0:?} is no mode")]
-    Mode(String),
-    /// The debug information could not be separated.
-    #[error("the debug information could not be separated")]
-    Debug(#[from] debug::Unseparated),
+atomos_error::error! {
+    /// Why a step failed.
+    #[derive(Debug)]
+    pub enum Cause {
+        /// The program could not be started.
+        #[error("the program could not be started")]
+        Unstarted(#[source] std::io::Error),
+        /// The program ended otherwise than with success.
+        #[error("the program ended with {0}")]
+        Program(String),
+        /// A file of the step could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A file of the step could not be made or written.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A file of the release the plan removes could not be removed -- one
+        /// the release lacks among them.
+        #[error("{} could not be removed", path.display())]
+        Unremoved {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A directory a file of the step is laid in could not be made.
+        #[error("the directory {} could not be made", path.display())]
+        Directory {
+            /// The directory.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A file installed could not be given its mode.
+        #[error("{} could not be given its mode", path.display())]
+        Permissions {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A file the build left could not be installed.
+        #[error("{} could not be copied to {}", from.display(), to.display())]
+        Uncopied {
+            /// The file the build left.
+            from: PathBuf,
+            /// Where it was to be installed.
+            to: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// A file handed by its SHA-256 holds other bytes than the digest
+        /// names.
+        #[error(
+            "{} holds a file of SHA-256 {found}, not the {sha256} it was handed by: the build is \
+             refused, since it would not be built from what its key names",
+            path.display()
+        )]
+        Altered {
+            /// The file.
+            path: PathBuf,
+            /// The SHA-256 it was handed by.
+            sha256: Sha256,
+            /// The SHA-256 of what it holds.
+            found: Sha256,
+        },
+        /// A kernel's step that lays its module certificate, in a build handed
+        /// none.
+        #[error(
+            "the build is handed no certificate for its kernel's modules: a kernel is built only \
+             with the certificate its key names, which the release's signer issues before the \
+             build (roadmap M24.11)"
+        )]
+        Uncertified,
+        /// A file the step makes empty is a file of the release: the release is
+        /// never changed.
+        #[error("{0} is a file of the release, which a build never changes")]
+        Exists(String),
+        /// A release beside the recipe's own could not be unpacked.
+        #[error("the release could not be unpacked")]
+        Unpacked(#[from] unpack::Refused),
+        /// The configuring script does not take every option asked.
+        #[error("the configuring script does not take every option asked")]
+        Untaken(#[from] options::Untaken),
+        /// The build system's record of its switches does not hold.
+        #[error("the build's switches do not hold")]
+        Switches(#[from] effective::Refused),
+        /// The configuration's log of its checks does not hold.
+        #[error("the configuration's checks do not hold")]
+        Checks(#[from] checks::Refused),
+        /// The strings a Go build's link was asked to set do not each name a
+        /// variable of its programs.
+        #[error("the strings the link sets do not hold")]
+        Symbols(#[from] symbols::Refused),
+        /// The flags GN gives a target's link do not take each the recipe
+        /// names.
+        #[error("the flags of the target's link do not hold")]
+        Linked(#[from] linked::Refused),
+        /// A mode that is not one.
+        #[error("{0:?} is no mode")]
+        Mode(String),
+        /// The debug information could not be separated.
+        #[error("the debug information could not be separated")]
+        Debug(#[from] debug::Unseparated),
+    }
 }
 
 /// Every variable a program of `order` sees, in order: the facility's --

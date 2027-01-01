@@ -15,17 +15,15 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The place of a definition's refusal, the one place type of every text
 # format atomos reads.
 atomos-text-location = { workspace = true }
 # The packages' definitions and each type's document, read by the one XML
 # reader and written with its escaping (decision 0248 item 8; ci/technologies.tsv).
 atomos-xml = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: the
 # oracles, update-mime-database and GIO's program, gio (CONTRIBUTING.md
 # §7); and the configuration

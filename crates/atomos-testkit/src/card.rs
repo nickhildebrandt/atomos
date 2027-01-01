@@ -64,18 +64,20 @@ use crate::timeout::Timeout;
 /// the bound of an answer.
 pub const WITHIN: Timeout = Timeout::Answer;
 
-/// Why a card does not transmit, or was not made: the card, the step that
-/// failed, and what the kernel said -- or, for a card that never came to
-/// transmit, the state it was last seen in.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the card {card}: {step}: {why}")]
-pub struct Error {
-    /// The card's name.
-    pub card: String,
-    /// What was asked.
-    pub step: String,
-    /// What the kernel answered.
-    pub why: String,
+atomos_error::error! {
+    /// Why a card does not transmit, or was not made: the card, the step that
+    /// failed, and what the kernel said -- or, for a card that never came to
+    /// transmit, the state it was last seen in.
+    #[error("the card {card}: {step}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The card's name.
+        pub card: String,
+        /// What was asked.
+        pub step: String,
+        /// What the kernel answered.
+        pub why: String,
+    }
 }
 
 /// What turns a failure of `step` on `card` into an [`Error`].

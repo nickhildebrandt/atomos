@@ -15,22 +15,24 @@ use atomos_secret::credential::{self, Error};
 /// The credential's name, as the configuration's summary says it (Q-123).
 pub(crate) const NAME: &str = "atomos.vault";
 
-/// Why a credential gave no passphrase.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Missing {
-    /// systemd handed the keyring no credentials at all.
-    #[error(
-        "systemd handed the keyring no credentials; the unit imports `{NAME}`, so the hypervisor did not pass it"
-    )]
-    NoDirectory,
-    /// The credential is not among them.
-    #[error(
-        "the hypervisor passed no credential `{NAME}`: give the machine its vault's passphrase as one -- with QEMU, `-smbios type=11,value=io.systemd.credential:{NAME}=...`"
-    )]
-    NotPassed,
-    /// It is there and cannot be read, or is not text.
-    #[error("the credential `{NAME}` cannot be read")]
-    Unreadable(#[source] Error),
+atomos_error::error! {
+    /// Why a credential gave no passphrase.
+    #[derive(Debug)]
+    pub(crate) enum Missing {
+        /// systemd handed the keyring no credentials at all.
+        #[error(
+            "systemd handed the keyring no credentials; the unit imports `{NAME}`, so the hypervisor did not pass it"
+        )]
+        NoDirectory,
+        /// The credential is not among them.
+        #[error(
+            "the hypervisor passed no credential `{NAME}`: give the machine its vault's passphrase as one -- with QEMU, `-smbios type=11,value=io.systemd.credential:{NAME}=...`"
+        )]
+        NotPassed,
+        /// It is there and cannot be read, or is not text.
+        #[error("the credential `{NAME}` cannot be read")]
+        Unreadable(#[source] Error),
+    }
 }
 
 /// The passphrase in the credential `atomos.vault` in `directory`, the value

@@ -135,38 +135,40 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
     Ok(main(&asked(invocation)?, &Program::cargo(), output))
 }
 
-/// What the job could not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The working directory could not be read.
-    #[error("the working directory could not be read")]
-    Here(#[source] std::io::Error),
-    /// The repository the job runs in could not be found.
-    #[error("the repository could not be found")]
-    Unplaced(#[source] crate::repository::Error),
-    /// Cargo could not say the workspace's crates.
-    #[error("the crates whose tests read the PDF corpus could not be said")]
-    Unlisted(#[source] metadata::Error),
-    /// The lay could not be run, or ran past its deadline.
-    #[error("{program} could not be run within its deadline")]
-    Unrun {
-        /// The command, as a person would type it.
-        program: String,
-        /// Why.
-        #[source]
-        source: crate::process::Error,
-    },
-    /// The lay failed, and said why.
-    #[error("{program} ended with {status}; it said why above")]
-    Unlaid {
-        /// The command, as a person would type it.
-        program: String,
-        /// What it ended with.
-        status: i32,
-    },
-    /// The run's time could not be written down.
-    #[error("the time of the lay could not be written down")]
-    Unkept(#[source] crate::history::Error),
+atomos_error::error! {
+    /// What the job could not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The working directory could not be read.
+        #[error("the working directory could not be read")]
+        Here(#[source] std::io::Error),
+        /// The repository the job runs in could not be found.
+        #[error("the repository could not be found")]
+        Unplaced(#[source] crate::repository::Error),
+        /// Cargo could not say the workspace's crates.
+        #[error("the crates whose tests read the PDF corpus could not be said")]
+        Unlisted(#[source] metadata::Error),
+        /// The lay could not be run, or ran past its deadline.
+        #[error("{program} could not be run within its deadline")]
+        Unrun {
+            /// The command, as a person would type it.
+            program: String,
+            /// Why.
+            #[source]
+            source: crate::process::Error,
+        },
+        /// The lay failed, and said why.
+        #[error("{program} ended with {status}; it said why above")]
+        Unlaid {
+            /// The command, as a person would type it.
+            program: String,
+            /// What it ended with.
+            status: i32,
+        },
+        /// The run's time could not be written down.
+        #[error("the time of the lay could not be written down")]
+        Unkept(#[source] crate::history::Error),
+    }
 }
 
 /// What `asked` asks of the repository the job runs in done, Cargo being

@@ -43,14 +43,16 @@ pub use cancel::{Cancellation, Cancelled, Ticket};
 pub use held::{HeldVec, bytes_of};
 pub use store::{EntryKind, Key, Store, Stored};
 
-/// Why work stopped before it was done: its budget refused, or the request
-/// it was done for is stale.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Stop {
-    /// The budget refused a reservation or a draw of work.
-    #[error(transparent)]
-    Exhausted(#[from] Exhausted),
-    /// The request's generation is no longer the document's.
-    #[error(transparent)]
-    Cancelled(#[from] Cancelled),
+atomos_error::error! {
+    /// Why work stopped before it was done: its budget refused, or the request
+    /// it was done for is stale.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Stop {
+        /// The budget refused a reservation or a draw of work.
+        #[error(transparent)]
+        Exhausted(#[from] Exhausted),
+        /// The request's generation is no longer the document's.
+        #[error(transparent)]
+        Cancelled(#[from] Cancelled),
+    }
 }

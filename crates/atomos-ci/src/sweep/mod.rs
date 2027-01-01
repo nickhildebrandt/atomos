@@ -684,19 +684,21 @@ fn asked_to_end() -> bool {
     atomos_syscall_process::process::noted_signal().is_some()
 }
 
-/// Why a run could not hold its build directories.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unheld {
-    /// The run lock could not be opened, or the kernel refused it: no
-    /// holder to wait for.
-    #[error("target/{RUN_LOCK} could not be opened and locked: {0}")]
-    Unopened(String),
-    /// A sweep held it past the wait.
-    #[error("a sweep held target/{RUN_LOCK} for more than {} s", .0.as_secs())]
-    Swept(Duration),
-    /// The run was asked to end, by this signal, while it waited.
-    #[error("the run was asked to end by signal {0} while it waited for the run lock")]
-    Interrupted(i32),
+atomos_error::error! {
+    /// Why a run could not hold its build directories.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unheld {
+        /// The run lock could not be opened, or the kernel refused it: no
+        /// holder to wait for.
+        #[error("target/{RUN_LOCK} could not be opened and locked: {0}")]
+        Unopened(String),
+        /// A sweep held it past the wait.
+        #[error("a sweep held target/{RUN_LOCK} for more than {} s", .0.as_secs())]
+        Swept(Duration),
+        /// The run was asked to end, by this signal, while it waited.
+        #[error("the run was asked to end by signal {0} while it waited for the run lock")]
+        Interrupted(i32),
+    }
 }
 
 /// The run lock held shared for a run, so that no sweep takes away the

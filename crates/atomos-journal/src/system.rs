@@ -786,9 +786,11 @@ mod tests {
     /// success says nothing (oracle: §5d rule 39's form, written out).
     #[test]
     fn a_failure_is_said_with_its_cause_and_a_success_not_at_all() {
-        #[derive(Debug, thiserror::Error)]
-        #[error("the history could not be opened")]
-        struct Unopened(#[source] io::Error);
+        atomos_error::error! {
+            #[error("the history could not be opened")]
+            #[derive(Debug)]
+            struct Unopened(#[source] io::Error);
+        }
         let error = Unopened(io::Error::new(io::ErrorKind::NotFound, "no such file"));
         assert_eq!(
             super::failure("the app could not start", &error),

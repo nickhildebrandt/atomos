@@ -31,19 +31,21 @@ use crate::Refused;
 use crate::key::{Kind, PrivateKey};
 use crate::policy::keys::KeyKind;
 
-/// Why a kept key was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// What it holds is no private key OpenSSL reads.
-    #[error("it is no private key OpenSSL reads: {why}")]
-    Unreadable {
-        /// What OpenSSL said.
-        why: Refused,
-    },
+atomos_error::error! {
+    /// Why a kept key was not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// What it holds is no private key OpenSSL reads.
+        #[error("it is no private key OpenSSL reads: {why}")]
+        Unreadable {
+            /// What OpenSSL said.
+            why: Refused,
+        },
 
-    /// A private key, of another kind than Ed25519.
-    #[error("it is a private key, and not an Ed25519 one")]
-    OtherKind,
+        /// A private key, of another kind than Ed25519.
+        #[error("it is a private key, and not an Ed25519 one")]
+        OtherKind,
+    }
 }
 
 /// An Ed25519 key that signs SSH's certificates.

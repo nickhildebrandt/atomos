@@ -51,7 +51,6 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's system bus with logind played on it (§7), and every wait of a

@@ -701,16 +701,18 @@ fn source() -> Result<(Source, Moment), Unpinned> {
     Ok((source, Moment::try_from(SIGNED.to_owned())?))
 }
 
-/// Why [`source`]'s pins are no source: a pin that is no value of its
-/// kind, or the release's address naming no file.
-#[derive(Debug, thiserror::Error)]
-enum Unpinned {
-    /// A pin that is no value of its kind.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
-    /// The release's address names no file.
-    #[error(transparent)]
-    Unsound(#[from] Unsound),
+atomos_error::error! {
+    /// Why [`source`]'s pins are no source: a pin that is no value of its
+    /// kind, or the release's address naming no file.
+    #[derive(Debug)]
+    enum Unpinned {
+        /// A pin that is no value of its kind.
+        #[error(transparent)]
+        Malformed(#[from] Malformed),
+        /// The release's address names no file.
+        #[error(transparent)]
+        Unsound(#[from] Unsound),
+    }
 }
 
 /// The tarball's file name.

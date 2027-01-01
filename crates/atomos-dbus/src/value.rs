@@ -6,23 +6,25 @@
 use crate::names::ObjectPath;
 use crate::signature::{Signature, Type};
 
-/// Why values could not be made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An array's element is not of the array's element type.
-    #[error("an array of {element} was handed a value of {found}")]
-    ElementType {
-        /// The array's element type, as its signature.
-        element: String,
-        /// The value's type, as its signature.
-        found: String,
-    },
-    /// A dictionary's key is no basic type.
-    #[error("a dictionary's key of {key} is no basic type")]
-    Key {
-        /// The key's type, as its signature.
-        key: String,
-    },
+atomos_error::error! {
+    /// Why values could not be made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An array's element is not of the array's element type.
+        #[error("an array of {element} was handed a value of {found}")]
+        ElementType {
+            /// The array's element type, as its signature.
+            element: String,
+            /// The value's type, as its signature.
+            found: String,
+        },
+        /// A dictionary's key is no basic type.
+        #[error("a dictionary's key of {key} is no basic type")]
+        Key {
+            /// The key's type, as its signature.
+            key: String,
+        },
+    }
 }
 
 /// A value of a D-Bus type.

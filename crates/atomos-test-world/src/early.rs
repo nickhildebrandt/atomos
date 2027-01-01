@@ -119,48 +119,50 @@ impl EarlyTasks {
     }
 }
 
-/// Why a reading does not prove the start's one figure.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unproved {
-    /// `systemd-sysctl` has not run: there is no start to prove yet.
-    #[error("systemd-sysctl has not run")]
-    Unsettled,
-    /// The journal's run began after `systemd-sysctl`'s: started again, its
-    /// bound proves nothing of the start.
-    #[error(
-        "the journal's run began at {began} us, not before systemd-sysctl's at {sysctl} us: its \
-         bound proves nothing of the start"
-    )]
-    BeganLate {
-        /// When the journal's run began.
-        began: u64,
-        /// When `systemd-sysctl` started.
-        sysctl: u64,
-    },
-    /// systemd loaded its units again after the journal's run began: the
-    /// bound was made anew.
-    #[error(
-        "systemd loaded its units again at {loaded} us, after the journal's run began at {began} \
-         us: its bound was made anew"
-    )]
-    LoadedAgain {
-        /// When systemd last loaded its units.
-        loaded: u64,
-        /// When the journal's run began.
-        began: u64,
-    },
-    /// The journal, made before `systemd-sysctl`, holds a bound other than
-    /// the default: its share was of another figure.
-    #[error(
-        "the journal, started before systemd-sysctl, is bounded at {journal} tasks, not the \
-         default {default}"
-    )]
-    Bounded {
-        /// The journal's bound.
-        journal: String,
-        /// systemd's `DefaultTasksMax`.
-        default: String,
-    },
+atomos_error::error! {
+    /// Why a reading does not prove the start's one figure.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unproved {
+        /// `systemd-sysctl` has not run: there is no start to prove yet.
+        #[error("systemd-sysctl has not run")]
+        Unsettled,
+        /// The journal's run began after `systemd-sysctl`'s: started again, its
+        /// bound proves nothing of the start.
+        #[error(
+            "the journal's run began at {began} us, not before systemd-sysctl's at {sysctl} us: its \
+             bound proves nothing of the start"
+        )]
+        BeganLate {
+            /// When the journal's run began.
+            began: u64,
+            /// When `systemd-sysctl` started.
+            sysctl: u64,
+        },
+        /// systemd loaded its units again after the journal's run began: the
+        /// bound was made anew.
+        #[error(
+            "systemd loaded its units again at {loaded} us, after the journal's run began at {began} \
+             us: its bound was made anew"
+        )]
+        LoadedAgain {
+            /// When systemd last loaded its units.
+            loaded: u64,
+            /// When the journal's run began.
+            began: u64,
+        },
+        /// The journal, made before `systemd-sysctl`, holds a bound other than
+        /// the default: its share was of another figure.
+        #[error(
+            "the journal, started before systemd-sysctl, is bounded at {journal} tasks, not the \
+             default {default}"
+        )]
+        Bounded {
+            /// The journal's bound.
+            journal: String,
+            /// systemd's `DefaultTasksMax`.
+            default: String,
+        },
+    }
 }
 
 impl fmt::Display for EarlyTasks {

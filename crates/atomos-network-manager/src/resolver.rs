@@ -166,19 +166,21 @@ fn leased(object: &Object) -> Option<(String, (String, Option<String>))> {
     }
 }
 
-/// Why the resolver could not be told.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The machine runs no resolver this service tells: its socket is not
-    /// there.
-    #[error("no resolver listens on {}", socket.display())]
-    Absent {
-        /// The socket.
-        socket: PathBuf,
-    },
-    /// The resolver was not reached, or did not answer.
-    #[error(transparent)]
-    Unanswered(#[from] atomos_unbound_control::Error),
+atomos_error::error! {
+    /// Why the resolver could not be told.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The machine runs no resolver this service tells: its socket is not
+        /// there.
+        #[error("no resolver listens on {}", socket.display())]
+        Absent {
+            /// The socket.
+            socket: PathBuf,
+        },
+        /// The resolver was not reached, or did not answer.
+        #[error(transparent)]
+        Unanswered(#[from] atomos_unbound_control::Error),
+    }
 }
 
 /// What tells the resolver a command.

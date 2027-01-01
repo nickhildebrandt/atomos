@@ -58,14 +58,16 @@ impl std::fmt::Display for Reference {
     }
 }
 
-/// Why a list of references does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Malformed {
-    /// Which line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a list of references does not read.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// Which line, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 /// The references `text` lists, one a line, as [`written`] writes them: the

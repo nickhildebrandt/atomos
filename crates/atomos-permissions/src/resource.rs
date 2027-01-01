@@ -80,13 +80,15 @@ pub enum Access {
     Whole,
 }
 
-/// A word that names no resource.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0:?} is no resource: location, camera, microphone, screen, background, notifications, \
-     bluetooth, devices, files, secrets or shortcuts"
-)]
-pub struct Unknown(pub String);
+atomos_error::error! {
+    /// A word that names no resource.
+    #[error(
+        "{0:?} is no resource: location, camera, microphone, screen, background, notifications, \
+         bluetooth, devices, files, secrets or shortcuts"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown(pub String);
+}
 
 impl Resource {
     /// Every resource, in the order the store sorts them.

@@ -58,30 +58,32 @@ impl fmt::Display for Position {
     }
 }
 
-/// Why a text names no position.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is empty, or has no line before its colon.
-    #[error("no line is named")]
-    NoLine,
-    /// A character that is neither a digit nor the one colon.
-    #[error("{found:?} is not a digit")]
-    NotDigit {
-        /// The character.
-        found: char,
-    },
-    /// A number longer than a line or a column is counted in.
-    #[error("{digits} digits are more than a line or a column has")]
-    TooLong {
-        /// How many digits.
-        digits: usize,
-    },
-    /// A number past what a line or a column is counted in.
-    #[error("{number} is past the last line or column a document can have")]
-    TooLarge {
-        /// The number, as written.
-        number: String,
-    },
+atomos_error::error! {
+    /// Why a text names no position.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is empty, or has no line before its colon.
+        #[error("no line is named")]
+        NoLine,
+        /// A character that is neither a digit nor the one colon.
+        #[error("{found:?} is not a digit")]
+        NotDigit {
+            /// The character.
+            found: char,
+        },
+        /// A number longer than a line or a column is counted in.
+        #[error("{digits} digits are more than a line or a column has")]
+        TooLong {
+            /// How many digits.
+            digits: usize,
+        },
+        /// A number past what a line or a column is counted in.
+        #[error("{number} is past the last line or column a document can have")]
+        TooLarge {
+            /// The number, as written.
+            number: String,
+        },
+    }
 }
 
 /// The position `text` names: `line` or `line:column`, digits alone.

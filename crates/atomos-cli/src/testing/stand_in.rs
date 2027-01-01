@@ -30,8 +30,8 @@ use std::collections::BTreeMap;
 use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, anyhow};
 use atomos_config::expectations::wire::{Members, StandIn};
+use atomos_error::{Context as _, Error};
 use atomos_image::btrfs::{self, Filesystem, Subvolume, Written};
 
 /// How large each disk is: room for the pool's least, and for what the
@@ -134,11 +134,11 @@ fn blank(run: &Path, machine: &str, mounts: &[StandIn]) -> Result<Vec<PathBuf>, 
         .enumerate()
         .map(|(index, disk)| {
             let written = filesystem(disk).map_err(|why| {
-                anyhow!(
+                Error::message(format!(
                     "the disk for the {} {}: {why}",
                     if disk.by_uuid { "UUID" } else { "label" },
                     disk.name
-                )
+                ))
             })?;
             let path = run.join(format!("{machine}.standin{index}.raw"));
             placed(&path, &written).with_context(|| format!("writing {}", path.display()))?;
@@ -290,7 +290,7 @@ fn members(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>
             (pool, *number),
             (bytes / sector.bytes(), sector),
         )
-        .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
+        .map_err(|why| Error::message(format!("the disk {number} of the pool {pool}: {why}")))?;
         let path = run.join(format!("{machine}.member-{pool}-{number}.raw"));
         member_placed(&path, &written, *bytes)
             .with_context(|| format!("writing {}", path.display()))?;

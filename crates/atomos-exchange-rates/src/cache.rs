@@ -24,21 +24,23 @@ use crate::rates::{self, LARGEST, Malformed, Rates};
 /// The name of the document held in the cache directory.
 pub const DOCUMENT: &str = "eurofxref-daily.xml";
 
-/// Why the rates held could not be read or kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The document held could not be read.
-    #[error("the rates held could not be read")]
-    Unread(#[source] std::io::Error),
-    /// The document held is no day's reference rates.
-    #[error("the rates held are no day's reference rates")]
-    Malformed(#[source] Malformed),
-    /// A document could not be kept.
-    #[error("the rates fetched could not be kept")]
-    Unkept(#[source] std::io::Error),
-    /// A document held that does not read could not be set aside.
-    #[error("the rates held that do not read could not be set aside")]
-    Undiscarded(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the rates held could not be read or kept.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The document held could not be read.
+        #[error("the rates held could not be read")]
+        Unread(#[source] std::io::Error),
+        /// The document held is no day's reference rates.
+        #[error("the rates held are no day's reference rates")]
+        Malformed(#[source] Malformed),
+        /// A document could not be kept.
+        #[error("the rates fetched could not be kept")]
+        Unkept(#[source] std::io::Error),
+        /// A document held that does not read could not be set aside.
+        #[error("the rates held that do not read could not be set aside")]
+        Undiscarded(#[source] std::io::Error),
+    }
 }
 
 /// The cache directory the rates are held in.

@@ -12,7 +12,7 @@ use proptest::strategy::Strategy as _;
 
 use super::{
     Absent, Place, READ, Reading, Reads, backing_up, checked, hand_written, linking,
-    named_by_its_file, places, project_cache, project_read, restoring, warned,
+    named_by_its_file, places, project_cache, project_read, restoring, taken_once, warned,
 };
 
 /// Verifies: REQ-BUILD-741. Technique: scenario. Oracle: specification.
@@ -1491,4 +1491,19 @@ fn what_makes_a_vault_not_there_is_the_project_s_as_the_reading_read_it() {
         ),
         "one secret named, no vault, and what makes it: {expected}"
     );
+}
+
+/// A second record in one invocation is refused, and the first stays the
+/// one taken: a build from a record is one machine's. Oracle: the
+/// refusal's words, and the slot's value after it.
+#[test]
+fn an_invocation_takes_one_record_and_refuses_a_second() {
+    let slot = std::sync::OnceLock::new();
+    taken_once(&slot, "the first").expect("the first record");
+    let refused = taken_once(&slot, "the second").expect_err("a second record");
+    assert_eq!(
+        refused.to_string(),
+        "a build from a record takes one record, and this invocation has taken one already"
+    );
+    assert_eq!(slot.get(), Some(&"the first"));
 }

@@ -129,14 +129,16 @@ impl fmt::Display for Event {
     }
 }
 
-/// An event the machine does not admit in a stage: what was asked, where.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a unit {stage} does not move on {event}")]
-pub struct Inadmissible {
-    /// The stage the unit stood in.
-    pub stage: Stage,
-    /// The event it was asked to move on.
-    pub event: Event,
+atomos_error::error! {
+    /// An event the machine does not admit in a stage: what was asked, where.
+    #[error("a unit {stage} does not move on {event}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Inadmissible {
+        /// The stage the unit stood in.
+        pub stage: Stage,
+        /// The event it was asked to move on.
+        pub event: Event,
+    }
 }
 
 /// A unit's place in its rollout: made by [`Machine::planned`] and moved by

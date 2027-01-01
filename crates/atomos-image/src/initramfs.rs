@@ -51,36 +51,38 @@ struct Entry {
     content: Content,
 }
 
-/// What can go wrong building an archive.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A path that cannot be written into an archive.
-    #[error("initramfs: {path:?} is not a usable path: {why}")]
-    Path {
-        /// The path as it was given.
-        path: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// What can go wrong building an archive.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A path that cannot be written into an archive.
+        #[error("initramfs: {path:?} is not a usable path: {why}")]
+        Path {
+            /// The path as it was given.
+            path: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// Two entries at one path.
-    #[error("initramfs: {0:?} was added twice; the second would silently win")]
-    Duplicate(String),
+        /// Two entries at one path.
+        #[error("initramfs: {0:?} was added twice; the second would silently win")]
+        Duplicate(String),
 
-    /// A file the format cannot describe.
-    ///
-    /// newc stores sizes in eight hexadecimal digits, so four gigabytes is not
-    /// a policy here but the width of the field.
-    #[error(
-        "initramfs: {path:?} is {size} bytes and the newc header holds a size in eight \
-         hexadecimal digits, so it cannot describe anything from 4 GiB upwards"
-    )]
-    TooLarge {
-        /// The path whose contents do not fit.
-        path: String,
-        /// How large they are.
-        size: usize,
-    },
+        /// A file the format cannot describe.
+        ///
+        /// newc stores sizes in eight hexadecimal digits, so four gigabytes is not
+        /// a policy here but the width of the field.
+        #[error(
+            "initramfs: {path:?} is {size} bytes and the newc header holds a size in eight \
+             hexadecimal digits, so it cannot describe anything from 4 GiB upwards"
+        )]
+        TooLarge {
+            /// The path whose contents do not fit.
+            path: String,
+            /// How large they are.
+            size: usize,
+        },
+    }
 }
 
 /// An initramfs under construction.

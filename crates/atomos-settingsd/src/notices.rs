@@ -55,15 +55,17 @@ pub const APPLICATION: &str = "Power";
 /// (`GSD_POWER_MANAGER_NOTIFY_TIMEOUT_LONG`).
 pub const SHOWN_LONG: i32 = 30_000;
 
-/// Why a call could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A message that breaks the protocol.
-    #[error("the call breaks the protocol")]
-    Message(#[from] message::Error),
-    /// A value that breaks its type.
-    #[error("a value of the call breaks its type")]
-    Value(#[from] value::Error),
+atomos_error::error! {
+    /// Why a call could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A message that breaks the protocol.
+        #[error("the call breaks the protocol")]
+        Message(#[from] message::Error),
+        /// A value that breaks its type.
+        #[error("a value of the call breaks its type")]
+        Value(#[from] value::Error),
+    }
 }
 
 /// The specification's urgencies.

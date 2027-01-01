@@ -37,35 +37,37 @@ pub struct Declared {
     pub writers: BTreeSet<u32>,
 }
 
-/// Why a declaration cannot be the owner's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A set declared twice.
-    #[error("set {0:?} is declared twice")]
-    Twice(String),
-    /// A set some program may ask for that the kernel or the ruleset
-    /// changes too, or whose elements are ranges.
-    #[error("set {0:?} has writers, and is dynamic, constant or of ranges")]
-    Unwritable(String),
-    /// A writer that is root: root asks through the typed emergency
-    /// requests, never as a set's writer.
-    #[error("set {0:?} names root among its writers")]
-    Root(String),
-    /// A set with writers that declares no most elements it holds.
-    #[error("set {0:?} has writers and no size")]
-    Unbounded(String),
-    /// A size of nought, which the kernel keeps as none.
-    #[error("set {0:?} has a size of nought")]
-    Size(String),
-    /// A default timeout the kernel refuses or does not keep as declared:
-    /// on a set that takes no timeouts or is constant, of nought, or not
-    /// whole seconds.
-    #[error("set {0:?} has a timeout the kernel does not keep as declared")]
-    Timeout(String),
-    /// Flags the kernel refuses together: a constant set whose elements
-    /// time out.
-    #[error("set {0:?} is constant and its elements time out")]
-    Flags(String),
+atomos_error::error! {
+    /// Why a declaration cannot be the owner's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A set declared twice.
+        #[error("set {0:?} is declared twice")]
+        Twice(String),
+        /// A set some program may ask for that the kernel or the ruleset
+        /// changes too, or whose elements are ranges.
+        #[error("set {0:?} has writers, and is dynamic, constant or of ranges")]
+        Unwritable(String),
+        /// A writer that is root: root asks through the typed emergency
+        /// requests, never as a set's writer.
+        #[error("set {0:?} names root among its writers")]
+        Root(String),
+        /// A set with writers that declares no most elements it holds.
+        #[error("set {0:?} has writers and no size")]
+        Unbounded(String),
+        /// A size of nought, which the kernel keeps as none.
+        #[error("set {0:?} has a size of nought")]
+        Size(String),
+        /// A default timeout the kernel refuses or does not keep as declared:
+        /// on a set that takes no timeouts or is constant, of nought, or not
+        /// whole seconds.
+        #[error("set {0:?} has a timeout the kernel does not keep as declared")]
+        Timeout(String),
+        /// Flags the kernel refuses together: a constant set whose elements
+        /// time out.
+        #[error("set {0:?} is constant and its elements time out")]
+        Flags(String),
+    }
 }
 
 /// The table the owner holds and its sets, by name.

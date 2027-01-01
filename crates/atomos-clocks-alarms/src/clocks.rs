@@ -33,18 +33,20 @@ use atomos_system_clock::{Deadline, Event, Fault, SystemClock, Wall};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 
-/// Why the clocks could not be watched or read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The system's clock could not be watched or read.
-    #[error("the system's clock could not be used")]
-    Clock(#[source] atomos_system_clock::Error),
-    /// The boot's identity could not be read.
-    #[error("the boot's identity could not be read from {BOOT_ID}", BOOT_ID = files::BOOT_ID)]
-    Boot(#[source] std::io::Error),
-    /// What the kernel says of the boot is no identity.
-    #[error("{BOOT_ID} holds no boot's identity", BOOT_ID = files::BOOT_ID)]
-    NotBoot,
+atomos_error::error! {
+    /// Why the clocks could not be watched or read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The system's clock could not be watched or read.
+        #[error("the system's clock could not be used")]
+        Clock(#[source] atomos_system_clock::Error),
+        /// The boot's identity could not be read.
+        #[error("the boot's identity could not be read from {BOOT_ID}", BOOT_ID = files::BOOT_ID)]
+        Boot(#[source] std::io::Error),
+        /// What the kernel says of the boot is no identity.
+        #[error("{BOOT_ID} holds no boot's identity", BOOT_ID = files::BOOT_ID)]
+        NotBoot,
+    }
 }
 
 /// What woke the service.

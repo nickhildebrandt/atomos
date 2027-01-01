@@ -167,15 +167,17 @@ pub struct Sites {
     zoom: BTreeMap<String, u16>,
 }
 
-/// Why a host's zoom is not set.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum ZoomRefused {
-    /// A zoom out of its range.
-    #[error("a zoom of {0} % is outside {LEAST_ZOOM} to {MOST_ZOOM} %")]
-    OutOfRange(u16),
-    /// No host in the engine's canonical form.
-    #[error("no host to set a zoom for")]
-    Host(#[source] address::Error),
+atomos_error::error! {
+    /// Why a host's zoom is not set.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum ZoomRefused {
+        /// A zoom out of its range.
+        #[error("a zoom of {0} % is outside {LEAST_ZOOM} to {MOST_ZOOM} %")]
+        OutOfRange(u16),
+        /// No host in the engine's canonical form.
+        #[error("no host to set a zoom for")]
+        Host(#[source] address::Error),
+    }
 }
 
 impl Sites {

@@ -16,18 +16,16 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A refusal said as every error of atomos is.
+atomos-error = { workspace = true }
 # A manifest's digest in an entry, the one way atomos writes hexadecimal
 # (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The log the ledger is, of the one engine (decision 0307; R8-5), over the
 # store its host hands it.
 atomos-ledger = { workspace = true }
-# A refusal said as every error of atomos is.
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# What a test says of an error, whole (§5d rule 39).
-atomos-error = { workspace = true }
 # The seed a test's ledger signer is made from.
 atomos-secret = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

@@ -338,100 +338,102 @@ impl Rule<'_> {
     }
 }
 
-/// Why a connection is not answered.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// A unit allowed whose slice or name is no unit's: it would name
-    /// another group than its own, or none.
-    #[error("{unit:?} is no unit's name")]
-    Unnamable {
-        /// The slice or the name.
-        unit: String,
-    },
-    /// The kernel could not say who is at the other end.
-    #[error("the kernel could not say who connected")]
-    Untold(#[source] std::io::Error),
-    /// A file that says who it is could not be read.
-    #[error("{path} could not be read")]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The pidfd's information names no process to judge.
-    #[error("the process that connected cannot be named")]
-    Unnamed(#[source] fdinfo::Error),
-    /// The processes of a unit allowed do not read.
-    #[error("the processes of user {uid}'s {unit} do not read")]
-    Unlisted {
-        /// The person's user.
-        uid: u32,
-        /// The unit's name.
-        unit: String,
-        /// Why.
-        #[source]
-        source: members::Error,
-    },
-    /// logind's record of the person does not read.
-    #[error("logind's record of user {uid} does not read")]
-    Unrecorded {
-        /// The person's user.
-        uid: u32,
-        /// Why.
-        #[source]
-        source: logind::Error,
-    },
-    /// No rule of the service's admits the caller ([`admission`]).
-    #[error(
-        "{} of user {uid} is admitted by none of the rules{}",
-        pid.map_or_else(|| "a process".to_owned(), |pid| format!("process {pid}")),
-        if why.is_empty() { String::new() } else { format!(": {why}") }
-    )]
-    Unadmitted {
-        /// Its user.
-        uid: u32,
-        /// The process, where a rule read it.
-        pid: Option<u32>,
-        /// Why each rule does not admit it, in their order.
-        why: String,
-    },
-    /// The person's slice holds more groups than are read to find a
-    /// process in it ([`admission::MOST_GROUPS`]).
-    #[error("user {uid}'s slice holds more than {} groups", admission::MOST_GROUPS)]
-    Overgrown {
-        /// The person's user.
-        uid: u32,
-    },
-    /// The process is in none of the sessions allowed of its user.
-    #[error("process {pid} of user {uid} is in none of the sessions that may ask")]
-    Sessionless {
-        /// The process.
-        pid: u32,
-        /// Its user.
-        uid: u32,
-    },
-    /// The process ended while it was judged.
-    #[error("the process that connected ended while it was judged")]
-    Gone,
-    /// The process's control group does not read.
-    #[error("the control group of the process that connected does not read")]
-    Unplaced(#[source] unit::Error),
-    /// A rule of a person's own service admits a caller of another user
-    /// than the person it serves ([`PersonService`]): the rule by its
-    /// index in the service's list, and what kind of user the caller is,
-    /// never a value the caller sent.
-    #[error("the caller rule {rule} admits runs as {user}, not as the person the service serves")]
-    Unserved {
-        /// The index of the rule that admits it.
-        rule: usize,
-        /// What kind of user it runs as.
-        user: Stranger,
-    },
-    /// The process runs where apps run, and in no app's own unit.
-    #[error("the process that connected runs where apps run, as no app")]
-    NoApp(#[source] unit::Error),
+atomos_error::error! {
+    /// Why a connection is not answered.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// A unit allowed whose slice or name is no unit's: it would name
+        /// another group than its own, or none.
+        #[error("{unit:?} is no unit's name")]
+        Unnamable {
+            /// The slice or the name.
+            unit: String,
+        },
+        /// The kernel could not say who is at the other end.
+        #[error("the kernel could not say who connected")]
+        Untold(#[source] std::io::Error),
+        /// A file that says who it is could not be read.
+        #[error("{path} could not be read", path = path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The pidfd's information names no process to judge.
+        #[error("the process that connected cannot be named")]
+        Unnamed(#[source] fdinfo::Error),
+        /// The processes of a unit allowed do not read.
+        #[error("the processes of user {uid}'s {unit} do not read")]
+        Unlisted {
+            /// The person's user.
+            uid: u32,
+            /// The unit's name.
+            unit: String,
+            /// Why.
+            #[source]
+            source: members::Error,
+        },
+        /// logind's record of the person does not read.
+        #[error("logind's record of user {uid} does not read")]
+        Unrecorded {
+            /// The person's user.
+            uid: u32,
+            /// Why.
+            #[source]
+            source: logind::Error,
+        },
+        /// No rule of the service's admits the caller ([`admission`]).
+        #[error(
+            "{} of user {uid} is admitted by none of the rules{}",
+            pid.map_or_else(|| "a process".to_owned(), |pid| format!("process {pid}")),
+            if why.is_empty() { String::new() } else { format!(": {why}") }
+        )]
+        Unadmitted {
+            /// Its user.
+            uid: u32,
+            /// The process, where a rule read it.
+            pid: Option<u32>,
+            /// Why each rule does not admit it, in their order.
+            why: String,
+        },
+        /// The person's slice holds more groups than are read to find a
+        /// process in it ([`admission::MOST_GROUPS`]).
+        #[error("user {uid}'s slice holds more than {} groups", admission::MOST_GROUPS)]
+        Overgrown {
+            /// The person's user.
+            uid: u32,
+        },
+        /// The process is in none of the sessions allowed of its user.
+        #[error("process {pid} of user {uid} is in none of the sessions that may ask")]
+        Sessionless {
+            /// The process.
+            pid: u32,
+            /// Its user.
+            uid: u32,
+        },
+        /// The process ended while it was judged.
+        #[error("the process that connected ended while it was judged")]
+        Gone,
+        /// The process's control group does not read.
+        #[error("the control group of the process that connected does not read")]
+        Unplaced(#[source] unit::Error),
+        /// A rule of a person's own service admits a caller of another user
+        /// than the person it serves ([`PersonService`]): the rule by its
+        /// index in the service's list, and what kind of user the caller is,
+        /// never a value the caller sent.
+        #[error("the caller rule {rule} admits runs as {user}, not as the person the service serves")]
+        Unserved {
+            /// The index of the rule that admits it.
+            rule: usize,
+            /// What kind of user it runs as.
+            user: Stranger,
+        },
+        /// The process runs where apps run, and in no app's own unit.
+        #[error("the process that connected runs where apps run, as no app")]
+        NoApp(#[source] unit::Error),
+    }
 }
 
 /// The control group of user `uid`'s own service manager,
@@ -608,27 +610,29 @@ pub struct Credentials {
     process: Option<OwnedFd>,
 }
 
-/// Why who is at the other end of a socket was not had whole
-/// ([`Credentials::of`]): each refuses that connection alone, never the
-/// service.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Untold {
-    /// The kernel could not say who connected (`SO_PEERCRED`), or its
-    /// groups (`SO_PEERGROUPS`): the peer gone already, among the causes,
-    /// which no policy of users or groups could judge.
-    #[error("who is at its other end could not be read")]
-    Kernel(#[source] Errno),
-    /// No descriptor is left to hold its process by (`EMFILE`, the
-    /// process's own limit, or `ENFILE`, the machine's), which it is judged
-    /// by.
-    #[error("no descriptor is left for the process of its user {uid}")]
-    Unheld {
-        /// The user it connected as.
-        uid: u32,
-        /// What the kernel answered.
-        #[source]
-        errno: Errno,
-    },
+atomos_error::error! {
+    /// Why who is at the other end of a socket was not had whole
+    /// ([`Credentials::of`]): each refuses that connection alone, never the
+    /// service.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Untold {
+        /// The kernel could not say who connected (`SO_PEERCRED`), or its
+        /// groups (`SO_PEERGROUPS`): the peer gone already, among the causes,
+        /// which no policy of users or groups could judge.
+        #[error("who is at its other end could not be read")]
+        Kernel(#[source] Errno),
+        /// No descriptor is left to hold its process by (`EMFILE`, the
+        /// process's own limit, or `ENFILE`, the machine's), which it is judged
+        /// by.
+        #[error("no descriptor is left for the process of its user {uid}")]
+        Unheld {
+            /// The user it connected as.
+            uid: u32,
+            /// What the kernel answered.
+            #[source]
+            errno: Errno,
+        },
+    }
 }
 
 impl Credentials {

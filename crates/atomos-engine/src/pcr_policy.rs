@@ -45,52 +45,54 @@ pub const KEY_BITS: u32 = 2048;
 /// TPM2 also writes as nought.
 pub const EXPONENT: u32 = 65_537;
 
-/// What could not be signed, or signed with.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The key is not one a TPM loads.
-    #[error("the PCR policy key is not usable: {why}")]
-    Unusable {
-        /// What is wrong with it.
-        why: String,
-    },
+atomos_error::error! {
+    /// What could not be signed, or signed with.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The key is not one a TPM loads.
+        #[error("the PCR policy key is not usable: {why}")]
+        Unusable {
+            /// What is wrong with it.
+            why: String,
+        },
 
-    /// The image names another key, or none.
-    #[error(
-        "the image's .pcrpkey is not the public half of the PCR policy key it is signed with: a \
-         policy no machine would check"
-    )]
-    Mismatched,
+        /// The image names another key, or none.
+        #[error(
+            "the image's .pcrpkey is not the public half of the PCR policy key it is signed with: a \
+             policy no machine would check"
+        )]
+        Mismatched,
 
-    /// The image's initramfs does not end with the archive that carries the
-    /// `ready` phase's key ([`PolicyKeys::laid`]).
-    #[error(
-        "the image's initramfs does not end with the public half of the `ready` phase's PCR \
-         policy key it is signed with: a policy nothing on the machine would be sealed to"
-    )]
-    Unlaid,
+        /// The image's initramfs does not end with the archive that carries the
+        /// `ready` phase's key ([`PolicyKeys::laid`]).
+        #[error(
+            "the image's initramfs does not end with the public half of the `ready` phase's PCR \
+             policy key it is signed with: a policy nothing on the machine would be sealed to"
+        )]
+        Unlaid,
 
-    /// One key given as both: its policy would hold in either phase.
-    #[error(
-        "the `ready` phase's PCR policy key is the first PCR policy key: a key of its own signs \
-         the `ready` phase, or what is sealed to the one phase opens in the other"
-    )]
-    Shared,
+        /// One key given as both: its policy would hold in either phase.
+        #[error(
+            "the `ready` phase's PCR policy key is the first PCR policy key: a key of its own signs \
+             the `ready` phase, or what is sealed to the one phase opens in the other"
+        )]
+        Shared,
 
-    /// The archive that carries the `ready` phase's key could not be
-    /// written.
-    #[error("the archive of the `ready` phase's PCR policy key")]
-    Laid(#[from] initramfs::Error),
+        /// The archive that carries the `ready` phase's key could not be
+        /// written.
+        #[error("the archive of the `ready` phase's PCR policy key")]
+        Laid(#[from] initramfs::Error),
 
-    /// The image could not be read, or measured.
-    #[error(transparent)]
-    Measured(#[from] pcr::Error),
+        /// The image could not be read, or measured.
+        #[error(transparent)]
+        Measured(#[from] pcr::Error),
 
-    /// OpenSSL could not make, write or use the key: what it said, as
-    /// words (decision 0074), never an object of its own that could say
-    /// more.
-    #[error("the PCR policy key could not be made, written or used")]
-    Unmade(#[from] Refused),
+        /// OpenSSL could not make, write or use the key: what it said, as
+        /// words (decision 0074), never an object of its own that could say
+        /// more.
+        #[error("the PCR policy key could not be made, written or used")]
+        Unmade(#[from] Refused),
+    }
 }
 
 impl From<uki::Error> for Error {

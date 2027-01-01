@@ -22,7 +22,6 @@ atomos-error = { workspace = true }
 # decision 0254 section 5 names: the table directory, `head`,
 # `hhea`, `hmtx`, `maxp` and `cmap` -- nothing parsed here by hand.
 skrifa = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Each face's file held to the digest the release publishes, through the

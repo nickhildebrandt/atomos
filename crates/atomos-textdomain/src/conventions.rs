@@ -47,34 +47,36 @@ impl Conventions {
     };
 }
 
-/// Why a locale's conventions could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The C library has no locale by the name the environment gives.
-    #[error(
-        "the C library has no locale by the name the environment gives (LC_ALL, then each category's variable, then LANG)"
-    )]
-    Unknown(#[source] std::io::Error),
-    /// An item of the locale is no single character of UTF-8.
-    #[error("the locale's {item} is {written:?}, where a single character of UTF-8 is read")]
-    Character {
-        /// The item.
-        item: &'static str,
-        /// What the locale holds.
-        written: Vec<u8>,
-    },
-    /// The locale's week counts from no date.
-    #[error("the locale's week counts from {origin}, which is no date YYYYMMDD")]
-    Origin {
-        /// What the locale holds.
-        origin: u32,
-    },
-    /// The locale's first weekday is no day of a week.
-    #[error("the locale's first weekday is {first}, where it is 1 to 7")]
-    FirstWeekday {
-        /// What the locale holds.
-        first: u8,
-    },
+atomos_error::error! {
+    /// Why a locale's conventions could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The C library has no locale by the name the environment gives.
+        #[error(
+            "the C library has no locale by the name the environment gives (LC_ALL, then each category's variable, then LANG)"
+        )]
+        Unknown(#[source] std::io::Error),
+        /// An item of the locale is no single character of UTF-8.
+        #[error("the locale's {item} is {written:?}, where a single character of UTF-8 is read")]
+        Character {
+            /// The item.
+            item: &'static str,
+            /// What the locale holds.
+            written: Vec<u8>,
+        },
+        /// The locale's week counts from no date.
+        #[error("the locale's week counts from {origin}, which is no date YYYYMMDD")]
+        Origin {
+            /// What the locale holds.
+            origin: u32,
+        },
+        /// The locale's first weekday is no day of a week.
+        #[error("the locale's first weekday is {first}, where it is 1 to 7")]
+        FirstWeekday {
+            /// What the locale holds.
+            first: u8,
+        },
+    }
 }
 
 /// The conventions of the locale the environment names.

@@ -601,7 +601,7 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     (
         "C-CRATES-5",
         "a link a row lists that its crate does not make",
-        "lists thiserror in the Links of atomos-ci",
+        "lists memchr in the Links of atomos-ci",
     ),
     (
         "C-CRATES-5",

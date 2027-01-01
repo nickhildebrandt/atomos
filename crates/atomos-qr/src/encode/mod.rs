@@ -42,73 +42,75 @@ const PAD: [u8; 2] = [0xEC, 0x11];
 /// The data masks: 0 to 7 (section 7.8.2).
 const MASKS: u8 = 8;
 
-/// Why a symbol was not written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Unencodable {
-    /// The segments need more bits than the largest symbol holds at the
-    /// level asked for.
-    #[error(
-        "the segments need {needed} bits, and the largest symbol at level {level} holds {most}"
-    )]
-    TooLong {
-        /// The bits the segments need in a symbol of version 40.
-        needed: usize,
-        /// The data bits of version 40 at the level.
-        most: usize,
-        /// The error correction level asked for.
-        level: ErrorCorrectionLevel,
-    },
-    /// A version that is none of 1 to 40.
-    #[error("version {version} is none of 1 to 40")]
-    NoSuchVersion {
-        /// The version given.
-        version: u8,
-    },
-    /// A data mask that is none of 0 to 7.
-    #[error("mask {mask} is none of 0 to 7")]
-    NoSuchMask {
-        /// The mask given.
-        mask: u8,
-    },
-    /// Codewords given where a symbol holds another number of them.
-    #[error("{given} codewords were given where the symbol holds {needed}")]
-    WrongCodewordCount {
-        /// The codewords given.
-        given: usize,
-        /// The codewords the symbol holds.
-        needed: usize,
-    },
-    /// A byte of a numeric or an alphanumeric segment that is none of its
-    /// mode's characters.
-    #[error("a {mode} segment cannot hold the byte {byte:#04x}")]
-    OutsideCharacterSet {
-        /// The segment's mode.
-        mode: Mode,
-        /// The byte.
-        byte: u8,
-    },
-    /// A structured append header of a message of no part or more than
-    /// sixteen, or of a place not among its parts (section 8.2).
-    #[error("part {index} of {total} is no part of a message of 1 to 16 parts")]
-    NoSuchPart {
-        /// The place given, from nought.
-        index: u8,
-        /// The parts given.
-        total: u8,
-    },
-    /// A structured append header that is not the data's first segment
-    /// (section 8.1), where a reader refuses it.
-    #[error("a structured append header is not the first segment")]
-    HeaderNotFirst,
-    /// A second ECI designator naming another character set than the
-    /// first, which the reader refuses (decision 0265).
-    #[error("an ECI names {} after one named {}", .second.word(), .first.word())]
-    SecondCharacterSet {
-        /// The character set the first names.
-        first: CharacterSet,
-        /// The other one the second names.
-        second: CharacterSet,
-    },
+atomos_error::error! {
+    /// Why a symbol was not written.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Unencodable {
+        /// The segments need more bits than the largest symbol holds at the
+        /// level asked for.
+        #[error(
+            "the segments need {needed} bits, and the largest symbol at level {level} holds {most}"
+        )]
+        TooLong {
+            /// The bits the segments need in a symbol of version 40.
+            needed: usize,
+            /// The data bits of version 40 at the level.
+            most: usize,
+            /// The error correction level asked for.
+            level: ErrorCorrectionLevel,
+        },
+        /// A version that is none of 1 to 40.
+        #[error("version {version} is none of 1 to 40")]
+        NoSuchVersion {
+            /// The version given.
+            version: u8,
+        },
+        /// A data mask that is none of 0 to 7.
+        #[error("mask {mask} is none of 0 to 7")]
+        NoSuchMask {
+            /// The mask given.
+            mask: u8,
+        },
+        /// Codewords given where a symbol holds another number of them.
+        #[error("{given} codewords were given where the symbol holds {needed}")]
+        WrongCodewordCount {
+            /// The codewords given.
+            given: usize,
+            /// The codewords the symbol holds.
+            needed: usize,
+        },
+        /// A byte of a numeric or an alphanumeric segment that is none of its
+        /// mode's characters.
+        #[error("a {mode} segment cannot hold the byte {byte:#04x}")]
+        OutsideCharacterSet {
+            /// The segment's mode.
+            mode: Mode,
+            /// The byte.
+            byte: u8,
+        },
+        /// A structured append header of a message of no part or more than
+        /// sixteen, or of a place not among its parts (section 8.2).
+        #[error("part {index} of {total} is no part of a message of 1 to 16 parts")]
+        NoSuchPart {
+            /// The place given, from nought.
+            index: u8,
+            /// The parts given.
+            total: u8,
+        },
+        /// A structured append header that is not the data's first segment
+        /// (section 8.1), where a reader refuses it.
+        #[error("a structured append header is not the first segment")]
+        HeaderNotFirst,
+        /// A second ECI designator naming another character set than the
+        /// first, which the reader refuses (decision 0265).
+        #[error("an ECI names {} after one named {}", second.word(), first.word())]
+        SecondCharacterSet {
+            /// The character set the first names.
+            first: CharacterSet,
+            /// The other one the second names.
+            second: CharacterSet,
+        },
+    }
 }
 
 /// The modules of a symbol written, its quiet zone left out.

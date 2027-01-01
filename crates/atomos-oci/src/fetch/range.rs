@@ -77,19 +77,21 @@ pub struct ContentRange {
     pub size: Option<u64>,
 }
 
-/// Why a `Content-Range` does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not `bytes first-last/size`.
-    #[error("not `bytes first-last/size`")]
-    Malformed,
-    /// A last byte before the first.
-    #[error("a range that ends before it begins")]
-    Backwards,
-    /// A last byte at or past the size it names: RFC 9110 section 14.4
-    /// calls such a range invalid.
-    #[error("a range that ends past the size it names")]
-    Outside,
+atomos_error::error! {
+    /// Why a `Content-Range` does not read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Not `bytes first-last/size`.
+        #[error("not `bytes first-last/size`")]
+        Malformed,
+        /// A last byte before the first.
+        #[error("a range that ends before it begins")]
+        Backwards,
+        /// A last byte at or past the size it names: RFC 9110 section 14.4
+        /// calls such a range invalid.
+        #[error("a range that ends past the size it names")]
+        Outside,
+    }
 }
 
 /// The `Content-Range` of an answer of part of a file, as RFC 9110 writes

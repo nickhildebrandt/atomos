@@ -20,18 +20,20 @@ use crate::devices::SpeakerMaker;
 /// The shutter's sound, upstream's: 16-bit PCM in RIFF WAVE.
 pub const SHUTTER: &[u8] = include_bytes!("../data/sounds/camera-shutter.wav");
 
-/// Why the sound could not be played.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An element could not be made or linked: a plugin is missing.
-    #[error("the shutter's sound could not be built")]
-    Built(#[from] glib::BoolError),
-    /// The pipeline refused to play: no output answered.
-    #[error("the shutter's sound could not be played")]
-    State(#[from] gstreamer::StateChangeError),
-    /// The pipeline has no bus to say its end on.
-    #[error("the shutter's sound has no bus")]
-    Bus,
+atomos_error::error! {
+    /// Why the sound could not be played.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An element could not be made or linked: a plugin is missing.
+        #[error("the shutter's sound could not be built")]
+        Built(#[from] glib::BoolError),
+        /// The pipeline refused to play: no output answered.
+        #[error("the shutter's sound could not be played")]
+        State(#[from] gstreamer::StateChangeError),
+        /// The pipeline has no bus to say its end on.
+        #[error("the shutter's sound has no bus")]
+        Bus,
+    }
 }
 
 /// A sound while it plays: its pipeline, stopped when it ends, and the

@@ -82,38 +82,40 @@ enum Bound {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MachineBound(Vec<((String, String), Bound)>);
 
-/// Why the list could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The list.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A row out of the list's form: each says its crate, its target, a
-    /// test or `*`, and why -- a test needs the machine for a reason, or
-    /// not at all.
-    #[error("{} holds a row out of its form", path.display())]
-    Row {
-        /// The list.
-        path: PathBuf,
-        /// The row and what is wrong with it.
-        #[source]
-        source: atomos_tsv::Refused,
-    },
-    /// Its header does not declare the columns its rows are read by.
-    #[error("{} does not declare the columns its rows are read by", path.display())]
-    Undeclared {
-        /// The list.
-        path: PathBuf,
-        /// What it declares instead.
-        #[source]
-        source: atomos_tsv::Undeclared,
-    },
+atomos_error::error! {
+    /// Why the list could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The list.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A row out of the list's form: each says its crate, its target, a
+        /// test or `*`, and why -- a test needs the machine for a reason, or
+        /// not at all.
+        #[error("{} holds a row out of its form", path.display())]
+        Row {
+            /// The list.
+            path: PathBuf,
+            /// The row and what is wrong with it.
+            #[source]
+            source: atomos_tsv::Refused,
+        },
+        /// Its header does not declare the columns its rows are read by.
+        #[error("{} does not declare the columns its rows are read by", path.display())]
+        Undeclared {
+            /// The list.
+            path: PathBuf,
+            /// What it declares instead.
+            #[source]
+            source: atomos_tsv::Undeclared,
+        },
+    }
 }
 
 /// The columns of a row of the list, as its header declares them.

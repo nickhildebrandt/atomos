@@ -21,6 +21,8 @@ kind = "own"
 atomos-catalogue = { workspace = true }
 # The SHA-256 a uid is taken from, framed (decision 0074, §13).
 atomos-cryptography = { workspace = true }
+# A refusal, an error of the crate's own.
+atomos-error = { workspace = true }
 # A uid's digits, the workspace's one writer of hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 atomos-json = { workspace = true }
@@ -34,13 +36,8 @@ atomos-uri = { workspace = true }
 # The typed files written by derive, and a dashboard file read into a tree
 # of atomos's own by atomos-json's reader, the workspace's one of JSON.
 serde = { features = ["derive"], workspace = true }
-# A refusal, an error of the crate's own.
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error made text with every cause under it (§5d rule 39), where a test
-# fails.
-atomos-error = { workspace = true }
 # Generated files and dashboards checked for every input (§7).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

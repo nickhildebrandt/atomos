@@ -98,18 +98,20 @@ impl Constraint {
     }
 }
 
-/// Why a message was not written.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// The key is no Ed25519 key, or OpenSSL would not say its halves.
-    #[error("the key cannot be handed to an agent: {why}")]
-    Key {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// A field longer than a `string` holds.
-    #[error(transparent)]
-    TooLong(#[from] TooLong),
+atomos_error::error! {
+    /// Why a message was not written.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// The key is no Ed25519 key, or OpenSSL would not say its halves.
+        #[error("the key cannot be handed to an agent: {why}")]
+        Key {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// A field longer than a `string` holds.
+        #[error(transparent)]
+        TooLong(#[from] TooLong),
+    }
 }
 
 /// What an agent answered.
@@ -121,25 +123,27 @@ pub enum Reply {
     Failure,
 }
 
-/// Why an agent's answer does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unanswered {
-    /// Longer than any answer to what is asked here.
-    #[error("the agent's answer is {length} bytes, and an answer is at most {LONGEST_REPLY}")]
-    Long {
-        /// How long it says it is.
-        length: usize,
-    },
-    /// Not a message of the protocol: shorter than its length says, or
-    /// empty.
-    #[error("the agent's answer is no message of the agent protocol")]
-    Wire(#[from] wire::Error),
-    /// A message that answers nothing asked: neither success nor failure.
-    #[error("the agent answered with message {kind}, neither success nor failure")]
-    Kind {
-        /// Its number.
-        kind: u8,
-    },
+atomos_error::error! {
+    /// Why an agent's answer does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unanswered {
+        /// Longer than any answer to what is asked here.
+        #[error("the agent's answer is {length} bytes, and an answer is at most {LONGEST_REPLY}")]
+        Long {
+            /// How long it says it is.
+            length: usize,
+        },
+        /// Not a message of the protocol: shorter than its length says, or
+        /// empty.
+        #[error("the agent's answer is no message of the agent protocol")]
+        Wire(#[from] wire::Error),
+        /// A message that answers nothing asked: neither success nor failure.
+        #[error("the agent answered with message {kind}, neither success nor failure")]
+        Kind {
+            /// Its number.
+            kind: u8,
+        },
+    }
 }
 
 /// The message that adds the Ed25519 key `key` with `comment` under

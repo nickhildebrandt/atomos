@@ -73,58 +73,60 @@ pub struct Printer {
     document: Duration,
 }
 
-/// Why a printer could not be asked, or its answer used.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The printer's address is no `ipps` URI with a host.
-    #[error("{uri:?} is no ipps address of a printer")]
-    Address {
-        /// The address given.
-        uri: String,
-        /// Why it does not read as a URI, where it does not.
-        #[source]
-        why: Option<atomos_uri::Error>,
-    },
-    /// The printer's address is an `ipp` URI, which IPPS alone refuses.
-    #[error("{uri:?} is reached without TLS, which printing over IPPS alone refuses")]
-    Unencrypted {
-        /// The address given.
-        uri: String,
-    },
-    /// No answer: the printer could not be connected to, the connection
-    /// failed, or the client refused the printer's key.
-    #[error("the printer could not be reached")]
-    Unreachable(#[source] atomos_http_agent::Failure),
-    /// The document could not be read from the caller.
-    #[error("the document could not be read")]
-    Document(#[source] std::io::Error),
-    /// An HTTP status other than 200.
-    #[error("the printer answered with HTTP status {status}")]
-    Answered {
-        /// The status.
-        status: u16,
-    },
-    /// An answer whose body was not read whole: longer than
-    /// [`LONGEST_ANSWER`], cut short, still arriving when its time was
-    /// over, or its connection failed -- as the one bounded read says why.
-    #[error("the printer's answer could not be read whole within its bound")]
-    Unread(#[source] Unread),
-    /// An answer to another request than the one made.
-    #[error("the printer answered request {answered}, where {asked} was made")]
-    Mismatched {
-        /// The request's number.
-        asked: u32,
-        /// The number the answer repeats.
-        answered: u32,
-    },
-    /// A request that could not be written: a name or a value the
-    /// encoding does not hold, from the caller.
-    #[error("the request could not be written")]
-    Unwritable(#[source] message::Malformed),
-    /// An answer that could not be read, refused the request, or lacks
-    /// what it must say.
-    #[error("the printer's answer could not be used")]
-    Unusable(#[from] Unusable),
+atomos_error::error! {
+    /// Why a printer could not be asked, or its answer used.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The printer's address is no `ipps` URI with a host.
+        #[error("{uri:?} is no ipps address of a printer")]
+        Address {
+            /// The address given.
+            uri: String,
+            /// Why it does not read as a URI, where it does not.
+            #[source]
+            why: Option<atomos_uri::Error>,
+        },
+        /// The printer's address is an `ipp` URI, which IPPS alone refuses.
+        #[error("{uri:?} is reached without TLS, which printing over IPPS alone refuses")]
+        Unencrypted {
+            /// The address given.
+            uri: String,
+        },
+        /// No answer: the printer could not be connected to, the connection
+        /// failed, or the client refused the printer's key.
+        #[error("the printer could not be reached")]
+        Unreachable(#[source] atomos_http_agent::Failure),
+        /// The document could not be read from the caller.
+        #[error("the document could not be read")]
+        Document(#[source] std::io::Error),
+        /// An HTTP status other than 200.
+        #[error("the printer answered with HTTP status {status}")]
+        Answered {
+            /// The status.
+            status: u16,
+        },
+        /// An answer whose body was not read whole: longer than
+        /// [`LONGEST_ANSWER`], cut short, still arriving when its time was
+        /// over, or its connection failed -- as the one bounded read says why.
+        #[error("the printer's answer could not be read whole within its bound")]
+        Unread(#[source] Unread),
+        /// An answer to another request than the one made.
+        #[error("the printer answered request {answered}, where {asked} was made")]
+        Mismatched {
+            /// The request's number.
+            asked: u32,
+            /// The number the answer repeats.
+            answered: u32,
+        },
+        /// A request that could not be written: a name or a value the
+        /// encoding does not hold, from the caller.
+        #[error("the request could not be written")]
+        Unwritable(#[source] message::Malformed),
+        /// An answer that could not be read, refused the request, or lacks
+        /// what it must say.
+        #[error("the printer's answer could not be used")]
+        Unusable(#[from] Unusable),
+    }
 }
 
 impl Printer {

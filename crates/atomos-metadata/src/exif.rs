@@ -76,12 +76,14 @@ pub const KIND_BYTE: u16 = 1;
 /// Kind 129: UTF-8 (EXIF 3.0).
 pub const KIND_UTF8: u16 = 129;
 
-/// Why an EXIF block could not be read or written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Its TIFF structure.
-    #[error("the EXIF block's TIFF structure")]
-    Structure(#[source] tiff::Error),
+atomos_error::error! {
+    /// Why an EXIF block could not be read or written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Its TIFF structure.
+        #[error("the EXIF block's TIFF structure")]
+        Structure(#[source] tiff::Error),
+    }
 }
 
 /// A directory of an EXIF block.

@@ -562,13 +562,15 @@ impl fmt::Display for Grant {
     }
 }
 
-/// What a sandbox could not do, in the words it said it in.
-///
-/// One variant, because a module's answer to all of them is the same: the step
-/// failed, and this is what to tell the person.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct Refusal(pub String);
+atomos_error::error! {
+    /// What a sandbox could not do, in the words it said it in.
+    ///
+    /// One variant, because a module's answer to all of them is the same: the step
+    /// failed, and this is what to tell the person.
+    #[error("{0}")]
+    #[derive(Debug)]
+    pub struct Refusal(pub String);
+}
 
 /// A file the programs are about to install from, as they name it: where it
 /// is, the name it is kept under, and how large it is.

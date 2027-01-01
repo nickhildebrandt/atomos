@@ -734,130 +734,134 @@ impl Document {
     }
 }
 
-/// Why a log is no SARIF atomos reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is larger than any log read.
-    #[error("it is {bytes} bytes, more than the {limit} a SARIF log is read to")]
-    Large {
-        /// How large it is.
-        bytes: usize,
-        /// The most read.
-        limit: usize,
-    },
-    /// It holds more entries than read.
-    #[error("it holds more than {limit} entries")]
-    Many {
-        /// The most read.
-        limit: usize,
-    },
-    /// It is no JSON, or not of SARIF's shape.
-    #[error("it is no SARIF log: {why}")]
-    Unread {
-        /// What the reader said.
-        why: String,
-    },
-    /// It is of another version of SARIF.
-    #[error("it is SARIF {0}, and SARIF is read in version 2.1.0")]
-    Version(String),
-    /// It holds no run.
-    #[error("it holds no run, and a scanner's log says what one run found")]
-    Runless,
-    /// A run of it is refused.
-    #[error("its run {number}")]
-    Run {
-        /// The run, counted from one.
-        number: usize,
-        /// Why it is refused.
-        #[source]
-        refusal: Refusal,
-    },
+atomos_error::error! {
+    /// Why a log is no SARIF atomos reads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is larger than any log read.
+        #[error("it is {bytes} bytes, more than the {limit} a SARIF log is read to")]
+        Large {
+            /// How large it is.
+            bytes: usize,
+            /// The most read.
+            limit: usize,
+        },
+        /// It holds more entries than read.
+        #[error("it holds more than {limit} entries")]
+        Many {
+            /// The most read.
+            limit: usize,
+        },
+        /// It is no JSON, or not of SARIF's shape.
+        #[error("it is no SARIF log: {why}")]
+        Unread {
+            /// What the reader said.
+            why: String,
+        },
+        /// It is of another version of SARIF.
+        #[error("it is SARIF {0}, and SARIF is read in version 2.1.0")]
+        Version(String),
+        /// It holds no run.
+        #[error("it holds no run, and a scanner's log says what one run found")]
+        Runless,
+        /// A run of it is refused.
+        #[error("its run {number}")]
+        Run {
+            /// The run, counted from one.
+            number: usize,
+            /// Why it is refused.
+            #[source]
+            refusal: Refusal,
+        },
+    }
 }
 
-/// Why a run is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A result names a rule by a place no rule of the driver is at.
-    #[error(
-        "its result {result} names rule {index}, and its driver has {rules} rules: SARIF \
-         counts a rule's place from 0, -1 where none is known (section 3.27.6)"
-    )]
-    RuleIndex {
-        /// The result, counted from one.
-        result: usize,
-        /// The place it names.
-        index: i64,
-        /// How many rules the driver has.
-        rules: usize,
-    },
-    /// A result names a component the tool does not have.
-    #[error(
-        "its result {result} names its rule among the rules of a component the tool does not \
-         have: SARIF counts an extension's place from 0 (section 3.54)"
-    )]
-    Component {
-        /// The result, counted from one.
-        result: usize,
-    },
-    /// A result names its rule by a GUID no rule of its component has.
-    #[error(
-        "its result {result} names its rule by the GUID {guid}, and no rule of its component \
-         has it (section 3.52.5)"
-    )]
-    RuleGuid {
-        /// The result, counted from one.
-        result: usize,
-        /// The GUID it names.
-        guid: String,
-    },
-    /// A result names its rule's place twice, as two places.
-    #[error(
-        "its result {result} names its rule at {index} and at {other}: SARIF requires its \
-         ruleIndex and its rule's index to be one (section 3.27.6)"
-    )]
-    RulePlacedTwice {
-        /// The result, counted from one.
-        result: usize,
-        /// The place `ruleIndex` names.
-        index: i64,
-        /// The place its rule's `index` names.
-        other: i64,
-    },
-    /// A result names its rule twice, as two rules.
-    #[error(
-        "its result {result} names the rule `{id}`, and by its place the rule `{indexed}`: \
-         SARIF requires both to name one rule (section 3.27.6)"
-    )]
-    RuleNamedTwice {
-        /// The result, counted from one.
-        result: usize,
-        /// The identifier it names.
-        id: String,
-        /// The identifier of the rule at the place it names.
-        indexed: String,
-    },
-    /// A result that is no failure is levelled.
-    #[error(
-        "its result {result} is of the kind `{kind}` and the level `{level}`: SARIF levels a \
-         result other than `fail` `none` alone (section 3.27.10)"
-    )]
-    Levelled {
-        /// The result, counted from one.
-        result: usize,
-        /// Its kind.
-        kind: &'static str,
-        /// Its level.
-        level: &'static str,
-    },
-    /// An artefact's SHA-256 does not read.
-    #[error("the sha-256 of its artifact {artifact}")]
-    Digest {
-        /// The artefact, counted from one.
-        artifact: usize,
-        /// Why it does not read.
-        #[source]
-        error: crate::evidence::Unwritten,
-    },
+atomos_error::error! {
+    /// Why a run is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A result names a rule by a place no rule of the driver is at.
+        #[error(
+            "its result {result} names rule {index}, and its driver has {rules} rules: SARIF \
+             counts a rule's place from 0, -1 where none is known (section 3.27.6)"
+        )]
+        RuleIndex {
+            /// The result, counted from one.
+            result: usize,
+            /// The place it names.
+            index: i64,
+            /// How many rules the driver has.
+            rules: usize,
+        },
+        /// A result names a component the tool does not have.
+        #[error(
+            "its result {result} names its rule among the rules of a component the tool does not \
+             have: SARIF counts an extension's place from 0 (section 3.54)"
+        )]
+        Component {
+            /// The result, counted from one.
+            result: usize,
+        },
+        /// A result names its rule by a GUID no rule of its component has.
+        #[error(
+            "its result {result} names its rule by the GUID {guid}, and no rule of its component \
+             has it (section 3.52.5)"
+        )]
+        RuleGuid {
+            /// The result, counted from one.
+            result: usize,
+            /// The GUID it names.
+            guid: String,
+        },
+        /// A result names its rule's place twice, as two places.
+        #[error(
+            "its result {result} names its rule at {index} and at {other}: SARIF requires its \
+             ruleIndex and its rule's index to be one (section 3.27.6)"
+        )]
+        RulePlacedTwice {
+            /// The result, counted from one.
+            result: usize,
+            /// The place `ruleIndex` names.
+            index: i64,
+            /// The place its rule's `index` names.
+            other: i64,
+        },
+        /// A result names its rule twice, as two rules.
+        #[error(
+            "its result {result} names the rule `{id}`, and by its place the rule `{indexed}`: \
+             SARIF requires both to name one rule (section 3.27.6)"
+        )]
+        RuleNamedTwice {
+            /// The result, counted from one.
+            result: usize,
+            /// The identifier it names.
+            id: String,
+            /// The identifier of the rule at the place it names.
+            indexed: String,
+        },
+        /// A result that is no failure is levelled.
+        #[error(
+            "its result {result} is of the kind `{kind}` and the level `{level}`: SARIF levels a \
+             result other than `fail` `none` alone (section 3.27.10)"
+        )]
+        Levelled {
+            /// The result, counted from one.
+            result: usize,
+            /// Its kind.
+            kind: &'static str,
+            /// Its level.
+            level: &'static str,
+        },
+        /// An artefact's SHA-256 does not read.
+        #[error("the sha-256 of its artifact {artifact}")]
+        Digest {
+            /// The artefact, counted from one.
+            artifact: usize,
+            /// Why it does not read.
+            #[source]
+            error: crate::evidence::Unwritten,
+        },
+    }
 }
 
 impl Kind {

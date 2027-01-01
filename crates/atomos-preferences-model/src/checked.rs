@@ -18,19 +18,21 @@ pub struct Values {
     entries: BTreeMap<&'static str, (&'static Definition, Value)>,
 }
 
-/// Why a value was not taken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// No setting of the program is so named.
-    #[error("no setting is so named")]
-    Unknown,
-    /// The setting is no person's: fixed by atomos, the project's or the
-    /// machine's.
-    #[error("the setting is no person's to set")]
-    NotThePersons,
-    /// The value is no value of the setting's kind.
-    #[error(transparent)]
-    Value(Refusal),
+atomos_error::error! {
+    /// Why a value was not taken.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refused {
+        /// No setting of the program is so named.
+        #[error("no setting is so named")]
+        Unknown,
+        /// The setting is no person's: fixed by atomos, the project's or the
+        /// machine's.
+        #[error("the setting is no person's to set")]
+        NotThePersons,
+        /// The value is no value of the setting's kind.
+        #[error(transparent)]
+        Value(Refusal),
+    }
 }
 
 impl Values {

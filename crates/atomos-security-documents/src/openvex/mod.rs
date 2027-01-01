@@ -292,130 +292,134 @@ impl fmt::Display for Place {
     }
 }
 
-/// Why a document is no OpenVEX atomos reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is larger than any document read.
-    #[error("it is {bytes} bytes, more than the {limit} an OpenVEX document is read to")]
-    Large {
-        /// How large it is.
-        bytes: usize,
-        /// The most read.
-        limit: usize,
-    },
-    /// It holds more entries than read.
-    #[error("it holds more than {limit} entries")]
-    Many {
-        /// The most read.
-        limit: usize,
-    },
-    /// It is no JSON, or not of OpenVEX's shape.
-    #[error("it is no OpenVEX document: {why}")]
-    Unread {
-        /// What the reader said.
-        why: String,
-    },
-    /// It lacks a member the specification requires.
-    #[error("it names no `{0}`, which OpenVEX 0.2.0 requires")]
-    Missing(&'static str),
-    /// Its `@context` is none of those read.
-    #[error(
-        "its @context is `{0}`, and OpenVEX is read in version 0.2.0, by \
-         `https://openvex.dev/ns/v0.2.0` or `https://openvex.dev/ns`"
-    )]
-    Context(String),
-    /// Its version is below the first.
-    #[error("its version is {0}, and OpenVEX counts a document's versions from 1")]
-    Version(u64),
-    /// A moment it names is none RFC 3339 writes.
-    #[error("its moment `{0}` is none RFC 3339 writes")]
-    Moment(String),
-    /// It holds no statement.
-    #[error("it holds no statement, and OpenVEX 0.2.0 requires one at least")]
-    Statementless,
-    /// A statement of it is refused.
-    #[error("its statement {number}")]
-    Statement {
-        /// The statement, counted from one.
-        number: usize,
-        /// Why it is refused.
-        #[source]
-        refusal: Refusal,
-    },
+atomos_error::error! {
+    /// Why a document is no OpenVEX atomos reads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is larger than any document read.
+        #[error("it is {bytes} bytes, more than the {limit} an OpenVEX document is read to")]
+        Large {
+            /// How large it is.
+            bytes: usize,
+            /// The most read.
+            limit: usize,
+        },
+        /// It holds more entries than read.
+        #[error("it holds more than {limit} entries")]
+        Many {
+            /// The most read.
+            limit: usize,
+        },
+        /// It is no JSON, or not of OpenVEX's shape.
+        #[error("it is no OpenVEX document: {why}")]
+        Unread {
+            /// What the reader said.
+            why: String,
+        },
+        /// It lacks a member the specification requires.
+        #[error("it names no `{0}`, which OpenVEX 0.2.0 requires")]
+        Missing(&'static str),
+        /// Its `@context` is none of those read.
+        #[error(
+            "its @context is `{0}`, and OpenVEX is read in version 0.2.0, by \
+             `https://openvex.dev/ns/v0.2.0` or `https://openvex.dev/ns`"
+        )]
+        Context(String),
+        /// Its version is below the first.
+        #[error("its version is {0}, and OpenVEX counts a document's versions from 1")]
+        Version(u64),
+        /// A moment it names is none RFC 3339 writes.
+        #[error("its moment `{0}` is none RFC 3339 writes")]
+        Moment(String),
+        /// It holds no statement.
+        #[error("it holds no statement, and OpenVEX 0.2.0 requires one at least")]
+        Statementless,
+        /// A statement of it is refused.
+        #[error("its statement {number}")]
+        Statement {
+            /// The statement, counted from one.
+            number: usize,
+            /// Why it is refused.
+            #[source]
+            refusal: Refusal,
+        },
+    }
 }
 
-/// Why a statement is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// It lacks a member the specification requires.
-    #[error("it names no `{0}`, which OpenVEX 0.2.0 requires")]
-    Missing(&'static str),
-    /// Its vulnerability is a bare name, as the versions before 0.2.0 wrote
-    /// it.
-    #[error(
-        "its vulnerability is the name `{0}` alone, as OpenVEX before 0.2.0 wrote it: 0.2.0, \
-         which names it in a structure, is read"
-    )]
-    Earlier(String),
-    /// Its status is none of CISA's.
-    #[error(
-        "its status `{0}` is none of CISA's four: not_affected, affected, fixed, \
-         under_investigation"
-    )]
-    Status(String),
-    /// Its justification is none of CISA's.
-    #[error("its justification")]
-    Justification(#[source] Unjustified),
-    /// It states `not_affected` with no reason.
-    #[error(
-        "it states `not_affected` with neither a justification nor an impact statement, one of \
-         which OpenVEX requires"
-    )]
-    Unjustified,
-    /// It states `affected` with no action.
-    #[error("it states `affected` with no action statement, which OpenVEX requires")]
-    Unactioned,
-    /// It justifies another status than `not_affected`.
-    #[error("it justifies the status `{0}`, and a justification is `not_affected`'s alone")]
-    Misplaced(&'static str),
-    /// It names no product.
-    #[error(
-        "it names no product, which a statement is about: OpenVEX 0.2.0 has none a document \
-         hands down"
-    )]
-    Productless,
-    /// A product or a subcomponent is named by nothing.
-    #[error("its {0} is named by neither an `@id` nor identifiers")]
-    Unidentified(Place),
-    /// A product's or a subcomponent's identifiers name none of OpenVEX's.
-    #[error("the identifiers of its {0} name no purl, cpe22 or cpe23")]
-    Identifierless(Place),
-    /// A product's or a subcomponent's package URL does not read.
-    #[error("the package URL `{text}` of its {place}")]
-    Purl {
-        /// The product or subcomponent.
-        place: Place,
-        /// The package URL, as written.
-        text: String,
-        /// Why it does not read.
-        #[source]
-        error: purl::Error,
-    },
-    /// A product or a subcomponent named by two package URLs.
-    #[error("its {0} is named by two package URLs, by its `@id` and its identifiers, that differ")]
-    Purls(Place),
-    /// A product's or a subcomponent's SHA-256 does not read.
-    #[error("the sha-256 of its {place}")]
-    Digest {
-        /// The product or subcomponent.
-        place: Place,
-        /// Why it does not read.
-        #[source]
-        error: Unwritten,
-    },
-    /// A moment it names is none RFC 3339 writes.
-    #[error("its moment `{0}` is none RFC 3339 writes")]
-    Moment(String),
+atomos_error::error! {
+    /// Why a statement is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// It lacks a member the specification requires.
+        #[error("it names no `{0}`, which OpenVEX 0.2.0 requires")]
+        Missing(&'static str),
+        /// Its vulnerability is a bare name, as the versions before 0.2.0 wrote
+        /// it.
+        #[error(
+            "its vulnerability is the name `{0}` alone, as OpenVEX before 0.2.0 wrote it: 0.2.0, \
+             which names it in a structure, is read"
+        )]
+        Earlier(String),
+        /// Its status is none of CISA's.
+        #[error(
+            "its status `{0}` is none of CISA's four: not_affected, affected, fixed, \
+             under_investigation"
+        )]
+        Status(String),
+        /// Its justification is none of CISA's.
+        #[error("its justification")]
+        Justification(#[source] Unjustified),
+        /// It states `not_affected` with no reason.
+        #[error(
+            "it states `not_affected` with neither a justification nor an impact statement, one of \
+             which OpenVEX requires"
+        )]
+        Unjustified,
+        /// It states `affected` with no action.
+        #[error("it states `affected` with no action statement, which OpenVEX requires")]
+        Unactioned,
+        /// It justifies another status than `not_affected`.
+        #[error("it justifies the status `{0}`, and a justification is `not_affected`'s alone")]
+        Misplaced(&'static str),
+        /// It names no product.
+        #[error(
+            "it names no product, which a statement is about: OpenVEX 0.2.0 has none a document \
+             hands down"
+        )]
+        Productless,
+        /// A product or a subcomponent is named by nothing.
+        #[error("its {0} is named by neither an `@id` nor identifiers")]
+        Unidentified(Place),
+        /// A product's or a subcomponent's identifiers name none of OpenVEX's.
+        #[error("the identifiers of its {0} name no purl, cpe22 or cpe23")]
+        Identifierless(Place),
+        /// A product's or a subcomponent's package URL does not read.
+        #[error("the package URL `{text}` of its {place}")]
+        Purl {
+            /// The product or subcomponent.
+            place: Place,
+            /// The package URL, as written.
+            text: String,
+            /// Why it does not read.
+            #[source]
+            error: purl::Error,
+        },
+        /// A product or a subcomponent named by two package URLs.
+        #[error("its {0} is named by two package URLs, by its `@id` and its identifiers, that differ")]
+        Purls(Place),
+        /// A product's or a subcomponent's SHA-256 does not read.
+        #[error("the sha-256 of its {place}")]
+        Digest {
+            /// The product or subcomponent.
+            place: Place,
+            /// Why it does not read.
+            #[source]
+            error: Unwritten,
+        },
+        /// A moment it names is none RFC 3339 writes.
+        #[error("its moment `{0}` is none RFC 3339 writes")]
+        Moment(String),
+    }
 }
 
 /// The OpenVEX document `input` holds, bounded, read as a third party's.

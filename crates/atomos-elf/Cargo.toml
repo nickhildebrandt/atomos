@@ -15,17 +15,15 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A dlopen note's description, a JSON array (UAPI.12), read by the JSON
 # reader every crate of atomos reads JSON with.
 atomos-json = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Each of glibc's lists held to the SHA-256 its SOURCE names, by the
 # workspace's one digest (§13).
 atomos-cryptography = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # An ld.so.conf include's pattern matched as ldconfig's glob(3) does.
 atomos-fnmatch = { workspace = true }
 # The digest SOURCE names, its bytes made hexadecimal the one way (§5d rule

@@ -115,39 +115,41 @@ pub fn named(package: &str, target: &str) -> Vec<&'static str> {
         .collect()
 }
 
-/// A line of a listing that is not a test's or a benchmark's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlisted {
-    /// A line of a listing that libtest's terse format never writes.
-    #[error("not a line of a test program's terse listing: {line:?}")]
-    Malformed {
-        /// The line.
-        line: String,
-    },
-    /// A test listed as ignored that the whole listing does not have: the
-    /// two listings are not of the same program.
-    #[error("{name} is listed as ignored and not among the program's tests")]
-    Unknown {
-        /// The test's name.
-        name: String,
-    },
-    /// A module asked for that holds none of the tests: renamed, moved or
-    /// emptied.
-    #[error("no test of the module {module} is among those asked for")]
-    NoneInModule {
-        /// The module, by its path in the program.
-        module: String,
-    },
-    /// A test asked for by its name that the program does not list among
-    /// those asked for: renamed, moved or no longer ignored.
-    #[error(
-        "{name} is asked for by its name and not among the program's tests asked for: renamed, \
-         moved or no longer ignored"
-    )]
-    NamedUnlisted {
-        /// The test's path in the program.
-        name: String,
-    },
+atomos_error::error! {
+    /// A line of a listing that is not a test's or a benchmark's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unlisted {
+        /// A line of a listing that libtest's terse format never writes.
+        #[error("not a line of a test program's terse listing: {line:?}")]
+        Malformed {
+            /// The line.
+            line: String,
+        },
+        /// A test listed as ignored that the whole listing does not have: the
+        /// two listings are not of the same program.
+        #[error("{name} is listed as ignored and not among the program's tests")]
+        Unknown {
+            /// The test's name.
+            name: String,
+        },
+        /// A module asked for that holds none of the tests: renamed, moved or
+        /// emptied.
+        #[error("no test of the module {module} is among those asked for")]
+        NoneInModule {
+            /// The module, by its path in the program.
+            module: String,
+        },
+        /// A test asked for by its name that the program does not list among
+        /// those asked for: renamed, moved or no longer ignored.
+        #[error(
+            "{name} is asked for by its name and not among the program's tests asked for: renamed, \
+             moved or no longer ignored"
+        )]
+        NamedUnlisted {
+            /// The test's path in the program.
+            name: String,
+        },
+    }
 }
 
 /// The tests of a terse listing, in its order: `<name>: test` lines, a

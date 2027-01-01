@@ -37,12 +37,14 @@ use atomos_image::load_option::{DIRECT, Node};
 
 use super::boot_entry::BootEntries;
 
-/// Why the firmware's path to a disk is not named: what the kernel shows
-/// of it, or a way to it no firmware path is named for here, said as a
-/// person reads it -- the reason an entry names its partition alone.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct Unnamed(pub String);
+atomos_error::error! {
+    /// Why the firmware's path to a disk is not named: what the kernel shows
+    /// of it, or a way to it no firmware path is named for here, said as a
+    /// person reads it -- the reason an entry names its partition alone.
+    #[error("{0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed(pub String);
+}
 
 impl From<String> for Unnamed {
     fn from(why: String) -> Self {

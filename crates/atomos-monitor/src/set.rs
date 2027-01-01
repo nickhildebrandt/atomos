@@ -246,15 +246,17 @@ pub struct Recognised {
     pub keys: Vec<Key>,
 }
 
-/// Why monitors make no set: two on connectors of one name.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unrecognised {
-    /// Two monitors on connectors named alike: a connector names one place
-    /// on the machine, a second device's named with its device.
-    #[error(
-        "two monitors are on connectors named {0}: a second device's connectors are named with their device"
-    )]
-    Connector(String),
+atomos_error::error! {
+    /// Why monitors make no set: two on connectors of one name.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unrecognised {
+        /// Two monitors on connectors named alike: a connector names one place
+        /// on the machine, a second device's named with its device.
+        #[error(
+            "two monitors are on connectors named {0}: a second device's connectors are named with their device"
+        )]
+        Connector(String),
+    }
 }
 
 /// The set `monitors` make, each monitor's key its maker, product and

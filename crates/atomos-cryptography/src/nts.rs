@@ -108,44 +108,46 @@ impl fmt::Display for Algorithm {
     }
 }
 
-/// Why nothing was sealed or opened, or no key made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A key of another length than its algorithm's.
-    #[error("a key of {algorithm} is {expected} bytes long, not {found}")]
-    Length {
-        /// The algorithm.
-        algorithm: Algorithm,
-        /// Its key's length.
-        expected: usize,
-        /// The length given.
-        found: usize,
-    },
-    /// The OpenSSL linked has no such cipher.
-    #[error("this OpenSSL has no {cipher}, which 3.0 and later have: {why}")]
-    Uncipherable {
-        /// OpenSSL's name of the cipher.
-        cipher: &'static str,
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// No key could be made.
-    #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
-    /// The cipher refused to seal.
-    #[error("OpenSSL would not seal: {why}")]
-    Unsealed {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// What was given to open did not: changed, cut short, or sealed under
-    /// another key, nonce or associated data. Deliberately nothing more,
-    /// which an attacker would read as an oracle.
-    #[error(
-        "the sealed bytes did not open: changed, cut short, or sealed under another key, nonce \
-         or associated data"
-    )]
-    Unopened,
+atomos_error::error! {
+    /// Why nothing was sealed or opened, or no key made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A key of another length than its algorithm's.
+        #[error("a key of {algorithm} is {expected} bytes long, not {found}")]
+        Length {
+            /// The algorithm.
+            algorithm: Algorithm,
+            /// Its key's length.
+            expected: usize,
+            /// The length given.
+            found: usize,
+        },
+        /// The OpenSSL linked has no such cipher.
+        #[error("this OpenSSL has no {cipher}, which 3.0 and later have: {why}")]
+        Uncipherable {
+            /// OpenSSL's name of the cipher.
+            cipher: &'static str,
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// No key could be made.
+        #[error(transparent)]
+        Unrandom(#[from] random::Unavailable),
+        /// The cipher refused to seal.
+        #[error("OpenSSL would not seal: {why}")]
+        Unsealed {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// What was given to open did not: changed, cut short, or sealed under
+        /// another key, nonce or associated data. Deliberately nothing more,
+        /// which an attacker would read as an oracle.
+        #[error(
+            "the sealed bytes did not open: changed, cut short, or sealed under another key, nonce \
+             or associated data"
+        )]
+        Unopened,
+    }
 }
 
 /// A key of NTS: an [`Algorithm`] and its key's bytes, wiped when it goes

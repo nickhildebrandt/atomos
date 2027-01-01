@@ -97,37 +97,39 @@ impl Action {
     }
 }
 
-/// Why bytes are no announcement of the kernel's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Refusal {
-    /// The last byte is no NUL: cut off, or not the kernel's.
-    #[error("an announcement does not end with a NUL")]
-    Unterminated,
-    /// The header is not `ACTION@DEVPATH`, an action of the kernel's and
-    /// an absolute path: libudev's form among others.
-    #[error("an announcement's header is not an action of the kernel's, `@` and a device's path")]
-    Header,
-    /// A field is not `KEY=VALUE`, its key not empty.
-    #[error("field {index} of an announcement is not KEY=VALUE")]
-    Field {
-        /// Its place among the fields, from nought.
-        index: usize,
-    },
-    /// A field every announcement carries is missing.
-    #[error("an announcement carries no {key} field")]
-    Missing {
-        /// The field's key.
-        key: &'static str,
-    },
-    /// `ACTION` or `DEVPATH` says another than the header.
-    #[error("an announcement's {key} field is not its header's")]
-    Disagreeing {
-        /// The field's key.
-        key: &'static str,
-    },
-    /// `SEQNUM` is no decimal number of 64 bits.
-    #[error("an announcement's SEQNUM is no number")]
-    Sequence,
+atomos_error::error! {
+    /// Why bytes are no announcement of the kernel's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Refusal {
+        /// The last byte is no NUL: cut off, or not the kernel's.
+        #[error("an announcement does not end with a NUL")]
+        Unterminated,
+        /// The header is not `ACTION@DEVPATH`, an action of the kernel's and
+        /// an absolute path: libudev's form among others.
+        #[error("an announcement's header is not an action of the kernel's, `@` and a device's path")]
+        Header,
+        /// A field is not `KEY=VALUE`, its key not empty.
+        #[error("field {index} of an announcement is not KEY=VALUE")]
+        Field {
+            /// Its place among the fields, from nought.
+            index: usize,
+        },
+        /// A field every announcement carries is missing.
+        #[error("an announcement carries no {key} field")]
+        Missing {
+            /// The field's key.
+            key: &'static str,
+        },
+        /// `ACTION` or `DEVPATH` says another than the header.
+        #[error("an announcement's {key} field is not its header's")]
+        Disagreeing {
+            /// The field's key.
+            key: &'static str,
+        },
+        /// `SEQNUM` is no decimal number of 64 bits.
+        #[error("an announcement's SEQNUM is no number")]
+        Sequence,
+    }
 }
 
 /// One announcement of the kernel's, read: its action, the device's path

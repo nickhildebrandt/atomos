@@ -16,6 +16,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The wait for the clock (waiting.rs): the kernel's word on it
 # (clock_adjtime(2)) and the one rule it is read by, the runtime directory
 # watched (inotify(7)), and a timer the clock's setting cancels.
@@ -23,7 +24,6 @@ atomos-syscall = { workspace = true }
 # The record replaced whole, the one way (atomos_syscall_process::replacement,
 # CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

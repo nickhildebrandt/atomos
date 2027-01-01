@@ -62,67 +62,72 @@ use crate::steering::{self, Bounds, Kernel, Leap, Moment, Refusal, Reply, Reques
 use crate::trust::{self, Trusted};
 use crate::vouched::{self, Anchor};
 
-/// Why a file the program reads is not what it reads.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read or looked at.
-    #[error("{path} could not be read")]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The configuration is none.
-    #[error(transparent)]
-    Configuration(#[from] configuration::Error),
-    /// The Public Suffix List is none.
-    #[error("{path} is no Public Suffix List")]
-    Suffixes {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        source: atomos_publicsuffix::Error,
-    },
-    /// The steerer's socket is no socket: a link, or a file put in its
-    /// place.
-    #[error("{path} is no socket")]
-    NoSocket {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The status record is none.
-    #[error("{path} is no status record of the time service's")]
-    Status {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        source: atomos_time_record::Malformed,
-    },
-    /// The machine's accounts name no steerer, whose number the time
-    /// service's records are taken by (decision 0295).
-    #[error(
-        "{path} has no account {}, whose number the time service's records are taken by",
-        retention::STEERER_ACCOUNT
-    )]
-    NoSteerer {
-        /// The accounts' file.
-        path: PathBuf,
-    },
-    /// The machine's accounts give the steerer another number than the one
-    /// older boots' records were taken by (decision 0295).
-    #[error(
-        "{path} gives the account {} the number {id}, not {}, the number its name leads to and \
-         older boots' records were taken by",
-        retention::STEERER_ACCOUNT,
-        retention::STEERER_NUMBER
-    )]
-    RenumberedSteerer {
-        /// The accounts' file.
-        path: PathBuf,
-        /// The number it gives.
-        id: u32,
-    },
+atomos_error::error! {
+    /// Why a file the program reads is not what it reads.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read or looked at.
+        #[error("{path} could not be read", path = path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The configuration is none.
+        #[error(transparent)]
+        Configuration(#[from] configuration::Error),
+        /// The Public Suffix List is none.
+        #[error("{path} is no Public Suffix List", path = path.display())]
+        Suffixes {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_publicsuffix::Error,
+        },
+        /// The steerer's socket is no socket: a link, or a file put in its
+        /// place.
+        #[error("{path} is no socket", path = path.display())]
+        NoSocket {
+            /// The file.
+            path: PathBuf,
+        },
+        /// The status record is none.
+        #[error("{path} is no status record of the time service's", path = path.display())]
+        Status {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_time_record::Malformed,
+        },
+        /// The machine's accounts name no steerer, whose number the time
+        /// service's records are taken by (decision 0295).
+        #[error(
+            "{path} has no account {}, whose number the time service's records are taken by",
+            retention::STEERER_ACCOUNT, path = path.display()
+        )]
+        NoSteerer {
+            /// The accounts' file.
+            path: PathBuf,
+        },
+        /// The machine's accounts give the steerer another number than the one
+        /// older boots' records were taken by (decision 0295).
+        #[error(
+            "{path} gives the account {} the number {id}, not {}, the number its name leads to and \
+             older boots' records were taken by",
+            retention::STEERER_ACCOUNT,
+            retention::STEERER_NUMBER, path = path.display()
+        )]
+        RenumberedSteerer {
+            /// The accounts' file.
+            path: PathBuf,
+            /// The number it gives.
+            id: u32,
+        },
+    }
 }
 
 /// The places the program reads and writes, the machine's or a test's.

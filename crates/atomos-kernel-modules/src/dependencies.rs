@@ -43,42 +43,44 @@ pub struct Dependencies {
     by_name: BTreeMap<Name, usize>,
 }
 
-/// Why a text is no `modules.dep`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line has no `:` after its module's place.
-    #[error("line {line} of modules.dep has no ':' after its module's place")]
-    Unseparated {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A place is no module's place below the module directory.
-    #[error(
-        "line {line} of modules.dep names {path:?}, which is no module object below the module \
-         directory"
-    )]
-    NoModule {
-        /// The line, from 1.
-        line: usize,
-        /// The place as written.
-        path: String,
-    },
-    /// A module has a second line.
-    #[error("line {line} of modules.dep names the module {name} a second time")]
-    Twice {
-        /// The line, from 1.
-        line: usize,
-        /// The module.
-        name: Name,
-    },
-    /// A module a line needs has no line of its own.
-    #[error("line {line} of modules.dep needs {path}, which has no line of its own")]
-    Unlisted {
-        /// The line, from 1.
-        line: usize,
-        /// The place needed.
-        path: String,
-    },
+atomos_error::error! {
+    /// Why a text is no `modules.dep`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line has no `:` after its module's place.
+        #[error("line {line} of modules.dep has no ':' after its module's place")]
+        Unseparated {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A place is no module's place below the module directory.
+        #[error(
+            "line {line} of modules.dep names {path:?}, which is no module object below the module \
+             directory"
+        )]
+        NoModule {
+            /// The line, from 1.
+            line: usize,
+            /// The place as written.
+            path: String,
+        },
+        /// A module has a second line.
+        #[error("line {line} of modules.dep names the module {name} a second time")]
+        Twice {
+            /// The line, from 1.
+            line: usize,
+            /// The module.
+            name: Name,
+        },
+        /// A module a line needs has no line of its own.
+        #[error("line {line} of modules.dep needs {path}, which has no line of its own")]
+        Unlisted {
+            /// The line, from 1.
+            line: usize,
+            /// The place needed.
+            path: String,
+        },
+    }
 }
 
 /// Read a `modules.dep`.

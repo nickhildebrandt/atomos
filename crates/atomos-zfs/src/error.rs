@@ -14,230 +14,232 @@ use atomos_zfs_model::state::{Incomplete, Scan, Scanned};
 use crate::codes;
 use crate::raw::ffi;
 
-/// Why a call into ZFS failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// ZFS is not there to be called: its module is not loaded, or
-    /// `/dev/zfs` cannot be opened.
-    #[error("ZFS cannot be reached: {0}")]
-    Unreachable(String),
-    /// The library or the kernel module is not of the release atomos pins:
-    /// a machine changed by hand, never one atomos built.
-    #[error(
-        "the {what} is of OpenZFS {said:?}, not of {} that atomos built it with: the machine was changed outside atomos",
-        atomos_zfs_model::pin::VERSION
-    )]
-    Release {
-        /// The library or the kernel module.
-        what: &'static str,
-        /// What it says it is.
-        said: String,
-    },
-    /// libzfs refused: what was done, its error and what it said.
-    #[error("{doing}: {description} ({code})")]
-    Library {
-        /// What was done.
-        doing: String,
-        /// Its error.
-        code: LibraryCode,
-        /// What libzfs said of it.
-        description: String,
-    },
-    /// The kernel refused a call of `libzfs_core`: what was done and its
-    /// error.
-    #[error("{doing}: {code}")]
-    Kernel {
-        /// What was done.
-        doing: String,
-        /// Its error.
-        code: KernelCode,
-    },
-    /// libnvpair could not pack a list the library answered: what was done
-    /// and its errno.
-    #[error(
-        "{doing}: libnvpair could not pack the list it answered ({})",
-        atomos_error::said(&std::io::Error::from_raw_os_error(*errno))
-    )]
-    Packing {
-        /// What was done.
-        doing: String,
-        /// libnvpair's errno.
-        errno: i32,
-    },
-    /// The search for a pool on its devices failed (libzutil's
-    /// `zpool_search_import()`): what was done, its error and what libzutil
-    /// said of it -- its reason, the kernel's where it has one.
-    #[error("{doing}: {description} ({code})")]
-    Search {
-        /// What was done.
-        doing: String,
-        /// Its error.
-        code: SearchCode,
-        /// What libzutil said of it.
-        description: String,
-    },
-    /// The feature sets a pool's `compatibility` names could not be read
-    /// whole (`zpool_load_compat()`): which, and what libzfs reported --
-    /// a file not found, too large or no text, or a feature it does not
-    /// know in `/etc/zfs/compatibility.d` -- as `zpool create` refuses it.
-    #[error("the feature sets {sets:?} are not read: {report}")]
-    Compatibility {
-        /// The property's value.
-        sets: String,
-        /// What libzfs reported.
-        report: String,
-    },
-    /// A pool no longer imported -- exported meanwhile --: what was done.
-    #[error("{doing}: the pool is no longer imported")]
-    Gone {
-        /// What was done.
-        doing: String,
-    },
-    /// A scrub waited for that ended without finishing -- its pool's
-    /// export cut it, or a person cancelled or paused it --: what was done,
-    /// and the pool's scan as it is after.
-    #[error("{doing}: it ended unfinished, the pool's scan {}", unfinished(scan))]
-    Unfinished {
-        /// What was done.
-        doing: String,
-        /// The pool's scan after the wait.
-        scan: Scan,
-    },
-    /// A pool that stayed busy (`EZFS_BUSY`) while it was asked again for
-    /// as long as its caller allowed: libzfs's last refusal, the time
-    /// waited, and the other processes this one can see with ZFS's control
-    /// device or a volume open, which may hold it.
-    #[error(
-        "the pool stayed busy through {waited:?} of asking again, {}",
-        held(holders)
-    )]
-    Busy {
-        /// libzfs's last refusal.
-        #[source]
-        refused: Box<Error>,
-        /// The time waited between the asks.
-        waited: std::time::Duration,
-        /// Each other process seen with one open, `<pid> <command>
-        /// (<device>, ...)`.
-        holders: Vec<String>,
-    },
-    /// A pool found on its devices that another host holds, as `zpool
-    /// import` without `-f` refuses it: never imported.
-    #[error("the pool {pool} is another host's: {claim}")]
-    Claimed {
-        /// The pool.
-        pool: String,
-        /// Why it is another host's.
-        claim: atomos_zfs_model::state::Claim,
-    },
-    /// A raw key that is not [`crate::WRAPPING_KEY`] bytes, its length:
-    /// refused before the kernel sees it.
-    #[error("a raw key is {0} bytes, not {expected}", expected = crate::WRAPPING_KEY)]
-    KeyLength(usize),
-    /// A name or a value holds a NUL, which C reads as its end.
-    #[error("{0:?} holds a NUL and cannot be handed to ZFS")]
-    Nul(String),
-    /// A list could not be packed for the library.
-    #[error("a list for ZFS could not be packed")]
-    Unencodable(#[from] Unencodable),
-    /// libnvpair refused a list the model packed: the error number it
-    /// answered.
-    #[error("libnvpair refused a list the binding packed (error {0})")]
-    Unpackable(i32),
-    /// A list the library answered could not be read.
-    #[error("a list ZFS answered could not be read")]
-    Malformed(#[from] Malformed),
-    /// A pool's configuration lacks what a pool's holds.
-    #[error("a pool's configuration could not be read")]
-    Incomplete(#[from] Incomplete),
-    /// The pool refused a destroy or a property for its room: what was
-    /// done, and what the kernel or libzfs said. While a pool is emptied
-    /// the room it frees is held for two transaction groups, which
-    /// [`crate::Zfs::settled`] waits out.
-    #[error("{doing}: the pool has not the room for it ({said})")]
-    Room {
-        /// What was done.
-        doing: String,
-        /// What the kernel or libzfs said of it.
-        said: String,
-    },
-    /// Snapshots of more than one pool asked to be taken at one moment,
-    /// which no transaction group holds: the first of another pool.
-    #[error("{snapshot} is of another pool than the snapshots taken with it at one moment")]
-    Pools {
-        /// The snapshot of another pool.
-        snapshot: String,
-    },
-    /// A name ZFS does not take, made of one atomos was given, or answered
-    /// by ZFS.
-    #[error("a name for ZFS was refused")]
-    Name(#[from] Refused),
-    /// An answer of ZFS's not of the form it answers in.
-    #[error("an answer of ZFS's could not be read")]
-    Answer(#[from] Unread),
-    /// The delegation ZFS answered could not be read.
-    #[error("the permissions ZFS answered could not be read")]
-    Delegation(#[from] Unlisted),
-    /// A grant set on a dataset that is not what ZFS answers back for it.
-    #[error("the permissions {permissions} granted on {dataset} are not what ZFS holds for them")]
-    Granted {
-        /// The dataset.
-        dataset: String,
-        /// What was granted.
-        permissions: String,
-    },
-    /// A grant taken away from a dataset of which ZFS still holds a
-    /// permission.
-    #[error("the permissions {permissions} taken away on {dataset} are still held there")]
-    Ungranted {
-        /// The dataset.
-        dataset: String,
-        /// What was taken away.
-        permissions: String,
-    },
-    /// The machine's own resume token refused before libzfs read it.
-    #[error("a resume token was refused")]
-    Token(#[from] resume::Malformed),
-    /// The machine's own resume token, which libzfs did not read: corrupt,
-    /// its checksum wrong, or its list not one.
-    #[error("libzfs did not read the resume token: {0}")]
-    Unresumable(String),
-    /// The machine's own resume token, which asks no remainder: of a send
-    /// atomos does not resume, or its fields out of their form.
-    #[error("no send is resumed by the resume token")]
-    Remainder(#[from] resume::Unaskable),
-    /// A remainder of a send this sender does not serve.
-    #[error("a resumed send was refused for the dataset served")]
-    Scope(#[from] OutOfScope),
-    /// A device to be attached to a pool that is in use, which nothing was
-    /// written to: a pool holds it, as its labels say, or it holds a file
-    /// system or another format, as its signature says.
-    #[error("{device} is not attached: it is {holds}; nothing was written to it")]
-    InUse {
-        /// The device.
-        device: String,
-        /// What holds it, or what it holds.
-        holds: String,
-    },
-    /// A device to be attached to a pool that could not be read, which
-    /// nothing was written to.
-    #[error("{device} is not attached: it could not be read")]
-    Unreadable {
-        /// The device.
-        device: String,
-        /// What reading it said.
-        #[source]
-        said: std::io::Error,
-    },
-    /// An incremental's start that the dataset served holds no bookmark
-    /// of: a resume starts from a bookmark alone.
-    #[error("{dataset} holds no bookmark of the GUID {guid} a resumed send starts from")]
-    Unmarked {
-        /// The dataset served.
-        dataset: String,
-        /// The GUID the remainder starts from.
-        guid: u64,
-    },
+atomos_error::error! {
+    /// Why a call into ZFS failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// ZFS is not there to be called: its module is not loaded, or
+        /// `/dev/zfs` cannot be opened.
+        #[error("ZFS cannot be reached: {0}")]
+        Unreachable(String),
+        /// The library or the kernel module is not of the release atomos pins:
+        /// a machine changed by hand, never one atomos built.
+        #[error(
+            "the {what} is of OpenZFS {said:?}, not of {} that atomos built it with: the machine was changed outside atomos",
+            atomos_zfs_model::pin::VERSION
+        )]
+        Release {
+            /// The library or the kernel module.
+            what: &'static str,
+            /// What it says it is.
+            said: String,
+        },
+        /// libzfs refused: what was done, its error and what it said.
+        #[error("{doing}: {description} ({code})")]
+        Library {
+            /// What was done.
+            doing: String,
+            /// Its error.
+            code: LibraryCode,
+            /// What libzfs said of it.
+            description: String,
+        },
+        /// The kernel refused a call of `libzfs_core`: what was done and its
+        /// error.
+        #[error("{doing}: {code}")]
+        Kernel {
+            /// What was done.
+            doing: String,
+            /// Its error.
+            code: KernelCode,
+        },
+        /// libnvpair could not pack a list the library answered: what was done
+        /// and its errno.
+        #[error(
+            "{doing}: libnvpair could not pack the list it answered ({})",
+            atomos_error::said(&std::io::Error::from_raw_os_error(*errno))
+        )]
+        Packing {
+            /// What was done.
+            doing: String,
+            /// libnvpair's errno.
+            errno: i32,
+        },
+        /// The search for a pool on its devices failed (libzutil's
+        /// `zpool_search_import()`): what was done, its error and what libzutil
+        /// said of it -- its reason, the kernel's where it has one.
+        #[error("{doing}: {description} ({code})")]
+        Search {
+            /// What was done.
+            doing: String,
+            /// Its error.
+            code: SearchCode,
+            /// What libzutil said of it.
+            description: String,
+        },
+        /// The feature sets a pool's `compatibility` names could not be read
+        /// whole (`zpool_load_compat()`): which, and what libzfs reported --
+        /// a file not found, too large or no text, or a feature it does not
+        /// know in `/etc/zfs/compatibility.d` -- as `zpool create` refuses it.
+        #[error("the feature sets {sets:?} are not read: {report}")]
+        Compatibility {
+            /// The property's value.
+            sets: String,
+            /// What libzfs reported.
+            report: String,
+        },
+        /// A pool no longer imported -- exported meanwhile --: what was done.
+        #[error("{doing}: the pool is no longer imported")]
+        Gone {
+            /// What was done.
+            doing: String,
+        },
+        /// A scrub waited for that ended without finishing -- its pool's
+        /// export cut it, or a person cancelled or paused it --: what was done,
+        /// and the pool's scan as it is after.
+        #[error("{doing}: it ended unfinished, the pool's scan {}", unfinished(scan))]
+        Unfinished {
+            /// What was done.
+            doing: String,
+            /// The pool's scan after the wait.
+            scan: Scan,
+        },
+        /// A pool that stayed busy (`EZFS_BUSY`) while it was asked again for
+        /// as long as its caller allowed: libzfs's last refusal, the time
+        /// waited, and the other processes this one can see with ZFS's control
+        /// device or a volume open, which may hold it.
+        #[error(
+            "the pool stayed busy through {waited:?} of asking again, {}",
+            held(holders)
+        )]
+        Busy {
+            /// libzfs's last refusal.
+            #[source]
+            refused: Box<Error>,
+            /// The time waited between the asks.
+            waited: std::time::Duration,
+            /// Each other process seen with one open, `<pid> <command>
+            /// (<device>, ...)`.
+            holders: Vec<String>,
+        },
+        /// A pool found on its devices that another host holds, as `zpool
+        /// import` without `-f` refuses it: never imported.
+        #[error("the pool {pool} is another host's: {claim}")]
+        Claimed {
+            /// The pool.
+            pool: String,
+            /// Why it is another host's.
+            claim: atomos_zfs_model::state::Claim,
+        },
+        /// A raw key that is not [`crate::WRAPPING_KEY`] bytes, its length:
+        /// refused before the kernel sees it.
+        #[error("a raw key is {0} bytes, not {expected}", .0, expected = crate::WRAPPING_KEY)]
+        KeyLength(usize),
+        /// A name or a value holds a NUL, which C reads as its end.
+        #[error("{0:?} holds a NUL and cannot be handed to ZFS")]
+        Nul(String),
+        /// A list could not be packed for the library.
+        #[error("a list for ZFS could not be packed")]
+        Unencodable(#[from] Unencodable),
+        /// libnvpair refused a list the model packed: the error number it
+        /// answered.
+        #[error("libnvpair refused a list the binding packed (error {0})")]
+        Unpackable(i32),
+        /// A list the library answered could not be read.
+        #[error("a list ZFS answered could not be read")]
+        Malformed(#[from] Malformed),
+        /// A pool's configuration lacks what a pool's holds.
+        #[error("a pool's configuration could not be read")]
+        Incomplete(#[from] Incomplete),
+        /// The pool refused a destroy or a property for its room: what was
+        /// done, and what the kernel or libzfs said. While a pool is emptied
+        /// the room it frees is held for two transaction groups, which
+        /// [`crate::Zfs::settled`] waits out.
+        #[error("{doing}: the pool has not the room for it ({said})")]
+        Room {
+            /// What was done.
+            doing: String,
+            /// What the kernel or libzfs said of it.
+            said: String,
+        },
+        /// Snapshots of more than one pool asked to be taken at one moment,
+        /// which no transaction group holds: the first of another pool.
+        #[error("{snapshot} is of another pool than the snapshots taken with it at one moment")]
+        Pools {
+            /// The snapshot of another pool.
+            snapshot: String,
+        },
+        /// A name ZFS does not take, made of one atomos was given, or answered
+        /// by ZFS.
+        #[error("a name for ZFS was refused")]
+        Name(#[from] Refused),
+        /// An answer of ZFS's not of the form it answers in.
+        #[error("an answer of ZFS's could not be read")]
+        Answer(#[from] Unread),
+        /// The delegation ZFS answered could not be read.
+        #[error("the permissions ZFS answered could not be read")]
+        Delegation(#[from] Unlisted),
+        /// A grant set on a dataset that is not what ZFS answers back for it.
+        #[error("the permissions {permissions} granted on {dataset} are not what ZFS holds for them")]
+        Granted {
+            /// The dataset.
+            dataset: String,
+            /// What was granted.
+            permissions: String,
+        },
+        /// A grant taken away from a dataset of which ZFS still holds a
+        /// permission.
+        #[error("the permissions {permissions} taken away on {dataset} are still held there")]
+        Ungranted {
+            /// The dataset.
+            dataset: String,
+            /// What was taken away.
+            permissions: String,
+        },
+        /// The machine's own resume token refused before libzfs read it.
+        #[error("a resume token was refused")]
+        Token(#[from] resume::Malformed),
+        /// The machine's own resume token, which libzfs did not read: corrupt,
+        /// its checksum wrong, or its list not one.
+        #[error("libzfs did not read the resume token: {0}")]
+        Unresumable(String),
+        /// The machine's own resume token, which asks no remainder: of a send
+        /// atomos does not resume, or its fields out of their form.
+        #[error("no send is resumed by the resume token")]
+        Remainder(#[from] resume::Unaskable),
+        /// A remainder of a send this sender does not serve.
+        #[error("a resumed send was refused for the dataset served")]
+        Scope(#[from] OutOfScope),
+        /// A device to be attached to a pool that is in use, which nothing was
+        /// written to: a pool holds it, as its labels say, or it holds a file
+        /// system or another format, as its signature says.
+        #[error("{device} is not attached: it is {holds}; nothing was written to it")]
+        InUse {
+            /// The device.
+            device: String,
+            /// What holds it, or what it holds.
+            holds: String,
+        },
+        /// A device to be attached to a pool that could not be read, which
+        /// nothing was written to.
+        #[error("{device} is not attached: it could not be read")]
+        Unreadable {
+            /// The device.
+            device: String,
+            /// What reading it said.
+            #[source]
+            said: std::io::Error,
+        },
+        /// An incremental's start that the dataset served holds no bookmark
+        /// of: a resume starts from a bookmark alone.
+        #[error("{dataset} holds no bookmark of the GUID {guid} a resumed send starts from")]
+        Unmarked {
+            /// The dataset served.
+            dataset: String,
+            /// The GUID the remainder starts from.
+            guid: u64,
+        },
+    }
 }
 
 impl Error {

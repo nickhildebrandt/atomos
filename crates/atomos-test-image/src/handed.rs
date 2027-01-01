@@ -16,27 +16,29 @@ use std::path::{Path, PathBuf};
 use atomos_image::squashfs::{Compressor, Zstd};
 use atomos_test_handed::{MOST, packed_name};
 
-/// A text that could not be handed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unhandable {
-    /// It is longer than a machine unpacks.
-    #[error("{name} is {length} bytes, more than the {MOST} a machine unpacks of a handed file")]
-    Overlong {
-        /// The name it is handed under.
-        name: String,
-        /// How long it is.
-        length: usize,
-    },
-    /// It or its packed file could not be written -- the packed one where
-    /// the compressor refused what it packs.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the file system said.
-        #[source]
-        why: std::io::Error,
-    },
+atomos_error::error! {
+    /// A text that could not be handed.
+    #[derive(Debug)]
+    pub enum Unhandable {
+        /// It is longer than a machine unpacks.
+        #[error("{name} is {length} bytes, more than the {MOST} a machine unpacks of a handed file")]
+        Overlong {
+            /// The name it is handed under.
+            name: String,
+            /// How long it is.
+            length: usize,
+        },
+        /// It or its packed file could not be written -- the packed one where
+        /// the compressor refused what it packs.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the file system said.
+            #[source]
+            why: std::io::Error,
+        },
+    }
 }
 
 /// `text` handed as `name` from `directory`: written there as `name`,

@@ -73,40 +73,44 @@ pub struct Range {
     pub count: u64,
 }
 
-/// Why a coverage file could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is not V8's coverage as Node.js writes it.
-    #[error("not V8's coverage as Node.js writes it: {why}")]
-    Malformed {
-        /// What `atomos-json` says, at which line and column.
-        why: String,
-    },
-    /// A function with no range, or a range that ends before it starts.
-    #[error("the coverage of {url:?} has a function {name:?} {what}")]
-    Unfit {
-        /// The script's URL.
-        url: String,
-        /// The function's name.
-        name: String,
-        /// What is wrong with it.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why a coverage file could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is not V8's coverage as Node.js writes it.
+        #[error("not V8's coverage as Node.js writes it: {why}")]
+        Malformed {
+            /// What `atomos-json` says, at which line and column.
+            why: String,
+        },
+        /// A function with no range, or a range that ends before it starts.
+        #[error("the coverage of {url:?} has a function {name:?} {what}")]
+        Unfit {
+            /// The script's URL.
+            url: String,
+            /// The function's name.
+            name: String,
+            /// What is wrong with it.
+            what: &'static str,
+        },
+    }
 }
 
-/// Why a script's coverage does not fit the source it is said of.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the coverage of {url:?} reaches offset {offset}, past the end of its source at {length}: the \
-     source is not the one that ran"
-)]
-pub struct Unmatched {
-    /// The script's URL.
-    pub url: String,
-    /// The offset past the source.
-    pub offset: u64,
-    /// The source's length, in UTF-16 code units.
-    pub length: u64,
+atomos_error::error! {
+    /// Why a script's coverage does not fit the source it is said of.
+    #[error(
+        "the coverage of {url:?} reaches offset {offset}, past the end of its source at {length}: the \
+         source is not the one that ran"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unmatched {
+        /// The script's URL.
+        pub url: String,
+        /// The offset past the source.
+        pub offset: u64,
+        /// The source's length, in UTF-16 code units.
+        pub length: u64,
+    }
 }
 
 /// The file as Node.js writes it; members it adds beside these

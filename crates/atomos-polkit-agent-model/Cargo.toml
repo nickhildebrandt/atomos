@@ -25,6 +25,7 @@ version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
 # An account's line of passwd(5), read by the one reader of it (decision
 # 0290).
 atomos-accounts = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one message type, which the agent's messages are named by
 # (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of
 # GTK.
@@ -32,11 +33,8 @@ atomos-gettext = { workspace = true }
 # An answer to a prompt -- a password -- wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

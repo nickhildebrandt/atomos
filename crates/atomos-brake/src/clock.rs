@@ -314,15 +314,17 @@ fn number(written: &str) -> Option<u64> {
     (parsed.to_string() == written).then_some(parsed)
 }
 
-/// Why what the unit read does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The first line is no boot's identifier.
-    #[error("the clock's reading does not begin with the boot's identifier, as systemd says it")]
-    Boot,
-    /// What follows is not the TPM's clock.
-    #[error("the clock's reading names no TPM clock as tpm2_readclock says it")]
-    Tpm,
+atomos_error::error! {
+    /// Why what the unit read does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The first line is no boot's identifier.
+        #[error("the clock's reading does not begin with the boot's identifier, as systemd says it")]
+        Boot,
+        /// What follows is not the TPM's clock.
+        #[error("the clock's reading names no TPM clock as tpm2_readclock says it")]
+        Tpm,
+    }
 }
 
 #[cfg(test)]

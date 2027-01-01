@@ -39,24 +39,26 @@ pub struct Aliases {
     compared: Vec<String>,
 }
 
-/// Why a text is no `modules.alias`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line is neither a comment nor `alias <pattern> <module>`.
-    #[error("line {line} of modules.alias is not \"alias <pattern> <module>\"")]
-    Unformed {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A pattern opens a set it never closes, or closes one it never
-    /// opened, which kmod cannot compare.
-    #[error("line {line} of modules.alias has a pattern whose sets do not close: {pattern:?}")]
-    Unbalanced {
-        /// The line, from 1.
-        line: usize,
-        /// The pattern.
-        pattern: String,
-    },
+atomos_error::error! {
+    /// Why a text is no `modules.alias`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line is neither a comment nor `alias <pattern> <module>`.
+        #[error("line {line} of modules.alias is not \"alias <pattern> <module>\"")]
+        Unformed {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A pattern opens a set it never closes, or closes one it never
+        /// opened, which kmod cannot compare.
+        #[error("line {line} of modules.alias has a pattern whose sets do not close: {pattern:?}")]
+        Unbalanced {
+            /// The line, from 1.
+            line: usize,
+            /// The pattern.
+            pattern: String,
+        },
+    }
 }
 
 /// Read a `modules.alias`. A line beginning with `#` and an empty line say

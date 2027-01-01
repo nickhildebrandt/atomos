@@ -1034,19 +1034,21 @@ pub fn security_document(base: &Path, named: &str) -> PathBuf {
     resolve(base, named)
 }
 
-/// Why [`read_at_most`] read no file.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// It cannot be opened or read.
-    #[error("it cannot be read")]
-    Io(#[source] std::io::Error),
-    /// It is no regular file: a directory, a device, a pipe, which may
-    /// never end.
-    #[error("no regular file")]
-    NotAFile,
-    /// It holds more bytes than are read of it.
-    #[error("more than the {0} bytes it is read to")]
-    Larger(usize),
+atomos_error::error! {
+    /// Why [`read_at_most`] read no file.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// It cannot be opened or read.
+        #[error("it cannot be read")]
+        Io(#[source] std::io::Error),
+        /// It is no regular file: a directory, a device, a pipe, which may
+        /// never end.
+        #[error("no regular file")]
+        NotAFile,
+        /// It holds more bytes than are read of it.
+        #[error("more than the {0} bytes it is read to")]
+        Larger(usize),
+    }
 }
 
 /// The bytes of the regular file at `path`, `most` of them at most: refused

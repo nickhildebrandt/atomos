@@ -41,24 +41,26 @@ pub const CANNOT_BE_RESTORED: Message = Message::new("The item cannot be restore
 pub const COULD_NOT_DETERMINE_ORIGINAL: Message =
     Message::new("Could not determine original location of \u{201c}%s\u{201d} ");
 
-/// Why what a trash holds could not be deleted.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The person cancelled it.
-    #[error("emptying the trash was cancelled")]
-    Cancelled,
-    /// The trash refused it.
-    #[error(transparent)]
-    Trash(#[from] atomos_trash::Error),
-    /// A file in a trash could not be deleted.
-    #[error("could not delete {} from the trash", path.display())]
-    Remove {
-        /// The file in the trash's `files`.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: operation::Error,
-    },
+atomos_error::error! {
+    /// Why what a trash holds could not be deleted.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The person cancelled it.
+        #[error("emptying the trash was cancelled")]
+        Cancelled,
+        /// The trash refused it.
+        #[error(transparent)]
+        Trash(#[from] atomos_trash::Error),
+        /// A file in a trash could not be deleted.
+        #[error("could not delete {} from the trash", path.display())]
+        Remove {
+            /// The file in the trash's `files`.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: operation::Error,
+        },
+    }
 }
 
 impl Error {

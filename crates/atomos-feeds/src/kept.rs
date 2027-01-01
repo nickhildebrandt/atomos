@@ -197,16 +197,18 @@ impl fmt::Display for Kept {
     }
 }
 
-/// Why what was kept of a feed does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "what is kept of a feed, {text:?}, is not `fetched <seconds>`, `since <seconds>`, `entries \
-     <count>`, and an optional `tag`, `modified`, `until <seconds>` and `ends <seconds>:<count> \
-     ...`"
-)]
-pub struct Error {
-    /// What it says, cut to 80 characters.
-    pub text: String,
+atomos_error::error! {
+    /// Why what was kept of a feed does not read.
+    #[error(
+        "what is kept of a feed, {text:?}, is not `fetched <seconds>`, `since <seconds>`, `entries \
+         <count>`, and an optional `tag`, `modified`, `until <seconds>` and `ends <seconds>:<count> \
+         ...`"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What it says, cut to 80 characters.
+        pub text: String,
+    }
 }
 
 /// What `text` says of a kept version.
@@ -331,92 +333,94 @@ pub fn validator(said: Option<&str>) -> Option<String> {
     .map(str::to_owned)
 }
 
-/// Why a version that read is not kept.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// More entries than the feed ever lists.
-    #[error("{entries} entries, more than the {most} it ever lists")]
-    Flooded {
-        /// How many it lists.
-        entries: usize,
-        /// The most it may.
-        most: usize,
-    },
-    /// More than twice the version kept, and than the feed usually lists.
-    #[error(
-        "{entries} entries where the version kept has {before}: more than the {bound} it may \
-         grow to at once"
-    )]
-    Grown {
-        /// How many it lists.
-        entries: usize,
-        /// How many of the kept version's are still valid.
-        before: usize,
-        /// The most it may list after it.
-        bound: usize,
-    },
-    /// Half or more of a large kept version gone at once.
-    #[error("{entries} entries where the version kept has {before}: half or more vanished at once")]
-    Vanished {
-        /// How many it lists.
-        entries: usize,
-        /// How many of the kept version's are still valid.
-        before: usize,
-    },
-    /// Networks that hold more addresses than the feed ever holds.
-    #[error("{addresses} addresses, more than the {most} it ever holds")]
-    Overreaching {
-        /// How many addresses it holds.
-        addresses: u64,
-        /// The most it may.
-        most: u64,
-    },
-    /// Networks that hold more than [`WIDENING`] times the addresses of the
-    /// version kept, or of the feed's usual reach where that is more or no
-    /// version is kept.
-    #[error(
-        "{addresses} addresses where the version kept, or the feed's usual reach, holds \
-         {measure}: more than the {bound} it may widen to at once"
-    )]
-    Widened {
-        /// How many addresses it holds.
-        addresses: u64,
-        /// How many it is measured from: the version kept's, or the feed's
-        /// usual reach where that is more.
-        measure: u64,
-        /// The most it may hold after it.
-        bound: u64,
-    },
-    /// A set of countries a service is narrowed to that loses more than
-    /// [`SHRINKING`] per cent of its addresses.
-    #[error(
-        "the networks of {set} would hold {addresses} addresses where they hold {before}: more \
-         than a quarter gone at once"
-    )]
-    Shrunk {
-        /// The set's name, `countries.at.de`.
-        set: String,
-        /// How many addresses the new version locates in it.
-        addresses: u64,
-        /// How many the version before locates in it.
-        before: u64,
-    },
-    /// A set of countries a service is narrowed to that holds more than
-    /// [`WIDENING`] times its addresses, or [`LEAST`]'s where that is more.
-    #[error(
-        "the networks of {set} would hold {addresses} addresses where they hold {before}: more \
-         than the {bound} they may open to at once"
-    )]
-    Opened {
-        /// The set's name, `countries.at.de`.
-        set: String,
-        /// How many addresses the new version locates in it.
-        addresses: u64,
-        /// How many the version before locates in it.
-        before: u64,
-        /// The most it may locate in it.
-        bound: u64,
-    },
+atomos_error::error! {
+    /// Why a version that read is not kept.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// More entries than the feed ever lists.
+        #[error("{entries} entries, more than the {most} it ever lists")]
+        Flooded {
+            /// How many it lists.
+            entries: usize,
+            /// The most it may.
+            most: usize,
+        },
+        /// More than twice the version kept, and than the feed usually lists.
+        #[error(
+            "{entries} entries where the version kept has {before}: more than the {bound} it may \
+             grow to at once"
+        )]
+        Grown {
+            /// How many it lists.
+            entries: usize,
+            /// How many of the kept version's are still valid.
+            before: usize,
+            /// The most it may list after it.
+            bound: usize,
+        },
+        /// Half or more of a large kept version gone at once.
+        #[error("{entries} entries where the version kept has {before}: half or more vanished at once")]
+        Vanished {
+            /// How many it lists.
+            entries: usize,
+            /// How many of the kept version's are still valid.
+            before: usize,
+        },
+        /// Networks that hold more addresses than the feed ever holds.
+        #[error("{addresses} addresses, more than the {most} it ever holds")]
+        Overreaching {
+            /// How many addresses it holds.
+            addresses: u64,
+            /// The most it may.
+            most: u64,
+        },
+        /// Networks that hold more than [`WIDENING`] times the addresses of the
+        /// version kept, or of the feed's usual reach where that is more or no
+        /// version is kept.
+        #[error(
+            "{addresses} addresses where the version kept, or the feed's usual reach, holds \
+             {measure}: more than the {bound} it may widen to at once"
+        )]
+        Widened {
+            /// How many addresses it holds.
+            addresses: u64,
+            /// How many it is measured from: the version kept's, or the feed's
+            /// usual reach where that is more.
+            measure: u64,
+            /// The most it may hold after it.
+            bound: u64,
+        },
+        /// A set of countries a service is narrowed to that loses more than
+        /// [`SHRINKING`] per cent of its addresses.
+        #[error(
+            "the networks of {set} would hold {addresses} addresses where they hold {before}: more \
+             than a quarter gone at once"
+        )]
+        Shrunk {
+            /// The set's name, `countries.at.de`.
+            set: String,
+            /// How many addresses the new version locates in it.
+            addresses: u64,
+            /// How many the version before locates in it.
+            before: u64,
+        },
+        /// A set of countries a service is narrowed to that holds more than
+        /// [`WIDENING`] times its addresses, or [`LEAST`]'s where that is more.
+        #[error(
+            "the networks of {set} would hold {addresses} addresses where they hold {before}: more \
+             than the {bound} they may open to at once"
+        )]
+        Opened {
+            /// The set's name, `countries.at.de`.
+            set: String,
+            /// How many addresses the new version locates in it.
+            addresses: u64,
+            /// How many the version before locates in it.
+            before: u64,
+            /// The most it may locate in it.
+            bound: u64,
+        },
+    }
 }
 
 /// Whether a version of `feed` listing `entries` may replace `before` at

@@ -12,21 +12,23 @@
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::Signal;
 
-/// A mapping a probe was asked that it did not answer as the rule says.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What the probe said, and how it ended, asked `word` under `layers`.
-    #[error("{word} under {layers}: said {said:?}, ended {ended:?}")]
-    Unheld {
-        /// The layers it was asked under.
-        layers: String,
-        /// The mapping's word.
-        word: &'static str,
-        /// What it said.
-        said: Option<String>,
-        /// How it ended.
-        ended: ChildStatus,
-    },
+atomos_error::error! {
+    /// A mapping a probe was asked that it did not answer as the rule says.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What the probe said, and how it ended, asked `word` under `layers`.
+        #[error("{word} under {layers}: said {said:?}, ended {ended:?}")]
+        Unheld {
+            /// The layers it was asked under.
+            layers: String,
+            /// The mapping's word.
+            word: &'static str,
+            /// What it said.
+            said: Option<String>,
+            /// How it ended.
+            ended: ChildStatus,
+        },
+    }
 }
 
 /// Each mapping asked of a probe by `run`, given the layers and the

@@ -55,25 +55,27 @@ pub enum Size {
     Bytes(u64),
 }
 
-/// Why a structure does not read as a Memory Device.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than its header, of another type, or with a formatted area
-    /// shorter than SMBIOS 2.1's or longer than the bytes there are.
-    #[error("the structure is no Memory Device of type 17 within its bytes")]
-    Header,
-    /// The strings after the formatted area are not ended by a second
-    /// nought, or there are bytes after it.
-    #[error("the structure's strings are not ended by two noughts")]
-    Strings,
-    /// A field names a string the structure does not have.
-    #[error("the structure names its string {index}, and it has {count}")]
-    Index {
-        /// The string named.
-        index: u8,
-        /// How many it has.
-        count: usize,
-    },
+atomos_error::error! {
+    /// Why a structure does not read as a Memory Device.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than its header, of another type, or with a formatted area
+        /// shorter than SMBIOS 2.1's or longer than the bytes there are.
+        #[error("the structure is no Memory Device of type 17 within its bytes")]
+        Header,
+        /// The strings after the formatted area are not ended by a second
+        /// nought, or there are bytes after it.
+        #[error("the structure's strings are not ended by two noughts")]
+        Strings,
+        /// A field names a string the structure does not have.
+        #[error("the structure names its string {index}, and it has {count}")]
+        Index {
+            /// The string named.
+            index: u8,
+            /// How many it has.
+            count: usize,
+        },
+    }
 }
 
 /// The memory device `raw` describes.

@@ -52,7 +52,6 @@ atomos-version = { workspace = true }
 # message refused for what follows it is wiped before it goes: serde's
 # trait the value is read by.
 serde = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits for an answer before it fails (§5d rule 35).

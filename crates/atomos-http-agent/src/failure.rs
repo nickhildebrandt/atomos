@@ -24,177 +24,179 @@ use std::time::Duration;
 
 use crate::client::Unaddressed;
 
-/// A failure of a request over the one HTTPS client, said without anything
-/// the request carried.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// A step ended at the time it was given, or at the whole request's.
-    #[error("{0}")]
-    Late(Late),
-    /// The machine's resolver could not be asked, or failed: its failure,
-    /// by its code, beneath.
-    #[error("the machine's resolver could not look {host} up")]
-    Unresolved {
-        /// The host looked up.
-        host: String,
-        /// The resolver's failure.
-        #[source]
-        cause: io::Error,
-    },
-    /// The host has no address the machine's resolver knows: it said the
-    /// name is unknown (`EAI_NONAME`) -- its words beneath --, or answered
-    /// none.
-    #[error("the machine's resolver knows no address of {host}")]
-    Unfound {
-        /// The host looked up.
-        host: String,
-        /// The resolver's words, where it said the name unknown.
-        #[source]
-        cause: Option<io::Error>,
-    },
-    /// The host has addresses, none of them IPv4, and the program connects
-    /// over IPv4 alone ([`crate::policy::Family::V4`]).
-    #[error(
-        "the machine's resolver knows no IPv4 address of {host}, and its program connects over IPv4 alone"
-    )]
-    Unfamiliar {
-        /// The host looked up.
-        host: String,
-    },
-    /// No address of the host took a connection: the system's error of the
-    /// last one tried beneath.
-    #[error("no connection to {at} could be made")]
-    Unconnected {
-        /// The host and port connected to.
-        at: String,
-        /// Why the last address tried took none.
-        #[source]
-        cause: io::Error,
-    },
-    /// The connection broke, or could not be read or written: the system's
-    /// error, or the end of a connection before its answer, beneath.
-    #[error("the connection to {at} failed")]
-    Connection {
-        /// The host and port of the connection.
-        at: String,
-        /// The system's error, or what ended it.
-        #[source]
-        cause: io::Error,
-    },
-    /// The proxy a request was asked through refused it or failed:
-    /// `atomos-https`'s refusal of a proxy, which names the proxy, held as
-    /// the system's kind of error holds a cause, which
-    /// `atomos_https::refused_by_proxy` reads.
-    #[error(transparent)]
-    Proxy(io::Error),
-    /// atomos's TLS client refused the server: `atomos-https`'s refusal,
-    /// held beneath as the system's kind of error holds a cause, which
-    /// `atomos_https::device_refusal` reads for a device's.
-    #[error("TLS refused the server {at}")]
-    Refused {
-        /// The host and port of the server.
-        at: String,
-        /// The refusal.
-        #[source]
-        cause: io::Error,
-    },
-    /// The address, or one it was redirected to, is a plain HTTP one, and
-    /// the request is made over HTTPS alone ([`crate::policy::Scheme::Https`]).
-    #[error("the address of {host} is a plain HTTP one, and the request is made over HTTPS alone")]
-    Insecure {
-        /// The address's host.
-        host: String,
-    },
-    /// The address names a host its program does not reach
-    /// ([`crate::policy::Reach`]): nothing was sent.
-    #[error("the address names {host}, a host its program does not reach")]
-    Unreached {
-        /// The address's host.
-        host: String,
-    },
-    /// A redirect of the request to `from` led to `to`, a host its program
-    /// does not reach ([`crate::policy::Reach::Named`]): it was neither
-    /// looked up nor connected to. Hosts alone, never an address's path or
-    /// query (§6).
-    #[error("{from} redirected the request to {to}, a host its program does not reach")]
-    RedirectedOutside {
-        /// The host the request was made to.
-        from: String,
-        /// The host a redirect led to.
-        to: String,
-    },
-    /// A redirect asked for once the request had been redirected as often
-    /// as its program follows ([`crate::policy::Policy::redirects`]): a
-    /// loop, or a chain longer than the program allows.
-    #[error(
-        "{at} redirected the request once more after {most} redirects, the most its program follows"
-    )]
-    Redirects {
-        /// The host and port whose answer redirected it once more.
-        at: String,
-        /// The most redirects its program follows.
-        most: u32,
-    },
-    /// A redirect whose `Location` resolves to no address a request is
-    /// made to: why, beneath.
-    #[error("{at} redirected the request to an address no request is made to")]
-    Unlocated {
-        /// The host and port whose answer redirected it.
-        at: String,
-        /// Why the address it named is none.
-        #[source]
-        cause: Unaddressed,
-    },
-    /// The address the request was made to is none a request is made to:
-    /// why, beneath -- a component and a byte's place, never the address.
-    #[error("the address is none a request is made to")]
-    Unaddressed(#[source] Unaddressed),
-    /// The server's answer is none atomos-http reads: a head past its
-    /// limits or out of its grammar, a framing two readers could read
-    /// apart, a content that breaks its framing (decision 0395).
-    #[error("the answer of {at} is no HTTP/1.1")]
-    Malformed {
-        /// The host and port of the server.
-        at: String,
-        /// atomos-http's refusal.
-        #[source]
-        cause: atomos_http::client::Failed,
-    },
-    /// The request is none HTTP/1.1 writes: a header's name or value out
-    /// of its grammar, or one the client writes itself -- the framing's,
-    /// the connection's.
-    #[error("the request to {at} is none HTTP/1.1 writes")]
-    Unwritable {
-        /// The host and port it is made to.
-        at: String,
-        /// atomos-http's refusal.
-        #[source]
-        cause: atomos_http::Invalid,
-    },
-    /// The request's body is not as its head framed it: longer or shorter
-    /// than the length it said.
-    #[error("the request's body to {at} is not as its head framed it")]
-    Unsent {
-        /// The host and port it is made to.
-        at: String,
-        /// atomos-http's refusal.
-        #[source]
-        cause: atomos_http::Unwritten,
-    },
-    /// The reader of a request's body sent as it is read
-    /// ([`crate::Request::send_from`]) failed: its error beneath.
-    #[error("the request's body could not be read")]
-    BodyUnread(#[source] io::Error),
-    /// An answer over a device's link whose content ends with the close
-    /// alone (RFC 9112 section 6.3, rule 8), which a link never makes:
-    /// refused at its head, never waited on to its time ([`crate::Links`]).
-    #[error("the device's answer says no end of its content, and a link never closes")]
-    Unbounded,
-    /// The body could not be coded as the request was to send it
-    /// ([`crate::Request::send_coded`]): the encoder's error; nothing was
-    /// sent.
-    #[error("the body could not be coded")]
-    Uncoded(#[source] io::Error),
+atomos_error::error! {
+    /// A failure of a request over the one HTTPS client, said without anything
+    /// the request carried.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// A step ended at the time it was given, or at the whole request's.
+        #[error("{0}")]
+        Late(Late),
+        /// The machine's resolver could not be asked, or failed: its failure,
+        /// by its code, beneath.
+        #[error("the machine's resolver could not look {host} up")]
+        Unresolved {
+            /// The host looked up.
+            host: String,
+            /// The resolver's failure.
+            #[source]
+            cause: io::Error,
+        },
+        /// The host has no address the machine's resolver knows: it said the
+        /// name is unknown (`EAI_NONAME`) -- its words beneath --, or answered
+        /// none.
+        #[error("the machine's resolver knows no address of {host}")]
+        Unfound {
+            /// The host looked up.
+            host: String,
+            /// The resolver's words, where it said the name unknown.
+            #[source]
+            cause: Option<io::Error>,
+        },
+        /// The host has addresses, none of them IPv4, and the program connects
+        /// over IPv4 alone ([`crate::policy::Family::V4`]).
+        #[error(
+            "the machine's resolver knows no IPv4 address of {host}, and its program connects over IPv4 alone"
+        )]
+        Unfamiliar {
+            /// The host looked up.
+            host: String,
+        },
+        /// No address of the host took a connection: the system's error of the
+        /// last one tried beneath.
+        #[error("no connection to {at} could be made")]
+        Unconnected {
+            /// The host and port connected to.
+            at: String,
+            /// Why the last address tried took none.
+            #[source]
+            cause: io::Error,
+        },
+        /// The connection broke, or could not be read or written: the system's
+        /// error, or the end of a connection before its answer, beneath.
+        #[error("the connection to {at} failed")]
+        Connection {
+            /// The host and port of the connection.
+            at: String,
+            /// The system's error, or what ended it.
+            #[source]
+            cause: io::Error,
+        },
+        /// The proxy a request was asked through refused it or failed:
+        /// `atomos-https`'s refusal of a proxy, which names the proxy, held as
+        /// the system's kind of error holds a cause, which
+        /// `atomos_https::refused_by_proxy` reads.
+        #[error(transparent)]
+        Proxy(io::Error),
+        /// atomos's TLS client refused the server: `atomos-https`'s refusal,
+        /// held beneath as the system's kind of error holds a cause, which
+        /// `atomos_https::device_refusal` reads for a device's.
+        #[error("TLS refused the server {at}")]
+        Refused {
+            /// The host and port of the server.
+            at: String,
+            /// The refusal.
+            #[source]
+            cause: io::Error,
+        },
+        /// The address, or one it was redirected to, is a plain HTTP one, and
+        /// the request is made over HTTPS alone ([`crate::policy::Scheme::Https`]).
+        #[error("the address of {host} is a plain HTTP one, and the request is made over HTTPS alone")]
+        Insecure {
+            /// The address's host.
+            host: String,
+        },
+        /// The address names a host its program does not reach
+        /// ([`crate::policy::Reach`]): nothing was sent.
+        #[error("the address names {host}, a host its program does not reach")]
+        Unreached {
+            /// The address's host.
+            host: String,
+        },
+        /// A redirect of the request to `from` led to `to`, a host its program
+        /// does not reach ([`crate::policy::Reach::Named`]): it was neither
+        /// looked up nor connected to. Hosts alone, never an address's path or
+        /// query (§6).
+        #[error("{from} redirected the request to {to}, a host its program does not reach")]
+        RedirectedOutside {
+            /// The host the request was made to.
+            from: String,
+            /// The host a redirect led to.
+            to: String,
+        },
+        /// A redirect asked for once the request had been redirected as often
+        /// as its program follows ([`crate::policy::Policy::redirects`]): a
+        /// loop, or a chain longer than the program allows.
+        #[error(
+            "{at} redirected the request once more after {most} redirects, the most its program follows"
+        )]
+        Redirects {
+            /// The host and port whose answer redirected it once more.
+            at: String,
+            /// The most redirects its program follows.
+            most: u32,
+        },
+        /// A redirect whose `Location` resolves to no address a request is
+        /// made to: why, beneath.
+        #[error("{at} redirected the request to an address no request is made to")]
+        Unlocated {
+            /// The host and port whose answer redirected it.
+            at: String,
+            /// Why the address it named is none.
+            #[source]
+            cause: Unaddressed,
+        },
+        /// The address the request was made to is none a request is made to:
+        /// why, beneath -- a component and a byte's place, never the address.
+        #[error("the address is none a request is made to")]
+        Unaddressed(#[source] Unaddressed),
+        /// The server's answer is none atomos-http reads: a head past its
+        /// limits or out of its grammar, a framing two readers could read
+        /// apart, a content that breaks its framing (decision 0395).
+        #[error("the answer of {at} is no HTTP/1.1")]
+        Malformed {
+            /// The host and port of the server.
+            at: String,
+            /// atomos-http's refusal.
+            #[source]
+            cause: atomos_http::client::Failed,
+        },
+        /// The request is none HTTP/1.1 writes: a header's name or value out
+        /// of its grammar, or one the client writes itself -- the framing's,
+        /// the connection's.
+        #[error("the request to {at} is none HTTP/1.1 writes")]
+        Unwritable {
+            /// The host and port it is made to.
+            at: String,
+            /// atomos-http's refusal.
+            #[source]
+            cause: atomos_http::Invalid,
+        },
+        /// The request's body is not as its head framed it: longer or shorter
+        /// than the length it said.
+        #[error("the request's body to {at} is not as its head framed it")]
+        Unsent {
+            /// The host and port it is made to.
+            at: String,
+            /// atomos-http's refusal.
+            #[source]
+            cause: atomos_http::Unwritten,
+        },
+        /// The reader of a request's body sent as it is read
+        /// ([`crate::Request::send_from`]) failed: its error beneath.
+        #[error("the request's body could not be read")]
+        BodyUnread(#[source] io::Error),
+        /// An answer over a device's link whose content ends with the close
+        /// alone (RFC 9112 section 6.3, rule 8), which a link never makes:
+        /// refused at its head, never waited on to its time ([`crate::Links`]).
+        #[error("the device's answer says no end of its content, and a link never closes")]
+        Unbounded,
+        /// The body could not be coded as the request was to send it
+        /// ([`crate::Request::send_coded`]): the encoder's error; nothing was
+        /// sent.
+        #[error("the body could not be coded")]
+        Uncoded(#[source] io::Error),
+    }
 }
 
 impl Failure {
@@ -351,15 +353,17 @@ impl fmt::Display for Interval {
     }
 }
 
-/// The connection ended without TLS's closure before the answer was whole
-/// by its framing (RFC 9112 section 9.8; decision 0261, amended
-/// 2026-12-23): what came before it may be cut short anywhere.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "the server ended the connection before its response was whole, without TLS's \
-     close_notify (RFC 9112 section 9.8)"
-)]
-pub struct Incomplete(#[source] pub io::Error);
+atomos_error::error! {
+    /// The connection ended without TLS's closure before the answer was whole
+    /// by its framing (RFC 9112 section 9.8; decision 0261, amended
+    /// 2026-12-23): what came before it may be cut short anywhere.
+    #[error(
+        "the server ended the connection before its response was whole, without TLS's \
+         close_notify (RFC 9112 section 9.8)"
+    )]
+    #[derive(Debug)]
+    pub struct Incomplete(#[source] pub io::Error);
+}
 
 #[cfg(test)]
 mod tests {

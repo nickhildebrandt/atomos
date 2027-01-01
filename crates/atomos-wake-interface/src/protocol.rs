@@ -53,12 +53,14 @@ impl From<Option<Duration>> for Request {
     }
 }
 
-/// A record that is no request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a request is {REQUEST_LENGTH} bytes, and this record is {length}")]
-pub struct Error {
-    /// How many bytes the record had.
-    pub length: usize,
+atomos_error::error! {
+    /// A record that is no request.
+    #[error("a request is {REQUEST_LENGTH} bytes, and this record is {length}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// How many bytes the record had.
+        pub length: usize,
+    }
 }
 
 /// The request a record holds.
