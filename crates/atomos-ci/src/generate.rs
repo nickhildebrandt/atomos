@@ -1400,6 +1400,10 @@ mod tests {
     /// in its place replaced; the product handed the driver's names and
     /// `--check`; each test written or held; a failure of either the run's.
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one run's transitions in order, each step beside what it holds"
+    )]
     fn a_run_writes_or_holds_every_part_and_fails_with_any() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
