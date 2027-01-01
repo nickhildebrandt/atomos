@@ -223,6 +223,9 @@ atomos-ingress@zurich-office.service 1.5
     CapabilityBoundingSet_CAP_NET_ADMIN
     CapabilityBoundingSet_CAP_BPF
     AmbientCapabilities
+atomos-journal-back.service 0.8
+    UserOrDynamicUser
+    RestrictAddressFamilies_AF_UNIX
 atomos-kea@berlin-office.service 2.0
     PrivateNetwork
     CapabilityBoundingSet_CAP_NET_BIND_SERVICE_BROADCAST_RAW)
