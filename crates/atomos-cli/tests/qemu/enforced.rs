@@ -434,7 +434,8 @@ fn the_pooled_machine() -> Machines {
 /// same run of the parser, is listed by the kernel in enforce mode, its
 /// unit run under it and its claims held -- but the units a start leaves
 /// to their own condition, exactly those ([`skipped_by_their_condition`]),
-/// whose claim starts the failed loader and fails closed with it.
+/// whose claim starts the failed loader and fails closed with it. Escape:
+/// ESC-93.
 #[test]
 #[expect(
     clippy::disallowed_macros,
