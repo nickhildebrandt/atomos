@@ -508,8 +508,9 @@ impl Drop for Route {
     }
 }
 
-/// What the end of a step's line says of an ending that took `took`:
-/// `failed after 18.2 s`, `no answer after 8.1 s`.
+/// What the end of a step's line says of an ending that took `took`, its
+/// time by the one writer of a duration ([`look::duration`]): `failed after
+/// 18.2 s`, `no answer after 8.1 s`, a no-break space before the unit.
 fn after(ending: StepOutcome, took: Duration) -> String {
     format!("{ending} after {}", look::duration(took))
 }
@@ -731,7 +732,7 @@ mod tests {
                 lines[1].starts_with(&format!("   {} Ask gw01's resolver", look.dim("[1/2]"))),
                 "{said}"
             );
-            let end = look.warn("no answer after 0.0 s");
+            let end = look.warn("no answer after 0.0\u{a0}s");
             assert!(lines[1].ends_with(&end), "{said}");
             assert!(!lines[1].contains("failed"), "{said}");
             assert!(
@@ -777,7 +778,7 @@ mod tests {
             .find(|line| line.contains("Ask gw01's resolver"))
             .expect("its line");
         assert!(
-            asked.trim_end().ends_with("no answer after 0.0 s"),
+            asked.trim_end().ends_with("no answer after 0.0\u{a0}s"),
             "{screen:?}"
         );
         assert!(
@@ -793,7 +794,7 @@ mod tests {
         let text = String::from_utf8_lossy(&drawn);
         let look = crate::Look::new(true);
         assert!(
-            text.contains(&look.warn("no answer after 0.0 s")),
+            text.contains(&look.warn("no answer after 0.0\u{a0}s")),
             "{text:?}"
         );
     }
@@ -1095,11 +1096,11 @@ mod tests {
     fn a_step_that_ends_by_thirty_seconds_is_its_finished_line_alone() {
         assert_eq!(
             said_of_one_step(Duration::from_secs(29), false),
-            of_one_step(&[], "29.0 s")
+            of_one_step(&[], "29.0\u{a0}s")
         );
         assert_eq!(
             said_of_one_step(Duration::from_secs(30), false),
-            of_one_step(&[], "30.0 s")
+            of_one_step(&[], "30.0\u{a0}s")
         );
     }
 
@@ -1115,22 +1116,22 @@ mod tests {
         assert_eq!(
             five,
             of_one_step(
-                &["30.0 s", "1 min 00 s", "2 min 00 s", "4 min 00 s"],
-                "5 min 00 s"
+                &["30.0\u{a0}s", "1\u{a0}min", "2\u{a0}min", "4\u{a0}min"],
+                "5\u{a0}min"
             )
         );
         assert_eq!(
             said_of_one_step(Duration::from_mins(25), false),
             of_one_step(
                 &[
-                    "30.0 s",
-                    "1 min 00 s",
-                    "2 min 00 s",
-                    "4 min 00 s",
-                    "8 min 00 s",
-                    "18 min 00 s"
+                    "30.0\u{a0}s",
+                    "1\u{a0}min",
+                    "2\u{a0}min",
+                    "4\u{a0}min",
+                    "8\u{a0}min",
+                    "18\u{a0}min"
                 ],
-                "25 min 00 s"
+                "25\u{a0}min"
             )
         );
     }
@@ -1159,22 +1160,31 @@ mod tests {
             read(&kept),
             [
                 line("Build gw \u{b7} 2 steps", ""),
-                line("   [1/2] Build OpenZFS 2.4.5", "still running after 30.0 s"),
-                line(" \u{2713} [1/2] Build OpenZFS 2.4.5", "1 min 00 s"),
+                line(
+                    "   [1/2] Build OpenZFS 2.4.5",
+                    "still running after 30.0\u{a0}s"
+                ),
+                line(" \u{2713} [1/2] Build OpenZFS 2.4.5", "1\u{a0}min"),
                 line(
                     "   [2/2] Build the kernel 6.12",
-                    "still running after 30.0 s"
+                    "still running after 30.0\u{a0}s"
                 ),
                 line(
                     "   [2/2] Build the kernel 6.12",
-                    "still running after 1 min 00 s"
+                    "still running after 1\u{a0}min"
                 ),
-                line(" \u{2713} [2/2] Build the kernel 6.12", "2 min 00 s"),
+                line(" \u{2713} [2/2] Build the kernel 6.12", "2\u{a0}min"),
             ]
         );
         let status = kept.status();
         let still = status.lines().nth(1).expect("the first step's line");
-        assert_eq!(still.len(), crate::look::PLAIN_WIDTH, "a log's width");
+        // Its drawn width, as the board measures it: the no-break space
+        // before a unit is one column and two bytes.
+        assert_eq!(
+            crate::look::width(still),
+            crate::look::PLAIN_WIDTH,
+            "a log's width"
+        );
     }
 
     /// Verifies: REQ-CLI-290. Technique: partition. Oracle: specification
@@ -1221,10 +1231,10 @@ mod tests {
             "{status}"
         );
         assert!(
-            lines[2].ends_with(" still running after 30.0 s"),
+            lines[2].ends_with(" still running after 30.0\u{a0}s"),
             "{status}"
         );
-        assert!(lines[3].ends_with(" 30.0 s"), "{status}");
+        assert!(lines[3].ends_with(" 30.0\u{a0}s"), "{status}");
     }
 
     /// Verifies: REQ-CLI-290. Technique: scenario. Oracle: specification.
@@ -1257,16 +1267,19 @@ mod tests {
             read(&kept),
             [
                 line("Build gw \u{b7} 2 steps", ""),
-                still("   [1/2] Build OpenZFS 2.4.5", "30.0 s"),
-                still("   [1/2] Build OpenZFS 2.4.5", "1 min 00 s"),
-                still("   [1/2] Build OpenZFS 2.4.5", "2 min 00 s"),
-                still("   [1/2] Build OpenZFS 2.4.5", "4 min 00 s"),
-                still("   [2/2] Fetch the firmware", "30.0 s"),
-                still("   [2/2] Fetch the firmware", "1 min 00 s"),
-                still("   [2/2] Fetch the firmware", "2 min 00 s"),
-                still("   [1/2] Build OpenZFS 2.4.5", "8 min 00 s"),
-                line(" \u{2713} [1/2] Build OpenZFS 2.4.5", "8 min 30 s"),
-                line(" \u{2713} [2/2] Fetch the firmware", "3 min 30 s"),
+                still("   [1/2] Build OpenZFS 2.4.5", "30.0\u{a0}s"),
+                still("   [1/2] Build OpenZFS 2.4.5", "1\u{a0}min"),
+                still("   [1/2] Build OpenZFS 2.4.5", "2\u{a0}min"),
+                still("   [1/2] Build OpenZFS 2.4.5", "4\u{a0}min"),
+                still("   [2/2] Fetch the firmware", "30.0\u{a0}s"),
+                still("   [2/2] Fetch the firmware", "1\u{a0}min"),
+                still("   [2/2] Fetch the firmware", "2\u{a0}min"),
+                still("   [1/2] Build OpenZFS 2.4.5", "8\u{a0}min"),
+                line(
+                    " \u{2713} [1/2] Build OpenZFS 2.4.5",
+                    "8\u{a0}min 30\u{a0}s"
+                ),
+                line(" \u{2713} [2/2] Fetch the firmware", "3\u{a0}min 30\u{a0}s"),
             ]
         );
     }
@@ -1292,13 +1305,16 @@ mod tests {
         assert_eq!(
             read(&kept),
             [
-                line("   [1] Read configuration", "still running after 30.0 s"),
+                line(
+                    "   [1] Read configuration",
+                    "still running after 30.0\u{a0}s"
+                ),
                 line("Build gw \u{b7} 2 steps", ""),
                 line(
                     "   [1/2] Read configuration",
-                    "still running after 1 min 00 s"
+                    "still running after 1\u{a0}min"
                 ),
-                line(" \u{2713} [1/2] Read configuration", "1 min 00 s"),
+                line(" \u{2713} [1/2] Read configuration", "1\u{a0}min"),
             ]
         );
     }

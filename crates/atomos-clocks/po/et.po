@@ -333,21 +333,15 @@ msgstr "Päikeseloojang"
 msgid "Current timezone"
 msgstr "Praegune ajavöönd"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: The (possibly fractical) number hours in the past
-#. (relative to local) the clock/location is
-msgid "%s hour behind"
-msgid_plural "%s hours behind"
-msgstr[0] "%s tund taga"
-msgstr[1] "%s tundi taga"
+# atomos's translation, made with a language model; no native speaker has reviewed it yet: this catalogue's of "%s hour behind", the span now written whole (roadmap M22.352).
+#. Translators: How far a place's clock is behind the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s behind"
+msgstr "%s taga"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: The (possibly fractical) number hours in the
-#. future (relative to local) the clock/location is
-msgid "%s hour ahead"
-msgid_plural "%s hours ahead"
-msgstr[0] "%s tund ees"
-msgstr[1] "%s tundi ees"
+# atomos's translation, made with a language model; no native speaker has reviewed it yet: this catalogue's of "%s hour ahead", the span now written whole (roadmap M22.352).
+#. Translators: How far a place's clock is ahead of the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s ahead"
+msgstr "%s ees"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: This is used in the repeat toggle for Monday

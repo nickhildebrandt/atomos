@@ -1,35 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What the engine says: gnome-shell's and gnome-desktop's own messages,
+//! What the engine says: gnome-shell's own messages,
 //! with their contexts, so that their translations apply (the rulebook,
 //! R5.4 and R9.5). The program looks them up in the shell's domain,
 //! `atomos-shell`; [`messages`] lists them for its template, [`note`] is
 //! each one's comment to translators, upstream's.
 
 use atomos_gettext::Message;
-
-/// gnome-desktop's sixteen clock formats (`gnome-wall-clock.c`), in the
-/// order [`crate::clock::Format::message`] indexes them: 24 hours, then 12;
-/// within each, date and weekday, date, weekday, neither; within each, with
-/// seconds, then without.
-pub(crate) const CLOCK_FORMATS: [Message; 16] = [
-    Message::new("%a %b %-e_%R:%S"),
-    Message::new("%a %b %-e_%R"),
-    Message::new("%b %-e_%R:%S"),
-    Message::new("%b %-e_%R"),
-    Message::new("%a %R:%S"),
-    Message::new("%a %R"),
-    Message::new("%R:%S"),
-    Message::new("%R"),
-    Message::new("%a %b %-e_%l:%M:%S %p"),
-    Message::new("%a %b %-e_%l:%M %p"),
-    Message::new("%b %-e_%l:%M:%S %p"),
-    Message::new("%b %-e_%l:%M %p"),
-    Message::new("%a %l:%M:%S %p"),
-    Message::new("%a %l:%M %p"),
-    Message::new("%l:%M:%S %p"),
-    Message::new("%l:%M %p"),
-];
 
 /// The calendar grid's one-letter weekdays, Sunday first
 /// (`js/ui/calendar.js`, `_getCalendarDayAbbreviation`).
@@ -63,15 +40,16 @@ pub const TODAY_NAME: Message = Message::new("%A %B %e %Y");
 /// The accessible name of a week's number (`_rebuildCalendar`).
 pub const WEEK: Message = Message::new("Week %V");
 
-/// A day's number in the calendar's grid (`_rebuildCalendar`).
+/// A day's number in the calendar's grid (`_rebuildCalendar`), written
+/// unpadded whatever the catalogue's padding, as every day's number
+/// (roadmap M22.352).
 pub const DAY_NUMBER: Message = Message::in_context("date day number format", "%d");
 
 /// Every message the engine says, in the order of the modules that say
 /// them.
 #[must_use]
 pub fn messages() -> Vec<Message> {
-    let mut all = CLOCK_FORMATS.to_vec();
-    all.extend(GRID_DAYS);
+    let mut all = GRID_DAYS.to_vec();
     all.extend([
         DAYS_OFF, MONTH, MONTH_YEAR, TODAY_DATE, TODAY_NAME, WEEK, DAY_NUMBER,
     ]);
@@ -81,10 +59,6 @@ pub fn messages() -> Vec<Message> {
 /// Upstream's comment to translators of `message`, where it has one.
 #[must_use]
 pub fn note(message: &Message) -> Option<&'static str> {
-    let index = CLOCK_FORMATS.iter().position(|format| format == message);
-    if let Some(index) = index {
-        return Some(CLOCK_NOTES[index / 2]);
-    }
     if message == &GRID_DAYS[0] {
         return Some(
             "Translators: Calendar grid abbreviation for Sunday.\n\
@@ -102,30 +76,6 @@ pub fn note(message: &Message) -> Option<&'static str> {
         .find(|(noted, _)| noted == message)
         .map(|(_, note)| *note)
 }
-
-/// gnome-desktop's comments of its clock formats, one per pair.
-const CLOCK_NOTES: [&str; 8] = [
-    "Translators: This is the time format with full date\n\
-     plus day used in 24-hour mode. Please keep the under-\n\
-     score to separate the date from the time.",
-    "Translators: This is the time format with full date\n\
-     used in 24-hour mode. Please keep the underscore to\n\
-     separate the date from the time.",
-    "Translators: This is the time format with day used\n\
-     in 24-hour mode.",
-    "Translators: This is the time format without date used\n\
-     in 24-hour mode.",
-    "Translators: This is a time format with full date plus day used\n\
-     for AM/PM. Please keep the under-score to separate the date from\n\
-     the time.",
-    "Translators: This is a time format with full date used\n\
-     for AM/PM. Please keep the underscore to separate the date\n\
-     from the time.",
-    "Translators: This is a time format with day used\n\
-     for AM/PM.",
-    "Translators: This is a time format without date used\n\
-     for AM/PM.",
-];
 
 /// gnome-shell's comments of the grid's other days.
 const GRID_NOTES: [&str; 6] = [
@@ -177,21 +127,19 @@ const NOTES: [(Message, &str); 5] = [
 
 #[cfg(test)]
 mod tests {
-    use super::{CLOCK_FORMATS, GRID_DAYS, WEEK, messages, note};
+    use super::{GRID_DAYS, WEEK, messages, note};
 
     #[test]
-    fn the_list_holds_the_clock_formats_the_grid_days_and_seven_more() {
-        assert_eq!(messages().len(), 16 + 7 + 7);
+    fn the_list_holds_the_grid_days_and_seven_more() {
+        assert_eq!(messages().len(), 7 + 7);
     }
 
     #[test]
     fn notes_are_upstream_s() {
-        assert!(note(&CLOCK_FORMATS[1]).is_some_and(|note| note.contains("24-hour")));
-        assert!(note(&CLOCK_FORMATS[15]).is_some_and(|note| note.contains("AM/PM")));
         assert!(note(&GRID_DAYS[0]).is_some_and(|note| note.contains("Sunday")));
         assert!(note(&GRID_DAYS[6]).is_some_and(|note| note.contains("Saturday")));
         assert!(
-            messages()[23..28]
+            messages()[7..12]
                 .iter()
                 .all(|message| note(message).is_some())
         );

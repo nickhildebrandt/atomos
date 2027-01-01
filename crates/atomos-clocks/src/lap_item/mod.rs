@@ -14,6 +14,7 @@ mod imp;
 use std::cmp::Ordering;
 
 use atomos_clocks_model::stopwatch::{self, Lap};
+use atomos_time_notation::duration::{self, Precision};
 use glib::subclass::prelude::*;
 
 use crate::messages;
@@ -24,17 +25,18 @@ glib::wrapper! {
 }
 
 impl LapItem {
-    /// The item of `lap`.
+    /// The item of `lap`, its tenths after the locale's `radix`.
     #[must_use]
-    pub fn new(lap: &Lap) -> Self {
+    pub fn new(lap: &Lap, radix: char) -> Self {
         let item: Self = glib::Object::new();
         let imp = item.imp();
         imp.index_label
             .replace(messages::text(&stopwatch::lap_label(lap.index)));
         imp.duration_label
-            .replace(stopwatch::lap_text(lap.duration));
+            .replace(duration::running(lap.duration, Precision::Tenths, radix));
         if let Some(delta) = lap.delta {
-            imp.delta_label.replace(stopwatch::delta_text(delta));
+            imp.delta_label
+                .replace(duration::difference(delta.0, delta.1, radix));
             imp.delta_class.replace(class(delta.0).to_owned());
         }
         item

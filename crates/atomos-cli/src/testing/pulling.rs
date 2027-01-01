@@ -1001,9 +1001,9 @@ mod tests {
                 said(found[0].unanswered)
             ),
             (
-                "5.0 s".to_owned(),
-                "10 min 00 s".to_owned(),
-                "10 min 00 s".to_owned()
+                "5.0\u{a0}s".to_owned(),
+                "10\u{a0}min".to_owned(),
+                "10\u{a0}min".to_owned()
             )
         );
         assert!(found[0].lent_by.is_none());

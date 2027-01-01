@@ -23,6 +23,7 @@ use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::stopwatch::{self, Lap, Named, State, Stopwatch};
 use atomos_clocks_model::text::Text;
 use atomos_palette::Accent;
+use atomos_time_notation::duration::{Face, Precision};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -69,8 +70,9 @@ impl StopwatchItem {
         imp.colour
             .replace(colour.map_or_default(|colour| colour.word().to_owned()));
         let laps = item.laps_store();
+        let radix = clock.words().radix;
         for lap in stopwatch.laps() {
-            laps.insert(0, &LapItem::new(lap));
+            laps.insert(0, &LapItem::new(lap, radix));
         }
         imp.stopwatch.replace(stopwatch);
         item.mark_laps();
@@ -195,7 +197,8 @@ impl StopwatchItem {
         let Some(now) = self.now() else { return };
         let lap = self.imp().stopwatch.borrow_mut().lap(now);
         if let Some(lap) = lap {
-            self.laps_store().insert(0, &LapItem::new(&lap));
+            self.laps_store()
+                .insert(0, &LapItem::new(&lap, self.clock().words().radix));
             self.mark_laps();
             self.changed();
         }
@@ -272,13 +275,15 @@ impl StopwatchItem {
         let Some(elapsed) = self.elapsed() else {
             return;
         };
-        let face = stopwatch::face(elapsed);
-        // Upstream's left-to-right marks after the hours and the minutes.
+        let face = Face::of(elapsed);
+        // The page's face keeps upstream's layout of four parts, its hours
+        // always shown, each part beside a left-to-right mark; the row
+        // writes the face whole by the desktop's one writer.
         let hours = format!("{:02}\u{200e}", face.hours);
         let minutes = format!("{:02}\u{200e}", face.minutes);
         let seconds = format!("{:02}", face.seconds);
         let tenths = face.tenths.to_string();
-        let time = format!("{hours}\u{2236}{minutes}\u{2236}{seconds}.{tenths}");
+        let time = face.written(Precision::Tenths, self.clock().words().radix);
         if set(&imp.hours, hours) {
             self.notify_hours();
         }

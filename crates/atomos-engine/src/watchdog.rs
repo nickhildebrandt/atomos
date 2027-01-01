@@ -852,7 +852,7 @@ mod tests {
         });
         assert_eq!(more, Duration::from_millis(657_600));
         let limit = Limit::minutes(2).and(more);
-        assert_eq!(limit.to_string(), "12 min 58 s");
+        assert_eq!(limit.to_string(), "12\u{a0}min 58\u{a0}s");
         assert_eq!(
             super::allowance(crate::index::Weight::default()),
             Duration::ZERO
@@ -898,7 +898,7 @@ mod tests {
         };
         assert_eq!(
             overran.to_string(),
-            "step \"Install OpenSSH server\" (module ssh) exceeded its limit of 2 min: package \
+            "step \"Install OpenSSH server\" (module ssh) exceeded its limit of 2\u{a0}min: package \
              openssh-server, script postinst (/var/lib/dpkg/info/openssh-server.postinst) was \
              running, and was ended; it waited for a processor: of 30.00 s on the clock, 0.40 s \
              on a processor (0.38 s user, 0.02 s system) and 28.70 s waiting for one, added over \
@@ -912,7 +912,7 @@ mod tests {
         };
         assert!(
             long.to_string().contains(
-                "of 2 h 0 min (a measured reason): the build's own work was running, which \
+                "of 2\u{a0}h (a measured reason): the build's own work was running, which \
                  cannot be interrupted, so the build ends; it waited for a processor: "
             ),
             "{long}"
@@ -926,8 +926,8 @@ mod tests {
         };
         assert!(
             processor.to_string().starts_with(
-                "stage \"Remove package tooling\" exceeded its limit of 30 s of processor time: \
-                 the build's own work"
+                "stage \"Remove package tooling\" exceeded its limit of 30\u{a0}s of processor \
+                 time: the build's own work"
             ),
             "{processor}"
         );
@@ -941,8 +941,9 @@ mod tests {
         };
         assert!(
             hung.to_string().starts_with(
-                "stage \"Remove package tooling\" exceeded its bound of 1 h 40 min on the clock, \
-                 200 times its limit of 30 s of processor time: the build's own work"
+                "stage \"Remove package tooling\" exceeded its bound of 1\u{a0}h 40\u{a0}min on \
+                 the clock, 200 times its limit of 30\u{a0}s of processor time: the build's own \
+                 work"
             ),
             "{hung}"
         );
@@ -1122,7 +1123,7 @@ mod tests {
         };
         assert!(
             overran.to_string().starts_with(
-                "stage \"Compress\" exceeded its limit of 30 s: `xz -9` (process 42) was \
+                "stage \"Compress\" exceeded its limit of 30\u{a0}s: `xz -9` (process 42) was \
                  running, and was ended; it waited for a processor: "
             ),
             "{overran}"
@@ -1365,8 +1366,8 @@ mod tests {
         );
         assert!(
             overran.to_string().starts_with(
-                "stage \"Remove package tooling\" exceeded its limit of 1 s of processor time: \
-                 the build's own work was running"
+                "stage \"Remove package tooling\" exceeded its limit of 1\u{a0}s of processor \
+                 time: the build's own work was running"
             ),
             "{overran}"
         );
@@ -1460,8 +1461,8 @@ mod tests {
         assert!(overran.spent.wall >= Duration::from_secs(2), "{overran}");
         assert!(
             overran.to_string().starts_with(
-                "stage \"Audit\" exceeded its bound of 2 s on the clock, 2 times its limit of \
-                     1 s of processor time: "
+                "stage \"Audit\" exceeded its bound of 2\u{a0}s on the clock, 2 times its limit of \
+                     1\u{a0}s of processor time: "
             ),
             "{overran}"
         );
@@ -1557,13 +1558,13 @@ mod tests {
         };
         assert!(
             overran.to_string().starts_with(
-                "step \"Install the desktop\" (module desktop) exceeded its limit of 2 min, \
-                 besides the 38 min it waited for the build's files: the build was waiting for \
-                 https://archive.test/pool/l/libllvm19.deb (25978316 bytes): 1000000 bytes \
-                 came, of its files or from their host, in 43 min 20 s, 384 bytes a second, and \
-                 none for 42 min 40 s, past the 42 min 30 s its fetcher goes without one and \
-                 still fetches; a wait cannot be interrupted, so the build ends; it waited for \
-                 a processor: "
+                "step \"Install the desktop\" (module desktop) exceeded its limit of 2\u{a0}min, \
+                 besides the 38\u{a0}min it waited for the build's files: the build was waiting \
+                 for https://archive.test/pool/l/libllvm19.deb (25978316 bytes): 1000000 bytes \
+                 came, of its files or from their host, in 43\u{a0}min 20\u{a0}s, 384 bytes a \
+                 second, and none for 42\u{a0}min 40\u{a0}s, past the 42\u{a0}min 30\u{a0}s its \
+                 fetcher goes without one and still fetches; a wait cannot be interrupted, so the \
+                 build ends; it waited for a processor: "
             ),
             "{overran}"
         );

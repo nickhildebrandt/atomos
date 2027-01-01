@@ -1557,11 +1557,16 @@ fn compiled() {
     let read =
         translations::read(&po).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(written, read.mo());
-    // German has a catalogue of the one writer of quantities, compiled
-    // beside the program's; a language it has none of, only the program's.
+    // German has a catalogue of the one writer of quantities and of the
+    // one writer of times, each compiled beside the program's, as
+    // installed; a language they have none of, only the program's.
     assert_eq!(
         catalogues_laid(&locale),
-        ["atomos-quantity-notation.mo", "atomos-testkit-test.mo"]
+        [
+            "atomos-quantity-notation.mo",
+            "atomos-testkit-test.mo",
+            "atomos-time-notation.mo"
+        ]
     );
     let unknown = directory.path().join("x-unknown.po");
     std::fs::read(&po)

@@ -99,6 +99,7 @@ mod tests {
             },
             measurement: atomos_quantity_notation::Measurement::Metric,
             first_weekday: Weekday::Monday,
+            digits: Conventions::C.digits,
         };
         assert_eq!(held(Ok(german)), german);
     }
