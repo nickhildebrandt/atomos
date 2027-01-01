@@ -9,7 +9,7 @@
 //! are made of.
 
 use crate::wire::Source;
-use super::{Command, Event, Hello, Bye, Hi, Farewell, WebauthnPin, FieldValue};
+use super::{Command, Event, Hello, Bye, Hi, Farewell, Login, FieldValue};
 
 /// A value drawn within its bounds.
 pub(crate) trait Drawn: Sized {
@@ -88,10 +88,11 @@ impl Drawn for Farewell {
     }
 }
 
-impl Drawn for WebauthnPin {
+impl Drawn for Login {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            secret: source.text(4, 63),
+            password: atomos_secret::SecretString::from(source.text(0, 9)),
+            pin: atomos_secret::SecretString::from(source.text(4, 63)),
         }
     }
 }
@@ -100,7 +101,7 @@ impl Drawn for FieldValue {
     fn drawn(source: &mut Source) -> Self {
         Self {
             field: source.integer(0, 9),
-            secret: source.text(0, 9),
+            value: atomos_secret::SecretString::from(source.text(0, 9)),
         }
     }
 }

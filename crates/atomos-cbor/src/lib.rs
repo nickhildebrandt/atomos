@@ -19,7 +19,9 @@
 //! many bytes the item may take, which tag numbers it knows, whether it
 //! takes floating-point values, and the form it requires, if any. What
 //! CTAP2 admits is stated once, as [`Admission::ctap2`], so that every
-//! reader of CTAP2 admits the same.
+//! reader of CTAP2 admits the same. A caller whose input may hold a
+//! secret reads through [`read_discarding`], which hands it each value read
+//! and let go of on a refusal before it is dropped, to wipe.
 //!
 //! What is read is any well-formed CBOR of definite length, in whatever
 //! serialisation its writer chose -- an integer in eight bytes where one
@@ -133,7 +135,7 @@ use std::fmt;
 pub use float::Float;
 pub use form::Form;
 pub use map::Map;
-pub use read::{Admission, Decoded, Forms, read, read_first};
+pub use read::{Admission, Decoded, Forms, read, read_discarding, read_first};
 pub use value::{Integer, Simple, Value};
 pub use write::write;
 

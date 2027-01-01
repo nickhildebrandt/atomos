@@ -9,7 +9,7 @@
 use atomos_cbor::Value;
 
 use crate::wire::{self, Item, Malformed, Reading, Unwritable, Writing};
-use super::super::{Big, Colour, Every, Inner, Login, Message, Part, Ping, Void, Whole};
+use super::super::{Big, Colour, Every, Inner, Keep, Login, Message, Part, Ping, Printed, Stored, Void, Whole};
 
 impl Item for Message {
     const MOST: usize = 129;
@@ -22,6 +22,8 @@ impl Item for Message {
             Self::Big(record) => record.write(writing),
             Self::Whole(record) => record.write(writing),
             Self::Login(record) => record.write(writing),
+            Self::Keep(record) => record.write(writing),
+            Self::Printed(record) => record.write(writing),
         }
     }
 
@@ -31,7 +33,9 @@ impl Item for Message {
             1 => Ok(Self::Every(Box::new(Every::read(value, reading)?))),
             4 => Ok(Self::Big(Box::new(Big::read(value, reading)?))),
             2 => Ok(Self::Whole(Whole::read(value, reading)?)),
-            5 => Ok(Self::Login(Login::read(value, reading)?)),
+            5 => Ok(Self::Login(Box::new(Login::read(value, reading)?))),
+            6 => Ok(Self::Keep(Keep::read(value, reading)?)),
+            7 => Ok(Self::Printed(Printed::read(value, reading)?)),
             other => Err(Malformed::kind("message", other)),
         }
     }
@@ -43,10 +47,10 @@ impl Item for Ping {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(0_u64),
-            wire::write_integer(i128::from(self.id), 0, 255, "ping.id")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(0_u64));
+        members.push(wire::write_integer(i128::from(self.id), 0, 255, "ping.id")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -63,32 +67,32 @@ impl Item for Every {
     const DEPTH: u8 = 3;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(1_u64),
-            wire::write_integer(i128::from(self.small), 0, 65_535, "every.small")?,
-            wire::write_integer(i128::from(self.middle), 0, 4_294_967_295, "every.middle")?,
-            wire::write_integer(i128::from(self.large), 0, 9_223_372_036_854_775_807, "every.large")?,
-            wire::write_integer(i128::from(self.wide), -9_223_372_036_854_775_808, 9_223_372_036_854_775_807, "every.wide")?,
-            wire::write_integer(i128::from(self.negative), -100, -1, "every.negative")?,
-            Ok::<_, Unwritable>(Value::Bool(self.flag))?,
-            wire::write_text(&self.name, 1, 10, "every.name")?,
-            wire::write_bytes(&self.blob, 0, 10, "every.blob")?,
-            writing.descriptor(self.file, "every.file")?,
-            wire::write_list(&self.files, 0, 2, "every.files", |item| writing.descriptor(*item, "every.files"))?,
-            wire::write_optional(self.maybe_file.as_ref(), |inner| writing.descriptor(*inner, "every.maybe-file"))?,
-            writing.descriptor(self.connection, "every.connection")?,
-            wire::write_list(&self.names, 1, 3, "every.names", |item| wire::write_text(item, 0, 4, "every.names"))?,
-            wire::write_optional(self.maybe_name.as_ref(), |inner| wire::write_text(inner, 0, 4, "every.maybe-name"))?,
-            self.colour.write(writing)?,
-            wire::write_optional(self.maybe_colour.as_ref(), |inner| inner.write(writing))?,
-            wire::write_list(&self.colours, 0, 2, "every.colours", |item| item.write(writing))?,
-            self.inner.write(writing)?,
-            wire::write_list(&self.inners, 0, 2, "every.inners", |item| item.write(writing))?,
-            wire::write_optional(self.maybe_inner.as_ref(), |inner| inner.write(writing))?,
-            self.part.write(writing)?,
-            self.nothing.write(writing)?,
-            wire::write_integer(i128::from(self.count), 0, 99_999, "every.count")?,
-        ]))
+        let mut members = wire::Members::with_capacity(24);
+        members.push(Value::from(1_u64));
+        members.push(wire::write_integer(i128::from(self.small), 0, 65_535, "every.small")?);
+        members.push(wire::write_integer(i128::from(self.middle), 0, 4_294_967_295, "every.middle")?);
+        members.push(wire::write_integer(i128::from(self.large), 0, 9_223_372_036_854_775_807, "every.large")?);
+        members.push(wire::write_integer(i128::from(self.wide), -9_223_372_036_854_775_808, 9_223_372_036_854_775_807, "every.wide")?);
+        members.push(wire::write_integer(i128::from(self.negative), -100, -1, "every.negative")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.flag))?);
+        members.push(wire::write_text(self.name.get(), 1, 10, "every.name")?);
+        members.push(wire::write_bytes(self.blob.get(), 0, 10, "every.blob")?);
+        members.push(writing.descriptor(self.file, "every.file")?);
+        members.push(wire::write_list(&self.files, 0, 2, "every.files", |item| writing.descriptor(*item, "every.files"))?);
+        members.push(wire::write_optional(self.maybe_file.as_ref(), |inner| writing.descriptor(*inner, "every.maybe-file"))?);
+        members.push(writing.descriptor(self.connection, "every.connection")?);
+        members.push(wire::write_list(&self.names, 1, 3, "every.names", |item| wire::write_text(item.get(), 0, 4, "every.names"))?);
+        members.push(wire::write_optional(self.maybe_name.as_ref(), |inner| wire::write_text(inner.get(), 0, 4, "every.maybe-name"))?);
+        members.push(self.colour.write(writing)?);
+        members.push(wire::write_optional(self.maybe_colour.as_ref(), |inner| inner.write(writing))?);
+        members.push(wire::write_list(&self.colours, 0, 2, "every.colours", |item| item.write(writing))?);
+        members.push(self.inner.write(writing)?);
+        members.push(wire::write_list(&self.inners, 0, 2, "every.inners", |item| item.write(writing))?);
+        members.push(wire::write_optional(self.maybe_inner.as_ref(), |inner| inner.write(writing))?);
+        members.push(self.part.write(writing)?);
+        members.push(self.nothing.write(writing)?);
+        members.push(wire::write_integer(i128::from(self.count), 0, 99_999, "every.count")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -100,14 +104,14 @@ impl Item for Every {
             wide: wire::read_integer(wide, -9_223_372_036_854_775_808, 9_223_372_036_854_775_807, "every.wide")?,
             negative: wire::read_integer(negative, -100, -1, "every.negative")?,
             flag: wire::read_bool(flag, "every.flag")?,
-            name: wire::read_text(name, 1, 10, "every.name")?,
-            blob: wire::read_bytes(blob, 0, 10, "every.blob")?,
+            name: wire::read_text(name, 1, 10, "every.name").map(crate::wire::Personal::new)?,
+            blob: wire::read_bytes(blob, 0, 10, "every.blob").map(crate::wire::Personal::new)?,
             file: reading.descriptor(file, "every.file")?,
             files: wire::read_list(files, 0, 2, "every.files", |item| reading.descriptor(item, "every.files"))?,
             maybe_file: wire::read_optional(maybe_file, |inner| reading.descriptor(inner, "every.maybe-file"))?,
             connection: reading.descriptor(connection, "every.connection")?,
-            names: wire::read_list(names, 1, 3, "every.names", |item| wire::read_text(item, 0, 4, "every.names"))?,
-            maybe_name: wire::read_optional(maybe_name, |inner| wire::read_text(inner, 0, 4, "every.maybe-name"))?,
+            names: wire::read_list(names, 1, 3, "every.names", |item| wire::read_text(item, 0, 4, "every.names").map(crate::wire::Personal::new))?,
+            maybe_name: wire::read_optional(maybe_name, |inner| wire::read_text(inner, 0, 4, "every.maybe-name").map(crate::wire::Personal::new))?,
             colour: Colour::read(colour, reading)?,
             maybe_colour: wire::read_optional(maybe_colour, |inner| Colour::read(inner, reading))?,
             colours: wire::read_list(colours, 0, 2, "every.colours", |item| Colour::read(item, reading))?,
@@ -127,9 +131,9 @@ impl Item for Whole {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(2_u64),
-        ]))
+        let mut members = wire::Members::with_capacity(1);
+        members.push(Value::from(2_u64));
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -145,48 +149,96 @@ impl Item for Big {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(4_u64),
-            wire::write_text(&self.a, 0, 10, "big.a")?,
-            wire::write_text(&self.b, 0, 10, "big.b")?,
-            wire::write_text(&self.c, 0, 10, "big.c")?,
-            wire::write_text(&self.d, 0, 10, "big.d")?,
-            wire::write_text(&self.fifth, 0, 10, "big.fifth")?,
-        ]))
+        let mut members = wire::Members::with_capacity(6);
+        members.push(Value::from(4_u64));
+        members.push(wire::write_text(self.a.get(), 0, 10, "big.a")?);
+        members.push(wire::write_text(self.b.get(), 0, 10, "big.b")?);
+        members.push(wire::write_text(self.c.get(), 0, 10, "big.c")?);
+        members.push(wire::write_text(self.d.get(), 0, 10, "big.d")?);
+        members.push(wire::write_text(self.fifth.get(), 0, 10, "big.fifth")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
         let _ = reading;
         let [_, a, b, c, d, fifth] = wire::record::<6>(value, Some(4), "big")?;
         Ok(Self {
-            a: wire::read_text(a, 0, 10, "big.a")?,
-            b: wire::read_text(b, 0, 10, "big.b")?,
-            c: wire::read_text(c, 0, 10, "big.c")?,
-            d: wire::read_text(d, 0, 10, "big.d")?,
-            fifth: wire::read_text(fifth, 0, 10, "big.fifth")?,
+            a: wire::read_text(a, 0, 10, "big.a").map(crate::wire::Personal::new)?,
+            b: wire::read_text(b, 0, 10, "big.b").map(crate::wire::Personal::new)?,
+            c: wire::read_text(c, 0, 10, "big.c").map(crate::wire::Personal::new)?,
+            d: wire::read_text(d, 0, 10, "big.d").map(crate::wire::Personal::new)?,
+            fifth: wire::read_text(fifth, 0, 10, "big.fifth").map(crate::wire::Personal::new)?,
         })
     }
 }
 
 impl Item for Login {
-    const MOST: usize = 20;
-    const DEPTH: u8 = 1;
+    const MOST: usize = 48;
+    const DEPTH: u8 = 2;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(5_u64),
-            wire::write_text(&self.user, 0, 8, "login.user")?,
-            wire::write_text(&self.password, 0, 8, "login.password")?,
-        ]))
+        let mut members = wire::Members::with_capacity(5);
+        members.push(Value::from(5_u64));
+        members.push(wire::write_text(self.user.get(), 0, 8, "login.user")?);
+        members.push(wire::write_secret(&self.password, 1, 8, "login.password")?);
+        members.push(wire::write_optional(self.maybe_password.as_ref(), |inner| wire::write_secret(inner, 1, 8, "login.maybe-password"))?);
+        members.push(wire::write_list(&self.passwords, 0, 2, "login.passwords", |item| wire::write_secret(item, 1, 8, "login.passwords"))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
         let _ = reading;
-        let [_, user, password] = wire::record::<3>(value, Some(5), "login")?;
+        let [_, user, password, maybe_password, passwords] = wire::record::<5>(value, Some(5), "login")?;
         Ok(Self {
-            user: wire::read_text(user, 0, 8, "login.user")?,
-            password: wire::read_text(password, 0, 8, "login.password")?,
+            user: wire::read_text(user, 0, 8, "login.user").map(crate::wire::Personal::new)?,
+            password: wire::read_secret(password, 1, 8, "login.password")?,
+            maybe_password: wire::read_optional(maybe_password, |inner| wire::read_secret(inner, 1, 8, "login.maybe-password"))?,
+            passwords: wire::read_list(passwords, 0, 2, "login.passwords", |item| wire::read_secret(item, 1, 8, "login.passwords"))?,
+        })
+    }
+}
+
+impl Item for Keep {
+    const MOST: usize = 12;
+    const DEPTH: u8 = 2;
+
+    fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(6_u64));
+        members.push(self.login.write(writing)?);
+        Ok(members.into_value())
+    }
+
+    fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
+        let [_, login] = wire::record::<2>(value, Some(6), "keep")?;
+        Ok(Self {
+            login: Stored::read(login, reading)?,
+        })
+    }
+}
+
+impl Item for Printed {
+    const MOST: usize = 36;
+    const DEPTH: u8 = 2;
+
+    fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
+        let _ = writing;
+        let mut members = wire::Members::with_capacity(4);
+        members.push(Value::from(7_u64));
+        members.push(wire::write_text(&self.version, 1, 9, "printed.version")?);
+        members.push(wire::write_bytes(&self.digest, 2, 2, "printed.digest")?);
+        members.push(wire::write_list(&self.versions, 0, 2, "printed.versions", |item| wire::write_text(item, 1, 9, "printed.versions"))?);
+        Ok(members.into_value())
+    }
+
+    fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
+        let _ = reading;
+        let [_, version, digest, versions] = wire::record::<4>(value, Some(7), "printed")?;
+        Ok(Self {
+            version: wire::read_text(version, 1, 9, "printed.version")?,
+            digest: wire::read_bytes(digest, 2, 2, "printed.digest")?,
+            versions: wire::read_list(versions, 0, 2, "printed.versions", |item| wire::read_text(item, 1, 9, "printed.versions"))?,
         })
     }
 }

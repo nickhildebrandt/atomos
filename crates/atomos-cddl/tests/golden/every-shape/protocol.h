@@ -23,8 +23,8 @@ namespace atomos::web::protocol {
 // the first message each side sends, and the only one it reads before
 // it has compared it with its own.
 inline constexpr std::array<uint8_t, 16> kSchemaDigest = {
-    0x0a, 0xcb, 0x96, 0x80, 0x7e, 0xdd, 0x93, 0xcc,
-    0xf6, 0xc9, 0xc9, 0x13, 0xb1, 0x87, 0xa2, 0xd5};
+    0x7b, 0x2a, 0xbd, 0x65, 0x81, 0x31, 0x93, 0x0a,
+    0x72, 0xbc, 0x4e, 0x5e, 0x90, 0xa8, 0x24, 0xa4};
 
 // The most bytes one message takes, encoded: one record of the seam's
 // socket.
@@ -160,19 +160,55 @@ struct Big {
   friend bool operator==(const Big&, const Big&) = default;
 };
 
-// A secret beside a name: its Debug withholds it.
+// A secret beside a person's name: alone, as an optional and in a list.
 struct Login {
   // Its user.
   std::string user;
   // Its password.
+  // A secret: wipe it when it goes; never print or log it.
   std::string password;
+  // Its maybe-password.
+  // A secret: wipe it when it goes; never print or log it.
+  std::optional<std::string> maybe_password;
+  // Its passwords.
+  // A secret: wipe it when it goes; never print or log it.
+  std::vector<std::string> passwords;
 
   friend bool operator==(const Login&, const Login&) = default;
 };
 
+// A stored secret.
+struct Stored {
+  // The password kept, documented: the note follows its words.
+  // A secret: wipe it when it goes; never print or log it.
+  std::string password;
+
+  friend bool operator==(const Stored&, const Stored&) = default;
+};
+
+// A login kept, whose secret is held through its member's record.
+struct Keep {
+  // Its login.
+  Stored login;
+
+  friend bool operator==(const Keep&, const Keep&) = default;
+};
+
+// What is printed whole, as the options name its rules public.
+struct Printed {
+  // Its version.
+  std::string version;
+  // Its digest.
+  std::vector<uint8_t> digest;
+  // Its versions.
+  std::vector<std::string> versions;
+
+  friend bool operator==(const Printed&, const Printed&) = default;
+};
+
 // What one side says.
 struct Message {
-  std::variant<Ping, Every, Big, Whole, Login> alternative;
+  std::variant<Ping, Every, Big, Whole, Login, Keep, Printed> alternative;
 
   friend bool operator==(const Message&, const Message&) = default;
 };
@@ -203,6 +239,16 @@ std::optional<std::vector<uint8_t>> Encode(const Big& item);
 bool Decode(base::span<const uint8_t> bytes, Big& out, uint32_t& descriptors);
 std::optional<std::vector<uint8_t>> Encode(const Login& item);
 bool Decode(base::span<const uint8_t> bytes, Login& out, uint32_t& descriptors);
+std::optional<std::vector<uint8_t>> Encode(const Stored& item);
+bool Decode(base::span<const uint8_t> bytes,
+            Stored& out,
+            uint32_t& descriptors);
+std::optional<std::vector<uint8_t>> Encode(const Keep& item);
+bool Decode(base::span<const uint8_t> bytes, Keep& out, uint32_t& descriptors);
+std::optional<std::vector<uint8_t>> Encode(const Printed& item);
+bool Decode(base::span<const uint8_t> bytes,
+            Printed& out,
+            uint32_t& descriptors);
 std::optional<std::vector<uint8_t>> Encode(const Message& item);
 bool Decode(base::span<const uint8_t> bytes,
             Message& out,
