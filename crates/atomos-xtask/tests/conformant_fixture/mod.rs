@@ -36,7 +36,8 @@ pub(crate) const LEVEL: &str = "// SPDX-License-Identifier: Apache-2.0\n\n//! Th
 pub(crate) const FUZZ: &str = "[package]\nname = \"atomos-fuzz\"\nedition = \"2024\"\nlicense = \
                                \"Apache-2.0\"\npublish = false\nversion = \"0.0.0\"\n\n[workspace]\n\n\
                                [dependencies]\natomos-hardware = { path = \"../crates/atomos-hardware\" }\n\n\
-                               [profile.dev]\ndebug = \"line-tables-only\"\n";
+                               [profile.dev]\ndebug = \"line-tables-only\"\n\n\
+                               [profile.dev.build-override]\ndebug = \"line-tables-only\"\n";
 
 /// What makes a fixture's repository one stage 1 passes, beside its own
 /// files: each file and its text.
