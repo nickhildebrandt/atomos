@@ -669,6 +669,7 @@ Restart=on-failure
 User=atomos-resolver-tls
 Group=atomos-resolver-tls
 Environment=GLIBC_TUNABLES=glibc.malloc.arena_max=8
+Environment=TZ=UTC
 LoadCredential=dns.pem:/run/atomos-keyring/give
 LoadCredential=dns.key:/run/atomos-keyring/give
 ReadOnlyPaths=/etc/passwd -/etc/ssl/openssl.cnf
