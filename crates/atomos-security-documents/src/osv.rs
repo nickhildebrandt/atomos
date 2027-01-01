@@ -30,6 +30,14 @@ use serde::Deserialize;
 /// them.
 pub const CRATES_IO: &str = "crates.io";
 
+/// OSV's name of the ecosystem of Go's modules: Go's vulnerability
+/// database's records (`GO-...`) and GitHub's of Go's modules, each
+/// package a module by its path -- `github.com/containerd/containerd/v2`
+/// -- and Go's standard library `stdlib`, at versions written as SemVer
+/// without Go's leading `v` (`2.3.9`, `1.26.13`), as a package URL
+/// `pkg:golang/<path>@<version>` names one of them.
+pub const GO: &str = "Go";
+
 /// The most a record may be, in bytes: a record of OSV is a few kilobytes,
 /// the largest a few hundred.
 pub const BYTES: u64 = 64 << 20;

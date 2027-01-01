@@ -23,7 +23,7 @@ use atomos_journal::message::build::{
     PACKAGES_FETCHED, STEP_CHANGED, STEP_FOUND, STEP_FROM_THE_CACHE, STEP_RAN,
 };
 use atomos_modulekit::build::Build;
-use atomos_modulekit::download::{Download as Downloading, Downloads, Pin};
+use atomos_modulekit::download::{Download as Downloading, Downloads, Laid, Pin};
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Made, Package, Recipe};
 use atomos_modulekit::module::ModuleId;
@@ -829,10 +829,11 @@ impl Facility for Watched<'_> {
 
 /// The bytes of the download `name`, pinned to `pin`, as the build gives
 /// them ([`crate::download::Fetching::bytes`]) -- or, in a test's build
-/// that gives nothing, as its sandbox does, held to the pin all the same.
+/// that gives nothing, as its sandbox does, held to the pin all the same:
+/// asked with `laid`, as the one that lays them asks.
 fn pinned_bytes(
     (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
-    name: &str,
+    (name, laid): (&str, Laid),
     pin: &Pin,
 ) -> Result<Vec<u8>, Refusal> {
     if let Some(fetching) = supplies.and_then(|supplies| supplies.downloads) {
@@ -845,13 +846,21 @@ fn pinned_bytes(
                 "this build gives no step a download, and this one asks for {name}"
             ))
         })?
-        .downloaded(name)?;
+        .downloaded(name, laid)?;
     crate::download::held(pin, given)
 }
 
 impl Watched<'_> {
-    /// The pin of the step's download `name`, as the plan pinned it.
-    fn pin_of(&self, name: &str) -> Result<&atomos_modulekit::download::Pin, Refusal> {
+    /// The pin of the step's download `name`, as the plan pinned it, where
+    /// the plan lays it as it is asked for: whole where `entry` is none,
+    /// else its file `entry` as the step pins it -- so that a module that
+    /// hands the build a step of its own making is given no byte the plan
+    /// does not lay, and the record names every one.
+    fn pin_of(
+        &self,
+        name: &str,
+        entry: Option<&atomos_modulekit::download::Entry>,
+    ) -> Result<&atomos_modulekit::download::Pin, Refusal> {
         let download = self
             .downloads
             .iter()
@@ -859,9 +868,26 @@ impl Watched<'_> {
             .ok_or_else(|| {
                 Refusal(format!(
                     "the step downloads nothing named {name}: what a step downloads it says \
-                     (`Step::downloading`), and it is given nothing else"
+                     (`Step::laying`), and it is given nothing else"
                 ))
             })?;
+        if !download
+            .layings
+            .iter()
+            .any(|laying| laying.entry.as_ref() == entry)
+        {
+            return Err(Refusal(match entry {
+                None => format!(
+                    "the step lays no download {name} whole, only files of it \
+                     (`Step::laying_entry`), and it is given nothing else"
+                ),
+                Some(entry) => format!(
+                    "the step lays no file {} of its download {name} as it pins it \
+                     (`Step::laying_entry`), and it is given nothing else",
+                    entry.name
+                ),
+            }));
+        }
         let pin = download.pin.as_ref().ok_or_else(|| {
             Refusal(format!(
                 "the download {name} is pinned to no file: a build pins every download before it \
@@ -894,9 +920,13 @@ impl Downloads for Watched<'_> {
     /// The step's download `name`, as the plan pinned it, from what the
     /// build gives ([`crate::download::Fetching::bytes`]) -- or, in a test's
     /// build that gives nothing, from its sandbox, held to the pin.
-    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
-        let pin = self.pin_of(name)?;
-        pinned_bytes((self.supplied.sandbox, self.supplied.supplies), name, pin)
+    fn downloaded(&self, name: &str, laid: Laid) -> Result<Vec<u8>, Refusal> {
+        let pin = self.pin_of(name, None)?;
+        pinned_bytes(
+            (self.supplied.sandbox, self.supplied.supplies),
+            (name, laid),
+            pin,
+        )
     }
 
     /// `entry` of the step's download `name`, an archive, as the plan pinned
@@ -907,12 +937,13 @@ impl Downloads for Watched<'_> {
         &self,
         name: &str,
         entry: &atomos_modulekit::download::Entry,
+        laid: Laid,
     ) -> Result<Vec<u8>, Refusal> {
-        let pin = self.pin_of(name)?;
+        let pin = self.pin_of(name, Some(entry))?;
         if let Some(fetching) = self.fetching() {
             return fetching.entry(pin, entry);
         }
-        self.given(name)?.entry(name, entry)
+        self.given(name)?.entry(name, entry, laid)
     }
 }
 
@@ -1258,7 +1289,18 @@ fn ran(
     if step.is_declared() {
         // A declared action: its module's code declared it, the
         // realisers do it (roadmap M15.79).
-        let bytes = |name: &str, pin: &Pin| pinned_bytes((sandbox, supplies), name, pin);
+        // Their file of a download's bytes they lay at its path, which the
+        // build's record names as it names a download a module lays
+        // ([`crate::build::downloaded`]); no other byte of one is theirs.
+        let bytes = |name: &str, pin: &Pin| {
+            let laid = Laid::realised(step, name).ok_or_else(|| {
+                Refusal(format!(
+                    "the step's resources lay no file of the download {name}, and its \
+                     realisers are given only the bytes they lay"
+                ))
+            })?;
+            pinned_bytes((sandbox, supplies), (name, laid), pin)
+        };
         let given = crate::executor::Given {
             sources,
             pins: &|name: &str| step.pinned(name),

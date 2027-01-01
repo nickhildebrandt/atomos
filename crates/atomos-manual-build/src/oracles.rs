@@ -1664,6 +1664,10 @@ pub(crate) mod tests {
             template: "https://faces.example/AFace-v1.zip",
             most: u64::try_from(bytes.len()).expect("small"),
             sha256: Some(sha256),
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         (bytes, wanted)
     }
@@ -1862,6 +1866,10 @@ pub(crate) mod tests {
             template: "https://faces.example/AFace-v1.zip",
             most: 64,
             sha256: None,
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let unheld = [Own::Fetched(
             "/usr/share/fonts/noto/a-face.ttf".to_owned(),

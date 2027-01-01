@@ -46,10 +46,14 @@ pub(crate) fn tagged(body: Vec<u8>, tag: &str) -> Document {
 }
 
 /// Every feed of the fixtures, published as its publisher publishes it
-/// ([`Published::feeds`]).
+/// ([`Published::feeds`]), OSV's archive of Go's modules among them.
 pub(crate) fn published() -> Published {
     Published::feeds(&fixtures())
 }
+
+/// Where OSV's archive of Go's modules is published: the path the scan
+/// asks for under `Addresses::osv`, `/Go/all.zip`.
+pub(crate) const GO: &str = "/osv/Go/all.zip";
 
 /// Where `published` publishes each feed.
 pub(crate) fn addresses(published: &Published) -> Addresses {
@@ -96,6 +100,17 @@ pub(crate) fn packages() -> BTreeSet<String> {
     .into_iter()
     .map(str::to_owned)
     .collect()
+}
+
+/// Every module of Go's of the planted records of the fixtures' archive of
+/// Go (`osv-go/`) -- containerd 2's and Go's standard library -- as a
+/// scan of an image holding k3s wants them: what is read of OSV's archive
+/// of `Go`.
+pub(crate) fn modules() -> BTreeSet<String> {
+    ["github.com/containerd/containerd/v2", "stdlib"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Every crate the fixtures' image `gw` holds: what is read of OSV's
