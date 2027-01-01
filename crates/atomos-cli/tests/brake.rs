@@ -28,7 +28,8 @@ use common::{PHRASE, Workspace, opened, run, run_as, says_whole};
 
 /// A project made by `atomos init` in a directory of this test's own,
 /// administered by `ada`, whose key is the test's, with its recovery key in
-/// `recovery.txt` beside it: the directory, and the project's name -- its
+/// `recovery.txt` beside it -- written there and read back from it, as a
+/// script makes one: the directory, and the project's name -- its
 /// machine's too.
 fn project_of_ada(name: &str) -> (Workspace, String) {
     let at = Workspace::new(&format!("brake-{name}"));
@@ -45,10 +46,12 @@ fn project_of_ada(name: &str) -> (Workspace, String) {
             "ada",
             "--mail",
             "ada@example.org",
+            "--recovery-key-output",
+            &recovery,
             "--recovery-key-file",
             &recovery,
         ],
-        &[PHRASE, PHRASE],
+        &[PHRASE],
     );
     assert!(ok, "{said}");
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
@@ -239,6 +242,41 @@ fn bert_released() -> (Workspace, String, [u8; 32]) {
     (at, name, statement)
 }
 
+/// Verifies: CLI-026 -- the key that signs an approval can be had before
+/// any act is shown: an administrator's passphrase nobody is there to
+/// type, or the recovery key's file not there, refused first. Technique:
+/// one case for each key that signs, a script's run. Oracle: the refusal's
+/// words, and no act said.
+#[test]
+fn an_approval_whose_signing_key_cannot_be_had_is_refused_before_any_act_is_shown() {
+    let (at, _, statement) = bert_released();
+    let statement_hex = atomos_hexadecimal::encode(statement);
+    for (arguments, refused) in [
+        (
+            &["--yes", "approve", &statement_hex][..],
+            "--yes says nobody is there to type it: name its file with --passphrase-file",
+        ),
+        (
+            &[
+                "--yes",
+                "approve",
+                &statement_hex,
+                "--recovery",
+                "--recovery-key-file",
+                "not-there.txt",
+            ],
+            "reading the recovery key's 27 words, as they stand on the paper from not-there.txt",
+        ),
+    ] {
+        let (ok, said) = run(&at, arguments, &[]);
+        assert!(!ok && said.contains(refused), "{arguments:?}: {said}");
+        assert!(
+            !says_whole(&said, "administrator grants"),
+            "{arguments:?}: {said}"
+        );
+    }
+}
+
 #[test]
 fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key() {
     let (at, name, statement) = bert_released();
@@ -309,6 +347,7 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
         .split_whitespace()
         .filter(|token| !token.bytes().all(|byte| byte.is_ascii_digit()))
         .collect();
+    let right = words[13].to_owned();
     words[13] = if words[13] == "zoo" { "zone" } else { "zoo" };
     std::fs::write(&file, words.join(" ")).expect("miscopied");
     let (ok, said) = run(
@@ -324,10 +363,14 @@ fn a_second_administrator_is_admitted_to_a_project_of_one_with_the_recovery_key(
         &[],
     );
     assert!(ok, "{said}");
+    // Down a pipe, the word corrected is no word of it: its place alone
+    // (CLI-044); a terminal shows it (`admin.rs`'s recovery test).
     assert!(
-        said.contains("Recovery key read") && says_whole(&said, "word 14 is probably"),
+        said.contains("Recovery key read") && says_whole(&said, "word 14 is miscopied"),
         "{said}"
     );
+    assert!(!said.contains(&format!("'{right}'")), "{said}");
+    assert!(!said.contains("is probably"), "{said}");
     assert!(says_whole(&said, "Approved"), "{said}");
     assert_eq!(approval_beside(&directory, statement).signatures.len(), 2);
     let (ok, shown) = run(&at, &["brake", "show"], &[]);
@@ -889,11 +932,18 @@ fn an_approval_names_what_it_covers_and_nothing_unnamed_is_approved() {
 }
 
 /// `atomos --yes approve <arguments>` in `at` as the
-/// administrator of `key`: whether it succeeded, and what it said.
+/// administrator of `key` -- its passphrase handed as a script hands it,
+/// where the recovery key does not sign in its place: whether it
+/// succeeded, and what it said.
 fn approving(at: &Path, key: &Path, arguments: &[&str]) -> (bool, String) {
     let mut all = vec!["--yes", "approve"];
     all.extend_from_slice(arguments);
-    run_as(at, key, &all, &[PHRASE])
+    let typed: &[&str] = if arguments.contains(&"--recovery") {
+        &[]
+    } else {
+        &[PHRASE]
+    };
+    run_as(at, key, &all, typed)
 }
 
 #[test]
@@ -906,8 +956,22 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
         let (ok, said) = approving(&at, &ada, arguments);
         assert!(!ok && said.contains(why), "{arguments:?}: {said}");
     };
-    // Nobody at a terminal to read the acts, and no --yes: nothing signed.
-    let (ok, said) = run(&at, &["approve", &hex, "--because", "r"], &[PHRASE]);
+    // Nobody at a terminal to read the acts, and no --yes: nothing signed
+    // -- the passphrase from its file, which a person's run may name.
+    let (_held, passphrase) = common::passphrase_file(PHRASE);
+    let file = passphrase.display().to_string();
+    let (ok, said) = run(
+        &at,
+        &[
+            "approve",
+            &hex,
+            "--because",
+            "r",
+            "--passphrase-file",
+            &file,
+        ],
+        &[],
+    );
     assert!(
         !ok && said.contains("an approval is signed only once a person read its acts"),
         "{said}"

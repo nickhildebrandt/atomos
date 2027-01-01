@@ -89,6 +89,20 @@ fn refused_or_entered(refused: Option<ExitCode>, entered: impl FnOnce()) -> Opti
     None
 }
 
+/// The display a command speaks on ([`Output::new`]), its thread -- the
+/// clock of a running step -- started apart from the terminal's signals
+/// ([`atomos_tui::apart`]), so that a secret's prompt is the thread that
+/// takes them (REQ-VAULT-370). A mask that cannot be changed starts no
+/// thread: the display goes on unturned, as where the system gives none.
+#[must_use]
+pub fn display(verbose: bool) -> Output {
+    Output::new(verbose).threads_started_by(|start| {
+        // Refused before anything was started: a status line is no reason
+        // to stop a command.
+        drop(atomos_tui::apart(start));
+    })
+}
+
 /// `refused`, where it is a refusal, said as every program says its last
 /// word (§5d rule 39), and the status that ends the program.
 fn said_refused(refused: Result<(), atomos_engine::sandbox::Error>) -> Option<ExitCode> {
@@ -241,7 +255,9 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Signer(arguments) => crate::signer::serve(arguments),
         Command::Cache { what } => cache::command(what, output),
         Command::Journal { what } => {
-            return journal::command(what, &vault::Asking::new(yes), output);
+            let crate::command_line::arguments::Journals::Verify(verify) = what;
+            let asking = vault::Asking::new(yes, &verify.unlocking);
+            return journal::command(what, &asking, output);
         }
         Command::Lock { what } => return lock::command(what, yes, output),
         Command::Ledger { what } => return ledger::command(what, output),
@@ -294,6 +310,7 @@ fn vpn_command(what: &Vpns, yes: bool, output: &Output) -> Result<(), Error> {
             preshared_key,
             project,
             rehearsal,
+            unlocking,
         } => vpn::add(
             &reading::found(project.project.as_deref())?,
             &vpn::Adding {
@@ -308,7 +325,7 @@ fn vpn_command(what: &Vpns, yes: bool, output: &Output) -> Result<(), Error> {
                 preshared: preshared_key.as_deref(),
             },
             rehearsal.dry_run,
-            &vault::Asking::new(yes),
+            &vault::Asking::new(yes, unlocking),
             output,
         ),
         Vpns::Remove {
@@ -316,11 +333,12 @@ fn vpn_command(what: &Vpns, yes: bool, output: &Output) -> Result<(), Error> {
             network,
             project,
             rehearsal,
+            unlocking,
         } => vpn::remove(
             &reading::found(project.project.as_deref())?,
             &vpn::Removing { name, network },
             rehearsal.dry_run,
-            &vault::Asking::new(yes),
+            &vault::Asking::new(yes, unlocking),
             output,
         ),
     }
@@ -350,10 +368,14 @@ fn ssh_hosts(what: &SshHosts, output: &Output) -> Result<(), Error> {
             ssh_directory.as_deref(),
             output,
         ),
-        SshHosts::Add { project, rehearsal } => crate::ssh_agent::add(
+        SshHosts::Add {
+            project,
+            rehearsal,
+            unlocking,
+        } => crate::ssh_agent::add(
             &reading::found(project.project.as_deref())?,
             rehearsal.dry_run,
-            &vault::Asking::new(false),
+            &vault::Asking::new(false, unlocking),
             output,
         ),
     }
@@ -390,7 +412,7 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
             return register::admit(
                 &project,
                 (&act.machine, &admitting),
-                &vault::Performance::of(act.rehearsal, confirming.0),
+                &vault::Performance::of(act.rehearsal, confirming.0, &act.unlocking),
                 output,
             );
         }
@@ -405,19 +427,30 @@ fn devices(what: &Devices, confirming: (bool, Option<&str>), output: &Output) ->
         &project,
         (&act.machine, kind),
         confirming,
-        &vault::Performance::of(act.rehearsal, confirming.0),
+        &vault::Performance::of(act.rehearsal, confirming.0, &act.unlocking),
         output,
     )
 }
 
 /// `atomos admin <verb>`: each verb, with the project it names or the one in
-/// the working directory.
+/// the working directory; every secret it reads named by the flags the verb
+/// takes (CLI-026, CLI-030).
 fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(), Error> {
-    let asking = vault::Asking::new(yes);
+    let asking = |unlocking| vault::Asking::new(yes, unlocking);
     match what {
-        Administrators::Init { words, mail } => {
+        Administrators::Init {
+            words,
+            mail,
+            unlocking,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            admin::init(&config, (&words[0], mail.as_deref()), None, &asking, output)
+            admin::init(
+                &config,
+                (&words[0], mail.as_deref()),
+                None,
+                &asking(unlocking),
+                output,
+            )
         }
         Administrators::Add {
             words,
@@ -425,16 +458,18 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             key,
             fingerprint,
             recovering,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             let granting = admin::Granting::from(appointing);
             if recovering.recovery {
+                // clap gives --recovery-key-file only beside --recovery.
                 return admin::recovery::admitted(
                     &config,
                     &words[0],
                     (key.as_deref(), fingerprint),
-                    (granting, recovering.recovery_key_file.as_deref()),
-                    &asking,
+                    granting,
+                    &asking(unlocking).reading(&recovering.recovery_key),
                     output,
                 );
             }
@@ -443,7 +478,7 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
                 &words[0],
                 (key.as_deref(), fingerprint),
                 granting,
-                &asking,
+                &asking(unlocking),
                 output,
             )
         }
@@ -453,9 +488,10 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             project,
             because,
             rehearsal,
+            unlocking,
         } => {
             let project = reading::found(project.project.as_deref())?;
-            let performance = vault::Performance::of(*rehearsal, yes);
+            let performance = vault::Performance::of(*rehearsal, yes, unlocking);
             if let Some(statement) = statement {
                 brake::confirmed(&project, (statement, because), &performance, output)
             } else {
@@ -472,30 +508,27 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             right,
             standing,
             rehearsal,
+            unlocking,
         } => admin::appointment::rights(
             &reading::found(project.project.as_deref())?,
             name,
             (right, standing.external),
-            &vault::Performance::of(*rehearsal, yes),
+            &vault::Performance::of(*rehearsal, yes, unlocking),
             output,
         ),
         Administrators::Remove {
             words,
             rotate_recovery,
             writing,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
+            // clap gives the new key's flags only beside --rotate-recovery.
             admin::remove(
                 &config,
                 &words[0],
-                (
-                    *rotate_recovery,
-                    (
-                        writing.recovery_key_file.as_deref(),
-                        writing.blank_sheet_output.as_deref(),
-                    ),
-                ),
-                &asking,
+                (*rotate_recovery, admin::recovery::written(writing)),
+                &asking(unlocking).reading(&writing.typed_back),
                 output,
             )
         }
@@ -506,49 +539,65 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
 /// `atomos vault <verb>`: each verb, with the project it names -- by its
 /// file, its directory or one of its machines' -- or the one in the working
 /// directory; `yes` where nobody is there, and `named` the name `--yes` was
-/// given, which confirms a machine's vault deleted.
+/// given, which confirms a machine's vault deleted; the passphrase that
+/// opens it named by `--passphrase-file`, or typed (CLI-030).
 fn secrets(
     what: &Secrets,
     (yes, named): (bool, Option<&str>),
     output: &Output,
 ) -> Result<(), Error> {
-    let asking = vault::Asking::new(yes);
+    let asking = |unlocking| vault::Asking::new(yes, unlocking);
     let found = |config: &Option<PathBuf>| reading::found(config.as_deref());
     match what {
         Secrets::Init {
             config,
             fingerprint,
-        } => vault::create(&found(config)?, fingerprint, &asking, output),
+            unlocking,
+        } => vault::create(&found(config)?, fingerprint, &asking(unlocking), output),
         Secrets::Set {
             words,
             file,
             generate,
             length,
+            unlocking,
         } => {
             let (config, words) = reading::with_words(words, 1)?;
             let given = if *generate {
                 vault::Given::Generated(*length)
             } else {
-                vault::Given::from(file.as_deref())
+                vault::Given::Chosen(file.as_deref())
             };
-            vault::set(&config, &words[0], given, &asking, output)
+            vault::set(&config, &words[0], given, &asking(unlocking), output)
         }
-        Secrets::Rename { words } => {
+        Secrets::Rename { words, unlocking } => {
             let (config, words) = reading::with_words(words, 2)?;
-            vault::rename(&config, (&words[0], &words[1]), &asking, output)
+            vault::rename(&config, (&words[0], &words[1]), &asking(unlocking), output)
         }
-        Secrets::Verify { config } => vault::verify(&found(config)?, &asking, output),
-        Secrets::Show { words, reveal } => {
+        Secrets::Verify { config, unlocking } => {
+            vault::verify(&found(config)?, &asking(unlocking), output)
+        }
+        Secrets::Show {
+            words,
+            reveal,
+            unlocking,
+        } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::show(&config, &words[0], *reveal, &asking, output)
+            vault::show(&config, &words[0], *reveal, &asking(unlocking), output)
         }
-        Secrets::Delete { words } => {
+        Secrets::Delete { words, unlocking } => {
             let (config, words) = reading::with_words(words, 1)?;
-            vault::delete(&config, &words[0], named, &asking, output)
+            vault::delete(&config, &words[0], named, &asking(unlocking), output)
         }
-        Secrets::Restore { project, rehearsal } => {
-            vault::written::restore(&found(&project.project)?, *rehearsal, &asking, output)
-        }
+        Secrets::Restore {
+            project,
+            rehearsal,
+            unlocking,
+        } => vault::written::restore(
+            &found(&project.project)?,
+            *rehearsal,
+            &asking(unlocking),
+            output,
+        ),
         Secrets::Accept { project, rehearsal } => {
             vault::written::accept(&found(&project.project)?, *rehearsal, output)
         }
@@ -680,8 +729,20 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
         ..
     } = arguments;
     // One asker for the command: the project's vault's passphrase, asked
-    // once for every machine it builds.
-    let asking = vault::Asking::new(yes);
+    // once for every machine it builds; and, for an image whose vault opens
+    // at boot, what opens the vault --vault names -- a project's by the
+    // administrator's key, any other by its own passphrase
+    // ([`vault::opening_for_a_test`]) -- whose source is checked before
+    // anything is built.
+    let asking = vault::Asking::new(yes, &arguments.unlocking)
+        .opening_a_vault(arguments.vault_passphrase_file.as_deref());
+    let named = arguments
+        .vault
+        .as_deref()
+        .map(|named| (named, vault::opening_for_a_test(named)));
+    if let Some((_, opening)) = named {
+        asking.before_opening(&[opening])?;
+    }
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
     if !breaking && !unbroken.is_empty() {
         anyhow::bail!(
@@ -707,6 +768,31 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
                 places, reminders, ..
             } = reading::located_with(file.as_deref(), build::granted(build::Building::Test))?;
             sarif::located(findings, &places);
+            // Whether what the test's builds open can be opened, said before
+            // the first step (REQ-VAULT-241): one machine of a project of
+            // several is tested beside every other, each built
+            // ([`tested_as_asked`]).
+            let beside = match places.as_slice() {
+                [reading::Place::Machine { project, .. }] => reading::places(Some(project.file()))?,
+                _ => Vec::new(),
+            };
+            let built = if beside.is_empty() { &places } else { &beside };
+            let mut opening = derived::opening(built, arguments.keys.as_deref())?;
+            asking.before_opening(&opening)?;
+            opening.extend(named.map(|(_, opened)| opened));
+            // The administrator's passphrase read here, on the thread a
+            // prompt is safe on: the machines are built at once, each on a
+            // thread of its own ([`crate::together::at_once`]).
+            if opening.contains(&vault::Opening::AdministratorKey) {
+                vault::asked_for_opening(&asking)?;
+            }
+            // The copied vault's passphrase read once, here, on the thread
+            // a prompt is safe on: the machines are tested side by side,
+            // each opening its copy with it.
+            let copied = named.and_then(|(named, opened)| {
+                (opened == vault::Opening::CopiedVault).then_some(named)
+            });
+            asking.vault_passphrase_kept_where(copied)?;
             let tested = tested(&places, arguments, &asking, (output, findings));
             reading::remind(output, &reminders);
             tested
@@ -1037,17 +1123,14 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
         (
             arguments.administrator.as_deref(),
             arguments.mail.as_deref(),
-            (
-                arguments.writing.recovery_key_file.as_deref(),
-                arguments.writing.blank_sheet_output.as_deref(),
-            ),
+            admin::recovery::written(&arguments.writing),
         ),
         &init::Facts {
             organisation: arguments.organisation.as_deref(),
             title: arguments.title.as_deref(),
             people: arguments.people,
         },
-        yes,
+        &vault::Asking::new(yes, &arguments.unlocking).reading(&arguments.writing.typed_back),
         output,
     )
 }
@@ -1065,6 +1148,38 @@ fn recipes_built(
         .try_for_each(|place| recipes::built(place, cache, output));
     reading::remind(output, reminders);
     built
+}
+
+/// What a command that builds several machines at once asks before the
+/// first is built: whether what their builds open can be opened
+/// (REQ-VAULT-241); what the project derives, made first, so that none is
+/// built before the root it trusts is there; and the administrator's
+/// passphrase, read here on the command's thread, where a prompt may be --
+/// the machines are built each on a thread of its own
+/// ([`crate::together::at_once`]). Nothing where it builds one machine,
+/// whose build says what it opens itself.
+///
+/// # Errors
+///
+/// What [`derived::opening`], [`vault::Asking::before_opening`],
+/// [`derived::for_the_project`] and [`vault::asked_for_opening`] refuse.
+fn before_the_machines(
+    places: &[reading::Place],
+    keys: Option<&Path>,
+    asking: &vault::Asking,
+    output: &Output,
+) -> Result<(), Error> {
+    // One machine's build says what it opens itself ([`build::build`]).
+    if places.len() < 2 {
+        return Ok(());
+    }
+    let opening = derived::opening(places, keys)?;
+    asking.before_opening(&opening)?;
+    derived::for_the_project(places, asking, output)?;
+    if opening.contains(&vault::Opening::AdministratorKey) {
+        vault::asked_for_opening(asking)?;
+    }
+    Ok(())
 }
 
 /// `atomos build`: every machine `asked` names built, at once
@@ -1095,6 +1210,7 @@ fn built(
         from_record,
         locked,
         recipes_only,
+        unlocking,
     } = asked
     else {
         anyhow::bail!("atomos build was not asked for");
@@ -1147,12 +1263,9 @@ fn built(
     // One asker for the command -- the project's vault's passphrase, asked
     // once for every machine it builds -- and one store of the proofs of
     // the firewall's rulesets, for every machine it builds (D-20261230-0330).
-    let (asking, proofs) = (vault::Asking::new(yes), Kept::new());
-    // What the project derives, made before the first machine is
-    // built: none is built before the root it trusts is there.
-    if places.len() > 1 {
-        derived::for_the_project(&places, &asking, output)?;
-    }
+    let (asking, proofs) = (vault::Asking::new(yes, unlocking), Kept::new());
+    // What is asked and made before the first machine ([`before_the_machines`]).
+    before_the_machines(&places, keys.as_deref(), &asking, output)?;
     // `build --test` is no coverage run: its test measures nothing.
     let recording = testing::recording(report, false)?;
     // One hold on the cache for the command, its project's machines' alike,
@@ -1549,7 +1662,8 @@ mod tests {
     #[test]
     fn a_machine_built_for_what_ships_is_tested_by_nothing_but_its_warnings() {
         let asked = super::Where::default();
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let proofs = atomos_modulekit::proofs::Kept::new();
         let output = atomos_output::Output::new(false);
         let testing = super::Testing {
@@ -1621,6 +1735,52 @@ mod tests {
             }))
             .is_some()
         );
+    }
+
+    /// Verifies: REQ-VAULT-370. Technique: partition. Oracle: specification.
+    /// The display atomos speaks on starts its thread -- the clock of a
+    /// running step -- apart from the terminal's signals: while a step
+    /// runs, a thread of that name blocks `SIGINT`, which none a display
+    /// made otherwise does.
+    #[test]
+    fn the_display_s_thread_is_started_apart_from_the_terminal_s_signals() {
+        let output = super::display(false);
+        let route = output.route("Hold a step");
+        let looking = route.add("Look at the threads");
+        route.plan();
+        let apart = route
+            .run(looking, || {
+                Ok::<_, anyhow::Error>(a_clock_blocks_the_interrupt())
+            })
+            .expect("looked");
+        assert!(apart, "the clock takes no SIGINT");
+    }
+
+    /// Whether a thread of the process that is the display's clock blocks
+    /// `SIGINT`, as proc(5)'s `SigBlk` -- bit `n - 1` for signal `n` --
+    /// says it. The clock is named `output-clock` by itself, once it runs:
+    /// until then it bears the name of the thread that made it, this test's,
+    /// so a thread of either name but this one is taken for it.
+    fn a_clock_blocks_the_interrupt() -> bool {
+        let own = std::fs::read_link("/proc/thread-self").expect("this thread");
+        let own_name = std::fs::read_to_string("/proc/thread-self/comm").expect("its name");
+        std::fs::read_dir("/proc/self/task")
+            .expect("the threads")
+            .any(|task| {
+                let task = task.expect("a thread").path();
+                let id = task.file_name().map(std::ffi::OsStr::to_owned);
+                let other = id.as_deref() != own.file_name();
+                other
+                    && std::fs::read_to_string(task.join("comm"))
+                        .is_ok_and(|name| name.trim_end() == "output-clock" || name == own_name)
+                    && std::fs::read_to_string(task.join("status")).is_ok_and(|status| {
+                        status.lines().any(|line| {
+                            line.strip_prefix("SigBlk:")
+                                .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+                                .is_some_and(|mask| mask & 0b10 != 0)
+                        })
+                    })
+            })
     }
 
     #[test]

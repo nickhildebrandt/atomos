@@ -10,8 +10,9 @@ use atomos_testkit::timeout::Timeout;
 
 /// The administrator with the key at `key` admitted to the project `project`
 /// -- a project's directory or one of its files -- as `atomos admin init`
-/// admits a person, `passphrase` typed for the key: made where it is not
-/// there, opened where it is. What `atomos` said.
+/// admits a person, `passphrase` read for the key from standard input
+/// (`--passphrase-file -`): made where it is not there, opened where it is.
+/// What `atomos` said.
 ///
 /// Made once, whichever test comes first, however many start at once. Two
 /// `atomos admin init` that each find no key each make one, and the second
@@ -49,8 +50,10 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
             "tester".as_ref(),
             "--mail".as_ref(),
             "tester@example.org".as_ref(),
+            "--passphrase-file".as_ref(),
+            "-".as_ref(),
         ])
-        .stdin(format!("{passphrase}\n{passphrase}\n"))
+        .stdin(format!("{passphrase}\n"))
         .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -207,9 +210,10 @@ pub(crate) fn acknowledged(file: &Path, warning: &atomos_config::warnings::Warni
     std::fs::write(file, text).expect("the file acknowledges");
 }
 
-/// `atomos <arguments>` as the administrator whose key is at `key`, with
-/// these lines on standard input, done within [`Timeout::Start`] of its own
-/// time ([`atomos_testkit::run`]): what it said.
+/// `atomos <arguments>` as the administrator whose key is at `key`, handed
+/// these lines as a person or a script hands them ([`super::given`]), done
+/// within [`Timeout::Start`] of its own time ([`atomos_testkit::run`]): what
+/// it said.
 pub(crate) fn atomos_typed_as(
     key: &Path,
     arguments: &[&std::ffi::OsStr],
@@ -226,23 +230,31 @@ pub(crate) fn atomos_typed_within(
     typed: &[&str],
     within: Timeout,
 ) -> String {
-    let input = typed
-        .iter()
-        .flat_map(|line| [*line, "\n"])
-        .collect::<String>();
-    atomos_given_within(key, arguments, input, within)
+    let out = super::given(
+        super::atomos().env("ATOMOS_ADMIN_KEY", key),
+        arguments,
+        typed,
+        None::<fn(&str) -> atomos_testkit::run::Answer>,
+    )
+    .timeout(within)
+    .output()
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = super::said(&out);
+    assert!(out.status.success(), "atomos {arguments:?} failed:\n{said}");
+    said
 }
 
 /// `atomos vault set <project> <entry> --file -` as the administrator whose
-/// key is at `key`, as [`atomos_typed_as`] runs it: `passphrase` a line on
-/// standard input, and `secret` the rest of it, to its end -- with no
-/// newline after it, which would be the secret's own. What it said.
+/// key is at `key`, within [`Timeout::Start`]: `passphrase` read from the
+/// file `--passphrase-file` names, and `secret` on standard input, to its
+/// end -- with no newline after it, which would be the secret's own.
+/// Standard input gives one secret of a run (CLI-026). What it said.
 pub(crate) fn atomos_stored_as(
     key: &Path,
     (project, entry): (&std::ffi::OsStr, &str),
     (passphrase, secret): (&str, &str),
 ) -> String {
-    atomos_given_within(
+    atomos_given_as(
         key,
         &[
             "vault".as_ref(),
@@ -252,23 +264,23 @@ pub(crate) fn atomos_stored_as(
             "--file".as_ref(),
             "-".as_ref(),
         ],
-        format!("{passphrase}\n{secret}"),
-        Timeout::Start,
+        (passphrase, secret),
     )
 }
 
 /// `atomos vpn add <name> --network <network> --key <public>
 /// --preshared-key - -p <project>` as the administrator whose key is at
-/// `key`, as [`atomos_stored_as`] runs `vault set`: `passphrase` a line on
-/// standard input, and `preshared` the rest of it -- the preshared key of a
-/// device the project lets in by `public` already, kept anew. What it said.
+/// `key`, as [`atomos_stored_as`] runs `vault set`: `passphrase` read from
+/// the file `--passphrase-file` names, and `preshared` on standard input --
+/// the preshared key of a device the project lets in by `public` already,
+/// kept anew. What it said.
 pub(crate) fn atomos_vpn_added_as(
     key: &Path,
     project: &std::ffi::OsStr,
     (name, network, public): (&str, &str, &str),
     (passphrase, preshared): (&str, &str),
 ) -> String {
-    atomos_given_within(
+    atomos_given_as(
         key,
         &[
             "vpn".as_ref(),
@@ -283,30 +295,33 @@ pub(crate) fn atomos_vpn_added_as(
             "-p".as_ref(),
             project,
         ],
-        format!("{passphrase}\n{preshared}"),
-        Timeout::Start,
+        (passphrase, preshared),
     )
 }
 
-/// [`atomos_typed_within`], with `input` on standard input as it is.
-fn atomos_given_within(
+/// `atomos <arguments>` as the administrator whose key is at `key`, within
+/// [`Timeout::Start`]: `passphrase` read from the file `--passphrase-file`
+/// names, and `secret` on standard input, to its end. What it said.
+fn atomos_given_as(
     key: &Path,
     arguments: &[&std::ffi::OsStr],
-    input: String,
-    within: Timeout,
+    (passphrase, secret): (&str, &str),
 ) -> String {
+    let held = tempfile::Builder::new()
+        .prefix("atomos-cli-passphrase-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the run's own");
+    let file = held.path().join("passphrase");
+    std::fs::write(&file, format!("{passphrase}\n")).expect("the passphrase written");
     let out = super::atomos()
         .env("ATOMOS_ADMIN_KEY", key)
         .args(arguments)
-        .stdin(input)
-        .timeout(within)
+        .args([std::ffi::OsStr::new("--passphrase-file"), file.as_os_str()])
+        .stdin(secret)
+        .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let said = super::said(&out);
     assert!(out.status.success(), "atomos {arguments:?} failed:\n{said}");
     said
 }

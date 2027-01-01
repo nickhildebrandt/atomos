@@ -106,7 +106,7 @@ status, quality, level and verification beside them.
 | ACME | ACME for both ends: the objects, the JWS and its verification, the client and the server, renewal information, device-attest-01 and External Account Binding | `REQ-ACME-<n>` | [acme.md](acme.md) | `atomos-acme` |
 | ECOSYSTEM | A project's dependencies from its ecosystem's own lock: each entry pinned or refused, fetched through the one cache and laid where the ecosystem's tool reads it offline | `REQ-ECOSYSTEM-<n>` | [ecosystem.md](ecosystem.md) | `atomos-ecosystem`, `crates/atomos-engine/src/ecosystem.rs` |
 | DATABASE | PostgreSQL as atomos runs it: what every service shares of its database, the pooler and its protocol | `REQ-DATABASE-<n>` | [database.md](database.md) | `atomos-db`, `atomos-database-terms`, `atomos-pooler`, `atomos-pgwire` |
-| SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
+| SYSCALL | The kernel's interface as atomos calls it, and a thread's signals held for a scope | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process`; `crates/atomos-event-loop/src/signals.rs` |
 | FILE | A file's content replaced and a name moved, the one way, a file named in another directory, a program's temporary directory, and a file or a stream read to a bound | `REQ-FILE-<n>` | [files.md](files.md) | `crates/atomos-syscall-process/src/replacement/`, `crates/atomos-syscall-process/src/kept.rs`, `crates/atomos-syscall-process/src/temporary.rs`, `crates/atomos-syscall-process/src/bounded/mod.rs` |
 | WATCH | The file system watched: a directory's names, a file through its directory, and the mount table, as sources of the event loop | `REQ-WATCH-<n>` | [watch.md](watch.md) | `crates/atomos-event-loop/src/watch/` |
 | TEST | The test tooling | `REQ-TEST-<n>` | [test-tooling.md](test-tooling.md) | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace`, `atomos-test-harness` |
@@ -3572,7 +3572,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |
 | crates/atomos-testkit/src/repository.rs | minor | CONTRIBUTING §5d rule 50 | the one way a test makes a Git repository, its housekeeping off |
 | crates/atomos-testkit/src/retained/ | minor | CONTRIBUTING §7 | what a program keeps of work it repeats, found by Valgrind's memcheck over repetitions; its open descriptors as memcheck lists them |
-| crates/atomos-testkit/src/run.rs | minor | CONTRIBUTING §7; CONTRIBUTING §5d rule 59; REQ-TEST-881 | a program a test runs to its end, refused in a process whose tests share it |
+| crates/atomos-testkit/src/run/ | minor | CONTRIBUTING §7; CONTRIBUTING §5d rule 59; REQ-TEST-881 | a program a test runs to its end, refused in a process whose tests share it |
 | crates/atomos-testkit/src/run_waits.rs | minor | CONTRIBUTING §7 | what a bound takes away from the clock: its threads' waits and its groups' throttled time |
 | crates/atomos-testkit/src/runnable.rs | minor | CONTRIBUTING §5d; M12.123 | the one table a confined program's breaker of memory it could run is held to, under its own layers and without its filter |
 | crates/atomos-testkit/src/said_lines.rs | minor | CONTRIBUTING §5d | the lines a program says, searched under one deadline |
@@ -3597,6 +3597,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/tpm.rs | minor | CONTRIBUTING §7; M18.4 | a software TPM a test stands up |
 | crates/atomos-testkit/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
 | crates/atomos-testkit/src/tree.rs | minor | CONTRIBUTING §5d rule 30 | a fixture's tree of directories and files copied whole where a test may change it |
+| crates/atomos-testkit/src/twin.rs | major | CONTRIBUTING §7 | a `compile_fail` example held to its compiling twin: one that held a slip equal would let a proof that proves nothing pass |
 | crates/atomos-testkit/src/udev.rs | critical | REQ-SYSCALL-2; M21.3 | udev's events as a test sends them, the oracle of the reader of udev's group; an error lets a reader pass on messages udev never sends |
 | crates/atomos-testkit/src/uevent.rs | critical | REQ-NETLINK-13; M0.412 | the kernel's announcements as a test sends them, the oracle of the one listener's reader and its filter; an error lets a reader or a filter pass on what the kernel never sends |
 | crates/atomos-testkit/src/uki.rs | minor | M9.84 | the one maker of the UKIs an ESP's tests lay, entries systemd-boot makes of them |

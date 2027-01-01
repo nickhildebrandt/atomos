@@ -1725,6 +1725,7 @@ dependencies = [
  "atomos-trusted-list",
  "atomos-tss2",
  "atomos-tsv",
+ "atomos-tui",
  "atomos-uefi-variables",
  "atomos-unbound-control",
  "atomos-unit-file",
@@ -2988,6 +2989,7 @@ dependencies = [
  "atomos-json",
  "atomos-namespace",
  "atomos-quantity-notation",
+ "atomos-secret",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "serde",
@@ -4617,6 +4619,17 @@ dependencies = [
 name = "atomos-tsv"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-tui"
+version = "0.1.0"
+dependencies = [
+ "atomos-event-loop",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
  "thiserror",
 ]
 
