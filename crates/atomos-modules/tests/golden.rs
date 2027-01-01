@@ -1152,7 +1152,7 @@ fn every_unit_the_desktop_watches_is_named_with_its_time_and_counted() {
 /// modules write.
 #[test]
 fn the_consoles_the_kiosk_and_the_desktop_write_are_the_audit_s_declared_ones() {
-    for (case, built) in [
+    for (case, built) in vec![
         ("kiosk/example", built_example("lobby/kiosk01.atomos.yaml")),
         ("desktop/a-person", built(A_PERSON)),
     ] {
