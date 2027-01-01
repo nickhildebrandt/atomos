@@ -12982,7 +12982,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `reliability` | reliability: faultlessness, availability, fault tolerance, recoverability | `If <fault>, then ... shall ...`: what holds and how it recovers | `fault-injection` -- no space, an I/O error, no memory, an interrupted call, a short read or write, a peer that dies, a disk that slows -- a crash at every flush of a durable write, partitions | `invariant` (old state or new, never neither), `observation` | L2--L4; a build VM | M0.136, M0.138, M0.139 |
     | `security` | security: confidentiality, integrity, non-repudiation, accountability, authenticity, resistance | from the threat model: `If <threat>, then ... shall refuse ...` | negative claims and breakers (§7), fuzzing, `syntax`, `differential` against reference verifiers (`sqv`, `gpgv`, OpenSSL), `decision-table` for every verdict; `atomos test`'s penetration tests once built (roadmap M4.81 designs them, M4.7 builds them; none exists yet) | `reference`, `invariant`, `observation` | every stage; the router's VM | the trace and the critical depth; `deps` for advisories, licences and the bill of materials |
     | `maintainability` | maintainability: modularity, reusability, analysability, modifiability, testability | CONTRIBUTING's rules | static analysis | the rule | stages 1 and 2 | `lint`, `contract`, clippy, the rule registry (M0.2) |
-    | `flexibility` | flexibility: adaptability, scalability, installability, replaceability | installation, update, rollback; one language from a kiosk to a cluster | `scenario` and `state-transition` over the update's path -- a version after the one before, one older refused, a rollback after a failed boot, an update cut at each step -- and the example library | `observation` | the `effect` stage; stage 3 | `outstanding` (M9); no data compatibility before 1.0 |
+    | `flexibility` | flexibility: adaptability, scalability, installability, replaceability | installation, update, rollback; one language from a kiosk to a cluster | `scenario` and `state-transition` over the update's path -- a version after the one before, one older refused, a rollback after a failed boot, an update cut at each step -- and the example library | `observation` | the `effect` stage; stage 3 | `outstanding` (M0.33, M9); no data compatibility before 1.0 |
     | `safety` | safety: operational constraint, risk identification, fail safe, hazard warning, safe integration | the state a machine falls back to rather than run unverified, and what it says | `fault-injection`, `state-transition` into the safe state | `observation` | the `effect` stage | the claims |
     | `integrity` | data integrity | every byte checked where it is read: verity, seals, checksums | `property` over every single changed bit, `fault-injection` of corrupted blocks | `invariant` | L1--L4 | the trace |
     | `concurrency` | concurrency | what holds whatever the order of threads; every atomic ordering weaker than `SeqCst` with why, where it is written | a loom model of each critical lock-free protocol with such orderings; varied threads and loads | `invariant` | stage 2; stage 3 | the `flakes` stage (M0.100); review |
@@ -14693,7 +14693,7 @@ than after a QEMU boot, and the tiers that run each:
 | `package` | the release's Debian package: made of the effect stage's programs, made again from a second checkout compiled anew and compared byte for byte, its fields and files read, installed with `apt` on a new Debian 13, used and purged, lintian (decision 0069). Until 1.0 Debian 13 is the one system atomos supports and tests; the stage that booted the other distributions waits for 1.0 (roadmap M15.8) | release |
 | `readme` | the README's way to atomos followed on a new Debian 13 booted from Debian's cloud image: the source cloned, the host set up, the programs built, the package made and installed with `apt`, every command as the README writes it, and the atomos installed so held to the commit and an example (§8); and on a second new Debian 13, a gate host's accounts and root's places (§2) made twice by `ci/host-setup.sh --slots 100 --runs qa,research` and held to its promises (`ci/slots-install.sh`) | release |
 | `bench` | the performance of atomos: its builds cold, warm, after an archive move and a kernel update, and `atomos test`, whole and by phase, and of its images -- the processor time a machine spends coming up until its test daemon starts, as the daemon says it, the clock then, the processor time and clock once every claim is answered and its units' memory said, and each image's bytes said (roadmap M0.44) -- the version before (`main`, the last release, alone) and the candidate run in turn on the build VM against the bench's own still copy of the archive, each run naming the load it shared the machine with; a scenario whose time is slower beyond the shift of its row of the candidate's `ci/budgets.tsv` at 99 %, measured again and slower again, fails it -- a shift the owner granted for this release (its row's `accepted:`) included, a spent one refused; a scenario not compared is a skip that holds `main`, and one that waits for a row of the roadmap is said as not measured until it (`cargo xtask scenario verify`, [docs/ci.md](docs/ci.md#the-performance-gate-bench), roadmap M15.49) | release |
-| `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
+| `outstanding` | what stage 3 asks for and is not built yet, from one table of its requirements, each named as a skip with its row and consent; the continuous jobs' open crashes and survivors, each a finding | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33), and those of a landed tree no other stage runs: the ignored tests of each test target a crate's `real-world` feature turns on -- atomos-cli's acceptance target, atomos-time's measurements -- built with it, those of its module `real_world` and, by their paths, those the list `NAMED` of `crates/atomos-ci/src/listing.rs` names -- the claims among them failing nothing while the base's own boots beside a fork bomb are red (roadmap M4.266) -- as the CI's driver chooses them (`cargo xtask __gating --measurements --package <crate> --test <target>`), which refuses a test named that the program does not list as ignored -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7), but for the one §5d rule 33 names, which the `mechanism` stage runs as a gate. What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `mutation` | the mutants of the core (`ci/core-paths.tsv`): in the feature tier of the lines each commit since the block's base changed, and of the change not yet committed, each judged on its own tree and within 90 minutes, two units at once where the memory holds them, a unit whose verdict the gate's own record holds at the key of its change, of the trees that change's crates build from, of the files that decide the build and of the arguments it is run with taken as judged, no key ever said; in the release tier all of them; a survivor fails it, named by its file, line, column and change (docs/ci.md, "Mutation") | feature, release |
 | `budgets` | every absolute performance budget of `ci/budgets.tsv` -- each row the judgement of `atomos_testkit::budget::Absolute` measures, its scope the test -- judged on a machine reserved for it (§5d rule 45, roadmap M0.469): the tier's last stage, its one job alone -- started once every job before it has ended, none beside it -- begun once the machine's processors are a hundredth busy at the most over ten seconds, and red, naming the ten busiest processes, where that does not come within ten minutes; the test programs built as the flakes stage built them, and each test run by itself with `ATOMOS_RESERVED_MACHINE=1`, the machine quiet again before each, under which too few runs alone on their core fail its budget; a test not run fails it, and the whole ends within twenty minutes; what became of each budget kept in the machine's history (`budgets-judged.tsv`) and read back, a pass the record does not bear out failing it, the check the daily job `budgets-judged` makes too (roadmap M0.503) | release |
@@ -15457,11 +15457,32 @@ step inside "the development machine runs stages 1 and 2", no stage of its
 own: a selection of what stage 2 runs, judged as stage 2 judges, which
 lands nothing ([docs/ci.md](docs/ci.md#the-first-answer)).
 
-`outstanding` names three: the update from the last release with its
-fallback (M9), reproducibility as Q-328 means it (M2), and the TLS audit
-beyond the claims. `main` moves on a release run whose only skips are these
-(Q-322); the list only shrinks, a skip added to it needs the owner's consent,
-and every release names its gaps in its release notes.
+`outstanding` reads one table of stage 3's requirements, the driver's
+(`atomos_ci::outstanding`): each is carried by the release tier's stages
+that check it, or, not built yet, by its roadmap row, the block that
+builds it and the owner's consent -- Q-322's three (the update from the
+last release with its fallback, reproducibility as the owner answered
+Q-328, the TLS audit beyond the claims) and, under D-20261222-2042, every
+other check of this list that cannot exist yet -- and names each of these
+as a skip with its row. Beside them it names, as findings, every input
+that crashes a fuzz target and the surviving mutants of each crate, from
+the tables of finds `cargo xtask __continuous import` writes (a job that
+stopped is the upstream watch's liveness item, never a finding here);
+the job fails on none of them, as what a release makes of them is the
+release loop's verdict over the same tables (block cirust7loop). `main`
+moves on a release run whose only skips are the table's (Q-322); the
+table only shrinks, a skip added to it needs the owner's consent, and
+every release names its gaps in its release notes. **C-OUTSTANDING-1**
+(class B, stage 1, `atomos-conformance`), a rule over a change, holds
+the table so, as the lists' rules hold the lists of `ci/`: the consent
+of each requirement not built names, by its first word, a settled
+question or an entry of `docs/planning/decided.md`, and its roadmap row
+is open -- under 90 %, not closed by the roadmap's mark; and each commit
+made since the rule was laid that makes a requirement a skip -- a new
+one, one reworded, or one whose stages it takes off -- stands only by
+the owner's grant: a question settled on the change's base that names
+the stage as written, `` `outstanding` `` in its backticks (never the
+bare word), and that no table before it cites, given for that one skip.
 
 **The driver today.** `cargo xtask` names the three stages by their tiers'
 verbs -- `validate`, `test` and `publish`, the tiers `commit`, `feature`
@@ -16092,9 +16113,10 @@ and anything added later. A check that ran and found nothing to inspect is not a
 skip and is not counted as one.
 
 **A skip is a failure unless `ci/skips-allowed.tsv` allows it**, a row a
-reason with why: stage 3's outstanding checks, another's service out of
-reach. A tool missing on a machine that gates is no
-such reason: the machine is set up wrong, and says so. An allowed skip still makes the
+reason with why: another's service out of reach (stage 3's outstanding
+checks are allowed by their own table's consent). A tool missing on a
+machine that gates is no such reason: the machine is set up wrong, and
+says so. An allowed skip still makes the
 run exit 4, never 0 (2 until 2026-12-28, decision 0424), and `--strict` fails it too. Before, any skip was an
 exit 2 that every run showed and nobody read: fifty checks stop at once on a
 machine without Python, and the run looked as it always did (the CI research
@@ -16142,8 +16164,7 @@ there is none; a tool's error is never read as "found nothing".
 
 **The allowed skips are held both ways** (`check_skips_allowed`): a row
 that would allow a check whose tool or device is missing is refused, by
-fixed cases of each kind the script says; each skip the pipeline makes by
-design -- stage 3's outstanding checks -- must be allowed; and a test does not print a skip of its own (`skipped:
+fixed cases of each kind the script says; and a test does not print a skip of its own (`skipped:
 `, which the stages read as one): it runs, or fails, saying what installs
 what it lacks. And every cargo tool a stage runs is one `ci/host-setup.sh`
 installs at a version of its own (`check_host_tools`), so that a machine

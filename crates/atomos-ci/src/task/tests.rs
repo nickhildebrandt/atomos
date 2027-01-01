@@ -1107,10 +1107,11 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     );
 }
 
-/// Verifies: REQ-CI-24, REQ-CI-25. Technique: partition -- the one that
-/// needs no repository, a directory that is none, in a strict run. Oracle:
-/// the job's own refusal, naming the index it reads first; a stage's rules
-/// skip nothing, so strictness asks nothing of them.
+/// Verifies: REQ-CI-24, REQ-CI-25, REQ-CI-337. Technique: partition -- the
+/// one that needs no repository, a directory that is none, in a strict run.
+/// Oracle: each job's own refusal -- a stage's rules name the index they
+/// read first and skip nothing, so strictness asks nothing of them; the
+/// outstanding job takes no table it reads as empty.
 #[test]
 fn the_driver_s_own_program_runs_a_stage_s_rules() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1125,6 +1126,12 @@ fn the_driver_s_own_program_runs_a_stage_s_rules() {
     assert!(
         matches!(&outcome, (Outcome::Failed(why), None)
             if why.starts_with("the index could not be read")),
+        "{outcome:?}"
+    );
+    let log = std::fs::File::create(directory.path().join("outstanding")).expect("made");
+    let outcome = super::ran(&plan::Work::Outstanding, directory.path(), log, &within);
+    assert!(
+        matches!(&outcome, (Outcome::Failed(why), None) if why.starts_with("1 finding(s)")),
         "{outcome:?}"
     );
 }
