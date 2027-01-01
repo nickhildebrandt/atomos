@@ -55,7 +55,8 @@ use std::os::fd::OwnedFd;
 use atomos_netlink::diagnostics::{
     Diagnostics, ESTABLISHED, Ends, InetRequest, InetSocket, Transport, inet, state_name,
 };
-use atomos_netlink::{Answer, Heard, NLM_F_ACK, Requests};
+use atomos_netlink::flags::ACKNOWLEDGE;
+use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::{SOCK_DIAG, SocketAddrNetlink};
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall_process::Errno;
@@ -195,12 +196,12 @@ impl Sockets for Kernel {
         // Framed without `NLM_F_DUMP`: the kernel answers with the one
         // socket of both ends (`inet_diag_find_one_icsk`), or refuses.
         let request = self.requests.framed(
-            Diagnostics::InetRequest(InetRequest {
+            &Diagnostics::InetRequest(InetRequest {
                 transport: Transport::Tcp,
                 states: u32::MAX,
                 ends,
             }),
-            NLM_F_ACK,
+            ACKNOWLEDGE,
         );
         #[expect(
             clippy::disallowed_methods,
