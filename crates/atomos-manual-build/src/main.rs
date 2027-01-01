@@ -52,6 +52,7 @@ mod generated;
 mod intrusion_rules;
 mod manual;
 mod oracles;
+mod packaged;
 mod pdf_lab;
 mod pictures;
 mod rust;
@@ -1058,15 +1059,37 @@ fn sysroot_task(
         .atomos(atomos_directories::Base::Cache)
         .ok();
     // Every component of the sysroot, by the recipe whose result an image
-    // installs.
+    // installs: OpenZFS's, built; libpq, Debian's packages of it, installed
+    // by the modules that lay an environment from the archive.
     // FFmpeg's (`sysroot::FFMPEG`) joins once a build's inputs are laid in
     // one root (brief 00-oneinputroot; the coordinator, 2026-12-30).
-    let components = [sysroot::Component {
-        name: "openzfs",
-        release: atomos_modules::zfs::VERSION,
-        making: sysroot::Making::Facility(&atomos_modules::zfs::userland),
-        room: atomos_modules::zfs::ROOM,
-    }];
+    let laying: Vec<_> = registry
+        .derived()
+        .filter(|(module, _)| module.upstream().is_some())
+        .map(|(module, derived)| (module.id(), derived.epoch))
+        .collect();
+    let libpq = |facility: &dyn atomos_modulekit::facility::Facility| {
+        packaged::made(
+            facility,
+            &packaged::LIBPQ,
+            &laying,
+            &atomos_modules::apt::lay_environment,
+        )
+    };
+    let components = [
+        sysroot::Component {
+            name: "openzfs",
+            release: atomos_modules::zfs::VERSION,
+            making: sysroot::Making::Facility(&atomos_modules::zfs::userland),
+            room: atomos_modules::zfs::ROOM,
+        },
+        sysroot::Component {
+            name: packaged::LIBPQ.what,
+            release: packaged::LIBPQ.release,
+            making: sysroot::Making::Facility(&libpq),
+            room: packaged::ROOM,
+        },
+    ];
     let mirrors = oracles::mirrors()?;
     let with = sysroot::With {
         registry,

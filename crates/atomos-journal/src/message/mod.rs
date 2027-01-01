@@ -44,6 +44,7 @@ pub mod confinement;
 pub mod connection_table;
 pub mod console;
 pub mod console_host;
+pub mod database;
 mod declaration;
 pub mod desktop;
 pub mod device_signer;
@@ -499,6 +500,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "every program that verifies a TLS peer",
         messages: revocation::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "every service on a database",
+        messages: database::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {
