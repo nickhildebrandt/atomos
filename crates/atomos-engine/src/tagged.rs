@@ -30,10 +30,25 @@
 //! A tree whose content is not the one pinned is refused; where the
 //! release and the recipe's accounting let it, the refusal names the files
 //! in which the fetched tree departs.
+//!
+//! A crate a cargo build compiles is held so too ([`Packaging::Crate`]),
+//! to the tree of the commit its project's release tag names, with
+//! cargo's rules for the files `cargo package` writes beside the package's
+//! own ([`atomos_cargo::packaged`]), for every caller alike: its
+//! `.cargo_vcs_info.json` must name the commit pinned, at the directory
+//! pinned, packaged from a working tree without changes; its
+//! `Cargo.toml.orig`, the manifest cargo was given, must be the tree's
+//! `Cargo.toml` at that directory, byte for byte; and its `Cargo.lock` is
+//! taken as cargo wrote it, as no build of the crate as another's
+//! dependency reads it. The manifest cargo rewrites, which a build reads,
+//! is the recipe's to trust by its bytes. Each is said in the record
+//! ([`How::Packaged`]); a crate that is not what `cargo package` makes of
+//! the tree is refused ([`Unpackaged`]).
 
 use std::borrow::Cow;
 use std::fmt;
 
+use atomos_cargo::packaged::{LOCK, MANIFEST, ORIGINAL_MANIFEST, VCS_INFO, WRITTEN};
 use atomos_recipe::tag_tree::{Accounting, Pinned};
 
 use crate::content::{self, File, Files};
@@ -87,6 +102,33 @@ pub enum How {
     Removed(String),
     /// It is taken as the release has it, for this reason.
     Excepted(String),
+    /// It is one `cargo package` writes, held by cargo's rules.
+    Packaged(Packaged),
+}
+
+/// A file `cargo package` writes into a crate, held by cargo's rules
+/// ([`Packaging::Crate`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Packaged {
+    /// `.cargo_vcs_info.json`, naming the commit pinned.
+    VcsInfo {
+        /// The commit it names.
+        commit: String,
+    },
+    /// `Cargo.toml.orig`: the tree's `Cargo.toml`, byte for byte.
+    OriginalManifest,
+    /// `Cargo.lock`, which no build of the crate as a dependency reads.
+    Lock,
+}
+
+/// What made the file held to its tag's tree: a project's release, or
+/// `cargo package`, whose own files are held by cargo's rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Packaging {
+    /// A project's release: its tarball, or its forge's export.
+    Release,
+    /// A crate, as `cargo package` makes it of the package's directory.
+    Crate,
 }
 
 /// A release held to its tag's tree: the record of every file that is not
@@ -127,11 +169,17 @@ pub enum Unheld {
     /// The tree holds nothing at the directory the release is made of.
     #[error("the tag's tree has no directory {0}, which the recipe says the release is made of")]
     Directory(String),
+    /// A crate that is not what `cargo package` makes of the tree.
+    #[error(transparent)]
+    Unpackaged(Unpackaged),
     /// Files the release adds or changes that the recipe does not account
     /// for, or not as they are, and paths it accounts for that the release
     /// does not add or change.
-    #[error("{}", unaccounted_said(unaccounted, untrusted, kept, stale))]
+    #[error("{}", unaccounted_said(*packaging, unaccounted, untrusted, kept, stale))]
     Unaccounted {
+        /// What made the file: a crate's entry accounts for less than a
+        /// release's recipe may.
+        packaging: Packaging,
         /// Each file not accounted for, and how it differs.
         unaccounted: Vec<(String, Difference)>,
         /// Each file the recipe trusts that holds other bytes than those it
@@ -144,6 +192,77 @@ pub enum Unheld {
         /// release.
         stale: Vec<String>,
     },
+}
+
+/// Why a crate is not what `cargo package` makes of the tree pinned
+/// ([`Unheld::Unpackaged`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Unpackaged {
+    /// An entry whose tree is not as a crate's may be, by the one rule the
+    /// reading of an entry holds too ([`Pinned::as_a_crate_s`]).
+    #[error(transparent)]
+    Entry(atomos_recipe::tag_tree::CrateUnstated),
+    /// No `.cargo_vcs_info.json`.
+    #[error(
+        "the crate holds no file {VCS_INFO}: cargo package names the commit it packaged there, \
+         and a crate is held to that commit's tree: take a version packaged from a commit, by a \
+         cargo that names it"
+    )]
+    Unnamed,
+    /// A file of cargo's that is a link or an executable.
+    #[error(
+        "the crate's {0} is a link or an executable, and cargo package writes it as a file: take \
+         another version"
+    )]
+    NotFile(&'static str),
+    /// A `.cargo_vcs_info.json` that does not read.
+    #[error(
+        "the crate's {VCS_INFO} does not read as cargo package writes it: take another version"
+    )]
+    Unread(#[source] atomos_cargo::packaged::Unread),
+    /// Another commit than the one pinned.
+    #[error(
+        "the crate's {VCS_INFO} names the commit {found}, and the recipe pins the commit \
+         {pinned}: pin the tree of the commit the crate names once its tag is read to name that \
+         commit, or take a version packaged from the commit pinned"
+    )]
+    Commit {
+        /// The commit it names.
+        found: String,
+        /// The commit pinned.
+        pinned: String,
+    },
+    /// Another directory than the one pinned.
+    #[error(
+        "the crate's {VCS_INFO} places it at \"{found}\" in its repository, and the recipe's tree \
+         at \"{pinned}\": pin the directory the crate names, once the tree's package there is \
+         read to be the crate's"
+    )]
+    Directory {
+        /// The directory it names: empty at the repository's top.
+        found: String,
+        /// The directory pinned: empty for the whole tree.
+        pinned: String,
+    },
+    /// Packaged from a working tree with changes no commit holds.
+    #[error(
+        "the crate's {VCS_INFO} says it was packaged from a working tree with changes no commit \
+         holds (dirty), so no tree holds it: take a version packaged from a commit"
+    )]
+    Dirty,
+    /// No `Cargo.toml.orig`.
+    #[error(
+        "the crate holds no {ORIGINAL_MANIFEST}: cargo package keeps there the manifest it was \
+         given, and has since before it wrote {VCS_INFO}: take a version cargo package made"
+    )]
+    Unoriginal,
+    /// A `Cargo.toml.orig` other than the tree's `Cargo.toml`.
+    #[error(
+        "the crate's {ORIGINAL_MANIFEST} is not the tree's {MANIFEST}: cargo package keeps the \
+         manifest it was given there, byte for byte, so the crate was packaged from another: take \
+         a version packaged from the tree pinned"
+    )]
+    Manifest,
 }
 
 /// A tag's export fetched that is not the tree pinned ([`Unheld::NotPinned`]).
@@ -181,13 +300,32 @@ fn departing(departs: &[String]) -> String {
     }
 }
 
-/// What [`Unheld::Unaccounted`] says.
+/// What [`Unheld::Unaccounted`] says: of a release and its recipe, or of a
+/// crate and its entry, which accounts for a file it adds or changes as
+/// trusted or an exception alone ([`Packaging::Crate`]).
 fn unaccounted_said(
+    packaging: Packaging,
     unaccounted: &[(String, Difference)],
     untrusted: &[String],
     kept: &[String],
     stale: &[String],
 ) -> String {
+    // What made the file, what accounts for it -- said after the file, then
+    // on its own -- and how it may.
+    let (made, (its, the), how) = match packaging {
+        Packaging::Release => (
+            "release",
+            ("its recipe", "the recipe"),
+            "each is regenerated by the build, trusted by its bytes, removed or an exception with \
+             its reason",
+        ),
+        Packaging::Crate => (
+            "crate",
+            ("its entry", "its entry"),
+            "each is trusted by its bytes where the build reads it, or an exception with its \
+             reason where the build neither reads nor installs it",
+        ),
+    };
     let mut said = Vec::new();
     if !unaccounted.is_empty() {
         let each: Vec<String> = unaccounted
@@ -195,16 +333,14 @@ fn unaccounted_said(
             .map(|(path, difference)| format!("{} {path}", difference.word()))
             .collect();
         said.push(format!(
-            "the release {}, against its tag's tree, and its recipe accounts for none of them: \
-             each is regenerated by the build, trusted by its bytes, removed or an exception with \
-             its reason",
+            "the {made} {}, against its tag's tree, and {its} accounts for none of them: {how}",
             each.join(", ")
         ));
     }
     if !untrusted.is_empty() {
         said.push(format!(
-            "the release's {} hold other bytes than those the recipe trusts them by: a person \
-             reads each before its SHA-256 is pinned anew",
+            "the {made}'s {} hold other bytes than those {the} trusts them by: a person reads each \
+             before its SHA-256 is pinned anew",
             untrusted.join(", ")
         ));
     }
@@ -217,7 +353,7 @@ fn unaccounted_said(
     }
     if !stale.is_empty() {
         said.push(format!(
-            "the recipe accounts for {}, which the release neither adds nor changes",
+            "{the} accounts for {}, which the {made} neither adds nor changes",
             stale.join(", ")
         ));
     }
@@ -255,13 +391,26 @@ pub fn read(tree: &Pinned, export: &[u8]) -> Result<Export, Unheld> {
 
 /// `release`, a release's file already held to its pin and its project's
 /// word, held to `tree`, the tag's tree its recipe pins, with `export`,
-/// the archive fetched from the tree's address, read ([`read`]).
+/// the archive fetched from the tree's address, read ([`read`]) -- a crate
+/// with cargo's rules for the files `cargo package` writes, as `packaging`
+/// says it is one.
 ///
 /// # Errors
 ///
 /// [`Unheld`], saying which part does not hold and naming each file.
-pub fn held(tree: &Pinned, release: &[u8], export: &Export) -> Result<Held, Unheld> {
-    let released = content::released(release).map_err(Unheld::Release)?;
+pub fn held(
+    tree: &Pinned,
+    release: &[u8],
+    export: &Export,
+    packaging: Packaging,
+) -> Result<Held, Unheld> {
+    // The files cargo's rules hold, and the one of them whose bytes are
+    // read: none of a project's release.
+    let (own, read): (&[&str], &[&str]) = match packaging {
+        Packaging::Release => (&[], &[]),
+        Packaging::Crate => (&WRITTEN, &[VCS_INFO]),
+    };
+    let (released, kept) = content::released_keeping(release, read).map_err(Unheld::Release)?;
     let fetched = &export.0;
     let tagged = match &tree.directory {
         Some(directory) => Cow::Owned(fetched.within(directory.as_str())),
@@ -269,12 +418,13 @@ pub fn held(tree: &Pinned, release: &[u8], export: &Export) -> Result<Held, Unhe
     };
     if !export.is_pinned(tree) {
         let found = fetched.content();
-        let departs = match compare(tree, &released, &tagged) {
+        let departs = match compare(tree, (&released, &tagged), (own, packaging)) {
             Err(Unheld::Unaccounted {
                 unaccounted,
                 untrusted,
                 kept,
                 stale,
+                ..
             }) => unaccounted
                 .into_iter()
                 .map(|(path, _)| path)
@@ -298,7 +448,15 @@ pub fn held(tree: &Pinned, release: &[u8], export: &Export) -> Result<Held, Unhe
     {
         return Err(Unheld::Directory(directory.to_string()));
     }
-    let (accounted, omitted) = compare(tree, &released, &tagged)?;
+    // Cargo's rules first: a crate packaged from another commit is said so,
+    // before the files that commit's tree would part in.
+    let cargo_s = match packaging {
+        Packaging::Release => Vec::new(),
+        Packaging::Crate => packaged(tree, (&released, &kept), &tagged)?,
+    };
+    let (mut accounted, omitted) = compare(tree, (&released, &tagged), (own, packaging))?;
+    accounted.extend(cargo_s);
+    accounted.sort_by(|one, other| one.path.cmp(&other.path));
     Ok(Held {
         directory_identifier: tree.directory_identifier(),
         export_tree: tree.export_tree.to_string(),
@@ -309,18 +467,23 @@ pub fn held(tree: &Pinned, release: &[u8], export: &Export) -> Result<Held, Unhe
 }
 
 /// `release`'s files compared with `tagged`'s, each that differs held to
-/// `tree`'s accounting: what is accounted for and what the release leaves
-/// out, or what is not accounted for.
+/// `tree`'s accounting -- but those at a path of `own`, which cargo's rules
+/// hold ([`packaged`]), as `packaging` says the release was made: what is
+/// accounted for and what the release leaves out, or what is not accounted
+/// for.
 fn compare(
     tree: &Pinned,
-    release: &Files,
-    tagged: &Files,
+    (release, tagged): (&Files, &Files),
+    (own, packaging): (&[&str], Packaging),
 ) -> Result<(Vec<Accounted>, Vec<String>), Unheld> {
     let mut accounted = Vec::new();
     let mut unaccounted = Vec::new();
     let mut untrusted = Vec::new();
     let mut kept = Vec::new();
     for (path, file) in release.iter() {
+        if own.iter().any(|own| own.as_bytes() == path) {
+            continue;
+        }
         let Some(difference) = differs(file, tagged.get(path)) else {
             continue;
         };
@@ -367,6 +530,7 @@ fn compare(
         .collect();
     if !(unaccounted.is_empty() && untrusted.is_empty() && kept.is_empty() && stale.is_empty()) {
         return Err(Unheld::Unaccounted {
+            packaging,
             unaccounted,
             untrusted,
             kept,
@@ -379,6 +543,81 @@ fn compare(
         .map(|(path, _)| String::from_utf8_lossy(path).into_owned())
         .collect();
     Ok((accounted, omitted))
+}
+
+/// The files `cargo package` writes into `released`, a crate -- `kept`
+/// holding its `.cargo_vcs_info.json`'s bytes -- each held to `tagged`,
+/// `tree`'s files at its directory, by cargo's rules ([`Packaging::Crate`]):
+/// how each the crate holds otherwise than the tree is accounted for. The
+/// tree is held first to the rule a crate's entry is read by
+/// ([`Pinned::as_a_crate_s`]), for one made otherwise than read.
+///
+/// # Errors
+///
+/// [`Unheld::Unpackaged`], saying which rule does not hold.
+fn packaged(
+    tree: &Pinned,
+    (released, kept): (&Files, &content::Kept),
+    tagged: &Files,
+) -> Result<Vec<Accounted>, Unheld> {
+    let refused = |unpackaged| Err(Unheld::Unpackaged(unpackaged));
+    if let Err(unstated) = tree.as_a_crate_s("the crate's entry") {
+        return refused(Unpackaged::Entry(unstated));
+    }
+    for path in WRITTEN {
+        if released
+            .get(path.as_bytes())
+            .is_some_and(|file| file.kind != content::Kind::File)
+        {
+            return refused(Unpackaged::NotFile(path));
+        }
+    }
+    let Some(named) = kept.get(VCS_INFO) else {
+        return refused(Unpackaged::Unnamed);
+    };
+    let info = match atomos_cargo::packaged::read(named) {
+        Ok(info) => info,
+        Err(error) => return refused(Unpackaged::Unread(error)),
+    };
+    let pinned = tree.commit.to_string();
+    let directory = tree.directory.as_ref().map_or("", |at| at.as_str());
+    if info.commit != pinned {
+        return refused(Unpackaged::Commit {
+            found: info.commit,
+            pinned,
+        });
+    }
+    if info.path_in_vcs != directory {
+        return refused(Unpackaged::Directory {
+            found: info.path_in_vcs,
+            pinned: directory.to_owned(),
+        });
+    }
+    if info.dirty {
+        return refused(Unpackaged::Dirty);
+    }
+    let Some(original) = released.get(ORIGINAL_MANIFEST.as_bytes()) else {
+        return refused(Unpackaged::Unoriginal);
+    };
+    if differs(original, tagged.get(MANIFEST.as_bytes())).is_some() {
+        return refused(Unpackaged::Manifest);
+    }
+    let own = [
+        (VCS_INFO, Packaged::VcsInfo { commit: pinned }),
+        (ORIGINAL_MANIFEST, Packaged::OriginalManifest),
+        (LOCK, Packaged::Lock),
+    ];
+    Ok(own
+        .into_iter()
+        .filter_map(|(path, how)| {
+            let difference = differs(released.get(path.as_bytes())?, tagged.get(path.as_bytes()))?;
+            Some(Accounted {
+                path: path.to_owned(),
+                difference,
+                how: How::Packaged(how),
+            })
+        })
+        .collect())
 }
 
 /// How `file` of the release differs from `tagged`, the tree's file at its
@@ -409,6 +648,15 @@ impl fmt::Display for Held {
                 }
                 How::Removed(reason) => format!("removed before the build, {reason}"),
                 How::Excepted(reason) => format!("taken as the release has it, {reason}"),
+                How::Packaged(Packaged::VcsInfo { commit }) => {
+                    format!("written by cargo package, naming the commit {commit}, the one pinned")
+                }
+                How::Packaged(Packaged::OriginalManifest) => {
+                    format!("the tree's {MANIFEST}, kept by cargo package byte for byte")
+                }
+                How::Packaged(Packaged::Lock) => "written by cargo package, read by no build of \
+                                                  the crate as a dependency"
+                    .to_owned(),
             };
             let (difference, path) = (each.difference.word(), &each.path);
             writeln!(formatter, "{difference} {path}: {how}")?;
@@ -454,16 +702,26 @@ mod tests {
     use atomos_archive::tar::{Format, Header, Writer};
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::{Bzip2, Gzip, Xz};
-    use atomos_recipe::tag_tree::{Pinned, TagTree};
+    use atomos_recipe::tag_tree::{CrateUnstated, Pinned, TagTree};
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Difference, Held, Unheld};
+    use super::{Difference, Held, Packaging, Unheld, Unpackaged};
     use crate::content;
 
     /// `release` held to `tree` with `export`, the archive's bytes: read,
     /// then held, as the facility does with what it fetched.
     fn held(tree: &Pinned, release: &[u8], export: &[u8]) -> Result<Held, Unheld> {
-        super::held(tree, release, &super::read(tree, export)?)
+        super::held(
+            tree,
+            release,
+            &super::read(tree, export)?,
+            Packaging::Release,
+        )
+    }
+
+    /// [`held`], of a crate: with cargo's rules.
+    fn crate_held(tree: &Pinned, crated: &[u8], export: &[u8]) -> Result<Held, Unheld> {
+        super::held(tree, crated, &super::read(tree, export)?, Packaging::Crate)
     }
 
     /// What `git write-tree` (and `git mktree` over the same entries) named
@@ -659,7 +917,7 @@ mod tests {
         let refusal = held(&tree, &with(b"dnl macros\nm4_syscmd([sh -c x])\n"), &export)
             .expect_err("refused");
         assert!(
-            matches!(&refusal, Unheld::Unaccounted { untrusted, unaccounted, kept, stale }
+            matches!(&refusal, Unheld::Unaccounted { untrusted, unaccounted, kept, stale, .. }
                 if untrusted == &["aclocal.m4".to_owned()]
                     && unaccounted.is_empty() && kept.is_empty() && stale.is_empty()),
             "{refusal:?}"
@@ -908,6 +1166,429 @@ mod tests {
         );
     }
 
+    /// The manifest the crate's repository holds at its tag, which `cargo
+    /// package` keeps as `Cargo.toml.orig`.
+    const ORIGINAL: &[u8] = b"[package]\nname = \"libc\"\nversion = \"0.2.172\"\n";
+
+    /// The manifest `cargo package` rewrote from [`ORIGINAL`], which the
+    /// build reads, and its SHA-256 (`sha256sum`).
+    const REWRITTEN: &[u8] =
+        b"# THIS FILE IS AUTOMATICALLY GENERATED BY CARGO\n[package]\nname = \"libc\"\n";
+    const REWRITTEN_SHA256: &str =
+        "a3b204b55ddb67993ad0443534db054d39a236dc9617f00d914edd24e6b29aa0";
+
+    /// The lock `cargo package` wrote into the crate.
+    const LOCK: &[u8] = b"version = 4\n";
+
+    /// The crate's repository at its tag: its package at the top, and what
+    /// its `include` leaves out of the crate.
+    fn crate_tag() -> Vec<Member> {
+        vec![
+            ("Cargo.toml", ORIGINAL, 0o644),
+            ("README.md", b"libc\n", 0o644),
+            ("build.rs", b"fn main() {}\n", 0o644),
+            ("ci/run.sh", b"#!/bin/sh\n", 0o755),
+            ("src/lib.rs", b"pub mod unix;\n", 0o644),
+        ]
+    }
+
+    /// A `.cargo_vcs_info.json` as cargo writes one, naming `commit` and
+    /// `place`, leaked for a member's bytes.
+    fn vcs_info(commit: &str, place: &str) -> &'static [u8] {
+        let written = format!(
+            "{{\n  \"git\": {{\n    \"sha1\": \"{commit}\"\n  }},\n  \"path_in_vcs\": \"{place}\"\n}}"
+        );
+        Box::leak(written.into_bytes().into_boxed_slice())
+    }
+
+    /// The fixtures' tag's commit, which [`pinned`] pins.
+    fn commit() -> String {
+        "b".repeat(40)
+    }
+
+    /// What `cargo package` makes of [`crate_tag`]: its sources but `ci/`,
+    /// the manifest rewritten and the original kept, the file naming its
+    /// commit `vcs` says, and a lock.
+    fn packaged(vcs: &'static [u8]) -> Vec<Member> {
+        let mut members: Vec<Member> = crate_tag()
+            .into_iter()
+            .filter(|(path, ..)| *path != "ci/run.sh" && *path != "Cargo.toml")
+            .collect();
+        members.extend([
+            (".cargo_vcs_info.json", vcs, 0o644),
+            ("Cargo.lock", LOCK, 0o644),
+            ("Cargo.toml", REWRITTEN, 0o644),
+            ("Cargo.toml.orig", ORIGINAL, 0o644),
+        ]);
+        members
+    }
+
+    /// `members` as crates.io serves a crate: a gzip'd tar below
+    /// `<name>-<version>/`.
+    fn crated(members: &[Member]) -> Vec<u8> {
+        archive("libc-0.2.172", members, Encoding::Gzip(Gzip(6)))
+    }
+
+    /// The accounting of a crate's entry: the rewritten manifest trusted by
+    /// its bytes, and `more` besides.
+    fn crate_accounting(more: &str) -> String {
+        format!(
+            "trusted:\n  - why: rewritten by cargo package\n    row: M24.116\n    files:\n      - \
+             {{path: Cargo.toml, sha256: {REWRITTEN_SHA256}}}\n{more}"
+        )
+    }
+
+    /// Verifies: M24.116, M24.86. Technique: partition, the probe of
+    /// attack-r52 as its breaker. Oracle: specification (the Cargo Book's
+    /// `cargo package`), libc 0.2.172's crate as its form.
+    /// A crate that is what `cargo package` makes of its tag's tree is held:
+    /// its record says the file naming its commit, its lock, its manifest
+    /// rewritten and trusted by its bytes, the original kept, and what of the
+    /// tree it leaves out; a tree that holds the very lock says none of it.
+    /// The same crate with one line more in its build script -- a poisoned
+    /// upload whose `.cargo_vcs_info.json` still names the tag's commit -- is
+    /// refused, naming the file.
+    #[test]
+    fn a_crate_that_is_its_tag_s_tree_packaged_is_held_and_one_line_more_is_refused() {
+        let export = export(&crate_tag());
+        let tree = pinned(&export, &crate_accounting(""));
+        let record =
+            crate_held(&tree, &crated(&packaged(vcs_info(&commit(), ""))), &export).expect("held");
+        assert_eq!(
+            record.to_string(),
+            format!(
+                "tree swh:1:dir:{tree}\nexport's tree {tree}\nrelease swh:1:rel:{object}\nadds \
+                 .cargo_vcs_info.json: written by cargo package, naming the commit {commit}, the \
+                 one pinned\nadds Cargo.lock: written by cargo package, read by no build of the \
+                 crate as a dependency\nchanges Cargo.toml: trusted by its SHA-256 until row \
+                 M24.116 regenerates it, rewritten by cargo package\nadds Cargo.toml.orig: the \
+                 tree's Cargo.toml, kept by cargo package byte for byte\nleaves out ci/run.sh\n",
+                tree = tree.export_tree,
+                object = "a".repeat(40),
+                commit = commit(),
+            )
+        );
+        // A tree that holds the lock the crate holds: nothing to say of it.
+        let mut locked = crate_tag();
+        locked.push(("Cargo.lock", LOCK, 0o644));
+        let locked_export = self::export(&locked);
+        let said = crate_held(
+            &pinned(&locked_export, &crate_accounting("")),
+            &crated(&packaged(vcs_info(&commit(), ""))),
+            &locked_export,
+        )
+        .expect("held")
+        .to_string();
+        assert!(!said.contains("Cargo.lock"), "{said}");
+        // The poisoned upload.
+        let mut poisoned = packaged(vcs_info(&commit(), ""));
+        for member in &mut poisoned {
+            if member.0 == "build.rs" {
+                member.1 = b"fn main() {}\n// a line no commit holds\n";
+            }
+        }
+        let refusal = crate_held(&tree, &crated(&poisoned), &export).expect_err("refused");
+        assert!(
+            matches!(&refusal, Unheld::Unaccounted { unaccounted, untrusted, kept, stale, .. }
+                if unaccounted == &[("build.rs".to_owned(), Difference::Changed)]
+                    && untrusted.is_empty() && kept.is_empty() && stale.is_empty()),
+            "{refusal:?}"
+        );
+        assert!(
+            atomos_error::said(&refusal)
+                .starts_with("the crate changes build.rs, against its tag's tree, and its entry"),
+            "{}",
+            atomos_error::said(&refusal)
+        );
+    }
+
+    /// Verifies: M24.116. Technique: partition. Oracle: specification.
+    /// Files the crate adds that its tree does not hold are refused, naming
+    /// each, unless the crate's entry accounts for them as a crate's may: a
+    /// source under `src/`, which the build compiles, trusted by its
+    /// SHA-256, and a benchmark, which the build neither reads nor installs,
+    /// an exception; a rewritten manifest of other bytes than those it is
+    /// trusted by is refused, as any trusted file is.
+    #[test]
+    fn a_file_a_crate_adds_is_refused_unless_its_entry_accounts_for_it() {
+        let export = export(&crate_tag());
+        let mut added = packaged(vcs_info(&commit(), ""));
+        added.push(("benches/extra.rs", b"fn main() {}\n", 0o644));
+        added.push(("src/extra.rs", b"pub fn payload() {}\n", 0o644));
+        let unaccounted = refused(crate_held(
+            &pinned(&export, &crate_accounting("")),
+            &crated(&added),
+            &export,
+        ));
+        assert!(
+            unaccounted.starts_with(
+                "the crate adds benches/extra.rs, adds src/extra.rs, against its tag's tree, and \
+                 its entry accounts for none of them: each is trusted by its bytes where the \
+                 build reads it, or an exception with its reason where the build neither reads \
+                 nor installs it"
+            ),
+            "{unaccounted}"
+        );
+        let accounting = crate_accounting(
+            "  - why: added by the publisher's script, read before its bytes were pinned\n    \
+             row: M24.87\n    files:\n      - {path: src/extra.rs, sha256: \
+             7fe538b47b080cea0f92a3152e7ab2066359879e6a794b8b88160b97aed306d7}\nexceptions:\n  - \
+             reason: a benchmark, which the build neither reads nor installs\n    files: \
+             [benches/extra.rs]\n",
+        );
+        let said = crate_held(&pinned(&export, &accounting), &crated(&added), &export)
+            .expect("held")
+            .to_string();
+        for line in [
+            "adds benches/extra.rs: taken as the release has it, a benchmark, which the build \
+             neither reads nor installs\n",
+            "adds src/extra.rs: trusted by its SHA-256 until row M24.87 regenerates it, added by \
+             the publisher's script, read before its bytes were pinned\n",
+        ] {
+            assert!(said.contains(line), "{line}: {said}");
+        }
+        let mut rewritten = packaged(vcs_info(&commit(), ""));
+        for member in &mut rewritten {
+            if member.0 == "Cargo.toml" {
+                member.1 = b"[package]\nname = \"libc\"\nbuild = \"other.rs\"\n";
+            }
+        }
+        assert!(
+            refused(crate_held(
+                &pinned(&export, &crate_accounting("")),
+                &crated(&rewritten),
+                &export
+            ))
+            .starts_with("the crate's Cargo.toml hold other bytes than those its entry trusts"),
+        );
+    }
+
+    /// Verifies: M24.116. Technique: decision table, a breaker per rule of
+    /// cargo's. Oracle: specification (the Cargo Book's `cargo package`).
+    /// A crate is refused, saying which and what can be done, where its
+    /// `.cargo_vcs_info.json` names a commit other than the tag's, another
+    /// place in its repository, a working tree with changes, or does not
+    /// read, where it has none, and where its `Cargo.toml.orig` is not the
+    /// tree's `Cargo.toml`.
+    #[test]
+    fn a_crate_from_another_commit_place_or_manifest_is_refused_saying_which() {
+        let export = export(&crate_tag());
+        let tree = pinned(&export, &crate_accounting(""));
+        let refusal =
+            |members: &[Member]| crate_held(&tree, &crated(members), &export).expect_err("refused");
+        let other = "c".repeat(40);
+        let dirty: &'static [u8] = Box::leak(
+            format!(
+                "{{\"git\": {{\"sha1\": \"{}\", \"dirty\": true}}}}",
+                commit()
+            )
+            .into_bytes()
+            .into_boxed_slice(),
+        );
+        for (vcs, wanted) in [
+            (
+                vcs_info(&other, ""),
+                format!(
+                    "the crate's .cargo_vcs_info.json names the commit {other}, and the recipe \
+                     pins the commit {}: pin the tree of the commit the crate names once its tag \
+                     is read to name that commit, or take a version packaged from the commit \
+                     pinned",
+                    commit()
+                ),
+            ),
+            (
+                vcs_info(&commit(), "libc"),
+                "the crate's .cargo_vcs_info.json places it at \"libc\" in its repository, and \
+                 the recipe's tree at \"\": pin the directory the crate names, once the tree's \
+                 package there is read to be the crate's"
+                    .to_owned(),
+            ),
+            (
+                dirty,
+                "the crate's .cargo_vcs_info.json says it was packaged from a working tree with \
+                 changes no commit holds (dirty), so no tree holds it: take a version packaged \
+                 from a commit"
+                    .to_owned(),
+            ),
+            (
+                b"{}".as_slice(),
+                "the crate's .cargo_vcs_info.json does not read as cargo package writes it: take \
+                 another version: it names no commit (git.sha1)"
+                    .to_owned(),
+            ),
+        ] {
+            assert_eq!(
+                atomos_error::said(&refusal(&packaged(vcs))),
+                wanted,
+                "{}",
+                String::from_utf8_lossy(vcs)
+            );
+        }
+        let mut none = packaged(vcs_info(&commit(), ""));
+        none.retain(|(path, ..)| *path != ".cargo_vcs_info.json");
+        assert!(
+            atomos_error::said(&refusal(&none))
+                .starts_with("the crate holds no file .cargo_vcs_info.json")
+        );
+        let mut original = packaged(vcs_info(&commit(), ""));
+        for member in &mut original {
+            if member.0 == "Cargo.toml.orig" {
+                member.1 = b"[package]\nname = \"libc\"\nbuild = \"other.rs\"\n";
+            }
+        }
+        assert!(
+            matches!(refusal(&original), Unheld::Unpackaged(Unpackaged::Manifest)),
+            "the original manifest"
+        );
+        assert!(atomos_error::said(&refusal(&original)).starts_with(
+            "the crate's Cargo.toml.orig is not the tree's Cargo.toml: cargo package keeps \
+                 the manifest it was given there, byte for byte"
+        ));
+    }
+
+    /// Verifies: M24.116. Technique: partition. Oracle: specification (the
+    /// Cargo Book's `cargo package`: `path_in_vcs`).
+    /// A crate at a directory of its repository is held to that directory,
+    /// and its file must name it. The same files in a project's release are
+    /// no files cargo's rules hold: its recipe accounts for each, or the
+    /// release is refused.
+    #[test]
+    fn a_crate_is_held_at_its_directory_and_a_release_by_no_rule_of_cargo_s() {
+        let export = export(&crate_tag());
+        let tree = pinned(&export, &crate_accounting(""));
+        let nested: Vec<Member> = crate_tag()
+            .into_iter()
+            .map(|(path, bytes, mode)| {
+                let path: &'static str = Box::leak(format!("libc/{path}").into_boxed_str());
+                (path, bytes, mode)
+            })
+            .collect();
+        let nested_export = self::export(&nested);
+        let at_libc = pinned(
+            &nested_export,
+            &format!("directory: libc\n{}", crate_accounting("")),
+        );
+        crate_held(
+            &at_libc,
+            &crated(&packaged(vcs_info(&commit(), "libc"))),
+            &nested_export,
+        )
+        .expect("held at its directory");
+        assert!(matches!(
+            crate_held(
+                &at_libc,
+                &crated(&packaged(vcs_info(&commit(), ""))),
+                &nested_export
+            ),
+            Err(Unheld::Unpackaged(Unpackaged::Directory { .. }))
+        ));
+        // A project's release holding the same files: no rule of cargo's
+        // holds them, and the recipe accounts for each or the release is
+        // refused.
+        let as_a_release = refused(held(
+            &tree,
+            &crated(&packaged(vcs_info(&commit(), ""))),
+            &export,
+        ));
+        assert!(
+            as_a_release.starts_with(
+                "the release adds .cargo_vcs_info.json, adds Cargo.lock, adds Cargo.toml.orig,"
+            ),
+            "{as_a_release}"
+        );
+    }
+
+    /// Verifies: M24.116. Technique: partition, a breaker per rule. Oracle:
+    /// specification (the Cargo Book's `cargo package`; attack-r52-1).
+    /// A crate whose `Cargo.toml.orig` is missing, or one of whose files of
+    /// cargo's is a link or an executable, is refused, saying which; and so
+    /// is a crate whose entry, made otherwise than read, fetches its tree
+    /// from crates.io -- in whatever case, with a trailing dot or not --,
+    /// accounts for one of cargo's files, regenerates or removes a file, or
+    /// takes its manifest as an exception, by the one rule its reading holds
+    /// too (`Pinned::as_a_crate_s`), saying the same.
+    #[test]
+    fn a_crate_unlike_cargo_s_or_an_entry_unlike_a_crate_s_is_refused() {
+        let export = export(&crate_tag());
+        let tree = pinned(&export, &crate_accounting(""));
+        let refusal = |tree: &Pinned, members: &[Member]| {
+            crate_held(tree, &crated(members), &export).expect_err("refused")
+        };
+        let mut unoriginal = packaged(vcs_info(&commit(), ""));
+        unoriginal.retain(|(path, ..)| *path != "Cargo.toml.orig");
+        let said = atomos_error::said(&refusal(&tree, &unoriginal));
+        assert!(
+            said.starts_with("the crate holds no Cargo.toml.orig: cargo package keeps there"),
+            "{said}"
+        );
+        for (path, mode) in [
+            (".cargo_vcs_info.json", LINK),
+            ("Cargo.lock", 0o755),
+            ("Cargo.toml.orig", LINK),
+        ] {
+            let mut odd = packaged(vcs_info(&commit(), ""));
+            for member in &mut odd {
+                if member.0 == path {
+                    member.2 = mode;
+                    if mode == LINK {
+                        member.1 = b"Cargo.toml";
+                    }
+                }
+            }
+            let refused = refusal(&tree, &odd);
+            let named = match &refused {
+                Unheld::Unpackaged(Unpackaged::NotFile(named)) => Some(*named),
+                _ => None,
+            };
+            assert_eq!(named, Some(path), "{refused:?}");
+        }
+        // The tree fetched from crates.io, however its host is spelled.
+        let entry = "the crate's entry".to_owned();
+        for host in ["static.crates.io", "STATIC.Crates.IO", "static.crates.io."] {
+            let mut registry = tree.clone();
+            registry.url =
+                atomos_yaml::read(&format!("https://{host}/crates/libc/libc-0.2.172.crate"))
+                    .expect("an address");
+            assert_eq!(
+                atomos_error::said(&refusal(&registry, &packaged(vcs_info(&commit(), "")))),
+                CrateUnstated::Registry(entry.clone(), "static.crates.io".to_owned()).to_string(),
+                "{host}"
+            );
+        }
+        for (accounting, unstated) in [
+            (
+                crate_accounting("regenerated: [build.rs]\n"),
+                CrateUnstated::Unpacked(entry.clone(), "build.rs".to_owned()),
+            ),
+            (
+                crate_accounting("removed:\n  - reason: x\n    files: [src/extra.rs]\n"),
+                CrateUnstated::Unpacked(entry.clone(), "src/extra.rs".to_owned()),
+            ),
+            (
+                crate_accounting("exceptions:\n  - reason: x\n    files: [Cargo.lock]\n"),
+                CrateUnstated::Packaged(entry.clone(), "Cargo.lock".to_owned()),
+            ),
+            (
+                "exceptions:\n  - reason: x\n    files: [Cargo.toml]\n".to_owned(),
+                CrateUnstated::Manifest(entry.clone()),
+            ),
+        ] {
+            let refused = refusal(
+                &pinned(&export, &accounting),
+                &packaged(vcs_info(&commit(), "")),
+            );
+            assert!(
+                matches!(&refused, Unheld::Unpackaged(Unpackaged::Entry(_))),
+                "{refused:?}"
+            );
+            assert_eq!(
+                atomos_error::said(&refused),
+                unstated.to_string(),
+                "{accounting}"
+            );
+        }
+    }
+
     /// Each differing path with its place, drawn into one class.
     type Drawn<'a> = Vec<(usize, &'a str)>;
 
@@ -988,6 +1669,62 @@ mod tests {
                         if stale.is_empty() && unaccounted.len() == 1 && unaccounted[0].0 == *path
                 );
                 prop_assert!(named, "{path}: {refusal:?}");
+            }
+        }
+
+        /// Verifies: M24.116. Technique: property. Oracle: invariant.
+        /// Whatever a crate's repository holds at its tag and whatever its
+        /// upload holds besides cargo's own files, the crate is held exactly
+        /// where each of its sources is the tree's, byte for byte and in
+        /// kind, cargo's files then said; and otherwise refused, naming
+        /// every source that differs and none that does not.
+        #[test]
+        fn a_crate_is_held_exactly_where_its_sources_are_its_tree_s(
+            tagged in proptest::collection::btree_map("[a-c]{1,2}", (0_u8..3, proptest::bool::ANY), 0..6),
+            uploaded in proptest::collection::btree_map("[a-c]{1,2}", (0_u8..3, proptest::bool::ANY), 0..6),
+        ) {
+            let leak = |map: &std::collections::BTreeMap<String, (u8, bool)>| -> Vec<Member> {
+                map.iter()
+                    .map(|(path, (bytes, executable))| {
+                        let path: &'static str = Box::leak(format!("src/{path}").into_boxed_str());
+                        let bytes: &'static [u8] = Box::leak(vec![b'a' + bytes].into_boxed_slice());
+                        (path, bytes, if *executable { 0o755 } else { 0o644 })
+                    })
+                    .collect()
+            };
+            let (mut tag_members, sources) = (leak(&tagged), leak(&uploaded));
+            let differing: Vec<String> = sources
+                .iter()
+                .filter(|member| !tag_members.contains(member))
+                .map(|(path, ..)| (*path).to_owned())
+                .collect();
+            tag_members.push(("Cargo.toml", ORIGINAL, 0o644));
+            let export = export(&tag_members);
+            let mut members = sources.clone();
+            members.extend([
+                (".cargo_vcs_info.json", vcs_info(&commit(), ""), 0o644),
+                ("Cargo.toml", REWRITTEN, 0o644),
+                ("Cargo.toml.orig", ORIGINAL, 0o644),
+            ]);
+            let result = crate_held(&pinned(&export, &crate_accounting("")), &crated(&members), &export);
+            if differing.is_empty() {
+                let refused = result.as_ref().err().map(|refusal| atomos_error::said(refusal));
+                prop_assert!(refused.is_none(), "{refused:?}");
+                let said: Vec<String> = result
+                    .expect("held")
+                    .accounted
+                    .into_iter()
+                    .map(|each| each.path)
+                    .collect();
+                prop_assert_eq!(said, [".cargo_vcs_info.json", "Cargo.toml", "Cargo.toml.orig"]);
+            } else {
+                let named = match &result {
+                    Err(Unheld::Unaccounted { unaccounted, .. }) => {
+                        unaccounted.iter().map(|(path, _)| path.clone()).collect::<Vec<_>>()
+                    }
+                    _ => Vec::new(),
+                };
+                prop_assert_eq!(named, differing, "{:?}", result);
             }
         }
     }

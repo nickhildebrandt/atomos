@@ -82,6 +82,106 @@ fn every_recipe_s_tag_names_its_commit_and_the_commit_its_tree() {
     assert!(!held.is_empty(), "no recipe pins its tag's tree");
 }
 
+/// Verifies: M24.116. Technique: exhaustive, over every crate a cargo
+/// recipe of the line compiles. Oracle: reference (Git: the objects `git
+/// cat-file` printed from each crate's repository, and git's names of
+/// them).
+/// The pinning of a crate's tree: its release tag's object is the tag its
+/// entry names and names the commit pinned -- the one the crate's
+/// `.cargo_vcs_info.json` names, which the build holds it to -- and the
+/// commit the tree pinned, each by git's name of it; a commit no tag names
+/// is linked by itself alone. The objects are read from the directory
+/// [`TAG_OBJECTS`] names, as the recipes' are; nothing where it names none,
+/// as in every ordinary run of the tests.
+#[test]
+#[ignore = "a measurement: run it with --ignored when ATOMOS_TAG_OBJECTS names a directory of \
+            the crates' tag and commit objects, as git cat-file prints them"]
+fn every_crate_s_tag_names_its_commit_and_the_commit_its_tree() {
+    use atomos_recipe::tag_tree::CrateTag;
+    let Some(place) = std::env::var_os(TAG_OBJECTS) else {
+        return;
+    };
+    let place = std::path::Path::new(&place);
+    let object = |name: String| std::fs::read(place.join(name)).expect("the object");
+    let mut held = Vec::new();
+    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
+        let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build else {
+            continue;
+        };
+        for each in cargo.crates() {
+            let pinned = &each.tag_tree;
+            let commit = object(format!("{}.commit", pinned.commit));
+            let linked = match &each.tag {
+                CrateTag::Tag(tag) => {
+                    let object = (pinned.object != pinned.commit)
+                        .then(|| object(format!("{}.tag", pinned.object)));
+                    pinned.linked_as(tag.as_str(), object.as_deref(), &commit)
+                }
+                CrateTag::Untagged(_) => pinned.linked(None, &commit),
+            };
+            linked.unwrap_or_else(|error| {
+                panic!(
+                    "{} {} {}: {}",
+                    recipe.name,
+                    each.name,
+                    each.version,
+                    atomos_error::said(&error)
+                )
+            });
+            held.push(format!("{} {} {}", recipe.name, each.name, each.version));
+        }
+    }
+    assert!(!held.is_empty(), "no cargo recipe compiles a crate");
+}
+
+/// Verifies: M24.116. Technique: exhaustive, over the line's cargo recipes.
+/// Oracle: specification (attack-r52-1).
+/// Every crate a cargo recipe of the line compiles names its release tag
+/// and its repository's tree, pinned, the manifest cargo rewrites trusted
+/// by its bytes until M24.116 derives it -- and a recipe whose crate names
+/// no tree does not read, saying which crate.
+#[test]
+fn every_crate_of_the_line_names_its_tag_and_its_tree() {
+    use atomos_recipe::tag_tree::{Accounting, CrateTag};
+    let mut named = Vec::new();
+    for recipe in atomos_base_line::recipes().expect("the line's recipes") {
+        let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build else {
+            continue;
+        };
+        for each in cargo.crates() {
+            assert!(
+                matches!(&each.tag, CrateTag::Tag(_)),
+                "{}: {:?}",
+                recipe.name,
+                each.tag
+            );
+            assert!(
+                matches!(
+                    each.tag_tree.accounting("Cargo.toml"),
+                    Some(Accounting::Trusted { row, .. }) if row.as_str() == "M24.116"
+                ),
+                "{} {}",
+                recipe.name,
+                each.name
+            );
+            named.push(format!("{} {}", each.name, each.version));
+        }
+    }
+    assert_eq!(named, ["libc 0.2.167", "libc 0.2.172"]);
+    let zlib = include_str!("../../data/recipes/zlib-rs.yaml");
+    let at = zlib.find("        tag_tree:\n").expect("the crate's tree");
+    let end = zlib[at..].find("    library:\n").expect("the library") + at;
+    let treeless = format!("{}{}", &zlib[..at], &zlib[end..]);
+    let refused = read("zlib-rs", &treeless).expect_err("a crate without its tree");
+    assert!(
+        atomos_error::said(&refused).contains(
+            "libc 0.2.172: a crate a cargo build compiles names its repository's tree (tag_tree)"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 /// Verifies: M24.86. Technique: partition. Oracle: specification.
 /// A file the release adds that the build needs not is removed before the
 /// build begins -- whatever the build, a bootstrap's or none -- so that it
@@ -346,6 +446,81 @@ fn the_trust_of_row_m24_87_ends_on_its_last_day() {
         Vec::<String>::new(),
         "trusted under M24.87 past its last day, 2027-03-22: bootstrap them, or the row is given \
          another day"
+    );
+}
+
+/// The morning after M24.116's last day, 2027-03-22: the coordinator,
+/// 2026-12-31, the same day as M24.87's (D-20261226-1701).
+const M24_116_ENDS: &str = "2027-03-23T00:00:00Z";
+
+/// Each crate a cargo recipe of `line` compiles that trusts a file at
+/// `now`, in seconds since 1970, under whatever row its `trusted` group
+/// names -- M24.116's and M24.87's both end on 2027-03-22 -- as `<recipe>
+/// <crate> <version>`: none before [`M24_116_ENDS`], every one that trusts
+/// any file from it on.
+fn crates_trusting_past_their_day(line: &[atomos_recipe::Recipe], now: u64) -> Vec<String> {
+    let ends = atomos_recipe::value::Moment::try_from(M24_116_ENDS.to_owned())
+        .expect("the day's moment")
+        .seconds();
+    if now < ends {
+        return Vec::new();
+    }
+    let mut trusting = Vec::new();
+    for recipe in line {
+        let atomos_recipe::system::Build::Cargo(cargo) = &recipe.build else {
+            continue;
+        };
+        for each in cargo.crates() {
+            if !each.tag_tree.trusted.is_empty() {
+                trusting.push(format!("{} {} {}", recipe.name, each.name, each.version));
+            }
+        }
+    }
+    trusting
+}
+
+/// Verifies: M24.116. Technique: boundary. Oracle: specification
+/// (D-20261226-1701; the coordinator's ruling of 2026-12-31 on the
+/// linecrates review, decision 1 (a)).
+/// The trust of a crate's rewritten manifest under row M24.116 ends on its
+/// last day, and so does any trust of a crate's: every `trusted` group of
+/// every crate entry of the line, whatever row it names, holds to the
+/// second before the morning after, and is red from that morning -- the
+/// check's own breaker, also for a crate trusting under another row -- and
+/// today is before it, or the trusting crates are named.
+#[test]
+fn the_trust_of_row_m24_116_ends_on_its_last_day() {
+    let mut line = atomos_base_line::recipes().expect("the line's recipes");
+    line.extend(atomos_base_line::toolchain_recipes().expect("the toolchain's recipes"));
+    let ends = atomos_recipe::value::Moment::try_from(M24_116_ENDS.to_owned())
+        .expect("the day's moment")
+        .seconds();
+    assert_eq!(
+        crates_trusting_past_their_day(&line, ends - 1),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        crates_trusting_past_their_day(&line, ends),
+        ["libbz2-rs libc 0.2.167", "zlib-rs libc 0.2.172"]
+    );
+    // A crate trusting under another row than M24.116 is named too.
+    let zlib = include_str!("../../data/recipes/zlib-rs.yaml");
+    assert_eq!(zlib.matches("row: M24.116").count(), 1);
+    let other_row = read("zlib-rs", &zlib.replace("row: M24.116", "row: M24.87"))
+        .expect("zlib-rs, its crate trusting under M24.87");
+    assert_eq!(
+        crates_trusting_past_their_day(&[other_row], ends),
+        ["zlib-rs libc 0.2.172"]
+    );
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    assert_eq!(
+        crates_trusting_past_their_day(&line, now),
+        Vec::<String>::new(),
+        "a crate trusts a file past its row's last day, 2027-03-22: derive or regenerate it, or \
+         its row is given another day"
     );
 }
 
