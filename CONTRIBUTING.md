@@ -2775,7 +2775,8 @@ can test.
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
-| `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the desktop shell's models keep them by, and the tests look for |
+| `atomos-palette` | The atomos Desktop's colours: libadwaita's nine accent colours, one type by their words and sRGB bytes -- the label colour a person gives an item they name (decision 0267, R23.16), the accent the portal tells apps -- the GNOME palette's 45 named colours, the overview's backdrop and the background where no window is; a leaf on nothing, which the compositor draws by, the kit draws label colours by, the apps' and the desktop shell's models keep them by, and the tests look for |
+| `atomos-style` | The look as values: libadwaita's colours, type scale, metrics, radii, shadows, light, dark and accents, and its style variants by type |
 | `atomos-namespace` | One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for, and a name Kubernetes qualifies by the domain (decision 0386), and the D-Bus specification's grammar of a bus name, which every reader of one asks; and the name the system goes by, the tree's docs/system-name read as the program is compiled (decision 0429); a leaf on nothing |
 | `atomos-semantics` | What tests find an element by: its role, name, states and value, with strict queries and a text golden |
 | `atomos-layout` | Layout: constraints down, sizes up, in one pass |
@@ -3613,7 +3614,8 @@ inherited from the workspace, each by the crate it is:
   compositor and the Apache `atomos-wayland` all reach it (§11).
 - `atomos-palette` depends on nothing: the desktop's colours --
   libadwaita's nine accents, one type by their words and their bytes, the
-  overview's backdrop, the background where no window is -- in the one
+  GNOME palette's 45 named colours, the overview's backdrop, the
+  background where no window is -- in the one
   place the compositor draws them from, the portal tells apps the accent
   from, the kit draws a label colour by, an app's model and the shell's
   model keep one by its word (decision 0267), and a test that looks for
@@ -3621,6 +3623,19 @@ inherited from the workspace, each by the crate it is:
   compositor and the Apache crates that test it both reach it (§11), and
   the kit, an app's model and the desktop shell's model -- none of which may
   depend on another -- all reach the one palette.
+- `atomos-style` depends on `atomos-palette` and `atomos-motion` alone of
+  this project: the look of the user interface library as typed values
+  (decision 0393) -- libadwaita 1.7.6's colours of the light and the dark
+  scheme, its accents and their standalone forms, opacities, state
+  layers, radii, focus ring, shadows, type scale and style classes as a
+  type, every value of its own in its one module `look` -- taking the
+  accents and the GNOME palette's named colours from `atomos-palette`, and
+  from `atomos-motion` the dimmed opacity, where the desktop's pulse says
+  it, and the duration and curves its transitions resolve to, so that each
+  is said once. A component names a token, resolved where its
+  fragment is recorded in the window's appearance; no public constructor
+  makes a colour or a length. GPL, as it derives from libadwaita's look
+  (decision 0393 point 5, §11).
 - `atomos-encoding` depends on `atomos-gettext` alone, whose message type
   names its sentences: the one catalogue of encodings, which an app's
   model and its program -- the Camera's, Files' converting, the Sound
@@ -5885,8 +5900,12 @@ inherited from the workspace, each by the crate it is:
   whose move lays a tree into its name, and on `atomos-png`, the one owner
   of a PNG's framing and of the pixels of atomos's own pictures, which
   reads and writes the website's pictures (decision 0251 as amended
-  2026-12-27), and on `atomos-task-grammar`, the tree of `cargo xtask` it
-  reads its words by (M3.221) -- the tree alone, never the CI's driver.
+  2026-12-27), on `atomos-palette`, whose default accent and named
+  colours the site's mark is drawn in (decision 0267), and on
+  `atomos-task-grammar`, the tree of `cargo xtask` it reads its words by
+  (M3.221) -- the tree alone, never the CI's driver. It reads a style
+  sheet -- the manual's theme, the site's sheet, what a sheet loads -- by
+  its one module `stylesheet`, the crate's one reader of a style sheet.
   Its `rust-release verify` task believes a release of Rust's through
   the engine's reader and the release key it pins (Q-283), for the CI's
   toolchain snapshot, whose scheduled job runs a copy of it beside the task
