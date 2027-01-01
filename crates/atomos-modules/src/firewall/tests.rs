@@ -904,7 +904,11 @@ mod reserved {
         // Another account's first packet of a connection: reset; the
         // front's: let through.
         let reset = fates("root", protocols::TCP, (states::NEW, original), Some(syn));
-        assert!(each_dropped_is(&reset, true), "{reset:?}\n{text}");
+        assert!(
+            !reset.is_empty()
+                && reset.iter().all(|outcome| matches!(outcome.fate, Fate::Reset(_))),
+            "{reset:?}\n{text}"
+        );
         let front = fates(
             "atomos-resolver-tls",
             protocols::TCP,
