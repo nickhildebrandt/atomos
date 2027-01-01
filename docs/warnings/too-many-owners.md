@@ -20,6 +20,8 @@ More than four persons hold `full` -- the project's *owners* ([decision 0096](..
 warning[too-many-owners]: 5 administrators hold `full` -- ada, bert, carl, dora, erin -- where at most 4 are asked ...
 ```
 
+Only a project with a Management Plane can raise it: one without has one administrator (the owner, D-20261225-0852 and D-20261229-2152-16), and `atomos validate` refuses a second person there before any finding is weighed.
+
 Its facts, which an acknowledgement's digest binds, are the owners by name: another owner, or one fewer, is another finding. Its own impact is medium, weighed against the project's tier in the risk matrix after NIST SP 800-30 Rev. 1 ([the severity](../findings.md#severity)).
 
 ## Why it matters

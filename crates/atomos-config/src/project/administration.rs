@@ -37,13 +37,24 @@
 //! names each, so that the project says it (`administrator-not-admitted`)
 //! rather than keep it unseen.
 //!
-//! How many administrators a project has never decides whether it has a
-//! plane (D-20261227-1526-31: who is one follows its groups, from Identity
-//! or without it from the project's file): a team of them is an image
-//! project where no machine of it provides to others ([`super::plane`]).
+//! **One without a plane.** A project without a Management Plane has one
+//! administrator, who may do everything (the owner, D-20261225-0852, and
+//! again D-20261229-2152-16: several administrators without central
+//! administration are not needed); several are the plane's, whose atomos
+//! Identity admits them. [`beyond_the_one`] is that count, the one function
+//! both its callers ask: `atomos validate`, which refuses a file that
+//! admits a second person at that person's admission
+//! (`one_without_a_plane`), and `atomos admin add`, which refuses a grant
+//! that would make one before anything is written. It counts persons, as
+//! [`owners`] does: an administrator's renewed key is their own entry's,
+//! never a second person. Whether a project has a plane is its `plane`,
+//! the one field that writes it ([`super::plane`]); how many administrators
+//! it has never makes it need one.
+
+use std::fmt;
 
 use super::Project;
-use crate::error::Location;
+use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::administrators::{Administrator, is_owner};
 use crate::schema::at;
 
@@ -132,6 +143,120 @@ pub fn owners(list: &[Administrator]) -> Vec<Owner> {
             mail: entry.mail.value.clone(),
         })
         .collect()
+}
+
+/// A second person in force in a project without a Management Plane, which
+/// has one administrator (D-20261225-0852, D-20261229-2152-16).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Second {
+    /// The project's name.
+    pub project: String,
+    /// The administrator it has: the first entry in force.
+    pub one: String,
+    /// Where the file admits them.
+    pub one_at: Location,
+    /// The second person: the next entry in force, or the one being
+    /// admitted.
+    pub second: String,
+    /// Where the file admits them; none for one being admitted now.
+    pub second_at: Option<Location>,
+}
+
+/// The sentence both callers of [`beyond_the_one`] say.
+impl fmt::Display for Second {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (project, one, second) = (&self.project, &self.one, &self.second);
+        let is = if self.second_at.is_some() {
+            "is"
+        } else {
+            "would be"
+        };
+        write!(
+            formatter,
+            "{project} has no Management Plane, and a project without one has one \
+             administrator (D-20261229-2152-16), {one}, where {second} {is} a second: several \
+             administrators are a plane's, whose atomos Identity admits them (`plane`, Q-511)"
+        )
+    }
+}
+
+/// The one count of a project without a Management Plane (D-20261225-0852,
+/// D-20261229-2152-16): the second person `project` has in force -- the
+/// person `admitting` names, admitted now, where given and not in force
+/// already; otherwise the second entry an administrator admitted, in the
+/// list's order. None where the project writes a `plane`, whose Identity
+/// admits several, and none where one person at most is in force: each
+/// entry is one person, however many keys it renewed, so a key of one's
+/// own is never a second.
+#[must_use]
+pub fn beyond_the_one(project: &Project, admitting: Option<&str>) -> Option<Second> {
+    if project.plane.is_some() {
+        return None;
+    }
+    let in_force: Vec<(&str, Location)> = project
+        .administrators
+        .iter()
+        .filter_map(|entry| Some((entry.name.value.as_str(), at(&entry.admitted.as_ref()?.by))))
+        .collect();
+    let &(one, one_at) = in_force.first()?;
+    let now = admitting.filter(|name| in_force.iter().all(|(each, _)| each != name));
+    let (second, second_at) = if let Some(name) = now {
+        (name, None)
+    } else {
+        let &(second, written) = in_force.get(1)?;
+        (second, Some(written))
+    };
+    Some(Second {
+        project: project.name.value.clone(),
+        one: one.to_owned(),
+        one_at,
+        second: second.to_owned(),
+        second_at,
+    })
+}
+
+/// `project`, read from `path`, refused where [`beyond_the_one`] finds a
+/// second person in force: at that person's admission, beside the first's,
+/// the absent `plane` the other half -- until the project names one
+/// administrator, or sets up a plane.
+///
+/// # Errors
+///
+/// A [`Contradiction`] that names both persons and the way to several.
+pub(super) fn one_without_a_plane(project: &Project, path: &str) -> Result<(), Error> {
+    // Nobody is admitted now: a second found is written in the file.
+    let Some(
+        second @ Second {
+            second_at: Some(second_at),
+            ..
+        },
+    ) = beyond_the_one(project, None)
+    else {
+        return Ok(());
+    };
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: format!(
+            "{} admits {} beside {}, and writes no `plane`",
+            second.project, second.second, second.one
+        ),
+        primary: Anchor {
+            file: None,
+            location: second_at,
+            field: "administrators.admitted".to_owned(),
+            note: format!("{} admitted: a second person", second.second),
+        },
+        related: vec![Anchor {
+            file: None,
+            location: second.one_at,
+            field: "administrators.admitted".to_owned(),
+            note: format!("{} admitted: the project's one administrator", second.one),
+        }],
+        remedy: format!(
+            "{second} -- name one administrator, or set up a plane: the project's `plane`"
+        ),
+    }
+    .at())
 }
 
 /// [`Administration`] of `project`: none where it lists no administrator,

@@ -3,9 +3,15 @@
 //! `atomos key rotate` from the outside: a key the project derives made
 //! anew by its kind or its entry, what it issued made anew under it, and
 //! what is to be built again said; a secret a person put in, or a kind no
-//! machine of the project needs, refused before anything is asked.
+//! machine of the project needs, refused before anything is asked; and a
+//! successor's removal of the one gone told the command that makes each
+//! anew, read from the file as the removal leaves it (D-20261229-2152-16,
+//! -17).
 
-use crate::{PHRASE, Workspace, gw_with_a_tunnel, project_of_gw, pushed_on, run, stored};
+use crate::{
+    ADA, PHRASE, Workspace, as_its_bench, common, gw_with_a_tunnel, project_of_gw, pushed_on, run,
+    stored,
+};
 
 pub(super) fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again() {
     let at = gw_with_a_tunnel("rotated");
@@ -89,6 +95,100 @@ pub(super) fn rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_aga
     );
     let (ok, listed) = run(&at, &["vault", "list"], &[]);
     assert!(ok && listed.contains("token"), "{listed}");
+}
+
+/// Verifies: REQ-IDENTITY-329. Technique: scenario. Oracle: specification.
+///
+/// Ada's key is gone, the recovery key admitted bert as her successor, and
+/// bert removes her (D-20261229-2152-17): every key she could read is said
+/// with the command that makes it anew -- the project's derived keys read
+/// from its file as the removal leaves it, of one administrator, since the
+/// file before, of two persons without a plane, is one no machine reads
+/// (D-20261229-2152-16).
+pub(super) fn a_successor_removing_the_one_gone_is_told_how_each_derived_key_is_made_anew() {
+    // A project without a plane -- gw provides nothing -- whose gw takes
+    // pushed versions: its receiver's key is one the project derives.
+    let at = project_of_gw("successor-rotations");
+    let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
+    assert!(ok, "{said}");
+    pushed_on(&at, "gw", "wan");
+    as_its_bench(&at);
+    let (ok, said) = stored(
+        &at,
+        &["vault", "set", "gw.atomos.yaml", "pppoe-isp"],
+        (PHRASE, "hunter2"),
+    );
+    assert!(ok, "{said}");
+    let paper = at.join("paper.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "recovery", "--recovery-key-output", &paper],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    let (ok, said) = run(
+        &at,
+        &["--yes", "key", "rotate", "receiver", "--of", "gw"],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    std::fs::remove_file(common::administrator_key(&at)).expect("ada's key gone");
+    let bert = at.join(".bert/id_atomos");
+    common::asks(&at, &bert, "bert", PHRASE);
+    let fingerprint = common::opened(&bert)
+        .public()
+        .expect("public")
+        .fingerprint();
+    let (ok, said) = common::run_as(
+        &at,
+        &bert,
+        &[
+            "admin",
+            "add",
+            "bert",
+            "--recovery",
+            "--recovery-key-file",
+            &paper,
+            "--right=full",
+            "--fingerprint",
+            &fingerprint,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
+    // Two persons without a plane: the file before the removal is one no
+    // machine reads.
+    let file = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let read = atomos_config::project::read("atomos.project.yaml", &file)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let second = atomos_config::project::administration::beyond_the_one(&read, None);
+    assert_eq!(
+        second.map(|second| (second.one, second.second)),
+        Some(("ada".to_owned(), "bert".to_owned())),
+        "{file}"
+    );
+    let again = at.join("paper-again.txt").display().to_string();
+    let (ok, said) = common::run_as(
+        &at,
+        &bert,
+        &[
+            "admin",
+            "remove",
+            "ada",
+            "--rotate-recovery",
+            "--recovery-key-output",
+            &again,
+        ],
+        &[PHRASE],
+    );
+    assert!(ok && said.contains("Administrator removed"), "{said}");
+    assert!(
+        common::says_whole(
+            &said,
+            "made by atomos: `atomos key rotate receiver --of gw`"
+        ) && !common::says_whole(&said, "they do not read now"),
+        "{said}"
+    );
 }
 
 pub(super) fn the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it() {
