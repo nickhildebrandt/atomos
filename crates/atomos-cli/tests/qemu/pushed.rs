@@ -602,6 +602,38 @@ fn flipped_at(path: &Path, at: u64) {
     file.sync_all().expect("synced");
 }
 
+/// The SHA-256 of the file at `path`, read whole, as the writer hashes
+/// what came of a part.
+fn hashed(path: &Path) -> String {
+    let mut hashing = atomos_cryptography::digest::Hashing::content();
+    let mut file = std::fs::File::open(path).expect("the publication's copy");
+    hashing.update_from(&mut file).expect("read");
+    atomos_hexadecimal::encode(hashing.finish())
+}
+
+/// The writer's refusal of a system taken up at byte `from` whose whole
+/// hashed to `came` where the manifest says `said`, as the publication
+/// shows the machine's words for `update`: the writer's own error, said
+/// as the writer says it, quoted as every text of another is (§6b).
+fn refused_for_its_bytes(update: &Updated, from: u64, came: &str, said: &str) -> String {
+    let refusal = atomos_update::written::Error::Resumed {
+        part: "system",
+        from,
+        source: Box::new(atomos_update::written::Error::Unheld(
+            atomos_update::esp::Unheld::Hash {
+                part: "system",
+                came: came.to_owned(),
+                said: said.to_owned(),
+            },
+        )),
+    };
+    format!(
+        "flipped could not write {}: {}",
+        update.after,
+        atomos_terminal_text::Foreign::new(atomos_error::said(&refusal).as_bytes()).quoted()
+    )
+}
+
 /// Verifies: REQ-UPDATE-221, REQ-UPDATE-222, REQ-UPDATE-228. Technique: fault-injection, scenario. Oracle: observation.
 #[test]
 fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whole_after() {
@@ -618,23 +650,58 @@ fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whol
     let update = updated(&at, Update::AsBuilt);
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let ran = update.report(port);
+    assert_eq!(ran.version, update.before);
     cut_in_its_system(&update, &machine, port);
     let ([kept, ..], [system, ..]) = kept_parts_of(&update);
+    let signed = hashed(&kept);
     flipped_at(&kept, system - 1);
+    let changed = hashed(&kept);
     let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
-    // The writer's words, quoted as every text of another is (§6b).
-    let refused = format!(
-        "flipped could not write {}: \"the system taken up at byte ",
-        update.after
-    );
+    // Refused for its cause alone: the whole the rest made hashes to the
+    // changed copy's SHA-256, where the manifest says the copy's as it was
+    // signed -- words no other refusal says, the bytes on both sides
+    // computed here.
+    let (from, _) = taken_up_at(&publication, &update, system);
     assert!(
-        publication.contains(&refused)
-            && publication.contains("does not complete it as the manifest says"),
+        publication.contains(&refused_for_its_bytes(&update, from, &changed, &signed)),
         "{publication}"
     );
-    taken_up_at(&publication, &update, system);
+    // The machine's own record of it, and the machine as it was: the
+    // version it ran, by its root hash, nothing written and nothing
+    // waiting to start. The publication itself is the one it took last,
+    // recorded as a push of it passed the brake, before a byte was written
+    // (`atomos_update::published`), which the push after it continues.
+    let unwritten = plain(&machine.waiting_for(
+        "an entry of update-not-written",
+        Timeout::Answer.duration(),
+        |said| has_entry(&plain(said), "update-not-written", &[&changed, &signed]),
+    ));
+    assert_eq!(writes_said(&unwritten), 0, "{}", tail(&unwritten));
+    let kept_running = update.report(port);
+    assert_eq!(
+        (
+            kept_running.version,
+            kept_running.root_hash,
+            kept_running.pending,
+            kept_running
+                .published
+                .map(|taken| (taken.statement, taken.by, taken.version))
+        ),
+        (
+            ran.version,
+            ran.root_hash,
+            None,
+            Some((
+                update.pushed_statement(),
+                "tester".to_owned(),
+                update.after.clone()
+            ))
+        )
+    );
     flipped_at(&kept, system - 1);
+    assert_eq!(hashed(&kept), signed);
     let publishing = update.publishing(port);
     let ended = starting(&update.after);
     let (said, from) = reported_once_started(
