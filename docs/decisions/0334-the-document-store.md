@@ -12,7 +12,9 @@ path descriptors and on reuse): a confined app's name looked up beneath
 the directory's own descriptor, a name there already refused, a new one
 held to the file the store made; a confined app's path descriptor
 proving nothing; a document reused granting no `grant-permissions` not
-held already ·
+held already · **Amended** 2026-12-24 (fileservicegrants, laid after
+the rulings of 2026-12-31, which hold its other points): `AddFull`
+names each descriptor once ·
 **Paragraphs:** §3, §5, §12 ·
 Q-592 · builds on [decision 0227](0227-the-portal-front-end-is-atomos-s-own.md),
 [decision 0216](0216-a-peer-s-identity-by-its-pidfd.md) and
@@ -129,8 +131,14 @@ whose lower layer is a view, which an app with user namespaces of its own
 may mount (Chromium's own profile lends it nested user namespaces,
 Q-579). Asked on the store's one thread, any of them would stop every
 view and the bus, and a stacked view would wait on that very thread for
-ever. So each `Add` call's descriptors are told by a worker thread of
-their own (`atomos_document_store::inspection`), and the store goes on
+ever. So each `Add` call's descriptors -- each descriptor the call
+carries named at most once, `AddFull`'s array refused where it names one
+twice or one the call does not carry (amended 2026-12-24,
+fileservicegrants: a repeated index was bounded by nothing, so that one
+descriptor could be told as many times as the array is long; one past
+those carried the bus's reading refuses already, and the store refuses
+it again) -- are told by a worker thread of their own
+(`atomos_document_store::inspection`), and the store goes on
 answering everything -- the view a worker may be waiting on among it --
 and answers the call once the worker has. A call whose worker has not
 answered within 5 seconds is refused with `Failed`, saying its files did
@@ -348,6 +356,9 @@ bounded as above, and none of another's.
 
 ## Tests
 
+- The attack of fileservicegrants (2026-12-24): `AddFull` naming one
+  descriptor over and over (a breaker of the request reader, and the
+  fuzz seed `call-add-full-twice`).
 - Unit tests of the table (every caller kind against every rule, a
   target's name held to its descriptor, a moved and a removed directory,
   the limits, ids never twice), of the request reader (every method of
