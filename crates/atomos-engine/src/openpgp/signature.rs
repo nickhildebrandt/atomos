@@ -593,6 +593,10 @@ fn subpackets(area: &[u8]) -> Result<Vec<Field<'_>>, Error> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 pub(super) mod tests {
     use atomos_cryptography::digest::{
         Digesting, Revoking, Sha2, SignatureDigest, SignatureFormat, md5_listed,

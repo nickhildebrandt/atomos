@@ -371,7 +371,9 @@ pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> sup
         root: directory.join("root"),
         project_keys: keys.to_owned(),
     };
-    built.beside(name).expect("booted beside it")
+    built
+        .beside_by(name, crate::testing::enrolling::tests::a_run_s_signer())
+        .expect("booted beside it")
 }
 
 /// A directory of the test's own, with a db key in its `keys` and a
@@ -524,8 +526,7 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
     let mut image = wired("", "", Vec::new());
     image.hub = Some(hub());
     image.cluster = vec!["keeper".to_owned(), "db2".to_owned(), "node3".to_owned()];
-    let own =
-        crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
+    let own = crate::testing::enrolling::tests::enrolled_on_a_thread(&at.join("keys"), "files");
     let path = at.join("image.efi");
     let unbroken = std::collections::BTreeMap::new();
     let boot = super::Boot {
@@ -2702,7 +2703,7 @@ fn the_machine_under_test_is_the_hub_its_neighbour_s_world_names() {
     });
     let neighbours = [keeper];
     let image = wired("", "", Vec::new());
-    let own = crate::testing::enrolling::enrolled(Some(&at.join("keys")), "gw").expect("enrolled");
+    let own = crate::testing::enrolling::tests::enrolled_on_a_thread(&at.join("keys"), "gw");
     let path = at.join("image.efi");
     let unbroken = std::collections::BTreeMap::new();
     let boot = super::Boot {

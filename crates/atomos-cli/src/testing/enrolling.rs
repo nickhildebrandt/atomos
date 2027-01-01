@@ -15,10 +15,11 @@
 //! **What the test makes of an image is never signed with the db key**
 //! ([the UKI](../../../../docs/output/uki.md)): it carries a daemon that
 //! runs what it is asked, and every machine that trusts the db key would
-//! start it. It is signed with a key of the run's own instead,
-//! made for the machine in memory and gone with the run, whose certificate
-//! the firmware's db holds beside the db certificate -- and nothing else
-//! anywhere does. The prober, atomos's own, is signed with it too and starts
+//! start it. It is signed with a key of the run's own instead, made for
+//! the machine by a signer beside the run, `atomos __sign --test-run`
+//! ([`the_run_s_signer`]), in that process alone and gone with it, whose
+//! certificate the firmware's db holds beside the db certificate -- and
+//! nothing else anywhere does. The prober, atomos's own, is signed with it too and starts
 //! in the same firmware.
 //!
 //! **And it carries a signed PCR policy of keys of the run's own**
@@ -39,8 +40,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow};
-use atomos_engine::pcr_policy::PolicyKeys;
-use atomos_engine::secure_boot::Signer;
+use atomos_engine::signing::Signing;
 use atomos_image::load_option::LoadOption;
 use atomos_image::signed_data::Vouching;
 use atomos_output::Output;
@@ -51,11 +51,11 @@ use super::qemu::Firmware;
 /// The firmware that trusts a machine's project's db certificate, and the
 /// key of the run's own it trusts beside it.
 pub(crate) struct Enrolled {
-    /// The run's own key, which signs what the test makes of an image.
-    signer: Signer,
-    /// The run's own PCR policy keys, whose policy what the test makes of
-    /// an image carries.
-    policy: PolicyKeys,
+    /// The run's own keys, asked of the signer of the run
+    /// ([`the_run_s_signer`]): its db key, which signs what the test
+    /// makes of an image, and its two PCR policy keys, whose policy what the
+    /// test makes of an image carries.
+    signing: Signing,
     firmware: Firmware,
     /// The project's keys directory the certificate is in, which what is
     /// said names.
@@ -99,9 +99,9 @@ impl Enrolled {
     ///
     /// An image the policy or the signature cannot be put in.
     pub(crate) fn signed(&self, uki: &[u8]) -> Result<Vec<u8>, Error> {
-        let given = atomos_engine::deliver::with_policy(uki, &self.policy)
+        let given = atomos_engine::deliver::with_policy(uki, &self.signing)
             .context("giving the image the test made the run's own PCR policy")?;
-        (self.signer.sign(given)).context("signing the image the test made with the run's own key")
+        (self.signing.uki(given)).context("signing the image the test made with the run's own key")
     }
 }
 
@@ -155,16 +155,35 @@ pub(super) fn with_entry(variables: &[u8], entry: &LoadOption) -> Result<Vec<u8>
     Ok(store.bytes())
 }
 
+/// The signer a machine of a test run is enrolled with: this program again
+/// beside the run, `atomos __sign --test-run` (roadmap M15.155,
+/// [`crate::signer::beside_a_test_run`]), which makes the run's own keys
+/// in its process and answers what they make -- never a signer on a thread
+/// of the run's process, which only unit tests ask.
+///
+/// # Errors
+///
+/// A signer that could not be started.
+pub(crate) fn the_run_s_signer() -> Result<Signing, Error> {
+    crate::signer::beside_a_test_run().context("a signer of the run's own")
+}
+
 /// What the machine `display`, whose project's keys are in `keys`, is
 /// tested under: the firmware enrolling the project's db certificate and a
-/// key of the run's own, which signs the images the test makes for it.
+/// key of the run's own, which `signing`, the signer of the run
+/// ([`the_run_s_signer`]), holds and signs the images the test makes for
+/// it with.
 ///
 /// # Errors
 ///
 /// No keys directory named, or no db certificate in it; one that is no
-/// certificate of a key firmware verifies; a run's key OpenSSL could not
-/// make; or Debian's empty store that cannot be read or enrolled.
-pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, Error> {
+/// certificate of a key firmware verifies; a run's key the signer did not
+/// answer; or Debian's empty store that cannot be read or enrolled.
+pub(crate) fn enrolled(
+    keys: Option<&Path>,
+    display: &str,
+    signing: Signing,
+) -> Result<Enrolled, Error> {
     use crate::material::SECURE_BOOT_CERTIFICATE;
     let keys = keys.ok_or_else(|| {
         anyhow!(
@@ -187,8 +206,7 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
     })?;
     let project = Vouching::read_pem(&certificate)
         .with_context(|| format!("the db certificate in {}", keys.display()))?;
-    let signer = Signer::of_a_test_run().context("a key of the run's own")?;
-    let policy = PolicyKeys::generate().context("PCR policy keys of the run's own")?;
+    let run = signing.db().context("a key of the run's own")?;
     let blank = std::fs::read(atomos_qemu::VARIABLES)
         .context("reading OVMF's empty variables, which Debian's ovmf installs")?;
     // The keys directory's first certificate as PK, KEK and db, any other
@@ -197,7 +215,7 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
         .others()
         .iter()
         .map(atomos_image::signed_data::Signatory::certificate)
-        .chain([signer.certificate()])
+        .chain([run.certificate()])
         .collect();
     let variables =
         atomos_qemu::variables::enrolled(&blank, project.first().certificate(), &beside)
@@ -205,11 +223,10 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
     let signers = project
         .signatories()
         .map(atomos_image::signed_data::Signatory::pem)
-        .chain([signer.certificate_pem()])
+        .chain([run.pem()])
         .collect();
     Ok(Enrolled {
-        signer,
-        policy,
+        signing,
         firmware: Firmware::of(variables)?,
         keys: keys.to_owned(),
         project,
@@ -217,7 +234,8 @@ pub(crate) fn enrolled(keys: Option<&Path>, display: &str) -> Result<Enrolled, E
     })
 }
 
-/// As [`enrolled`], for the image `carried`, and said: what the test
+/// As [`enrolled`], for the image `carried`, under the signer of the run it
+/// starts ([`the_run_s_signer`]), and said: what the test
 /// derives from the keys directory, it says out loud (§6a). The boot loader
 /// the image is started by is held to the db certificate before anything
 /// boots: firmware that trusts another key would refuse it, which a boot
@@ -236,7 +254,21 @@ pub(super) fn told(
     (display, carried): (&str, &Carried),
     output: &Output,
 ) -> Result<Enrolled, Error> {
-    let enrolled = enrolled(keys, display)?
+    told_by(keys, (display, carried), output, the_run_s_signer()?)
+}
+
+/// [`told`], the run's keys held by `signing`.
+///
+/// # Errors
+///
+/// As [`told`].
+fn told_by(
+    keys: Option<&Path>,
+    (display, carried): (&str, &Carried),
+    output: &Output,
+    signing: Signing,
+) -> Result<Enrolled, Error> {
+    let enrolled = enrolled(keys, display, signing)?
         .starting(carried.image.entry.as_ref())
         .context(format!("{display}: the firmware it starts in"))?;
     if let Some(loader) = carried.loader() {
@@ -266,6 +298,10 @@ pub(super) fn told(
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 pub(crate) mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
@@ -273,7 +309,50 @@ pub(crate) mod tests {
     use atomos_output::Output;
     use atomos_qemu::variables::{GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE};
 
-    use super::{enrolled, told};
+    use super::{enrolled, told_by};
+
+    /// The signer of a run as a unit test asks it: on a thread of the
+    /// test's own ([`crate::signer::of_a_run`]), since the test's program
+    /// is no `atomos` to be started again as `atomos __sign`.
+    pub(crate) fn a_run_s_signer() -> atomos_engine::signing::Signing {
+        crate::signer::of_a_run().expect("the run's signer on a thread")
+    }
+
+    /// What the machine `display`, whose project's keys are in `keys`, is
+    /// tested under, the run's keys those of [`a_run_s_signer`].
+    pub(crate) fn enrolled_on_a_thread(keys: &Path, display: &str) -> super::Enrolled {
+        enrolled(Some(keys), display, a_run_s_signer()).expect("enrolled")
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: error guessing (the signer of a
+    /// run on a thread of the run's own process, as `atomos test` asked it
+    /// before the coordinator's ruling 2 (a) on the enginesigning review).
+    /// Oracle: specification. The signer a machine of a test run is
+    /// enrolled with is this program started again beside the run, `atomos
+    /// __sign --test-run`, and no thread of the run's process: started from
+    /// a unit test, whose program is no signer and ends refusing the
+    /// arguments, it is left unasked -- where one on a thread would have
+    /// answered the run's db certificate.
+    #[test]
+    fn a_machine_of_a_test_run_is_enrolled_with_a_signer_beside_the_run_never_on_a_thread() {
+        use atomos_engine::signing::Error;
+        use atomos_signer::protocol::Operation;
+        let signing = super::the_run_s_signer().expect("started");
+        let asked = signing
+            .db()
+            .map(drop)
+            .expect_err("no signer answers in a unit test");
+        assert!(
+            matches!(
+                asked,
+                Error::Unasked {
+                    asked: Operation::DbCertificate,
+                    ..
+                }
+            ),
+            "{asked:?}"
+        );
+    }
 
     /// A db key and its self-signed certificate in `keys`, as a build reads
     /// them: the key PKCS #8 in PEM, the builder's alone; the certificate's
@@ -405,8 +484,13 @@ pub(crate) mod tests {
         let output = Output::new(false);
         let path = keys.path().to_path_buf();
         let carried = crate::testing::tests::wired("", "", Vec::new());
-        let enrolled =
-            told(Some(path.as_path()), ("gw", &carried), &output).expect("its certificate");
+        let enrolled = told_by(
+            Some(path.as_path()),
+            ("gw", &carried),
+            &output,
+            a_run_s_signer(),
+        )
+        .expect("its certificate");
         let store = atomos_qemu::variables::read(enrolled.firmware().variables()).expect("a store");
         // Its machines' kernels are held to Secure Boot enforced, as its
         // store has it (decision 0063).
@@ -427,7 +511,7 @@ pub(crate) mod tests {
         let db = &store.find("db", IMAGE_SECURITY_DATABASE).expect("db").data;
         assert_eq!(&db[44..44 + der.len()], der.as_slice());
         let run = &db[44 + der.len() + 44..];
-        assert_eq!(run, enrolled.signer.certificate());
+        assert_eq!(run, enrolled.signing.db().expect("the run's").certificate());
         assert_ne!(run, der.as_slice(), "the run's own key is not the db key");
         assert_eq!(
             store
@@ -457,22 +541,14 @@ pub(crate) mod tests {
         let policy =
             atomos_image::uki::carried(&signed_image, atomos_image::uki::Section::PcrPublicKey)
                 .expect("a policy key");
-        assert_eq!(
-            policy,
-            enrolled
-                .policy
-                .key(atomos_image::pcr::Phase::Moment)
-                .public_pem()
-                .expect("public")
-        );
+        assert_eq!(policy, enrolled.signing.policy().expect("public").pem());
+        let given = atomos_engine::deliver::with_policy(&image, &enrolled.signing).expect("given");
         assert_eq!(
             atomos_image::uki::carried(&signed_image, atomos_image::uki::Section::PcrSignature)
                 .expect("signed"),
             enrolled
-                .policy
-                .signed(
-                    &atomos_engine::deliver::with_policy(&image, &enrolled.policy).expect("given")
-                )
+                .signing
+                .pcr_signature(&given)
                 .expect("signed")
                 .as_slice()
         );
@@ -500,8 +576,13 @@ pub(crate) mod tests {
         let mut carried = crate::testing::tests::wired("", "", Vec::new());
         let path = keys.path().to_path_buf();
         let output = Output::new(false);
-        let enrolled =
-            told(Some(path.as_path()), ("gw", &carried), &output).expect("its certificate");
+        let enrolled = told_by(
+            Some(path.as_path()),
+            ("gw", &carried),
+            &output,
+            a_run_s_signer(),
+        )
+        .expect("its certificate");
         assert_eq!(
             read(enrolled.firmware().variables())
                 .expect("a store")
@@ -510,9 +591,14 @@ pub(crate) mod tests {
             "an image that needs no entry"
         );
         carried.image.entry = Some(entry.clone());
-        let firmware = told(Some(path.as_path()), ("gw", &carried), &output)
-            .expect("its certificate")
-            .firmware;
+        let firmware = told_by(
+            Some(path.as_path()),
+            ("gw", &carried),
+            &output,
+            a_run_s_signer(),
+        )
+        .expect("its certificate")
+        .firmware;
         let store = read(firmware.variables()).expect("a store");
         // Its machines are held to what the store with the entry says of
         // Secure Boot, read again from it: enforced, as before.
@@ -588,7 +674,7 @@ pub(crate) mod tests {
         let carried = crate::testing::tests::wired("", "", Vec::new());
         let said = format!(
             "{:#}",
-            told(None, ("gw", &carried), &output)
+            told_by(None, ("gw", &carried), &output, a_run_s_signer())
                 .err()
                 .expect("no keys")
         );
@@ -603,9 +689,14 @@ pub(crate) mod tests {
         let path = keys.path().to_path_buf();
         let said = format!(
             "{:#}",
-            told(Some(path.as_path()), ("gw", &carried), &output)
-                .err()
-                .expect("no certificate in them")
+            told_by(
+                Some(path.as_path()),
+                ("gw", &carried),
+                &output,
+                a_run_s_signer()
+            )
+            .err()
+            .expect("no certificate in them")
         );
         assert!(
             said.starts_with(&format!(
@@ -621,7 +712,9 @@ pub(crate) mod tests {
             .expect("written");
         let said = format!(
             "{:#}",
-            enrolled(Some(keys.path()), "gw").err().expect("refused")
+            enrolled(Some(keys.path()), "gw", a_run_s_signer())
+                .err()
+                .expect("refused")
         );
         assert!(
             said.starts_with(&format!("the db certificate in {}", keys.path().display())),
@@ -643,7 +736,7 @@ pub(crate) mod tests {
         a_db_key(theirs.path());
         let signer = |keys: &Path| {
             let read = |name| std::fs::read_to_string(keys.join(name)).expect("written");
-            atomos_engine::secure_boot::Signer::new(
+            atomos_build_signer::secure_boot::DbKey::new(
                 &read("secure-boot-db.key"),
                 &read("secure-boot-db.crt"),
             )
@@ -657,7 +750,12 @@ pub(crate) mod tests {
                 name: "atomos_20261213t0900z.conf".to_owned(),
                 loader: signer(keys).sign(an_image()).expect("signed"),
             });
-            let told = told(Some(path.as_path()), ("gw", &carried), &output);
+            let told = told_by(
+                Some(path.as_path()),
+                ("gw", &carried),
+                &output,
+                a_run_s_signer(),
+            );
             assert_eq!(told.is_ok(), holds, "signed with {}", keys.display());
             if let Err(error) = told {
                 let said = atomos_error::said(error.as_ref());

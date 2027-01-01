@@ -61,6 +61,9 @@ atomos-test-world = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The keys a test's image is signed with, held by a signer of the test's
+# own on a thread, as a build asks its signer (roadmap M15.155).
+atomos-build-signer = { workspace = true }
 # A test image's digest, as the golden keeps it (decision 0074).
 atomos-cryptography = { workspace = true }
 # A measured program's section, by the name the one reader of ELF finds

@@ -181,7 +181,7 @@ pub enum Fitting {
     /// is made from covers bytes a test image no longer has, so `.pcrpkey`
     /// and `.pcrsig` are left out, and the archive of the `ready` phase's
     /// key taken from the end of its initramfs
-    /// (`atomos_engine::pcr_policy::unlaid`), until a test that boots the TPM
+    /// (`atomos_image::pcr::unlaid`), until a test that boots the TPM
     /// path gives it a policy of keys of the run's own
     /// (`atomos_engine::deliver::with_policy`).
     Policy,

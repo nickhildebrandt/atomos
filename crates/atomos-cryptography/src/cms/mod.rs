@@ -265,6 +265,10 @@ fn indirect_data(hash: &[u8; 32]) -> Vec<u8> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 mod tests {
     use super::{
         COMPOSITE, Content, ContentType, Identifier, Signer, digest_arcs, digest_of, indirect_data,
