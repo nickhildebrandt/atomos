@@ -4560,20 +4560,22 @@ inherited from the workspace, each by the crate it is:
   saves, the Document Scanner's documents, Files' conversions -- is
   written by it, and nothing else writes a PDF.
 - `atomos-dhcp` depends on nothing of this project but `atomos-error`,
-  which says a refused option with its causes, `atomos-dns`, which
-  reads and writes option 119's names, `atomos-publicsuffix`, whose
-  suffixes a lease refuses as search domains, `atomos-cryptography`,
-  whose seeded stream link-local's candidates and a foreign network's
-  order of options are drawn from (rule 28 of §5d), `atomos-ip-address`,
-  by whose prefixes and scopes a lease's addresses and routes are judged
-  (decision 0364), and `atomos-packet`, whose IPv4, UDP and ARP headers and
-  checksum a message and a probe travel in (decision 0440). It decides and does
-  nothing -- no socket, no clock, no randomness of its own (decision 0137)
-  --, so that the Network Manager's engines, `atomos-testd`'s DHCP server
-  and the installer's probe speak one codec and whoever runs it inherits
-  through it nothing it does not reach already; `atomos-testd` depends on
-  it for the server a breaker or the prober stands for and the frames the
-  prober floods with.
+  which says a refused option with its causes, `atomos-dns`, which reads
+  and writes option 119's names, `atomos-publicsuffix`, whose suffixes a
+  lease refuses as search domains, `atomos-syscall-process`, whose seeded
+  stream link-local's candidates and a foreign network's order of options
+  are drawn from (rule 28 of §5d), `atomos-ip-address`, by whose prefixes
+  and scopes a lease's addresses and routes are judged (decision 0364),
+  `atomos-packet`, whose IPv4, UDP and ARP headers and checksum a message
+  and a probe travel in (decision 0440), `atomos-uri`, whose one reader of
+  URI references reads a captive portal's address, and `atomos-checksum`,
+  whose one FNV-1a draws the server's first choice of a client's address
+  (roadmap M0.296). It decides and does nothing -- no socket, no clock, no
+  randomness of its own (decision 0137) --, so that the Network Manager's
+  engines, `atomos-testd`'s DHCP server and the installer's probe speak
+  one codec and whoever runs it inherits through it nothing it does not
+  reach already; `atomos-testd` depends on it for the server a breaker or
+  the prober stands for and the frames the prober floods with.
 - `atomos-accounts` depends on nothing of this project ([decision
   0290](docs/decisions/0290-one-reader-of-the-account-databases.md)): it
   reads a line of passwd(5) or group(5) as text and opens no file, so

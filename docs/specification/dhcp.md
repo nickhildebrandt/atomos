@@ -3,14 +3,14 @@
 The requirements of atomos's DHCPv4 codec -- `atomos-dhcp` (decision 0137):
 its messages and options, the IPv4 and UDP around them on a packet socket,
 and ARP's packets, which the Network Manager's client, the test harness's
-server and the installer's probe share -- each once, with a stable
-identifier that is never reused (decision 0259, proposed: the test
-strategy's specification, a page per area). Each row is written as [the
-specification's README](README.md) says; this page's ids are `REQ-DHCP-<n>`.
-A machine's first untrusted packet is a DHCP message from anybody on its
-link, read here, and what is written here is what the machine sends before
-it has an address: a writer that stops on a length is a client that stops,
-so its bounds are major.
+server and the installer's probe share -- and of its server (decision
+0292), each once, with a stable identifier that is never reused (decision
+0259, proposed: the test strategy's specification, a page per area). Each
+row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-DHCP-<n>`. A machine's first untrusted packet is a
+DHCP message from anybody on its link, read here, and what is written
+here is what the machine sends before it has an address: a writer that
+stops on a length is a client that stops, so its bounds are major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -18,3 +18,9 @@ so its bounds are major.
 | REQ-DHCP-2 | When `atomos-dhcp` has read a datagram, it shall write it again as a datagram that reads back as the same addresses and payload. | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) (one codec, both sides) | in force | functional.correctness | major | test: property; analysis: fuzz target `read_dhcp4_datagram` |
 | REQ-DHCP-3 | If bytes are no IPv4 UDP datagram a stack would deliver (shorter than their headers or the length they say, not IPv4 or a header under 20 bytes, a header checksum that does not hold, a fragment, not UDP, a UDP length that disagrees with the packet's, or a UDP checksum that does not hold where the kernel says it is ready), then `atomos-dhcp`'s reader shall refuse them, naming which. | RFC 791, RFC 768, packet(7); [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | in force | security.integrity | major | test: partition, boundary, decision-table, property; analysis: fuzz target `read_dhcp4_datagram` |
 | REQ-DHCP-4 | `atomos-dhcp` shall write a datagram as n-dhcp4 and systemd-networkd do: a header without options, DSCP's class selector 6, Don't Fragment, a time to live of 64, the header's and UDP's checksums computed, and a UDP checksum that computes to nought sent as all ones. | RFC 791, RFC 768, RFC 2474, RFC 6864; [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | in force | compatibility | minor | test: partition, boundary |
+| REQ-DHCP-5 | When the server is asked in INIT-REBOOT for an address, it shall judge the address's network first: it shall refuse an address of another network with a DHCPNAK whatever its record of the client, and it shall not answer a client it has no record of on its own network. | RFC 2131 §4.3.2; [0292](../decisions/0292-atomos-s-own-dhcpv4-server-in-place-of-kea.md) (point 1, amended 2026-12-31: dhcp-1, D-20261231-1108-3) | in force | functional.correctness | major | test: decision-table, differential |
+| REQ-DHCP-6 | When the server refuses a request, its DHCPNAK shall carry a Message option of one short line of ASCII that names the kind of refusal: an address of another network, one it does not lease, none left, an address in use, a card at its most leases, or its lease records away. | RFC 2131 §4.3.2, Table 3; [0292](../decisions/0292-atomos-s-own-dhcpv4-server-in-place-of-kea.md) (points 1 and 6) | in force | functional.correctness | minor | test: partition, boundary, scenario, differential |
+| REQ-DHCP-7 | The server shall write a reply's options in the order the client's Parameter Request List names them, each at its first mention, and those the list does not name after them, in the server's own order. | RFC 2132 §9.8; [0292](../decisions/0292-atomos-s-own-dhcpv4-server-in-place-of-kea.md) (point 1: RFC 2132's options) | in force | functional.correctness | minor | test: partition, property |
+| REQ-DHCP-8 | When a client sends its identifier (option 61), the server shall echo it in every DHCPOFFER, DHCPACK and DHCPNAK it answers the client with, and send none where the client sent none. | RFC 6842 §3; [0292](../decisions/0292-atomos-s-own-dhcpv4-server-in-place-of-kea.md) (point 1: the client's identifier echoed) | in force | functional.correctness | major | test: partition, differential |
+| REQ-DHCP-9 | The server shall answer each message of RFC 2131 section 4.3 -- a discovery, a request in each of its four states, an inform, a release and a decline -- with the kind, the destination and the options Kea 2.6 answers it with, but where a clause of RFC 2131 or of decision 0292 decides otherwise and the differential lists it. | RFC 2131 §4.1, §4.3, Table 3; [0292](../decisions/0292-atomos-s-own-dhcpv4-server-in-place-of-kea.md) | in force | compatibility | major | test: differential |
+| REQ-DHCP-10 | When the server looks for an address for a new client from the client's place in the part of the range it serves, it shall draw that place from the workspace's one FNV-1a of 64 bits of the client's key, reduced to the size of that part. | [0292](../decisions/0292-atomos-s-own-dhcpv4-server-in-place-of-kea.md) (point 2, amended 2026-12-31 on coretech-r121); roadmap M0.296 | in force | functional.correctness | minor | test: partition |
