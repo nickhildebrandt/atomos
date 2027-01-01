@@ -193,6 +193,7 @@ fn of_the_machine(check: &Check) -> &'static [Outcome] {
         | Check::FileMatchesSource { .. }
         | Check::HardwareSeen { .. }
         | Check::MemoryPeak { .. }
+        | Check::PodsTasks { .. }
         | Check::ArtefactExists { .. }
         | Check::TimeZoneIs { .. }
         | Check::ConsoleKeymapIs { .. }
