@@ -4,6 +4,13 @@
 //! 39) -- the one way an error becomes text, for a program's last word, a
 //! line for the journal, a refusal in a report, a test's failure.
 //!
+//! ## An error made
+//!
+//! Every error type of the workspace is declared in [`error!`], which
+//! writes its `Display`, its `Error` and its `From` from the declaration
+//! (§5d rule 22, decision 0455); the command line's error, with what was
+//! being done said over it, is [`Error`], and [`Context`] says it.
+//!
 //! ## Why it is a crate of its own
 //!
 //! Every crate says its errors this way, and the CI's driver among them;
@@ -25,6 +32,22 @@
 //! reader beneath the journal's crate too -- says it of its own type.
 
 #![forbid(unsafe_code)]
+
+mod context;
+mod made;
+
+pub use context::{Context, Error};
+#[doc(hidden)]
+pub use made::{Beneath, Boxed, Cause, Held, Optional, OptionalBox, Present};
+
+/// The four ways a field is returned as an error's `source()`, brought
+/// into scope together by the code [`error!`] writes: a glob of them is
+/// used whenever one of them is. Public because [`error!`] expands to it
+/// in its caller's crate.
+#[doc(hidden)]
+pub mod sources {
+    pub use crate::made::{Boxed as _, Optional as _, OptionalBox as _, Present as _};
+}
 
 /// On whose side the fault behind an error of a connection lies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,17 +224,21 @@ mod tests {
         }
     }
 
-    #[derive(Debug, thiserror::Error)]
-    #[error("the vault does not open")]
-    struct Refused(#[source] std::io::Error);
+    crate::error! {
+        #[error("the vault does not open")]
+        #[derive(Debug)]
+        struct Refused(#[source] std::io::Error);
+    }
 
-    #[derive(Debug, thiserror::Error)]
-    #[error("the keyring stopped")]
-    struct Stopped(#[source] Refused);
+    crate::error! {
+        #[error("the keyring stopped")]
+        #[derive(Debug)]
+        struct Stopped(#[source] Refused);
+    }
 
     /// A layer as another crate may write one: its source in its message,
     /// and returned as `source()` too -- by hand, as §6 lets no error of
-    /// atomos's own be written.
+    /// atomos's own be written, and as `error!` writes none.
     #[derive(Debug)]
     struct Repeating(Refused);
 
@@ -227,9 +254,11 @@ mod tests {
         }
     }
 
-    #[derive(Debug, thiserror::Error)]
-    #[error("the build stopped")]
-    struct Halted(#[source] Repeating);
+    crate::error! {
+        #[error("the build stopped")]
+        #[derive(Debug)]
+        struct Halted(#[source] Repeating);
+    }
 
     #[test]
     fn a_failure_is_said_with_each_cause_under_it_once() {
@@ -252,11 +281,13 @@ mod tests {
         );
     }
 
-    /// A layer that names where it failed, its path ending in a word its
-    /// cause's message is.
-    #[derive(Debug, thiserror::Error)]
-    #[error("the cache at /var/cache/gone")]
-    struct Placed(#[source] Refused);
+    crate::error! {
+        /// A layer that names where it failed, its path ending in a word its
+        /// cause's message is.
+        #[error("the cache at /var/cache/gone")]
+        #[derive(Debug)]
+        struct Placed(#[source] Refused);
+    }
 
     #[test]
     fn a_cause_a_layer_further_up_happens_to_contain_is_still_said() {
