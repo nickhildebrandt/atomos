@@ -1350,7 +1350,9 @@ pub(crate) fn the_sound_services_run_confined(desktop: &Desktop) {
 /// clients bound to PipeWire started again with it, all three serving,
 /// and the tone plays through the card again (the coordinator, 2026-12-27:
 /// the crash case proven on a machine). The kill is the person's own: the
-/// service runs as her, as a crash of its own would end it.
+/// service runs as her, as a crash of its own would end it. That it came
+/// back is read from the journal: the kernel writes into the serial line's
+/// lines. Escape: ESC-90.
 pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
     let units = ada_s_sound_units(desktop);
     let tenths = Timeout::Answer.duration().as_millis() / 100;
@@ -1358,7 +1360,7 @@ pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
         let process = format!("systemctl show -p MainPID --value {unit}");
         let before = desktop.as_root(&process);
         the_idle_graph_suspends(desktop);
-        let from = desktop.machine.said().len();
+        let from = desktop.synced_cursor();
         let played = desktop.as_ada(&format!(
             "started=$(date +%s%N)\n\
              timeout {} pw-play {TONE_FILE} > player.log 2>&1 & playing=$!\n\
@@ -1397,16 +1399,14 @@ pub(crate) fn a_killed_sound_server_comes_back(desktop: &Desktop) {
             "the player neither went on nor said why it ended, when {unit} was killed:\n{played}"
         );
         // The system's manager's word of the unit started again -- its
-        // `Restart=always` -- which the journal carries to the console:
-        // waited for as QEMU writes the serial line.
+        // `Restart=always` -- asked of the journal, which keeps it whole:
+        // on the serial line the kernel's own lines are written into the
+        // middle of it (an audit record cut it in two, 2027-01-01).
         let started = format!("Started {unit}");
-        let _ = desktop.machine.waiting_for(
-            &format!("{started:?} after the kill: the system's manager started {unit} again"),
+        let _ = desktop.line_of(
+            &format!("--after-cursor='{from}' _PID=1 UNIT={unit}"),
+            |line| line.contains(&started),
             Timeout::Start.duration(),
-            |said| {
-                said.get(said.floor_char_boundary(from)..)
-                    .is_some_and(|since| since.contains(&started))
-            },
         );
         the_card_is_the_default(desktop);
         let after = desktop.as_root(&process);
