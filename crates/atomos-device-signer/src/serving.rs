@@ -7,20 +7,45 @@
 //! connection is accepted, its caller judged before a byte of it is read --
 //! the unit of the system's manager whose own group holds the process the
 //! kernel names (`atomos-peer`) --, its one request read, one record of a
-//! `SOCK_SEQPACKET` socket, within [`PATIENCE`], judged against the admissions, done, and
+//! `SOCK_SEQPACKET` socket, judged against the admissions, done, and
 //! answered. The signer ends once no connection came for [`IDLE`]: systemd
 //! starts it again for the next, and an image whose caller is done holds no
 //! idle process with the TPM open.
+//!
+//! **What a caller can hold open, and what it cannot.** [`PATIENCE`] bounds
+//! the waits on the caller alone: the request's read, from the accept on,
+//! and then the answer's write, from when it is written, each on its own.
+//! The TPM's work between them is the signer's and is bounded by its own
+//! attempts (`atomos_cryptography::tpm`: a policy session a measurement
+//! broke started again at most 30 times): a deadline set at the accept
+//! over the whole exchange let a slow start's retries spend it, and the
+//! answer's write then timed out untried -- what the TPM signed was lost
+//! and the caller read an empty record (`ce31ffc8c9a`'s QEMU signer tests,
+//! 4 of 12 red, 2027-01-01). A caller that says nothing is still let go
+//! after [`PATIENCE`]; one that never reads its answer holds nothing: a
+//! record written on a connected `SOCK_SEQPACKET` socket waits only for
+//! the writer's own send buffer (`sock_alloc_send_pskb`), which one
+//! answer never fills, and never for the peer's queue, which Linux does
+//! not count for a connected pair (`unix_dgram_sendmsg`).
+//!
+//! **An answer is said once it is given.** The journal is told an
+//! operation was done only once its answer was written; an answer that
+//! could not be written is said as lost, naming the act and why
+//! ([`DEVICE_SIGNER_ANSWER_LOST`]). A caller that asks again is done for
+//! again, and nothing of the lost answer stays: the signer keeps no state,
+//! and its operations leave none in the TPM -- a key made is kept by its
+//! caller alone, never loaded or made persistent there, and a signature or
+//! a quote counts nothing.
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_cryptography::tls::Uninterrupted;
+use atomos_cryptography::tls::{Clock, Monotonic, Uninterrupted};
 use atomos_journal::Priority;
 use atomos_journal::message::device_signer::{
-    DEVICE_SIGNER_OPERATION_DONE, DEVICE_SIGNER_OPERATION_REFUSED,
+    DEVICE_SIGNER_ANSWER_LOST, DEVICE_SIGNER_OPERATION_DONE, DEVICE_SIGNER_OPERATION_REFUSED,
 };
 use atomos_signer::admission::Admissions;
 use atomos_signer::protocol::{Answer, Operation, Request};
@@ -30,16 +55,18 @@ use atomos_syscall::time::Timespec;
 use crate::journal::caller_refused;
 use crate::operations::Machine;
 
-/// How long a caller has to send its request.
+/// How long a caller has to send its request, and then to take its
+/// answer: each wait on the caller's, never the signer's own work.
 pub const PATIENCE: Duration = Duration::from_secs(5);
 
 /// How long the signer waits for a connection before it ends.
 pub const IDLE: Duration = Duration::from_secs(30);
 
-/// The signer: its socket, whom it admits, where it reads who asks, and the
-/// machine it does what is asked on.
+/// The signer: its socket, whom it admits, where it reads who asks, the
+/// machine it does what is asked on, and the clock its waits on a caller
+/// are reckoned on.
 #[derive(Debug)]
-pub struct Signer {
+pub struct Signer<C = Monotonic> {
     /// systemd's listening socket.
     listener: UnixListener,
     /// The image's admissions.
@@ -48,6 +75,9 @@ pub struct Signer {
     processes: PathBuf,
     /// The machine.
     machine: Machine,
+    /// The machine's monotonic clock; a test's, which moves the time the
+    /// TPM's work takes.
+    clock: C,
 }
 
 /// What a connection came to, as the journal is told it.
@@ -76,6 +106,23 @@ impl Signer {
             admissions,
             processes,
             machine,
+            clock: Monotonic,
+        }
+    }
+}
+
+impl<C: Clock + Clone> Signer<C> {
+    /// The same signer, its waits on a caller reckoned on `clock`: a test's,
+    /// on which the TPM's work takes as long as the test dates it
+    /// (CONTRIBUTING.md §5d rule 44).
+    #[must_use]
+    pub fn with_clock<D: Clock + Clone>(self, clock: D) -> Signer<D> {
+        Signer {
+            listener: self.listener,
+            admissions: self.admissions,
+            processes: self.processes,
+            machine: self.machine,
+            clock,
         }
     }
 
@@ -172,7 +219,8 @@ impl Signer {
         Ok(count > 0)
     }
 
-    /// One connection: judged, read, done, answered.
+    /// One connection: judged, read, done, answered, and what it came to
+    /// -- an operation said done only once its answer was given.
     #[must_use]
     pub fn answered(&self, stream: UnixStream) -> Served {
         let judged =
@@ -196,8 +244,9 @@ impl Signer {
             Some(unit) => format!("{unit} (process {pid})"),
             None => format!("process {pid}, in no unit of the system's manager,"),
         };
-        let mut connection = Uninterrupted::new(stream, PATIENCE);
-        connection.set_deadline(Some(std::time::Instant::now() + PATIENCE));
+        let mut connection = Uninterrupted::new(stream, PATIENCE).with_clock(self.clock.clone());
+        // The request's wait, from the accept on.
+        connection.set_deadline(Some(self.clock.now() + PATIENCE));
         // Whoever may ask for nothing is refused before its request is
         // read: it never holds the one connection the signer answers at a
         // time for as long as a request may take to come.
@@ -208,15 +257,15 @@ impl Signer {
         });
         if !admitted_to_any {
             let line = format!("{caller} is not admitted to any operation: refused, unread");
-            answered_unread(&mut connection, &Answer::Refused(line.clone()));
-            return caller_refused(line);
+            let told = self.answered_unread(&mut connection, &Answer::Refused(line.clone()));
+            return said_as(told, caller_refused(line));
         }
         let request = match read(&mut connection) {
             Ok(request) => request,
             Err(error) => {
                 let line = format!("{caller} sent no request: {}", atomos_error::said(&error));
-                answer(&mut connection, &Answer::Refused(line.clone()));
-                return caller_refused(line);
+                let told = self.answer(&mut connection, &Answer::Refused(line.clone()));
+                return said_as(told, caller_refused(line));
             }
         };
         let operation = request.operation();
@@ -226,60 +275,103 @@ impl Signer {
         if !admitted {
             let line =
                 format!("{caller} asked for {operation}, and is not admitted to it: refused");
-            answer(&mut connection, &Answer::Refused(line.clone()));
-            return caller_refused(line);
+            let told = self.answer(&mut connection, &Answer::Refused(line.clone()));
+            return said_as(told, caller_refused(line));
         }
-        let (served, said) = match self.machine.done(&request) {
-            Ok(done) => (
-                Served {
+        match self.machine.done(&request) {
+            // Said done only once it is answered.
+            Ok(done) => match self.answer(&mut connection, &done) {
+                Ok(()) => Served {
                     priority: Priority::Info,
                     message: &DEVICE_SIGNER_OPERATION_DONE,
                     line: format!("{caller} asked for {operation}: done"),
                 },
-                done,
-            ),
+                Err(why) => lost(
+                    &format!("{caller} asked for {operation}, which the TPM did"),
+                    &why,
+                ),
+            },
             Err(refusal) => {
                 let why = atomos_error::said(&refusal);
-                (
+                let line = format!("{caller} asked for {operation}: refused, {why}");
+                let told = self.answer(&mut connection, &Answer::Refused(why));
+                said_as(
+                    told,
                     Served {
                         priority: Priority::Warning,
                         message: &DEVICE_SIGNER_OPERATION_REFUSED,
-                        line: format!("{caller} asked for {operation}: refused, {why}"),
+                        line,
                     },
-                    Answer::Refused(why),
                 )
             }
-        };
-        answer(&mut connection, &said);
-        served
+        }
+    }
+
+    /// `said` written on `connection`, within [`PATIENCE`] from now: the
+    /// caller's wait to take it, on its own, whatever the request's read or
+    /// the TPM's work took before.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unencoded`] where the answer is no record of the protocol,
+    /// [`Error::Unsent`] where the caller was gone or took nothing in time.
+    fn answer(&self, connection: &mut Answered<C>, said: &Answer) -> Result<(), Error> {
+        connection.set_deadline(Some(self.clock.now() + PATIENCE));
+        let record = said.encoded().map_err(Error::Unencoded)?;
+        connection.write_all(&record).map_err(Error::Unsent)
+    }
+
+    /// `said` written on `connection` whose request is not read, and the
+    /// connection left so that the answer reaches the caller: its reading
+    /// shut, so that nothing more comes, and what came before taken off,
+    /// which then ends at once -- a socket closed with a record unread
+    /// resets its peer, whose answer is lost with it (Linux's
+    /// `unix_release_sock`).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::answer`].
+    fn answered_unread(&self, connection: &mut Answered<C>, said: &Answer) -> Result<(), Error> {
+        let told = self.answer(connection, said);
+        let _shut = connection.get_ref().shutdown(std::net::Shutdown::Read);
+        while matches!(connection.read(&mut [0; 1]), Ok(1..)) {}
+        told
+    }
+}
+
+/// A connection the signer answers, its waits on the caller reckoned on
+/// `C`.
+type Answered<C> = Uninterrupted<UnixStream, C>;
+
+/// What the journal is told of a refusal: `served`, where the refusal was
+/// given; where it was not, that it was lost, its line the act.
+fn said_as(told: Result<(), Error>, served: Served) -> Served {
+    match told {
+        Ok(()) => served,
+        Err(why) => lost(&served.line, &why),
+    }
+}
+
+/// An answer to `act` not given, and why ([`DEVICE_SIGNER_ANSWER_LOST`]).
+fn lost(act: &str, why: &Error) -> Served {
+    Served {
+        priority: Priority::Warning,
+        message: &DEVICE_SIGNER_ANSWER_LOST,
+        line: format!(
+            "{act}, and the answer could not be given: {}",
+            atomos_error::said(why)
+        ),
     }
 }
 
 /// The one request on `connection`: its first record.
-fn read(connection: &mut Uninterrupted<UnixStream>) -> Result<Request, Error> {
+fn read<C: Clock>(connection: &mut Answered<C>) -> Result<Request, Error> {
     let record = atomos_signer::client::record_of(connection).map_err(Error::Unreceived)?;
     Ok(Request::read(&record)?)
 }
 
-/// `said` written on `connection`; a caller gone before it is answered
-/// loses only its answer.
-fn answer(connection: &mut Uninterrupted<UnixStream>, said: &Answer) {
-    let _gone: Result<std::io::Result<()>, _> =
-        said.encoded().map(|record| connection.write_all(&record));
-}
-
-/// `said` written on `connection` whose request is not read, and the
-/// connection left so that the answer reaches the caller: its reading shut,
-/// so that nothing more comes, and what came before taken off, which then
-/// ends at once -- a socket closed with a record unread resets its peer,
-/// whose answer is lost with it (Linux's `unix_release_sock`).
-fn answered_unread(connection: &mut Uninterrupted<UnixStream>, said: &Answer) {
-    answer(connection, said);
-    let _shut = connection.get_ref().shutdown(std::net::Shutdown::Read);
-    while matches!(connection.read(&mut [0; 1]), Ok(1..)) {}
-}
-
-/// Why a request or the image's admissions could not be read.
+/// Why a request or the image's admissions could not be read, or an answer
+/// not given.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The connection brought no record.
@@ -288,6 +380,12 @@ pub enum Error {
     /// Its record is no request of the protocol.
     #[error(transparent)]
     Unread(#[from] atomos_signer::protocol::Unread),
+    /// The answer is no record of the protocol.
+    #[error("the answer is no record of the protocol")]
+    Unencoded(#[source] atomos_signer::protocol::Unread),
+    /// The caller was gone, or took nothing in time.
+    #[error("the caller did not take it")]
+    Unsent(#[source] std::io::Error),
     /// The image's admissions could not be read.
     #[error("{} could not be read", path.display())]
     Unopened {
@@ -466,6 +564,43 @@ mod tests {
                 "device-signer-caller-refused",
             ],
             "{said:?}"
+        );
+    }
+
+    /// Verifies: REQ-TPM-37. Technique: fault-injection. Oracle:
+    /// specification. An answer longer than the protocol carries is never
+    /// sent cut short: nothing is written, and it is said lost, naming the
+    /// act and why, as any answer not given.
+    #[test]
+    fn an_answer_the_protocol_cannot_carry_is_not_given_and_said_lost_with_why() {
+        use std::io::Read as _;
+        let directory = atomos_testkit::shallow::directory("signer-serving").expect("a directory");
+        let listener = std::os::unix::net::UnixListener::bind(directory.path().join("socket"))
+            .expect("listening");
+        let signer = signer(listener, directory.path());
+        let (mine, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let mut connection = atomos_cryptography::tls::Uninterrupted::new(mine, super::PATIENCE);
+        let unsent = signer
+            .answer(
+                &mut connection,
+                &atomos_signer::protocol::Answer::Signed(vec![0; 5000]),
+            )
+            .expect_err("not given");
+        assert!(matches!(unsent, Error::Unencoded(_)), "{unsent:?}");
+        drop(connection);
+        let mut written = Vec::new();
+        (&theirs).read_to_end(&mut written).expect("the end");
+        assert!(written.is_empty(), "{written:?}");
+        let said = super::lost(
+            "a.service (process 1) asked for attestation.quote, which the TPM did",
+            &unsent,
+        );
+        assert_eq!(said.message.id, "device-signer-answer-lost");
+        assert_eq!(
+            said.line,
+            "a.service (process 1) asked for attestation.quote, which the TPM did, and the \
+             answer could not be given: the answer is no record of the protocol: a field of \
+             5000 bytes, more than the 4200 it may be"
         );
     }
 
