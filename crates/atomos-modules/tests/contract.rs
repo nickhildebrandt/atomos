@@ -783,6 +783,7 @@ const ROWS: &[Row] = &[
             "services:device_rules",
             "services:requires/",
             "services:memory/",
+            "services:tasks/",
         ]),
         oracle: Tests(&[
             "systemd_verifies_the_unit_a_service_is_written_as",

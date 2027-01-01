@@ -51,7 +51,6 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         "exhaustion:memory_bomb",
         "exhaustion:file_descriptors",
         "exhaustion:log_flood",
-        "exhaustion:runaway_service",
         "exhaustion:memory_files",
     ];
     assert_eq!(ids(&layered("")), inside, "a machine without a pool");
@@ -152,7 +151,6 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
             "exhaustion:memory_bomb",
             "exhaustion:file_descriptors",
             "exhaustion:log_flood",
-            "exhaustion:runaway_service",
             "exhaustion:memory_files",
             "exhaustion:disk_fill",
         ]
