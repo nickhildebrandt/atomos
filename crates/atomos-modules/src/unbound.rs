@@ -471,6 +471,29 @@ const GLIBC_TUNABLES: atomos_program_manifest::Variable =
 /// did not.
 pub const FRONT_ARENAS: &str = "glibc.malloc.arena_max=8";
 
+/// The variable that names the zone of the C library's clock.
+const ZONE: atomos_program_manifest::Variable = match atomos_program_manifest::Variable::new("TZ") {
+    Ok(variable) => variable,
+    Err(_) => panic!("TZ is a variable a unit sets"),
+};
+
+/// The front's zone: UTC, whatever the machine's. The front says no local
+/// time -- its journal's entries carry the journal's own stamps -- but
+/// glibc reads a zone as it first converts a time, even to UTC (`gmtime_r`
+/// initialises the zone once, from `/etc/localtime` where no `TZ` says
+/// otherwise), and OpenSSL converts the time of the front's certificate as
+/// it is set up. The machine's zone is any of `/usr/share/zoneinfo`, which
+/// the front's `AppArmor` profile does not name: on a machine in
+/// Europe/Berlin it refused the read (QA, cut 8's
+/// `a_configuration_becomes_a_machine_that_starts`, 2027-01-01). With
+/// `TZ=UTC` glibc reads `/usr/share/zoneinfo/UTC`, which Debian's tzdata
+/// links to `Etc/UTC`, the file its trace records it reading, on every
+/// machine alike. Measured on Debian's 2.41-12+deb13u6 under strace:
+/// `gmtime_r` alone opened `/etc/localtime`, and with `TZ=UTC`
+/// `/usr/share/zoneinfo/UTC`; `openssl x509 -checkend` opened
+/// `/etc/localtime`.
+pub const FRONT_ZONE: &str = "UTC";
+
 /// [`FRONT_UNIT`] for `listener`: on the sockets systemd binds on its port
 /// of each of its addresses, bound whether the machine holds the address
 /// yet or not and open to its networks alone (`FreeBind=yes`, as the
@@ -541,9 +564,14 @@ pub fn front_unit(listener: &Listener) -> systemd::Service {
         // glibc's bound of its arenas given ([`FRONT_ARENAS`]): past eight,
         // glibc 2.41 would count the processors for one by reading
         // /sys/devices/system/cpu/online, which its profile refuses.
-        environment: [(GLIBC_TUNABLES, FRONT_ARENAS.to_owned())]
-            .into_iter()
-            .collect(),
+        // and UTC for its clock ([`FRONT_ZONE`]): glibc reads the zone it
+        // is given, never the machine's, which its profile does not name.
+        environment: [
+            (GLIBC_TUNABLES, FRONT_ARENAS.to_owned()),
+            (ZONE, FRONT_ZONE.to_owned()),
+        ]
+        .into_iter()
+        .collect(),
         ..ProgramManifest::new(
             FRONT_UNIT.trim_end_matches(".service"),
             "Serve the resolver over TLS to the networks this machine runs",
