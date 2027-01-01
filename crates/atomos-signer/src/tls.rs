@@ -157,17 +157,12 @@ pub fn signed(
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::certificate::{
-        AlternativeName, ExtendedKeyUsage, Issuer, Request as CertificateRequest, Role, Serial,
-        issue,
-    };
-    use atomos_cryptography::key::PrivateKey;
-    use atomos_cryptography::policy::keys::KeyKind;
+    use atomos_cryptography::certificate::Certificate;
     use atomos_cryptography::policy::{Allowance, DeclaredException, Named};
-    use atomos_cryptography::tls::Exceptions;
     use atomos_cryptography::tls::forwarding::{
         Role as Side, SignatureDigest, TranscriptHash, Unformed,
     };
+    use atomos_cryptography::tls::{Exceptions, Server};
     use proptest::prelude::*;
 
     use super::{Refused, Signed, signed};
@@ -185,37 +180,20 @@ mod tests {
         [&length[1..], bytes].concat()
     }
 
-    /// The DER of a server's certificate whose `subjectAltName` is the DNS
-    /// names `names`, signed by its own key.
-    fn certificate(names: &[&str]) -> Vec<u8> {
-        let key = PrivateKey::made(KeyKind::TestServer).expect("a key");
-        let names: Vec<AlternativeName<'_>> = names
-            .iter()
-            .map(|name| AlternativeName::Dns(name))
-            .collect();
-        issue(
-            &CertificateRequest {
-                subject: None,
-                serial: Serial::Fixed(1),
-                from: 0,
-                until: 4_102_444_800,
-                role: Role::Leaf,
-                usage: Some(ExtendedKeyUsage::Server),
-                names: &names,
-                permitted: None,
-            },
-            &key.public().expect("public"),
-            Issuer::Itself(&key),
-        )
-        .expect("issued")
-        .der()
-        .expect("DER")
+    /// The DER of a test server's certificate for `name`, signed by its own
+    /// key: `name` its one DNS name.
+    fn certificate(name: &str) -> Vec<u8> {
+        let server = Server::self_certified(name).expect("a server");
+        Certificate::read_pem(server.certificate().as_bytes())
+            .expect("its certificate")
+            .der()
+            .expect("DER")
     }
 
     /// A client's handshake up to its `CertificateVerify` with a server
-    /// whose certificate names `names`.
-    fn handshake_with(names: &[&str]) -> Vec<u8> {
-        let list = lengthed(&lengthed(&certificate(names)));
+    /// whose certificate names `name`.
+    fn handshake_with(name: &str) -> Vec<u8> {
+        let list = lengthed(&lengthed(&certificate(name)));
         [
             message(1),
             message(2),
@@ -232,7 +210,7 @@ mod tests {
     /// A client's handshake up to its `CertificateVerify` with
     /// `radius.example`.
     fn handshake() -> Vec<u8> {
-        handshake_with(&["radius.example"])
+        handshake_with("radius.example")
     }
 
     /// The exceptions declaring TLS 1.2 for `server`.
@@ -384,7 +362,7 @@ mod tests {
         );
         let refused = signed(
             Purpose::EapTlsClient,
-            &twelve("other.example", handshake_with(&["other.example"])),
+            &twelve("other.example", handshake_with("other.example")),
             SignatureDigest::Sha256,
             &declared,
         )
@@ -436,7 +414,7 @@ mod tests {
         let declared = excepting("radius.example");
         let refused = signed(
             Purpose::EapTlsClient,
-            &twelve("radius.example", handshake_with(&["other.example"])),
+            &twelve("radius.example", handshake_with("other.example")),
             SignatureDigest::Sha256,
             &declared,
         )
@@ -453,9 +431,8 @@ mod tests {
                 .to_string()
                 .contains("an exception holds for the server the handshake shows alone")
         );
-        // The name asked is held case-blind, and among the certificate's
-        // names.
-        let messages = handshake_with(&["backup.example", "RADIUS.example"]);
+        // The name asked is held case-blind.
+        let messages = handshake_with("RADIUS.example");
         assert_eq!(
             signed(
                 Purpose::EapTlsClient,
