@@ -1523,6 +1523,20 @@ fn brake(machine: &Machine, context: &Context, output: &mut dyn Write) -> u8 {
     }
 }
 
+/// What a keeper's round that kept the brake's ledger for `days` says of
+/// it: nothing where it changed nothing ([`crate::ledger::Kept::changed`]),
+/// so that a keeper at rest writes no line every hour and the journal
+/// nothing to the pool for it (measurement 0577, REQ-UPDATE-281).
+fn ledger_kept_said(days: u64, kept: &crate::ledger::Kept) -> Option<String> {
+    kept.changed().then(|| {
+        format!(
+            "the velocity brake's ledger is kept for {days} days: {} leaves before, {} now, \
+             every entry below {} taken away",
+            kept.before, kept.after, kept.minimum
+        )
+    })
+}
+
 /// `brake keep <days> [unsettable]`: the velocity brake's ledger kept for
 /// `days` -- whole days, as `retention.security_evidence` says them -- as
 /// of now, under the ESP's lock ([`crate::ledger::kept`]). On a machine whose
@@ -1563,15 +1577,9 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
         });
     match kept {
         Ok(Ok(kept)) => {
-            say(
-                Priority::Info,
-                &update::BRAKE_LEDGER_KEPT,
-                format!(
-                    "the velocity brake's ledger is kept for {days} days: {} leaves before, {} \
-                     now, every entry below {} taken away",
-                    kept.before, kept.after, kept.minimum
-                ),
-            );
+            if let Some(said) = ledger_kept_said(days, &kept) {
+                say(Priority::Info, &update::BRAKE_LEDGER_KEPT, said);
+            }
             if kept.unauthenticated == 0 {
                 return 0;
             }
