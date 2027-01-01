@@ -14,7 +14,7 @@ use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::image_at_most;
-use crate::acceptance::booted::tail;
+use crate::acceptance::booted::{powered_off_and_judged, tail};
 use crate::acceptance::login::{a_machine_to_log_in_to, logged_in_as};
 
 /// The claim broken: the time service's record of the clock, which its
@@ -71,7 +71,8 @@ fn pulled_in() -> String {
 /// the claim broken on the daemon's line, asked, mended and asked again.
 /// Oracle: systemd's own word -- `ActiveState` and the journal's line of a
 /// start skipped for the hold's condition -- and the daemon's answers to
-/// the claim. Escape: ESC-79, ESC-91.
+/// the claim. Last, the swap's device reset at every stop under a probe made
+/// slow, and the power-off judged. Escape: ESC-79, ESC-91, ESC-113.
 #[test]
 fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
     // The machine to log in to, as its build's record raises it at most.
@@ -187,8 +188,80 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
     );
     assert_eq!(lines.get(2), Some(&"gone"), "a hold was left:\n{released}");
 
-    the_swap_is_held_as_a_unit_of_atomos_s_is(&mut machine, &as_root);
-    the_journal_says_what_the_daemon_reads_of_a_hold(&as_root);
+    the_swap_is_held_and_its_device_reset(&mut machine, &as_root);
+}
+
+/// The compressed swap, a generator's unit, last: held as a unit of
+/// atomos's is, said in the journal as the daemon reads it, and its device
+/// reset at each stop under a slow probe, the power-off's stop too, which is
+/// judged with that probe still laid.
+fn the_swap_is_held_and_its_device_reset(
+    machine: &mut atomos_testkit::qemu::Machine,
+    as_root: &dyn Fn(&str) -> String,
+) {
+    the_swap_is_held_as_a_unit_of_atomos_s_is(machine, as_root);
+    the_journal_says_what_the_daemon_reads_of_a_hold(as_root);
+    the_swap_s_device_is_reset_however_slow_a_probe_of_it_is(as_root);
+    powered_off_and_judged(machine);
+}
+
+/// How long the probe of [`SLOW_PROBE`] holds the device open, far longer
+/// than the swap's stop takes to reach its reset.
+const PROBE_HELD: &str = "0.3";
+
+/// A rule of the test's own, laid at runtime: a probe of a changed zram
+/// device that holds it open for [`PROBE_HELD`], as udev's own does for
+/// some milliseconds.
+const SLOW_PROBE: &str = "/run/udev/rules.d/62-test-slow-probe.rules";
+
+/// How many times the swap is stopped and started under [`SLOW_PROBE`].
+const STOPS: usize = 3;
+
+/// The swap stopped, its setup resets the device and ends clean, and the
+/// swap starts again, whatever a probe of a changed device takes -- by the
+/// kernel's own word, the device's size (0 once reset) and what it swaps
+/// to, and systemd's, the setup's result (ESC-113): no probe follows the
+/// swap's end, as udev does not watch the device (the memory module's
+/// rule). With udev's watch, the probe holds the device as the reset comes,
+/// which the kernel refuses. No link of the device names what a probe read
+/// of it: nothing would take the link away as the device is made anew.
+fn the_swap_s_device_is_reset_however_slow_a_probe_of_it_is(as_root: &dyn Fn(&str) -> String) {
+    let links = as_root("udevadm info --query=symlink /dev/zram0");
+    assert!(
+        !links.contains("by-uuid") && !links.contains("by-label"),
+        "a link names what was read of the device once: {links}"
+    );
+    as_root(&format!(
+        "mkdir -p /run/udev/rules.d && cat > {SLOW_PROBE} << 'RULE'\n\
+         SUBSYSTEM==\"block\", KERNEL==\"zram*\", ACTION==\"change\", \
+         PROGRAM=\"/bin/sh -c 'exec 3</dev/%k; sleep {PROBE_HELD}'\"\nRULE\n\
+         udevadm control --reload"
+    ));
+    for stop in 1..=STOPS {
+        // Every event of its start answered first: what is played is the
+        // probe its stop would cause. The starts before are forgotten, as
+        // the claims' are, so that systemd's start limit does not count
+        // them.
+        let stopped = as_root(&format!(
+            "udevadm settle && systemctl reset-failed {SETUP} {SWAP}; \
+             systemctl stop {SWAP} {SETUP}; \
+             systemctl show --property=Result --property=ActiveState {SETUP}; \
+             cat /sys/block/zram0/disksize"
+        ));
+        assert_eq!(
+            stopped.lines().collect::<Vec<_>>(),
+            ["Result=success", "ActiveState=inactive", "0"],
+            "stop {stop} of the swap did not reset its device"
+        );
+        let started = as_root(&format!(
+            "systemctl start {SWAP} && swapon --noheadings --raw --show=NAME"
+        ));
+        assert!(
+            started.lines().any(|line| line == "/dev/zram0"),
+            "the swap did not start again after stop {stop}: {started}"
+        );
+    }
+    as_root("udevadm settle");
 }
 
 /// `memory:zram/swap` broken on the daemon's line: the generator's unit
