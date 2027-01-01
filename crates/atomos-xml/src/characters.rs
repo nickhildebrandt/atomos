@@ -19,28 +19,29 @@ pub fn holds(character: char) -> bool {
     matches!(character, '\t' | '\n' | '\r' | ' '..='\u{d7ff}' | '\u{e000}'..='\u{fffd}' | '\u{10000}'..)
 }
 
-/// Whether XML 1.0 holds every character of `text`, told by its bytes: a
-/// control character below the space but the tab, the line feed and the
-/// carriage return, and U+FFFE and U+FFFF, `EF BF BE` and `EF BF BF` in
-/// UTF-8, are all it cannot hold, since UTF-8 encodes no surrogate. One
-/// pass over the bytes, with no character decoded.
-pub(crate) fn all_held(text: &str) -> bool {
+/// The byte of the first character of `text` XML 1.0 cannot hold, told by
+/// its bytes; none where it holds every one. A control character below the
+/// space but the tab, the line feed and the carriage return, and U+FFFE
+/// and U+FFFF, `EF BF BE` and `EF BF BF` in UTF-8, are all it cannot hold,
+/// since UTF-8 encodes no surrogate. One pass over the bytes, with no
+/// character decoded.
+pub(crate) fn unheld(text: &str) -> Option<usize> {
     let bytes = text.as_bytes();
     let mut at = 0;
     while let Some(&byte) = bytes.get(at) {
         match byte {
             b'\t' | b'\n' | b'\r' => {}
-            0..=0x1f => return false,
+            0..=0x1f => return Some(at),
             0xef if bytes.get(at + 1) == Some(&0xbf)
                 && matches!(bytes.get(at + 2), Some(0xbe | 0xbf)) =>
             {
-                return false;
+                return Some(at);
             }
             _ => {}
         }
         at += 1;
     }
-    true
+    None
 }
 
 /// Whether `character` is whitespace as XML says it (production 3): a
@@ -154,8 +155,8 @@ pub fn escaped_spaces(text: &str) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        all_held, escaped_spaces, holds, is_unqualified_name, is_whitespace, is_whitespace_byte,
-        name_length,
+        escaped_spaces, holds, is_unqualified_name, is_whitespace, is_whitespace_byte, name_length,
+        unheld,
     };
 
     #[test]
@@ -174,14 +175,15 @@ mod tests {
     fn every_character_is_held_by_its_bytes_as_by_the_production() {
         for character in (0..0x11_0000).filter_map(char::from_u32) {
             assert_eq!(
-                all_held(character.encode_utf8(&mut [0; 4])),
+                unheld(character.encode_utf8(&mut [0; 4])).is_none(),
                 holds(character),
                 "{character:?}"
             );
         }
-        assert!(all_held("a\u{fffd}\u{effe}b"));
-        assert!(!all_held("a\u{ffff}"));
-        assert!(all_held(""));
+        assert_eq!(unheld("a\u{fffd}\u{effe}b"), None);
+        assert_eq!(unheld("a\u{ffff}"), Some(1));
+        assert_eq!(unheld("\u{e9}\tb\u{1}\u{1}"), Some(4));
+        assert_eq!(unheld(""), None);
     }
 
     #[test]

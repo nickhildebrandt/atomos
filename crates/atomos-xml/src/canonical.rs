@@ -70,43 +70,59 @@ pub struct Inclusive(BTreeSet<Option<String>>);
 /// rendered looks its prefixes up in it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "the InclusiveNamespaces PrefixList names {named} prefixes, more than the {most} namespace \
+    "the InclusiveNamespaces PrefixList names more prefixes than the {most} namespace \
      declarations a document may hold in scope"
 )]
 pub struct Overlong {
-    /// The distinct prefixes it names.
-    pub named: usize,
     /// The most declarations in scope the document's bounds allow.
     pub most: usize,
 }
 
 impl Inclusive {
     /// The list `list` writes: prefixes separated by whitespace, `#default`
-    /// for the default namespace, each prefix once.
+    /// for the default namespace, each prefix once. It is read one prefix
+    /// at a time, and stops at the first distinct one past the bound: it
+    /// never holds more than the bound, however long `list` is, and a
+    /// prefix named again costs a lookup and nothing kept.
     ///
     /// # Errors
     ///
     /// [`Overlong`]: more distinct prefixes than `bounds` allow namespace
     /// declarations in scope.
     pub fn parsed(list: &str, bounds: &Bounds) -> Result<Self, Overlong> {
-        let prefixes: BTreeSet<Option<String>> = list
+        let named = list
             .split(crate::characters::is_whitespace)
             .filter(|token| !token.is_empty())
-            .map(|token| (token != "#default").then(|| token.to_owned()))
-            .collect();
-        if prefixes.len() > bounds.declarations {
-            return Err(Overlong {
-                named: prefixes.len(),
-                most: bounds.declarations,
-            });
-        }
-        Ok(Self(prefixes))
+            .map(|token| (token != "#default").then_some(token));
+        gathered(named, bounds.declarations).map(Self)
     }
 
     /// Whether the list names `prefix`.
     fn names(&self, prefix: Option<&str>) -> bool {
         self.0.contains(&prefix.map(str::to_owned))
     }
+}
+
+/// The distinct prefixes `named`, `None` for the default namespace, taken
+/// one at a time until the first distinct one past `most`.
+fn gathered<'l>(
+    named: impl Iterator<Item = Option<&'l str>>,
+    most: usize,
+) -> Result<BTreeSet<Option<String>>, Overlong> {
+    let mut prefixes = BTreeSet::new();
+    for prefix in named {
+        if prefixes.contains(&prefix) {
+            continue;
+        }
+        if prefixes.len() == most {
+            return Err(Overlong { most });
+        }
+        prefixes.insert(prefix);
+    }
+    Ok(prefixes
+        .into_iter()
+        .map(|prefix| prefix.map(str::to_owned))
+        .collect())
 }
 
 /// The namespace declarations rendered so far by the elements above the
@@ -379,7 +395,7 @@ fn declared(node: &ElementNode) -> impl Iterator<Item = (Option<&str>, Option<Na
 
 #[cfg(test)]
 mod tests {
-    use super::{Inclusive, Scope, listed};
+    use super::{Inclusive, Overlong, Scope, gathered, listed};
     use crate::Bounds;
 
     /// Bounds whose declarations in scope the lists below fill.
@@ -390,6 +406,8 @@ mod tests {
         attributes: 32,
         declarations: 64,
         text: 1 << 16,
+        namespaces: 64,
+        definitions: 0,
     };
 
     /// Verifies: REQ-SIGN-157. Technique: a cost model, the lookups counted
@@ -420,5 +438,27 @@ mod tests {
                 assert_eq!(wanted.len(), found, "{declared} declared");
             }
         }
+    }
+
+    /// Verifies: REQ-FORMAT-72. Technique: a cost model, the prefixes taken from the list counted. Oracle: the bound -- the list is read no further than the first distinct prefix past it, however many follow, and a prefix named again any number of times is kept once.
+    /// After archreview-r174 R174-4 (b), the `PrefixList` bounded by its count before
+    /// it grows.
+    #[test]
+    fn a_list_is_read_no_further_than_its_first_prefix_past_the_bound() {
+        let names: Vec<String> = (0..1 << 16).map(|n| format!("p{n}")).collect();
+        let mut taken = 0;
+        let refused = gathered(
+            names.iter().map(|name| {
+                taken += 1;
+                Some(name.as_str())
+            }),
+            BOUNDS.declarations,
+        );
+        assert_eq!(refused, Err(Overlong { most: 64 }));
+        assert_eq!(taken, BOUNDS.declarations + 1);
+        let repeated = gathered(std::iter::repeat_n(Some("p"), 1 << 16).chain([None]), 1);
+        assert_eq!(repeated, Err(Overlong { most: 1 }));
+        let kept = gathered(std::iter::repeat_n(Some("p"), 1 << 16), 1).expect("one prefix");
+        assert_eq!(kept.len(), 1);
     }
 }

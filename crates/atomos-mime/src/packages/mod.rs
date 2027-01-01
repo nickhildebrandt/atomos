@@ -24,7 +24,8 @@ use crate::comment::{NAMESPACE, Space, document};
 use crate::database::{DEEPEST, Database, Glob, Kind, Magic, Matchlet, NO_GLOBS, NO_MAGIC};
 
 /// What a package may make its reader hold: freedesktop.org.xml, the
-/// largest, is 2.5 MB of some 60,000 elements.
+/// largest, is 2.5 MB of some 60,000 elements, and its internal subset
+/// defines 24 attributes.
 const BOUNDS: Bounds = Bounds {
     bytes: 64 * 1024 * 1024,
     depth: 32,
@@ -32,6 +33,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 16,
     declarations: 16,
     text: 64 * 1024,
+    namespaces: 16,
+    definitions: 64,
 };
 
 /// The package read last, whatever its name: a person's or an image's
@@ -93,9 +96,10 @@ pub enum Undefined {
 /// What is wrong with a definition.
 #[derive(Debug, thiserror::Error)]
 pub enum Flaw {
-    /// It is no XML the reader takes.
-    #[error("the package could not be read")]
-    Unread(#[source] Box<atomos_xml::Error>),
+    /// What atomos's XML reader refuses, at the place the package's
+    /// refusal names: boxed, as the reader's refusals are large.
+    #[error(transparent)]
+    Unread(Box<atomos_xml::Refused>),
     /// Its root is no `mime-info` of shared-mime-info's namespace.
     #[error("its root is `{0}`, where shared-mime-info's `mime-info` is read")]
     Rooted(String),
@@ -243,7 +247,7 @@ pub fn compiled(packages: &[(&str, &[u8])]) -> Result<BTreeMap<String, Vec<u8>>,
             why,
         };
         let root: Element<Space> = atomos_xml::read_declared(contents, &BOUNDS, "mime-info")
-            .map_err(|error| (error.at, Flaw::Unread(Box::new(error))))
+            .map_err(|error| (error.at, Flaw::Unread(Box::new(error.why))))
             .map_err(defined)?;
         compiling.package(&root).map_err(defined)?;
     }
