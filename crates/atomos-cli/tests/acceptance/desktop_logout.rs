@@ -41,7 +41,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_CONTENT_CONCEALED, COMPOSITOR_CONTENT_REVEALED, COMPOSITOR_LAYOUTS_NOT_READ,
     COMPOSITOR_MANAGER_SILENT, COMPOSITOR_PASSAGE_JUDGED, COMPOSITOR_SERVING,
     COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING, COMPOSITOR_SESSION_STARTED,
-    COMPOSITOR_STOPPING,
+    COMPOSITOR_STOPPING, COMPOSITOR_WINDOW_FIRST_PRESENTED,
 };
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
@@ -232,8 +232,10 @@ pub(crate) fn the_person_logs_out_and_back_in(
     (key, root): (&Path, &Path),
     at: &Path,
 ) {
-    // Every app of the kit open, as a person logs out with her work open.
+    // Every app of the kit open, as a person logs out with her work open:
+    // each with its window shown, which alone has a place to keep.
     every_app_opened(machine, port, key);
+    every_window_shown(machine, port, (key, root));
     let revealed = how_many(port, root, &COMPOSITOR_CONTENT_REVEALED);
     let since = machine_now(port, root);
     let logout = logged_out_and_in(machine, port, (key, root));
@@ -393,6 +395,53 @@ pub(crate) fn a_killed_compositor_s_apps_stay_closed_until_opened_again(
         "an app ended with the compositor killed ran again unopened",
     );
     every_app_opened(machine, port, key);
+}
+
+/// Each app of the kit that runs now has shown a window of its process, as
+/// the compositor says of the first presentation of each process's
+/// ([`COMPOSITOR_WINDOW_FIRST_PRESENTED`]), waited for within a start's
+/// bound: an app answers its activation before its window is shown, and
+/// one of an earlier session's process is none of this one's.
+fn every_window_shown(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    let processes: Vec<String> = app_identifiers()
+        .into_iter()
+        .map(|app| {
+            let said = as_ada(
+                port,
+                key,
+                &format!(
+                    "systemctl --user show -P MainPID '{}'",
+                    atomos_app_id::app_unit(app)
+                ),
+                "the process of an app opened could not be read",
+            );
+            let process = said.trim();
+            assert!(
+                process.parse::<u32>().is_ok_and(|process| process > 0),
+                "{app} runs no process: {said}"
+            );
+            format!("process {process}, application {app},")
+        })
+        .collect();
+    let missing = |entries: &[CompositorEntry]| -> Vec<String> {
+        processes
+            .iter()
+            .filter(|process| !entries.iter().any(|entry| entry.text.contains(*process)))
+            .cloned()
+            .collect()
+    };
+    let shown = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_WINDOW_FIRST_PRESENTED],
+        Timeout::Start.duration(),
+        |entries| missing(entries).is_empty(),
+    );
+    assert_eq!(
+        missing(&shown),
+        Vec::<String>::new(),
+        "apps opened showed no window"
+    );
 }
 
 /// The places of the person's windows, kept by the compositor in the

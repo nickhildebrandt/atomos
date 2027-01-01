@@ -286,7 +286,9 @@ fn socat_logged_in(port: u16, key: &Path, said: &Path, socat: &str) -> std::proc
     )
 }
 
-/// A login of `ada`'s running `command` in her shell: its input and output
+/// A login of `ada`'s running `command` in her shell, on a connection of
+/// its own, whose turn in the firewall's limit its caller took first
+/// ([`super::connection::admitted_by_its_firewall`]): its input and output
 /// piped, what it and SSH say written to `said`.
 fn a_login_running(port: u16, key: &Path, said: &Path, command: &str) -> std::process::Child {
     atomos_testkit::run::command("ssh")
@@ -339,6 +341,7 @@ fn a_client_that_reads_nothing_is_ended_for_what_waits(
         .unwrap_or_else(|| panic!("no DMA-BUF global announced: {events:?}"));
     scout.hang_up();
     let said = at.join("unreading.said");
+    let turn = super::connection::admitted_by_its_firewall(port);
     let mut login = socat_logged_in(port, key, &said, "socat -u -");
     let mut requests = login.stdin.take().expect("its input");
     let asked = atomos_syscall::net::UNREAD_DESCRIPTORS + clients::passing::HELD_PASSES + 1;
@@ -370,6 +373,8 @@ fn a_client_that_reads_nothing_is_ended_for_what_waits(
             compositor::Listing(&entries)
         )
     });
+    // The compositor ended its client: the connection stood.
+    drop(turn);
     println!("[{}] {entry:?}", entry.name());
     // Said before `socat` started, which the compositor ended since.
     let login_said = std::fs::read_to_string(&said).unwrap_or_default();
@@ -424,6 +429,7 @@ const TOO_MANY_REFERENCES: i32 = 109;
 /// it and SSH say goes to `hoarder.log` in `at`.
 fn an_app_hoarding(port: u16, key: &Path, at: &Path) -> std::process::Child {
     let said = at.join("hoarder.log");
+    let turn = super::connection::admitted_by_its_firewall(port);
     let mut login = a_login_running(
         port,
         key,
@@ -436,6 +442,8 @@ fn an_app_hoarding(port: u16, key: &Path, at: &Path) -> std::process::Child {
     let mut line = String::new();
     let read =
         std::io::BufReader::new(login.stdout.take().expect("its output")).read_line(&mut line);
+    // It answered over the connection, or the connection ended.
+    drop(turn);
     let hoarded = line
         .trim()
         .strip_prefix("in flight ")

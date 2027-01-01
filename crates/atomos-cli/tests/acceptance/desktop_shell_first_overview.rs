@@ -20,7 +20,7 @@ use super::super::entries;
 use super::super::pooled::as_root;
 use super::{
     OVERVIEW_SERVED, READ, entry_in_the_journal, found_in_the_followed_journal, machine_now,
-    released_and_started, stopped_and_held, unit,
+    property, released_and_started, stopped_and_held, unit,
 };
 
 /// The journals the compositor's lines of the overview are read in: the
@@ -64,6 +64,14 @@ const OPENED_AWAITED: &str = "awaited";
 /// What an opening said without its component, the warning
 /// `compositor-overview-late`.
 const OPENED_LATE: &str = "late";
+
+/// What the compositor says at debug of each client whose connection ended
+/// (`atomos_compositor`'s `session::switches`), its process in its field
+/// [`CLIENT_PID`].
+const CLIENT_ENDED: &str = "a client ended its connection";
+
+/// The field of a client's end that names its process.
+const CLIENT_PID: &str = "ATOMOS_CLIENT_PID";
 
 /// The colour of the dock's background (`.dash-background`, the shell's
 /// `style.css`: `$system_overlay_bg_color`, #38383b), which the overview's
@@ -172,6 +180,49 @@ pub(crate) fn opening_said(port: u16, root: &Path, (pressed, what): (f64, &str))
     said.into_inner()
 }
 
+/// The overview left: the first screen without it. An opening's Escape is
+/// its component's where that one connected meanwhile, and is answered once
+/// it has started: a component stopped before would take it along, and
+/// leave the overview open.
+fn overview_left(machine: &Machine, what: &str) {
+    let _ = super::super::desktop::first_screen_that(machine, what, |picture| {
+        picture.share_of(atomos_palette::BACKDROP, 2) < 0.01
+    });
+}
+
+/// The overview's component stopped, its start held ([`stopped_and_held`]),
+/// and its connection's end said by the compositor ([`CLIENT_ENDED`]), which
+/// sees it only a while after the unit stopped: until then an opening still
+/// finds the component stopped.
+fn component_stopped_and_gone(port: u16, root: &Path) {
+    let process = property(port, root, &unit("overview"), "MainPID");
+    let since = machine_now(port, root);
+    stopped_and_held(port, root, "overview");
+    let selected = format!("SYSLOG_IDENTIFIER={IDENTIFIER}");
+    found_in_the_followed_journal(
+        port,
+        root,
+        (
+            &entries::command(
+                &format!("{RECORD_AND_JOURNAL} -b --since=@{since:.6} --follow {selected}"),
+                &[CLIENT_PID],
+            ),
+            Timeout::Answer.duration(),
+        ),
+        |line| {
+            let entry = entries::Said::of_line(line)?;
+            let at = entry.at()?;
+            (at >= since
+                && entry.text() == CLIENT_ENDED
+                && entry.field(CLIENT_PID) == Some(process.as_str()))
+            .then_some(at)
+        },
+    )
+    .unwrap_or_else(|why| {
+        panic!("the end of the overview's component, process {process}, was not said:\n{why}")
+    });
+}
+
 /// The time of the first line the compositor said at debug since `since`,
 /// on the machine's clock, that its overview's component is held ready
 /// ([`HELD_READY`], in the diagnostic record), waited for until `within`.
@@ -258,7 +309,7 @@ pub(crate) fn the_first_overview_breaks_without_its_component_held_ready(
     port: u16,
     root: &Path,
 ) {
-    stopped_and_held(port, root, "overview");
+    component_stopped_and_gone(port, root);
     // Without its component the compositor answers Escape itself.
     let stopped = an_opening(machine, (port, root), "the overview without its component");
     println!("{READ} the overview's component stopped: {stopped:?}");
@@ -277,13 +328,25 @@ pub(crate) fn the_first_overview_breaks_without_its_component_held_ready(
     );
     assert!(!early.is_whole(), "{early:?}");
     // A first picture an opening awaited and showed is never drawn unseen,
-    // nor said held ready: the component started once more, undisturbed.
-    let started = machine_now(port, root);
-    as_root(
-        port,
-        root,
-        &format!("systemctl restart {}", unit("overview")),
+    // nor said held ready: the component started once more, undisturbed,
+    // the overview left. Its process before is gone first, as an opening
+    // that finds none connected says: the compositor may say that one's
+    // picture held ready as late as it sees its end, and its word, which
+    // names no process, would be taken for the new one's.
+    overview_left(
+        machine,
+        "the overview opened as its component started, left",
     );
+    component_stopped_and_gone(port, root);
+    let gone = an_opening(
+        machine,
+        (port, root),
+        "the overview with its component stopped again",
+    );
+    assert_eq!(gone.said, OPENED_UNCONNECTED, "{gone:?}");
+    overview_left(machine, "the overview opened without its component, left");
+    let started = machine_now(port, root);
+    released_and_started(port, root, "overview");
     the_first_overview_of_a_session_opens_whole(
         machine,
         port,
