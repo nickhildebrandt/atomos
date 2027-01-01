@@ -250,6 +250,19 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ data     it keeps the pool system                                                                │
 ├─ Pulled in ──────────────────────────────────────────────────────────────────────────────────────┤
 │ networkmanager  networks needs networkmanager on its machine                                     │
+├─ A build on this computer lacks ─────────────────────────────────────────────────────────────────┤
+│ Secure Boot db key  no Secure Boot db key in examples/office/atomos.project.keys, the project's  │
+│                     keys: every machine starts under Secure Boot, and nothing is built unsigned  │
+│                     (Q-405, decision 0063), so `secure-boot-db.key` and `secure-boot-db.crt`     │
+│                     belong there. A project has one db key, for all its machines, which `atomos  │
+│                     init` makes, and this one has none: `atomos key create secure-boot-db -p     │
+│                     examples/office` makes it, as `atomos init` does                             │
+│ PCR policy keys     `pcr-policy.key` and `pcr-policy-ready.key` are not in                       │
+│                     examples/office/atomos.project.keys/gw01: every image of the machine signs   │
+│                     its PCR policy with them, and an installed machine opens what it sealed only │
+│                     under the key it sealed it to (decision 0065). For a machine never           │
+│                     installed, `atomos key create pcr-policy --machine gw01 -p examples/office`  │
+│                     makes them; an installed machine's are put back from where they are kept     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; examples/office/atomos.project.yaml lists no administrator yet: `atomos admin init examples/office/atomos.project.yaml <your name> --mail <address>` admits you as its first and makes the vault
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once an administrator states, signed, that the switch keeps its ports apart, a statement a leak found at run time revokes (M5.74)

@@ -57,6 +57,19 @@ exit: 0
 │ reach    no network the internet reaches into                                                    │
 │ traffic  it carries no other machine's traffic                                                   │
 │ data     it keeps the pool tank                                                                  │
+├─ A build on this computer lacks ─────────────────────────────────────────────────────────────────┤
+│ Secure Boot db key  no Secure Boot db key in ./atomos.project.keys, the project's keys: every    │
+│                     machine starts under Secure Boot, and nothing is built unsigned (Q-405,      │
+│                     decision 0063), so `secure-boot-db.key` and `secure-boot-db.crt` belong      │
+│                     there. A project has one db key, for all its machines, which `atomos init`   │
+│                     makes, and this one has none: `atomos key create secure-boot-db` makes it,   │
+│                     as `atomos init` does                                                        │
+│ PCR policy keys     `pcr-policy.key` and `pcr-policy-ready.key` are not in                       │
+│                     ./atomos.project.keys/box: every image of the machine signs its PCR policy   │
+│                     with them, and an installed machine opens what it sealed only under the key  │
+│                     it sealed it to (decision 0065). For a machine never installed, `atomos key  │
+│                     create pcr-policy --machine box` makes them; an installed machine's are put  │
+│                     back from where they are kept                                                │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 --- standard error
 Validate ./box.atomos.yaml · 6 steps

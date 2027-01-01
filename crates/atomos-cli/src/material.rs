@@ -270,6 +270,53 @@ fn secure_boot_waited(
     whole(directory, read, made_by)
 }
 
+/// What the project's keys directory `directory` lacks of its Secure Boot db
+/// key pair, as [`secure_boot`] would refuse it -- neither half there, said
+/// with the pair a machine's directory still holds or with what `made_by`
+/// says makes it ([`no_pair`]); half a pair, with its way out -- and none
+/// where both halves are there: whether they read is for the build that
+/// reads them to say. Neither is read, and no private key is opened: what a
+/// build lacks is said from where it would read, before anything reads
+/// ([`crate::build::provided`]). Half a pair is looked at again once its
+/// lock is free, as [`secure_boot`] looks.
+///
+/// # Errors
+///
+/// A lock another command holds past [`crate::vault::LOCK_WAIT`].
+pub(crate) fn secure_boot_lacking(
+    directory: &Path,
+    made_by: impl FnOnce() -> String,
+) -> Result<Option<String>, Error> {
+    let (key, certificate) = (
+        directory.join(SECURE_BOOT_KEY),
+        directory.join(SECURE_BOOT_CERTIFICATE),
+    );
+    let there = || {
+        (
+            std::fs::symlink_metadata(&key).is_ok(),
+            std::fs::symlink_metadata(&certificate).is_ok(),
+        )
+    };
+    let halves = match there() {
+        (true, false) | (false, true) => {
+            let _laid = shared_if_there(
+                &directory.join(SECURE_BOOT_LOCK),
+                &format!("making the Secure Boot db key in {}", directory.display()),
+                crate::vault::LOCK_WAIT,
+            )?;
+            there()
+        }
+        halves => halves,
+    };
+    let refused = match halves {
+        (true, true) => return Ok(None),
+        (false, false) => no_pair(directory, made_by),
+        (true, false) => half_a_pair(&key, &certificate),
+        (false, true) => half_a_pair(&certificate, &key),
+    };
+    Ok(Some(atomos_error::said(refused.as_ref())))
+}
+
 /// What the keys directory `directory` holds of the project's Secure Boot
 /// db key pair, read as it is, under no lock.
 enum Pair {
@@ -678,6 +725,26 @@ pub(crate) fn pcr_policy_keys_made(directory: &Path) -> Result<Vec<&'static str>
 }
 
 /// The PCR policy keys of [`PCR_POLICY_KEYS`] `directory` does not hold, in
+/// their order -- none where it holds both, and both where it is not there
+/// -- looked for as every private key here is opened, without following a
+/// link, and none of them read: what a build lacks is said before anything
+/// reads ([`crate::build::provided`]).
+///
+/// # Errors
+///
+/// A directory that cannot be trusted, or a key that is a link.
+pub(crate) fn pcr_policy_keys_absent(directory: &Path) -> Result<Vec<&'static str>, Error> {
+    given(directory, &[])?;
+    let mut absent = Vec::new();
+    for file in PCR_POLICY_KEYS {
+        if unlinked(&directory.join(file))?.is_none() {
+            absent.push(file);
+        }
+    }
+    Ok(absent)
+}
+
+/// The PCR policy keys of [`PCR_POLICY_KEYS`] `directory` does not hold, in
 /// their order: refused where it cannot be trusted, or where it holds both,
 /// which are never replaced (decision 0065).
 ///
@@ -685,13 +752,7 @@ pub(crate) fn pcr_policy_keys_made(directory: &Path) -> Result<Vec<&'static str>
 ///
 /// As said.
 pub(crate) fn missing_pcr_policy_keys(directory: &Path) -> Result<Vec<&'static str>, Error> {
-    given(directory, &[])?;
-    let mut missing = Vec::new();
-    for file in PCR_POLICY_KEYS {
-        if unlinked(&directory.join(file))?.is_none() {
-            missing.push(file);
-        }
-    }
+    let missing = pcr_policy_keys_absent(directory)?;
     if missing.is_empty() {
         bail!(
             "{} and {} are there, and a machine's PCR policy keys are never replaced: an \

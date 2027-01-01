@@ -2176,28 +2176,21 @@ fn vaulted_gw(name: &str) -> Workspace {
 }
 
 /// `atomos build` of `gw` in `at`, made by [`vaulted_gw`]: a build that
-/// stops before anything is fetched, with what it said.
-fn built_to_its_init(at: &Path) -> String {
-    built_to_its_init_as(at, &common::administrator_key(at))
+/// stops before anything is fetched ([`common::stopping`]), with what it
+/// said.
+fn built_to_its_stop(at: &Path) -> String {
+    built_to_its_stop_as(at, &common::administrator_key(at))
 }
 
-/// [`built_to_its_init`], with the administrator key at `key`.
-fn built_to_its_init_as(at: &Path, key: &Path) -> String {
-    let programs = common::stand_ins_but(at, &["atomos-init"]);
-    let (ok, said) = run_as(
-        at,
-        key,
-        &[
-            "--yes",
-            "build",
-            "gw.atomos.yaml",
-            "--programs",
-            &programs,
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
+/// [`built_to_its_stop`], with the administrator key at `key`.
+fn built_to_its_stop_as(at: &Path, key: &Path) -> String {
+    let mut arguments = vec![
+        "--yes".to_owned(),
+        "build".to_owned(),
+        "gw.atomos.yaml".to_owned(),
+    ];
+    arguments.extend(common::stopping(at, "gw.atomos.yaml"));
+    let (ok, said) = run_as(at, key, &arguments, &[PHRASE]);
     assert!(!ok, "{said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
     said
@@ -2237,10 +2230,10 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     );
     assert!(ok, "{said}");
     let rotated = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
-    // Held to the vault, the build goes on past it, to the init it lacks.
-    let said = built_to_its_init(&at);
+    // Held to the vault, the build goes on past it, to where it stops.
+    let said = built_to_its_stop(&at);
     assert!(
-        said.contains("Bring the machine's vault") && said.contains("atomos-init is not in"),
+        said.contains("Bring the machine's vault") && said.contains(common::STOPPED),
         "{said}"
     );
 
@@ -2253,7 +2246,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
         .public()
         .expect("public")
         .fingerprint();
-    let said = built_to_its_init(&at);
+    let said = built_to_its_stop(&at);
     assert!(
         said.contains("says other administrators than its vault")
             && said.contains(&format!(
@@ -2268,7 +2261,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     // puts both back: sealed to the key this computer took out of it.
     let vault_rotated = std::fs::read_to_string(&vault).expect("the vault");
     std::fs::write(&vault, &vault_before).expect("put back");
-    let said = built_to_its_init(&at);
+    let said = built_to_its_stop(&at);
     assert!(
         said.contains(&format!(
             "is sealed to the recovery key ({old}), which a write on this computer took out of it"
@@ -2358,17 +2351,16 @@ fn a_removal_the_one_removed_puts_back_is_refused_where_it_was_written() {
     as_committed_in(&carl_s, &before);
     let (ok, said) = run_as(&carl_s, &carl, &["admin", "remove", "ada"], &[PHRASE]);
     assert!(ok, "{said}");
-    let reached_its_init = |said: &str| {
-        said.contains("Bring the machine's vault") && said.contains("atomos-init is not in")
-    };
-    let said = built_to_its_init_as(&carl_s, &carl);
-    assert!(reached_its_init(&said), "past the vault: {said}");
+    let reached_its_stop =
+        |said: &str| said.contains("Bring the machine's vault") && said.contains(common::STOPPED);
+    let said = built_to_its_stop_as(&carl_s, &carl);
+    assert!(reached_its_stop(&said), "past the vault: {said}");
     // What carl commits and pushes: the removal and what the build wrote.
     let removed = committed(&carl_s);
     as_committed_in(&ada_s, &removed);
     as_committed_in(&ada_s, &before);
     as_committed_in(&carl_s, &committed(&ada_s));
-    let said = built_to_its_init_as(&carl_s, &carl);
+    let said = built_to_its_stop_as(&carl_s, &carl);
     let fingerprint = opened(&ada).public().expect("public").fingerprint();
     for words in [
         format!("is sealed to ada ({fingerprint}), which a write on this computer took out of it"),
@@ -2390,7 +2382,7 @@ fn a_removal_the_one_removed_puts_back_is_refused_where_it_was_written() {
     );
     // The revert reverted: the build goes on past the vault.
     as_committed_in(&carl_s, &removed);
-    assert!(reached_its_init(&built_to_its_init_as(&carl_s, &carl)));
+    assert!(reached_its_stop(&built_to_its_stop_as(&carl_s, &carl)));
 }
 
 #[test]
@@ -2409,7 +2401,7 @@ fn an_entry_put_back_in_the_list_by_hand_is_refused_at_build() {
     std::fs::write(at.join("atomos.project.yaml"), &with_anna).expect("written in by hand");
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
-    let said = built_to_its_init(&at);
+    let said = built_to_its_stop(&at);
     let fingerprint = opened(&anna).public().expect("public").fingerprint();
     assert!(
         said.contains(&format!(
@@ -2458,14 +2450,14 @@ fn a_scoped_admission_narrowed_or_removed_and_put_back_by_hand_is_refused_at_bui
         "the vault is the owners' still"
     );
     let narrowed = std::fs::read_to_string(&project).expect("the project");
-    let said = built_to_its_init(&at);
+    let said = built_to_its_stop(&at);
     assert!(said.contains("Bring the machine's vault"), "{said}");
 
     // The wider admission put back: it reads, and the vault says otherwise.
     std::fs::write(&project, &wide).expect("put back");
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
-    let said = built_to_its_init(&at);
+    let said = built_to_its_stop(&at);
     assert!(
         said.contains(&format!("{fingerprint}: the vault keeps them appointed as"))
             && said.contains("right: diagnostics")
@@ -2481,7 +2473,7 @@ fn a_scoped_admission_narrowed_or_removed_and_put_back_by_hand_is_refused_at_bui
         "{said}"
     );
     std::fs::write(&project, &narrowed).expect("put back");
-    let said = built_to_its_init(&at);
+    let said = built_to_its_stop(&at);
     assert!(
         said.contains(&format!("{fingerprint}, appointed as"))
             && said.contains("by the vault not at all"),

@@ -358,15 +358,38 @@ pub(crate) fn secure_boot_db_made_by(place: &reading::Place) -> String {
 }
 
 /// `atomos key create secure-boot-db` for the project whose file is
-/// `project`, as it is typed where that project is named from: `-p` with
-/// the project's directory where it is not the working directory.
+/// `project`, as it is typed where that project is named from
+/// ([`create_command`]).
 fn secure_boot_db_command(project: &Path) -> String {
+    create_command(project, Created::SecureBootDb, &[])
+}
+
+/// `atomos key create pcr-policy --machine <machine>` for the machine
+/// `machine` of the project whose file is `project`, as it is typed where
+/// that project is named from ([`create_command`]) -- with `--keys` where
+/// the machine's keys are kept in `keys`, named by a build's `--keys`:
+/// what makes the PCR policy keys a build of it finds none of (decision
+/// 0065; [`crate::build::provided`]).
+pub(crate) fn pcr_policy_command(project: &Path, machine: &str, keys: Option<&Path>) -> String {
+    let mut more = vec!["--machine".to_owned(), machine.to_owned()];
+    if let Some(keys) = keys {
+        more.extend(["--keys".to_owned(), keys.display().to_string()]);
+    }
+    create_command(project, Created::PcrPolicy, &more)
+}
+
+/// `atomos key create <kind>` of `kind` for the project whose file is
+/// `project`, as it is typed where that project is named from: the words
+/// `more` after the kind, then `-p` with the project's directory where it
+/// is not the working directory.
+fn create_command(project: &Path, kind: Created, more: &[String]) -> String {
     let mut typed = vec![
         "atomos".to_owned(),
         "key".to_owned(),
         "create".to_owned(),
-        word(Created::SecureBootDb),
+        word(kind),
     ];
+    typed.extend_from_slice(more);
     let directory = crate::program::directory_of(project);
     if directory != Path::new(".") {
         typed.extend(["-p".to_owned(), directory.display().to_string()]);
