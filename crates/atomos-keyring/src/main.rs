@@ -82,6 +82,7 @@
 
 #![forbid(unsafe_code)]
 
+mod agent;
 mod answering;
 mod ask;
 mod early_unit;
@@ -96,6 +97,7 @@ use std::process::ExitCode;
 use std::sync::{Mutex, PoisonError};
 
 use atomos_arguments::Invocation;
+use atomos_cryptography::tpm::Device;
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_KEY_FROM_WRAPS, KEYRING_DEVICE_KEY_WRAP_LACKING, KEYRING_GATE_OPEN,
@@ -316,13 +318,11 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
         }
         Role::Kept => return gate::kept_said(Path::new(decided::SOCKET), journal),
         Role::Shut => {
-            return shut(
-                sealed::asked(
-                    atomos_cryptography::tpm::Device::Kernel,
-                    &sealed::Places::running(),
-                ),
-                journal,
-            );
+            let asked = sealed::asked(Device::Kernel, &sealed::Places::running());
+            return shut(asked, journal);
+        }
+        Role::Ended { .. } | Role::HostKey { .. } | Role::HostKeyAdded { .. } => {
+            return agent::answered(&role, journal).unwrap_or(ExitCode::FAILURE);
         }
         Role::Early { way, early_key } => (way, Err(early_key)),
         Role::Hold { way, kept_in } => (way, Ok(kept_in)),
@@ -410,7 +410,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
         &KEYRING_STOPPED,
         atomos_error::said(&failure),
     );
-    ExitCode::FAILURE
+    ExitCode::from(atomos_keyring::ended::STOPPED)
 }
 
 /// What `atomos-vault-opened.service` runs: what the vault's gate finds at

@@ -74,12 +74,52 @@ pub fn taken<const N: usize>(file: OwnedFd) -> Result<SecretBox<[u8; N]>, Unhand
     Ok(secret)
 }
 
+/// The secret of `N` bytes a service kept for its next start in `file` --
+/// handed to systemd's file descriptor store as a [`Handing`], and handed
+/// back at a start of its unit -- read into a box of this process's own
+/// secret memory as [`taken`] reads it, and the file left whole: systemd
+/// holds it on, and hands it back at the next start (the SSH host key
+/// agent's record, the coordinator's ruling on speed-r15 D-1 (a),
+/// 2026-12-31).
+///
+/// # Errors
+///
+/// [`Unhanded`]: the file is no secret memory, or not as long as a secret
+/// of `N` bytes is handed in, or the kernel would not map it.
+pub fn read_kept<const N: usize>(file: OwnedFd) -> Result<SecretBox<[u8; N]>, Unhanded> {
+    let mut secret = SecretBox::<[u8; N]>::default();
+    memory::read_kept(file, secret.expose_secret_mut())?;
+    Ok(secret)
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::fd::AsFd as _;
 
-    use super::{Handing, Unhanded, taken};
+    use super::{Handing, Unhanded, read_kept, taken};
     use crate::{KEY, SecretBox};
+
+    /// Verifies: REQ-SECRETS-78. Technique: scenario. Oracle: observation.
+    ///
+    /// A secret kept in systemd's store is read at every start it is
+    /// handed back, the same each time, and left whole.
+    #[test]
+    fn a_kept_secret_is_read_at_every_start_and_left_whole() {
+        let record = SecretBox::new(Box::new([0x2b; 48]));
+        let handing = Handing::of(&record);
+        for _ in 0..2 {
+            let read: SecretBox<[u8; 48]> =
+                read_kept(handing.descriptor().try_clone_to_owned().expect("again")).expect("read");
+            assert_eq!(read.expose_secret(), &[0x2b; 48]);
+        }
+        assert!(matches!(
+            read_kept::<32>(handing.descriptor().try_clone_to_owned().expect("again")),
+            Err(Unhanded::Said {
+                said: 48,
+                length: 32
+            })
+        ));
+    }
 
     /// Verifies: REQ-SECRETS-78. Technique: scenario. Oracle: observation.
     ///

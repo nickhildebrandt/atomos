@@ -7,6 +7,9 @@
 //! behind looks exactly like one that did not.
 
 mod common;
+// The agent's unit where the vault keeps the host key.
+#[path = "ssh/kept.rs"]
+mod kept;
 // What dpkg and openssh-server's script leave, as the sandbox installs
 // the package.
 #[path = "ssh/packaging.rs"]
@@ -1228,7 +1231,10 @@ fn a_key_made_at_a_start_is_served_only_once_it_is_sealed() {
     let agent = text(&kept, AGENT);
     assert!(!agent.contains(SEAL_UNIT), "{agent}");
     assert!(
-        agent.contains("\nAfter=sshd-keygen.service atomos-device-vault-kept.service\n"),
+        agent.lines().any(|line| line
+            .strip_prefix("After=")
+            .is_some_and(|after| after.starts_with("sshd-keygen.service ")
+                && after.contains(" atomos-device-vault-kept.service"))),
         "{agent}"
     );
 }
@@ -1328,23 +1334,13 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
     assert_eq!(
         lines,
         [
-            "give\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tssh_host_ed25519_key",
+            "take\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tssh_host_ed25519_key",
             "keep\tsshd-keygen.service\tssh_host_ed25519_key",
         ]
     );
-    // Given to the agent by the keyring, once the vault is open -- it
-    // does not start without it (Q-499) -- and the unit that makes the key
-    // has run, and only where the device vault that keeps it is open at
-    // this start (D-20261225-0413-3).
+    // Taken from the keyring by the agent's own main process.
     let agent = text(&image, AGENT);
-    for line in [
-        "\nLoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give\n",
-        "\nRequires=atomos-device-vault-kept.service\nAfter=sshd-keygen.service atomos-device-vault-kept.service\n",
-        "\nConditionPathIsDirectory=/run/atomos-keyring/kept\n",
-        "\nRequires=atomos-vault-opened.service\nAfter=atomos-vault-opened.service\nConditionPathExists=/run/atomos-keyring/give\n",
-    ] {
-        assert!(agent.contains(line), "{line:?}: {agent}");
-    }
+    kept::waits_for_the_kept_key(&agent);
 }
 
 /// Verifies: D-20261225-0413-3. Technique: decision table over a machine
@@ -1352,9 +1348,12 @@ fn a_machine_with_a_pool_makes_its_key_once_and_hands_it_to_the_vault() {
 /// Oracle: systemd.unit(5) -- a unit whose condition fails is skipped, which
 /// fails nothing that requires it, as `boot-complete.target` requires the
 /// server -- and decision 0033 as amended 2026-12-27: where the device vault
-/// keeps the key, the unit that makes it, the agent and the server each
-/// start only where the keyring holds the device vault open, the agent and
-/// the maker after its gate, and none of it on a machine without one.
+/// keeps the key, the unit that makes it and the agent each start only
+/// where the keyring holds the device vault open, the agent and the maker
+/// after its gate, the server only where the agent holds the key -- its
+/// public half there, which outlives the keyring (the coordinator's ruling
+/// on speed-r15 D-1 (a), 2026-12-31) -- and none of it on a machine without
+/// one.
 #[test]
 fn the_server_its_agent_and_its_maker_start_only_where_the_device_vault_is_open() {
     let open = "ConditionPathIsDirectory=/run/atomos-keyring/kept";
@@ -1380,7 +1379,7 @@ fn the_server_its_agent_and_its_maker_start_only_where_the_device_vault_is_open(
     for line in [
         "ConditionPathExists=",
         "ConditionPathExists=!/etc/ssh/sshd_not_to_be_run",
-        open,
+        "ConditionPathExists=/run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub",
     ] {
         assert!(server.lines().any(|held| held == line), "{line}: {server}");
     }
@@ -1435,6 +1434,10 @@ fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_sock
     for source in [GRANTED.to_owned(), keeping()] {
         let image = common::build_on(PROJECT, &source, &OpensshPackaging::default());
         let agent = text(&image, AGENT);
+        if source != GRANTED {
+            kept::kept_across_its_restarts(&agent);
+            continue;
+        }
         for line in [
             "\nDescription=Hold this machine's SSH host key, which sshd signs with and never holds\n",
             "\nBefore=ssh.service\n",
