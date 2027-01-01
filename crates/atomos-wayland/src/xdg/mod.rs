@@ -186,6 +186,20 @@ pub trait XdgShellHandler {
     /// where the compositor acts on each of its requests; a request it does
     /// not act on it ignores, as xdg-shell has it.
     fn acts_on(&self, request: &WindowRequest) -> bool;
+
+    /// A window was given another parent, or none
+    /// ([`ToplevelSurface::parent`]): told as the request arrives, as no
+    /// commit carries it. By default nothing follows.
+    fn parent_changed(&mut self, toplevel: ToplevelSurface) {
+        let _ = toplevel;
+    }
+
+    /// A window became modal, or is no longer ([`ToplevelSurface::is_modal`],
+    /// [`crate::dialog`]): told as the request arrives, as no commit
+    /// carries it. By default nothing follows.
+    fn modal_changed(&mut self, toplevel: ToplevelSurface) {
+        let _ = toplevel;
+    }
 }
 
 /// What a window may ask the compositor for.
@@ -224,10 +238,9 @@ impl WindowRequest {
     }
 }
 
-/// What `wm_capabilities` tells a window it may ask, as the wire carries
-/// it -- 32-bit numbers in native byte order: each capability where
-/// `handler` acts on every one of its requests.
-pub(crate) fn offered<D: XdgShellHandler>(handler: &D) -> Vec<u8> {
+/// What `wm_capabilities` may tell a window it may ask: each capability
+/// where `handler` acts on every one of its requests.
+pub(crate) fn offered<D: XdgShellHandler>(handler: &D) -> Vec<xdg_toplevel::WmCapabilities> {
     xdg_toplevel::WmCapabilities::ALL
         .into_iter()
         .filter(|capability| {
@@ -235,7 +248,18 @@ pub(crate) fn offered<D: XdgShellHandler>(handler: &D) -> Vec<u8> {
                 .iter()
                 .all(|request| handler.acts_on(request))
         })
-        .flat_map(|capability| u32::from(capability).to_ne_bytes())
+        .collect()
+}
+
+/// What `wm_capabilities` tells the window of `state`, as the wire carries
+/// it -- 32-bit numbers in native byte order: what is offered but what the
+/// compositor withholds from the window alone.
+fn told_capabilities(state: &ToplevelState) -> Vec<u8> {
+    state
+        .capabilities
+        .iter()
+        .filter(|capability| !state.withheld.contains(capability))
+        .flat_map(|capability| u32::from(*capability).to_ne_bytes())
         .collect()
 }
 
@@ -280,6 +304,9 @@ pub(crate) struct ToplevelState {
     pub(crate) app_id: Option<WireString>,
     /// The tag its client gave it ([`crate::toplevel_tag`]).
     pub(crate) tag: Option<String>,
+    /// What its client hints of it as a dialog, while the
+    /// `xdg_dialog_v1` it made for it lives ([`crate::dialog`]).
+    pub(crate) dialog: Option<crate::dialog::Hint>,
     /// Its name in a session of its client's
     /// ([`crate::session_management`]).
     pub(crate) named: Option<crate::session_management::Named>,
@@ -292,9 +319,15 @@ pub(crate) struct ToplevelState {
     pub(crate) acknowledged: Option<ToplevelConfigure>,
     /// Its serial.
     pub(crate) acknowledged_serial: Option<Serial>,
-    /// What `wm_capabilities` tells the window it may ask ([`offered`]),
+    /// What `wm_capabilities` may tell the window it may ask ([`offered`]),
     /// as the compositor answered when the window was made.
-    pub(crate) capabilities: Vec<u8>,
+    pub(crate) capabilities: Vec<xdg_toplevel::WmCapabilities>,
+    /// Of those, what the compositor withholds from this window alone
+    /// ([`ToplevelSurface::withhold_capabilities`]).
+    pub(crate) withheld: Vec<xdg_toplevel::WmCapabilities>,
+    /// Whether what it is told changed since it was told, once its first
+    /// configure was sent: told again with the next.
+    pub(crate) capabilities_changed: bool,
     /// What its title and application id are counted as against its
     /// client's [`quota::RETAINED_BYTES`], from the first set.
     pub(crate) retained: Option<crate::retained::Charge>,
@@ -493,6 +526,31 @@ impl ToplevelSurface {
         self.with_state(|state| state.parent.clone()).flatten()
     }
 
+    /// Whether its client hints it is a modal dialog, one the person
+    /// answers before the window it belongs to ([`crate::dialog`]).
+    #[must_use]
+    pub fn is_modal(&self) -> bool {
+        self.with_state(|state| state.dialog.is_some_and(|hint| hint.modal)) == Some(true)
+    }
+
+    /// Withholds `withheld` from what `wm_capabilities` tells it, the
+    /// capabilities the compositor refuses this window alone; the others
+    /// offered are told. A change from what it was told is told again with
+    /// its next configure, as xdg-shell asks ("When the capabilities change,
+    /// compositors must send this event again and then send an
+    /// `xdg_surface.configure` event"). Whether what it is told changed.
+    #[must_use]
+    pub fn withhold_capabilities(&self, withheld: &[xdg_toplevel::WmCapabilities]) -> bool {
+        let configure_sent = self.is_configure_sent();
+        self.with_state(|state| {
+            let before = told_capabilities(state);
+            state.withheld = withheld.to_vec();
+            let changed = told_capabilities(state) != before;
+            state.capabilities_changed |= changed && configure_sent;
+            changed
+        }) == Some(true)
+    }
+
     /// Whether its first configure was sent.
     #[must_use]
     pub fn is_configure_sent(&self) -> bool {
@@ -564,9 +622,12 @@ impl ToplevelSurface {
         {
             resource.configure_bounds(bounds.width, bounds.height);
         }
-        if resource.version() >= xdg_toplevel::EVENT_WM_CAPABILITIES_SINCE && !*configure_sent {
-            resource.wm_capabilities(state.capabilities.clone());
+        if resource.version() >= xdg_toplevel::EVENT_WM_CAPABILITIES_SINCE
+            && (!*configure_sent || state.capabilities_changed)
+        {
+            resource.wm_capabilities(told_capabilities(state));
         }
+        state.capabilities_changed = false;
         let size = configure.size.unwrap_or_default();
         let states = configure
             .states

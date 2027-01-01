@@ -114,5 +114,6 @@ impl Desktop {
                 self.window_mapped(index, &id);
             }
         }
+        self.attach_dialogs();
     }
 }

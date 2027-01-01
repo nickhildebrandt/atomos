@@ -176,6 +176,7 @@ use atomos_wayland_protocols::wayland::server::{
     wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager, wl_output::WlOutput,
     wl_seat::WlSeat, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
 };
+use atomos_wayland_protocols::xdg_dialog::server::xdg_wm_dialog_v1::XdgWmDialogV1;
 use atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1;
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
 use atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
@@ -276,6 +277,7 @@ fn bindable(name: &str) -> Option<&'static Interface> {
         XdgWmBase::interface(),
         XdgToplevelTagManagerV1::interface(),
         XdgSessionManagerV1::interface(),
+        XdgWmDialogV1::interface(),
         ZwpTextInputManagerV3::interface(),
         ExtSessionLockManagerV1::interface(),
         AtomosDesktopShellV1::interface(),
