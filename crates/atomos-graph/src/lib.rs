@@ -18,7 +18,8 @@
 //! - [`Graph::order`]: every node after what it depends on, in levels, or
 //!   [`Cyclic`]: each cycle as the edges that make it.
 //! - [`Graph::closure`] and [`Graph::chain`]: what a node reaches, and the
-//!   shortest why.
+//!   shortest why -- [`Graph::chain_within`] through the nodes a caller
+//!   admits, the way a failure took.
 //! - [`Graph::scheduler`] and [`Graph::schedule`]: list scheduling -- which
 //!   node to start next by a priority of the caller's, under the
 //!   resources each holds, and a plan's length beside its lower bounds;
