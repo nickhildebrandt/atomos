@@ -495,6 +495,26 @@ fn said(bytes: &mut [u8]) -> (u64, &mut [u8]) {
 ///
 /// [`Unhanded`]: why the file was not taken; `into` is left as it was.
 pub fn take_handed(file: std::os::fd::OwnedFd, into: &mut [u8]) -> Result<(), Unhanded> {
+    read_handed(file, into, true)
+}
+
+/// What the file of secret memory `file` holds, read into `into` as
+/// [`take_handed`] reads it -- held to secret memory's file system and to
+/// the length first -- and left whole: a record a service keeps for its
+/// next start in systemd's file descriptor store, which systemd hands back
+/// at each start of its unit, read at every one of them (the SSH host key
+/// agent's, the coordinator's ruling on speed-r15 D-1 (a), 2026-12-31).
+///
+/// # Errors
+///
+/// [`Unhanded`]: why the file was not read; `into` is left as it was.
+pub fn read_kept(file: std::os::fd::OwnedFd, into: &mut [u8]) -> Result<(), Unhanded> {
+    read_handed(file, into, false)
+}
+
+/// [`take_handed`] where the file's bytes are `wiped` as they are let go of,
+/// [`read_kept`] where they are not.
+fn read_handed(file: std::os::fd::OwnedFd, into: &mut [u8], wiped: bool) -> Result<(), Unhanded> {
     let length = into.len();
     let system = crate::file::fstatfs(std::os::fd::AsFd::as_fd(&file)).map_err(Unhanded::Unread)?;
     if system.f_type != SECRETMEM_MAGIC {
@@ -532,7 +552,9 @@ pub fn take_handed(file: std::os::fd::OwnedFd, into: &mut [u8]) -> Result<(), Un
     }
     into.copy_from_slice(secret);
     // Taken: wiped as it is let go of, its length among it.
-    part.wiped_as_it_goes();
+    if wiped {
+        part.wiped_as_it_goes();
+    }
     Ok(())
 }
 

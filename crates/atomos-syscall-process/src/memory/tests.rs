@@ -11,7 +11,7 @@ use proptest::prelude::*;
 
 use super::{
     ALIGNMENT, Error, Handed, LONGEST_HANDED, REGION, Secret, SecretArray, SecretText, Unhanded,
-    take_handed,
+    read_kept, take_handed,
 };
 use crate::Errno;
 use crate::raw::memory::{Region, Remainder};
@@ -527,6 +527,45 @@ fn a_handed_secret_lies_in_a_file_of_its_own_and_is_taken_whole() {
         }
     );
     assert!(past.iter().all(|byte| *byte == 0), "nothing read");
+}
+
+/// Verifies: REQ-SECRETS-78. Technique: scenario. Oracle: observation.
+///
+/// A record kept in a service's file descriptor store is read at each start
+/// its unit is handed it, and left whole by every read -- held to secret
+/// memory and to its length as a take is -- until it is taken; an ordinary
+/// file is refused before a byte is read (the SSH host key agent's record,
+/// the coordinator's ruling on speed-r15 D-1 (a), 2026-12-31).
+#[test]
+fn a_kept_record_is_read_at_every_start_and_left_whole() {
+    let mut handed = Handed::new(48).expect("secret memory");
+    handed.bytes_mut().copy_from_slice(&[0x3c; 48]);
+    for _ in 0..3 {
+        let mut into = [0_u8; 48];
+        let descriptor = handed.descriptor().try_clone_to_owned().expect("again");
+        read_kept(descriptor, &mut into).expect("read");
+        assert_eq!(into, [0x3c; 48]);
+    }
+    let mut other = [0_u8; 32];
+    let descriptor = handed.descriptor().try_clone_to_owned().expect("again");
+    assert_eq!(
+        read_kept(descriptor, &mut other),
+        Err(Unhanded::Said {
+            said: 48,
+            length: 32
+        })
+    );
+    assert_eq!(other, [0; 32], "nothing read");
+    let mut taken = [0_u8; 48];
+    let descriptor = handed.descriptor().try_clone_to_owned().expect("again");
+    take_handed(descriptor, &mut taken).expect("taken at last");
+    assert_eq!(taken, [0x3c; 48]);
+    let ordinary = std::fs::File::open("/proc/self/maps").expect("an ordinary file");
+    let mut into = [0_u8; 48];
+    assert_eq!(
+        read_kept(ordinary.into(), &mut into),
+        Err(Unhanded::Ordinary(0x9fa0))
+    );
 }
 
 /// Verifies: REQ-SECRETS-78. Technique: partition. Oracle: observation.

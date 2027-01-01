@@ -793,11 +793,13 @@ fn the_vault(part: &mut Part, service: &Service) {
             .map(|(name, source)| (name.as_str(), source.as_str()))
     };
     let handing_over = every_command(service).any(hands_over);
-    if needs_the_vault(
-        credentials(),
-        &service.program.optional_credentials,
-        handing_over,
-    ) {
+    if takes_from_the_keyring(&service.program)
+        || needs_the_vault(
+            credentials(),
+            &service.program.optional_credentials,
+            handing_over,
+        )
+    {
         vault_opened(part);
         if handing_over {
             device_vault_kept(part);
@@ -805,6 +807,21 @@ fn the_vault(part: &mut Part, service: &Service) {
     } else if waits_for_the_vault(credentials(), &service.program.optional_credentials) {
         vault_looked_at(part);
     }
+}
+
+/// Whether `program`'s own process takes a secret from the keyring itself
+/// (a `take` row of the keyring's tables; the coordinator's ruling on
+/// speed-r15 D-1 (a), 2026-12-31): it is shown the keyring's socket that
+/// gives secrets ([`GIVE`]) of its own `/run`. Such a unit cannot start
+/// without the vault, as one given a credential from it cannot: the gate
+/// derived here, as for every other ([`needs_the_vault`]), never named by
+/// a module.
+pub(crate) fn takes_from_the_keyring(program: &ProgramManifest) -> bool {
+    program
+        .own_run
+        .iter()
+        .flatten()
+        .any(|shown| shown.path == GIVE)
 }
 
 /// The lines of a unit that [`hands_over`] to the keyring something to
@@ -2442,6 +2459,45 @@ pub(crate) mod tests {
             .unwrap_or_else(|| panic!("no overall level in:\n{said}"));
         let (whole, tenth) = level.split_once('.').expect("one decimal");
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
+    }
+
+    /// Verifies: a unit whose own process takes a secret from the keyring
+    /// -- shown its socket that gives secrets -- waits for the vault's gate
+    /// as every unit given one does: the gate required, ordered after, and
+    /// the socket its condition, derived where the unit is written and
+    /// never named by a module (`OPENED_UNIT`'s rule; the review of
+    /// keyringend, finding 2). Technique: partition, shown the socket and
+    /// not. Oracle: the rule.
+    #[test]
+    fn a_unit_that_takes_from_the_keyring_waits_for_the_vault_s_gate() {
+        use atomos_config::schema::vault::{GIVE, OPENED_UNIT};
+        let mut program = atomos_program_manifest::ProgramManifest::new("taker", "Take a secret")
+            .program(&atomos_programs::KEYRING, &["host-key"]);
+        let text = |program: &atomos_program_manifest::ProgramManifest| {
+            super::text_or_refusal(
+                &super::render(&super::Service::declared(program.clone())),
+                "taker",
+            )
+            .expect("a unit")
+        };
+        let gated = |text: &str| {
+            [
+                ("Requires", OPENED_UNIT),
+                ("After", OPENED_UNIT),
+                ("ConditionPathExists", GIVE),
+            ]
+            .iter()
+            .all(|(directive, value)| {
+                text.lines().any(|line| {
+                    line.strip_prefix(&format!("{directive}="))
+                        .is_some_and(|values| values.split_whitespace().any(|one| one == *value))
+                })
+            })
+        };
+        assert!(!gated(&text(&program)), "{}", text(&program));
+        program.own_run = Some(vec![atomos_program_manifest::Shown::read(GIVE)]);
+        assert!(super::takes_from_the_keyring(&program));
+        assert!(gated(&text(&program)), "{}", text(&program));
     }
 
     /// Requirement: a typed form the text of a unit cannot carry is this

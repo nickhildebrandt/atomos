@@ -10,7 +10,9 @@ not only one that serves networks);
 [0327](0327-who-acts-on-the-service-manager.md) (2026-12-23: the keyring's
 units see a `/run` of their own, its question answered beside it); the
 owner's decision D-20261226-1715 (2026-12-26 17:15: no text login on any
-console, so none to order the keyring before)
+console, so none to order the keyring before); the coordinator's ruling on
+speed-r15 D-1 (a) (2026-12-31: the keyring's end after its start said, and
+the SSH host key kept across its agent's restarts)
 
 > **Superseded in part 2026-12-13** ([decision 0063](0063-one-machine-type.md),
 > Q-405): the vault opens by the TPM, on every machine and every virtual
@@ -45,6 +47,22 @@ console, so none to order the keyring before)
 > declares a secret of the vault requires `atomos-vault-opened.service`,
 > which fails in the keyring's place -- and ends as declared, failing
 > nothing, where the machine's measured Secure Boot state kept it shut.
+
+> **Amended 2026-12-31** (block keyringend, roadmap M7.34, decision 0152 §7
+> as amended that day; the coordinator's ruling on speed-r15 D-1 (a)): **the
+> keyring is not started again, and its end is said.** A keyring that ends
+> after its start -- killed, or ended otherwise than by the stop it says
+> itself, `keyring-stopped` -- is said once, critical, on the console and in
+> the journal (`keyring-ended`, naming the runtime catalogue's `unit-failed`
+> and the units that do not start again) by `atomos-keyring-ended.service`,
+> which its unit names as it fails (`OnFailure=`): no socket, no device, no
+> credential, no vault. The way back is the machine's next start, where the
+> vault opens: on the TPM's way, a keyring started by hand opens no vault,
+> as the PCR policy opens the seal before `sysinit.target` alone (decision
+> 0065; speed-r16-3 measured TPM error `0x1c4`). Where the device vault
+> keeps the SSH host key, the agent takes it from the keyring at its unit's
+> first start of a boot and keeps it, with the boot, in secret memory in its
+> unit's descriptor store: its restarts ask no keyring, and logins go on.
 
 > **Amended 2026-12-23** ([decision 0327](0327-who-acts-on-the-service-manager.md),
 > roadmap M4.132): **the keyring, its early half and the serial agent see

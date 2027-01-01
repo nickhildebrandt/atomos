@@ -551,8 +551,10 @@ fn sshd_answers_with_one_ed25519_host_key_held_by_its_agent() {
 }
 
 #[test]
-fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_where_it_was_made() {
-    // Where the machine keeps its key the keyring gives it to the agent, and
+fn a_kept_key_is_the_agent_s_alone_and_nothing_is_left_where_it_was_made() {
+    // Where the machine keeps its key the agent takes it from the keyring
+    // itself -- its public half written, no copy in a credential directory
+    // (the coordinator's ruling on speed-r15 D-1 (a), 2026-12-31) -- and
     // the place under /run a start makes it in holds none; where it does
     // not, there is nothing to claim.
     let kept = derive(&letting_ada_in(KEEPING));
@@ -561,7 +563,8 @@ fn a_kept_key_is_the_agent_s_credential_and_nothing_is_left_where_it_was_made() 
     };
     assert!(
         argv[2].starts_with(
-            "test -s /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key && "
+            "test -s /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key.pub && \
+             test ! -e /run/credentials/atomos-ssh-host-key-agent.service/ssh_host_ed25519_key && "
         ),
         "{argv:?}"
     );

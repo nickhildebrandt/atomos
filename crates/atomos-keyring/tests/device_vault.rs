@@ -766,7 +766,8 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
             .read(
                 "give",
                 "give\tssh.service\tgone\tno_such_entry\n\
-                 issue\tssh.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.office.example.com\n",
+                 issue\tssh.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.office.example.com\n\
+                 take\tssh.service\ttaken\tssh_host_ed25519_key\n",
             )
             .expect("a table");
         let processes = processes(
@@ -837,6 +838,16 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
         asked_as_systemd(&socket, "ssh.service", "ssh_host_ed25519_key"),
         b""
     );
+    // But a credential the unit's own program takes itself (`take`): given
+    // to a process of that unit whatever its user -- the SSH host key
+    // agent's, the coordinator's ruling on speed-r15 D-1 (a), 2026-12-31 --
+    // and to none in another unit that names it.
+    assert_eq!(
+        asked_as_systemd(&socket, "ssh.service", "taken"),
+        b"the host key"
+    );
+    giving(me.wrapping_add(1), Some("evil.service"));
+    assert_eq!(asked_as_systemd(&socket, "ssh.service", "taken"), b"");
 
     // A unit gone before its credential is written costs nobody else
     // theirs: the next is given its own. The keyring is held at who asks

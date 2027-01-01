@@ -22,10 +22,12 @@ use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
 use atomos_program_manifest::{ProgramManifest, Root, Shown};
+use atomos_vault::CREDENTIAL_TABLES;
 
 use super::{
-    DEVICE_VAULT, EARLY_POOL, Issue, KEPT, Keyring, NOT_KEPT, REASON_WIDTH, UNLOCK, barrier,
-    early_unit, holding_a_key, keyring, reason, serial_watch, services,
+    DEVICE_VAULT, EARLY_POOL, ENDED_UNIT, GIVEN, Issue, KEEPING, KEPT, Keyring, NOT_KEPT, Named,
+    REASON_WIDTH, UNLOCK, barrier, early_unit, ended, holding_a_key, keyring, named_by_the_tables,
+    reason, serial_watch, services,
 };
 
 /// Where the unit module writes a unit.
@@ -243,9 +245,15 @@ fn ordered_and_granted(unit: &str, way: Unlock) {
     // ordered before the agent that would stop the console's, where it
     // asks a person there, and before nothing at all where the
     // hypervisor hands the passphrase over.
-    // A vault that does not open stops nothing else.
+    // A vault that does not open stops nothing else; the keyring's end
+    // is said, by the unit it starts as it fails, and nothing else
+    // (the coordinator's ruling on speed-r15 D-1 (a), 2026-12-31).
     assert!(set(unit, "FailureAction").is_empty(), "{unit}");
-    assert!(set(unit, "OnFailure").is_empty(), "{unit}");
+    assert_eq!(
+        set(unit, "OnFailure"),
+        ["OnFailure=atomos-keyring-ended.service"],
+        "{unit}"
+    );
     // The TPM's starts in the one moment the image's signed policy
     // opens the seal in, before sysinit.target, after every unit
     // of systemd's that measures into a PCR before then, without
@@ -424,10 +432,12 @@ fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
 /// amends it, with decisions 0067 and 0078 -- on a machine an
 /// administrator signs versions for, the vault's gate that fails starts
 /// the updater's fallback, which starts the version before where this
-/// one is on trial; the keyring stays up and starts nothing; the early
-/// key still stops the machine, storage's own failure. Technique:
-/// equivalence partitioning over the ways a vault opens, the fallback
-/// asked. Oracle: systemd.unit(5) --
+/// one is on trial; the keyring stays up and, as it fails, starts the
+/// one unit that says its end and nothing else -- no fallback, no action
+/// of the machine's (the coordinator's ruling on speed-r15 D-1 (a),
+/// 2026-12-31) --; the early key still stops the machine, storage's own
+/// failure. Technique: equivalence partitioning over the ways a vault
+/// opens, the fallback asked. Oracle: systemd.unit(5) --
 /// `OnFailure=` starts its units as the unit enters the failed state --
 /// and decision 0152's Consequences.
 #[test]
@@ -442,7 +452,11 @@ fn the_vault_s_gate_falls_back_where_versions_are_signed_and_the_early_key_halts
         );
         assert!(set(&gate, "FailureAction").is_empty(), "{gate}");
         let keyring = unit(&image, "atomos-keyring.service");
-        assert!(set(&keyring, "OnFailure").is_empty(), "{keyring}");
+        assert_eq!(
+            set(&keyring, "OnFailure"),
+            ["OnFailure=atomos-keyring-ended.service"],
+            "{keyring}"
+        );
         assert!(set(&keyring, "FailureAction").is_empty(), "{keyring}");
         let early = unit(&image, atomos_config::schema::vault::EARLY_UNIT);
         assert_eq!(
@@ -451,6 +465,124 @@ fn the_vault_s_gate_falls_back_where_versions_are_signed_and_the_early_key_halts
             "{early}"
         );
         assert!(set(&early, "OnFailure").is_empty(), "{early}");
+    }
+}
+
+/// The keyring's tables of a router that serves NTS, backs up and keeps
+/// its SSH host key in its device vault, each verb the keyring reads
+/// once, beside a line for a person.
+const TABLES: [&str; 2] = [
+    "# Written by atomos.\n\
+     take\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tssh_host_ed25519_key\n\
+     keep\tsshd-keygen.service\tssh_host_ed25519_key\n",
+    "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\t\
+     gw.office.example.com\n\
+     peer\tatomos-pair.service\tpair.pem\tpair.key\tpair.anchor\tpair_gw\tgw.office.example.com\n\
+     pool\tatomos-pool-import.service\tkey\tdata\n\
+     give\tatomos-backup.service\tkey\tbackup\n",
+];
+
+/// Verifies: the units the build names to the unit that says the
+/// keyring's end are the keyring's own reading of its tables -- given a
+/// secret as systemd starts them, and taking it themselves -- and the
+/// keyring's program reads the unit's words back as the same (the
+/// coordinator's decision on the review of keyringend, 2026-12-31).
+/// Technique: equivalence partitioning over the tables' verbs. Oracle:
+/// `atomos_keyring::credentials::Table` and
+/// `atomos_keyring::ended::Named`, the program's own.
+#[test]
+fn the_units_named_are_the_keyring_s_own_reading_of_its_tables() {
+    assert_eq!(
+        (GIVEN, KEEPING),
+        (atomos_keyring::ended::GIVEN, atomos_keyring::ended::KEEPING)
+    );
+    let mut table = atomos_keyring::credentials::Table::default();
+    for (index, text) in TABLES.iter().enumerate() {
+        table
+            .read(&index.to_string(), text)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    let named = named_by_the_tables(TABLES);
+    let owned = |units: BTreeSet<&str>| -> BTreeSet<String> {
+        units.into_iter().map(str::to_owned).collect()
+    };
+    assert_eq!(named.given, owned(table.units_started_with_a_secret()));
+    assert_eq!(named.keeping, owned(table.units_taking()));
+    assert_eq!(named.given.len(), 4, "{named:?}");
+    let mut image = Rootfs::new();
+    crate::systemd::install(&mut image, super::ID, &ended(&named))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let written = unit(&image, ENDED_UNIT);
+    let start = set(&written, "ExecStart");
+    let words: Vec<String> = start
+        .first()
+        .and_then(|line| line.split_once(" ended"))
+        .map_or_else(
+            || panic!("{written}"),
+            |(_, words)| words.split_whitespace().map(str::to_owned).collect(),
+        );
+    let read = atomos_keyring::ended::Named::of(&words).expect("words it reads");
+    assert_eq!((read.given, read.keeping), (named.given, named.keeping));
+    // No table, no unit named: the program's words alone.
+    assert_eq!(named_by_the_tables([]), Named::default());
+    let mut image = Rootfs::new();
+    crate::systemd::install(&mut image, super::ID, &ended(&Named::default()))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        set(&unit(&image, ENDED_UNIT), "ExecStart")
+            .iter()
+            .any(|line| line.ends_with("/atomos-keyring ended")),
+        "{}",
+        unit(&image, ENDED_UNIT)
+    );
+}
+
+/// Requirement: the coordinator's ruling on speed-r15 D-1 (a),
+/// 2026-12-31, and its decision on the review of keyringend -- the
+/// keyring's end is said, critical, on the console and in the journal,
+/// by a unit the keyring's starts as it fails, a user of the moment
+/// with no credential, no network and nothing of the vault or of the
+/// machine's files a root's would read, started by nothing else and
+/// starting nothing as it fails itself. Technique: one case, the unit
+/// as written. Oracle: systemd.unit(5) (`OnFailure=`) and
+/// systemd.exec(5) (`DynamicUser=`, `StandardError=journal+console`,
+/// `PrivateNetwork=`).
+#[test]
+fn the_keyring_s_end_is_said_by_a_user_of_the_moment_with_nothing_of_the_vault() {
+    let mut image = Rootfs::new();
+    crate::systemd::install(&mut image, super::ID, &ended(&named_by_the_tables(TABLES)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let ended = unit(&image, ENDED_UNIT);
+    for line in [
+        "Type=oneshot",
+        "DynamicUser=yes",
+        "StandardError=journal+console",
+        "PrivateNetwork=yes",
+        "PrivateDevices=yes",
+    ] {
+        assert!(holds(&ended, line), "{line}: {ended}");
+    }
+    for directive in [
+        "User",
+        "LoadCredential",
+        "SetCredential",
+        "ImportCredential",
+        "Requires",
+        "Wants",
+        "WantedBy",
+        "OnFailure",
+        "FailureAction",
+        "Restart",
+    ] {
+        assert!(
+            set(&ended, directive)
+                .iter()
+                .all(|line| directive == "Restart" && line == "Restart=no"),
+            "{directive}: {ended}"
+        );
+    }
+    for path in [atomos_config::schema::vault::GIVE, CREDENTIAL_TABLES] {
+        assert!(!ended.contains(path), "{path}: {ended}");
     }
 }
 
@@ -1922,5 +2054,93 @@ fn a_table_s_reason_is_its_words_in_comment_lines_no_wider_than_its_width() {
         let stopped = format!("{}.", expected[last]);
         expected[last] = &stopped;
         assert_eq!(words, expected, "{said}");
+    }
+}
+
+/// Where the link laid among the tables points: a file no table is.
+const TABLES_LINKED: &str = "/etc/hostname";
+
+/// Requirement: section 11c and Q-106 -- the step that writes the unit
+/// that says the keyring's end reads the keyring's tables' directory,
+/// so that the plan orders it after every step that writes one, writes
+/// exactly the places it declares, and names the units the tables the
+/// image holds name (the coordinator's decision on the review of
+/// keyringend, 2026-12-31). Technique: one case per way the vault
+/// opens, the tables laid in the image first, and a link beside them
+/// that is no table. Oracle: the image -- what the step wrote against
+/// its plan -- and the tables' own reading.
+#[test]
+fn the_end_s_step_reads_the_tables_and_writes_the_unit_naming_their_units() {
+    for way in AT_BOOT {
+        let step = Keyring
+            .steps(&configured(way, Pool::None), &Generated::default())
+            .unwrap_or_else(|error| panic!("planned: {}", atomos_error::said(&error)))
+            .into_iter()
+            .find(|step| step.inputs.contains_key(super::ENDED_INPUT))
+            .unwrap_or_else(|| panic!("{way:?}: the end's step"));
+        assert!(
+            matches!(&step.reads, Some(Places::These(places))
+                if places.contains(&Place::under(CREDENTIAL_TABLES))),
+            "{way:?}: {:?}",
+            step.reads
+        );
+        let mut image = Rootfs::new();
+        for (index, text) in TABLES.iter().enumerate() {
+            image
+                .write(
+                    &format!("{CREDENTIAL_TABLES}/{index}"),
+                    text.as_bytes(),
+                    0o600,
+                )
+                .expect("a table");
+        }
+        // What is no file there names no unit.
+        image
+            .link(&format!("{CREDENTIAL_TABLES}/linked"), TABLES_LINKED)
+            .expect("a link");
+        let tables: BTreeSet<String> = image.changes().iter().cloned().collect();
+        let mut build = Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Refusing,
+            written: &Written::default(),
+        };
+        Keyring
+            .run(&step, &mut build)
+            .unwrap_or_else(|error| panic!("ran: {}", atomos_error::said(&error)));
+        let Some(Places::These(places)) = &step.writes else {
+            panic!("{way:?}: the step declares its places")
+        };
+        let declared: BTreeSet<String> = places
+            .iter()
+            .map(|place| match place {
+                Place::Path(path) => path.clone(),
+                Place::Under(path) => panic!("{path}: a unit is one path"),
+            })
+            .collect();
+        let written: BTreeSet<String> = image
+            .changes()
+            .iter()
+            .filter(|path| !tables.contains(*path))
+            .filter(|path| {
+                image
+                    .entries()
+                    .get(path.as_str())
+                    .is_some_and(|entry| entry.content != Content::Directory)
+            })
+            .cloned()
+            .collect();
+        assert_eq!(declared, written, "{way:?}");
+        assert!(
+            set(&unit(&image, ENDED_UNIT), "ExecStart")
+                .iter()
+                .any(|line| line.ends_with(
+                    "/atomos-keyring ended given atomos-backup.service atomos-pair.service \
+                 atomos-pool-import.service atomos-time-serve.service keeping \
+                 atomos-ssh-host-key-agent.service"
+                )),
+            "{way:?}: {}",
+            unit(&image, ENDED_UNIT)
+        );
     }
 }

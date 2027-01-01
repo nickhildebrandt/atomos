@@ -69,6 +69,8 @@
 //! Each written through the unit module, under the baseline every unit of
 //! atomos's carries (§12).
 
+use std::collections::BTreeSet;
+
 use atomos_config::layers::Layer;
 use atomos_config::machine::Subsystem;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
@@ -83,6 +85,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
+use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
@@ -90,6 +93,7 @@ use atomos_program_manifest::{
     PASSWORD_QUESTIONS, PCR_POLICY, Patience, Preserved, ProgramManifest, Restart, Root, Shown,
     SystemCalls, User,
 };
+use atomos_vault::CREDENTIAL_TABLES;
 
 use crate::apt::{self, Request};
 use crate::systemd::{self, Service, Stage, TpmRole, Watch, Watched};
@@ -250,7 +254,13 @@ impl Legacy for Keyring {
                     systemd::Halted::carried(libraries.with(BARRIER_INPUT, "laid here"), config);
             }
         }
-        let mut steps = vec![libraries];
+        // The unit that says the keyring's end, before the keyring's own: it
+        // reads the tables alone, so every step that reads what it writes
+        // waits for it -- a desktop's faces among them -- and the keyring's
+        // units, which read what the desktop's accounts write, wait for
+        // nothing of it; after them, the module's order and the faces' read
+        // would close a circle.
+        let mut steps = vec![libraries, ended_step().declared("vault", at(vault))];
         // Its units, for the way the vault opens at boot.
         let device_vault = config
             .device_vault_pool()
@@ -331,6 +341,9 @@ impl Legacy for Keyring {
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if step.inputs.contains_key(ENDED_INPUT) {
+            return say_the_end(build);
+        }
         let Some(way) = step.inputs.get(UNLOCK) else {
             apt::install(build, &Request::declared(step)?)?;
             if step.inputs.contains_key(BARRIER_INPUT) {
@@ -598,9 +611,13 @@ fn services(
 /// What the keyring's and the early key's units share: root's
 /// ([`Root::Vault`] or [`Root::EarlyKey`]), ready once the vault or the key
 /// is open, or the keyring once it is known not to (`sd_notify`), never
-/// started again -- no other way, and no retry -- and what they say on the
-/// console as well: the cause and the way back, where it does not open
-/// (Q-499, roadmap M7.34; decision 0031's halt replaced); the passphrase
+/// started again -- no other way, and no retry: a unit that holds a secret
+/// already keeps it, and the way back is the machine's next start, where
+/// the vault opens; the keyring's end after its start is said, critical, by
+/// the unit its own starts as it fails ([`ended`]; the coordinator's ruling
+/// on speed-r15 D-1 (a), 2026-12-31) -- and what they say on the console as
+/// well: the cause and the way back, where it does not open (Q-499, roadmap
+/// M7.34; decision 0031's halt replaced); the passphrase
 /// imported from the hypervisor or asked of a person, local sockets alone
 /// and no capability, none of the calls that need one or change what the
 /// kernel grants it, a runtime directory its own, and nothing of its memory
@@ -757,6 +774,8 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str, networks: bool) -> S
     // units ask, each after that mount's job ([`placed_on_its_mount`]; the
     // coordinator's K3 of 2026-12-30).
     // Waiting for the early unit, where one is written: [`services`].
+    // Its end said, where it did not say it itself ([`ended`]).
+    service.on_failure = vec![ENDED_UNIT.to_owned()];
     service
 }
 
@@ -771,6 +790,132 @@ fn placed_on_its_mount(service: &mut Service) {
     let mount = atomos_config::schema::storage::mount_point::mount_unit(DEVICE_VAULT_MOUNT);
     service.after.extend(mount.clone());
     service.wants.extend(mount);
+}
+
+/// The unit the keyring's starts as it fails (`OnFailure=`).
+const ENDED_UNIT: &str = "atomos-keyring-ended.service";
+
+/// The keyring's end said (the coordinator's ruling on speed-r15 D-1 (a),
+/// 2026-12-31): `atomos-keyring ended`, which the keyring's unit starts as
+/// it fails -- killed, or ended otherwise than by the stop it says itself
+/// -- says one line, critical, on the console and in the journal: what
+/// ended, that no secret of the vault is given until it runs again, and
+/// the way back, naming the runtime catalogue's `unit-failed`, and the
+/// units that do not start again -- each the keyring's tables give a secret
+/// to as systemd starts it, the NTS server's among them where the machine
+/// serves NTS (speed-r16-3) -- and those whose own program keeps what it
+/// took. The build names them, `named` ([`named_by_the_tables`]), as its
+/// words: the unit reads what systemd tells it of the end
+/// (`$MONITOR_SERVICE_RESULT`, `$MONITOR_EXIT_CODE`,
+/// `$MONITOR_EXIT_STATUS`) and nothing of the machine's -- a user of the
+/// moment, no network, no device, no credential and nothing of the vault
+/// (the coordinator's decision on the review of keyringend, 2026-12-31: a
+/// fault in it reads no root's file). Where the keyring said its own end --
+/// it stopped, said, with its own status
+/// ([`atomos_keyring::ended::STOPPED`]) -- it adds nothing. On demand
+/// alone, never at boot; no failure of its own starts anything
+/// (`FailureAction=` stays empty: the machine runs on without its
+/// secrets).
+fn ended(named: &Named) -> Service {
+    let mut words = vec!["ended"];
+    for (word, units) in [(GIVEN, &named.given), (KEEPING, &named.keeping)] {
+        if !units.is_empty() {
+            words.push(word);
+            words.extend(units.iter().map(String::as_str));
+        }
+    }
+    let mut program = ProgramManifest::new(
+        ENDED_UNIT.trim_end_matches(".service"),
+        "Say on the console that this machine's keyring ended",
+    )
+    .program(&atomos_programs::KEYRING, &words);
+    program.kind = Kind::Oneshot;
+    program.user = User::Dynamic;
+    program.restart = Restart::Never;
+    program.standard_error = Output::JournalAndConsole;
+    program.network = Network::None;
+    program.private_devices = true;
+    program.refused_calls = vec![SystemCalls::Privileged, SystemCalls::Resources];
+    // One line said.
+    program.limits.time = Some(GATE_LIMIT.to_owned());
+    Service::declared(program).in_layer(Layer::Trust)
+}
+
+/// The word before the units given a secret, in [`ended`]'s words:
+/// `atomos-keyring ended`'s own (`atomos_keyring::ended::GIVEN`).
+const GIVEN: &str = "given";
+
+/// The word before the units keeping what they took
+/// (`atomos_keyring::ended::KEEPING`).
+const KEEPING: &str = "keeping";
+
+/// The units the keyring's tables name, as [`ended`] names them.
+#[derive(Debug, PartialEq, Eq, Default)]
+struct Named {
+    /// Each given a secret of the vault's as systemd starts it: a `give`,
+    /// `issue`, `peer` or `pool` line's unit.
+    given: BTreeSet<String>,
+    /// Each whose own program takes its secret itself: a `take` line's.
+    keeping: BTreeSet<String>,
+}
+
+/// The units the keyring's tables `tables` -- each a file's text, as the
+/// build wrote them into [`CREDENTIAL_TABLES`] -- name, as the keyring
+/// reads them (`atomos_keyring::credentials::Table`, held to this by this
+/// module's tests): a line's unit is its second field; lines for a person
+/// and lines of what a unit keeps name none.
+fn named_by_the_tables<'a>(tables: impl IntoIterator<Item = &'a str>) -> Named {
+    let mut named = Named::default();
+    for line in tables.into_iter().flat_map(str::lines) {
+        let mut fields = line.split('\t');
+        match (fields.next(), fields.next()) {
+            (Some("give" | "issue" | "peer" | "pool"), Some(unit)) => {
+                named.given.insert(unit.to_owned());
+            }
+            (Some("take"), Some(unit)) => {
+                named.keeping.insert(unit.to_owned());
+            }
+            _ => {}
+        }
+    }
+    named
+}
+
+/// What the step that writes [`ended`]'s unit is told by: that it is the
+/// one.
+const ENDED_INPUT: &str = "the keyring's end";
+
+/// The step that writes [`ended`]'s unit: after every step that writes a
+/// table of the keyring's, whose units it names -- it reads the tables'
+/// directory, which orders it after them (Q-106).
+fn ended_step() -> Step {
+    let mut step = Step::new(
+        ID,
+        "Write the unit that says the keyring's end",
+        crate::limits::WRITES,
+    )
+    .with(ENDED_INPUT, "said")
+    .reads(Place::under(CREDENTIAL_TABLES));
+    for place in systemd::written_by(&ended(&Named::default())) {
+        step = step.writes(place);
+    }
+    step
+}
+
+/// [`ended_step`]'s run: the tables the image holds read, and the unit
+/// that names their units written.
+fn say_the_end(build: &mut Build<'_>) -> Result<(), Error> {
+    let tables: Vec<String> = build
+        .image
+        .under(CREDENTIAL_TABLES)
+        .into_iter()
+        .filter_map(|(_, entry)| match &entry.content {
+            Content::File(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => None,
+        })
+        .collect();
+    let named = named_by_the_tables(tables.iter().map(String::as_str));
+    systemd::install(build.image, ID, &ended(&named))
 }
 
 /// atomos-keyring, as the build knows it (decision 0323): the program
