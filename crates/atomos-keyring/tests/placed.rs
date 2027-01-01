@@ -32,7 +32,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
 
 use crate::device::asked_as_systemd;
-use crate::made::opened_or_made;
+use crate::made::{anchor_beside, opened_or_made};
 use crate::standing::{a_vault, directory, processes, socket_in};
 use crate::told::told;
 
@@ -46,6 +46,7 @@ fn unplaced(at: &Path, vault: &Vault, marks: &Path) -> Kept {
         at.to_owned(),
         vault.device_vault_key().expect("a key"),
         Some(marks.to_owned()),
+        anchor_beside(&Place::File(at.join(device_vault::FILE))),
     )
 }
 
@@ -452,6 +453,7 @@ fn a_pair_member_asking_before_the_device_vault_is_placed_is_refused_as_not_plac
         at.join("pool"),
         vault.device_vault_key().expect("a key"),
         None,
+        anchor_beside(&Place::File(at.join("pool").join(device_vault::FILE))),
     );
     let listener = UnixListener::bind(&socket).expect("bound");
     let giver = Giver {

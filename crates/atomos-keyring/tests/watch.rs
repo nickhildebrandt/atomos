@@ -826,12 +826,12 @@ fn a_pair_member_s_certificate_issued_again_that_cannot_be_kept_or_restarted_is_
 /// Oracle: decision 0128 (the newest certificate given and kept).
 #[test]
 fn a_member_issued_again_before_the_device_vault_is_placed_is_kept_as_issued() {
-    use atomos_keyring::device_vault::{Kept, Place};
+    use atomos_keyring::device_vault::Place;
 
     let made = SystemTime::now();
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let (vault, table, certificate) = a_member(&passphrase, made);
-    let mut kept = Kept::open(
+    let mut kept = made::kept_open(
         Place::Memory,
         vault.device_vault_key().expect("a key"),
         &vault,
@@ -900,7 +900,7 @@ fn a_member_issued_again_while_the_device_vault_is_not_placed_is_not_said_unkept
     let made = SystemTime::now();
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let (vault, table, certificate) = a_member(&passphrase, made);
-    let mut before = Kept::open(
+    let mut before = made::kept_open(
         Place::Memory,
         vault.device_vault_key().expect("a key"),
         &vault,
@@ -919,6 +919,7 @@ fn a_member_issued_again_while_the_device_vault_is_not_placed_is_not_said_unkept
         std::path::PathBuf::from("/nowhere"),
         vault.device_vault_key().expect("a key"),
         None,
+        made::anchor_beside(&Place::Memory),
     );
     let issued = Arc::new(RwLock::new(given));
     let mut watch = Watch::new(

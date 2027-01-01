@@ -17,7 +17,7 @@ use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_qemu::reservation::Reservation;
 use atomos_secret::SecretBox;
 use atomos_test_image::fitting::{
-    Aired, Provisioning, StandIns, TestFitting, stands_in_for_setup, takes_updates,
+    Aired, Provisioning, StandIns, TestFitting, lays_indices, stands_in_for_setup,
 };
 use atomos_test_world::answer::Speaker;
 
@@ -1564,17 +1564,17 @@ fn laid_for(
 }
 
 /// The stand-in for atomos Setup's definition of atomos's NV indices a
-/// machine is given, of `setup`: where it takes updates -- its claims,
-/// `claims`, say ([`takes_updates`]) -- the program and the count of the
-/// day of the version its UKI, `uki`, says in its `.osrel`, which Setup
-/// counts the minimum to as it installs it (decision 0094 as amended
-/// 2026-12-26). None for a machine that takes none, or whose UKI names no
-/// version of a day -- its minimum then said missing at its start.
+/// machine is given, of `setup`: where its vault opens `way` at boot or it
+/// takes updates, as `claims` say ([`lays_indices`]), the program and the
+/// count of the day its UKI's (`uki`) `.osrel` version names, which Setup
+/// counts the minimum to (decision 0094 as amended 2026-12-26). None for a
+/// machine that needs neither, or whose UKI names no version of a day.
 fn provisioned_for<'a>(
     setup: Option<&'a [u8]>,
+    way: Option<atomos_config::schema::vault::Unlock>,
     (claims, uki): (&str, &[u8]),
 ) -> Option<Provisioning<'a>> {
-    let setup = setup.filter(|_| takes_updates(claims))?;
+    let setup = setup.filter(|_| lays_indices(way, claims))?;
     let version = atomos_update::release::Stated::of_uki(uki)?.version?;
     let day = atomos_update::floor::day_of(&version)?;
     Some((setup, atomos_image::floor::count(day.number())))
@@ -1589,7 +1589,7 @@ pub(super) fn stand_ins_for<'a>(
     way: Option<atomos_config::schema::vault::Unlock>,
     carried: &Carried,
 ) -> StandIns<'a> {
-    let provisioning = provisioned_for(setup, (&carried.claims, &carried.image.uki));
+    let provisioning = provisioned_for(setup, way, (&carried.claims, &carried.image.uki));
     (laid_for(setup, way), provisioning)
 }
 

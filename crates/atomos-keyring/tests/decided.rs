@@ -6,6 +6,7 @@
 //! keyring's status: who asks is the test itself, in whichever unit the test
 //! tells the keyring the kernel says it is in.
 
+mod made;
 mod standing;
 #[path = "common/told.rs"]
 mod told;
@@ -22,6 +23,7 @@ use atomos_keyring::device_vault::{self, Kept, Place, Refusal, Status};
 use atomos_keyring::issue::Issued;
 use atomos_vault::Vault;
 
+use crate::made::kept_open;
 use crate::standing::{a_vault, directory, processes, socket_in};
 use crate::told::told;
 
@@ -61,7 +63,7 @@ fn deciding(
     unit: &str,
 ) -> Deciding {
     let file = at.join(format!("{name}-{}", device_vault::FILE));
-    let kept = Kept::open(
+    let kept = kept_open(
         Place::File(file.clone()),
         vault.device_vault_key().expect("a key"),
         vault,

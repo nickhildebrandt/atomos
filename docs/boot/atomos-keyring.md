@@ -126,6 +126,20 @@ what it says:
     reach the keyring, so the machine's storage gave no answer; said naming
     `atomos-device-vault-record.service`, whose journal says why, and never
     taken for a loss.
+  - **behind** (`keyring-device-vault-behind`), where the file is behind
+    its anchor in the TPM (REQ-VAULT-363, decision 0019 as amended
+    2026-12-31) -- an older copy put back, the TPM cleared, or the counter
+    raised from another system --, or carries a count while the counter was
+    never begun, its index laid again or the machine set back to its first
+    start: the counter is begun only by the act that makes the device
+    vault, never over a file that is there. The file carries, under its
+    seal, the count it asked the counter at `0x01A70012` to reach as it was
+    last written; the keyring opens it only at the counter's count or one
+    above it -- a raise cut off, done then -- and writes each copy with the
+    next count, synced, before it raises the counter. Refused and never
+    repaired;
+  - **unanchored** (`keyring-device-vault-unanchored`), where the anchor
+    does not read: its index missing or another's, or the TPM refusing.
 
 A machine with no pool at all keeps the device vault in memory, as Q-114
 has it, and says so (`keyring-device-vault-in-memory`).
@@ -151,16 +165,26 @@ router pair member's certificate is issued at every start from the pair's
 authority in the vault (decision 0128) and given; only its keeping fails,
 said as a warning.
 
-The ways back: where the device vault is not open, the pool brought back
-and the machine started again; where it is not made, what the entry names
-mended and the machine started again; where it is not known, what the
-record unit's journal names. Where it is lost, no backup puts it back: a
-device vault is never sent to the site's backup hub, and `atomos restore`
-puts back the datasets of the pool's key, never the early key's, so what an
-earlier image sent of it is never restored (D-20261230-0900); installing
-the machine anew makes a new one. Each refusal says on the console the device
-vault's file or directory, that the SSH server is held and why, and its way
-back.
+The ways back: where the device vault is not open, the pool brought back and
+the machine started again; where it is not made, what the entry names mended
+and the machine started again; where it is not known, what the record unit's
+journal names. Where it is behind or unanchored, the device vault kept anew
+by the act that recovers the machine under the administrator's key, which
+names its cause -- the machine's own chip cleared, or a new one -- and is
+said as `keyring-device-vault-kept-anew` (the acts are 05-recovervault's and
+06-recoverchip's). Where it is lost, no backup puts it back: a device vault
+is never sent to the site's backup hub, and `atomos restore` puts back the
+datasets of the pool's key, never the early key's, so what an earlier image
+sent of it is never restored (D-20261230-0900). Where it is behind or lost,
+a new installation on the same TPM makes a device vault that is refused as
+behind (`keyring-device-vault-behind`); where it is unanchored, the new
+installation's device vault is refused as unanchored
+(`keyring-device-vault-unanchored`), as its first start lays nothing beside
+the indices it finds; in both, while the earlier installation's anchors
+stand, until installing renews them under the TPM's owner authorization
+(REQ-VAULT-374; 06-tpmownerauth, roadmap M4.64). Each refusal says on the
+console the device vault's file or directory, that the SSH server is held
+and why, and its way back.
 
 Until the SSH host key is born in the TPM (block 04-hostkeytpm1), a pooled
 machine keeps its host key in the device vault alone, so a machine whose

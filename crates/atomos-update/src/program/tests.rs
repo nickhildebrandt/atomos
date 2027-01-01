@@ -14,7 +14,7 @@ use atomos_journal::{Priority, Recording};
 
 use super::{
     EXHAUSTED, MODES, Mode, NOT_RAISED, REFUSED, RESTARTED, Starter, Unbraked, Unsaid,
-    blocked_by_the_brake, decided, ledger_kept_said, marked_good_judged, not_held,
+    blocked_by_the_brake, decided, lay_said, ledger_kept_said, marked_good_judged, not_held,
     outstanding_judged, passed_late, passed_the_brake, refusal, restart_by_word, said_held,
     started_by, stayed_said, unconnected, unmarked_said, unwritten,
 };
@@ -953,6 +953,63 @@ fn a_keeper_s_round_that_changed_nothing_says_nothing_and_one_that_did_says_what
             "the velocity brake's ledger is kept for 90 days: 9 leaves before, 9 now, every \
              entry below 8 taken away"
         )
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: partition -- laid, a lay cut off
+/// before its end finished, an index found, nothing laid. Oracle:
+/// specification (decision 0094 as amended 2026-12-31).
+#[test]
+fn the_first_start_s_lay_is_said_as_what_it_found_and_did() {
+    use atomos_tpm::nv::{FirstStart, Provisioned};
+    let laid = |finished| {
+        Ok(FirstStart::Laid {
+            provisioned: Provisioned {
+                minimum: 7,
+                proven: 5,
+            },
+            finished,
+        })
+    };
+    let (priority, message, said) = lay_said(&laid(true));
+    assert_eq!(
+        (priority, message.id),
+        (Priority::Notice, update::INDICES_LAID.id)
+    );
+    assert!(
+        said.starts_with(
+            "atomos's NV indices are laid in this machine's TPM at its first start, a lay cut \
+             off before its end finished: the minimum counted to 7, the record of the last \
+             version marked good at 5"
+        ),
+        "{said}"
+    );
+    let (_, _, said) = lay_said(&laid(false));
+    assert!(
+        said.starts_with(
+            "atomos's NV indices are laid in this machine's TPM at its first start: the minimum"
+        ),
+        "{said}"
+    );
+    let (priority, message, said) = lay_said(&Ok(FirstStart::Found(
+        atomos_cryptography::tpm_policy::nv::NvIndex::ALL[0],
+    )));
+    assert_eq!(
+        (priority, message.id),
+        (Priority::Warning, update::INDICES_FOUND.id)
+    );
+    assert!(
+        said.contains("nothing is laid over what the TPM holds"),
+        "{said}"
+    );
+    let (priority, message, said) = lay_said(&Err("the TPM did not answer".to_owned()));
+    assert_eq!(
+        (priority, message.id),
+        (Priority::Error, update::INDICES_NOT_LAID.id)
+    );
+    assert!(
+        said.contains("the TPM did not answer; the mark is left"),
+        "{said}"
     );
 }
 

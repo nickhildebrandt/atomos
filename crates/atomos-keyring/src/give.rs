@@ -16,7 +16,9 @@
 //! -- because anybody could give their end any name.
 //! The table says which entry each unit's credential is; anything else is
 //! given nothing. A pool's key is no entry: it is derived from the vault for
-//! the pool the table names, each time it is asked for (Q-131).
+//! the pool the table names, each time it is asked for (Q-131); nor is the
+//! persons' records' key, derived so for the login daemon (decision 0316
+//! as amended 2026-12-31).
 
 use std::cell::RefCell;
 use std::io::Write as _;
@@ -311,12 +313,14 @@ fn handed(
             });
         }
         // A pool's key derived for the pool the table names, as it is asked
-        // for; a kept entry from the device vault; any other the vault's.
-        if let Some(pool) = entry.strip_prefix(crate::credentials::POOL_KEY) {
-            giver
-                .vault
-                .pool_key(pool)
-                .map(|key| Buffer::from(&key.expose_secret()[..]))
+        // for, and the persons' records' key so; a kept entry from the
+        // device vault; any other the vault's.
+        let derived = match entry.strip_prefix(crate::credentials::POOL_KEY) {
+            Some(pool) => Some(giver.vault.pool_key(pool)),
+            None => (entry == crate::credentials::PERSONS_KEY).then(|| giver.vault.persons_key()),
+        };
+        if let Some(key) = derived {
+            key.map(|key| Buffer::from(&key.expose_secret()[..]))
         } else if kept.holds(entry) {
             kept.get(entry)
         } else {

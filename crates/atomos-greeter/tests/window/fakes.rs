@@ -23,6 +23,7 @@ use atomos_greeter::window::{Journal, Window};
 use atomos_greeter_model::conversation::Finish;
 use atomos_journal::{Recorded, Recording};
 use atomos_json::{Value, json};
+use atomos_ledger::anchor::{Asked, Reading};
 use atomos_login::caller::Caller;
 use atomos_login::offline::{OFFLINE, Offline};
 use atomos_login::places::Places;
@@ -34,6 +35,7 @@ use atomos_password_policy::throttle::Throttle;
 use atomos_secret::{KEY, Key, SecretBox, SecretString};
 use atomos_testkit::own_time::Within;
 use atomos_testkit::timeout::Timeout;
+use atomos_tpm::anchor::{Holder, Unanchored};
 use atomos_varlink::message::{self, Message};
 
 use crate::{drained, until};
@@ -590,6 +592,25 @@ impl store_key::Sealer for Sealer {
     }
 }
 
+/// The persons' records' anchor as the greeter's tests stand it in: the
+/// count it holds, begun at the first record, raised as asked.
+struct Anchor(Reading);
+
+impl Holder for Anchor {
+    fn read(&mut self) -> Result<Reading, atomos_tpm::Error> {
+        Ok(self.0)
+    }
+
+    fn asked(&mut self, asked: Asked) -> Result<(), Unanchored> {
+        self.0 = match asked {
+            Asked::Nothing => self.0,
+            Asked::Begin => Reading::Begun(3),
+            Asked::Raise(count) => Reading::Counted(count),
+        };
+        Ok(())
+    }
+}
+
 /// Every person's store as the greeter's tests stand it in: each key
 /// taken.
 struct Stores;
@@ -650,6 +671,10 @@ impl Daemon {
                 root.join("persons"),
                 Offline::open(&root.join(OFFLINE), NOW).0,
                 Box::new(Sealer::default()),
+                store_key::Anchored {
+                    key: Ok(SecretBox::new(Box::new([0x2c; KEY]))),
+                    anchor: Box::new(Anchor(Reading::Undefined)),
+                },
             ),
             stores: Box::new(Stores),
             answer_within: Timeout::Answer.duration(),

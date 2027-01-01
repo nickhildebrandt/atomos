@@ -519,6 +519,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-update-fallback.service` | the machine's | updates | by its timer, 15min into every boot | a version on trial whose boot never completes runs out of tries (decision 0067) |
 | `atomos-update-floor.service` | the machine's | updates | at every boot, `multi-user.target` | the version that runs is held to the minimum the TPM keeps at every start |
 | `atomos-update-hardware.service` | the machine's | updates | at every boot, `multi-user.target` | a reader's fault or Secure Boot turned off is said at every start, on every machine |
+| `atomos-update-lay.service` | the machine's | updates | at every boot, `sysinit.target` | the first start of an installation lays atomos's NV indices before anything that is not atomos's runs |
 | `atomos-update-networks.service` | the machine's | updates | at every boot, `multi-user.target` | a version's own administration and update networks are checked at every start, as a version on trial is judged by them |
 | `atomos-update-push-a@.service` | the machine's | updates | by its socket, an instance for each connection |  |
 | `atomos-update-push-b@.service` | the machine's | updates | by its socket, an instance for each connection |  |

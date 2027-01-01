@@ -1050,7 +1050,9 @@ bytes = "1.12.1"
 # The vault's readers: its files, the administrators' keys and signatures,
 # the recovery key, a machine's SSH host certificate and host key, and a
 # device's master wrap and key escrow (`read_vault`, `read_project_vault`,
-# `read_ssh_host_certificate`, `read_device_master_wrap`, ...).
+# `read_ssh_host_certificate`, `read_device_master_wrap`, ...), and a
+# machine's device vault as the keyring opens it (`open_device_vault`,
+# REQ-VAULT-363).
 atomos-vault = { path = "../crates/atomos-vault" }
 # The one log engine's signed notes, checkpoints and verifier keys
 # (`read_ledger_checkpoint`), and its tiles' paths, hashes and entry
@@ -1100,7 +1102,8 @@ atomos-signer = { path = "../crates/atomos-signer" }
 # decision 0065 as amended 2026-12-23), and the vault's seal on the ESP
 # (`read_vault_seal`, decision 0258 as amended 2026-12-23), and a person's
 # record and the machine's naming key as the login daemon keeps them
-# (`read_person_record`, decision 0316 point 4, D-20261230-0108-4).
+# (`read_person_record`, decision 0316 point 4, D-20261230-0108-4), and the
+# persons' records' manifest (`read_persons_manifest`, REQ-VAULT-363).
 atomos-tpm = { path = "../crates/atomos-tpm" }
 # A scanner's documents as the scan service reads them -- its capabilities,
 # its status and a job's place -- (`read_escl_capabilities`,
@@ -1753,6 +1756,10 @@ name = "read_vault"
 path = "targets/read_vault.rs"
 
 [[bin]]
+name = "open_device_vault"
+path = "targets/open_device_vault.rs"
+
+[[bin]]
 name = "render_operator_template"
 path = "targets/render_operator_template.rs"
 
@@ -2190,6 +2197,10 @@ path = "targets/read_passphrase_sealed_key.rs"
 [[bin]]
 name = "read_person_record"
 path = "targets/read_person_record.rs"
+
+[[bin]]
+name = "read_persons_manifest"
+path = "targets/read_persons_manifest.rs"
 
 [[bin]]
 name = "read_device_master_wrap"

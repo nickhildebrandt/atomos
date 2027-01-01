@@ -9,8 +9,8 @@ test rewrites pins nothing.
 | File | What it is | What it pins |
 | --- | --- | --- |
 | `operator.vault` | an operator's vault at the floor's cost, two entries | the unlock key by Argon2id, the master key's wrapping under the key HKDF derives from it, each entry's seal, the seal over every line |
-| `operator.device` | a device vault under the key the vault's unlock key derives for it | the device vault's key, derived by HKDF from the unlock key |
-| `operator.keys` | the early key and the pool key of `tank` the unlock key derives, and the pool key of `tank` and the early key a device's own unlock key derives | each by HKDF under its label |
+| `operator.device` | a device vault under the key the vault's unlock key derives for it | the device vault's key, derived by HKDF from the unlock key, and the count its anchor is asked to reach, under the seal |
+| `operator.keys` | the early key, the pool key of `tank` and the persons' records' key the unlock key derives, and the pool key of `tank` and the early key a device's own unlock key derives | each by HKDF under its label |
 | `operator.master` | the operator's vault's master key wrapped under a device's own unlock key, 32 bytes of `0x44` | the device's master wrap: the key HKDF derives from the device's key, AES-256-GCM-SIV bound to the wrap's first line |
 | `administrator.key` | an administrator's key file, encrypted PKCS#8 (scrypt, AES-256-CBC) under its passphrase | the key file's read |
 | `project.vault` | a project's vault for that administrator, one entry generated, anchored to the key as founder and administrator | the recipient's wrapping, the entries' seals, the anchor's seal |
@@ -74,6 +74,17 @@ derives, by the `repin_device.py` of that day, beside the same `siv.py`;
 it checked the old wrapping and the old seal, the master wrap and the four
 keys of `operator.keys` before it wrote, and the device vault's master key
 and entry are the ones of 2026-12-14. Both programs are below.
+
+On 2026-12-31 (ledgergeneration) a device vault came to carry, as its
+third line and under its seal, the count its anchor in the TPM is asked to
+reach (decision 0019's Consequences, as amended that day), and the unlock
+key came to derive the persons' records' key. `operator.device` was
+written again with the line `anchored 7` and a new seal, its wrapped key
+and its entry as they were, and the `persons` line was added to
+`operator.keys`, by `python3 repin_anchored.py` beside the same `siv.py`,
+never by the tree it pins: it held `siv.py` to the library on non-empty
+input, checked the old wrapping and the old seal and the two keys of
+`operator.keys` the vault itself derives, before it wrote. It is below.
 
 The operator's files as they were first written, on 2026-12-14, by a program
 that depends on `atomos-vault` by path:
@@ -350,4 +361,50 @@ assert keys["pool tank"] == hkdf(K, b"atomos pool tank").hex()
 assert keys["device pool tank"] == hkdf(D, b"atomos pool tank").hex()
 assert keys["device early"] == hkdf(D, b"atomos early key").hex()
 print("checked: the old wrapping and seal, the master wrap, the four keys", file=sys.stderr)
+```
+
+`repin_anchored.py`, of 2026-12-31:
+
+```python
+from siv import seal_empty_tag
+import base64, os, subprocess, sys
+from cryptography.hazmat.primitives.ciphers.aead import AESGCMSIV
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives import hashes
+KNOWN = "the passphrase of a vault written before the move"
+def b64d(t): return base64.b64decode(t + "=" * (-len(t) % 4))
+def b64e(b): return base64.b64encode(b).decode().rstrip("=")
+def hkdf(k, info): return HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=info).derive(k)
+# siv.py held to the library on non-empty input first
+k, n = os.urandom(32), os.urandom(12)
+assert seal_empty_tag(k, n, b"some lines\n", b"x") == AESGCMSIV(k).encrypt(n, b"x", b"some lines\n")[1:]
+lines = open("operator.vault").read().split("\n")
+assert lines[0] == "atomos vault"
+header = lines[1]
+_, name, ver, params, salt = header.split("$")
+p = dict(x.split("=") for x in params.split(","))
+salt = b64d(salt)
+out = subprocess.run(["openssl", "kdf", "-keylen", "32", "-kdfopt", "pass:" + KNOWN, "-kdfopt", "hexsalt:" + salt.hex(),
+    "-kdfopt", "iter:" + p["t"], "-kdfopt", "memcost:" + p["m"], "-kdfopt", "lanes:" + p["p"], "ARGON2ID"], capture_output=True, text=True, check=True).stdout
+K = bytes.fromhex(out.strip().replace(":", ""))
+LINE = b"atomos device vault"
+rlines = open("operator.device").read().split("\n")
+assert rlines[0] == LINE.decode() and rlines[-1] == ""
+rwrapped = b64d(rlines[1])
+rmaster = AESGCMSIV(hkdf(K, LINE)).decrypt(rwrapped[:12], rwrapped[12:], LINE)
+old_rbody = "\n".join(rlines[:-2]) + "\n"
+old_rseal = b64d(rlines[-2][len("sealed "):])
+assert seal_empty_tag(rmaster, old_rseal[:12], b"atomos vault seal\n" + old_rbody.encode()) == old_rseal[12:]
+# the wrapped key and the entry as they are; the count its anchor is asked
+# to reach as the third line, under the seal
+rentries = [l for l in rlines[2:] if l and not l.startswith("sealed ")]
+rbody = LINE.decode() + "\n" + rlines[1] + "\n" + "anchored 7\n" + "".join(e + "\n" for e in rentries)
+nonce = os.urandom(12)
+rseal = nonce + seal_empty_tag(rmaster, nonce, b"atomos vault seal\n" + rbody.encode())
+open("new.device", "w").write(rbody + "sealed " + b64e(rseal) + "\n")
+keys = dict(l.rsplit(" ", 1) for l in open("operator.keys").read().split("\n") if l)
+assert keys["early"] == hkdf(K, b"atomos early key").hex()
+assert keys["pool tank"] == hkdf(K, b"atomos pool tank").hex()
+open("new.keys", "w").write(open("operator.keys").read() + "persons " + hkdf(K, b"atomos persons' records").hex() + "\n")
+print("checked: the old wrapping and seal, the early and pool keys", file=sys.stderr)
 ```

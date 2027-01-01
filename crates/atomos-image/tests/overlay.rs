@@ -244,6 +244,12 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
             disk::HOST_KEY_TO_MAKE.to_owned(),
             disk::HOST_KEY_TO_MAKE_SAYS.to_vec(),
         ),
+        // And the mark of the indices the first start lays (decision 0094
+        // as amended 2026-12-31).
+        (
+            disk::INDICES_TO_LAY.to_owned(),
+            disk::INDICES_TO_LAY_SAYS.to_vec(),
+        ),
         (disk::BOOT_FILE.to_owned(), b"MZ, systemd-boot".to_vec()),
         (disk::boot_image(BUILT), built),
         (disk::boot_image(UPDATE), update.clone()),

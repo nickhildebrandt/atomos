@@ -108,7 +108,7 @@ pub fn counter(count: u64, first: First) -> Reading {
 }
 
 /// What the counter's holder does to it before a pass.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Asked {
     /// Nothing.
     Nothing,
@@ -218,10 +218,38 @@ pub fn behind(anchored: Option<u64>, anchor: Reading) -> bool {
     }
 }
 
+/// Whether a store anchored at `anchored` is refused by its one writer
+/// under its counter `anchor`. A store's anchor is begun before its first
+/// copy is written (`atomos_tpm::anchor::next`), so that every copy carries
+/// a count of the counter's own -- one above the begin's at the least -- and
+/// never [`BEGUN`]: the record of the begin is written by its own empty
+/// authorization, and a copy anchored at the begin would be taken under
+/// whatever count that record was made to hold (the review of 2026-12-31,
+/// finding 1). So a store is refused where it is [`behind`] its counter;
+/// where it carries [`BEGUN`]; under a counter begun and never raised,
+/// wherever it carries anything but the one count above the begin -- a
+/// copy carrying the begin's own count was written before the begin, the
+/// TPM cleared and its counter begun again beside it; and, where it carries
+/// nothing -- none made yet --, where the counter counted past its begin: a
+/// store taken away after its first raise. None made under a counter begun
+/// and never raised is a making cut after its begin, which makes it
+/// (REQ-VAULT-363; the coordinator's answer (d) to 03-ledgergeneration: a
+/// counter laid again beside a store that was anchored -- read as never
+/// begun -- is never begun over).
+#[must_use]
+pub fn refused(anchored: Option<u64>, anchor: Reading) -> bool {
+    match (anchored, anchor) {
+        (None, _) => matches!(anchor, Reading::Counted(_)),
+        (Some(BEGUN), _) => true,
+        (Some(anchored), Reading::Begun(begun)) => begun.checked_add(1) != Some(anchored),
+        (Some(_), Reading::Counted(_) | Reading::Undefined) => behind(anchored, anchor),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::Reading::{Begun, Counted, Undefined};
-    use super::{Asked, BEGUN, Behind, First, asked, behind, counter, kept, recorded};
+    use super::{Asked, BEGUN, Behind, First, asked, behind, counter, kept, recorded, refused};
 
     #[test]
     fn a_counter_is_begun_while_its_record_holds_its_count_or_nothing_yet() {
@@ -305,5 +333,52 @@ mod tests {
             assert!(behind(Some(42), anchor));
         }
         assert!(behind(Some(1), Counted(u64::MAX)));
+    }
+
+    /// Verifies: REQ-VAULT-363. Technique: decision table -- every class
+    /// of anchor against every class of counter. Oracle: specification: a
+    /// store is refused where a log is behind, wherever it carries the
+    /// begin, and, carrying nothing, under a counter counted past its begin.
+    #[test]
+    fn a_store_is_refused_where_a_log_is_behind_and_wherever_it_carries_the_begin() {
+        // Taken, by the table; every other pair of the grid refused.
+        let taken = [
+            (None, Undefined),
+            (None, Begun(40)),
+            (None, Begun(41)),
+            (Some(41), Begun(40)),
+            (Some(41), Counted(41)),
+            (Some(42), Begun(41)),
+            (Some(42), Counted(41)),
+            (Some(42), Counted(42)),
+            (Some(43), Counted(42)),
+        ];
+        for anchored in [None, Some(BEGUN), Some(40), Some(41), Some(42), Some(43)] {
+            for anchor in [Undefined, Begun(40), Begun(41), Counted(41), Counted(42)] {
+                assert_eq!(
+                    refused(anchored, anchor),
+                    !taken.contains(&(anchored, anchor)),
+                    "{anchored:?} under {anchor:?}"
+                );
+            }
+        }
+        assert!(!behind(Some(BEGUN), Undefined), "a log asks for its begin");
+        assert!(
+            !behind(Some(BEGUN), Begun(41)),
+            "a log anchored at its begin"
+        );
+        assert!(
+            refused(Some(BEGUN), Begun(41)),
+            "whatever the begin's record was made to hold"
+        );
+        assert!(!refused(None, Undefined), "a store not yet made");
+        assert!(!refused(None, Begun(41)), "a making cut after its begin");
+        assert!(refused(None, Counted(42)), "a store taken away");
+        assert!(!refused(Some(42), Counted(41)), "a raise cut off");
+        assert!(
+            refused(Some(41), Begun(41)),
+            "a copy from before the begin, a log's anchor all the same"
+        );
+        assert!(!behind(Some(41), Begun(41)));
     }
 }

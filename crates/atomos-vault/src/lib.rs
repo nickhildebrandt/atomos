@@ -519,6 +519,25 @@ impl Vault {
             .map(DeviceVaultKey)
     }
 
+    /// The persons' records' key of the machine that opened this vault
+    /// (decision 0316 as amended 2026-12-31): derived from the unlock key it
+    /// was opened with by HKDF-SHA256, under a label of its own, by the
+    /// keyring, which opens the unlock key, and handed to the login daemon
+    /// alone as a credential -- never the unlock key (the coordinator's
+    /// answer to 03-ledgergeneration's question (b), 2026-12-30). It
+    /// authenticates the manifest of every person's record on the machine
+    /// (`atomos_tpm::person::Manifest`), and is the one key a record's own
+    /// authentication takes later (39-personwraps). Stored nowhere.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] if the derivation refuses, which it does for no
+    /// key of this length.
+    pub fn persons_key(&self) -> Result<SecretBox<[u8; KEY]>, Error> {
+        self.unlock
+            .derived_under(PERSONS_LABEL, "the persons' records' key")
+    }
+
     /// The key the pool `pool` of the machine that opened this vault is
     /// encrypted with (Q-131, Q-369): derived from the unlock key it was
     /// opened with by HKDF-SHA256, under the label `atomos pool <pool>`, and
@@ -605,6 +624,10 @@ const POOL_LABEL: &[u8] = b"atomos pool ";
 /// the unlock key could give.
 const DEVICE_LABEL: &[u8] = b"atomos device vault";
 
+/// What the persons' records' key is derived under, so that it is no other
+/// key the unlock key could give.
+const PERSONS_LABEL: &[u8] = b"atomos persons' records";
+
 /// What the value a vault's identity is the digest of is derived under, so
 /// that it is no key this vault's master key gives for a use.
 const IDENTITY_LABEL: &[u8] = b"atomos vault identity";
@@ -637,12 +660,17 @@ impl std::fmt::Debug for DeviceVaultKey {
 /// its SSH host keys -- in a file of its own on its first pool, with a master
 /// key of its own, wrapped by the [`DeviceVaultKey`] its unlock key gives. The
 /// same format as the vault's, its first line saying which half it
-/// is, and sealed whole the same way.
+/// is, and sealed whole the same way -- the count its anchor in the TPM
+/// is asked to reach under the seal with every other line, so that a whole
+/// file put back is behind its anchor (decision 0019, amended 2026-12-31).
 pub struct DeviceVault {
     /// The key its master key is wrapped with.
     wrapping: DeviceVaultKey,
     /// Its entries, and the key they are sealed with.
     keyed: Keyed,
+    /// The count its anchor in the TPM is asked to reach as it is written
+    /// (`atomos_tpm::anchor`): its writer's to choose ([`Self::anchored_at`]).
+    anchored: u64,
 }
 
 impl std::fmt::Debug for DeviceVault {
@@ -650,6 +678,7 @@ impl std::fmt::Debug for DeviceVault {
         formatter
             .debug_struct("DeviceVault")
             .field("entries", &self.keyed.entries.len())
+            .field("anchored", &self.anchored)
             .finish_non_exhaustive()
     }
 }
@@ -665,6 +694,7 @@ impl DeviceVault {
         Ok(Self {
             wrapping: key,
             keyed: Keyed::new(KeyKind::RuntimeVault)?,
+            anchored: 0,
         })
     }
 
@@ -678,11 +708,31 @@ impl DeviceVault {
     /// a file that is wrong.
     pub fn open(written: &str, key: DeviceVaultKey) -> Result<Self, Error> {
         let file = format::read_device(written)?;
+        let anchored = file.key.anchored;
         let keyed = Keyed::open_device(file, &key.0, Error::Foreign)?;
         Ok(Self {
             wrapping: key,
             keyed,
+            anchored,
         })
+    }
+
+    /// The count its anchor in the TPM was asked to reach as it was
+    /// written -- nought where it was made and never written.
+    #[must_use]
+    pub fn anchored(&self) -> u64 {
+        self.anchored
+    }
+
+    /// It, to be written with `count` as the count its anchor is asked to
+    /// reach: what its writer records before the write
+    /// (`atomos_tpm::anchor::next`).
+    #[must_use]
+    pub fn anchored_at(self, count: u64) -> Self {
+        Self {
+            anchored: count,
+            ..self
+        }
     }
 
     /// The names it holds, in order.
@@ -715,6 +765,7 @@ impl DeviceVault {
         let mut next = Self {
             wrapping: DeviceVaultKey(copied(&self.wrapping.0)),
             keyed: self.keyed.copied(),
+            anchored: self.anchored,
         };
         for (name, secret) in entries {
             next.keyed.put(name.as_ref(), secret)?;
@@ -737,7 +788,7 @@ impl DeviceVault {
     ///
     /// As [`Vault::written`].
     pub fn written(&self) -> Result<String, Error> {
-        self.keyed.written_device(&self.wrapping.0)
+        self.keyed.written_device(&self.wrapping.0, self.anchored)
     }
 }
 
@@ -780,11 +831,11 @@ impl Keyed {
     /// to -- unwrapped with `wrapping`, `wrong` where that does not, and
     /// only if every line is the one its seal was made over.
     fn open_device(
-        file: format::File<Vec<u8>>,
+        file: format::File<format::DeviceKey>,
         wrapping: &Key,
         wrong: Error,
     ) -> Result<Self, Error> {
-        let master = seal::unseal(wrapping, &file.key, format::DEVICE_MAGIC.as_bytes())
+        let master = seal::unseal(wrapping, &file.key.wrapped, format::DEVICE_MAGIC.as_bytes())
             .map_err(|seal::Shut| wrong)?;
         // The same care as in the derivation: copied straight into the box,
         // never through an array on the stack.
@@ -841,15 +892,18 @@ impl Keyed {
     }
 
     /// A device vault's file: its master key sealed under `wrapping`
-    /// against its first line, and every line sealed whole
-    /// ([`Keyed::sealed`]).
-    fn written_device(&self, wrapping: &Key) -> Result<String, Error> {
+    /// against its first line, the count its anchor is asked to reach,
+    /// `anchored`, and every line sealed whole ([`Keyed::sealed`]).
+    fn written_device(&self, wrapping: &Key, anchored: u64) -> Result<String, Error> {
         let wrapped = seal::seal(
             wrapping,
             self.master.expose_secret().as_slice(),
             format::DEVICE_MAGIC.as_bytes(),
         )?;
-        self.sealed(format::write(format::device_head(&wrapped), &self.entries))
+        self.sealed(format::write(
+            format::device_head(&wrapped, anchored),
+            &self.entries,
+        ))
     }
 
     /// `lines` ended with a seal made over every one of them with the

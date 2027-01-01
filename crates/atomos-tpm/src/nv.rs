@@ -10,10 +10,13 @@
 //! it is and never read, written, counted or taken away (decision 0094;
 //! D-20261223-0423-2: detect and warn, never repair).
 //!
-//! **Defined once, by atomos Setup** ([`define`]): under the owner
-//! hierarchy, by the authorization Setup holds as it installs the machine.
-//! Nothing at run time defines an index: one that is missing is said
-//! ([`Held::Absent`]), and its reader decides what that means.
+//! **Defined once, at the first start of an installation** ([`define`],
+//! [`first_start`]; decision 0094 as amended 2026-12-31): under the owner
+//! hierarchy, by the authorization that start holds, where the
+//! installation's mark is on the ESP -- and by `atomos test`'s stand-in for
+//! atomos Setup through the same function. Nothing else at run time defines
+//! an index: one that is missing is said ([`Held::Absent`]), and its reader
+//! decides what that means.
 //!
 //! **Each act in a session whose HMAC binds the Name**
 //! (`atomos_cryptography::tpm`): an index taken away and defined anew
@@ -165,8 +168,8 @@ pub fn write(
 
 /// `index` defined, with the write policy `policy`, under the owner
 /// hierarchy by the authorization `tpm` was given
-/// (`atomos_cryptography::tpm::Tpm::owner`): atomos Setup's act as it
-/// installs the machine, and nothing else's. An index of atomos's already there, of
+/// (`atomos_cryptography::tpm::Tpm::owner`): the lay's act as the machine
+/// is installed ([`provision`]), and nothing else's. An index of atomos's already there, of
 /// this Name written or not, is left as it is; one named otherwise is
 /// refused, never taken away.
 ///
@@ -234,8 +237,8 @@ pub fn proven_by_the_machine() -> Vec<Step> {
 
 /// `count` written into the record of the last version proven under its
 /// write policy, PCR 7 holding `pcr_7` ([`proven_policy`],
-/// [`proven_by_the_machine`]): the one write of it, which atomos Setup's
-/// act ([`provision`]), the raise's record at run time and `atomos test`'s
+/// [`proven_by_the_machine`]): the one write of it, which the lay
+/// ([`provision`]), the raise's record at run time and `atomos test`'s
 /// stand-in for Setup each make. A PCR measured while its policy session
 /// is open -- the kernel measuring a module it loads beside the write --
 /// fails the session (`TPM_RC_PCR_CHANGED`), and the write is asked again
@@ -328,7 +331,7 @@ pub fn raised(
     }
 }
 
-/// What atomos Setup left in the TPM as it installed the machine
+/// What the lay left in the TPM as the machine was installed
 /// ([`provision`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Provisioned {
@@ -338,16 +341,17 @@ pub struct Provisioned {
     pub proven: u64,
 }
 
-/// atomos Setup's one act on the TPM's NV indices as it installs the
-/// machine, under the owner hierarchy by the authorization `tpm` was given:
+/// The one act on the TPM's NV indices that lays them for an installation
+/// -- asked by the installed system's first start ([`first_start`]) --,
+/// under the owner hierarchy by the authorization `tpm` was given:
 /// every index of [`NvIndex::ALL`] defined -- one of atomos's already
 /// there left as it is, one named otherwise refused --, the minimum counted
 /// up to `installed`, the count of the installed version's day, so that the
 /// machine is anchored from its installation, and the record of the last
 /// version proven written with it under the policy of PCR 7 holding
 /// `pcr_7` ([`proven_policy`]) -- which the TPM lets it write only where
-/// PCR 7 holds that now: a start of the machine's own, as the test's
-/// stand-in for Setup is ([`proven_written`]: a session a PCR measured
+/// PCR 7 holds that now: a start of the machine's own, as its first start
+/// and the test's stand-in for Setup are ([`proven_written`]: a session a PCR measured
 /// beside it failed asked again in a new one, boundedly). A record that
 /// holds a later day is left as it is. The ledger
 /// anchor and the record of its begin are defined and left unwritten: the
@@ -415,10 +419,9 @@ pub fn provision(
 /// The one call that lays atomos's NV indices in the TPM on `device`, as
 /// the machine is installed: the TPM opened, its storage parent taken, PCR 7
 /// read as this start holds it, and [`provision`] asked with the minimum
-/// counted to `installed`, waiting on `clock`. atomos Setup calls it as it
-/// installs a machine that takes updates; `atomos test`'s stand-in for Setup
-/// calls it at a test machine's first start -- nothing else does, and
-/// nothing at run time.
+/// counted to `installed`, waiting on `clock`. [`first_start`] calls it --
+/// the installed system's first start, and `atomos test`'s stand-in for
+/// Setup at a test machine's -- and nothing else does.
 ///
 /// # Errors
 ///
@@ -431,12 +434,123 @@ pub fn lay(
 ) -> Result<Provisioned, Error> {
     let mut tpm = Tpm::open(device)?;
     let parent = crate::parent::take(&mut tpm)?;
+    let pcr_7 = pcr_7(&mut tpm)?;
+    provision(&mut tpm, &parent, installed, &pcr_7, clock)
+}
+
+/// PCR 7 as this start holds it: the TPM answers one value for the one PCR
+/// asked, or refuses.
+fn pcr_7(tpm: &mut Tpm) -> Result<[u8; 32], Error> {
     let unanswered = binding::Error::Refused {
         command: "TPM2_PCR_Read",
         answer: "no value for PCR 7".to_owned(),
     };
-    let pcr_7 = tpm.pcrs(&[7])?.into_iter().next().ok_or(unanswered)?;
-    provision(&mut tpm, &parent, installed, &pcr_7, clock)
+    Ok(tpm.pcrs(&[7])?.into_iter().next().ok_or(unanswered)?)
+}
+
+/// What the first start of an installation found as it was to lay atomos's
+/// NV indices ([`first_start`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstStart {
+    /// Laid ([`lay`]): the TPM held no index at any of atomos's handles --
+    /// or as only a lay cut off before its end leaves them (`finished`):
+    /// the first indices in their order and none after, or every one with
+    /// the record of the last version marked good never written.
+    Laid {
+        /// What the lay left.
+        provisioned: Provisioned,
+        /// Whether it finished a lay cut off before its end.
+        finished: bool,
+    },
+    /// The TPM holds an index at the handle of this one of atomos's -- in
+    /// whatever state, or another program's: the machine was laid already,
+    /// and nothing is laid over it.
+    Found(NvIndex),
+}
+
+/// The one lay of atomos's NV indices at an installation's first start
+/// (decision 0094 as amended 2026-12-31; the coordinator's answer (d) to
+/// 03-ledgergeneration): [`lay`], with the minimum counted to `installed`,
+/// where the TPM on `device` holds no index at any of atomos's handles; or
+/// to finish a lay cut off before its end, as the lay defines the indices
+/// in the order of [`NvIndex::ALL`] and writes the record of the last
+/// version marked good last: the first indices there and none after them
+/// -- a definition refused, a TPM out of room among it, or a restart --, or
+/// every one there and the record never written. Anywhere else the machine
+/// was laid already, and nothing is laid over what its TPM holds
+/// ([`FirstStart::Found`]): an index taken away from among them stays
+/// missing, as nothing at run time defines one.
+///
+/// **Never for a store that holds a record.** The lay defines each store's
+/// anchor and leaves it never begun; only the act that makes a store begins
+/// it (`crate::anchor::next`). So a mark of a first start put back beside a
+/// store that holds a record -- the TPM cleared, or its indices taken away,
+/// and the installation's mark laid again on the ESP, which is not signed --
+/// lays the indices anew at most, and the store, anchored under a counter
+/// never begun, is refused by its holder (`crate::anchor::taken`), never
+/// begun over. A counter laid anew counts on from above every count the TPM
+/// ever had: the minimum laid again is no lower than it was.
+///
+/// # Errors
+///
+/// What [`lay`] refuses; what opening the TPM as an anchor's holder opens
+/// it refuses -- [`Error::Tpm`] where the TPM is not reached, and what
+/// [`crate::parent::take`] refuses; [`Error::Tpm`] where the TPM did not
+/// say what it holds at a handle, or, for a lay cut off, its PCR 7; what
+/// reading the record refused but for another program's index there.
+pub fn first_start(
+    device: binding::Device,
+    installed: u64,
+    clock: &dyn atomos_monotonic::Clock,
+) -> Result<FirstStart, Error> {
+    // Opened as an anchor's holder opens it, the one opening of the TPM for
+    // an anchor (the coordinator's ruling of 2027-01-01, coretech-r142 7
+    // (a)): the lay defines every anchor's pair, the device vault's among
+    // them, which is named here; the opening reads nothing of it.
+    let (mut tpm, parent) = crate::anchor::OnDevice {
+        device,
+        anchor: crate::anchor::Anchor::DEVICE_VAULT,
+    }
+    .opened()?;
+    let mut found = Vec::new();
+    for index in NvIndex::ALL {
+        if tpm.nv_found(index)?.is_some() {
+            found.push(index);
+        }
+    }
+    let first = NvIndex::ALL.get(..found.len()) == Some(found.as_slice());
+    let finished = match found.first() {
+        None => false,
+        Some(_) if first && found.len() < NvIndex::ALL.len() => true,
+        Some(_) if first && cut_off(&mut tpm, &parent)? => true,
+        Some(&index) => return Ok(FirstStart::Found(index)),
+    };
+    drop(tpm);
+    let provisioned = lay(device, installed, clock)?;
+    Ok(FirstStart::Laid {
+        provisioned,
+        finished,
+    })
+}
+
+/// Whether atomos's indices on `tpm`, every one of them there, are as a lay
+/// cut off after its definitions leaves them: the record of the last version
+/// marked good never written, which the lay writes last -- a restart while
+/// it counted the minimum, or the record's write refused, as a TPM whose
+/// PCRs were measured into during every session it was asked in refuses it.
+/// No installation leaves it so otherwise: a record written is written, and
+/// one taken away is missing. (Whoever holds the owner's authorization --
+/// empty until 06-tpmownerauth sets it -- can define the record anew and
+/// put the mark back; the record then written holds the version that runs,
+/// and the minimum stays where it was.)
+fn cut_off(tpm: &mut Tpm, parent: &StorageParent) -> Result<bool, Error> {
+    let pcr_7 = pcr_7(tpm)?;
+    match held(tpm, parent, NvIndex::Proven, &proven_policy(&pcr_7)) {
+        Ok(held) => Ok(held == Held::Unwritten),
+        // Another program's index: an installation's all the same.
+        Err(Error::Foreign { .. }) => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// The file an image that holds a seat of the sites' agreement group

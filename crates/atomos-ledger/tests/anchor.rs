@@ -1884,3 +1884,450 @@ fn whoever_writes_the_tpm_s_indices_reaches_a_copy_from_before_the_begin_and_no_
         }
     }
 }
+
+// The stores' write order (REQ-VAULT-363): the device vault's and the
+// persons' records' anchors, each a store whose one writer --
+// `atomos_tpm::anchor`'s `taken`, `next` and `raised` -- reads the
+// counter, refuses the store where `anchor::refused` says, does a raise an
+// earlier write left undone and reads again, begins the counter where it
+// was never begun -- the store's making, before its first copy --, writes
+// the store's next copy with the count `anchor::recorded` gives, synced,
+// and only then raises the counter as `anchor::asked` says. The same TPM as
+// above: the counter and the record of its begin, each command whole, a
+// counter counted for the first time starting above every count the TPM
+// ever had.
+//
+// **What is explored, exhaustively:** every interleaving, to a bound, of a
+// writer's writes -- the first one the store's making --, each step apart;
+// of opens, which take or refuse the store; of a restart at any point, the
+// write in flight lost and the TPM kept; and of the attacks, two on a
+// schedule: the store put back to any copy it ever was; the TPM cleared
+// with its indices laid again -- the counter defined anew, never counted,
+// beside a store that was anchored, as a machine set back to its first
+// start would leave it; and the record of the begin written over to the
+// counter's count -- or the counter begun -- by its own empty
+// authorization, as anyone who reaches the TPM can.
+//
+// **What must hold:** (S1) *no refusal without an attack*: a restart
+// anywhere -- between a copy and its raise, inside a begin -- never leaves
+// a store its writer or an open refuses; (S2) *a copy put back is caught*:
+// a copy put back that a later copy's completed raise has passed is
+// refused by the next open and the next write, and so is every copy after
+// the TPM was cleared beside it -- a store is never begun over.
+//
+// **And each rule is needed** ([`StoreMutant`]): writing the making's
+// first copy before the begin, anchored at it, takes that copy back put
+// under a record of the begin written over; raising before the copy is
+// synced leaves a store behind its counter at a restart; a raise left
+// undone before the next copy lets two copies share a count, the older of
+// which comes back unseen.
+//
+// **Assumed, and not modelled:** a copy put back within a write's window --
+// a copy written whose raise is not done, the write in flight or cut off by
+// a restart -- is taken, as the write-ahead allows, and a copy written after
+// it shares a count with the one it replaced, so the explorer puts back no
+// copy within one ([`Store::in_window`]); the TPM cleared
+// between writes; and the recovery's act, which takes a refused store anew
+// by its cause (`atomos_tpm::anchor`'s `Anew`), held by its unit tests.
+
+/// One of the stores' rules taken away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StoreMutant {
+    /// The shipped rules, all of them.
+    Shipped,
+    /// The rule before the review of 2026-12-31: the making's first copy
+    /// written anchored at the begin, the counter begun after it, and a
+    /// store refused where it is behind or carries a count under a counter
+    /// never begun.
+    BegunAfter,
+    /// The counter begun or raised before the copy is synced.
+    RaisedFirst,
+    /// A raise an earlier write left undone not done before the next copy.
+    PendingLeft,
+}
+
+impl StoreMutant {
+    /// Each rule taken away, and the property it protects.
+    const TAKEN_AWAY: [(Self, Lost); 3] = [
+        (Self::BegunAfter, Lost::PutBackUnseen),
+        (Self::RaisedFirst, Lost::RefusedWithoutCause),
+        (Self::PendingLeft, Lost::PutBackUnseen),
+    ];
+}
+
+/// A store's property broken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lost {
+    /// S1.
+    RefusedWithoutCause,
+    /// S2.
+    PutBackUnseen,
+}
+
+/// Where the store's writer is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum Writer {
+    /// Not writing.
+    Idle,
+    /// To read the counter, and judge the store.
+    Reading,
+    /// To do what an earlier write asked and did not see done.
+    Pending(Asked),
+    /// To write the copy anchored at `next`, the counter read as `reading`.
+    Writing { next: u64, reading: Reading },
+    /// The copy numbered `copy` synced: to do what it asks of the counter.
+    Raising { asked: Asked, copy: usize },
+    /// A begin counted: to write its count into the record, for the copy
+    /// numbered so where the begin is a copy's.
+    Recording(Option<usize>),
+    /// The mutant's order: the counter raised first, the copy anchored at
+    /// this to write.
+    Late(u64),
+}
+
+/// The stores' machine: one store and its anchor.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+struct Store {
+    /// Every copy the writer ever wrote, by its anchor, numbered in order.
+    copies: Vec<u64>,
+    /// The copy the store's file is now: none before its making.
+    file: Option<usize>,
+    counter: Counter,
+    record: First,
+    highest: u64,
+    writer: Writer,
+    /// The newest copy whose begin or raise was done.
+    passed: Option<usize>,
+    /// Whether the TPM was cleared beside the store.
+    cleared: bool,
+    attacked: bool,
+    writes: u8,
+    restarts: u8,
+    attacks: u8,
+}
+
+/// An event of the stores' schedule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Happening {
+    /// A write begins.
+    Write,
+    /// The write in flight takes its next step.
+    Step,
+    /// The store opened by its holder, between its writes: taken or
+    /// refused.
+    Open,
+    /// A power cut or a reset: the write in flight lost.
+    Restart,
+    /// The store put back to the copy numbered so.
+    PutBack(usize),
+    /// The TPM cleared, its indices laid again.
+    Cleared,
+    /// The record of the begin written over to the counter's count -- the
+    /// counter begun first where it never was -- by its own empty
+    /// authorization.
+    RecordWritten,
+}
+
+impl Store {
+    fn new() -> Self {
+        Self {
+            copies: Vec::new(),
+            file: None,
+            counter: Counter::Unwritten,
+            record: First::Unwritten,
+            highest: 40,
+            writer: Writer::Idle,
+            passed: None,
+            cleared: false,
+            attacked: false,
+            writes: 0,
+            restarts: 0,
+            attacks: 0,
+        }
+    }
+
+    /// The store's anchor, as its file carries it: none before its making.
+    fn anchored(&self) -> Option<u64> {
+        self.file.map(|copy| self.copies[copy])
+    }
+
+    /// Whether a write's window is open: the newest copy written above the
+    /// counter's count, its raise not done.
+    fn in_window(&self) -> bool {
+        match self.counter {
+            Counter::Counted(count) => self.copies.last().is_some_and(|&newest| newest > count),
+            Counter::Undefined | Counter::Unwritten => false,
+        }
+    }
+
+    /// The counter as `atomos_tpm::anchor::read` reads it, the record
+    /// filled where a begin left it unwritten under a counted counter.
+    fn read(&mut self) -> Reading {
+        match self.counter {
+            Counter::Undefined | Counter::Unwritten => Reading::Undefined,
+            Counter::Counted(count) => {
+                if self.record == First::Unwritten {
+                    self.record = First::Holds(count);
+                }
+                anchor::counter(count, self.record)
+            }
+        }
+    }
+
+    /// The store judged by an open or a write, as `mutant` judges it:
+    /// refused, or taken.
+    fn judged(&self, reading: Reading, mutant: StoreMutant) -> Result<bool, Lost> {
+        let refused = if mutant == StoreMutant::BegunAfter {
+            anchor::behind(self.anchored(), reading)
+                || (self.anchored().is_some() && reading == Reading::Undefined)
+        } else {
+            anchor::refused(self.anchored(), reading)
+        };
+        if refused && !self.attacked {
+            return Err(Lost::RefusedWithoutCause);
+        }
+        // Taken: a copy a newer one's raise has passed, or any copy after
+        // the TPM was cleared beside it, is a copy put back unseen.
+        let passed =
+            matches!((self.file, self.passed), (Some(copy), Some(passed)) if copy < passed);
+        if !refused && (passed || self.cleared) {
+            return Err(Lost::PutBackUnseen);
+        }
+        Ok(refused)
+    }
+
+    /// What `asked` does to the counter, for the copy numbered `copy`
+    /// where it is a copy's: a begin's count, to be recorded; or a raise.
+    fn done(&mut self, asked: Asked, copy: Option<usize>) -> Writer {
+        match asked {
+            Asked::Nothing => Writer::Idle,
+            Asked::Begin => {
+                self.highest += 1;
+                self.counter = Counter::Counted(self.highest);
+                self.record = First::Unwritten;
+                Writer::Recording(copy)
+            }
+            Asked::Raise(target) => {
+                if let Counter::Counted(count) = self.counter
+                    && count < target
+                {
+                    self.counter = Counter::Counted(target);
+                    self.highest = self.highest.max(target);
+                    self.passed = self.passed.max(copy);
+                }
+                Writer::Idle
+            }
+        }
+    }
+
+    fn events(&self, bound: Bound) -> Vec<Happening> {
+        let mut events = Vec::new();
+        // An open is the store's one holder's, never inside its own write:
+        // the keyring's one writer, the login daemon's under its lock.
+        if self.writer == Writer::Idle {
+            events.push(Happening::Open);
+        }
+        if self.writer == Writer::Idle && self.writes < bound.passes {
+            events.push(Happening::Write);
+        }
+        if self.writer != Writer::Idle {
+            events.push(Happening::Step);
+        }
+        if self.restarts < bound.restarts {
+            events.push(Happening::Restart);
+        }
+        if self.attacks < bound.attacks.most {
+            if bound.attacks.put_back && !self.in_window() {
+                events.extend(
+                    (0..self.copies.len())
+                        .filter(|copy| self.file != Some(*copy))
+                        .map(Happening::PutBack),
+                );
+            }
+            if bound.attacks.taken_away && self.writer == Writer::Idle {
+                events.push(Happening::Cleared);
+            }
+            if bound.attacks.record {
+                events.push(Happening::RecordWritten);
+            }
+        }
+        events
+    }
+
+    fn apply(&mut self, event: Happening, mutant: StoreMutant) -> Result<(), Lost> {
+        match event {
+            Happening::Write => {
+                self.writes += 1;
+                self.writer = Writer::Reading;
+            }
+            Happening::Open => {
+                let reading = self.read();
+                if self.file.is_some() {
+                    self.judged(reading, mutant)?;
+                }
+            }
+            Happening::Restart => {
+                self.restarts += 1;
+                self.writer = Writer::Idle;
+            }
+            Happening::PutBack(copy) => {
+                self.attacks += 1;
+                self.attacked = true;
+                self.file = Some(copy);
+            }
+            Happening::Cleared => {
+                self.attacks += 1;
+                self.attacked = true;
+                self.counter = Counter::Unwritten;
+                self.record = First::Unwritten;
+                self.cleared = self.file.is_some();
+            }
+            Happening::RecordWritten => {
+                self.attacks += 1;
+                self.attacked = true;
+                let count = match self.counter {
+                    Counter::Counted(count) => count,
+                    Counter::Undefined | Counter::Unwritten => {
+                        self.highest += 1;
+                        self.counter = Counter::Counted(self.highest);
+                        self.highest
+                    }
+                };
+                self.record = First::Holds(count);
+            }
+            Happening::Step => self.writer = self.step(mutant)?,
+        }
+        Ok(())
+    }
+
+    /// The write's next step, and where it leaves the writer.
+    fn step(&mut self, mutant: StoreMutant) -> Result<Writer, Lost> {
+        Ok(match self.writer {
+            Writer::Idle => Writer::Idle,
+            Writer::Reading => {
+                let reading = self.read();
+                if self.judged(reading, mutant)? {
+                    return Ok(Writer::Idle);
+                }
+                // The making begins the counter before its first copy.
+                if reading == Reading::Undefined && mutant != StoreMutant::BegunAfter {
+                    return Ok(Writer::Pending(Asked::Begin));
+                }
+                let pending = anchor::asked(self.anchored(), Some(reading));
+                if pending != Asked::Nothing && mutant != StoreMutant::PendingLeft {
+                    return Ok(Writer::Pending(pending));
+                }
+                match anchor::recorded(Some(reading)) {
+                    Some(next) if mutant == StoreMutant::RaisedFirst => {
+                        let asked = anchor::asked(Some(next), Some(reading));
+                        if self.done(asked, None) != Writer::Idle
+                            && let Counter::Counted(count) = self.counter
+                        {
+                            self.record = First::Holds(count);
+                        }
+                        Writer::Late(next)
+                    }
+                    Some(next) => Writer::Writing { next, reading },
+                    None => Writer::Idle,
+                }
+            }
+            Writer::Pending(asked) => match self.done(asked, self.file) {
+                Writer::Idle => Writer::Reading,
+                recording => recording,
+            },
+            Writer::Writing { next, reading } => {
+                self.copies.push(next);
+                let copy = self.copies.len() - 1;
+                self.file = Some(copy);
+                Writer::Raising {
+                    asked: anchor::asked(Some(next), Some(reading)),
+                    copy,
+                }
+            }
+            Writer::Raising { asked, copy } => self.done(asked, Some(copy)),
+            Writer::Recording(copy) => {
+                if let Counter::Counted(count) = self.counter {
+                    self.record = First::Holds(count);
+                }
+                self.passed = self.passed.max(copy);
+                // A making's begin, before its first copy: the copy next.
+                if copy.is_none() {
+                    Writer::Reading
+                } else {
+                    Writer::Idle
+                }
+            }
+            Writer::Late(next) => {
+                self.copies.push(next);
+                let copy = self.copies.len() - 1;
+                self.file = Some(copy);
+                self.passed = self.passed.max(Some(copy));
+                Writer::Idle
+            }
+        })
+    }
+}
+
+/// Every state of the stores' machine reachable under `mutant` within
+/// `bound`: how many, or the first property broken -- `wanted` alone, where
+/// it names one -- and the schedule that broke it.
+fn explore_stores(
+    mutant: StoreMutant,
+    bound: Bound,
+    wanted: Option<Lost>,
+) -> Result<usize, (Lost, Vec<Happening>)> {
+    let mut seen: BTreeSet<Store> = BTreeSet::new();
+    let mut frontier: Vec<(Store, Vec<Happening>)> = vec![(Store::new(), Vec::new())];
+    let found = |lost: Lost| wanted.is_none_or(|wanted| wanted == lost);
+    while let Some((store, schedule)) = frontier.pop() {
+        if !seen.insert(store.clone()) {
+            continue;
+        }
+        for event in store.events(bound) {
+            let mut next = store.clone();
+            let mut taken = schedule.clone();
+            taken.push(event);
+            match next.apply(event, mutant) {
+                Err(lost) if found(lost) => return Err((lost, taken)),
+                Ok(()) if !seen.contains(&next) => frontier.push((next, taken)),
+                Err(_) | Ok(()) => {}
+            }
+        }
+    }
+    Ok(seen.len())
+}
+
+/// The bound of the stores' check: three writes, two restarts, and two
+/// attacks of any kind.
+const STORES: Bound = Bound {
+    passes: 3,
+    restarts: 2,
+    attacks: Attacks {
+        most: 2,
+        put_back: true,
+        taken_away: true,
+        record: true,
+    },
+};
+
+/// Verifies: REQ-VAULT-363. Technique: state-transition, exhaustive.
+/// Oracle: specification (S1, S2 above).
+#[test]
+fn every_interleaving_of_a_store_s_writes_restarts_and_attacks_keeps_it_with_its_anchor() {
+    let explored = explore_stores(StoreMutant::Shipped, STORES, None)
+        .unwrap_or_else(|(lost, schedule)| panic!("{lost:?} after {schedule:?}"));
+    assert!(explored > 200, "{explored} states");
+}
+
+/// Verifies: REQ-VAULT-363. Technique: state-transition, exhaustive --
+/// mutation. Oracle: specification: each rule taken away, the explorer
+/// finds what it protects broken.
+#[test]
+fn each_of_a_store_s_rules_is_needed_and_the_explorer_finds_what_it_protects_broken() {
+    for (mutant, protects) in StoreMutant::TAKEN_AWAY {
+        assert!(
+            explore_stores(mutant, STORES, Some(protects)).is_err(),
+            "{mutant:?}: {protects:?} not found"
+        );
+    }
+}

@@ -613,6 +613,87 @@ fn a_device_vault_is_sealed_whole_as_the_vault_is() {
     assert_eq!(kept(&opened, "ssh_host_ed25519_key"), b"the second key");
 }
 
+/// Verifies: REQ-VAULT-363. Technique: partition -- the count written, and
+/// the third line changed to another count. Oracle: specification
+/// (decision 0019, amended 2026-12-31): a device vault carries the count
+/// its anchor in the TPM is asked to reach under the seal over every line,
+/// so that what it says is what its writer recorded, and a file whose count
+/// was changed opens not at all.
+#[test]
+fn a_device_vault_carries_its_anchor_s_count_under_its_seal() {
+    let (vault, _) = two_entries();
+    let key = || vault.device_vault_key().expect("a key");
+    let made = DeviceVault::create(key()).expect("a vault");
+    assert_eq!(made.anchored(), 0, "made, and never written");
+    let device_vault = made
+        .with_entries([("ssh_host_ed25519_key", &secret(b"the key"))])
+        .expect("put")
+        .anchored_at(41);
+    let written = device_vault.written().expect("written");
+    assert_eq!(written.lines().nth(2), Some("anchored 41"));
+    let opened = DeviceVault::open(&written, key()).expect("it opens");
+    assert_eq!(opened.anchored(), 41);
+    // Its next state keeps the count until its writer records another.
+    let next = opened
+        .with_entries([("another", &secret(b"x"))])
+        .expect("put");
+    assert_eq!(next.anchored(), 41);
+    assert_eq!(next.anchored_at(42).anchored(), 42);
+    // A count changed by hand: the seal over every line refuses it.
+    let raised = written.replacen("anchored 41\n", "anchored 42\n", 1);
+    assert!(
+        matches!(DeviceVault::open(&raised, key()), Err(Error::Unsealed)),
+        "a count changed under the seal opened"
+    );
+}
+
+/// Verifies: REQ-VAULT-363. Technique: partition -- a device vault as its
+/// writer writes it, opened with its key and with another vault's; a
+/// vault's file, and one cut short before its seal, under each. Oracle:
+/// specification (decision 0019 as amended 2026-12-31): opening a device
+/// vault takes every line of its file apart before any key is tried -- a
+/// file that is no device vault's is damaged under its own key and under
+/// another's alike, and only a whole one is foreign to a key not its own
+/// --, and one opened says its entries' names and the count it carries (the
+/// fuzz target `open_device_vault` reaches the reading under one key).
+#[test]
+fn a_device_vault_s_file_is_taken_apart_before_a_key_is_tried() {
+    let (vault, written) = two_entries();
+    let (another, _) = two_entries();
+    let device_vault = DeviceVault::create(vault.device_vault_key().expect("a key"))
+        .expect("a vault")
+        .with_entries([
+            ("ssh_host_ed25519_key", &secret(b"the key")),
+            ("another", &secret(b"x")),
+        ])
+        .expect("put")
+        .anchored_at(41);
+    let kept_file = device_vault.written().expect("written");
+    let opened =
+        DeviceVault::open(&kept_file, vault.device_vault_key().expect("a key")).expect("opened");
+    assert_eq!(
+        opened.names().collect::<Vec<_>>(),
+        ["another", "ssh_host_ed25519_key"]
+    );
+    assert_eq!(opened.anchored(), 41);
+    assert!(matches!(
+        DeviceVault::open(&kept_file, another.device_vault_key().expect("a key")),
+        Err(Error::Foreign)
+    ));
+    let cut = &kept_file[..kept_file.rfind("sealed ").expect("its seal")];
+    for damaged in [written.as_str(), cut] {
+        for key in [&vault, &another] {
+            assert!(
+                matches!(
+                    DeviceVault::open(damaged, key.device_vault_key().expect("a key")),
+                    Err(Error::Damaged { .. })
+                ),
+                "{damaged}"
+            );
+        }
+    }
+}
+
 #[test]
 fn one_half_is_never_read_as_the_other() {
     let (vault, written) = two_entries();
@@ -652,7 +733,31 @@ fn the_device_vault_key_is_the_vault_s_own_and_no_other() {
     );
     assert_eq!(
         format!("{device_vault:?}"),
-        "DeviceVault { entries: 0, .. }"
+        "DeviceVault { entries: 0, anchored: 0, .. }"
+    );
+}
+
+/// Verifies: REQ-VAULT-363. Technique: partition -- one vault asked twice
+/// and reopened, another vault, and the keys the same unlock key gives for
+/// other uses. Oracle: specification (the coordinator's answer (b) to
+/// 03-ledgergeneration, 2026-12-30): the persons' records' key is derived
+/// from the unlock key under a label of its own -- the same for one vault,
+/// another for another, and none of its other keys.
+#[test]
+fn the_persons_records_key_is_the_unlock_key_s_own_under_its_label() {
+    let (vault, written) = two_entries();
+    let key = |vault: &Vault| *vault.persons_key().expect("a key").expose_secret();
+    let reopened = Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
+    assert_eq!(key(&vault), key(&reopened));
+    let (other, _) = two_entries();
+    assert_ne!(key(&vault), key(&other));
+    assert_ne!(
+        key(&vault),
+        *vault.pool_key("persons").expect("a key").expose_secret()
+    );
+    assert_ne!(
+        key(&vault),
+        *vault.early_key().expect("a key").expose_secret()
     );
 }
 
@@ -1090,8 +1195,9 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     // never by the tree they test (their README says how). Every entry opens
     // as it was sealed, and every key derived -- the unlock key by Argon2id,
     // the wrapping key, the early key, the device vault's key and each
-    // pool's by HKDF under its label -- is the one pinned: a changed label,
-    // cost or derivation fails here.
+    // pool's and the persons' records' by HKDF under its label, and the
+    // count the device vault's anchor is asked to reach -- is the one
+    // pinned: a changed label, cost or derivation fails here.
 
     let keys: std::collections::BTreeMap<&str, &str> = include_str!("fixtures/known/operator.keys")
         .lines()
@@ -1119,6 +1225,14 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
             .expect("the entry")
             .expose_secret(),
         b"a private key"
+    );
+    // The count its anchor is asked to reach, under the seal (decision
+    // 0019's Consequences as amended by 03-ledgergeneration), and the
+    // persons' records' key the unlock key derives under its label.
+    assert_eq!(device_vault.anchored(), 7);
+    assert_eq!(
+        atomos_hexadecimal::encode(vault.persons_key().expect("a key").expose_secret()),
+        keys["persons"]
     );
     // The early key the unlock key derives (Q-399), and the same through
     // the unlock key alone, as the TPM's way opens it.
