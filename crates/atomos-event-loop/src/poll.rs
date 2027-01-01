@@ -113,8 +113,9 @@ impl Readiness {
 
 /// How many ready descriptors one wait takes in: a compositor has a handful
 /// of sources, and a level-triggered descriptor left over is told again at
-/// the next wait.
-const EVENTS_A_WAIT: usize = 32;
+/// the next wait. A source of signals reads as many at most at one
+/// dispatch (`signals.rs`).
+pub(crate) const EVENTS_A_WAIT: usize = 32;
 
 /// The number the timer descriptor's events carry: no source's token, as
 /// the loop gives no source the last place (`event_loop::vacant`).

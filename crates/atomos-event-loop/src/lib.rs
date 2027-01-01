@@ -118,7 +118,7 @@ mod watch;
 pub use channel::{Channel, Received, Refused, Sender, channel};
 pub use deadlines::{DeadlineKey, Deadlines};
 pub use error::Error;
-pub use event_loop::{EventLoop, LoopHandle, Stop};
+pub use event_loop::{EventLoop, LoopHandle, Stop, dispatches_to_hand};
 pub use generic::{Generic, Watching};
 pub use ping::{Ping, PingSource, make_ping};
 pub use poll::{Interest, Poll, Readiness};
