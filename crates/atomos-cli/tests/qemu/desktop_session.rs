@@ -49,9 +49,10 @@
 //! leaving the overview a failed launch from the dock left open, the next
 //! start beginning from a closed overview (00-overviewescape). And a
 //! document's name, a search's words and a path below the home in no entry
-//! of the journal however a document is handled (roadmap M22.681). The
-//! Archive Manager's extraction in the person's session is a module of its
-//! own (`desktop_extraction`).
+//! of the journal however a document is handled (roadmap M22.681). And no
+//! program of the session asking a program of hers for an accessibility
+//! bus (attack-r62-1). The Archive Manager's extraction in the person's
+//! session is a module of its own (`desktop_extraction`).
 
 use std::path::Path;
 use std::time::Duration;
@@ -1905,6 +1906,29 @@ fn escape_leaves_the_overview_a_failed_dock_launch_left_open() {
     } = a_desktop_machine(&at).session();
     let _ = served_as_watched(machine.watched());
     acceptance::desktop_overview::escape_leaves_the_overview_a_failed_dock_launch_left_open(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// Verifies: REQ-BUS-176. Technique: scenario, with its breakers. Oracle:
+/// observation (`atomos-testd hold-accessibility-bus`; attack-r62-1,
+/// D-20261226-1638).
+#[test]
+fn no_program_of_a_desktop_session_asks_a_program_of_hers_for_an_accessibility_bus() {
+    let at = workspace();
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine(&at).session();
+    until_logged_in(&machine, port, &key);
+    acceptance::accessibility_bus::no_program_of_the_session_asks_her_program_for_an_accessibility_bus(
         &machine,
         port,
         (&key, &at.join("keys/ssh-root")),

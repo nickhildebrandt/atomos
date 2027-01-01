@@ -678,7 +678,8 @@ fn the_person_s_session_starts_no_app_and_each_app_is_started_by_the_bus_when_us
     let told = format!(
         "Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1\n\
          Environment=XDG_SESSION_TYPE=wayland\nEnvironment=GSETTINGS_SCHEMA_DIR={SCHEMAS}\n\
-         Environment=GST_PLUGIN_FEATURE_RANK={}\n",
+         Environment=GST_PLUGIN_FEATURE_RANK={}\nEnvironment=GTK_A11Y=none\n\
+         Environment=ACCESSIBILITY_ENABLED=0\n",
         atomos_modules::media::decoder_ranks()
     );
     for app in atomos_programs::desktop()
@@ -951,6 +952,30 @@ fn the_session_s_own_processes_are_weighed_below_her_apps_for_memory() {
             "{unit}: {written}"
         );
     }
+}
+
+/// Verifies: REQ-BUS-176. Technique: scenario over the image a desktop's
+/// file builds. Oracle: GTK 4's documented switch of its accessibility
+/// backend, `GTK_A11Y=none` ("Running and debugging GTK applications").
+///
+/// The login screen, a GTK 4 program of its own account and bus, is
+/// started without GTK's accessibility, once: it asks no owner of
+/// `org.a11y.Bus` for an accessibility bus (D-20261226-1638,
+/// attack-r62-1), where the desktop session's QEMU claim does not look.
+#[test]
+fn a_desktop_machine_starts_its_login_screen_without_gtk_s_accessibility() {
+    use atomos_modules::desktop::GREETER;
+
+    let image = build(&desktop(""), &Recording::default());
+    let screen = text(&image, &format!("/etc/systemd/system/{GREETER}.service"));
+    assert_eq!(
+        screen
+            .lines()
+            .filter(|line| line.starts_with("Environment=GTK_A11Y="))
+            .collect::<Vec<_>>(),
+        ["Environment=GTK_A11Y=none"],
+        "{screen}"
+    );
 }
 
 /// Requirement: a desktop machine lays the login screen as a unit of the
@@ -1728,6 +1753,8 @@ Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1\n\
 Environment=XDG_SESSION_TYPE=wayland\n\
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas\n\
 Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE\n\
+Environment=GTK_A11Y=none\n\
+Environment=ACCESSIBILITY_ENABLED=0\n\
 # The session's infrastructure: the person's index of names, and the\n\
 # desktop shell's provider of file names (decision 0205, roadmap M22.48).\n\
 Slice=session.slice\n\

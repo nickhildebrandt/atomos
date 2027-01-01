@@ -341,8 +341,13 @@ opens, and **the browser** it opens in, offline.
   list every unit of the session takes
   (`atomos_program_manifest::SessionEnvironment`, the desktop module's
   `session_environment`): the socket (`WAYLAND_DISPLAY`), the session's
-  type, the kit's schemas (`GSETTINGS_SCHEMA_DIR`) and the decoders' ranks
-  (`GST_PLUGIN_FEATURE_RANK`, the [media module](media.md)'s). While a
+  type, the kit's schemas (`GSETTINGS_SCHEMA_DIR`), the decoders' ranks
+  (`GST_PLUGIN_FEATURE_RANK`, the [media module](media.md)'s) and two
+  switches that keep every program from asking for an accessibility bus:
+  GTK 4's (`GTK_A11Y=none`) and Chromium's (`ACCESSIBILITY_ENABLED=0`),
+  for nothing of atomos owns `org.a11y.Bus` and any program of the
+  person's could (decision 0228's amendment of 2027-01-01, attack-r62-1).
+  The login screen is told GTK 4's switch as well. While a
   part of the session -- its apps, its bus, the Console's tabs -- still
   runs under the person's own manager, that manager is told the same list
   by one file, `/etc/environment.d/60-atomos-desktop.conf`, rendered from

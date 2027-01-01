@@ -218,9 +218,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Kind, Network, PersonBus, PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY,
-    Recovery, Restart, SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE,
-    Screen, Session, SessionEnvironment, Slice, User, WAYLAND_DISPLAY,
+    Capability, Device, Kind, NO_ACCESSIBILITY, Network, PersonBus, PersonsOwn, ProgramManifest,
+    RUNTIME_DIRECTORY, Recovery, Restart, SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS,
+    SESSION_DESKTOP, SESSION_TYPE, Screen, Session, SessionEnvironment, Slice, User,
+    WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -1487,8 +1488,10 @@ fn pam() -> String {
 }
 
 /// What every program of the session is told of it: the compositor's
-/// socket, by its path, the kit's settings schemas beside Debian's, and the
-/// decoders no player may autoplug (R22.18) -- the one list every unit of
+/// socket, by its path, the kit's settings schemas beside Debian's, the
+/// decoders no player may autoplug (R22.18), and GTK and Chromium without
+/// their accessibility (`atomos_program_manifest::NO_ACCESSIBILITY`,
+/// `NO_PLATFORM_ACCESSIBILITY`, attack-r62-1) -- the one list every unit of
 /// the session is written with.
 #[must_use]
 pub fn session_environment() -> SessionEnvironment {
@@ -2016,13 +2019,16 @@ fn login_screen(uid: Option<u32>) -> Service {
     // It draws on the GPU's render node, where the machine has one.
     program.devices.push(Device::GraphicsCompute);
     // Its runtime directory its own, where GTK keeps what it keeps for a
-    // run; its compositor's socket named by its path.
+    // run; its compositor's socket named by its path; and GTK without its
+    // accessibility, as every GTK program of a person's session is
+    // (`atomos_program_manifest::NO_ACCESSIBILITY`).
     let runtime = format!("/run/{GREETER}");
     program.environment = [
         (WAYLAND_DISPLAY, GREETER_SOCKET),
         (SESSION_TYPE, "wayland"),
         (RUNTIME_DIRECTORY, runtime.as_str()),
         (SCHEMA_DIRECTORY, SCHEMAS),
+        NO_ACCESSIBILITY,
     ]
     .into_iter()
     .map(|(variable, value)| (variable, value.to_owned()))

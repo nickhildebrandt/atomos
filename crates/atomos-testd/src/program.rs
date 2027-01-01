@@ -16,13 +16,13 @@ use atomos_testd::command_line::{self, Hexadecimal, Parsed};
 
 use crate::answer::Asking;
 use crate::{
-    alone, answer, asked, attacks, breaking, claim, confinement, credentials, devices, dhcp, dns,
-    draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring,
-    journal, manager, mapping, measured, memory, network_state, nts, opened_beneath, opening, page,
-    page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resident_pages,
-    resolver, rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd,
-    taken, threads, tls, tracked, transcript, undumpable, units, unsynchronised, usurped, way,
-    woken, written,
+    accessibility_bus, alone, answer, asked, attacks, breaking, claim, confinement, credentials,
+    devices, dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon,
+    ingress, io_uring, journal, manager, mapping, measured, memory, network_state, nts,
+    opened_beneath, opening, page, page_asked, probe, profiles, provider, quorum, radios,
+    read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
+    signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
+    unsynchronised, usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -978,6 +978,9 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // A desktop's rest traced by the kernel, its wakeups and frames
         // (roadmap M22.456).
         "trace-rest" => rest_trace::trace_rest(&rest, &mut std::io::stdout()),
+        // The accessibility bus's name held as a program of the person's
+        // holds it, every call to it said (attack-r62-1).
+        accessibility_bus::VERB => accessibility_bus::hold(&rest, &mut std::io::stdout()),
         // How long an app's draft takes to be kept, for a measurement
         // (measurement 0494).
         "draft-writes" => draft_writes::draft_writes(&rest),
@@ -2325,6 +2328,7 @@ pub(crate) mod tests {
             &["manager-out-of-reach", "x"],
             &["ask-from-vlan"],
             &["trace-rest"],
+            &["hold-accessibility-bus"],
             &["weighed"],
             &["grant-device"],
             &["view-local-zone"],

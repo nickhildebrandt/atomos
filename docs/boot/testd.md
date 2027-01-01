@@ -84,7 +84,7 @@ test's devices (`air`, `attach-ppp`), the cost of reading the system
 (`read-cost`) and which of its files are in memory (`resident-pages`). The commands not yet declared word by word -- `ask-page`,
 `ask-from-vlan`, `card-returned`, `carry`, `grant-device`, `held-back`,
 `io-uring`, `load-profiles`, `manager-out-of-reach`, `manager-reached`,
-`mapping`, `opened-beneath`, `confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `uncarry`, `unlink`, `vxlan` and
+`mapping`, `opened-beneath`, `confinement-within`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `hold-accessibility-bus`, `uncarry`, `unlink`, `vxlan` and
 `weighed` -- take their words in POSIX's order, the first ending the options, and read them themselves,
 as each is described where its claim is.
 
@@ -3595,6 +3595,36 @@ whose count grew are said on standard output, then the sum:
 
 Walking the trees reads their directories from the disk where they are not
 in memory; their files' pages it reads not.
+
+## The accessibility bus's name, held
+
+The same test runs the daemon as the person, over the secure shell, to
+hold the name a GTK program with AT-SPI asks its session bus for the
+accessibility bus's address, `org.a11y.Bus`, which nothing of atomos owns
+(D-20261226-1638) and any program of the person's may (attack-r62-1):
+
+```
+atomos-testd hold-accessibility-bus <seconds> [enabled]
+```
+
+It owns the name on the session bus its environment names, or fails at
+once where the bus gives it to another; then, for `<seconds>` (an hour at
+most), it refuses every call it is asked as a name nobody owns is refused
+(`ServiceUnknown`), and says each as it comes, on standard output; a
+connection that takes the name from it ends it, which it says, so that a
+holder that no longer holds never passes for one asked nothing. Told
+`enabled`, it answers what a launcher answers while a screen reader
+runs: each property of `org.a11y.Status` read (`IsEnabled`,
+`ScreenReaderEnabled`) is true, so that a program which asks first whether accessibility is on
+(Chromium) goes on to ask for the address; every other call is still
+refused.
+
+| Line | What it holds |
+| --- | --- |
+| `holds org.a11y.Bus as process <pid>` | the name is the daemon's |
+| `asked <interface>.<member> <path> [<word>...] by <sender> uid <uid> group <control group>` | a call, with its caller's user as the bus names it and its process's control group (the bus's pidfd of it, `GetConnectionCredentials`); `group unread: <why>` or `unknown: <why>` where it could not be told |
+| `released org.a11y.Bus after <n> calls` | its time is over |
+| `lost org.a11y.Bus after <n> calls` | another connection took the name (`NameLost`): the holder lets it be taken, and ends |
 
 ## Related
 

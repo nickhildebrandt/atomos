@@ -61,8 +61,10 @@ ExecStart=/usr/bin/pipewire-pulse
 Restart=always
 User=ada
 Group=ada
+Environment=ACCESSIBILITY_ENABLED=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
+Environment=GTK_A11Y=none
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 Environment=XDG_SESSION_TYPE=wayland
 Environment=XDG_RUNTIME_DIR=/run/pipewire-pulse-36398/runtime
@@ -133,8 +135,10 @@ ExecStart=/usr/bin/pipewire
 Restart=always
 User=ada
 Group=ada
+Environment=ACCESSIBILITY_ENABLED=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
+Environment=GTK_A11Y=none
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 Environment=XDG_SESSION_TYPE=wayland
 Environment=XDG_RUNTIME_DIR=/run/pipewire-36398/runtime
@@ -211,8 +215,10 @@ ExecStart=/usr/bin/wireplumber
 Restart=always
 User=ada
 Group=ada
+Environment=ACCESSIBILITY_ENABLED=0
 Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
+Environment=GTK_A11Y=none
 Environment=WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
 Environment=XDG_SESSION_TYPE=wayland
 Environment=XDG_RUNTIME_DIR=/run/wireplumber-36398/runtime

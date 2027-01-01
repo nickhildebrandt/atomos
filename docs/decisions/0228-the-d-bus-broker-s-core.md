@@ -10,7 +10,9 @@ names" below; amended 2026-12-26: the policy compiled from the machine's
 files and judged at every message, "The policy" below; amended
 2026-12-29: the broker's descriptors, "The descriptors a broker may hold"
 below; amended 2026-12-31: the broker's wait on the event loop, "One wait
-on the event loop" under "The thread"). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
+on the event loop" under "The thread"; amended 2027-01-01: the
+accessibility bus's name asked by nobody, "A person's bus starts its
+names" below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
 0150](0150-atomos-dbus.md) · [measurement
 0162](../measurements/0162-the-broker-s-in-place-body-check.md) · Q-590 ·
 **Amended by:**
@@ -590,9 +592,25 @@ builds the system bus's half on the same reader and queue.
   unit and never a unit of a person's own manager. Nothing starts the
   accessibility bus (the owner, 2026-12-26, relayed by the coordinator:
   atomos's own interface library comes without accessibility services,
-  and GTK leaves): no image carries `org.a11y.Bus`'s service file, so a
-  GTK program's ask for it is answered `ServiceUnknown` at once, waits
-  for nothing and is said nowhere, as for every name no file names.
+  and GTK leaves): no image carries `org.a11y.Bus`'s service file, so an
+  ask for it is answered `ServiceUnknown` at once, as for every name no
+  file names -- while nobody owns the name. (Amended 2027-01-01,
+  accessbusclosed, attack-r62-1: any connection of the person's may own
+  it, and a GTK program with AT-SPI asks whoever does for the
+  accessibility bus's address at each start, connects to what it is
+  told and hands its element tree and its actions there; proven on the
+  desktop image, where a program of hers read the shell's search. Where
+  GTK asks and nobody answers, it says "Unable to acquire the address of
+  the accessibility bus" in the journal at every start. Chromium asks the
+  same owner whether accessibility is on and, told so, for the bus. So no
+  program of a session asks: every unit of a person's session is started
+  with `GTK_A11Y=none`, GTK's own switch, and `ACCESSIBILITY_ENABLED=0`,
+  a variable Chromium's binary reads, measured on Chromium 156 to keep it
+  from asking, not read in its code, the login screen with the first
+  (`atomos_program_manifest::NO_ACCESSIBILITY`,
+  `NO_PLATFORM_ACCESSIBILITY`), held on the running desktop by the desktop
+  session's QEMU claim; the name kept from every connection on a person's
+  bus is 06-buslauncher's.)
 - **Compiled by the launcher** with the policy, on its start, `SIGHUP`
   and `ReloadConfig`: the files of `/usr/share/dbus-1/services` alone,
   the image's -- not, as `dbus-daemon` reads them, the person's own
