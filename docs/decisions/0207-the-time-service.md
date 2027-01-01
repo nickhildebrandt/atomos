@@ -1042,7 +1042,12 @@ the file as it starts. So:
   -- set from sources that met the quorum, and the kernel's maximum error a
   second at most -- at most every 60 seconds (systemd-timesyncd's
   `SaveIntervalSec=`) and as it stops, and only with a time within the
-  image's dates. It is a kept place of the state model where the machine
+  image's dates. (Amendment note, 2026-12-31: while synchronised it is
+  touched once an hour, reckoned on the wall clock -- within "at most
+  every 60 seconds" --, so that a pool at rest takes no write of it every
+  minute: roadmap M19.78, REQ-TIME-274,
+  [measurement 0577](../measurements/0577-what-writes-a-resting-pool.md).)
+  It is a kept place of the state model where the machine
   has a pool, one the clock never waits for (no `StateDirectory=`, an
   optional `ReadWritePaths=-`): a pool that did not import leaves the file
   in memory, never the machine without its clock.

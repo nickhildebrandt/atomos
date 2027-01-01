@@ -1297,8 +1297,8 @@ const RAISED: &str = "the clock raised to the time saved at ";
 const DEAD: &str = "2000-01-01T00:00:00";
 
 /// How long the first start is given for the time service to save the time
-/// once the clock is set -- it saves at once, then at most every 60 s while
-/// the clock is set (systemd-timesyncd's `SaveIntervalSec=`) -- as a machine
+/// once the clock is set -- it saves at once, then every hour while the
+/// clock is set (`atomos_time::saved::SAVED_EVERY`) -- as a machine
 /// that booted answers: a boot's.
 const SAVED_WITHIN: Timeout = Timeout::Boot;
 

@@ -12,10 +12,19 @@
 //! and asks the steerer to raise the clock to it
 //! ([`crate::steering::Request::Raise`]), and while the clock is
 //! synchronised it saves the time again ([`Saver`]) -- every
-//! [`SAVED_EVERY`], timesyncd's `SaveIntervalSec=` default, and once more as
-//! it stops -- only ever a time within the image's dates
-//! ([`Bounds::hold`]), so that a clock that ran past the horizon is never
-//! made the next boot's.
+//! [`SAVED_EVERY`], an hour, and once more as it stops -- only ever a time
+//! within the image's dates ([`Bounds::hold`]), so that a clock that ran
+//! past the horizon is never made the next boot's.
+//!
+//! An hour, as Debian's `fake-hwclock` saves the time of a machine without a
+//! clock of its own, not timesyncd's minute (`SaveIntervalSec=`): on a pool
+//! each save is a transaction group of its own, some 30 writes of the pool's
+//! disk, and saved every minute it was the one writer of a machine at rest
+//! -- its disk never idle (measurement 0577). The hour is the wall
+//! clock's, which runs on while the machine sleeps, so the first round
+//! after a sleep saves it. A power cut costs the next boot an hour at most
+//! of the time the machine was last up, of a time that is a floor alone,
+//! which its first authenticated time steps from; a stop saves it at once.
 //!
 //! A write needs no file written beside and renamed over it, as the status
 //! record does: the file holds no bytes, and the time is its modification
@@ -29,7 +38,7 @@
 use std::fs::{FileTimes, OpenOptions, Permissions};
 use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 use atomos_journal::message::time::SAVED_TIME_FAILED;
@@ -41,9 +50,30 @@ use crate::steering::{Bounds, Moment, Refusal};
 /// Where the time is saved on the machine: systemd-timesyncd's file.
 pub const FILE: &str = "/var/lib/systemd/timesync/clock";
 
-/// How often the time is saved while the clock is synchronised:
-/// systemd-timesyncd's `SaveIntervalSec=` default, a minute.
-pub const SAVED_EVERY: Duration = Duration::from_secs(60);
+/// How often the time is saved while the clock is synchronised: an hour,
+/// so that a pool at rest takes no write of it (measurement 0577).
+pub const SAVED_EVERY: Duration = Duration::from_hours(1);
+
+/// How soon after a save the time is saved again at the earliest, where the
+/// clock was set back since: a minute of the boot's clock (REQ-TIME-71).
+pub const SAVED_AGAIN_AFTER: Duration = Duration::from_mins(1);
+
+/// The time since the boot, the time suspended counted (`CLOCK_BOOTTIME`):
+/// the clock a clock set back is saved again by ([`Saver::kept`]). Nought
+/// where the kernel would not read it, which it always does: a clock set
+/// back is then saved once the wall clock has passed the time saved last.
+#[must_use]
+pub fn since_boot() -> Duration {
+    atomos_syscall::time::clock_gettime(atomos_syscall::time::ClockId::Boottime).map_or(
+        Duration::ZERO,
+        |time| {
+            Duration::new(
+                u64::try_from(time.tv_sec).unwrap_or(0),
+                u32::try_from(time.tv_nsec).unwrap_or(0),
+            )
+        },
+    )
+}
 
 /// Why the time saved could not be read or saved.
 #[derive(Debug, thiserror::Error)]
@@ -164,7 +194,9 @@ pub fn write(path: &Path, at: SystemTime, bounds: Bounds) -> Result<(), Error> {
         return Err(no_file());
     }
     // The mode set on the file itself: the one it is made with is masked
-    // by the service's UMask=0077, and one made before is kept.
+    // by the service's UMask=0077, and one made before is kept. Set in the
+    // same transaction group of the pool as the time (measurement 0577), it
+    // costs no write of its own.
     file.set_permissions(Permissions::from_mode(0o644))
         .map_err(unwritten)?;
     file.set_times(FileTimes::new().set_modified(at))
@@ -183,14 +215,26 @@ pub fn moment(at: SystemTime) -> Moment {
 
 /// The time saved, as `synchronise` saves it: while the clock is
 /// synchronised, every [`SAVED_EVERY`] at most, and once more as it stops.
+///
+/// The hour is reckoned on the time saved itself -- the wall clock, which
+/// the time service keeps synchronised and which runs on while the machine
+/// sleeps --, never on a clock of the time awake (`Instant`,
+/// `CLOCK_MONOTONIC`, which stops while it sleeps): a laptop that sleeps
+/// more than it wakes still saves the time the first round after an hour of
+/// the world's. A clock set back since the last save -- the time service's
+/// own step, authenticated -- is saved again once a minute of the boot's
+/// clock has passed since it ([`SAVED_AGAIN_AFTER`]), never sooner: the
+/// next boot is raised to no time the world never reached, and the file is
+/// touched no more often than every minute however the clock is stepped.
 #[derive(Debug)]
 pub struct Saver {
     path: PathBuf,
     bounds: Bounds,
-    /// When it was saved last, or tried.
-    last: Option<Instant>,
-    /// Whether the last try failed: a failure is said once, not every
-    /// minute it lasts.
+    /// The time it saved last, or tried to, and the boot's clock then
+    /// ([`since_boot`]).
+    last: Option<(SystemTime, Duration)>,
+    /// Whether the last try failed: a failure is said once, not each time
+    /// it is tried again while it lasts.
     failing: bool,
 }
 
@@ -207,62 +251,71 @@ impl Saver {
         }
     }
 
-    /// The time `at` saved where the clock is `synchronised` and the last
-    /// time was saved [`SAVED_EVERY`] or more before `now`.
+    /// The time `at`, the boot's clock reading `boot`, saved where the
+    /// clock is `synchronised` and the time saved last lies [`SAVED_EVERY`]
+    /// or more before it -- or after it, the clock set back since, and
+    /// [`SAVED_AGAIN_AFTER`] of the boot's clock has passed since it.
     pub fn kept(
         &mut self,
         synchronised: bool,
         at: SystemTime,
-        now: Instant,
+        boot: Duration,
         journal: &mut dyn Journal,
     ) {
-        if !synchronised
-            || self
-                .last
-                .is_some_and(|last| now.saturating_duration_since(last) < SAVED_EVERY)
-        {
-            return;
+        if synchronised && self.within(true, at, boot, SAVED_EVERY).is_zero() {
+            self.save(at, boot, journal);
         }
-        self.save(at, now, journal);
     }
 
-    /// How long a round may wait at most `now` so that the time is saved
-    /// on time: while the clock is `synchronised`, no longer than until the
-    /// next save falls due -- none where it is due already, or was never
-    /// made -- and never longer than `longest`, the round's own bound. A
+    /// How long a round may wait at most at `at`, the boot's clock reading
+    /// `boot`, so that the time is saved on time: while the clock is
+    /// `synchronised`, no longer than until the next save falls due -- none
+    /// where it is due already, or was never made; for a clock set back,
+    /// once [`SAVED_AGAIN_AFTER`] of the boot's clock has passed since the
+    /// last -- and never longer than `longest`, the round's own bound. A
     /// round that waited its whole bound -- up to 1024 s on a steady clock
-    /// -- would otherwise save every quarter of an hour, and a power cut
-    /// would cost the next boot that much.
+    /// -- would otherwise save up to a quarter of an hour late, and a power
+    /// cut would cost the next boot that much more.
     #[must_use]
-    pub fn within(&self, synchronised: bool, now: Instant, longest: Duration) -> Duration {
+    pub fn within(
+        &self,
+        synchronised: bool,
+        at: SystemTime,
+        boot: Duration,
+        longest: Duration,
+    ) -> Duration {
         if !synchronised {
             return longest;
         }
         self.last
-            .map_or(Duration::ZERO, |last| {
-                SAVED_EVERY.saturating_sub(now.saturating_duration_since(last))
+            .map_or(Duration::ZERO, |(last, booted)| {
+                at.duration_since(last).map_or_else(
+                    |_| SAVED_AGAIN_AFTER.saturating_sub(boot.saturating_sub(booted)),
+                    |since| SAVED_EVERY.saturating_sub(since),
+                )
             })
             .min(longest)
     }
 
-    /// The time `at` saved as the process stops, where the clock is
-    /// `synchronised`, however short a while ago it was saved last.
+    /// The time `at`, the boot's clock reading `boot`, saved as the
+    /// process stops, where the clock is `synchronised`, however short a
+    /// while ago it was saved last.
     pub fn stopped(
         &mut self,
         synchronised: bool,
         at: SystemTime,
-        now: Instant,
+        boot: Duration,
         journal: &mut dyn Journal,
     ) {
         if synchronised {
-            self.save(at, now, journal);
+            self.save(at, boot, journal);
         }
     }
 
-    /// The time `at` saved, and a failure said where the one before did
-    /// not fail.
-    fn save(&mut self, at: SystemTime, now: Instant, journal: &mut dyn Journal) {
-        self.last = Some(now);
+    /// The time `at` saved, the boot's clock reading `boot`, and a failure
+    /// said where the one before did not fail.
+    fn save(&mut self, at: SystemTime, boot: Duration, journal: &mut dyn Journal) {
+        self.last = Some((at, boot));
         match write(&self.path, at, self.bounds) {
             Ok(()) => self.failing = false,
             Err(error) => {
@@ -285,14 +338,17 @@ impl Saver {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::{OpenOptionsExt as _, PermissionsExt as _};
-    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+    use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _};
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     use atomos_journal::message::time::SAVED_TIME_FAILED;
     use atomos_journal::{Priority, Recording};
 
-    use super::{Error, SAVED_EVERY, Saver, moment, read, write};
+    use super::{Error, SAVED_AGAIN_AFTER, SAVED_EVERY, Saver, moment, read, since_boot, write};
     use crate::steering::{Bounds, IMAGE_LIFETIME, Moment, Refusal};
+
+    /// The boot's clock where it plays no part: the wall clock moves on.
+    const BOOT: Duration = Duration::ZERO;
 
     /// The image's date, 2026-12-01, and a moment three weeks after it.
     const EPOCH: i64 = 1_796_083_200;
@@ -538,71 +594,186 @@ mod tests {
         assert_eq!(moment(early), Moment::of_nanoseconds_since_1970(i64::MIN));
     }
 
-    /// Verifies: REQ-TIME-71. Technique: state-transition, boundary. Oracle: specification.
+    /// Verifies: REQ-TIME-71, REQ-TIME-274. Technique: state-transition, boundary. Oracle: specification.
     #[test]
-    fn the_time_is_saved_while_synchronised_every_minute_and_as_it_stops() {
+    fn the_time_is_saved_while_synchronised_every_hour_and_as_it_stops() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("clock");
         let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
         let mut journal = Recording::default();
-        let start = Instant::now();
         let seconds = |path| {
             read(path)
                 .expect("read")
                 .map(|moment: Moment| moment.seconds)
         };
         // Not synchronised: nothing saved, as long as it lasts.
-        saver.kept(false, at(TODAY, 0), start, &mut journal);
-        saver.stopped(false, at(TODAY, 0), start, &mut journal);
+        saver.kept(false, at(TODAY, 0), BOOT, &mut journal);
+        saver.stopped(false, at(TODAY, 0), BOOT, &mut journal);
         assert_eq!(seconds(&path), None);
         // Synchronised: saved at once ...
-        saver.kept(true, at(TODAY, 0), start, &mut journal);
+        saver.kept(true, at(TODAY, 0), BOOT, &mut journal);
         assert_eq!(seconds(&path), Some(TODAY));
-        // ... not again within the minute ...
-        let later = |by| start + by;
-        saver.kept(
-            true,
-            at(TODAY + 59, 0),
-            later(Duration::from_secs(59)),
-            &mut journal,
-        );
-        assert_eq!(seconds(&path), Some(TODAY));
-        // ... again once it is up ...
-        saver.kept(true, at(TODAY + 60, 0), later(SAVED_EVERY), &mut journal);
-        assert_eq!(seconds(&path), Some(TODAY + 60));
+        // ... not again within the hour, to its last nanosecond: the file is
+        // left as it was, its time and its mode alike ...
+        let changed = || {
+            let metadata = std::fs::symlink_metadata(&path).expect("the file");
+            (metadata.mtime(), metadata.mtime_nsec(), metadata.mode())
+        };
+        let left = changed();
+        let hour = i64::try_from(SAVED_EVERY.as_secs()).expect("an hour");
+        assert_eq!(hour, 3600);
+        for (seconds_on, nanoseconds) in [(60, 0), (hour - 60, 0), (hour - 1, 999_999_999)] {
+            saver.kept(
+                true,
+                at(TODAY + seconds_on, nanoseconds),
+                BOOT,
+                &mut journal,
+            );
+            assert_eq!(changed(), left, "{seconds_on} s {nanoseconds} ns on");
+        }
+        // ... again once it is up, once ...
+        saver.kept(true, at(TODAY + hour, 0), BOOT, &mut journal);
+        assert_eq!(seconds(&path), Some(TODAY + hour));
+        saver.kept(true, at(TODAY + hour + 1, 0), BOOT, &mut journal);
+        assert_eq!(seconds(&path), Some(TODAY + hour));
         // ... and as it stops, however soon after.
-        saver.stopped(true, at(TODAY + 61, 0), later(SAVED_EVERY), &mut journal);
-        assert_eq!(seconds(&path), Some(TODAY + 61));
+        saver.stopped(true, at(TODAY + hour + 2, 0), BOOT, &mut journal);
+        assert_eq!(seconds(&path), Some(TODAY + hour + 2));
         assert_eq!(journal.said(), Vec::<&str>::new());
+    }
+
+    /// Verifies: REQ-TIME-274. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_hour_is_the_world_s_so_a_machine_that_slept_saves_at_its_first_round_awake() {
+        // The wall clock runs on while the machine sleeps; a clock of the
+        // time awake would not, and a machine that sleeps more than it wakes
+        // would save the time once a day or a week of the world's.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("clock");
+        let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
+        let mut journal = Recording::default();
+        let time_saved = |path| {
+            read(path)
+                .expect("read")
+                .map(|moment: Moment| moment.seconds)
+        };
+        saver.kept(true, at(TODAY, 0), BOOT, &mut journal);
+        // Twenty minutes awake, two days asleep, the first round after it:
+        // saved.
+        saver.kept(true, at(TODAY + 1200, 0), BOOT, &mut journal);
+        assert_eq!(time_saved(&path), Some(TODAY));
+        let woken = TODAY + 1200 + 2 * 86_400;
+        saver.kept(true, at(woken, 0), BOOT, &mut journal);
+        assert_eq!(time_saved(&path), Some(woken));
+        assert_eq!(journal.said(), Vec::<&str>::new());
+    }
+
+    /// Verifies: REQ-TIME-71, REQ-TIME-274. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_clock_set_back_is_saved_again_once_a_minute_of_the_boot_s_clock_has_passed() {
+        // Review 2 of the brief poolrest: a clock set back since the last
+        // save -- the time service's own step, authenticated -- is saved
+        // again, so that the next boot is raised to no time the world never
+        // reached; but no sooner than a minute after the last save by the
+        // boot's clock, which runs on through a sleep, so that the file is
+        // touched at most every minute however the clock is stepped.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("clock");
+        let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
+        let mut journal = Recording::default();
+        let time_saved = |path| {
+            read(path)
+                .expect("read")
+                .map(|moment: Moment| moment.seconds)
+        };
+        // Saved an hour after the boot by the boot's clock; each reading
+        // after it `since` seconds on, by the wall clock stepped back two
+        // minutes.
+        let boot = |since: i64| SAVED_EVERY + Duration::from_secs(since.unsigned_abs());
+        let wall = |since: i64| at(TODAY + since - 120, 0);
+        let passed = |since: i64| {
+            boot(since)
+                .checked_sub(boot(0))
+                .expect("the boot's clock runs on")
+        };
+        saver.kept(true, at(TODAY, 0), boot(0), &mut journal);
+        assert_eq!(time_saved(&path), Some(TODAY));
+        assert_eq!(SAVED_AGAIN_AFTER.as_secs(), 60);
+        // Ten seconds on, not yet, nor 59 s on -- what is left is waited
+        // for by the round ...
+        for since in [10, 59] {
+            assert_eq!(
+                saver.within(true, wall(since), boot(since), SAVED_EVERY),
+                SAVED_AGAIN_AFTER
+                    .checked_sub(passed(since))
+                    .expect("within the minute"),
+                "{since} s on"
+            );
+            saver.kept(true, wall(since), boot(since), &mut journal);
+            assert_eq!(time_saved(&path), Some(TODAY), "{since} s on");
+        }
+        // ... sixty seconds on by the boot's clock: saved, the earlier time.
+        assert_eq!(passed(60), SAVED_AGAIN_AFTER);
+        saver.kept(true, wall(60), boot(60), &mut journal);
+        assert_eq!(time_saved(&path), Some(TODAY - 60));
+        // Then the hour by the wall clock again.
+        saver.kept(true, wall(61), boot(61), &mut journal);
+        assert_eq!(time_saved(&path), Some(TODAY - 60));
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        // The boot's clock reads, and runs on.
+        assert!(since_boot() > Duration::ZERO);
     }
 
     /// Verifies: REQ-TIME-203. Technique: boundary. Oracle: specification.
     #[test]
     fn a_synchronised_round_waits_no_longer_than_until_the_next_save() {
-        // The time saved every minute while synchronised (decision 0207),
-        // however long a steady clock's round may wait.
+        // The time saved every hour while synchronised, however long a
+        // steady clock's round may wait.
         // Boundary values on a model clock, decided by the wait.
         let directory = tempfile::tempdir().expect("a directory");
         let mut saver = Saver::new(directory.path().join("clock"), Bounds::of_the_image(EPOCH));
         let longest = crate::synchronise::LAST_RETRY;
-        let start = Instant::now();
+        let start = at(TODAY, 0);
         // Not synchronised: the round's own bound, nothing to save.
-        assert_eq!(saver.within(false, start, longest), longest);
+        assert_eq!(saver.within(false, start, BOOT, longest), longest);
         // Synchronised and never saved: due at once.
-        assert_eq!(saver.within(true, start, longest), Duration::ZERO);
-        saver.kept(true, at(TODAY, 0), start, &mut Recording::default());
-        // Saved: the rest of the minute, then nothing once it is up.
-        assert_eq!(saver.within(true, start, longest), SAVED_EVERY);
-        let later = start + Duration::from_secs(50);
-        assert_eq!(saver.within(true, later, longest), Duration::from_secs(10));
+        assert_eq!(saver.within(true, start, BOOT, longest), Duration::ZERO);
+        saver.kept(true, start, BOOT, &mut Recording::default());
+        // Saved: the round's own bound while the hour's rest is longer ...
+        assert_eq!(saver.within(true, start, BOOT, longest), longest);
+        let rest = SAVED_EVERY
+            .checked_sub(longest)
+            .expect("an hour is longer than a round");
+        assert_eq!(saver.within(true, start + rest, BOOT, longest), longest);
+        // ... the hour's rest once it is shorter, then nothing once it is up.
+        let later = start + rest + Duration::from_secs(50);
         assert_eq!(
-            saver.within(true, start + SAVED_EVERY, longest),
+            saver.within(true, later, BOOT, longest),
+            longest
+                .checked_sub(Duration::from_secs(50))
+                .expect("a round is longer")
+        );
+        assert_eq!(
+            saver.within(true, start + SAVED_EVERY, BOOT, longest),
             Duration::ZERO
         );
-        assert_eq!(saver.within(true, start + longest, longest), Duration::ZERO);
+        assert_eq!(
+            saver.within(true, start + SAVED_EVERY + longest, BOOT, longest),
+            Duration::ZERO
+        );
+        // A clock set back since: due a minute of the boot's clock after
+        // the last save.
+        assert_eq!(
+            saver.within(true, at(TODAY - 1, 0), BOOT, longest),
+            SAVED_AGAIN_AFTER
+        );
+        assert_eq!(
+            saver.within(true, at(TODAY - 1, 0), BOOT + SAVED_AGAIN_AFTER, longest),
+            Duration::ZERO
+        );
         // And never past the round's own bound.
         let short = Duration::from_secs(4);
-        assert_eq!(saver.within(true, start, short), short);
+        assert_eq!(saver.within(true, start, BOOT, short), short);
     }
 
     /// Verifies: REQ-TIME-204. Technique: state-transition, fault-injection. Oracle: specification.
@@ -612,26 +783,21 @@ mod tests {
         let path = directory.path().join("missing").join("clock");
         let mut saver = Saver::new(path.clone(), Bounds::of_the_image(EPOCH));
         let mut journal = Recording::default();
-        let start = Instant::now();
-        // The directory not there: said once, however many minutes.
-        for minute in 0..3 {
-            saver.kept(
-                true,
-                at(TODAY + 60 * minute, 0),
-                start + SAVED_EVERY * u32::try_from(minute).expect("few"),
-                &mut journal,
-            );
+        // The directory not there: said once, however many hours it is
+        // tried again.
+        for hour in 0..3 {
+            saver.kept(true, at(TODAY + 3600 * hour, 0), BOOT, &mut journal);
         }
         assert_eq!(journal.said(), ["saved-time-failed"], "{journal:?}");
         assert_eq!(journal.entries[0].priority, Priority::Warning);
         // Once it can be, it is; and a failure after that is said again.
         std::fs::create_dir(directory.path().join("missing")).expect("made");
-        saver.stopped(true, at(TODAY, 0), start, &mut journal);
+        saver.stopped(true, at(TODAY, 0), BOOT, &mut journal);
         assert_eq!(
             read(&path).expect("read").map(|moment| moment.seconds),
             Some(TODAY)
         );
-        saver.stopped(true, at(TODAY + EPOCH, 0), start, &mut journal);
+        saver.stopped(true, at(TODAY + EPOCH, 0), BOOT, &mut journal);
         assert_eq!(journal.of(&SAVED_TIME_FAILED).len(), 2, "{journal:?}");
     }
 }
