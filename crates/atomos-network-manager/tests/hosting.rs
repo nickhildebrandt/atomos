@@ -971,12 +971,14 @@ fn engine_refusal(error: &str, parameters: &[(&str, Value)]) -> Reply {
 /// (REQ-SYSCALL-2); the kernel's own reading of each group address is
 /// `tests/engine.rs`'s.
 ///
-/// The LLDP socket's filter is one the kernel's checker takes: eight
-/// instructions, every jump within them, its last an answer.
+/// The LLDP socket's filter is one the kernel's checker takes: ten
+/// instructions, every jump within them, its last an answer -- the first
+/// two the refusal of a frame of a VLAN the card does not carry, which the
+/// kernel's own reading of is `tests/engine.rs`'s too.
 #[test]
 fn the_lldp_socket_s_filter_is_a_program_the_kernel_takes() {
     let program = lldp_filter();
-    assert_eq!(program.len(), 8);
+    assert_eq!(program.len(), 10);
     assert!(Filter::new(&program).is_ok());
 }
 

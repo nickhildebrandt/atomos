@@ -95,7 +95,7 @@ use atomos_netlink::route::{KernelLink, Observed};
 use atomos_network_plan::{InterfaceName, Session};
 use atomos_network_pppoe::{Established, LeftBehind};
 use atomos_syscall::event::PollFlags;
-use atomos_syscall::net::filter::{Filter, Instruction, Size};
+use atomos_syscall::net::filter::{Filter, Instruction, PacketType, Size};
 use atomos_syscall::net::{self, SocketAddrLink, SocketType, Waiting, eth};
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
@@ -295,11 +295,22 @@ pub fn session_filter() -> [Instruction; 4] {
 /// three group addresses (IEEE 802.1AB-2016, table 7-1) kept whole, any
 /// other refused before it is queued. The socket is bound to LLDP's
 /// protocol, so the kernel queues no frame of another.
+///
+/// A frame tagged for a VLAN the card carries no interface of is refused
+/// first: the kernel takes its tag off before it hands it to a socket
+/// bound to one protocol and marks it for another host
+/// ([`PacketType::OtherHost`]), where an untagged frame, a priority-tagged
+/// one and one of a VLAN the card carries keep the group's own type
+/// (measurement 0593). Otherwise anyone on such a VLAN of the switch's
+/// would be counted among the link's neighbours (D-20261230-2010-6).
 #[must_use]
-pub fn lldp_filter() -> [Instruction; 8] {
+pub fn lldp_filter() -> [Instruction; 10] {
     let [a, b, c, d, _, _] = NEAREST_BRIDGE;
     let last = |group: [u8; 6]| u32::from(u16::from_be_bytes([group[4], group[5]]));
     [
+        // A frame of a VLAN the card does not carry.
+        Instruction::load_packet_type(),
+        Instruction::jump_if_equal(PacketType::OtherHost.value(), 7, 0),
         // The destination's first four octets, the same in every group.
         Instruction::load(Size::Word, 0),
         Instruction::jump_if_equal(u32::from_be_bytes([a, b, c, d]), 0, 5),
