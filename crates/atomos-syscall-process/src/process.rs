@@ -718,6 +718,31 @@ mod tests {
         assert_eq!(Signal::realtime(23).to_string(), "signal 57");
     }
 
+    /// Verifies: REQ-SYSCALL-128. Technique: partition. Oracle: observation.
+    /// A signal's disposition read and left as it was -- what a secret's
+    /// prompt asks, to leave a signal the program started ignoring ignored:
+    /// the three dispositions and a number that is no signal, as
+    /// sigaction(2) and signal(7) say -- the default for `SIGTERM`;
+    /// `SIGPIPE` ignored by the Rust runtime before `main`; a handler once
+    /// [`super::note_signals`] installed one, for `SIGURG`, which no other
+    /// test here notes and whose default is to be ignored anyway; `EINVAL`
+    /// for signal 0.
+    #[test]
+    fn a_signal_s_disposition_is_read_and_left_as_it_was() {
+        use super::{Disposition, signal_disposition};
+        assert_eq!(signal_disposition(Signal::TERM), Ok(Disposition::Default));
+        assert_eq!(
+            signal_disposition(Signal::from_raw(libc::SIGPIPE)),
+            Ok(Disposition::Ignored)
+        );
+        let urgent = Signal::from_raw(libc::SIGURG);
+        super::note_signals(&[urgent]).expect("noted");
+        assert_eq!(signal_disposition(urgent), Ok(Disposition::Caught));
+        // Asked twice, it is as it was: asking changes nothing.
+        assert_eq!(signal_disposition(urgent), Ok(Disposition::Caught));
+        assert_eq!(signal_disposition(Signal::from_raw(0)), Err(Errno::INVAL));
+    }
+
     /// Verifies: REQ-SYSCALL-122, M24.63 (the stop/continue wait). Technique: state
     /// transition -- running, stopped, continued, killed -- waited for by
     /// the child's ID and by its group. Oracle: wait(2): `WSTOPPED` tells a

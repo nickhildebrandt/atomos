@@ -932,9 +932,11 @@ mod tests {
         use atomos_config::schema::vault::Unlock;
         use atomos_secret::{Buffer, SecretBox};
 
+        use crate::command_line::arguments::Unlocking;
         use crate::testing::qemu::{By, Opened};
         use crate::vault::Asking;
-        let (asking, proofs) = (Asking::new(true), atomos_modulekit::proofs::Kept::new());
+        let asking = Asking::new(true, &Unlocking::default());
+        let proofs = atomos_modulekit::proofs::Kept::new();
         let passphrase: SecretBox<str> = SecretBox::from(String::from("the build's"));
         let mut built =
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
@@ -1195,7 +1197,8 @@ mod tests {
         let built_with = at.join("vault");
         let written = built.written().expect("written");
         std::fs::write(&built_with, &written).expect("kept");
-        let asking = crate::vault::Asking::new(true);
+        let asking =
+            crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
         let proofs = atomos_modulekit::proofs::Kept::new();
         let mut asked = crate::testing::tests::asked_plainly(&asking, &proofs);
         asked.vault = Some(crate::vault::BuiltWith::File(&built_with));

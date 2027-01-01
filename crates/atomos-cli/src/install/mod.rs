@@ -58,10 +58,14 @@ pub(crate) fn command(
         for_another_machine,
         image: given,
         sector_size,
+        unlocking,
     } = asked
     else {
         anyhow::bail!("atomos install was not asked for");
     };
+    // One asker for the command: the passphrase of the administrator's key,
+    // asked once.
+    let asking = vault::Asking::new(yes, unlocking);
     // Root writes disks and never builds: building and writing are two
     // privileges, and the project's keys are their owner's.
     finished::not_built_by_root(
@@ -91,6 +95,12 @@ pub(crate) fn command(
     // that builds holds them: the machine they name is the one installed.
     let (_, name) = of_a_project(place)?;
     let assigned = crate::assignment::alone(place, Some(settings))?;
+    // Whether what the machine's build opens can be opened, said before
+    // any disk is prepared (REQ-VAULT-241); an image built already is
+    // installed as it is, and opens nothing.
+    if given.is_none() {
+        asking.before_opening(&crate::derived::opening(&places, keys.as_deref())?)?;
+    }
     // The build's files beside what the disks are written from, not in the
     // working directory: what is installed is the disks.
     let into = written_beside(cache.as_ref())?.join(name);
@@ -112,7 +122,12 @@ pub(crate) fn command(
                 self::beside::prepared(assigned, (disk, *sector_size), (yes, &machine, output))?;
             let built = match given {
                 Some(uki) => uki,
-                None => image(assigned, &asked, (yes, build::Building::Install), output)?,
+                None => image(
+                    assigned,
+                    &asked,
+                    (&asking, build::Building::Install),
+                    output,
+                )?,
             };
             let spools = written_beside(cache.as_ref())?;
             self::beside::finished(prepared, &built, (yes, &spools), output)?
@@ -120,7 +135,7 @@ pub(crate) fn command(
         None => install(
             assigned,
             &asked,
-            (disks, yes, *for_another_machine, *sector_size),
+            (disks, &asking, *for_another_machine, *sector_size),
             given.as_deref(),
             output,
         )?,
@@ -205,7 +220,7 @@ pub(crate) fn keyed_by_setup_alone(
 pub(crate) fn image(
     machine: Assigned<'_>,
     asked: &Where<'_>,
-    (yes, by): (bool, build::Building),
+    (asking, by): (&vault::Asking, build::Building),
     output: &Output,
 ) -> Result<PathBuf, Error> {
     let commands = build::granted(by);
@@ -221,11 +236,7 @@ pub(crate) fn image(
                 (asked, command),
                 crate::program::Inputs::now(commands),
                 Wanted::WhatShips,
-                (
-                    output,
-                    &vault::Asking::new(yes),
-                    &atomos_modulekit::proofs::Kept::new(),
-                ),
+                (output, asking, &atomos_modulekit::proofs::Kept::new()),
                 (build::Afterwards::Told, None),
             )
         },
@@ -251,10 +262,16 @@ pub(crate) fn image(
 pub(crate) fn install(
     assigned: Assigned<'_>,
     asked: &Where<'_>,
-    (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
+    (named, asking, another, files): (
+        &[String],
+        &vault::Asking,
+        bool,
+        Option<atomos_image::sector::Size>,
+    ),
     given: Option<&Path>,
     output: &Output,
 ) -> Result<Installed, Error> {
+    let yes = asking.yes();
     let place = assigned.place();
     let (project, name) = of_a_project(place)?;
     let config = project.alone(name, output)?.machine.config;
@@ -327,7 +344,7 @@ pub(crate) fn install(
     )?;
     let built = match given {
         Some(uki) => uki.to_path_buf(),
-        None => image(assigned, asked, (yes, build::Building::Install), output)?,
+        None => image(assigned, asked, (asking, build::Building::Install), output)?,
     };
     // And the system for every disk's slot A, which the build wrote beside
     // the UKI and its command line names (decision 0061); what it needs of a
@@ -706,6 +723,129 @@ const DISKS: Message = Message::counted("%s disk", "%s disks");
 mod tests {
     use super::named_disks;
 
+    /// Verifies: REQ-INSTALL-113, REQ-INSTALL-116. Technique: fault-injection. Oracle:
+    /// specification.
+    /// `atomos install` given no image builds the machine's own once every
+    /// disk is admitted and before any is written -- onto the disk its pool
+    /// is named on, and beside another system: a build that fails, its
+    /// programs not there, leaves each disk as it was -- its partition
+    /// table, its length, the blocks it has on its file system and when it
+    /// was last written. Of a sparse disk, the blocks see a write into a
+    /// hole only; when it was last written sees any write, into a part
+    /// already written -- the other system's partition, the ESP, the
+    /// tables -- too.
+    #[test]
+    fn a_build_that_fails_in_an_installation_leaves_every_disk_as_it_was() {
+        use std::os::unix::fs::FileExt as _;
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        for (file, text) in FINISHED {
+            std::fs::write(at.join(file), text).expect("written");
+        }
+        // Its pool's data answered, as the installed test's machine answers
+        // it, so that what holds the build is its programs alone.
+        let gw = at.join("gw.atomos.yaml");
+        let mut text = std::fs::read_to_string(&gw).expect("read");
+        text.push_str(
+            "acknowledge:\n  - warning: data-without-backup\n    digest: \
+             7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e\n    because: a \
+             test's disk, thrown away with it\n",
+        );
+        std::fs::write(&gw, text).expect("written");
+        atomos_config::recommended::write(at).expect("its choices written");
+        let disk = at.join("disk.raw");
+        std::fs::File::create(&disk)
+            .and_then(|file| file.set_len(64 << 30))
+            .expect("a disk");
+        let beside = at.join("beside.raw");
+        super::beside::tests::a_disk_beside_another_system(&beside, &[], "Basic data partition");
+        let none = at.join("no-programs");
+        std::fs::create_dir(&none).expect("made");
+        let table = |disk: &std::path::Path| {
+            let mut read = vec![0u8; 34 * 512];
+            std::fs::File::open(disk)
+                .and_then(|file| file.read_exact_at(&mut read, 0))
+                .expect("read");
+            read
+        };
+        let state = |disk: &std::path::Path| (table(disk), written_state(disk));
+        let output = atomos_output::Output::new(false);
+        for (name, disks, onto) in [
+            ("gw", vec![format!("S1={}", disk.display())], None),
+            ("laptop", Vec::new(), Some(beside.clone())),
+        ] {
+            let before = [state(&disk), state(&beside)];
+            let asked = crate::command_line::arguments::Command::Install {
+                config: Some(at.join(format!("{name}.atomos.yaml"))),
+                settings: at.join(format!("{name}.settings.yaml")),
+                disks,
+                programs: crate::command_line::arguments::Programs {
+                    directory: Some(none.clone()),
+                },
+                cache: Some(at.join("cache")),
+                keys: None,
+                beside: onto,
+                for_another_machine: false,
+                image: None,
+                sector_size: None,
+                unlocking: crate::command_line::arguments::Unlocking::default(),
+            };
+            let refused = super::command(&asked, true, &output).expect_err("the build fails");
+            let said = atomos_error::said(refused.as_ref());
+            assert!(
+                said.contains(&format!(
+                    "is not in {}, where this atomos takes its programs from",
+                    none.display()
+                )),
+                "{name}: {said}"
+            );
+            assert_eq!(
+                [state(&disk), state(&beside)],
+                before,
+                "{name}: every disk as it was"
+            );
+        }
+        // And the oracle sees a write past the table, where `--beside`
+        // would make one. Into a part already written -- the other system's
+        // partition, whose blocks the file has -- only by when it was last
+        // written, dated long past first so that no clock's grain hides the
+        // write; into the free stretch after it, where `--beside` lays its
+        // own, by the blocks it gives the file as well.
+        let (theirs, sectors) = super::beside::tests::THEIRS;
+        let written_at = |sector: u64| {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&beside)
+                .and_then(|file| file.write_all_at(&[1], sector * 512))
+                .expect("written");
+        };
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&beside)
+            .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+            .expect("dated");
+        let before = state(&beside);
+        written_at(theirs + 1);
+        let after = state(&beside);
+        assert_eq!(
+            (&after.0, after.1.1),
+            (&before.0, before.1.1),
+            "the table and the blocks as they were"
+        );
+        assert_ne!(
+            after.1, before.1,
+            "a write into a part already written seen"
+        );
+        let before = after;
+        written_at(theirs + sectors + 2048);
+        let after = state(&beside);
+        assert_eq!(after.0, before.0, "the table untouched");
+        assert_ne!(
+            after.1.1, before.1.1,
+            "a write into the free stretch gives blocks"
+        );
+    }
+
     /// A disk of the pool `data` at `/dev/sdx`, by the serial `S1`, a
     /// device where `device` says so and a file where not, holding
     /// `holds`.
@@ -1023,6 +1163,7 @@ mod tests {
             for_another_machine: false,
             image: Some(uki),
             sector_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         };
         let refused = atomos_error::said(
             super::command(&asked, true, &atomos_output::Output::new(false))
@@ -1061,6 +1202,7 @@ mod tests {
             for_another_machine: false,
             image: None,
             sector_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         };
         let refused = super::command(&asked, true, &atomos_output::Output::new(false))
             .expect_err("no machine");
@@ -1162,6 +1304,7 @@ mod tests {
             for_another_machine: false,
             image: None,
             sector_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         };
         let refused =
             super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no disk");
@@ -1238,6 +1381,7 @@ mod tests {
                     for_another_machine: false,
                     image: Some(image),
                     sector_size: None,
+                    unlocking: crate::command_line::arguments::Unlocking::default(),
                 }
             };
         let output = atomos_output::Output::new(false);
@@ -1362,6 +1506,7 @@ mod tests {
             for_another_machine: false,
             image: Some(gw.to_path_buf()),
             sector_size: None,
+            unlocking: crate::command_line::arguments::Unlocking::default(),
         };
         super::command(&asked, true, &atomos_output::Output::new(false))
             .map_err(|error| atomos_error::said(error.as_ref()))
