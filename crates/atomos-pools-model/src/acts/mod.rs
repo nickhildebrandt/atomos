@@ -23,9 +23,12 @@
 //!   third word says ([`crate::headroom::Share`]); a dataset marked `+`
 //!   holds people's files, and is made with its names in form D
 //!   ([`crate::datasets::made_with`]);
-//! - `reserve <pool> <journals> (<dataset> <bytes|journal>)...`: the room
-//!   each dataset keeps ([`upkeep::Room`]), the journal's for as many
-//!   journals as the second word says ([`atomos_journal::room`]);
+//! - `reserve <pool> <journals> <record|no-record> (<dataset>
+//!   <bytes|journal>)...`: the diagnostic record's place in the journal's
+//!   directory laid as a link to its dataset, or taken away, as the third
+//!   word says ([`linked`]), and the room each dataset keeps
+//!   ([`upkeep::Room`]), the journal's for as many journals as the second
+//!   word says ([`atomos_journal::room`]);
 //! - `reserved <pool> <journals> (<dataset> <bytes|journal>)...`: the
 //!   same room read back and judged ([`upkeep::kept`]), a claim's check;
 //! - `properties <pool> <failmode> <standard|percent>
@@ -59,6 +62,7 @@
 //! asked for each the same way.
 
 pub mod import;
+pub mod linked;
 pub mod properties;
 pub mod upkeep;
 
@@ -100,13 +104,17 @@ pub enum Act {
         /// and whether it holds people's files.
         plain: Vec<crate::datasets::Named>,
     },
-    /// The room each dataset keeps.
+    /// The diagnostic record's place laid or taken away, and the room each
+    /// dataset keeps.
     Reserve {
         /// The pool.
         pool: String,
         /// How many journals journald may rotate at once: the journal's
         /// room is reckoned for them.
         journals: u64,
+        /// Whether the image raises detail: the record's place is then a
+        /// link to its dataset, and otherwise no link ([`linked`]).
+        recorded: bool,
         /// Each dataset, and its room.
         room: Vec<(String, upkeep::Room)>,
     },
@@ -273,9 +281,10 @@ impl Act {
                     plain: named(&plain)?,
                 }
             }
-            ["reserve", pool, journals, room @ ..] => Self::Reserve {
+            ["reserve", pool, journals, recorded, room @ ..] => Self::Reserve {
                 pool: (*pool).to_owned(),
                 journals: journals.parse().ok()?,
+                recorded: linked::recorded(recorded)?,
                 room: rooms(room)?,
             },
             ["reserved", pool, journals, room @ ..] => Self::Reserved {
@@ -528,14 +537,20 @@ mod tests {
             asked.extend(words);
             Act::of(&arguments(&asked))
         };
-        assert_eq!(
-            asked("reserve"),
-            Some(Act::Reserve {
-                pool: "state".to_owned(),
-                journals: 4,
-                room: room.clone(),
-            })
-        );
+        for (word, recorded) in [("record", true), ("no-record", false)] {
+            let mut reserve = vec!["reserve", "state", "4", word];
+            reserve.extend(&words[2..]);
+            assert_eq!(
+                Act::of(&arguments(&reserve)),
+                Some(Act::Reserve {
+                    pool: "state".to_owned(),
+                    journals: 4,
+                    recorded,
+                    room: room.clone(),
+                })
+            );
+        }
+        assert_eq!(asked("reserve"), None);
         assert_eq!(
             asked("reserved"),
             Some(Act::Reserved {
@@ -816,11 +831,13 @@ mod tests {
             ][..],
             &["import", "data", "internal", "standard", "=off"][..],
             &["import", "data", "internal", "standard", "atime="][..],
-            &["reserve", "state", "many", "state/j", "journal"][..],
-            &["reserve", "state", "-1", "state/j", "journal"][..],
-            &["reserve", "state", "4", "state/j"][..],
-            &["reserve", "state", "4"][..],
-            &["reserve", "state", "4", "state/j", "half"][..],
+            &["reserve", "state", "many", "record", "state/j", "journal"][..],
+            &["reserve", "state", "-1", "record", "state/j", "journal"][..],
+            &["reserve", "state", "4", "record", "state/j"][..],
+            &["reserve", "state", "4", "record"][..],
+            &["reserve", "state", "4", "no-record", "state/j", "half"][..],
+            &["reserve", "state", "4", "raised", "state/j", "journal"][..],
+            &["reserve", "state", "4", "state/j", "journal"][..],
             &["reserved", "state", "4"][..],
             &["reserved", "state", "4", "state/j", "half"][..],
             &["properties", "data", "wait"][..],

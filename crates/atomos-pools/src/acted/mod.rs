@@ -15,8 +15,10 @@ mod keys;
 mod upkeep;
 mod vault;
 
+use std::path::Path;
+
 use atomos_pools_model::Machine;
-use atomos_pools_model::acts::{Act, Told};
+use atomos_pools_model::acts::{Act, Told, linked};
 use atomos_zfs::Zfs;
 
 /// `act` done on `machine`, through ZFS's libraries, opened here, saying
@@ -50,8 +52,23 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         Act::Reserve {
             pool,
             journals,
+            recorded,
             room,
-        } => opened().and_then(|zfs| upkeep::reserved(&zfs, (pool, *journals), room, &mut told)),
+        } => {
+            // The record's place first, which asks nothing of ZFS: laid
+            // before the record's journald opens it, whatever the room.
+            told.heard_from(linked::laid(
+                Path::new(linked::JOURNALS),
+                Path::new(linked::MACHINE_ID),
+                recorded.then(|| Path::new(linked::LINKED_TO)),
+            ));
+            // The record's dataset bounded by its room as well: its quota.
+            let record = format!("{pool}/{}", linked::NAMESPACE);
+            let bounded = recorded.then_some(record.as_str());
+            opened().and_then(|zfs| {
+                upkeep::reserved(&zfs, (pool, *journals), (room, bounded), &mut told)
+            })
+        }
         Act::Reserved {
             pool,
             journals,

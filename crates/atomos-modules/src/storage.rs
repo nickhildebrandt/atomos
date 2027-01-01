@@ -157,6 +157,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_objects::KernelDirectory;
+use atomos_pools_model::acts::linked;
 use atomos_pools_model::datasets::things;
 use atomos_pools_model::headroom::Share;
 use atomos_program_manifest::{
@@ -328,6 +329,12 @@ const RESERVE: &str = "reserve:";
 /// machine, which the journal's room is sized for beside its pool
 /// (`atomos_config::schema::Config::journals`): `journals:<pool>`, a number.
 const JOURNALS: &str = "journals:";
+
+/// The input saying whether the image raises detail, so that the state
+/// pool's reserve unit lays the diagnostic record's place as a link to its
+/// dataset or takes it away (decision 0352, section 6): `recorded:<pool>`,
+/// the reserve act's word ([`atomos_pools_model::acts::linked`]).
+const RECORDED: &str = "recorded:";
 
 /// The bytes a reservation the machine sizes from its pool is said as: the
 /// journal's, [`atomos_journal::room::reservation`] of the pool's size.
@@ -791,6 +798,14 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
         .with(
             format!("{JOURNALS}{}", first.name.value),
             config.journals().to_string(),
+        )
+        .with(
+            format!("{RECORDED}{}", first.name.value),
+            if config.diagnostics.is_some() {
+                linked::RECORD
+            } else {
+                linked::NO_RECORD
+            },
         )
         .writes(unit(&reserving))
         .writes(systemd::profile_beside(&reserving))
@@ -1316,14 +1331,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if let Some(pool) = key.strip_prefix(EARLY) {
             early_loaded(build.image, pool, value)?;
         } else if let Some(pool) = key.strip_prefix(RESERVE) {
-            let early = step.inputs.contains_key(&format!("{EARLY}{pool}"));
-            let room = room_of(pool, value)?;
-            let journals = step
-                .inputs
-                .get(&format!("{JOURNALS}{pool}"))
-                .and_then(|journals| journals.parse::<u64>().ok())
-                .ok_or_else(|| unplanned(&format!("the journals of {pool} said as no number")))?;
-            reserving(build.image, pool, (&room, journals), early)?;
+            reserving_as_said(build.image, step, pool, value)?;
         }
     }
     each_mounted(build.image, &datasets)?;
@@ -1728,7 +1736,39 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
         .collect()
 }
 
-/// The room the journal's, the device vault's and the services' kept
+/// [`reserving`] for the state pool `pool` as `step` says it: the room of
+/// its datasets, `room` as its input is written, the journals the
+/// journal's is reckoned for, whether the image raises detail, and whether
+/// its datasets wait for the early key.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the step says any of them in another form
+/// than its planner writes; any error of [`reserving`].
+fn reserving_as_said(image: &mut Rootfs, step: &Step, pool: &str, room: &str) -> Result<(), Error> {
+    let early = step.inputs.contains_key(&format!("{EARLY}{pool}"));
+    let room = room_of(pool, room)?;
+    let journals = step
+        .inputs
+        .get(&format!("{JOURNALS}{pool}"))
+        .and_then(|journals| journals.parse::<u64>().ok())
+        .ok_or_else(|| unplanned(&format!("the journals of {pool} said as no number")))?;
+    let recorded = step
+        .inputs
+        .get(&format!("{RECORDED}{pool}"))
+        .map(String::as_str)
+        .filter(|word| linked::recorded(word).is_some())
+        .ok_or_else(|| unplanned(&format!("whether {pool} keeps the record, unsaid")))?;
+    reserving(image, pool, (&room, journals, recorded), early)
+}
+
+/// The diagnostic record's place in the journal's directory laid as a link
+/// to its dataset where the image raises detail, and taken away where it
+/// raises none, `recorded` the act's word (decision 0352, section 6;
+/// [`atomos_pools_model::acts::linked`]) -- first, before the record's
+/// journald opens it, which starts after this unit, on the journal's
+/// dataset, which it is given to write beside nothing else -- and the room
+/// the journal's, the device vault's and the services' kept
 /// state's datasets keep on the state pool `pool`
 /// (Q-287, decision 0094): set as each one's `reservation` at every boot,
 /// once the pool is imported -- and where they are encrypted, `early`, once
@@ -1746,10 +1786,10 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 fn reserving(
     image: &mut Rootfs,
     pool: &str,
-    (room, journals): (&[(&str, Option<u64>)], u64),
+    (room, journals, recorded): (&[(&str, Option<u64>)], u64, &str),
     early: bool,
 ) -> Result<(), Error> {
-    let start = reserve(pool, room, journals);
+    let start = reserve(pool, room, journals, recorded);
     let start: Vec<&str> = start.iter().map(String::as_str).collect();
     let mut program = ProgramManifest::new(
         reserve_unit(pool).trim_end_matches(".service"),
@@ -1761,6 +1801,7 @@ fn reserving(
     program.user = User::Root(Root::PoolUpkeep);
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs];
+    program.writable = vec![linked::JOURNALS.to_owned()];
     program.limits.time = Some(RESERVE_LIMIT.to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
         Stage::LocalFileSystems,
@@ -1770,6 +1811,9 @@ fn reserving(
     let import = import_unit(pool);
     service.requires = vec![import.clone()];
     service.after = vec![import];
+    // The record's place is in the journal's dataset, not on the layer
+    // underneath.
+    service.mounts = vec![linked::JOURNALS.to_owned()];
     // Nothing of a pool's in atomos Setup, where it is not imported.
     service.conditions = vec![systemd::outside_setup()];
     if early {
@@ -1779,17 +1823,19 @@ fn reserving(
     systemd::install(image, ID, &service)
 }
 
-/// What sets the reservations of [`reserving`]: `atomos-pools reserve`,
-/// the machine's `journals` -- which the act reckons the journal's room
-/// for by the one function the configuration's claim calls too
-/// ([`atomos_journal::room::reservation`]) -- and each dataset and its
-/// bytes or [`SIZED_BY_THE_POOL`].
-fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64) -> Vec<String> {
+/// What lays the record's place and sets the reservations of
+/// [`reserving`]: `atomos-pools reserve`, the machine's `journals` --
+/// which the act reckons the journal's room for by the one function the
+/// configuration's claim calls too ([`atomos_journal::room::reservation`])
+/// -- whether the image raises detail, `recorded`, and each dataset and
+/// its bytes or [`SIZED_BY_THE_POOL`].
+fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64, recorded: &str) -> Vec<String> {
     let mut start = vec![
         CHECKER.to_owned(),
         "reserve".to_owned(),
         pool.to_owned(),
         journals.to_string(),
+        recorded.to_owned(),
     ];
     for (one, size) in room {
         start.push((*one).to_owned());
@@ -2428,13 +2474,15 @@ mod tests {
                     ("data/atomos-journal", None),
                     ("data/atomos-keyring", Some(67_108_864))
                 ],
-                TESTED_JOURNALS
+                TESTED_JOURNALS,
+                "no-record"
             ),
             [
                 super::CHECKER.to_owned(),
                 "reserve".to_owned(),
                 "data".to_owned(),
                 TESTED_JOURNALS.to_string(),
+                "no-record".to_owned(),
                 "data/atomos-journal".to_owned(),
                 super::SIZED_BY_THE_POOL.to_owned(),
                 "data/atomos-keyring".to_owned(),

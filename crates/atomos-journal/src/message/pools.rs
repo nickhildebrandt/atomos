@@ -185,6 +185,41 @@ messages! {
         finding: None,
     };
 
+    /// The diagnostic record's place in the journal's directory was laid
+    /// as a link to its dataset, set anew, or taken away.
+    POOL_RECORD_PLACE_LAID = Message {
+        id: 0x55c4_2062_1d87_4cf3_ad24_04c4_2bf3_f67a,
+        name: "pool-record-place-laid",
+        subject: "The diagnostic record's place was laid or taken away",
+        explanation: "journald keeps the diagnostic record, its namespace atomos-record, in a \
+                      directory named by the machine's ID beside the journal's. Where the image \
+                      raises detail, that place is a link to the record's own dataset on the \
+                      state pool, which the pool's reserve unit lays as the machine starts, \
+                      before the record's journald opens it; where the image raises none, the \
+                      unit takes the link away. The entry says which, and where a link named \
+                      another place, which.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The diagnostic record's place was refused: anything there that is no
+    /// link is left as it is.
+    POOL_RECORD_PLACE_REFUSED = Message {
+        id: 0xa92b_df73_4f40_4ce0_ba16_bc13_6dea_bb7a,
+        name: "pool-record-place-refused",
+        subject: "The diagnostic record's place was left as it is",
+        explanation: "The diagnostic record's place beside the journal's, named by the \
+                      machine's ID, is a directory or a file rather than a link to the record's \
+                      dataset -- as journald leaves it where it opened the record while the link \
+                      was missing -- or the machine's ID or the place could not be read. What is \
+                      there is never removed or written over: it may hold records. The record's \
+                      journald writes into the journal's dataset meanwhile, and the pool's \
+                      reserve unit fails.",
+        remedy: "Read what the directory holds with journalctl --namespace=atomos-record, \
+                 then remove it; the next start lays the link.",
+        finding: None,
+    };
+
     /// A pool was scrubbed.
     POOL_SCRUBBED = Message {
         id: 0x166f_731e_3f18_400b_a54e_db8c_5130_282a,
