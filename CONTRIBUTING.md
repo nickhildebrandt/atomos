@@ -15971,13 +15971,21 @@ The set only shrinks.
 
 One list is outside these rules while the owner decides it: the rows of
 `ci/coverage-gaps.tsv` (F-C3), whose figures only fall all the same. A list
-a program of the workspace writes --
-`ci/fuzz-crashes.tsv` and `ci/mutants-survived.tsv`, written by `cargo xtask
-__continuous import`, `ci/oracles-asked.tsv`, written by `cargo xtask
-build generated oracles-asked`, and `ci/pins.tsv`, written by `cargo xtask
-build generated pins` -- is judged as the data it wrote, not as a list kept by
-hand: its rows need no reason and admit no breach of their own, and its
-figures only fall per crate all the same. `.cargo/mutants.toml`'s exclusions are equivalent mutants, each with
+a program of the workspace writes -- `ci/fuzz-crashes.tsv`,
+`ci/mutants-survived.tsv` and `ci/mutation-module-scores.tsv`, written by
+`cargo xtask __continuous import`, `ci/oracles-asked.tsv`, written by
+`cargo xtask build generated oracles-asked`, `ci/pins.tsv`, written by
+`cargo xtask build generated pins`, and `ci/coverage-regions.tsv`, the
+regions of critical code no test runs on lines that run, written by the
+coverage stage (M0.132) -- is judged as the data it wrote, not as a list
+kept by hand: its rows need no reason and admit no breach of their own,
+and its figures only fall per crate all the same. A row of
+`ci/mutation-module-scores.tsv` of a module the table of levels levels
+major neither falls nor goes against the tree before (C-LISTS-2, §7a
+rule 11): its score only rises, and only the import writes it, keeping
+the row of a fall as its find; a module levelled otherwise, or named
+apart no more, is the import's to write anew or drop.
+`.cargo/mutants.toml`'s exclusions are equivalent mutants, each with
 its reason: data, outside `ci/`.
 
 A register of the product's own Rust that admits breaches -- what the
