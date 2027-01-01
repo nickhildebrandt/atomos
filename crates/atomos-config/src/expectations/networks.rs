@@ -1455,9 +1455,11 @@ fn congestion(network: &Network) -> Option<Expectation> {
 /// where it may answer for it. Of every such network, the way out's own
 /// network and router are asked through the first way out.
 ///
-/// Broken by develop's form laid on the running machine: the network's
+/// Broken by develop's form laid on the running machine, under a route a
+/// hostile server of the network would send: the network's
 /// profile, its routing table and rules kept in [`UNRULED`]'s file first,
-/// changed in memory alone to have neither and brought up again -- `nmcli`
+/// changed in memory alone to have neither, and [`PLANTED`] beside, and
+/// brought up again -- `nmcli`
 /// returns once its lease is taken, so that the lease's routes stand in
 /// `main` beside the way out's when the claim is asked (a live reapply of
 /// the device moves them there only later: three runs, 2026-12-31); the
@@ -1465,11 +1467,25 @@ fn congestion(network: &Network) -> Option<Expectation> {
 /// identity (a copy of a WLAN's was refused its passphrase, 2026-12-31) --;
 /// under a lease that routes `0.0.0.0/1` and a piece of the way out's
 /// network, as the test world's server on such a network sends, the claim
-/// fails, naming what answered instead. Mended by the table and rules kept
-/// set again, in memory, and the profile brought up again.
+/// fails, naming what answered instead: the lease's route, before the
+/// planted one. Most servers send no route but a default, which
+/// `never-default` keeps off whatever the table and rules, and there the
+/// planted one answers: the table and rules taken away alone broke nothing
+/// (five QEMU tests, 2027-01-01). Mended by the table and rules kept
+/// set again and the planted route taken away, in memory, and the profile
+/// brought up again.
 /// Where the breaker of a network that is no way out keeps its profile's
 /// routing table and rules while it is broken, the network's name after it.
 const UNRULED: &str = "/run/atomos-unruled-";
+
+/// The route the breaker of a network that is no way out adds to its
+/// profile, as `nmcli` takes it: the half of all addresses that holds each
+/// of RFC 5737's ([`nobodys`]), onto the network's own link, at a metric
+/// after every lease's route of its length: one that long or longer answers
+/// before it, and it answers before none but a default. The disturbance of
+/// a lease's routes takes it away again (`unroute`), to ask what those alone
+/// answer.
+const PLANTED: &str = "128.0.0.0/1 65535";
 
 fn no_way_out(config: &Config, network: &Network) -> Option<Expectation> {
     if network.is_way_out() || network.address.value != Addressing::Dhcp {
@@ -1483,16 +1499,17 @@ fn no_way_out(config: &Config, network: &Network) -> Option<Expectation> {
             breaks: format!(
                 "{{ nmcli -g ipv4.route-table connection show {profile} && nmcli -g \
                  ipv4.routing-rules connection show {profile}; }} > {kept} && nmcli connection \
-                 modify --temporary {profile} ipv4.route-table 0 ipv4.routing-rules '' && nmcli \
-                 connection up {profile}"
+                 modify --temporary {profile} ipv4.route-table 0 ipv4.routing-rules '' \
+                 +ipv4.routes '{PLANTED}' && nmcli connection up {profile}"
             ),
             mends: format!(
                 "{{ read -r table && read -r rules; }} < {kept} && nmcli connection modify \
                  --temporary {profile} ipv4.route-table \"$table\" ipv4.routing-rules \"$rules\" \
-                 && nmcli connection up {profile} && rm {kept}"
+                 -ipv4.routes '{PLANTED}' && nmcli connection up {profile} && rm {kept}"
             ),
-            // Develop's form laid, the claim answers otherwise: what
-            // answered in place of the way out, named.
+            // Develop's form laid and a route to answer by, the claim
+            // answers otherwise: what answered in place of the way out, or
+            // of the refusal where there is none, named.
             outcome: Outcome::Otherwise,
         },
         id: format!("networks:no_way_out/{name}"),

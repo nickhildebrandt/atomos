@@ -101,7 +101,12 @@ pub(crate) enum Command {
     /// way out, the rule named -- `r0` or `range` -- taken away from its
     /// device live, the others left (the study leasewayout's breakers).
     Unrule(String, crate::routes::Unruled),
-    /// `rule <network>`: its profile brought up again, every rule back.
+    /// `unroute <network>`: the routes its profile adds taken away from its
+    /// device live, its lease's left: a breaker's own, so that what is
+    /// asked next is answered by the lease's alone.
+    Unroute(String),
+    /// `rule <network>`: its profile brought up again, every rule and every
+    /// route of it back.
     Rule(String),
     /// `up-first <network>`: its profile and the way out's taken down, and
     /// the one of the network that is no way out brought up before the way
@@ -304,6 +309,7 @@ pub(crate) fn answered(
         | Command::Aired(_)
         | Command::Way(_)
         | Command::Unrule(..)
+        | Command::Unroute(_)
         | Command::Rule(_)
         | Command::UpFirst(_)
         | Command::Lookup(..)
@@ -319,7 +325,7 @@ pub(crate) fn answered(
 }
 
 /// What `word`, one that names a network that is no way out first --
-/// `unrule`, `rule`, `up-first` or `lost` --, asks with `rest` after it.
+/// `unrule`, `unroute`, `rule`, `up-first` or `lost` --, asks with `rest` after it.
 fn of_a_network(word: &str, rest: &str) -> Option<Command> {
     let (network, more) = rest
         .split_once(' ')
@@ -333,6 +339,7 @@ fn of_a_network(word: &str, rest: &str) -> Option<Command> {
             network,
             crate::routes::Unruled::named(rule)?,
         )),
+        ("unroute", None) => Some(Command::Unroute(network)),
         ("rule", None) => Some(Command::Rule(network)),
         ("up-first", None) => Some(Command::UpFirst(network)),
         ("lost", None) => Some(Command::Lease(Leased::Lost(network))),
@@ -362,7 +369,9 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
-        Some((word @ ("unrule" | "rule" | "up-first" | "lost"), rest)) => of_a_network(word, rest),
+        Some((word @ ("unrule" | "unroute" | "rule" | "up-first" | "lost"), rest)) => {
+            of_a_network(word, rest)
+        }
         Some(("lookup", rest)) => match rest.split(' ').collect::<Vec<_>>()[..] {
             [destination] => Some(Command::Lookup(destination.parse().ok()?, None)),
             [destination, arriving, source] if !arriving.is_empty() => Some(Command::Lookup(
@@ -822,6 +831,8 @@ mod tests {
             "up-first ",
             "up-first storage uplink",
             "rule a b",
+            "unroute ",
+            "unroute storage uplink",
             "unrule storage",
             "unrule storage nothing",
             "lookup 192.0.2.1 lo",
@@ -884,6 +895,7 @@ mod tests {
                     "public".to_owned(),
                     crate::routes::Unruled::Range
                 )),
+                Some(Command::Unroute("storage".to_owned())),
                 Some(Command::Rule("storage".to_owned())),
                 Some(Command::UpFirst("storage".to_owned())),
                 Some(Command::Lease(Leased::Lost("public".to_owned()))),

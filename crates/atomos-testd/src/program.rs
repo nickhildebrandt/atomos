@@ -268,8 +268,8 @@ struct Line<'a> {
 }
 
 /// What `command` does to the profile of a network that is no way out
-/// through NetworkManager's `nmcli` -- a rule taken away, the profile
-/// brought up again, or brought up before the way out's -- as its reply's
+/// through NetworkManager's `nmcli` -- a rule or its own routes taken
+/// away, the profile brought up again, or brought up before the way out's -- as its reply's
 /// word, what it names and how it went; none for another command.
 fn aside(
     command: &asked::Command,
@@ -280,6 +280,11 @@ fn aside(
             "unruled",
             format!("{network} {}", rule.word()),
             crate::routes::unrule(nmcli, network, *rule),
+        ),
+        asked::Command::Unroute(network) => (
+            "unrouted",
+            network.clone(),
+            crate::routes::unroute(nmcli, network),
         ),
         asked::Command::Rule(network) => (
             "ruled",
@@ -380,7 +385,10 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // A rule of a network that is no way out taken away alone, and its
         // profile brought up again (the study leasewayout's breakers); a
         // route the kernel finds, measured.
-        asked::Command::Unrule(..) | asked::Command::Rule(_) | asked::Command::UpFirst(_) => {
+        asked::Command::Unrule(..)
+        | asked::Command::Unroute(_)
+        | asked::Command::Rule(_)
+        | asked::Command::UpFirst(_) => {
             if let Some((word, id, came)) = aside(&command, line.nmcli) {
                 reply(word, &id, came, line.transcript);
             }
@@ -1695,13 +1703,14 @@ pub(crate) mod tests {
     }
 
     /// Verifies: REQ-NET-872, REQ-NET-875 (the study leasewayout's breakers,
-    /// asked on the line): `unrule` of R0 and of the range's rule, `rule`,
-    /// `up-first` and `lookup`, each taken by the line, NetworkManager asked
+    /// asked on the line): `unrule` of R0 and of the range's rule,
+    /// `unroute`, `rule`, `up-first` and `lookup`, each taken by the line, NetworkManager asked
     /// through a stand-in for `nmcli` that keeps what it is asked and says
     /// a profile's rules as NetworkManager says them. Technique: partition
-    /// of the four commands, a lookup sent and one arriving on a link.
+    /// of the five commands, a lookup sent and one arriving on a link.
     /// Oracle: the stand-in's own record of each ask, in order -- the rules
-    /// read, then written back without the one taken away; the profile
+    /// read, then written back without the one taken away; the
+    /// profile's own routes set to none on its device; the profile
     /// brought up; the network's profile down and up, after the way out's
     /// down where the test's network has one -- and the line each command
     /// is answered by, as the transcript's judge reads it back.
@@ -1746,6 +1755,7 @@ pub(crate) mod tests {
         for command in [
             crate::asked::Command::Unrule("storage".to_owned(), crate::routes::Unruled::Main),
             crate::asked::Command::Unrule("storage".to_owned(), crate::routes::Unruled::Range),
+            crate::asked::Command::Unroute("storage".to_owned()),
             crate::asked::Command::Rule("storage".to_owned()),
             crate::asked::Command::UpFirst("storage".to_owned()),
             crate::asked::Command::Lookup(std::net::Ipv4Addr::new(127, 0, 0, 2).into(), None),
@@ -1761,8 +1771,8 @@ pub(crate) mod tests {
         assert!(
             asked.starts_with(&format!(
                 "{read}\ndevice modify storage ipv4.routing-rules {private}, {range}\n{read}\n\
-                 device modify storage ipv4.routing-rules {main}, {private}\nconnection up \
-                 storage\n"
+                 device modify storage ipv4.routing-rules {main}, {private}\ndevice modify \
+                 storage ipv4.routes \nconnection up storage\n"
             )),
             "{asked}"
         );
@@ -1771,17 +1781,18 @@ pub(crate) mod tests {
             "{asked}"
         );
         assert_eq!(line.rounds, 1, "no round was asked");
-        // Each answered by its own word: the four by what was done, each
+        // Each answered by its own word: the five by what was done, each
         // lookup by what was asked -- the destination, and the link it
         // arrives on -- and the route found, or why none was.
         let said = said();
         let lines: Vec<&str> = said.lines().collect();
-        assert_eq!(lines.len(), 6, "{said}");
+        assert_eq!(lines.len(), 7, "{said}");
         assert_eq!(
-            lines[..4],
+            lines[..5],
             [
                 "TESTD unruled storage r0",
                 "TESTD unruled storage range",
+                "TESTD unrouted storage",
                 "TESTD ruled storage",
                 "TESTD upped-first storage",
             ],
@@ -1792,13 +1803,13 @@ pub(crate) mod tests {
                 .and_then(|rest| rest.strip_prefix(asked))
                 .is_some_and(|rest| rest.starts_with([' ', '\t']))
         };
-        assert!(looked(lines[4], "127.0.0.2"), "{said}");
-        assert!(!lines[4].contains(" from "), "{said}");
+        assert!(looked(lines[5], "127.0.0.2"), "{said}");
+        assert!(!lines[5].contains(" from "), "{said}");
         assert!(
-            lines[5].starts_with("TESTD looked-up 127.0.0.2 from "),
+            lines[6].starts_with("TESTD looked-up 127.0.0.2 from "),
             "{said}"
         );
-        assert!(lines[5].contains(" on lo"), "{said}");
+        assert!(lines[6].contains(" on lo"), "{said}");
     }
 
     /// A machine of its own hardware, whose answers say nothing of a host.

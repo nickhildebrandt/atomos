@@ -817,8 +817,16 @@ pub(crate) fn unrule(program: &str, network: &str, unruled: Unruled) -> Result<(
     .map(drop)
 }
 
-/// The profile of `network` brought up again, every rule of it back,
-/// NetworkManager asked through `program`: why not, where it was not.
+/// The routes the profile of `network` adds taken away from its device,
+/// live, its lease's left as they are and the profile itself untouched
+/// (`nmcli device modify`), NetworkManager asked through `program`: why
+/// not, where they were not.
+pub(crate) fn unroute(program: &str, network: &str) -> Result<(), String> {
+    nmcli(program, &["device", "modify", network, "ipv4.routes", ""]).map(drop)
+}
+
+/// The profile of `network` brought up again, every rule and route of it
+/// back, NetworkManager asked through `program`: why not, where it was not.
 pub(crate) fn rule(program: &str, network: &str) -> Result<(), String> {
     nmcli(program, &["connection", "up", network]).map(drop)
 }

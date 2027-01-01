@@ -97,8 +97,9 @@ fn told_aside(
 
 /// On each network that is no way out whose claim held, `held`: the
 /// prober's server answering the site's routes alone, under which the
-/// claim's breaker -- develop's form -- leaves it standing, as nothing of
-/// the lease's makes a way out; then, the hostile set by option 121 again,
+/// claim's breaker, the route it adds itself taken away again -- develop's
+/// form alone -- leaves it standing, as nothing of the lease's makes a way
+/// out; then, the hostile set by option 121 again,
 /// a packet arriving on the network from a host of it looked up, once; and
 /// the study leasewayout's breakers, each mended by the profile brought up
 /// again, after which the claim holds again: R0 taken away (F1, the way
@@ -124,11 +125,19 @@ pub(super) fn aside(
     leased(&mut *prober, SITE)?;
     for (id, network) in &asides {
         told_done(image, ("break", "broke"), id)?;
+        // The breaker's own route, which answers under every lease, away:
+        // what is asked is what the lease's routes answer.
+        let unrouted = told_aside(image, (&format!("unroute {network}"), "unrouted", network));
         let asked = asked_aside(image, id, &mut out.said);
         let mended = told_done(image, ("mend", "mended"), id);
         let (held_then, came) = asked?;
         mended?;
-        if !held_then {
+        if let Err(why) = unrouted? {
+            out.lost.push((
+                id.clone(),
+                format!("the route its breaker adds was not taken away: {why}"),
+            ));
+        } else if !held_then {
             out.lost.push((
                 id.clone(),
                 format!(
@@ -325,6 +334,7 @@ mod tests {
               its own network\n";
         let mut image = Scripted::saying(&[
             "TESTD broke networks:no_way_out/public\n",
+            "TESTD unrouted public\n",
             PUBLIC_HELD,
             "TESTD mended networks:no_way_out/public\n",
             "TESTD looked-up 192.0.2.1 from 198.19.2.1 on public by uplink through 10.100.0.1, \
@@ -352,6 +362,7 @@ mod tests {
             image.done,
             [
                 "break networks:no_way_out/public",
+                "unroute public",
                 "ask networks:no_way_out/public",
                 "mend networks:no_way_out/public",
                 "lookup 192.0.2.1 public -",
@@ -407,6 +418,7 @@ mod tests {
                         public through 198.19.2.1, where it is routed by uplink, the way out\n";
         let mut image = Scripted::saying(&[
             "TESTD broke networks:no_way_out/public\n",
+            "TESTD unrouted public\n",
             PUBLIC_HELD,
             "TESTD mended networks:no_way_out/public\n",
             "TESTD looked-up 192.0.2.1 from 198.19.2.1 on public\tno link\n",
@@ -451,6 +463,7 @@ mod tests {
         // A profile NetworkManager would not bring up in that order: lost.
         let mut image = Scripted::saying(&[
             "TESTD broke networks:no_way_out/public\n",
+            "TESTD unrouted public\n",
             PUBLIC_HELD,
             "TESTD mended networks:no_way_out/public\n",
             "TESTD looked-up 192.0.2.1 from 198.19.2.1 on public\tno link\n",
@@ -483,6 +496,7 @@ mod tests {
         let unjudged = "TESTD unjudged networks:no_way_out/public [networks.range:9]\tnot asked\n";
         let mut image = Scripted::saying(&[
             "TESTD broke networks:no_way_out/public\n",
+            "TESTD unrouted public\n",
             PUBLIC_HELD,
             "TESTD mended networks:no_way_out/public\n",
             "TESTD looked-up 192.0.2.1 from 192.168.60.2 on lan by uplink through 10.100.0.1, \
@@ -500,7 +514,7 @@ mod tests {
             Scripted::saying(&["TESTD probed lease site\n", "TESTD probed lease plain\n"]);
         let done = super::aside((&mut image, &mut prober), &held).expect("asked");
         assert_eq!(
-            image.done[3..5],
+            image.done[4..6],
             ["lookup 192.0.2.1 lan -", "lookup 192.0.2.1 public -"]
         );
         assert_eq!(
@@ -542,6 +556,7 @@ mod tests {
                   routed by uplink, the way out\n";
         let mut image = Scripted::saying(&[
             "TESTD broke networks:no_way_out/storage\n",
+            "TESTD unrouted storage\n",
             failed,
             "TESTD mended networks:no_way_out/storage\n",
             "TESTD looked-up 192.0.2.1 from 10.101.0.1 on storage\tno link\n",
@@ -579,6 +594,28 @@ mod tests {
             ),
             "{:?}",
             done.took
+        );
+        // The breaker's own route not taken away: nothing was asked of the
+        // lease's, and that is lost, whatever the claim answered.
+        let mut image = Scripted::saying(&[
+            "TESTD broke networks:no_way_out/storage\n",
+            "TESTD unrouted storage\tno device of it\n",
+            storage,
+            "TESTD mended networks:no_way_out/storage\n",
+            "TESTD looked-up 192.0.2.1 from 10.101.0.1 on storage\tno link\n",
+            "TESTD unruled storage r0\tnone\n",
+            "TESTD unruled storage range\tnone\n",
+            "TESTD upped-first storage\n",
+            storage,
+        ]);
+        let mut prober =
+            Scripted::saying(&["TESTD probed lease site\n", "TESTD probed lease plain\n"]);
+        let done = super::aside((&mut image, &mut prober), &held).expect("asked");
+        assert!(
+            matches!(&done.lost[..], [(_, why)]
+                if why == "the route its breaker adds was not taken away: no device of it"),
+            "{:?}",
+            done.lost
         );
         // No claim of a network that is no way out held: nothing asked.
         let mut silent = Scripted::saying(&[]);

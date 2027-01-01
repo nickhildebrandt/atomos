@@ -2181,16 +2181,22 @@ fn a_side_network_learnt_by_dhcp_is_claimed_to_keep_its_lease_aside() {
             breaks: "{ nmcli -g ipv4.route-table connection show 'lab' && nmcli -g \
                      ipv4.routing-rules connection show 'lab'; } > '/run/atomos-unruled-lab' && \
                      nmcli connection modify --temporary 'lab' ipv4.route-table 0 \
-                     ipv4.routing-rules '' && nmcli connection up 'lab'"
+                     ipv4.routing-rules '' +ipv4.routes '128.0.0.0/1 65535' && nmcli connection \
+                     up 'lab'"
                 .to_owned(),
             mends: "{ read -r table && read -r rules; } < '/run/atomos-unruled-lab' && nmcli \
                     connection modify --temporary 'lab' ipv4.route-table \"$table\" \
-                    ipv4.routing-rules \"$rules\" && nmcli connection up 'lab' && rm \
+                    ipv4.routing-rules \"$rules\" -ipv4.routes '128.0.0.0/1 65535' && nmcli \
+                    connection up 'lab' && rm \
                     '/run/atomos-unruled-lab'"
                 .to_owned(),
             outcome: Outcome::Otherwise,
         }
     );
+    // The route it plants leads to the address the claim asks for, on
+    // every machine: under a lease that brings none the claim fails too.
+    let planted: atomos_ip_address::Prefix = "128.0.0.0/1".parse().expect("a prefix");
+    assert!(planted.contains(away));
     assert_eq!(lab.origin.field(), "networks.address");
     let storage = claims
         .iter()
@@ -2244,6 +2250,15 @@ fn a_side_network_s_claim_on_a_machine_with_no_way_out_names_none() {
             beside: Vec::new(),
             served: Vec::new(),
         })
+    );
+    // Broken by a route of its own, whatever its lease brings: with no way
+    // out nothing else answers.
+    assert!(
+        alone
+            .iter()
+            .any(|claim| claim.id == "networks:no_way_out/lab"
+                && matches!(&claim.breaker, Breaker::Commands { breaks, .. }
+                if breaks.contains(" +ipv4.routes '128.0.0.0/1 65535' "))),
     );
     assert_eq!(
         atomos_config::expectations::wire::write(&alone)

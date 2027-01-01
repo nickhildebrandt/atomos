@@ -1555,6 +1555,7 @@ full
 way 9.9.9.9
 unrule storage r0
 unrule public range
+unroute storage
 rule storage
 up-first storage
 lost public
@@ -1885,7 +1886,12 @@ the network's written range -- the study leasewayout's breakers (2) and (3),
 which the [disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)
 lays under a hostile lease. It says `TESTD unruled storage r0`, or after a
 tab why not -- a profile that holds no such rule, or more than one, among
-it. **`rule <network>`** brings the profile up again, every rule of it back
+it. **`unroute <network>`** takes the routes the profile itself adds away
+from the device, live, its lease's left (`nmcli device modify <network>
+ipv4.routes ''`): the one the breaker of `networks:no_way_out` adds, so that
+the disturbance asks what the lease's routes alone answer under develop's
+form. It says `TESTD unrouted storage`, or after a tab why not. **`rule
+<network>`** brings the profile up again, every rule and route of it back
 (`nmcli connection up`), and says `TESTD ruled storage`, or after a tab why
 not. **`up-first <network>`** takes its profile and the way out's -- the
 link a packet the machine sends to `9.9.9.9` leaves by, where one does --
