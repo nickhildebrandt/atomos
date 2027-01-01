@@ -967,9 +967,7 @@ crates/atomos-ntp/src/time.rs	Duration::from_secs(1)	the shortest poll interval 
 crates/atomos-ntp/src/time.rs	Duration::from_secs(64)	a poll interval of 2^6 seconds as a timer's length
 crates/atomos-ntp/src/server/cookie.rs	Duration::from_secs(1)	a second past the moment a key falls due, at which the eighth turn is made
 crates/atomos-time/src/saved.rs	Duration::from_nanos(1)	a moment a nanosecond before 1970, converted to the file's time
-crates/atomos-time/src/saved.rs	Duration::from_secs(59)	the time since the last save, a second short of the minute the time is saved every
-crates/atomos-time/src/saved.rs	Duration::from_secs(50)	the time since the last save, ten seconds short of the minute the time is saved every
-crates/atomos-time/src/saved.rs	Duration::from_secs(10)	the rest of that minute, which the round may wait at most
+crates/atomos-time/src/saved.rs	Duration::from_secs(50)	the time a round waits less than its own bound once the rest of the hour is shorter than that bound
 crates/atomos-time/src/saved.rs	Duration::from_secs(4)	a round bound shorter than the time left until the save, which it is held to
 crates/atomos-time/src/serve.rs	Duration::from_secs(1)	RFC 5905's MAXDIST, the constant's value the test holds it to
 crates/atomos-time/src/serve.rs	Duration::from_secs(5)	the moment the cookies' keys fall due, which a turn that made a key hands back
