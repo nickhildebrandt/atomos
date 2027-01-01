@@ -237,9 +237,6 @@ pub(crate) struct Ran {
     code: Option<i32>,
     /// What it printed: what a claim about its output is asked of.
     pub(crate) printed: String,
-    /// That, as the bytes it wrote: a journal's export holds values that
-    /// are no text ([`crate::handed`]).
-    pub(crate) bytes: Vec<u8>,
     /// That, and what it complained of: what a failure says.
     pub(crate) said: String,
     /// Whether it read all it was asked: not where a journal read left a
@@ -334,7 +331,6 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
                     Exit::Signal(_) => None,
                 },
                 printed,
-                bytes: ran.output,
                 said,
                 whole: true,
             })
@@ -443,7 +439,7 @@ mod tests {
         .expect("it ran");
         assert!(!ran.worked);
         assert_eq!(ran.status(), "exit status: 3");
-        assert_eq!((ran.code, ran.bytes.as_slice()), (Some(3), &b"said\n"[..]));
+        assert_eq!(ran.code, Some(3));
         assert_eq!(
             (ran.printed.as_str(), ran.complained()),
             ("said\n", "complained\n")

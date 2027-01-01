@@ -92,19 +92,35 @@ pub(crate) fn read_whole(argv: &[&str], patience: Duration, pause: Duration) -> 
         if !left_a_file_out(argv, &ran) {
             return Ok(ran);
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a read that left a rotated file out asked again once journald has had the \
-                      time to open the file it rotated to, which it says nowhere"
-        )]
-        std::thread::sleep(pause);
+        paused(pause);
         ran = ran_once(argv, patience)?;
     }
     ran.whole = !left_a_file_out(argv, &ran);
     Ok(ran)
 }
 
-/// Whether `argv` is `journalctl` and it complained of a file it skipped:
+/// `pause` waited before a journal read that left a file out is asked
+/// again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a read that left a rotated file out asked again once journald has had the time to \
+              open the file it rotated to, which it says nowhere"
+)]
+pub(crate) fn paused(pause: Duration) {
+    std::thread::sleep(pause);
+}
+
+/// Whether `argv` is `journalctl` and it complained of a file it skipped
+/// ([`complained_of_a_file`]).
+fn left_a_file_out(argv: &[&str], ran: &Ran) -> bool {
+    let journalctl = argv
+        .first()
+        .and_then(|program| std::path::Path::new(program).file_name())
+        .is_some_and(|name| name == JOURNALCTL);
+    journalctl && complained_of_a_file(ran.complained())
+}
+
+/// Whether `complained`, a `journalctl`'s, is of a file it skipped:
 /// truncated, corrupted, of a feature it does not know or not opened at
 /// all, each said as systemd 257's journalctl says it ("Journal file ... is
 /// truncated, ignoring file.", "An error was encountered while opening
@@ -112,12 +128,8 @@ pub(crate) fn read_whole(argv: &[&str], patience: Duration, pause: Duration) -> 
 /// incomplete and say nothing -- the directory listed, the file renamed,
 /// and its successor written before journalctl opens it -- which no
 /// second read is asked for.
-fn left_a_file_out(argv: &[&str], ran: &Ran) -> bool {
-    let journalctl = argv
-        .first()
-        .and_then(|program| std::path::Path::new(program).file_name())
-        .is_some_and(|name| name == JOURNALCTL);
-    journalctl && ran.complained().contains(", ignoring file")
+pub(crate) fn complained_of_a_file(complained: &str) -> bool {
+    complained.contains(", ignoring file")
 }
 
 /// `journalctl` with `arguments` run within `patience`: journald
