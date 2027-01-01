@@ -52,7 +52,7 @@ use atomos_journal::message::keyring::{
 use atomos_journal::{Priority, Said};
 use atomos_pki::authority::written;
 use atomos_systemd_client::Error;
-use atomos_systemd_client::manager::{self, Mode};
+use atomos_systemd_client::manager::{self, Instance, Mode};
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
@@ -376,7 +376,8 @@ fn due(validity: Validity, now: i64, renewed: i64) -> Option<String> {
 /// not waited for.
 fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
     let mut connection = Connection::open(bus.unwrap_or(SYSTEM_BUS), PATIENCE)?;
-    manager::try_restart_unit(unit, Mode::Replace)?.on(&mut connection, PATIENCE)?;
+    manager::try_restart_unit(Instance::System, unit, Mode::Replace)?
+        .on(&mut connection, PATIENCE)?;
     Ok(())
 }
 

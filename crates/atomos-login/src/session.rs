@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_systemd_client::Error;
-use atomos_systemd_client::manager::{self, Mode};
+use atomos_systemd_client::manager::{self, Instance, Mode};
 
 use crate::caller::session_unit;
 
@@ -48,7 +48,7 @@ pub struct Systemd {
 impl Sessions for Systemd {
     fn start(&self, account: &str) -> Result<(), Error> {
         let mut connection = Connection::open(&self.address, PATIENCE)?;
-        manager::start_unit(&session_unit(account), Mode::Replace)?
+        manager::start_unit(Instance::System, &session_unit(account), Mode::Replace)?
             .on(&mut connection, PATIENCE)?;
         Ok(())
     }
