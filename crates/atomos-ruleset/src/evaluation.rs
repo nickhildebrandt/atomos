@@ -2451,9 +2451,7 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
         ) if leaving => refused(
             "the routing table asked of the interface a packet came in on, on a hook it leaves by",
         ),
-        Term::Verdict(Verdict::Drop | Verdict::Reset)
-            if base.is_some_and(|base| !may_drop(base)) =>
-        {
+        Term::Verdict(Verdict::Drop) if base.is_some_and(|base| !may_drop(base)) => {
             refused(DROP_UNFOLLOWED)
         }
         // The kernel runs such a chain for a connection's first packet

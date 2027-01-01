@@ -574,9 +574,10 @@ fn a_window_read_before_its_write_or_where_the_evaluation_follows_it_is_modelled
 /// Verifies: REQ-FIREWALL-2. Technique: partition, a refusal with a reset
 /// of what the machine sends, to itself and elsewhere, beside the same in
 /// a chain of type nat. Oracle: specification (netfilter: `reject with tcp
-/// reset` ends the packet as a drop does, and answers its sender).
+/// reset` ends the packet and answers its sender, on the input, forward and
+/// output hooks, and in no chain of type nat).
 #[test]
-fn a_refusal_with_a_reset_is_modelled_as_a_drop_is() {
+fn a_refusal_with_a_reset_is_modelled_on_the_output_hook_and_refused_in_nat() {
     let text = chain(
         "output",
         "0",
@@ -593,7 +594,8 @@ fn a_refusal_with_a_reset_is_modelled_as_a_drop_is() {
             ),
             &[]
         ),
-        "line 4: a drop in a chain of type nat, which the evaluation does not model"
+        "line 4: a reset outside the input, forward and output hooks, or in a chain of type nat, \
+         which the evaluation does not model"
     );
 }
 
