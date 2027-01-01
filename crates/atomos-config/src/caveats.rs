@@ -626,18 +626,32 @@ fn without_backup(config: &Config) -> Option<Warning> {
     let first = config.pools.first()?;
     if let Some(why) = crate::risk::backup(config) {
         // A hub pulls each single machine of its site at its fixed address;
-        // a class's devices have none, and no hub pulls them (Q-454).
-        let remedy = if config.device_of().is_some() {
-            "this is a class, whose devices no hub pulls -- they have no fixed address it \
-             reaches them at: keep what matters on a single machine of the site its hub pulls, a \
-             file server the devices use, and a device's pool for what is made again"
+        // a class's devices have none, and no hub pulls them (Q-454): what
+        // holds of a device's data is said, and no act, as none copies it.
+        let what = if config.device_of().is_some() {
+            let homes: Vec<String> = config
+                .held_homes()
+                .into_iter()
+                .filter_map(crate::schema::User::home)
+                .collect();
+            let among = match homes.as_slice() {
+                [] => String::new(),
+                [home] => format!(", the home {home} too"),
+                several => format!(", the homes {} too", several.join(", ")),
+            };
+            let unpulled = crate::risk::CLASS_UNPULLED;
+            format!(
+                "this is a class, {unpulled}: nothing holds a copy of a device's pools, and a \
+                 device lost takes what they hold{among}"
+            )
         } else {
             "a pool of another machine of its site that `holds: [backups]` makes that machine the \
              site's hub, which pulls this one"
+                .to_owned()
         };
         let said = format!(
             "{why}, and nothing backs it up: a disk lost, a theft, a mistake or ransomware takes \
-             what is on it for good -- {remedy}"
+             what is on it for good -- {what}"
         );
         let mut pools: Vec<&str> = config
             .pools
