@@ -166,11 +166,13 @@ pub enum Error {
         /// Where the second name begins, its quotation mark.
         at: Location,
     },
-    /// Arrays and objects nested deeper than [`DEPTH`].
-    #[error("at {at}: arrays and objects nested deeper than {DEPTH}")]
+    /// Arrays and objects nested deeper than [`DEPTH`]: read, or handed
+    /// to a writer, which refuses to write what the reader refuses.
+    #[error("{}arrays and objects nested deeper than {DEPTH}", Placed(.at))]
     Deep {
-        /// Where the array or object that is one too deep begins.
-        at: Location,
+        /// Where the array or object that is one too deep begins, in the
+        /// bytes read; none in a value handed to a writer.
+        at: Option<Location>,
     },
     /// White space, which the form has none of (RFC 8785 §3.2.1).
     #[error("at {at}: white space, which canonical JSON has none of (RFC 8785 3.2.1)")]
@@ -219,8 +221,9 @@ pub enum Error {
 ///
 /// [`Error::Json`] where `value` refuses to be serialized, holds a NaN
 /// or an infinity (RFC 8785 §3.2.2.3), or is a map whose keys are not
-/// strings, and [`Error::Number`] where it holds a
-/// number with a fraction or an integer beyond [`EXACT`].
+/// strings; [`Error::Deep`] where it nests arrays and objects deeper than
+/// [`DEPTH`], which the reader refuses, however deep; and [`Error::Number`]
+/// where it holds a number with a fraction or an integer beyond [`EXACT`].
 pub fn to_string<T>(value: &T) -> Result<String, Error>
 where
     T: ?Sized + Serialize,
@@ -262,12 +265,30 @@ fn text_of<T>(value: &T, strings: Strings) -> Result<String, Error>
 where
     T: ?Sized + Serialize,
 {
-    let value = value.serialize(crate::value::Serializer {
-        form: crate::value::Form::Canonical,
-    })?;
+    let value = value
+        .serialize(crate::value::Serializer::new(crate::value::Form::Canonical))
+        .map_err(|error| {
+            if error.is_too_deep() {
+                Error::Deep { at: None }
+            } else {
+                Error::Json(error)
+            }
+        })?;
     let mut text = String::with_capacity(128);
     written(&value, &mut text, strings)?;
     Ok(text)
+}
+
+/// A place a refusal names before its words, where it has one.
+struct Placed<'a>(&'a Option<Location>);
+
+impl fmt::Display for Placed<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(at) => write!(f, "at {at}: "),
+            None => Ok(()),
+        }
+    }
 }
 
 /// The canonical text of `value` as bytes, [`to_string`]'s.
@@ -283,7 +304,9 @@ where
 }
 
 /// Appends `value`'s canonical text to `text`, its strings written as
-/// `strings` says.
+/// `strings` says. `value` nests no deeper than [`DEPTH`]: the canonical
+/// reader refuses what is deeper, and so does the canonical form of the
+/// value serializer, which refuses it as it is made.
 fn written(value: &Value, text: &mut String, strings: Strings) -> Result<(), Error> {
     match value {
         Value::Null => text.push_str("null"),
@@ -498,7 +521,7 @@ fn refused(input: &[u8], error: &crate::Error, cause: Cause) -> Error {
             at: located(input, name_begins(input, offset)),
         },
         Cause::Deep => Error::Deep {
-            at: located(input, too_deep(input)),
+            at: Some(located(input, too_deep(input))),
         },
     }
 }

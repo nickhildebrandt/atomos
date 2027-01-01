@@ -5,7 +5,9 @@
 //! a `Value`; a text read as the value a table gives it, by every reader
 //! and back through a `Value`; and a text refused with the very message a
 //! table gives. The three macros write the expected texts as `serde_json`
-//! 1.0.157's `tests/macros/mod.rs` and `tests/test.rs` write them.
+//! 1.0.158's `tests/macros/mod.rs` and `tests/test.rs` write them. And for
+//! the properties over nesting: how deep a value nests, and a value put in
+//! more levels of arrays and objects, up to a bound.
 
 #![allow(
     dead_code,
@@ -226,4 +228,28 @@ where
         let refused = from_slice::<T>(bytes).unwrap_err();
         assert_eq!(refused.to_string(), *message, "from_slice of {bytes:?}");
     }
+}
+
+/// The levels of arrays and objects `value` nests, the deepest of them.
+pub(crate) fn levels(value: &Value) -> usize {
+    match value {
+        Value::Array(items) => 1 + items.iter().map(levels).max().unwrap_or(0),
+        Value::Object(members) => 1 + members.values().map(levels).max().unwrap_or(0),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => 0,
+    }
+}
+
+/// `value` put in arrays and objects, each level an array or an object as
+/// `wrapping` says, as many as `wrapping` holds and `deepest` levels leave
+/// room for: a value nested up to `deepest`, and to it where `wrapping`
+/// is as long.
+pub(crate) fn wrapped(value: Value, wrapping: Vec<bool>, deepest: usize) -> Value {
+    let room = deepest - levels(&value);
+    wrapping.into_iter().take(room).fold(value, |inner, array| {
+        if array {
+            Value::Array(vec![inner])
+        } else {
+            Value::Object(std::iter::once(("k".to_owned(), inner)).collect())
+        }
+    })
 }
