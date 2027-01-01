@@ -165,6 +165,44 @@ What existed (2026-12-22, develop `b653c876f`):
      two. The figures here are not changed for it: no growing wait that
      never locks for good keeps one account's tries alone below a gate of
      four, nor bounds tries made across starts.
+     *Amended 2026-12-31 (personledger; the coordinator's ruling 1 of
+     2026-12-31 16:4x on 38-personwait's review, decision 1 (b), the
+     coordinator's ruling on personledger's brief -- a fixed five, no
+     setting --, and the coordinator's ruling 1 of 2026-12-31 23:3x on
+     personledger's review, decisions 1 (a) and 2 (a); REQ-VAULT-356):* the
+     follow-up is built, and holds within one start of the machine; across
+     starts it holds only once the place of attempts outlives them, and
+     until then what this paragraph says holds "until the follow-up lands"
+     still holds across starts. Beside each account's line of tries at the
+     TPM the same file keeps a ledger: every failure the account put into
+     the TPM's count and has not yet seen it forgive, and the count as it
+     was last read -- charged with the try and given back with it. A rise of
+     the count the ledger did not charge -- a start after a cut, another
+     system's tries -- is entered as nobody's, in its place among the
+     others. Only the TPM's own healing forgives: a fall of its count since
+     the last read forgives so many failures, the oldest first, whoever's
+     they are, a cut's in its turn, so that the cuts' failures heal as the
+     count heals and never stand behind an account's; no clock, start of the
+     machine, success or quiet day forgives one. An account's try is held
+     while five of its failures stand there -- its **share**, one constant
+     beside the gate --, whatever its wait says. **The arithmetic** then
+     holds across time off, and across starts wherever the file outlives
+     them: one account's tries bring the TPM's count at most five above the
+     cuts' failures it has not yet healed (the property
+     `one_person_s_tries_alone_never_bring_the_count_to_the_gate`, over
+     starts, time off and cuts), so one person's wrong tries hold that
+     person alone on a laptop shut every evening as on a machine that runs;
+     five accounts' shares together, 25, stay below the gate of 28, and a
+     sixth's reaches it. Across starts this needs the place of attempts to
+     outlive them, which the login daemon's own unit keeps (roadmap M22.16):
+     until then every start begins with an empty file, as an older copy put
+     back does, and the ledger holds within one start only. Its claim across
+     reboots of the desktop image, M6.44, is built with 00-greeter2's block,
+     and the login screen ships on no image before it. An older copy of the
+     file put back buys an account its share back and nothing past the gate,
+     which reads the TPM's count itself. Where the lockout authorization is
+     clear, the gate of four lies below the share, and one account's wrong
+     tries still hold the others there.
    - **Evidence of compromise**: a password that was right is looked up in
      the list again at every login -- the lists change when a source is
      adopted or a newer version of one is, so a password clean before may
