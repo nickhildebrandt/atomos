@@ -644,10 +644,21 @@ pub fn connection(
         std::io::Write::write_all(&mut unbound, &proxy::header(client, local))?;
         Ok(unbound)
     };
-    let mut unbound = connected().map_err(|why| Unconnected::Unreached {
-        at: front.unbound,
-        why,
-    })?;
+    // Every end the front makes once the handshake is done is TLS's own,
+    // its `close_notify` sent -- Unbound out of reach, or what it carried
+    // ended -- as RFC 8446 section 6.1 asks of the end that closes: a
+    // client tells it from a connection cut short, which it would read as
+    // the front's fault (decision 0261).
+    let mut unbound = match connected() {
+        Ok(unbound) => unbound,
+        Err(why) => {
+            tls.close();
+            return Err(Unconnected::Unreached {
+                at: front.unbound,
+                why,
+            });
+        }
+    };
     let answered = relay::relayed(
         &mut tls,
         &mut unbound,
@@ -656,9 +667,9 @@ pub fn connection(
             reconnected: &mut connected,
             waiting: &|waiting| slot.waiting(waiting),
         },
-    )?;
+    );
     tls.close();
-    Ok(answered)
+    Ok(answered?)
 }
 
 /// A wait between two questions of whose `stream`'s other end is: on
@@ -1890,6 +1901,9 @@ mod tests {
         // -- Unbound stopped and nobody bound there -- the client's
         // connection ends with no answer, and nothing else is asked: the
         // front's one way on is Unbound's address, which its end names.
+        // The end is TLS's, its `close_notify` read by the client (the
+        // coordinator, 2027-01-01: the breaking round of the flagship read
+        // the front's end cut short).
         let (server, certificate) = server();
         // A port of the loopback held bound and never listening: refused,
         // and taken by nobody else while the test runs.
@@ -1919,10 +1933,10 @@ mod tests {
                     Uninterrupted::new(socket, Timeout::Answer.duration()),
                 )
                 .expect("a handshake");
-            // The front may have closed before the query is written: what
-            // is read is all that counts.
-            tcp::write(&mut tls, b"query").ok();
-            tcp::read(&mut tls).ok().flatten()
+            // Read before anything is written: the front's end, closed by
+            // TLS's `close_notify`, reads as the stream's end, never as one
+            // cut short (RFC 8446 section 6.1).
+            tcp::read(&mut tls).map_err(|error| error.kind())
         });
         let accepted = accepted_by(&listener);
         let slot = Slot::taken(&front, IpAddr::V4(Ipv4Addr::LOCALHOST), None).expect("its slot");
@@ -1934,7 +1948,11 @@ mod tests {
             atomos_error::said(&ended)
         );
         drop(slot);
-        assert_eq!(client.join().expect("the client"), None, "an answer came");
+        assert_eq!(
+            client.join().expect("the client"),
+            Ok(None),
+            "an answer came, or the front's end was no close_notify"
+        );
     }
 
     #[test]
