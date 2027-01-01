@@ -52,9 +52,6 @@ pub use object::{KeyPair, Kind, ObjectPublic, Template};
 pub use policy::{Authorization, Step, Trial};
 pub use sealed::{LARGEST_AUTHORIZATION, LARGEST_SECRET, Sealing};
 
-/// The PCR bank atomos reads and binds: the TPM's SHA-256 (decision 0065).
-pub const SHA256_BANK: u16 = 0x000b;
-
 /// The bits of `TPMA_OBJECT` (TPM 2.0 Part 2, §8.3), by their names there.
 pub mod attribute {
     /// `fixedTPM`: the object cannot be duplicated out of this TPM.

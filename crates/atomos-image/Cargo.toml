@@ -30,7 +30,10 @@ atomos-checksum = { workspace = true }
 # SHA-256 for a verity partition's hash tree, a GPT's GUIDs and a PCR's
 # measurement, and base64: the policy's (decision 0074); and a UKI's
 # Authenticode signature made and believed by the RSA keys and
-# certificates it reads (roadmap M8.51).
+# certificates it reads (roadmap M8.51); and the TPM as data, without a
+# TPM: the PCR policy `.pcrsig` signs, by the one reckoner of policy
+# digests the machine takes too, and `.pcrsig`'s one type
+# (`tpm_policy`, coretech-r81 S-1).
 atomos-cryptography = { workspace = true }
 # A PE image's headers refused, said whole in the error of the format
 # read through them, the UKI's or Authenticode's; and an OpenSSL refusal
@@ -52,6 +55,9 @@ atomos-hexadecimal = { workspace = true }
 # set up with: atomos-init's (§5, as atomos-pools reads a partition table by
 # PID 1's reader).
 atomos-init = { workspace = true }
+# `.pcrsig` written as systemd-measure writes it, in the one type the
+# machine reads it by, by the one JSON writer (decision 0007).
+atomos-json = { workspace = true }
 # The name the system goes by, which atomos's entry in the firmware's boot
 # menu is called (decision 0429).
 atomos-namespace = { workspace = true }

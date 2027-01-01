@@ -118,18 +118,18 @@ impl Tpm {
         Ok((made.key_handle, made.out_public))
     }
 
-    /// What the NV index at `handle` holds, its whole data area, read by
-    /// its own empty authorization value in pieces the TPM takes, in a
-    /// session salted by the persistent `parent`. For an index whose public
-    /// area and Name the caller read of the TPM first ([`Self::nv_found`])
-    /// and judged, `found` -- an endorsement key's certificate, template or
-    /// nonce, written by its maker --: the session's HMAC covers the Name
-    /// (TPM 2.0 Part 1, §19.6), so the TPM refuses the read of an index
-    /// other than the one judged. The size read is the judged area's, and
-    /// the index's public area is never asked again: the stack takes the
-    /// Name anew from each `TPM2_NV_ReadPublic` it is answered, which no
-    /// session protects, so a second answer rewritten on the TPM's bus
-    /// would name the index the read is held to (finding foldtrainb7-1).
+    /// What the NV index at `handle` holds, its whole data area, read by its
+    /// own empty authorization value in pieces the TPM takes, in a session
+    /// salted by the persistent `parent`. For an index whose public area and
+    /// Name the caller read of the TPM first ([`Self::nv_found`],
+    /// [`Self::nv_makers`]) and judged, `found` -- an endorsement key's
+    /// certificate, template or nonce, written by its maker --: the session's
+    /// HMAC covers the Name (TPM 2.0 Part 1, §19.6), so the TPM refuses the
+    /// read of an index other than the one judged. The size read is the judged
+    /// area's, and the index's public area is never asked again: the stack
+    /// takes the Name anew from each `TPM2_NV_ReadPublic` it is answered, which
+    /// no session protects, so a second answer rewritten on the TPM's bus would
+    /// name the index the read is held to (finding foldtrainb7-1).
     ///
     /// # Errors
     ///

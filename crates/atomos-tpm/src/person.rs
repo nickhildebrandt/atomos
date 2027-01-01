@@ -76,7 +76,6 @@
 //! secret is part of.
 
 use atomos_cryptography::base64::{decode_unpadded, encode_unpadded};
-use atomos_cryptography::digest::{Hashing, Standard};
 use atomos_cryptography::password::{Cost, Header, SealedKey};
 use atomos_cryptography::tpm::{KeyPair, Kind, ObjectPublic, Sealing, Step, Tpm, Trial, attribute};
 use atomos_cryptography::{derive, mac, random};
@@ -94,9 +93,6 @@ use crate::parent::StorageParent;
 /// presented as a password.
 pub const ATTRIBUTES: u32 =
     attribute::FIXED_TPM | attribute::FIXED_PARENT | attribute::ADMIN_WITH_POLICY;
-
-/// `TPM_CC_PolicyAuthValue` (TPM 2.0 Part 2, §6.5.2).
-const POLICY_AUTH_VALUE: u32 = 0x0000_016b;
 
 /// The TCG's identifier of a `keyedHash` object, a sealed data object's
 /// type (TPM 2.0 Part 2, §6.3, `TPM_ALG_KEYEDHASH`).
@@ -133,14 +129,11 @@ const NAMED: &str = "atomos person record name ";
 
 /// The policy a person's record's object is made to:
 /// `TPM2_PolicyAuthValue` from a digest of noughts, as the TPM works it
-/// out (TPM 2.0 Part 3, §23.18: `PolicyUpdate` with the command's code
-/// alone).
+/// out, by the one reckoner of policy digests
+/// ([`atomos_cryptography::tpm_policy::auth_value`]).
 #[must_use]
 pub fn policy() -> [u8; 32] {
-    let mut digest = Hashing::standard(Standard::TpmPolicy);
-    digest.update(&[0u8; 32]);
-    digest.update(&POLICY_AUTH_VALUE.to_be_bytes());
-    digest.finish()
+    atomos_cryptography::tpm_policy::auth_value(&[0u8; 32])
 }
 
 /// What a person's record's object is made to, and the naming key's.

@@ -167,7 +167,9 @@ atomos-catalogue = { workspace = true }
 atomos-code-coverage = { workspace = true }
 atomos-config = { workspace = true }
 # The cost a vault is made at, digests, randomness and base64: the policy's
-# (decision 0074).
+# (decision 0074); and atomos's NV indices by their one definition
+# (`tpm_policy::nv`, decision 0094), what a test seeds a machine's TPM with
+# before its first start, as atomos Setup leaves it.
 atomos-cryptography = { workspace = true }
 # Where the user's cache is, by the one reading of a person's directories
 # (roadmap M22.621).
@@ -573,10 +575,6 @@ atomos-testkit = { workspace = true }
 # The place a test's refusal names, its line and column, in the one place
 # type of every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
-# atomos's NV indices, by their one definition (decision 0094 as amended
-# 2026-12-26): what a test seeds a machine's TPM with before its first
-# start, as atomos Setup leaves it.
-atomos-tpm-model = { workspace = true }
 # The firmware's variables an installation beside another system writes
 # its boot entry into, held to the kernel's rules of efivarfs.
 atomos-uefi-variables = { features = ["stand-in"], workspace = true }
