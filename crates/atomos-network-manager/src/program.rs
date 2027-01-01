@@ -121,6 +121,8 @@ use atomos_network_plan::{InterfaceName, OrderedPlan, Plan};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::udev::{self, Heard, Refusal};
 use atomos_syscall::net::netlink::uevent::Action;
+use atomos_user_database::record::Disposition;
+use atomos_user_database::{Database, WITHIN};
 use atomos_varlink::message::Reply;
 
 use crate::control::REFUSED;
@@ -155,8 +157,9 @@ pub const CONTAINER: &str = "/run/systemd/container";
 pub const SOCKET: &str =
     atomos_namespace::varlink_socket!("atomos-network-manager", "NetworkManager");
 
-/// The machine's accounts.
-pub const PASSWD: &str = "/etc/passwd";
+/// The user database the scope table's accounts are asked of: systemd's
+/// multiplexer (decision 0317).
+pub const ACCOUNTS_DATABASE: &str = atomos_user_database::MULTIPLEXER;
 
 /// The subsystem of a network card's events.
 pub const NET: &str = "net";
@@ -1485,8 +1488,8 @@ pub struct Places<'a> {
     pub container: &'a Path,
     /// The model's socket.
     pub socket: &'a Path,
-    /// The accounts, for the scope table.
-    pub passwd: &'a Path,
+    /// The user database's socket, for the scope table.
+    pub accounts: &'a Path,
     /// The kernel's directory of network devices, which tells a wireless
     /// card from a wired one.
     pub devices: &'a Path,
@@ -1511,8 +1514,8 @@ pub struct Places<'a> {
 }
 
 impl Places<'static> {
-    /// The machine's own: [`PLAN`], [`CONTAINER`], [`SOCKET`], [`PASSWD`],
-    /// [`DEVICES`], the engines' socket,
+    /// The machine's own: [`PLAN`], [`CONTAINER`], [`SOCKET`],
+    /// [`ACCOUNTS_DATABASE`], [`DEVICES`], the engines' socket,
     /// [`crate::engine::interface::SOCKET`], the keyring's,
     /// [`crate::hosting::secret::KEYRING`], the radio switches,
     /// [`crate::wifi::rfkill::DEVICE`], [`SYS`], and the root `/`; and no
@@ -1525,7 +1528,7 @@ impl Places<'static> {
             plan: Path::new(PLAN),
             container: Path::new(CONTAINER),
             socket: Path::new(SOCKET),
-            passwd: Path::new(PASSWD),
+            accounts: Path::new(ACCOUNTS_DATABASE),
             devices: Path::new(DEVICES),
             profiles: None,
             engines: Path::new(crate::engine::interface::SOCKET),
@@ -1535,6 +1538,68 @@ impl Places<'static> {
             sys: Path::new(SYS),
         }
     }
+}
+
+/// The scope table of [`ACCOUNTS`], their uids asked of `database`.
+///
+/// An image without the table's accounts grants them nothing; nor does one
+/// whose user database does not answer, which is said, nor an account
+/// whose record systemd's rules refuse, which is said too. Every account
+/// is asked over one connection, within one deadline. Only a service account
+/// is an agent: one systemd made up for a unit (`DynamicUser=`) under an
+/// agent's name is not the agent. Accounts the image gives one uid are
+/// said, and granted nothing ([`Scopes::shared`]).
+pub fn scopes(database: &Database, journal: &mut dyn atomos_journal::Journal) -> Scopes {
+    let names = ACCOUNTS.iter().map(|(account, _)| *account);
+    let agents: BTreeMap<String, u32> = match database.users_by_name(names) {
+        Ok(listing) => {
+            if let Some(left_out) = listing.left_out() {
+                say(
+                    journal,
+                    (
+                        Priority::Warning,
+                        atomos_journal::message::user_records_refused(),
+                    ),
+                    format!("atomos-network-manager: {left_out}"),
+                    &[],
+                );
+            }
+            listing
+                .users
+                .into_iter()
+                .filter(|user| user.disposition == Disposition::System)
+                .map(|user| (user.name, user.uid))
+                .collect()
+        }
+        Err(error) => {
+            say(
+                journal,
+                (
+                    Priority::Error,
+                    atomos_journal::message::user_database_not_answering(),
+                ),
+                format!(
+                    "atomos-network-manager: no agent is granted its scope: {}",
+                    said(&error)
+                ),
+                &[],
+            );
+            BTreeMap::new()
+        }
+    };
+    let scopes = Scopes::of(ACCOUNTS, |account| agents.get(account).copied());
+    for (uid, accounts) in scopes.shared() {
+        say(
+            journal,
+            (Priority::Error, &NETWORK_MANAGER_SHARED_UID),
+            format!(
+                "the accounts {} share uid {uid}: none of them is granted its scope",
+                accounts.join(", ")
+            ),
+            &[],
+        );
+    }
+    scopes
 }
 
 /// The plan at `path`, read, its links in the order they are made in
@@ -1726,20 +1791,10 @@ pub fn serve(
     let Some((plan, digest)) = plan_at(places.plan, journal) else {
         return 1;
     };
-    // An image without the table's accounts grants them nothing.
-    let passwd = std::fs::read_to_string(places.passwd).unwrap_or_default();
-    let scopes = Scopes::of(&passwd, ACCOUNTS);
-    for (uid, accounts) in scopes.shared() {
-        say(
-            journal,
-            (Priority::Error, &NETWORK_MANAGER_SHARED_UID),
-            format!(
-                "the accounts {} share uid {uid}: none of them is granted its scope",
-                accounts.join(", ")
-            ),
-            &[],
-        );
-    }
+    let scopes = scopes(
+        &Database::at(places.accounts.to_path_buf(), WITHIN),
+        journal,
+    );
     let mut server = match bound(&places, scopes, digest) {
         Ok(server) => server,
         Err(error) => {

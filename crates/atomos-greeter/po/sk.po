@@ -70,3 +70,7 @@ msgstr "Príliš veľa neúspešných pokusov. Skúste to znova o %s."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "Reláciu sa nepodarilo spustiť."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr "Účty momentálne nie je možné načítať. Skúša sa to znova…"

@@ -69,6 +69,7 @@ pub use lifecycle::{
 pub use paths::{
     Alone, BUS_DIRECTORY, DevSeen, Directories, GroupAccess, JOURNAL_CONTROL, NOTIFY_SOCKET,
     PASSWORD_QUESTIONS, PCR_EXTENSION, PCR_POLICY, Preserved, SESSION_RECORDS, Shown,
+    USER_DATABASE,
 };
 pub use resources::Limits;
 pub use session::{

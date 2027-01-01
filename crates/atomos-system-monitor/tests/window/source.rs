@@ -9,12 +9,13 @@
 //! files: another person's are refused, an ended one's are gone, and each
 //! listing read gives a little more dirty memory than the last.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use atomos_syscall_process::Errno;
-use atomos_system_monitor_model::accounts::{self, Accounts};
+use atomos_system_monitor_model::accounts::{Accounts, UserDatabase};
 use atomos_system_monitor_model::file_systems::FileSystem;
 use atomos_system_monitor_model::open_files::{Kind, OpenFile};
 use atomos_system_monitor_model::proc::cpu::{Cpus, Ticks};
@@ -27,9 +28,11 @@ use atomos_system_monitor_model::proc::stat::{Stat, State};
 use atomos_system_monitor_model::proc::uptime::Uptime;
 use atomos_system_monitor_model::reader;
 use atomos_system_monitor_model::sample::{
-    Details, Extra, FileSystems, Found, ProcessFiles, ProcessSample, Sample, Source, Wanted,
+    Details, Extra, FileSystems, Found, Names, ProcessFiles, ProcessSample, Sample, Source, Wanted,
 };
 use atomos_system_monitor_model::signal::{self, Action, Target};
+use atomos_user_database::multiplexer::{Holding, Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 
 /// The person's own user ID on the scripted machine.
 pub(crate) const ADA: u32 = 1000;
@@ -84,10 +87,58 @@ pub(crate) fn boot() -> u64 {
         .unwrap_or_else(|| panic!("2025-03-01 08:00 is a time in every zone"))
 }
 
-/// The scripted machine's accounts.
-const PASSWD: &[u8] = b"root:x:0:0:root:/root:/bin/sh\n\
-ada:x:1000:1000:Ada:/home/ada:/bin/bash\n\
-bob:x:1001:1001:Bob:/home/bob:/bin/bash\n";
+/// The scripted machine's accounts, named by a user database of the
+/// test's own as the reader names a machine's.
+fn accounts() -> Named {
+    let directory = atomos_testkit::shallow::directory("system-monitor-accounts")
+        .expect("a directory for the database's socket");
+    let multiplexer = Multiplexer::serving(
+        &directory.path().join("io.systemd.Multiplexer"),
+        Records {
+            users: vec![user("root", 0), user("ada", 1000), user("bob", 1001)],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    let mut accounts = Accounts::default();
+    accounts.ask(
+        &[0, 1000, 1001].into_iter().collect(),
+        &Database::at(multiplexer.socket().to_path_buf(), WITHIN),
+    );
+    Named::Asked(Arc::new(accounts))
+}
+
+/// The scripted machine's accounts' names: those asked once of a database
+/// of the test's own, or asked at every table of a database the test
+/// holds.
+#[derive(Debug)]
+pub(crate) enum Named {
+    /// Asked once.
+    Asked(Arc<Accounts>),
+    /// Asked at every table, as the reader asks a machine's.
+    Database(UserDatabase),
+}
+
+impl Names for Named {
+    fn named(&self, uids: &BTreeSet<u32>) -> Arc<Accounts> {
+        match self {
+            Self::Asked(accounts) => Arc::clone(accounts),
+            Self::Database(database) => database.named(uids),
+        }
+    }
+}
+
+/// A user database the test holds: its socket's directory, and the
+/// multiplexer that holds every call until the test lets it go.
+#[derive(Debug)]
+pub(crate) struct HeldDatabase {
+    /// The directory of its socket.
+    _directory: atomos_testkit::shallow::Directory,
+    /// The multiplexer.
+    pub(crate) multiplexer: Multiplexer,
+    /// Its hold.
+    pub(crate) holding: Holding,
+}
 
 /// What the source was asked to send, and what it answers.
 #[derive(Debug, Default)]
@@ -124,8 +175,8 @@ pub(crate) struct Scripted {
     pub(crate) wanted: Arc<Mutex<Vec<Wanted>>>,
     /// The processors.
     cpus: usize,
-    /// The accounts.
-    accounts: Accounts,
+    /// The accounts' names.
+    names: Arc<Named>,
     /// The signals, shared with the test.
     pub(crate) signals: Arc<Mutex<Signals>>,
 }
@@ -151,9 +202,80 @@ impl Scripted {
             forged: false,
             wanted: Arc::default(),
             cpus,
-            accounts: accounts::read(PASSWD),
+            names: Arc::new(accounts()),
             signals: Arc::default(),
         }
+    }
+
+    /// A machine whose user database does not answer: its processes are
+    /// shown by their users' numbers.
+    pub(crate) fn unnamed() -> Self {
+        let directory = atomos_testkit::shallow::directory("system-monitor-unnamed")
+            .expect("a directory with no database's socket");
+        let mut accounts = Accounts::default();
+        accounts.ask(
+            &[0, 1000, 1001].into_iter().collect(),
+            &Database::at(directory.path().join("io.systemd.Multiplexer"), WITHIN),
+        );
+        Self {
+            names: Arc::new(Named::Asked(Arc::new(accounts))),
+            ..Self::new()
+        }
+    }
+
+    /// A machine whose user database answers a record of ada's that
+    /// systemd's rules refuse: her processes are shown by her number, and
+    /// every other user by name.
+    pub(crate) fn refused() -> Self {
+        let directory = atomos_testkit::shallow::directory("system-monitor-refused")
+            .expect("a directory for the database's socket");
+        let multiplexer = Multiplexer::serving(
+            &directory.path().join("io.systemd.Multiplexer"),
+            Records {
+                users: vec![user("root", 0), user("-", ADA), user("bob", BOB)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let mut accounts = Accounts::default();
+        accounts.ask(
+            &[0, ADA, BOB].into_iter().collect(),
+            &Database::at(multiplexer.socket().to_path_buf(), WITHIN),
+        );
+        Self {
+            names: Arc::new(Named::Asked(Arc::new(accounts))),
+            ..Self::new()
+        }
+    }
+
+    /// A machine whose user database holds every call until the test lets
+    /// it go, as one stalled behind its socket's service does: each table
+    /// waits for its names.
+    pub(crate) fn names_held() -> (Self, HeldDatabase) {
+        let directory = atomos_testkit::shallow::directory("system-monitor-held")
+            .expect("a directory for the database's socket");
+        let multiplexer = Multiplexer::serving(
+            &directory.path().join("io.systemd.Multiplexer"),
+            Records {
+                users: vec![user("root", 0), user("ada", ADA), user("bob", BOB)],
+                ..Records::default()
+            },
+        )
+        .expect("the multiplexer serving");
+        let holding = multiplexer.hold();
+        let database = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
+        let machine = Self {
+            names: Arc::new(Named::Database(UserDatabase::new(database))),
+            ..Self::new()
+        };
+        (
+            machine,
+            HeldDatabase {
+                _directory: directory,
+                multiplexer,
+                holding,
+            },
+        )
     }
 
     /// A machine whose state cannot be read.
@@ -472,8 +594,8 @@ impl Source for Scripted {
         ADA
     }
 
-    fn accounts(&self) -> &Accounts {
-        &self.accounts
+    fn names(&self) -> Arc<dyn Names> {
+        Arc::clone(&self.names) as Arc<dyn Names>
     }
 }
 

@@ -389,6 +389,7 @@ members = [
     "crates/atomos-concordance",
     "crates/atomos-drafts",
     "crates/atomos-operations",
+    "crates/atomos-user-database",
     "crates/atomos-mime",
     "crates/atomos-selinux-policy",
     "crates/atomos-hexadecimal",
@@ -1003,6 +1004,7 @@ atomos-unit-file = { path = "crates/atomos-unit-file", version = "0.1.0" }
 atomos-concordance = { path = "crates/atomos-concordance", version = "0.1.0" }
 atomos-drafts = { path = "crates/atomos-drafts", version = "0.1.0" }
 atomos-pipewire = { path = "crates/atomos-pipewire", version = "0.1.0" }
+atomos-user-database = { path = "crates/atomos-user-database", version = "0.1.0" }
 atomos-pki = { path = "crates/atomos-pki", version = "0.1.0" }
 atomos-cddl = { path = "crates/atomos-cddl", version = "0.1.0" }
 atomos-tree-walk = { path = "crates/atomos-tree-walk", version = "0.1.0" }

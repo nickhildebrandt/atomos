@@ -40,17 +40,30 @@ const BROUGHT_BACK: &str =
 /// that may be missing, which the unit gives before the operands, as GNU
 /// reads an option in either order: its unit run hourly from its timer,
 /// which `timers.target` wants, as root with no capability, allowed to
-/// write those directories alone.
+/// write those directories alone -- the one in memory shown in a `/run` of
+/// its own, beside the user database's multiplexer alone, which it asks for
+/// the steerer's number over the one family of sockets it may open
+/// (decision 0317).
 fn kept_by_the_retention(image: &Rootfs, days: u32, keeper: &str, directories: &str) {
     let unit = text(image, RETENTION);
     let (optional, required): (Vec<&str>, Vec<&str>) = directories
         .split(' ')
         .partition(|directory| directory.starts_with("--optional="));
+    // journald's directory in memory is shown in its own `/run`; the pool's
+    // is the one it may write beside.
     let writable: Vec<String> = required
         .iter()
         .chain(&optional)
-        .map(|directory| format!("-{}", directory.trim_start_matches("--optional=")))
+        .map(|directory| directory.trim_start_matches("--optional="))
+        .filter(|directory| !directory.starts_with("/run/"))
+        .map(|directory| format!("-{directory}"))
         .collect();
+    if writable.is_empty() {
+        assert!(!unit.contains("ReadWritePaths="), "{unit}");
+    } else {
+        let line = format!("ReadWritePaths={}\n", writable.join(" "));
+        assert!(unit.contains(&line), "{line:?} in:\n{unit}");
+    }
     let options: String = optional.iter().flat_map(|option| [*option, " "]).collect();
     for line in [
         "Type=oneshot\n".to_owned(),
@@ -60,8 +73,11 @@ fn kept_by_the_retention(image: &Rootfs, days: u32, keeper: &str, directories: &
         ),
         "User=root\n".to_owned(),
         "CapabilityBoundingSet=\n".to_owned(),
-        format!("ReadWritePaths={}\n", writable.join(" ")),
         "TimeoutStartSec=10min\n".to_owned(),
+        "BindPaths=/run/log/journal\n".to_owned(),
+        "TemporaryFileSystem=/run\n".to_owned(),
+        "BindReadOnlyPaths=/run/systemd/userdb/io.systemd.Multiplexer\n".to_owned(),
+        "RestrictAddressFamilies=AF_UNIX\n".to_owned(),
     ] {
         assert!(unit.contains(&line), "{line:?} in:\n{unit}");
     }
