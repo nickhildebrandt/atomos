@@ -325,7 +325,7 @@ mod tests {
     #[test]
     fn another_purpose_s_operation_is_no_tls_key_s() {
         let start = Request::SignBootStart {
-            kept: vec![1],
+            name: vec![1],
             start: BootStart {
                 boot: [0; 16],
                 count: 1,

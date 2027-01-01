@@ -512,20 +512,33 @@ fn nv_handle(context: &Context, handle: u32) -> Result<Option<Object<'_>>, Error
 
 /// [`esys`] for a command authorised by the owner hierarchy: where the TPM
 /// answers that the authorization is not the hierarchy's
-/// (`TPM_RC_BAD_AUTH`), the refusal says whose it is -- the owner's, which
-/// another system set where atomos holds none (decision 0078, the research's
-/// row "Owner authorization set and forgotten") -- beside the TPM's words.
+/// (`TPM_RC_BAD_AUTH`), [`owners_refusal`].
 fn owned<T>(call: &'static str, answer: Result<T, atomos_tss2::Error>) -> Result<T, Error> {
     match answer {
-        Err(error) if error.response() == Some(response::BAD_AUTH) => Err(Error::Refused {
-            command: call,
-            answer: format!(
-                "{}: the owner hierarchy's authorization is not the one given -- another system \
-                 set one",
-                atomos_error::said(&error)
-            ),
-        }),
+        Err(error) if not_the_owners(&error) => Err(owners_refusal(call, &error)),
         answer => esys(call, answer),
+    }
+}
+
+/// Whether the TPM answered that the authorization given is not the
+/// hierarchy's (`TPM_RC_BAD_AUTH`).
+pub(super) fn not_the_owners(error: &atomos_tss2::Error) -> bool {
+    error.response() == Some(response::BAD_AUTH)
+}
+
+/// The refusal of `call`, which the owner hierarchy authorises, where the
+/// TPM answered that the authorization is not the hierarchy's: it says
+/// whose it is -- the owner's, which another system set where atomos holds
+/// none (decision 0078, the research's row "Owner authorization set and
+/// forgotten") -- beside the TPM's words.
+pub(super) fn owners_refusal(call: &'static str, error: &atomos_tss2::Error) -> Error {
+    Error::Refused {
+        command: call,
+        answer: format!(
+            "{}: the owner hierarchy's authorization is not the one given -- another system set \
+             one",
+            atomos_error::said(error)
+        ),
     }
 }
 

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The operations of each purpose, done against the TPM. Each key is kept
-//! by its caller as the TPM marshalled it, and held to its purpose's kind
-//! and attributes before it is used (`atomos_tpm`): a kept key of one
-//! purpose is refused as another's.
+//! The operations of each purpose, done against the TPM. The journal's
+//! anchor key is made again from its template at each use and kept
+//! nowhere; every other key is kept by its caller as the TPM marshalled it,
+//! and held to its purpose's kind and attributes before it is used
+//! (`atomos_tpm`): a kept key of one purpose is refused as another's.
 //!
 //! **The brake log's checkpoint key** (decision 0097): made for Setup's
 //! installation unit alone, which the admissions hold to
@@ -17,13 +18,35 @@
 //! and quoting the PCRs asked for over the qualifying data a verifier gave
 //! -- a quote says the TPM's state truly, whoever asked.
 //!
-//! **The journal's anchor key** (roadmap M4.123, requirement R1): made under
+//! **The journal's anchor key** (roadmap M4.123, requirement R1): bound to
 //! the moment of decision 0065 -- the image's PCR-policy key, PCR 7 as it is
-//! and PCR 12 at noughts --, held to it, and used in it alone. The moment is
-//! the one `atomos-init` handed on: the image's PCR public key and its
-//! signature of PCR 11 under `/run/systemd`. A boot's start is signed only
-//! for the boot this is, as systemd hands it on ([`atomos_signer::BOOT`]):
-//! a request for another boot's ID is refused before the TPM is asked.
+//! and PCR 12 at noughts -- and used in it alone. The moment is the one
+//! `atomos-init` handed on: the image's PCR public key and its signature of
+//! PCR 11 under `/run/systemd`. A boot's start is signed only for the boot
+//! this is, as systemd hands it on ([`atomos_signer::BOOT`]): a request for
+//! another boot's ID is refused before the TPM is asked.
+//!
+//! The anchor key is a primary of the owner hierarchy, which each operation
+//! makes again from its template (`atomos_tpm::key::template`) -- one
+//! `TPM2_CreatePrimary`, counted on swtpm by `atomos-tpm`'s oracle, where a
+//! kept key was one `TPM2_Load` -- and lets go of: nothing of it lies
+//! outside the TPM between boots (vaultcentral's rule of row 17, under
+//! D-20261231-1922). Its caller keeps its public half and its name, no
+//! secret; a check and a signature name the key meant, and are refused where
+//! the key this moment makes is named otherwise, a name that cannot be the
+//! key's before the TPM is asked. Its cost, the choice of a primary over a
+//! persistent handle, and its form on a TPM whose owner hierarchy is closed:
+//! docs/boot/tpm.md, "The journal's anchor key".
+//!
+//! **Its rotation is a new template.** The template is the key's identity:
+//! its attributes, its curve, its policy and its `unique`
+//! (`atomos_tpm::key::UNIQUE`, whose generation is raised to rotate it).
+//! So a change of its policy is a rotation: the anchor's move under the
+//! allowed PCR 7 branch (06-setupseals2), a policy bound to `TPM2_Sign`
+//! alone (03-sealer's weighing of `PolicyCommandCode`), a new image
+//! PCR-policy key or another Secure Boot state each make another key,
+//! whose public half the journal anchors anew; the old key is not lost but
+//! no longer made, as no template names it.
 
 use std::path::{Path, PathBuf};
 
@@ -138,18 +161,17 @@ impl Machine {
     /// The [`Refusal`] the caller is told.
     pub fn done(&self, request: &Request) -> Result<Answer, Refusal> {
         // What can be refused without the TPM is refused first: a kept key
-        // that is none, a message that is none.
+        // or a name that is none, a message that is none.
         match request {
             Request::CreateJournalAnchor => self.anchored(Asked::Create),
-            Request::CheckJournalAnchor { kept } => {
-                self.anchored(Asked::Check(KeyBlob::read(kept)?))
-            }
-            Request::SignBootStart { kept, start } => {
-                // Another boot, or a moment not handed on: refused before
-                // the TPM is asked.
+            Request::CheckJournalAnchor { name } => self.anchored(Asked::Check(key::named(name)?)),
+            Request::SignBootStart { name, start } => {
+                // A name that is none, another boot, or a moment not handed
+                // on: refused before the TPM is asked.
+                let name = key::named(name)?;
                 self.this_boot(start)?;
                 self.anchored(Asked::Sign {
-                    kept: KeyBlob::read(kept)?,
+                    name,
                     message: message::boot_start(start)?,
                     signature: Self::read(&self.handed(SIGNATURE))?,
                 })
@@ -224,23 +246,15 @@ impl Machine {
 
     /// An operation of the journal's anchor key done, in the moment the
     /// image's PCR-policy key binds it to.
-    fn anchored(&self, asked: Asked) -> Result<Answer, Refusal> {
+    fn anchored(&self, asked: Asked<'_>) -> Result<Answer, Refusal> {
         let policy_key = self.policy_key()?;
         let (mut tpm, parent) = self.opened()?;
         let moment = Moment::of(&mut tpm, policy_key)?;
         match asked {
-            Asked::Create => {
-                let (blob, public) = key::create(&mut tpm, &parent, &moment)?;
-                Ok(Answer::Created {
-                    kept: blob.to_bytes(),
-                    public: answered(public),
-                })
-            }
-            Asked::Check(kept) => Ok(Answer::Checked(answered(key::check(
-                &mut tpm, &parent, &kept, &moment,
-            )?))),
+            Asked::Create => Ok(anchor(key::create(&mut tpm, &parent, &moment)?)),
+            Asked::Check(name) => Ok(anchor(key::check(&mut tpm, &parent, &moment, name)?)),
             Asked::Sign {
-                kept,
+                name,
                 message,
                 signature,
             } => {
@@ -251,7 +265,7 @@ impl Machine {
                     .map_err(atomos_tpm::Error::from)?;
                 let signed = SignedPolicy::read(&signature, moment.key(), pcr_11.first())?;
                 Ok(Answer::Signed(key::sign(
-                    &mut tpm, &parent, &kept, &moment, &signed, &message,
+                    &mut tpm, &parent, &moment, &signed, name, &message,
                 )?))
             }
         }
@@ -299,21 +313,29 @@ impl Machine {
 }
 
 /// A request read as far as it is without the TPM.
-enum Asked {
+enum Asked<'a> {
     /// Make the anchor key.
     Create,
-    /// Hold the kept key to the anchor key.
-    Check(KeyBlob),
-    /// Sign a boot's start by the kept key, the image's signature of PCR
-    /// 11 read.
+    /// Hold the anchor key this moment makes to the name given.
+    Check(&'a [u8]),
+    /// Sign a boot's start by the anchor key of the name given, the
+    /// image's signature of PCR 11 read.
     Sign {
-        /// The kept key.
-        kept: KeyBlob,
+        /// The anchor key's name.
+        name: &'a [u8],
         /// What is signed: the message the signer builds.
         message: Vec<u8>,
         /// systemd-measure's JSON, as `atomos-init` handed it on.
         signature: Vec<u8>,
     },
+}
+
+/// The anchor key `made` as the protocol answers it.
+fn anchor(made: key::Anchor) -> Answer {
+    Answer::Anchor {
+        public: answered(made.public),
+        area: made.area,
+    }
 }
 
 /// `public` as the protocol answers it.
@@ -366,10 +388,10 @@ mod tests {
         (machine, root, held)
     }
 
-    /// A boot's start of `boot`, by a kept key of two empty-looking halves.
-    fn sign(boot: [u8; 16], key: Vec<u8>) -> Request {
+    /// A boot's start of `boot`, by the anchor key named `name`.
+    fn sign(boot: [u8; 16], name: Vec<u8>) -> Request {
         Request::SignBootStart {
-            kept: key,
+            name,
             start: BootStart {
                 boot,
                 count: 1,
@@ -381,6 +403,12 @@ mod tests {
     /// Two marshalled halves of one byte each: framed as a kept key is.
     fn framed() -> Vec<u8> {
         vec![0, 1, 0xaa, 0, 1, 0xbb]
+    }
+
+    /// An anchor key's name as the TPM gives one: SHA-256's identifier and
+    /// a digest.
+    fn named() -> Vec<u8> {
+        [&[0, 0x0b][..], &[0x5c; 32]].concat()
     }
 
     /// A checkpoint of four leaves, pruned below `pruned` where given.
@@ -436,7 +464,7 @@ mod tests {
     fn a_boot_s_start_for_another_boot_is_refused_naming_both_before_the_tpm_is_asked() {
         let (machine, _root, _held) = machine(true, true);
         let refused = machine
-            .done(&sign([0x11; 16], framed()))
+            .done(&sign([0x11; 16], named()))
             .expect_err("refused");
         assert!(
             matches!(
@@ -452,21 +480,26 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-TPM-8, REQ-TPM-5. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-TPM-39, REQ-TPM-8. Technique: partition. Oracle:
+    /// specification.
     #[test]
-    fn a_kept_key_that_is_none_is_refused_before_the_tpm_is_asked() {
+    fn a_name_that_cannot_be_the_anchor_key_s_is_refused_before_the_tpm_is_asked() {
         let (machine, _root, _held) = machine(true, true);
-        for request in [
-            Request::CheckJournalAnchor {
-                kept: vec![0, 9, 1],
-            },
-            sign([0x5a; 16], vec![0, 9, 1]),
+        for name in [
+            Vec::new(),
+            vec![0, 0x0b, 1],
+            [&[0, 0x0c][..], &[0x5c; 48]].concat(),
         ] {
-            let refused = machine.done(&request).expect_err("refused");
-            assert!(
-                matches!(refused, Refusal::Tpm(atomos_tpm::Error::Unread(_))),
-                "{refused:?}"
-            );
+            for request in [
+                Request::CheckJournalAnchor { name: name.clone() },
+                sign([0x5a; 16], name.clone()),
+            ] {
+                let refused = machine.done(&request).expect_err("refused");
+                assert!(
+                    matches!(refused, Refusal::Tpm(atomos_tpm::Error::NotTheKey { .. })),
+                    "{refused:?}"
+                );
+            }
         }
     }
 
@@ -474,7 +507,7 @@ mod tests {
     #[test]
     fn a_moment_not_handed_on_is_refused_naming_its_file() {
         let (machine, _root, _held) = machine(false, true);
-        for request in [Request::CreateJournalAnchor, sign([0x5a; 16], framed())] {
+        for request in [Request::CreateJournalAnchor, sign([0x5a; 16], named())] {
             let refused = machine.done(&request).expect_err("refused");
             assert!(
                 matches!(
@@ -520,8 +553,8 @@ mod tests {
         let (machine, _root, _held) = machine(true, true);
         for request in [
             Request::CreateJournalAnchor,
-            Request::CheckJournalAnchor { kept: framed() },
-            sign([0x5a; 16], framed()),
+            Request::CheckJournalAnchor { name: named() },
+            sign([0x5a; 16], named()),
             Request::CreateBrakeCheckpoint,
             Request::SignCheckpoint {
                 kept: framed(),
@@ -597,7 +630,7 @@ mod tests {
     fn a_boot_s_start_where_the_boot_was_not_handed_on_is_refused_before_the_tpm_is_asked() {
         let (machine, _root, _held) = machine(true, false);
         let refused = machine
-            .done(&sign([0x5a; 16], framed()))
+            .done(&sign([0x5a; 16], named()))
             .expect_err("refused");
         assert!(
             matches!(

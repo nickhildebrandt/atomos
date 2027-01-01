@@ -5,20 +5,21 @@
 //! moment of decision 0065 as a policy ([`policy`]) -- its digest worked out
 //! without a TPM, and a session walked through it from the signature the
 //! image carries; the journal's anchor key ([`key`]), a signing key that
-//! signs in that moment alone and never leaves the TPM it was made in
-//! (decision 0065 as amended 2026-12-23; roadmap M18.4, M4.123); the
-//! velocity brake log's checkpoint key ([`checkpoint`], decision 0097); the
-//! vault's seal ([`vault`]); a device's own unlock key, made, kept and
-//! sealed by its installation ([`device`], D-20261224-0120); a person's
-//! one record on a machine, sealed under their password and this TPM,
-//! which their store key and their files' key derive from ([`person`],
-//! decision 0316 point 4, D-20261230-0108-4); the NV indices of
-//! decision 0094's table ([`nv`]), each held to its Name, and a log's
-//! anchor among them, read, begun and raised ([`anchor`]). And
-//! the device's identity, as proposed for M18.4: its endorsement key
-//! ([`endorsement`]), the attestation key ([`attestation`]), a verifier's
-//! credential activated ([`credential`]), the usage keys under two approvals
-//! ([`usage`]), and a usage key as a signer of notes ([`note`]).
+//! signs in that moment alone, made again from its template in the owner
+//! hierarchy at each use and kept nowhere outside the TPM (decision 0065 as
+//! amended 2026-12-23; roadmap M18.4, M4.123); the velocity brake log's
+//! checkpoint key ([`checkpoint`], decision 0097); the vault's seal
+//! ([`vault`]); a device's own unlock key, made, kept and sealed by its
+//! installation ([`device`], D-20261224-0120); a person's one record on a
+//! machine, sealed under their password and this TPM, which their store key
+//! and their files' key derive from ([`person`], decision 0316 point 4,
+//! D-20261230-0108-4); the NV indices of decision 0094's table ([`nv`]),
+//! each held to its Name, and a log's anchor among them, read, begun and
+//! raised ([`anchor`]). And the device's identity, as proposed for M18.4:
+//! its endorsement key ([`endorsement`]), the attestation key
+//! ([`attestation`]), a verifier's credential activated ([`credential`]),
+//! the usage keys under two approvals ([`usage`]), and a usage key as a
+//! signer of notes ([`note`]).
 //!
 //! The TPM itself is reached through `atomos_cryptography::tpm` -- the one
 //! place atomos's code talks to it (decision 0074): a context on the
@@ -91,7 +92,9 @@ pub enum Error {
          no key is bound to it"
     )]
     Configured(String),
-    /// A key kept outside the TPM is not the key of atomos's it is held to.
+    /// A key is not the key of atomos's it is held to: one kept outside the
+    /// TPM is of another kind, attributes or policy, or the anchor key this
+    /// moment makes is of another name than the one held.
     #[error("the key is not {key}: {why}")]
     NotTheKey {
         /// The key it is held to, as a sentence names it.

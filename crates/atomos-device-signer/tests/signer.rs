@@ -268,16 +268,22 @@ fn every_operation() -> Admissions {
     )
 }
 
-/// Verifies: REQ-TPM-8, REQ-TPM-4. Technique: scenario. Oracle: reference.
+/// Verifies: REQ-TPM-8, REQ-TPM-4, REQ-TPM-39. Technique: scenario.
+/// Oracle: reference (OpenSSL's verifier; the one reader of the TPM's
+/// public areas, `atomos_attestation::public`).
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
 fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in_the_moment() {
     let fixture = Fixture::started(every_operation());
     let (answer, served) = fixture.asked(&Request::CreateJournalAnchor);
-    let Answer::Created { kept: key, public } = answer else {
+    let Answer::Anchor { public, area } = answer.clone() else {
         panic!("made: {answer:?}");
     };
     assert_eq!(public.curve, Curve::P384);
+    // Its public area is the anchor key's, named as answered.
+    let read = atomos_attestation::public::Public::read_sized(&area).expect("an area");
+    assert_eq!(read.attributes, atomos_tpm::key::ATTRIBUTES);
+    assert_eq!(read.name().expect("its name"), public.name);
     assert!(
         served
             .line
@@ -289,8 +295,11 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
     );
     assert_eq!(served.message.id, "device-signer-operation-done");
 
-    let (answer, _) = fixture.asked(&Request::CheckJournalAnchor { kept: key.clone() });
-    assert_eq!(answer, Answer::Checked(public.clone()));
+    // Made again, it is the same key; asked again to make it, too.
+    let name = public.name.clone();
+    let (checked, _) = fixture.asked(&Request::CheckJournalAnchor { name: name.clone() });
+    assert_eq!(checked, answer);
+    assert_eq!(fixture.asked(&Request::CreateJournalAnchor).0, answer);
 
     let start = BootStart {
         boot: BOOT,
@@ -298,7 +307,7 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
         epoch_key: b"the epoch's public half".to_vec(),
     };
     let (answer, served) = fixture.asked(&Request::SignBootStart {
-        kept: key.clone(),
+        name: name.clone(),
         start: start.clone(),
     });
     let Answer::Signed(signature) = answer else {
@@ -324,7 +333,7 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
 
     // Another boot's start is no start of this boot's.
     let (answer, served) = fixture.asked(&Request::SignBootStart {
-        kept: key,
+        name,
         start: BootStart {
             boot: [1; 16],
             ..start
@@ -501,13 +510,14 @@ fn a_key_made_exportable_is_refused_at_load_and_never_signs() {
     assert!(matches!(answer, Answer::Signed(_)), "{answer:?}");
 }
 
-/// Verifies: REQ-TPM-5, REQ-TPM-31, REQ-TPM-32. Technique: partition.
-/// Oracle: specification (each purpose's attributes and policy,
+/// Verifies: REQ-TPM-5, REQ-TPM-31, REQ-TPM-32, REQ-TPM-39. Technique:
+/// partition. Oracle: specification (each purpose's attributes and policy,
 /// `atomos_tpm::key::ATTRIBUTES`, `atomos_tpm::attestation::ATTRIBUTES`,
 /// `atomos_tpm::checkpoint::ATTRIBUTES`). The right caller with another
-/// purpose's key: each of the three keys, made by the signer itself, handed
-/// to every other purpose's operation that takes a kept key, is refused at
-/// load naming the key it is not -- never signed with, never quoted by.
+/// purpose's key: the two kept keys, made by the signer itself, each handed
+/// to the other's operation, are refused at load naming the key they are
+/// not; and the anchor key named by either's name is refused naming both
+/// -- never signed with, never quoted by.
 #[test]
 #[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
 fn a_key_of_one_purpose_is_refused_by_every_other_purpose_s_operation() {
@@ -516,9 +526,15 @@ fn a_key_of_one_purpose_is_refused_by_every_other_purpose_s_operation() {
         Answer::Created { kept, .. } | Answer::Attesting { kept, .. } => kept,
         other => panic!("made: {other:?}"),
     };
-    let anchor = made(&Request::CreateJournalAnchor);
     let checkpoint_key = made(&Request::CreateBrakeCheckpoint);
     let attesting = made(&Request::CreateAttestation);
+    // A kept key's name: the digest of its public area, its first half.
+    let named = |kept: &[u8]| {
+        let length = 2 + usize::from(u16::from_be_bytes([kept[0], kept[1]]));
+        atomos_attestation::public::Public::read_sized(&kept[..length])
+            .and_then(|area| area.name())
+            .expect("a kept key's name")
+    };
     let checkpoint = CheckpointHead {
         size: 2,
         root: [2; 32],
@@ -540,19 +556,17 @@ fn a_key_of_one_purpose_is_refused_by_every_other_purpose_s_operation() {
         checkpoint,
     };
     let anchored = |kept: &[u8]| Request::SignBootStart {
-        kept: kept.to_vec(),
+        name: named(kept),
         start: start.clone(),
     };
     for (request, not) in [
-        (sign(&anchor), "the brake log's checkpoint key"),
         (sign(&attesting), "the brake log's checkpoint key"),
-        (quote(&anchor), "the attestation key"),
         (quote(&checkpoint_key), "the attestation key"),
         (anchored(&checkpoint_key), "the journal's anchor key"),
         (anchored(&attesting), "the journal's anchor key"),
         (
             Request::CheckJournalAnchor {
-                kept: attesting.clone(),
+                name: named(&attesting),
             },
             "the journal's anchor key",
         ),
@@ -652,7 +666,7 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
         assert_eq!(why, served.line);
         assert_eq!(served.message.id, "device-signer-caller-refused");
     };
-    let check = Request::CheckJournalAnchor { kept: vec![0; 4] };
+    let check = Request::CheckJournalAnchor { name: vec![0; 4] };
     refused(&format!("0::/system.slice/{CALLER}"), &check, CALLER);
     refused(
         "0::/system.slice/sshd.service",
@@ -919,7 +933,7 @@ fn a_signature_whose_sessions_outlast_the_signer_s_patience_still_reaches_its_ca
     let clock = Arc::new(Moved::new());
     let fixture = Fixture::through_a_stand_in(every_operation(), &clock);
     let (answer, _) = fixture.asked(&Request::CreateJournalAnchor);
-    let Answer::Created { kept, public } = answer else {
+    let Answer::Anchor { public, .. } = answer else {
         panic!("made: {answer:?}");
     };
     let patience = atomos_device_signer::serving::PATIENCE;
@@ -940,7 +954,7 @@ fn a_signature_whose_sessions_outlast_the_signer_s_patience_still_reaches_its_ca
         epoch_key: b"the epoch's public half".to_vec(),
     };
     let (answer, served) = fixture.asked(&Request::SignBootStart {
-        kept,
+        name: public.name.clone(),
         start: start.clone(),
     });
     assert_eq!(clock.passed(), patience + step);
@@ -986,7 +1000,7 @@ fn a_signature_whose_caller_left_is_said_lost_and_asking_again_leaves_the_tpm_as
     };
     let before = kept_by_the_tpm();
     let (answer, _) = fixture.asked(&Request::CreateJournalAnchor);
-    let Answer::Created { kept, .. } = answer else {
+    let Answer::Anchor { public, .. } = answer else {
         panic!("made: {answer:?}");
     };
     // The TPM signs only once the caller has left.
@@ -998,7 +1012,7 @@ fn a_signature_whose_caller_left_is_said_lost_and_asking_again_leaves_the_tpm_as
         None
     });
     let request = Request::SignBootStart {
-        kept,
+        name: public.name,
         start: BootStart {
             boot: BOOT,
             count: 4,
