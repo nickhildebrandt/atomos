@@ -14,6 +14,7 @@ use atomos_conformance::lists::identity::TestIdentity;
 use atomos_conformance::obsolete::inventory::{Edited, Inventory};
 use atomos_conformance::quarantine::{Captured, Entry, signature};
 use atomos_conformance::{Day, Tree};
+use atomos_syscall_process::control_group::Hierarchy;
 
 use super::bound::{Bound, Listed};
 use super::groups;
@@ -24,7 +25,6 @@ use super::{
     narrowed, programs, pruned, repeated, repeating, said, scope, scoped, selection, stale,
     starving, units, whole_runs, workspace,
 };
-use crate::control_groups::Hierarchy;
 use crate::deadline::FLAKES_ROUNDS;
 use crate::model::Tier;
 use crate::run::Outcome;

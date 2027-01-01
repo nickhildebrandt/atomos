@@ -15,10 +15,9 @@
 //! of 2026-12-23 and 2026-12-27 and
 //! cioneworld's of 2026-12-24: every crate that reads them reads them
 //! here, the CI's driver among them, which links no atomos-syscall). The
-//! CI's driver still makes, moves and watches its tests' groups by its
-//! own `control_groups` module: the two are merged onto this one by block
-//! cirust7, item 8 (the coordinator's ruling of 2026-12-24), until which
-//! the group operations have two implementations.
+//! CI's driver makes, moves, weighs, empties and watches its tests' groups
+//! here too, since block cirust7 (item 8, the coordinator's ruling of
+//! 2026-12-24): the group operations have one implementation.
 //!
 //! Each is a file of the hierarchy's, read or written whole through the
 //! standard library, as [`crate::locked`]'s are: no call here is a system
@@ -144,8 +143,8 @@ pub enum Error {
     },
     /// A name that cannot name a group beneath another.
     #[error(
-        "`{name}` names no group beneath another: a group's name is one part of a path, never \
-         `.` or `..`"
+        "`{name}` names no group beneath another: a group's name is one part of a path of up \
+         to 255 bytes, without a NUL or a line's end, never `.` or `..`"
     )]
     Unnamed {
         /// The name.
@@ -181,8 +180,49 @@ impl Hierarchy {
     /// [`Error::Io`] where the list cannot be read, [`Error::Ungrouped`]
     /// where it has no such line.
     pub fn own_group(&self) -> Result<Group, Error> {
-        let group = listed_at(&self.processes.join("self").join("cgroup"))?;
+        self.listed_by("self")
+    }
+
+    /// The group process `pid` is in, by its line of the unified hierarchy
+    /// in `/proc/<pid>/cgroup` ([`listed_group`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the list cannot be read -- no such process --,
+    /// [`Error::Ungrouped`] where it has no such line.
+    pub fn group_of(&self, pid: u32) -> Result<Group, Error> {
+        self.listed_by(&pid.to_string())
+    }
+
+    /// The group the list of groups of the process directory `process`
+    /// names, beneath the mount.
+    fn listed_by(&self, process: &str) -> Result<Group, Error> {
+        let group = listed_at(&self.processes.join(process).join("cgroup"))?;
         Ok(Group::at(self.mount.join(group.trim_start_matches('/'))))
+    }
+}
+
+/// What a group may take of the processor in each period, as its
+/// `cpu.max` says it: a quota of microseconds, or none -- the kernel's
+/// `max`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ceiling {
+    /// The microseconds of the processor its processes may take together in
+    /// each period, across every processor; none for no quota.
+    pub quota: Option<u64>,
+    /// The period, in microseconds: the kernel's default is 100,000, a
+    /// tenth of a second.
+    pub period: u64,
+}
+
+impl Ceiling {
+    /// The line `cpu.max` takes: `<quota> <period>`, or `max <period>`.
+    #[must_use]
+    pub fn line(self) -> String {
+        match self.quota {
+            Some(quota) => format!("{quota} {}", self.period),
+            None => format!("max {}", self.period),
+        }
     }
 }
 
@@ -289,18 +329,29 @@ impl Group {
     /// [`Error::Io`] where it cannot be made -- `EACCES` where this process
     /// may not write the group, `EEXIST` where one of the name is there.
     pub fn made(&self, name: &str) -> Result<Self, Error> {
-        if name.is_empty() || name == "." || name == ".." || name.contains('/') {
-            return Err(Error::Unnamed {
-                name: name.to_owned(),
-            });
-        }
-        let path = self.0.join(name);
+        let path = self.0.join(named(name)?);
         std::fs::create_dir(&path).map_err(|source| Error::Io {
             path: path.clone(),
             what: "made",
             source,
         })?;
         Ok(Self(path))
+    }
+
+    /// The group beneath this one named `name`, made where it is not there
+    /// ([`Group::made`]): a group of a fixed name that a run lays once and
+    /// finds again.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Group::made`] where it is not there.
+    pub fn beneath(&self, name: &str) -> Result<Self, Error> {
+        let path = self.0.join(named(name)?);
+        if path.is_dir() {
+            Ok(Self(path))
+        } else {
+            self.made(name)
+        }
     }
 
     /// The process `pid` moved into this group, every thread of it
@@ -346,8 +397,18 @@ impl Group {
     ///
     /// [`Error::Io`] where the list cannot be read.
     pub fn has_controller(&self, controller: &str) -> Result<bool, Error> {
+        Ok(self.controllers()?.iter().any(|named| named == controller))
+    }
+
+    /// The controllers this group may hand down to the groups beneath it,
+    /// as its `cgroup.controllers` names them, in its order.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the list cannot be read.
+    pub fn controllers(&self) -> Result<Vec<String>, Error> {
         let listed = read(&self.0.join("cgroup.controllers"))?;
-        Ok(listed.split_whitespace().any(|named| named == controller))
+        Ok(listed.split_whitespace().map(str::to_owned).collect())
     }
 
     /// `controller` handed down to the groups beneath this one
@@ -364,6 +425,103 @@ impl Group {
             &self.0.join("cgroup.subtree_control"),
             &format!("+{controller}"),
         )
+    }
+
+    /// Every controller of `controllers` handed down to the groups beneath
+    /// this one in one write (`cgroup.subtree_control`, `+<name>` each, a
+    /// space between): all of them or, where one cannot be, none.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Group::hand_down`].
+    pub fn hand_down_each(&self, controllers: &[&str]) -> Result<(), Error> {
+        let line = controllers
+            .iter()
+            .map(|controller| format!("+{controller}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        write(&self.0.join("cgroup.subtree_control"), &line)
+    }
+
+    /// This group's weight against its siblings where they contend for the
+    /// processor (`cpu.weight`, 1 to 10,000; 100 by default).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`]: `ENOENT` in a group the group above hands no `cpu`
+    /// controller down to, `ERANGE` for a weight outside the kernel's.
+    pub fn weigh(&self, weight: u16) -> Result<(), Error> {
+        write(&self.0.join("cpu.weight"), &weight.to_string())
+    }
+
+    /// What this group and those beneath it may take of the processor in
+    /// each period (`cpu.max`), written as [`Ceiling::line`] says it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`]: `ENOENT` in a group the group above hands no `cpu`
+    /// controller down to.
+    pub fn limit(&self, ceiling: Ceiling) -> Result<(), Error> {
+        write(&self.0.join("cpu.max"), &ceiling.line())
+    }
+
+    /// Every process of this group and of those beneath it killed at once
+    /// (`cgroup.kill`): the kernel sends each `SIGKILL`, and a process
+    /// forked meanwhile too.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be written: `ENOENT` in the
+    /// hierarchy's root, and in a kernel older than 5.14.
+    pub fn kill(&self) -> Result<(), Error> {
+        write(&self.0.join("cgroup.kill"), "1")
+    }
+
+    /// Whether this group or one beneath it holds a process, as its
+    /// `cgroup.events` says (`populated 1`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read, [`Error::Unread`] where
+    /// it has no line `populated 0` or `populated 1`.
+    pub fn populated(&self) -> Result<bool, Error> {
+        let path = self.0.join("cgroup.events");
+        match events(&path, "populated")? {
+            0 => Ok(false),
+            1 => Ok(true),
+            other => Err(Error::Unread {
+                path,
+                why: format!("`populated {other}` is neither 0 nor 1"),
+            }),
+        }
+    }
+
+    /// Every process of this group and of every group beneath it
+    /// ([`Group::processes`] of each): a process whose parent ended stays
+    /// in its group, where a walk of its parents' children loses it.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`Group::processes`], and [`Error::Io`] where a group's
+    /// directory cannot be read.
+    pub fn every_process(&self) -> Result<Vec<u32>, Error> {
+        let mut found = Vec::new();
+        let mut groups = vec![self.clone()];
+        while let Some(group) = groups.pop() {
+            let entries = std::fs::read_dir(&group.0).map_err(|source| Error::Io {
+                path: group.0.clone(),
+                what: "read",
+                source,
+            })?;
+            found.extend(group.processes()?);
+            groups.extend(
+                entries
+                    .filter_map(Result::ok)
+                    .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+                    .map(|entry| Self(entry.path())),
+            );
+        }
+        Ok(found)
     }
 
     /// What the processes in this group and in every group beneath it
@@ -513,6 +671,41 @@ impl Group {
     }
 }
 
+/// `name` as the name of a group beneath another: one part of a path,
+/// `.` and `..` aside, without a NUL or a line's end, of up to 255 bytes,
+/// as the kernel takes a directory's name and as every line of a list of
+/// groups can name it.
+///
+/// # Errors
+///
+/// [`Error::Unnamed`] where it is none.
+pub fn named(name: &str) -> Result<&str, Error> {
+    let fits = !name.is_empty()
+        && name.len() <= 255
+        && name != "."
+        && name != ".."
+        && !name.contains(['/', '\0', '\n']);
+    if fits {
+        Ok(name)
+    } else {
+        Err(Error::Unnamed {
+            name: name.to_owned(),
+        })
+    }
+}
+
+/// The count of `key` in the flat-keyed file at `path` -- `cgroup.events`:
+/// a line `<key> <count>` each.
+fn events(path: &Path, key: &str) -> Result<u64, Error> {
+    read(path)?
+        .lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix(' ')?.parse().ok())
+        .ok_or_else(|| Error::Unread {
+            path: path.to_path_buf(),
+            why: format!("it has no count of `{key}`"),
+        })
+}
+
 /// The file at `path`, whole.
 fn read(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).map_err(|source| Error::Io {
@@ -652,7 +845,8 @@ mod tests {
     fn a_group_is_made_beneath_another_by_one_name_and_removed() {
         let (_root, hierarchy) = stand_in("0::/own\n");
         let own = Group::at(hierarchy.mount.join("own"));
-        for unnamed in ["", ".", "..", "a/b"] {
+        let long = "n".repeat(256);
+        for unnamed in ["", ".", "..", "a/b", "a\0b", "a\nb", long.as_str()] {
             assert!(
                 matches!(own.made(unnamed), Err(Error::Unnamed { name }) if name == unnamed),
                 "{unnamed:?}"
@@ -671,6 +865,129 @@ mod tests {
             matches!(made.removed(), Err(Error::Io { .. })),
             "removed once"
         );
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition and boundary (a name of
+    /// 255 bytes and of 256). Oracle: specification (mkdir(2): a name of up
+    /// to `NAME_MAX` bytes; a group laid once is found again, never made
+    /// twice).
+    #[test]
+    fn a_group_beneath_another_is_found_where_it_is_and_made_where_it_is_not() {
+        let (_root, hierarchy) = stand_in("0::/own\n");
+        let own = Group::at(hierarchy.mount.join("own"));
+        let longest = "n".repeat(255);
+        let made = own.beneath(&longest).expect("made");
+        assert_eq!(made.path(), hierarchy.mount.join("own").join(&longest));
+        std::fs::write(made.path().join("cgroup.procs"), "7\n").expect("laid");
+        let found = own.beneath(&longest).expect("found");
+        assert_eq!(found, made);
+        assert_eq!(
+            found.processes().expect("read"),
+            vec![7],
+            "found, not made anew"
+        );
+        assert!(matches!(own.beneath("a/b"), Err(Error::Unnamed { .. })));
+        std::fs::write(hierarchy.mount.join("own/file"), "").expect("laid");
+        assert!(
+            matches!(own.beneath("file"), Err(Error::Io { what: "made", .. })),
+            "a file of the name is no group"
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
+    /// (cgroup-v2.rst: `cgroup.subtree_control` takes a space-separated list
+    /// of `+<controller>`; `cpu.weight`, `cpu.max` as `$MAX $PERIOD` with
+    /// `max` for none; `cgroup.kill` takes `1`; `cgroup.events` is
+    /// flat-keyed).
+    #[test]
+    fn a_group_is_weighed_limited_killed_and_its_events_read_as_the_kernel_lays_them() {
+        let (_root, hierarchy) = stand_in("0::/own\n");
+        let own = Group::at(hierarchy.mount.join("own"));
+        let at = |file: &str| own.path().join(file);
+        let read = |file: &str| std::fs::read_to_string(at(file)).expect("read");
+        for file in [
+            "cgroup.subtree_control",
+            "cpu.weight",
+            "cpu.max",
+            "cgroup.kill",
+        ] {
+            std::fs::write(at(file), "").expect("laid");
+        }
+        own.hand_down_each(&["cpu", "memory", "pids"])
+            .expect("written");
+        assert_eq!(read("cgroup.subtree_control"), "+cpu +memory +pids");
+        own.weigh(1_000).expect("written");
+        assert_eq!(read("cpu.weight"), "1000");
+        own.limit(super::Ceiling {
+            quota: Some(4_800_000),
+            period: 100_000,
+        })
+        .expect("written");
+        assert_eq!(read("cpu.max"), "4800000 100000");
+        own.limit(super::Ceiling {
+            quota: None,
+            period: 100_000,
+        })
+        .expect("written");
+        assert_eq!(read("cpu.max"), "max 100000");
+        own.kill().expect("written");
+        assert_eq!(read("cgroup.kill"), "1");
+        assert!(matches!(
+            own.populated(),
+            Err(Error::Io { what: "read", .. })
+        ));
+        std::fs::write(at("cgroup.events"), "populated 1\nfrozen 0\n").expect("laid");
+        assert!(own.populated().expect("read"));
+        std::fs::write(at("cgroup.events"), "frozen 0\npopulated 0\n").expect("laid");
+        assert!(!own.populated().expect("read"));
+        std::fs::write(at("cgroup.events"), "populated 2\n").expect("laid");
+        assert!(matches!(
+            own.populated(),
+            Err(Error::Unread { why, .. }) if why == "`populated 2` is neither 0 nor 1"
+        ));
+        std::fs::write(at("cgroup.events"), "frozen 0\n").expect("laid");
+        assert!(matches!(
+            own.populated(),
+            Err(Error::Unread { why, .. }) if why == "it has no count of `populated`"
+        ));
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
+    /// (cgroup-v2.rst: a group's `cgroup.procs` lists its own processes;
+    /// those beneath it are in their own groups' lists).
+    #[test]
+    fn every_process_of_a_group_and_of_those_beneath_it_is_found() {
+        let (_root, hierarchy) = stand_in("0::/own\n");
+        let own = Group::at(hierarchy.mount.join("own"));
+        let below = own.path().join("a/b");
+        std::fs::create_dir_all(&below).expect("made");
+        std::fs::write(own.path().join("cgroup.procs"), "1\n").expect("laid");
+        std::fs::write(own.path().join("a/cgroup.procs"), "").expect("laid");
+        std::fs::write(below.join("cgroup.procs"), "2\n3\n").expect("laid");
+        let mut found = own.every_process().expect("read");
+        found.sort_unstable();
+        assert_eq!(found, [1, 2, 3]);
+        std::fs::remove_file(below.join("cgroup.procs")).expect("removed");
+        assert!(matches!(own.every_process(), Err(Error::Io { .. })));
+        let gone = Group::at(hierarchy.mount.join("gone"));
+        assert!(matches!(
+            gone.every_process(),
+            Err(Error::Io { what: "read", path, .. }) if path == hierarchy.mount.join("gone")
+        ));
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
+    /// (cgroups(7): `/proc/<pid>/cgroup` lists a process's groups).
+    #[test]
+    fn a_process_s_group_is_the_one_its_list_names() {
+        let (_root, hierarchy) = stand_in("0::/own\n");
+        std::fs::create_dir_all(hierarchy.processes.join("41")).expect("made");
+        std::fs::write(hierarchy.processes.join("41/cgroup"), "0::/own/x\n").expect("laid");
+        assert_eq!(
+            hierarchy.group_of(41).expect("listed"),
+            Group::at(hierarchy.mount.join("own/x"))
+        );
+        assert!(matches!(hierarchy.group_of(42), Err(Error::Io { .. })));
     }
 
     /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
@@ -716,6 +1033,10 @@ mod tests {
         ));
         std::fs::write(at("cgroup.controllers"), "cpu io memory pids\n").expect("laid");
         assert!(own.has_controller("memory").expect("read"));
+        assert_eq!(
+            own.controllers().expect("read"),
+            ["cpu", "io", "memory", "pids"]
+        );
         assert!(!own.has_controller("mem").expect("read"));
         std::fs::write(at("cgroup.subtree_control"), "").expect("laid");
         own.hand_down("memory").expect("written");
@@ -852,8 +1173,8 @@ mod tests {
                 name: "..".to_owned()
             }
             .to_string(),
-            "`..` names no group beneath another: a group's name is one part of a path, never \
-             `.` or `..`"
+            "`..` names no group beneath another: a group's name is one part of a path of up \
+             to 255 bytes, without a NUL or a line's end, never `.` or `..`"
         );
     }
 

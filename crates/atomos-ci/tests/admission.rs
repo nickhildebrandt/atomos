@@ -359,7 +359,8 @@ fn what_each_test_declares_is_read_as_far_as_its_first_request() {
 struct Came {
     /// Its name.
     name: String,
-    /// What its `.done` says: status, seconds, mebibytes, seconds waited.
+    /// What its `.done` says: status, seconds, mebibytes, seconds waited;
+    /// then `kernel-peak` and the kernel's most in mebibytes, or `-`.
     done: Vec<String>,
 }
 

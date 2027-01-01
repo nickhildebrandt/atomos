@@ -137,6 +137,9 @@ fn emptied(scope: &Path, test: &str, killed: u64) {
         )
         .expect("written");
         std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
+        // The files the kernel gives every group, which ending it writes.
+        std::fs::write(at.join("cgroup.kill"), "").expect("written");
+        std::fs::write(at.join("cgroup.procs"), "").expect("written");
     }
 }
 
@@ -467,7 +470,8 @@ fn a_program_the_driver_starts_is_handed_the_loader_s_path_of_its_build_alone() 
 /// `test`'s two groups under `scope`, empty, the kernel having killed
 /// `killed` of its processes in each: they hold three mebibytes beside
 /// five of page cache on the file lists -- a sixth, shared memory, lies
-/// on the anonymous ones -- and one: four.
+/// on the anonymous ones -- and one: four; the kernel's most of each a
+/// mebibyte past what it charges it now, nine and two: eleven.
 fn held(scope: &Path, test: &str, killed: (u64, u64)) {
     for (group, current, stat, killed) in [
         (
@@ -488,6 +492,9 @@ fn held(scope: &Path, test: &str, killed: (u64, u64)) {
         let at = scope.join(group).join(test);
         std::fs::create_dir_all(&at).expect("made");
         std::fs::write(at.join("memory.current"), current).expect("written");
+        // The kernel's most, ever: a mebibyte past what it holds now.
+        let peak = current.trim().parse::<u64>().expect("a count") + (1 << 20);
+        std::fs::write(at.join("memory.peak"), format!("{peak}\n")).expect("written");
         std::fs::write(at.join("memory.stat"), stat).expect("written");
         std::fs::write(
             at.join("memory.events"),
@@ -495,7 +502,24 @@ fn held(scope: &Path, test: &str, killed: (u64, u64)) {
         )
         .expect("written");
         std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
+        // The files the kernel gives every group, which ending it writes.
+        std::fs::write(at.join("cgroup.kill"), "").expect("written");
+        std::fs::write(at.join("cgroup.procs"), "").expect("written");
     }
+}
+
+/// The status and the held measure, the first and third words of test
+/// `name`'s `.done` in `here`.
+fn ended_as(here: &Path, name: &str) -> (String, String) {
+    let done = std::fs::read_to_string(here.join(format!("{name}.done"))).expect("its end written");
+    let fields: Vec<String> = done.split_whitespace().map(str::to_owned).collect();
+    (fields[0].clone(), fields[2].clone())
+}
+
+/// The second line of test `name`'s `.done` in `here`: the kernel's most.
+fn kernel(here: &Path, name: &str) -> String {
+    let done = std::fs::read_to_string(here.join(format!("{name}.done"))).expect("its end");
+    done.lines().nth(1).expect("a second line").to_owned()
 }
 
 /// Verifies: REQ-CI-490, REQ-CI-641, REQ-CI-642. Technique: scenario (a
@@ -508,7 +532,8 @@ fn held(scope: &Path, test: &str, killed: (u64, u64)) {
 /// of memory said after what the test said, beside a red with the words
 /// "no verdict: its machine was killed for memory"; the most a test
 /// held kept as its need only where it is known that nothing of it was
-/// killed; nothing said of a test it killed nothing of.
+/// killed; nothing said of a test it killed nothing of; the held measure
+/// and the kernel's most said in the run's log as each test ends.
 #[test]
 fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -545,18 +570,20 @@ fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
     )
     .expect("ran");
     assert_eq!(most, 3, "three at a time, as the run allows");
-    let done = |name: &str| {
-        let done =
-            std::fs::read_to_string(here.join(format!("{name}.done"))).expect("its end written");
-        let fields: Vec<String> = done.split_whitespace().map(str::to_owned).collect();
-        (fields[0].clone(), fields[2].clone())
-    };
+    let done = |name: &str| ended_as(here, name);
     let ended = |status: &str, peak: &str| (status.to_owned(), peak.to_owned());
     assert_eq!(done("measured"), ended("0", "4"), "the most it held");
     assert_eq!(done("killed"), ended("1", "-"), "cut short: not kept");
     assert_eq!(done("survived"), ended("0", "-"), "cut short: not kept");
     assert_eq!(done("unmade"), ended("0", "-"), "not known to be whole");
     assert_eq!(done("spared"), ended("0", "0"), "nothing held");
+    // The kernel's most beside it, on its second line: read wherever the
+    // groups are there, a test killed for memory among them, as what was
+    // charged, never kept as a need.
+    assert_eq!(kernel(here, "measured"), format!("{} 11", super::PEAK));
+    assert_eq!(kernel(here, "killed"), "kernel-peak 11");
+    assert_eq!(kernel(here, "unmade"), "kernel-peak -", "no groups");
+    assert_eq!(kernel(here, "spared"), "kernel-peak -", "its most not read");
     assert_eq!(
         std::fs::read_to_string(here.join("measured.born")).expect("born through the driver"),
         "measured\n"
@@ -598,9 +625,14 @@ fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
             "1"
         );
     }
-    // The stage's display says each kill and each count it cannot read.
+    // The stage's display says each kill and each count it cannot read,
+    // and each test's held measure beside the kernel's most as it ends.
     let status = kept.status();
     for line in [
+        "measured: held 4 MiB, kernel peak 11 MiB".to_owned(),
+        "killed: held not known, kernel peak 11 MiB".to_owned(),
+        "unmade: held not known, kernel peak not known".to_owned(),
+        "spared: held 0 MiB, kernel peak not known".to_owned(),
         format!("killed: {}", said("killed").lines().nth(1).expect("said")),
         format!(
             "survived: {}",
@@ -897,7 +929,7 @@ fn a_program_that_cannot_start_a_broker_that_cannot_listen_and_an_unwritable_res
     );
     assert_eq!(
         std::fs::read_to_string(here.join("a.done")).expect("written"),
-        format!("{UNSTARTED} 0 - 0\n")
+        format!("{UNSTARTED} 0 - 0\nkernel-peak -\n")
     );
     assert!(
         std::fs::read_to_string(here.join("a.log"))
