@@ -161,7 +161,6 @@ fn a_key_swapped_on_its_way_is_refused_where_the_recovery_key_admits() {
     let (ok, said) = run(
         &at,
         &[
-            "--yes",
             "init",
             "--people=4",
             "--organisation=Example office",
@@ -218,14 +217,31 @@ fn a_key_given_without_its_fingerprint_where_nobody_is_asked_is_refused() {
     let mallory_s = mallory.fingerprint();
     let before = every_file(&at);
 
-    let (ok, said) = bert_added(&at, &mallory, &[]);
+    // No terminal: the passphrase from the file its flag names, nothing
+    // typed (CLI-026).
+    let (_held, passphrase) = super::common::passphrase_file(PHRASE);
+    let key = mallory.to_string();
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "add",
+            "bert",
+            "--right=full",
+            "--mail=bert@example.org",
+            "--key",
+            &key,
+            "--passphrase-file",
+            &passphrase.display().to_string(),
+        ],
+        &[],
+    );
     assert!(
         !ok && said.contains(&mallory_s) && said.contains("--fingerprint"),
         "{said}"
     );
     assert!(every_file(&at) == before, "nothing written");
 
-    let key = mallory.to_string();
     let (ok, said) = run(
         &at,
         &[

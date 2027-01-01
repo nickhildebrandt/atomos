@@ -39,6 +39,9 @@ atomos-namespace = { workspace = true }
 # The bytes a step has moved, written for a person by the one writer of a
 # quantity (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
+# A disclosure's texts and its frame in secret memory, wiped when they go: the
+# recovery key's words, shown once (decision 0156, CLI-044).
+atomos-secret = { workspace = true }
 # How wide the terminal is, as the kernel says (TIOCGWINSZ; decision
 # 0125), through the leaf beneath atomos-syscall, so that every tool -- the
 # CI's driver among them -- shows its work while atomos-syscall does not

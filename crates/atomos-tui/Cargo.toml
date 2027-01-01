@@ -14,21 +14,45 @@ domain = "foundation"
 [package.metadata.atomos.origin]
 kind = "own"
 
+# A secret typed on a pseudo-terminal, the program that asks this binary
+# started again: asked in its main thread, as `atomos` asks, which a libtest
+# harness, running each test in a thread of its own, could not.
+[[test]]
+harness = false
+name = "prompt"
+
 [dependencies]
+# The terminal's signals held while the echo is off by the one hold of
+# signals for a scope -- made only where every other thread blocks them,
+# the mask put back exactly -- and waited for beside the terminal
+# (decision 0149, amended 2026-12-30).
+atomos-event-loop = { workspace = true }
 # A secret typed at the terminal is held in the one box: wiped when it goes
 # and never printed (decision 0156).
 atomos-secret = { workspace = true }
 # A line read from its descriptor a byte at a time, so that nothing typed
-# waits in a buffer that is not wiped.
+# waits in a buffer that is not wiped; and the threads' mask, read and
+# blocked apart.
 atomos-syscall = { workspace = true }
-# The terminal's echo, turned off while a secret is typed: decision 0028.
+# The terminal's echo, turned off while a secret is typed (decision 0028),
+# and the terminal's signals: what each does, and raised again.
 atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# How long a test waits for what a pseudo-terminal passes on: one of the
-# test kit's categories (CONTRIBUTING.md §7, §5d rule 35).
+# A refusal said whole, with the causes under it (§5d rule 16).
+atomos-error = { workspace = true }
+# The tests the `harness = false` target lists and runs, on the main
+# thread the prompt asks on (decision 0104).
+atomos-test-harness = { workspace = true }
+# How long a test waits for the program it starts, and the one way it
+# starts one (§5d rule 31).
 atomos-testkit = { workspace = true }
+# Any secret's file read back as written: one line whatever ends it, more
+# than one refused, and more than a secret holds refused (§7).
+proptest = { workspace = true }
+# A secret's file, in a directory removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

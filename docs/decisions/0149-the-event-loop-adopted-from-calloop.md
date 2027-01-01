@@ -543,6 +543,50 @@ coordinator ruled one store, chosen by measurement (block oneserving).
   clock its case moves (code 15), and holds each timer to the exact
   deadline the case reckons, fired at the first dispatch that reaches it.
 
+## Amendment of 2026-12-30 (block clisecrets3; roadmap M3.296): signals held for a scope
+
+A secret's prompt (`atomos-tui`, REQ-VAULT-370) must keep the terminal's
+signals from acting while the echo is off and, when one comes, put the
+terminal back first and then let the signal act as the program had it:
+`SIGINT` ends the program, `SIGTSTP` stops it and the prompt asks again once
+it is continued. `Signals` cannot be that hold. It is made only in a process
+of one thread, and `atomos` runs its display's indicator thread while it
+asks. And it never lifts its block, while the prompt has to lift exactly what
+it blocked once the terminal is back. The prompt had laid a signalfd and a
+poll of its own beside the loop's. The coordinator's ruling of 2026-12-30
+(coretech-r83 D-8: nothing newly doubled lands) gives that hold to the loop
+instead, as a second form beside `Signals`:
+
+- **`ScopedSignals`** blocks its set in the calling thread for the scope of
+  the value, reads the signals it blocked from a signalfd of its own, and
+  puts back exactly the mask it found when it goes: what it blocked is
+  lifted, so that a signal that came and was not read acts then, as it
+  would have. A signal of the set the thread blocked before is the
+  caller's: it is neither read nor lifted.
+- **It is made only where every other thread of the process blocks each
+  signal of its set already**, read from each thread's `SigBlk` in
+  `/proc/self/task` (proc(5)), never assumed. A thread that does not block
+  one is `Error::Unblocked`, naming the thread and the signal, because the
+  kernel would hand it a signal sent to the process and its default action
+  would run there. A thread that ended is passed over. A program that
+  prompts starts its other threads with the set blocked
+  (`atomos_tui::apart`); the hold proves it rather than believes it. The
+  rule of one thread stays `Signals`' own: a program's whole life is not a
+  scope.
+- **One scope a thread at a time.** A second made while one lives would
+  find the first's block and put it back with its own, so it is refused
+  (`Error::Nested`). The value is `!Send`, since the mask it puts back is
+  the making thread's.
+- **Waited for beside one more descriptor**
+  (`ScopedSignals::waited_beside`), with no loop made: the prompt waits for
+  the terminal and its signals in one `poll(2)`, and a wait an unrelated
+  handler interrupts is taken up again.
+
+`atomos-tui` lays no signalfd of its own any more. Its tests, and the
+loop's (a property over the mask before and after, a nested scope refused,
+and a breaker with a second thread that does not block), trace to
+REQ-SYSCALL-130 and REQ-VAULT-370.
+
 ## Amendment of 2026-12-31: a wait's end handed as a moment, and an entry moved in one step
 
 Decision 0381's bar -- atomos-reactor under 3 % of requests a processor

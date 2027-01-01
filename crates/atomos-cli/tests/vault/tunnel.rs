@@ -143,7 +143,12 @@ fn a_second_device_is_let_in_and_taken_out_again(at: &Path) {
         std::fs::read_to_string(&project).expect("the project"),
         before
     );
-    let (ok, said) = run(at, &[&phone[..], &["split", "--dry-run"][..]].concat(), &[]);
+    // Rehearsed where nobody types: its passphrase's file named, as its run
+    // would need it, and never read (CLI-060).
+    let (_held, phrase) = common::passphrase_file(PHRASE);
+    let phrase = phrase.to_str().expect("a path of text");
+    let rehearsal = ["split", "--dry-run", "--passphrase-file", phrase];
+    let (ok, said) = run(at, &[&phone[..], &rehearsal[..]].concat(), &[]);
     assert!(
         ok && said.contains("Device not let in: a dry run"),
         "{said}"
