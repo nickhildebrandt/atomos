@@ -1,0 +1,4 @@
+edges:
+  the driving computer observes machine runner: it pushes to it, and waits for it (driver, machines)
+interrupted, every machine present:
+  runner:

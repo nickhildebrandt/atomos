@@ -1,0 +1,39 @@
+edges:
+  machine files requires network berlin-office: the network, its names, its clock, its way out, the way to the network's other machines (introduce, networks.network)
+  machine laptop requires network berlin-office: the network, its address, its names, its clock, its way out, the way to the network's other machines (introduce, networks.network)
+  network berlin-office runs on machine gw-berlin: gw-berlin provides berlin-office (networks, networks.role)
+  network vienna-office runs on machine gw-vienna: gw-vienna provides vienna-office (networks, networks.role)
+  network zurich-office runs on machine gw-zurich: gw-zurich provides zurich-office (networks, networks.role)
+  link berlin-vienna runs on machine gw-berlin: gw-berlin ends it (links, links.between)
+  link berlin-vienna runs on machine gw-vienna: gw-vienna ends it (links, links.between)
+  link berlin-zurich runs on machine gw-berlin: gw-berlin ends it (links, links.between)
+  link berlin-zurich runs on machine gw-zurich: gw-zurich ends it (links, links.between)
+  the people of berlin-office at berlin requires network berlin-office: their addresses from its pool, their names, their route and their time (networks, networks.dhcp)
+  the people of vienna-office at vienna requires network vienna-office: their addresses from its pool, their names, their route and their time (networks, networks.dhcp)
+  the people of zurich-office at zurich requires network zurich-office: their addresses from its pool, their names, their route and their time (networks, networks.dhcp)
+  the Management Plane runs on machine files: the plane's machine, whole (plane, plane)
+  the Management Plane observes machine files: it manages it, and works on through a brief absence (plane, plane)
+  the Management Plane observes machine gw-berlin: it manages it, and works on through a brief absence (plane, plane)
+  the Management Plane observes machine gw-vienna: it manages it, and works on through a brief absence (plane, plane)
+  the Management Plane observes machine gw-zurich: it manages it, and works on through a brief absence (plane, plane)
+  the Management Plane observes machine laptop: it manages it, and works on through a brief absence (plane, plane)
+  the driving computer observes machine files: it pushes to it, and waits for it (driver, machines)
+  the driving computer observes machine gw-berlin: it pushes to it, and waits for it (driver, machines)
+  the driving computer observes machine gw-vienna: it pushes to it, and waits for it (driver, machines)
+  the driving computer observes machine gw-zurich: it pushes to it, and waits for it (driver, machines)
+  the driving computer observes machine laptop: it pushes to it, and waits for it (driver, machines)
+interrupted, every machine present:
+  files:
+  gw-berlin:
+    machine files: machine files requires network berlin-office: the network, its names, its clock, its way out, the way to the network's other machines (introduce, networks.network); network berlin-office runs on machine gw-berlin: gw-berlin provides berlin-office (networks, networks.role)
+    machine gw-vienna: link berlin-vienna runs on machine gw-berlin: gw-berlin ends it (links, links.between)
+    machine gw-zurich: link berlin-zurich runs on machine gw-berlin: gw-berlin ends it (links, links.between)
+    machine laptop: machine laptop requires network berlin-office: the network, its address, its names, its clock, its way out, the way to the network's other machines (introduce, networks.network); network berlin-office runs on machine gw-berlin: gw-berlin provides berlin-office (networks, networks.role)
+    the people of site berlin: the people of berlin-office at berlin requires network berlin-office: their addresses from its pool, their names, their route and their time (networks, networks.dhcp); network berlin-office runs on machine gw-berlin: gw-berlin provides berlin-office (networks, networks.role)
+  gw-vienna:
+    machine gw-berlin: link berlin-vienna runs on machine gw-vienna: gw-vienna ends it (links, links.between)
+    the people of site vienna: the people of vienna-office at vienna requires network vienna-office: their addresses from its pool, their names, their route and their time (networks, networks.dhcp); network vienna-office runs on machine gw-vienna: gw-vienna provides vienna-office (networks, networks.role)
+  gw-zurich:
+    machine gw-berlin: link berlin-zurich runs on machine gw-zurich: gw-zurich ends it (links, links.between)
+    the people of site zurich: the people of zurich-office at zurich requires network zurich-office: their addresses from its pool, their names, their route and their time (networks, networks.dhcp); network zurich-office runs on machine gw-zurich: gw-zurich provides zurich-office (networks, networks.role)
+  laptop:
