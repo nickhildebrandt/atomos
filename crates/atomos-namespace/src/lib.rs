@@ -471,8 +471,20 @@ pub const fn is_within(text: &str, namespace: &str) -> bool {
     check(text, namespace).is_ok()
 }
 
-/// Whether `one` and `other` are the same bytes.
-const fn same(one: &[u8], other: &[u8]) -> bool {
+/// Whether `one` and `other` are the same bytes: `==` of two byte strings
+/// where a constant asks it, which the slices' own `==` cannot be yet -- a
+/// name compared with a list of names as the program is compiled. Here
+/// once for every crate that does so; a text is compared by its
+/// `as_bytes()`.
+///
+/// ```
+/// const LISTED: bool = atomos_namespace::same(b"Power", "Power".as_bytes());
+///
+/// assert!(LISTED);
+/// assert!(!atomos_namespace::same(b"Power", b"Powers"));
+/// ```
+#[must_use]
+pub const fn same(one: &[u8], other: &[u8]) -> bool {
     if one.len() != other.len() {
         return false;
     }
@@ -488,17 +500,9 @@ const fn same(one: &[u8], other: &[u8]) -> bool {
 
 /// Whether `name` begins with `namespace` and a dot.
 const fn begins_with_namespace(name: &[u8], namespace: &[u8]) -> bool {
-    if name.len() <= namespace.len() || name[namespace.len()] != b'.' {
-        return false;
-    }
-    let mut index = 0;
-    while index < namespace.len() {
-        if name[index] != namespace[index] {
-            return false;
-        }
-        index += 1;
-    }
-    true
+    name.len() > namespace.len()
+        && name[namespace.len()] == b'.'
+        && same(name.split_at(namespace.len()).0, namespace)
 }
 
 /// Whether every element of `name` between its dots is an ASCII letter or
@@ -629,7 +633,7 @@ mod tests {
 
     use super::{
         ADDRESS, DOMAIN, LONGEST, LONGEST_QUALIFIED, REVERSE_DOMAIN, Refusal, ReverseDomainName,
-        Standard, check, is_within, qualified,
+        Standard, check, is_within, qualified, same,
     };
 
     /// An element of the grammar: a letter or an underscore, then
@@ -942,6 +946,32 @@ mod tests {
         let _ = ReverseDomainName::standard(Standard::FreeDesktop, std::hint::black_box(text));
     }
 
+    /// Verifies: REQ-NAMESPACE-17. Technique: partition -- equal, unequal
+    /// at the first, a middle and the last byte, a prefix of the other
+    /// either way, and both empty -- and boundary, the lengths one apart.
+    /// Oracle: specification, the slices' own `==`.
+    #[test]
+    fn two_byte_strings_are_the_same_where_they_are_equal_and_as_long() {
+        const IN_A_CONSTANT: [bool; 2] = [
+            same(b"de.ts13.atomos", REVERSE_DOMAIN.as_bytes()),
+            same(b"de.ts13.atomos", DOMAIN.as_bytes()),
+        ];
+        assert_eq!(IN_A_CONSTANT, [true, false]);
+        for (one, other, wanted) in [
+            (&b"Power"[..], &b"Power"[..], true),
+            (b"", b"", true),
+            (b"Power", b"power", false),
+            (b"Power", b"Pewer", false),
+            (b"Power", b"Powel", false),
+            (b"Power", b"Powers", false),
+            (b"Powers", b"Power", false),
+            (b"", b"P", false),
+        ] {
+            assert_eq!(same(one, other), wanted, "{one:?} {other:?}");
+            assert_eq!(same(one, other), one == other, "{one:?} {other:?}");
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-NAMESPACE-2. Technique: property, every suffix of
@@ -956,6 +986,18 @@ mod tests {
             prop_assert!(is_within(&text, REVERSE_DOMAIN));
             let leaked: &'static str = Box::leak(text.clone().into_boxed_str());
             prop_assert_eq!(ReverseDomainName::atomos(leaked).word(), text.as_str());
+        }
+
+        /// Verifies: REQ-NAMESPACE-17. Technique: property, any two byte
+        /// strings, and one beside a copy of itself. Oracle: specification,
+        /// the slices' own `==`.
+        #[test]
+        fn two_byte_strings_are_the_same_exactly_where_they_are_equal(
+            one in prop::collection::vec(any::<u8>(), 0..8),
+            other in prop::collection::vec(any::<u8>(), 0..8),
+        ) {
+            prop_assert_eq!(same(&one, &other), one == other);
+            prop_assert!(same(&one, &one.clone()));
         }
 
         /// Verifies: REQ-NAMESPACE-2. Technique: property, arbitrary text.

@@ -1836,20 +1836,6 @@ mod tests {
         );
     }
 
-    /// `from`'s files, and those of its directories, copied into `to`.
-    fn copied(from: &Path, to: &Path) {
-        for entry in std::fs::read_dir(from).expect("the example") {
-            let path = entry.expect("an entry").path();
-            let into = to.join(path.file_name().expect("a name"));
-            if path.is_dir() {
-                std::fs::create_dir(&into).expect("a directory");
-                copied(&path, &into);
-            } else {
-                std::fs::copy(&path, &into).expect("copied");
-            }
-        }
-    }
-
     /// The users a vault-held issuing intermediate may have (decision 0392
     /// point 2, as amended 2027-01-01; a debt against Q-343 and Q-489 until
     /// the intermediate is born in the machine's TPM, M4.207), each as the
@@ -1987,7 +1973,7 @@ mod tests {
             .prefix("atomos-derived-example-")
             .tempdir()
             .expect("a directory of the test's own");
-        copied(example, at.path());
+        atomos_testkit::tree::copied(example, at.path());
         let project = at.path().join(atomos_config::project::FILE);
         let key = PrivateKey::generate().expect("a key");
         let mut vault = project::Vault::create(&[key.public().expect("public")]).expect("a vault");

@@ -3372,6 +3372,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
 | crates/atomos-testkit/src/address_space.rs | minor | CONTRIBUTING §5d; M12.112 | a test's work in a process of its own, its address space bounded |
+| crates/atomos-testkit/src/administrators.rs | minor | CONTRIBUTING §5d rule 30 | an administrator's entry as a project's list holds one, for the tests of every crate that lists one |
 | crates/atomos-testkit/src/blocked.rs | minor | CONTRIBUTING §5d rule 44 | the system call a thread sleeps in, as the kernel says it, looked at until it says what a test waits for |
 | crates/atomos-testkit/src/bound.rs | minor | CONTRIBUTING §5d rule 38; roadmap M3.239 | the one shape of a test of a fetcher's body bound: its length read, a byte more refused |
 | crates/atomos-testkit/src/budget/ | major | CONTRIBUTING §5d; REQ-CI-6086 | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage, and the one judgement of an absolute budget: its runs apart, each held to one processor, and whether each had its core to itself |
@@ -3455,6 +3456,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/told.rs | minor | CONTRIBUTING §5d | what a program tells a test through a named pipe |
 | crates/atomos-testkit/src/tpm.rs | minor | CONTRIBUTING §7; M18.4 | a software TPM a test stands up |
 | crates/atomos-testkit/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
+| crates/atomos-testkit/src/tree.rs | minor | CONTRIBUTING §5d rule 30 | a fixture's tree of directories and files copied whole where a test may change it |
 | crates/atomos-testkit/src/udev.rs | critical | REQ-SYSCALL-2; M21.3 | udev's events as a test sends them, the oracle of the reader of udev's group; an error lets a reader pass on messages udev never sends |
 | crates/atomos-testkit/src/uevent.rs | critical | REQ-NETLINK-13; M0.412 | the kernel's announcements as a test sends them, the oracle of the one listener's reader and its filter; an error lets a reader or a filter pass on what the kernel never sends |
 | crates/atomos-testkit/src/uki.rs | minor | M9.84 | the one maker of the UKIs an ESP's tests lay, entries systemd-boot makes of them |

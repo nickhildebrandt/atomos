@@ -6101,7 +6101,10 @@ inherited from the workspace, each by the crate it is:
   start lines and its answers to `--help` and `--version` are read by the
   program's own tree in `atomos-arguments`, atomos's one reader of command
   lines (D-20261223-0659-4), a unit's start lines split as systemd splits
-  them by `atomos-unit-file`, the one reader of unit files. It is never linked
+  them by `atomos-unit-file`, the one reader of unit files. An
+  administrator's entry as a project's list holds one, which the tests of
+  `atomos-config` and of `atomos-cli` both list, is the harness's too
+  (§5d rule 30), made of `atomos-vault`'s one type of it. It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone
