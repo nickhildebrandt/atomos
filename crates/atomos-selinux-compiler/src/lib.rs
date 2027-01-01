@@ -2,9 +2,34 @@
 
 //! atomos's `SELinux` policy compiler: what takes the typed policy model
 //! (atomos-selinux-policy) to the policy an image carries
-//! (D-20261229-2247; [decision 0451]; roadmap M4.329). Only the policy
-//! module is to link it (simpler-r22-2), so that a change of the compiler
-//! moves that step's key alone. Pure: no input or output, no clock.
+//! (D-20261229-2247; [decision 0451]; roadmap M4.327 and M4.329). It
+//! begins with the base every image's policy holds before any program's
+//! part, built here as values of the model ([`base::policy`]); the binary
+//! policy and `file_contexts` (05-cilbinary) and the categories'
+//! constraints (06-cilmls) join it. Only the policy module is to link it
+//! (simpler-r22-2), so that a change of the compiler moves that step's key
+//! alone. Pure: no input or output, no clock.
+//!
+//! The base's one text is the model's print ([`Policy::whole_text`]): what
+//! people review, what its golden holds and what `secilc` compiles in the
+//! oracle's guest (docs/build/selinux-oracle.md) until atomos's own
+//! compiler does.
+//!
+//! ```
+//! use atomos_selinux_policy::{Capability, Statement};
+//!
+//! # fn main() -> Result<(), atomos_selinux_policy::Invalid> {
+//! let base = atomos_selinux_compiler::base::policy()?;
+//! assert!(
+//!     base.statements()
+//!         .any(|statement| *statement == Statement::PolicyCapability(Capability::MemfdClass))
+//! );
+//! assert!(base.whole_text().starts_with("(handleunknown reject)\n(mls true)\n"));
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! What the compiler judges of a policy:
 //!
 //! - **Names resolved as CIL resolves them.** The model holds each
 //!   statement alone; what `secilc` refuses across statements -- a name no
@@ -88,9 +113,11 @@
 //! ```
 //!
 //! [decision 0451]: ../../../docs/decisions/0451-selinux-is-atomos-s-mandatory-access-control.md
+//! [`Policy::whole_text`]: atomos_selinux_policy::Policy::whole_text
 
 #![forbid(unsafe_code)]
 
+pub mod base;
 mod expansion;
 mod levels;
 mod neverallow;

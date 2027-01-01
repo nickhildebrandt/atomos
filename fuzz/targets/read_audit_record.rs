@@ -5,21 +5,29 @@
 //! the kernel's transport and from the audit transport, whose message a
 //! program's own text may fill; the harness on its serial line, a console
 //! anything in the guest may write to (roadmap M4.97; CONTRIBUTING.md 7:
-//! every parser boundary). The records of every enforcer the kernel
-//! records -- `AppArmor`'s, a system-call filter's, Landlock's
-//! (D-20261227-1526-6, roadmap M4.283). A line of tab-separated fields is read as
-//! the audit transport's entry too -- its type, serial, time and message.
-//! What is checked: it reads, says it is no record, or refuses, never
-//! panics; a record read keeps its stamp in its refusal's words; a
-//! refusal of a filter's is the record's call and answer; a declared
-//! refusal of a refusal's own enforcer, wall and object is that refusal;
-//! a filter's call named as the test daemon and the harness name it
-//! (`atomos_syscall::seccomp::name_of`), by its name where the table has
-//! one;
-//! every refusal is said under its enforcer and wall, read alone or among
-//! the rest; a line of the test daemon's transcript that names the records
-//! it passed over (`TESTD excused`) reads back as it is written; and the
-//! runs of serials missing from those read hold none of them, in order.
+//! every parser boundary). The records of every enforcer the kernel records
+//! -- `AppArmor`'s, `SELinux`'s, a system-call filter's, Landlock's
+//! (D-20261227-1526-6, roadmap M4.283, M4.327). A line of tab-separated
+//! fields is read as the audit transport's entry too -- its type, serial,
+//! time and message. What is checked: it reads, says it is no record, or
+//! refuses, never panics; a record read keeps its stamp in its refusal's
+//! words; a refusal of a filter's is the record's call and answer; a
+//! declared refusal of a refusal's own enforcer, wall and object is that
+//! refusal; a filter's call named as the test daemon and the harness name
+//! it (`atomos_syscall::seccomp::name_of`), by its name where the table has
+//! one; every refusal is said under its enforcer and wall, read alone or
+//! among the rest; a line of the test daemon's transcript that names the
+//! records it passed over (`TESTD excused`) reads back as it is written;
+//! and the runs of serials missing from those read hold none of them, in
+//! order.
+//!
+//! `SELinux`'s records among them (roadmap M4.327): a denial the kernel
+//! enforced is a refusal under the refused process's context; one of a
+//! permissive domain, an `auditallow`'s grant and the policy's load
+//! refuse nothing; a record of no verdict `SELinux` says, or without its
+//! `permissive=`, is refused. Its seeds hold `SELinux`'s denial enforced,
+//! one let through by a permissive domain and an `auditallow`'s grant
+//! (`selinux-avc`).
 //!
 //! Checksums: none.
 

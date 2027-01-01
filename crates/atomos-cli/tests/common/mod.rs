@@ -11,6 +11,7 @@ pub(crate) mod guarding;
 pub(crate) mod manual;
 pub(crate) mod recovery;
 pub(crate) mod released;
+pub(crate) mod selinux_first;
 pub(crate) mod summary;
 pub(crate) mod transcript;
 pub(crate) mod variants;
