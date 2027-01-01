@@ -959,7 +959,8 @@ fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out(
     // UKI the project signed, its pool's member (the independent review,
     // finding 1). Technique: scenario, the name typed by the keyboard as a
     // person types it. Oracle: what Setup says, and the disk's ESP read
-    // back -- a machine's ID drawn anew, the operator's settings.
+    // back -- a machine's ID drawn anew, the operator's settings. Escape:
+    // ESC-85, ESC-95.
     let at = workspace();
     let (project, medium, version) = medium(&at);
     let keys = machine_keys(&project, "box");
