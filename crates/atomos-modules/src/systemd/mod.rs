@@ -108,7 +108,7 @@ pub use sealing::{
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
-pub use targets::{Point, Target, point, point_by, target};
+pub use targets::{Point, Reached, Target, point, point_by, reached, reached_at, target};
 pub use timers::{
     Deadline, First, Marked, Timer, Watch, Watched, deadline, marked, marked_by, marked_for,
     marked_for_by, timer, watch, watched_by, written_by_deadline,
@@ -592,7 +592,7 @@ fn what_it_is(service: &Service) -> Part {
             part.directive("FailureAction", "halt");
         }
         Failing::FallsBack => {
-            part.directive("OnFailure", atomos_config::schema::update::FALLBACK);
+            part.directive("OnFailure", atomos_config::schema::update::CHECK_FAILED);
         }
     }
     if service.program.succeeding == Succeeding::Restarts {

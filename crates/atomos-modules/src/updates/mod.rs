@@ -563,6 +563,7 @@ fn units_step(config: &Config, published: &Published) -> Step {
         .into_iter()
         .chain(systemd::made_a_boot_check(&FLOOR_CHECKED))
         .chain(systemd::marked_by(units::trial_restart().target))
+        .chain([systemd::reached_at(units::check_failed().name)])
     {
         step = step.writes(place);
     }
@@ -570,7 +571,8 @@ fn units_step(config: &Config, published: &Published) -> Step {
 }
 
 /// What [`units_step`] writes: the updater's units, the fallback's
-/// deadline, the minimum's read made a check of the boot's assessment
+/// deadline and the target a check that fails reaches, which wants the
+/// fallback, the minimum's read made a check of the boot's assessment
 /// (decision 0078) -- whose failure for good falls back as every check's
 /// does -- the slots' udev rules, the two drop-ins laid over a unit that
 /// stops the machine, and over emergency and rescue mode, on a counted boot
@@ -609,6 +611,7 @@ fn units_written(step: &Step, build: &mut Build<'_>, listened: &[String]) -> Res
     }
     systemd::deadline(build.image, ID, &units::fallback_deadline())?;
     systemd::marked(build.image, ID, &units::trial_restart())?;
+    systemd::reached(build.image, &units::check_failed())?;
     systemd::boot_check(build.image, ID, &FLOOR_CHECKED, Failed::declared(step)?)?;
     systemd::carried(
         build.image,

@@ -420,9 +420,10 @@ never a halt:
   no NTS of its own while its certificate is not given (the coordinator's
   ruling of 2026-12-24 on Q-499).
 - **A version on trial** (decision 0067). The gate's failure starts
-  `atomos-update-fallback.service` at once (its `OnFailure=` where an
-  administrator signs the machine's versions; decision 0152 §7 as amended
-  2026-12-26), which counts a try off and starts the machine again, so a
+  `atomos-update-fallback.service` at once (its `OnFailure=`, where an
+  administrator signs the machine's versions, names
+  `atomos-update-check-failed.target`, which wants the fallback; decision
+  0152 §7 as amended 2026-12-26), which counts a try off and starts the machine again, so a
   version on trial whose vault does not open falls back to the one before -- which may
   well open it, where the machine is reachable only at its console while
   the vault is shut. The one exception is the machine's measured state:
@@ -803,7 +804,7 @@ mechanism stage.
 | `vault:held_open/<way>` | L3 | The keyring says the vault is open ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md)) |
 | `vault:opened_by/<way>` | L2 | Its unit opens it the configured way, told the keyboard layout first where a person is asked |
 | `vault:not_opened_stops_itself/<way>` | L2 | A vault that does not open stops what needs a secret and nothing else: the keyring's unit has no `FailureAction=`, systemd's default `none` ([decision 0152](../decisions/0152-layer-isolation.md), which replaced the halt of decision 0031; Q-499). Broken by `FailureAction=halt` |
-| `vault:not_opened_falls_back/<way>` | L2 | Where the version is on trial, a vault that does not open for a cause of the version's starts the version before: the vault's gate's `OnFailure=` names `atomos-update-fallback.service` (decision 0067; decision 0152 §7 as amended 2026-12-26). Broken by the gate's `OnFailure=` line taken out of its unit (a drop-in cannot take a dependency away), and the unit put back |
+| `vault:not_opened_falls_back/<way>` | L2 | Where the version is on trial, a vault that does not open for a cause of the version's starts the version before: the vault's gate's `OnFailure=` names `atomos-update-check-failed.target`, which wants `atomos-update-fallback.service` (decision 0067; decision 0152 §7 as amended 2026-12-26). Broken by the gate's `OnFailure=` line taken out of its unit (a drop-in cannot take a dependency away), and the unit put back |
 | `vault:network_never_waits/<way>` | L2 | The network never waits for a person at the console: the unit is ordered before none of the units the network is up by: what owns the links -- `NetworkManager.service`, or `atomos-network-manager.service` on an image of the preview (decision 0338) -- and the network's targets (decision 0152). Broken by `Before=` that unit |
 | `vault:serves_without/<unit>` | L2 | What needs no secret runs whether the vault opened or not (Q-499): what owns the links (`NetworkManager.service`, or `atomos-network-manager.service` on an image of the preview, decision 0338) and `nftables.service` where the machine has networks, `unbound.service` where it serves one -- `systemctl show --property=Requires --property=After` names no `atomos-vault-opened.service`; broken by a drop-in that puts the unit behind it |
 | `vault:asked_on_the_serial_line/passphrase` | L3 | On a machine a person opens by its passphrase whose kernel's console is its screen -- every target but a virtual machine, whose console is the serial line (Q-075) -- the path unit `atomos-ask-password-serial.path`, which starts systemd's agent of the first serial line while a question is there, watches for the keyring's question for as long as the machine runs: `systemctl show --property=ActiveState` says `ActiveState=active` -- or, where the machine has no first serial line, `/dev/ttyS0` absent, the path unit was skipped by its own condition (`ConditionResult=no`, the condition evaluated: `ConditionTimestamp=` set); skipped although the line is there, or never tried, fails ([decision 0031](../decisions/0031-the-vault-opened-at-boot.md), Q-115). A test asks it of the machine as it ships, its first serial line its own (archreview-r9 item 3), and types the passphrase there. Broken by stopping the path unit |

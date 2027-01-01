@@ -61,7 +61,8 @@ const NETWORK: [&str; 4] = [
 ///   are counted and whose updater keeps a fallback: a version on trial
 ///   whose vault does not open for a cause of the version's starts the
 ///   version before (decision 0067) -- the vault's gate's `OnFailure=`
-///   names the fallback; the keyring stays up, and fails no more.
+///   names the target that wants the fallback; the keyring stays up, and
+///   fails no more.
 /// - `vault:network_never_waits`: the network never waits for a person at
 ///   the console: the keyring is ordered before none of the units the
 ///   network is up by -- `links`, the unit of what owns the links, and
@@ -72,7 +73,7 @@ fn not_opened(
     falls_back: bool,
     links: &str,
 ) -> Vec<Expectation> {
-    use crate::schema::update::FALLBACK;
+    use crate::schema::update::CHECK_FAILED;
     let claim = |id: &str, breaker: Breaker, script: String| Expectation {
         breaker,
         id: format!("vault:{id}/{way}"),
@@ -107,9 +108,10 @@ fn not_opened(
                 outcome: Outcome::Otherwise,
             },
             format!(
-                "case \" $(systemctl show -P OnFailure {OPENED_UNIT}) \" in *\" {FALLBACK} \"*) ;; \
-                 *) echo \"{OPENED_UNIT} does not start {FALLBACK} where it fails: a version on \
-                 trial whose vault does not open is kept\"; exit 1;; esac"
+                "case \" $(systemctl show -P OnFailure {OPENED_UNIT}) \" in \
+                 *\" {CHECK_FAILED} \"*) ;; \
+                 *) echo \"{OPENED_UNIT} does not reach {CHECK_FAILED} where it fails: a \
+                 version on trial whose vault does not open is kept\"; exit 1;; esac"
             ),
         ));
     }

@@ -4,7 +4,8 @@
 //! (`systemd.unit=`), as atomos Setup's is (decision 0260), and so isolated
 //! to -- what it requires runs, and nothing else of the image's. And a
 //! target no boot starts into ([`Point`]): a point of the start other units
-//! are ordered by or stopped at, which runs nothing itself.
+//! are ordered by or stopped at, which runs nothing itself; and one reached
+//! as something happens, which starts what wants it ([`Reached`]).
 
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
@@ -203,12 +204,137 @@ pub fn point_by(name: &str) -> Place {
     Place::path(format!("{DIRECTORY}/{name}"))
 }
 
+/// A target of atomos's own that something reaches as it happens -- a path
+/// unit as a file comes ([`super::Marked`]), a unit's `OnFailure=` as it
+/// fails -- and that starts what wants it (`WantedBy=`, each service's
+/// own), and nothing else: no requirement, no ordering of its own beside
+/// what systemd's default dependencies of a target add (`Conflicts=` the
+/// shutdown, and `After=` what it wants where that keeps its own default
+/// dependencies).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reached<'a> {
+    /// Its unit's name: `atomos-update-check-failed.target`.
+    pub name: &'a str,
+    /// What it is, for whoever reads `systemctl`.
+    pub description: &'a str,
+    /// Why, in one line, for the build log and whoever reads the image.
+    pub because: &'a str,
+}
+
+/// Where [`reached`] writes the target `name`: what a step that writes one
+/// says it writes.
+#[must_use]
+pub fn reached_at(name: &str) -> Place {
+    Place::path(format!("{DIRECTORY}/{name}"))
+}
+
+/// Write a [`Reached`] target: its description alone.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is not a target's, or a
+/// description or reason that is not one line a unit says as it is;
+/// [`Error::Tree`], naming the unit.
+pub fn reached(rootfs: &mut Rootfs, target: &Reached<'_>) -> Result<(), Error> {
+    if !(unit_name(target.name) && target.name.ends_with(".target")) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the target {}: not a target's name", target.name),
+        });
+    }
+    if let Some(line) = [target.description, target.because]
+        .into_iter()
+        .find(|line| !sayable_value(line) || line.contains('%'))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the target {}: {line:?} is not one line a unit says as it is",
+                target.name
+            ),
+        });
+    }
+    let mut part = Part::new("Unit");
+    part.directive("Description", target.description);
+    let mut unit = Unit::new();
+    unit.push(part);
+    let contents = super::text_or_refusal(&unit, &format!("the target {}", target.name))?;
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{}", target.name),
+            contents,
+            because: target.because.to_owned(),
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_modulekit::module::Error;
     use atomos_modulekit::rootfs::Rootfs;
 
-    use super::{Point, Target, point, target};
+    use super::{Point, Reached, Target, point, reached, reached_at, target};
+
+    /// Requirement: a target reached by what happens starts what wants it
+    /// and says nothing else (systemd.target(5): its default dependencies
+    /// add the rest). Technique: specification-based check
+    /// of the written unit, and equivalence classes of the refusals.
+    /// Oracle: systemd.target(5), systemd.unit(5).
+    #[test]
+    fn a_reached_target_says_its_description_alone_and_refuses_what_it_cannot_say() {
+        let given = Reached {
+            name: "atomos-x-failed.target",
+            description: "A check failed",
+            because: "a test",
+        };
+        let mut rootfs = Rootfs::new();
+        reached(&mut rootfs, &given).expect("written");
+        let place = reached_at(given.name);
+        let text = String::from_utf8(
+            rootfs
+                .read("/etc/systemd/system/atomos-x-failed.target")
+                .expect("written")
+                .to_vec(),
+        )
+        .expect("text");
+        assert!(format!("{place:?}").contains("etc/systemd/system/atomos-x-failed.target"));
+        assert!(text.starts_with("# Written by atomos: a test.\n"), "{text}");
+        let directives: Vec<&str> = text
+            .lines()
+            .filter(|line| !line.starts_with('#') && line.contains('='))
+            .collect();
+        assert_eq!(directives, ["Description=A check failed"]);
+        for (refused, said) in [
+            (
+                Reached {
+                    name: "atomos-x.service",
+                    ..given
+                },
+                "not a target's name",
+            ),
+            (
+                Reached {
+                    description: "two\nlines",
+                    ..given
+                },
+                "is not one line",
+            ),
+            (
+                Reached {
+                    because: "100%",
+                    ..given
+                },
+                "is not one line",
+            ),
+        ] {
+            let mut rootfs = Rootfs::new();
+            let error = reached(&mut rootfs, &refused).expect_err("refused");
+            let text = atomos_error::said(&error);
+            assert!(text.contains(said) && text.contains(refused.name), "{text}");
+            assert!(rootfs.entries().is_empty(), "{text}");
+        }
+    }
 
     fn rescue_like<'a>() -> Target<'a> {
         Target {
