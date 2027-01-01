@@ -404,6 +404,7 @@ pub(crate) const WITHOUT_ITS_VAULT: &[(&str, &str)] = &[
         "the resolver's front over TLS is given no certificate by the keyring, and does not \
          start: the networks are answered over plain DNS alone",
     ),
+    ("dns:answered_over_tls/", "so nothing is answered over TLS"),
     (
         "time:answers/vpn",
         "the clock is kept and served, but not on the tunnels, which are not up",

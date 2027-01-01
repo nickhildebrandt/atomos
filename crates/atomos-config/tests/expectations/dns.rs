@@ -682,4 +682,40 @@ fn a_frame_for_the_loopback_is_claimed_a_martian_of_a_router_alone() {
             .iter()
             .any(|claim| claim.id.starts_with("dns:proxied_frames_martian"))
     );
+    // The front asked itself over TLS on each network it serves, typed: its
+    // name there asked of its address there, the certificate proving the
+    // name, the answer that address; broken by the resolver stopped, the
+    // front's connection closed unanswered. None where nothing is served.
+    let asked = router
+        .iter()
+        .find(|claim| claim.id == "dns:answered_over_tls/lan")
+        .expect("the front asked over TLS");
+    assert_eq!(asked.level, Level::Four);
+    let Check::ResolvedHere(atomos_config::expectations::Lookup {
+        name,
+        of: atomos_config::expectations::Resolver::OverTls {
+            address,
+            name: proven,
+        },
+        among,
+    }) = &asked.check
+    else {
+        panic!("{:?}", asked.check);
+    };
+    assert_eq!(address, "192.168.10.1");
+    assert_eq!(proven, name);
+    assert!(name.ends_with(".home.arpa"), "{name}");
+    assert_eq!(among, &[address.clone()]);
+    assert_eq!(
+        asked.breaker,
+        Breaker::Stopped(atomos_config::expectations::Stopped::units(
+            ["unbound.service"],
+            atomos_test_world::answer::Outcome::Refused
+        ))
+    );
+    assert!(
+        !alone
+            .iter()
+            .any(|claim| claim.id.starts_with("dns:answered_over_tls"))
+    );
 }
