@@ -384,6 +384,19 @@ purpose, in one table (`atomos_signer::protocol::Purpose`), each written
 once and never given to another, also after the one it named is gone. A
 kept key is held to its purpose's attributes before it is used.
 
+A caller is waited for five seconds to send its request, from the accept
+on, and five more to take its answer, from when it is written -- never
+over the TPM's work between them, which its own attempts bound: a policy
+session a measurement broke is started again at most thirty times, which
+at a slow start takes longer than the signer waits on a caller
+(REQ-TPM-37); a caller waits thirty seconds for its answer. An operation
+is said done in the journal only once its answer was written; an answer
+that could not be is said lost (`device-signer-answer-lost`), naming the
+caller, the operation and why, and a caller reads a connection ended
+without an answer as that, not as an answer cut short. Nothing of a lost
+answer stays -- the signer keeps no state, and its operations none in the
+TPM -- so a caller that asks again is answered anew.
+
 The request is one record of a versioned, bounded format
 (`atomos_signer::protocol`), its reader fuzzed. Who may ask what is a list
 the image carries, `/usr/lib/atomos/signer/admitted` -- one line per unit of
