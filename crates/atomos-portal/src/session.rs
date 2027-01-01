@@ -5,13 +5,13 @@
 //! a screen cast, a location followed, shortcuts held -- the one module
 //! through which every such portal keeps them.
 //!
-//! **What a session is.** A portal's `CreateSession` makes a session
-//! object, at a path whose last element the caller names in its options
-//! (`session_handle_token`, [`TOKEN`]; the path and the token's grammar
-//! are [`crate::handle`]'s), and the portal's later methods name the
-//! session by that path. It ends when its caller closes it (`Close`), when
-//! the portal ends it -- and says so, `Closed(a{sv} details)`, to the
-//! caller alone --, or when its caller leaves the bus.
+//! **What a session is** is the protocol's, written once for the portal
+//! and its client in `atomos_portal_interface::session`: an object at the
+//! path the caller's token makes, which a portal's `CreateSession` makes
+//! and its later methods name, with its lifetime -- closed by its caller,
+//! ended by the portal with `Closed(a{sv} details)` to the caller alone, or
+//! with its caller's departure -- and the signals of its interface, which
+//! go to its holder alone ([`Sessions::tell`]).
 //!
 //! **Whose.** A session is bound to the connection that made it and to the
 //! app that connection was told as, by its pidfd ([`crate::caller`]). A
@@ -39,24 +39,13 @@ use atomos_dbus::message::{self, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::specified::{PROPERTY_READ_ONLY, UNKNOWN_INTERFACE, UNKNOWN_PROPERTY};
 use atomos_dbus::value::{Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
+use atomos_portal_interface::handle::Kind;
+use atomos_portal_interface::session::{self, CLOSED, INTERFACE, TOKEN, VERSION};
 
 use crate::call::SessionMethod;
 use crate::caller::Caller;
 use crate::handle::{self, Answered, Error, Handles};
-
-/// The interface of a session's object.
-pub const INTERFACE: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Session");
-
-/// The path every session's object lies below.
-pub const ROOT: &str = "/org/freedesktop/portal/desktop/session";
-
-/// The option a caller names its session's token by.
-pub const TOKEN: &str = "session_handle_token";
-
-/// The version of the Session interface served.
-pub const VERSION: u32 = 1;
 
 /// What introspection of a session's object answers.
 pub const INTROSPECTION: &str = include_str!("../data/introspection/session.xml");
@@ -73,7 +62,7 @@ impl<S> Sessions<S> {
     #[must_use]
     pub(crate) const fn new() -> Self {
         Self {
-            handles: Handles::new(ROOT),
+            handles: Handles::new(Kind::Session),
         }
     }
 
@@ -83,7 +72,7 @@ impl<S> Sessions<S> {
     ///
     /// # Errors
     ///
-    /// [`handle::token`]'s for the option, and [`Error::Unnamed`],
+    /// [`handle::token`]'s for the option, and [`Error::Handle`],
     /// [`Error::Limit`] and [`Error::Live`]; each answered as
     /// [`Error::refusal`] names.
     pub fn open(&mut self, caller: Caller, options: &Array, state: S) -> Result<ObjectPath, Error> {
@@ -121,13 +110,34 @@ impl<S> Sessions<S> {
             return Ok(None);
         };
         let details = Value::Array(Array::variant_dictionary(details));
-        let signal = Message::signal(path, INTERFACE, "Closed")
+        let signal = Message::signal(path, INTERFACE, CLOSED)
             .and_then(|signal| signal.with_destination(&owner.name))
             .and_then(|signal| signal.with_body(vec![details]))?;
         // Written once here, so that a signal that cannot be sent ends
         // nothing.
         signal.encode(NonZeroU32::MIN)?;
         Ok(self.handles.remove(path).map(|(_, state)| (signal, state)))
+    }
+
+    /// The signal `member` of `interface` the portal serving the session at
+    /// `path` says of it, holding `rest` after the session's path: to its
+    /// holder alone -- none where it lives no more.
+    ///
+    /// # Errors
+    ///
+    /// Where the signal cannot be made: a member that breaks its grammar,
+    /// or values that make no body.
+    pub fn tell(
+        &self,
+        path: &str,
+        (interface, member): (ReverseDomainName, &str),
+        rest: Vec<Value>,
+    ) -> Result<Option<Message>, message::Error> {
+        let Some(owner) = self.handles.owner(path) else {
+            return Ok(None);
+        };
+        let session = ObjectPath::read(path).map_err(message::Error::Name)?;
+        session::told(&owner.name, &session, interface, member, rest).map(Some)
     }
 
     /// The answer to `call`, read as `method`, on the session's object at
@@ -210,8 +220,10 @@ mod tests {
     };
     use atomos_dbus::value::{Array, Value};
     use atomos_namespace::ReverseDomainName;
+    use atomos_portal_interface::session::{INTERFACE, ROOT, TOKEN, Told};
+    use atomos_portal_interface::{desktop, handle};
 
-    use super::{INTERFACE, INTROSPECTION, ROOT, Sessions, TOKEN};
+    use super::{INTROSPECTION, Sessions};
     use crate::call::{self, Call};
     use crate::caller::{App, Caller};
     use crate::handle::Error;
@@ -256,6 +268,9 @@ mod tests {
         reply.error_name().map(ToString::to_string)
     }
 
+    /// Verifies: REQ-PERM-176. Technique: decision table (its connection and
+    /// app, another connection, the same told as another app, no session).
+    /// Oracle: specification -- `AccessDenied`, as for none.
     #[test]
     fn a_session_is_held_only_by_its_connection_told_as_its_app() {
         let mut sessions = Sessions::new();
@@ -289,6 +304,9 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-173, REQ-PERM-176. Technique: partition (each of
+    /// its methods, from its caller and from another). Oracle: specification
+    /// -- `Session` version 1.
     #[test]
     fn a_session_answers_its_caller_its_version_and_introspection_and_nobody_else() {
         let mut sessions = Sessions::new();
@@ -376,6 +394,9 @@ mod tests {
         assert_eq!(sessions.owners().into_iter().collect::<Vec<_>>(), [":1.7"]);
     }
 
+    /// Verifies: REQ-PERM-177, REQ-PERM-178. Technique: state transition
+    /// (closed by its caller, ended by the portal). Oracle: specification --
+    /// `Closed` to the caller alone, and none after its `Close`.
     #[test]
     fn its_caller_closes_it_and_the_portal_s_end_says_closed_to_its_caller_alone() {
         let mut sessions = Sessions::new();
@@ -432,6 +453,9 @@ mod tests {
         assert!(sessions.owners().is_empty());
     }
 
+    /// Verifies: REQ-PERM-179. Technique: state transition (departed,
+    /// reconnected). Oracle: specification -- no session survives its
+    /// caller's reconnection.
     #[test]
     fn a_departed_caller_s_sessions_end_and_a_new_connection_holds_none_of_them() {
         let mut sessions = Sessions::new();
@@ -448,6 +472,9 @@ mod tests {
         assert_eq!(sessions.owners().into_iter().collect::<Vec<_>>(), [":1.8"]);
     }
 
+    /// Verifies: REQ-PERM-174, REQ-PERM-175. Technique: partition (its own
+    /// option, a request's, a token that breaks the grammar). Oracle:
+    /// specification -- `session_handle_token`.
     #[test]
     fn a_session_s_token_option_is_its_own_and_its_grammar_held() {
         let mut sessions = Sessions::new();
@@ -459,7 +486,7 @@ mod tests {
         assert_eq!(&*issued, "/org/freedesktop/portal/desktop/session/1_7/t1");
         assert_eq!(
             sessions.open(caller(":1.7", App::Host), &token("a.b"), ()),
-            Err(Error::Character('.'))
+            Err(Error::Handle(handle::Error::Character('.')))
         );
         // Details nested past the 64 containers a message may hold.
         let mut deep = Value::from(1_u32);
@@ -473,5 +500,42 @@ mod tests {
         );
         assert_eq!(sessions.owners().len(), 1);
         assert!(matches!(sessions.end(&issued, Vec::new()), Ok(Some(_))));
+    }
+
+    /// Requirement: a session's interface signal goes to its holder alone
+    /// and names the session first (a session's lifetime,
+    /// `atomos_portal_interface::session`). Technique: state transition
+    /// (live, ended). Oracle: specification -- Location's
+    /// `LocationUpdated(o session_handle, a{sv} location)`.
+    #[test]
+    fn a_session_s_signal_goes_to_its_holder_alone_while_it_lives() {
+        let mut sessions = Sessions::new();
+        let path = sessions
+            .open(caller(":1.7", App::Host), &token("a"), "a")
+            .expect("opened");
+        let interface = atomos_namespace::name!("Test", "Followed");
+        let signal = sessions
+            .tell(&path, (interface, "Moved"), vec![Value::Uint32(3)])
+            .expect("a signal")
+            .expect("it lives");
+        assert_eq!(
+            signal.path().map(ToString::to_string).as_deref(),
+            Some(desktop::PATH)
+        );
+        assert_eq!(
+            signal.destination().map(ToString::to_string).as_deref(),
+            Some(":1.7")
+        );
+        assert_eq!(
+            Told::read(&signal).map(|told| (told.session.to_string(), told.arguments)),
+            Ok((path.to_string(), vec![Value::Uint32(3)]))
+        );
+        assert!(sessions.end(&path, Vec::new()).expect("ended").is_some());
+        assert!(
+            sessions
+                .tell(&path, (interface, "Moved"), Vec::new())
+                .expect("nothing to make")
+                .is_none()
+        );
     }
 }

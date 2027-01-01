@@ -18,8 +18,9 @@ use atomos_directories::{Base, Directories};
 use atomos_error::said;
 use atomos_portal::command_line::COMMAND_LINE;
 use atomos_portal::dconf;
-use atomos_portal::service::{NAME, PATIENCE, Places, Portal};
+use atomos_portal::service::{PATIENCE, Places, Portal};
 use atomos_portal_interface::Direction;
+use atomos_portal_interface::desktop::NAME;
 
 /// `RequestName`'s `DO_NOT_QUEUE`: the name now, or not at all.
 const DO_NOT_QUEUE: u32 = 4;
