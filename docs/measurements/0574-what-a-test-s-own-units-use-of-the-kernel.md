@@ -235,6 +235,12 @@ its PID's file under `/run`. Nothing else of the list above.
   (`Tester::IndicesStandIn`) with that one capability. Both keep the rest
   of the baseline, `/dev/tpmrm0` their one device under
   `DevicePolicy=closed`.
+  **Amended 2027-01-01:** the seal's unit is granted the disks' drivers
+  too (`block-sd`, `block-virtblk`, `block-blkext`). The stand-in begins
+  the ESP's machine record as Setup does (decision 0304 §3), by the disk's
+  GPT and the partition's own sectors, which the record above does not
+  show; on 83708e0baaf the closed policy refused it the disk, no record
+  was begun, and `early_sealed::` was red twice.
 - **The record holds what the probe itself did** at each unit's start --
   its writes to tracefs, and the checks of the capabilities those asked
   -- among the unit's own: a unit's own process makes them before the

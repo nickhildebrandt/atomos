@@ -161,7 +161,8 @@ impl Tester {
     pub const fn devices(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Self::AccessPoints => ACCESS_POINTS_DEVICES,
-            Self::SetupStandIn | Self::IndicesStandIn => SETUP_DEVICES,
+            Self::SetupStandIn => SETUP_DEVICES,
+            Self::IndicesStandIn => INDICES_DEVICES,
             Self::Claims | Self::JournalHandOver => &[],
         }
     }
@@ -430,9 +431,23 @@ const INDICES_CAPABILITIES: &[&str] = &["CAP_DAC_OVERRIDE"];
 /// (measurement 0574).
 const SETUP_WRITES: &[&str] = &["/efi"];
 
-/// The stand-ins' devices: the TPM's resource manager, the one each opened
-/// (measurement 0574).
-const SETUP_DEVICES: &[(&str, &str)] = &[("/dev/tpmrm0", "rw")];
+/// [`Tester::SetupStandIn`]'s devices: the TPM's resource manager, and the
+/// disk the ESP lies on, by each driver a test's machine shows one under --
+/// SCSI and USB, virtio, `NVMe` --: it begins the ESP's machine record as
+/// Setup does, which reads the disk's GPT and writes the partition's own
+/// sectors (decision 0304 §3). Without the disk no record is begun, and the
+/// machine's seal is opened from the ESP's tree alone (`early_sealed::` on
+/// 83708e0baaf, 2027-01-01).
+const SETUP_DEVICES: &[(&str, &str)] = &[
+    ("/dev/tpmrm0", "rw"),
+    ("block-sd", "rw"),
+    ("block-virtblk", "rw"),
+    ("block-blkext", "rw"),
+];
+
+/// [`Tester::IndicesStandIn`]'s device: the TPM's resource manager, the one
+/// it opened (measurement 0574).
+const INDICES_DEVICES: &[(&str, &str)] = &[("/dev/tpmrm0", "rw")];
 
 /// A word of a test unit's command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1283,7 +1298,8 @@ mod tests {
             ]
         );
         // The seal's stand-in writes the ESP alone, the root else read-only
-        // to it (the coordinator's decision 3 on the review of 2026-12-31).
+        // to it (the coordinator's decision 3 on the review of 2026-12-31),
+        // and opens the ESP's disk for the machine record (0304 §3).
         assert_eq!(
             bounds(Tester::SetupStandIn),
             [
@@ -1292,6 +1308,9 @@ mod tests {
                 "IPAddressDeny=any",
                 "RestrictAddressFamilies=none",
                 "DeviceAllow=/dev/tpmrm0 rw",
+                "DeviceAllow=block-sd rw",
+                "DeviceAllow=block-virtblk rw",
+                "DeviceAllow=block-blkext rw",
                 "ReadWritePaths=/efi",
                 "ProtectSystem=strict",
             ]

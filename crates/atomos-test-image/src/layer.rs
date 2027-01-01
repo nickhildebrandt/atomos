@@ -1642,6 +1642,9 @@ mod tests {
                     "ProtectSystem=strict",
                     "ReadWritePaths=/efi",
                     "DeviceAllow=/dev/tpmrm0 rw",
+                    "DeviceAllow=block-sd rw",
+                    "DeviceAllow=block-virtblk rw",
+                    "DeviceAllow=block-blkext rw",
                 ],
                 "{way:?}"
             );
