@@ -6,7 +6,10 @@
 //! of memory ([`crate::Stored`], [`crate::Memory`]); a bare letter -- `4G`,
 //! `512m` -- could be either and is refused, the refusal naming both exact
 //! spellings, so that a size is never read as another than the one its
-//! writer meant. The kernel's line reads `atomos.upper_size=4GiB` by it;
+//! writer meant. So is `4KB`, in any case but `kB`'s own: IEC 80000-13
+//! writes `kB` for 1000 bytes and `KiB` for 1024 and has no `KB`, while
+//! JEDEC's memory writes `KB` for 1024, so a `KB` is either reading and is
+//! no miscased `kB`. The kernel's line reads `atomos.upper_size=4GiB` by it;
 //! the configuration, the API and the command line move onto it with
 //! roadmap M22.628's follow-up (05-unitinput).
 //!
@@ -36,19 +39,22 @@ pub enum Error {
         /// The number as written.
         count: String,
     },
-    /// A number with a bare letter after it, which names no unit: `4G`.
+    /// A number with a bare letter after it, which names no unit, `4G`, or
+    /// with `KB` after it in any case but `kB`'s own, which names two:
+    /// 1000 bytes to IEC 80000-13, which writes it `kB`, and 1024 to
+    /// JEDEC's memory.
     #[error(
-        "the bare letter {letter} names no unit: {count}{binary} and {count}{decimal} are \
+        "{unit} could be either of two units: {count}{binary} and {count}{decimal} are \
          sizes, the one in powers of 1024 and the other in powers of 1000"
     )]
     BareLetter {
         /// The number as written.
         count: String,
-        /// The letter, as written.
-        letter: char,
-        /// The binary unit the letter could mean: `GiB` for `G`.
+        /// What follows the number, as written: the letter, or `KB`.
+        unit: String,
+        /// The binary unit it could mean: `GiB` for `G`, `KiB` for `KB`.
         binary: &'static str,
-        /// The decimal unit the letter could mean: `GB` for `G`.
+        /// The decimal unit it could mean: `GB` for `G`, `kB` for `KB`.
         decimal: &'static str,
     },
     /// A unit's symbol written in another case: `gb`, `Gib`.
@@ -121,25 +127,34 @@ fn factor_of(count: &str, unit: &str) -> Result<u64, Error> {
             factor = factor.saturating_mul(base);
         }
     }
-    if let Some(meant) = miscased {
-        return Err(Error::Miscased {
-            count: count.to_owned(),
-            meant,
-        });
-    }
+    // A bare letter, or K with a B after it: `kB` itself is read above, so
+    // `KB`, `Kb` and `kb` are left, which the search above would have
+    // refused as a miscased `kB` alone.
     let mut letters = unit.chars();
-    if let (Some(letter), None) = (letters.next(), letters.next())
-        && let Some((_, (binary, decimal))) = "BKMGTPE"
+    let ambiguous = match (letters.next(), letters.next(), letters.next()) {
+        (Some(letter), None, _) | (Some(letter @ ('K' | 'k')), Some('B' | 'b'), None) => {
+            Some(letter)
+        }
+        _ => None,
+    };
+    if let Some((_, (binary, decimal))) = ambiguous.and_then(|letter| {
+        "BKMGTPE"
             .chars()
             .zip(symbols::MEMORY.iter().zip(&symbols::STORED))
             .skip(1)
             .find(|&(prefix, _)| prefix == letter.to_ascii_uppercase())
-    {
+    }) {
         return Err(Error::BareLetter {
             count: count.to_owned(),
-            letter,
+            unit: unit.to_owned(),
             binary: binary.english(None),
             decimal: decimal.english(None),
+        });
+    }
+    if let Some(meant) = miscased {
+        return Err(Error::Miscased {
+            count: count.to_owned(),
+            meant,
         });
     }
     Err(Error::NoSuchUnit)
@@ -178,31 +193,36 @@ mod tests {
 
     #[test]
     fn a_bare_letter_is_refused_naming_both_exact_spellings() {
-        for (written, count, letter, binary, decimal) in [
-            ("4G", "4", 'G', "GiB", "GB"),
-            ("4g", "4", 'g', "GiB", "GB"),
-            ("512M", "512", 'M', "MiB", "MB"),
-            ("512m", "512", 'm', "MiB", "MB"),
-            ("1024K", "1024", 'K', "KiB", "kB"),
-            ("1024k", "1024", 'k', "KiB", "kB"),
-            ("2T", "2", 'T', "TiB", "TB"),
-            ("2t", "2", 't', "TiB", "TB"),
-            ("1P", "1", 'P', "PiB", "PB"),
-            ("1e", "1", 'e', "EiB", "EB"),
+        for (written, count, unit, binary, decimal) in [
+            ("4G", "4", "G", "GiB", "GB"),
+            ("4g", "4", "g", "GiB", "GB"),
+            ("512M", "512", "M", "MiB", "MB"),
+            ("512m", "512", "m", "MiB", "MB"),
+            ("1024K", "1024", "K", "KiB", "kB"),
+            ("1024k", "1024", "k", "KiB", "kB"),
+            ("2T", "2", "T", "TiB", "TB"),
+            ("2t", "2", "t", "TiB", "TB"),
+            ("1P", "1", "P", "PiB", "PB"),
+            ("1e", "1", "e", "EiB", "EB"),
             (
                 "99999999999999999999G",
                 "99999999999999999999",
-                'G',
+                "G",
                 "GiB",
                 "GB",
             ),
+            // KB, which IEC 80000-13 does not write and JEDEC's memory
+            // reads as 1024, in each case but kB's own.
+            ("4KB", "4", "KB", "KiB", "kB"),
+            ("4Kb", "4", "Kb", "KiB", "kB"),
+            ("4kb", "4", "kb", "KiB", "kB"),
         ] {
             let refused = read(written).unwrap_err();
             assert_eq!(
                 refused,
                 Error::BareLetter {
                     count: count.to_owned(),
-                    letter,
+                    unit: unit.to_owned(),
                     binary,
                     decimal
                 },
@@ -272,12 +292,13 @@ mod tests {
                 },
             ),
             (
-                "4KB",
+                "4KIB",
                 Error::Miscased {
                     count: count("4"),
-                    meant: "kB",
+                    meant: "KiB",
                 },
             ),
+            ("4KBs", Error::NoSuchUnit),
             (
                 "4b",
                 Error::Miscased {
@@ -323,6 +344,16 @@ mod tests {
                     plain: "7GiB".to_owned(),
                 },
                 "a whole number is written without a nought before it: 7GiB",
+            ),
+            (
+                Error::BareLetter {
+                    count: count("4"),
+                    unit: "KB".to_owned(),
+                    binary: "KiB",
+                    decimal: "kB",
+                },
+                "KB could be either of two units: 4KiB and 4kB are sizes, the one in powers of \
+                 1024 and the other in powers of 1000",
             ),
         ] {
             assert_eq!(refused.to_string(), said);
