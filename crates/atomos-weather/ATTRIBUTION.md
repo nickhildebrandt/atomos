@@ -95,11 +95,14 @@ carrying their own.
   the application itself.
 - `data/style.css` and `data/style-dark.css` -> `data/style.css`, the
   dark rules under the window's `dark` class.
-- `data/org.gnome.Weather.gschema.xml`, `data/org.gnome.Weather.desktop.in.in`,
-  `data/org.gnome.Weather.metainfo.xml.in.in` and
-  `data/org.gnome.Weather.service.in` -> the files of `data/` named
-  `de.ts13.atomos.Weather.*`; `data/org.gnome.Weather.search-provider.ini.in`
-  -> the desktop entry's `Implements=` (decision 0262).
+- `data/org.gnome.Weather.gschema.xml`, `data/org.gnome.Weather.desktop.in.in`
+  and `data/org.gnome.Weather.metainfo.xml.in.in` -> the files of `data/`
+  named `de.ts13.atomos.Weather.*`; `data/org.gnome.Weather.search-provider.ini.in`
+  -> the desktop entry's `Implements=` (decision 0262);
+  `data/org.gnome.Weather.service.in` -> nothing of this crate: the
+  session bus's file of every app of the atomos Desktop, this one's among
+  them, is the `desktop` module's, which starts the app by its unit
+  (decision 0239).
 - `data/icons/hicolor/scalable/apps/org.gnome.Weather.svg` and
   `data/icons/hicolor/symbolic/apps/org.gnome.Weather-symbolic.svg` -> the
   app icons under `data/icons/`; the condition pictures and

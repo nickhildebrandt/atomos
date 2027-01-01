@@ -158,6 +158,10 @@ pub struct Run {
     command: Command,
     /// What it is typed on standard input.
     input: Vec<u8>,
+    /// The descriptor that is its standard input in place of a pipe, as a
+    /// service manager hands a service its socket, where one is handed
+    /// ([`Run::stdin_handed`]).
+    handed: Option<OwnedFd>,
     /// How long the whole run may take.
     within: Timeout,
     /// Whether standard error is the same pipe as standard output.
@@ -307,6 +311,7 @@ impl Run {
         Self {
             command,
             input: Vec::new(),
+            handed: None,
             within: Timeout::default(),
             merged: false,
             answerer: None,
@@ -351,6 +356,16 @@ impl Run {
     pub fn stdin(mut self, input: impl Into<Vec<u8>>) -> Self {
         self.input = input.into();
         crate::evidence::typed(&self.input);
+        self
+    }
+
+    /// With `descriptor` as its standard input, in place of the pipe what
+    /// [`Run::stdin`] types goes through: as a service manager hands a
+    /// service its socket (`StandardInput=socket`). Nothing is typed on it,
+    /// and a run given both is not started ([`Error::NotStarted`]).
+    #[must_use]
+    pub fn stdin_handed(mut self, descriptor: OwnedFd) -> Self {
+        self.handed = Some(descriptor);
         self
     }
 
@@ -482,11 +497,25 @@ impl Run {
         let Self {
             mut command,
             input,
+            handed,
             merged,
             answerer,
             ..
         } = self;
-        let (reading, typing) = std::io::pipe()?;
+        let typing = if let Some(descriptor) = handed {
+            if !input.is_empty() || answerer.is_some() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    "a standard input handed as a descriptor takes nothing typed",
+                ));
+            }
+            command.stdin(descriptor);
+            None
+        } else {
+            let (reading, typing) = std::io::pipe()?;
+            command.stdin(reading);
+            Some(typing)
+        };
         let (output, writing) = std::io::pipe()?;
         let errors = if merged {
             command.stderr(writing.try_clone()?);
@@ -496,7 +525,7 @@ impl Run {
             command.stderr(writing_errors);
             Some(errors)
         };
-        command.stdin(reading).stdout(writing).process_group(0);
+        command.stdout(writing).process_group(0);
         // Every thread is made before the program, so that one that cannot
         // be made leaves no program running unfollowed. Should the program
         // not start, the command's ends of the pipes close with it, and the
@@ -507,7 +536,9 @@ impl Run {
             forwarded(Stream::StandardError, errors, to.clone())?;
         }
         let (answers, more) = mpsc::channel();
-        typed(typing, input, more)?;
+        if let Some(typing) = typing {
+            typed(typing, input, more)?;
+        }
         // Without an answerer, nothing follows the input: its sender
         // dropped, the typing thread closes standard input after it.
         let answering = answerer.map(|answerer| Answering { answerer, answers });
@@ -1724,6 +1755,35 @@ mod tests {
         assert!(said.status.success(), "{}", said.status);
         assert_eq!(String::from_utf8_lossy(&said.stdout), "two one\n");
         assert_eq!(String::from_utf8_lossy(&said.stderr), "");
+    }
+
+    /// Requirement: a program started as a service manager starts a
+    /// service -- its socket, or any descriptor, as its standard input --
+    /// is run within its deadline as every other (CONTRIBUTING section 5d
+    /// rule 35). Technique: the descriptor handed, a file whose text the
+    /// program reads back; and a run given a descriptor and typed text.
+    /// Oracle: sh(1)'s `read`, and the run's refusal of what it cannot
+    /// type.
+    #[test]
+    fn a_handed_descriptor_is_standard_input_and_takes_nothing_typed() {
+        let at = tempfile::tempdir().expect("a directory");
+        let path = at.path().join("handed");
+        std::fs::write(&path, "handed\n").expect("written");
+        let opened = || std::os::fd::OwnedFd::from(std::fs::File::open(&path).expect("opened"));
+        let said = ran(shell("read line; echo \"read $line\"").stdin_handed(opened()));
+        assert!(said.status.success(), "{}", said.status);
+        assert_eq!(String::from_utf8_lossy(&said.stdout), "read handed\n");
+        let refused = shell("cat")
+            .stdin("typed")
+            .stdin_handed(opened())
+            .output()
+            .expect_err("refused");
+        assert!(
+            matches!(&refused, Error::NotStarted { source, .. }
+                    if source.kind() == std::io::ErrorKind::InvalidInput),
+            "{}",
+            atomos_error::said(&refused)
+        );
     }
 
     #[test]

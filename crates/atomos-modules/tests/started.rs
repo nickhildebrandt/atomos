@@ -63,7 +63,9 @@ const LINES: [&Line; 19] = [
 /// signer is not among them: no case's golden copy holds its unit, whose
 /// one start line, no word, the signer module's own test holds
 /// (`src/signer.rs`), and the signer's tree runs with no word (its own
-/// test).
+/// test). Nor is the forecast service, which no image carries yet (roadmap
+/// M22.61): its one start line, no word, the desktop module's test holds
+/// (`tests/desktop.rs`), and its tree runs with no word (its own test).
 const OWN: [&str; 11] = [
     "atomos-clocks-alarms",
     "atomos-console-host",

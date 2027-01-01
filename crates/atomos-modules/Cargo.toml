@@ -415,6 +415,10 @@ atomos-engine = { workspace = true }
 # Every start line of the program a module writes, read by the
 # program's command line's tree (tests/started.rs, D-20261223-0659-4).
 atomos-files-model = { workspace = true }
+# The forecast service's ceilings and the socket of its interface, which
+# the desktop module's units of it name: held equal to the interface's
+# without the build linking it (decision 0206).
+atomos-forecasts-interface = { workspace = true }
 # PID 1 and the generator's names for the drop-ins of a version on trial and
 # the ESP's places, which the updates and keyring modules write for: the two
 # held together, as the dyndns module's are.

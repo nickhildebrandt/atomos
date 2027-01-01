@@ -2,31 +2,30 @@
 
 //! The weather forecasts of the atomos Desktop's Weather app (decision
 //! 0206): MET Norway's, answered on the socket systemd hands it
-//! ([`atomos_forecasts::program`]), held in the cache directory systemd names.
+//! as its standard input ([`atomos_forecasts::program`]), held in the
+//! state directory systemd names.
 //!
 //! It takes no word of its own ([`atomos_forecasts::command_line`]) and
 //! answers `--help` and `--version`; systemd starts it when its socket is
-//! first called, and what it says goes to the journal.
+//! first called and every hour by its timer, and what it says goes to the
+//! journal.
 
 #![forbid(unsafe_code)]
 
 use std::ops::ControlFlow;
-use std::os::unix::net::UnixListener;
+use std::os::fd::AsFd as _;
 use std::process::ExitCode;
 
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_forecasts::accounts::PASSWD;
 use atomos_forecasts::command_line::COMMAND_LINE;
-use atomos_forecasts::program::{SERVING, run};
+use atomos_forecasts::program::{SERVING, listener, run};
 use atomos_forecasts::service::Journal;
 use atomos_journal::Priority;
 use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
 use atomos_revocation::machine::Machine;
 
 fn main() -> ExitCode {
-    // What systemd first, on the process's one thread, before any
-    // library runs (`take_inherited`).
-    let inherited = atomos_syscall::io::take_inherited(&[]);
     let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
     if let ControlFlow::Break(status) = atomos_output::invoked_with_refusals(
         &COMMAND_LINE,
@@ -39,21 +38,24 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     let journal = Journal::new(atomos_journal::Process);
-    let listener = match inherited {
-        Ok(mut inherited) => inherited.one_listening().map(UnixListener::from),
+    // The socket systemd listens on for it, handed as its standard input.
+    let handed = std::io::stdin().as_fd().try_clone_to_owned();
+    let listener = match handed.and_then(listener) {
+        Ok(listener) => listener,
         Err(error) => {
             journal.lock().say(
                 Priority::Error,
                 &FORECASTS_SERVICE_NOT_STARTED,
                 format_args!(
-                    "what systemd handed it could not be taken: {}",
+                    "it is started by its socket alone, handed as its standard input, and that is \
+                     no socket of its: {}",
                     atomos_error::said(&error)
                 ),
             );
-            None
+            return ExitCode::from(1);
         }
     };
-    let cache = std::env::var_os("CACHE_DIRECTORY").map(std::path::PathBuf::from);
+    let cache = std::env::var_os("STATE_DIRECTORY").map(std::path::PathBuf::from);
     // The machine's revocation source, made once and renewed on a thread
     // of its own: the program's one poll(2) waits on its socket alone,
     // inside the accepting loop every server of atomos shares, and each
@@ -70,7 +72,7 @@ fn main() -> ExitCode {
         }
     };
     ExitCode::from(run(
-        listener,
+        &listener,
         (cache, std::path::Path::new(PASSWD)),
         SERVING,
         Checked::By(machine),

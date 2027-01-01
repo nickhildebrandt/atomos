@@ -86,6 +86,38 @@ impl AddressFamily {
     }
 }
 
+/// Whom a program that reaches the Internet trusts over TLS beyond what it
+/// carries itself (decision 0323, amended 2026-12-30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Trust {
+    /// Nothing of the machine's: a program that speaks no TLS, or trusts
+    /// only roots or keys it is given -- atomos's own servers, a device by
+    /// its confirmed key.
+    #[default]
+    Own,
+    /// The machine's trust store, as atomos finds it
+    /// (`atomos_cryptography::tls::trust`), the world's servers reached by
+    /// their names through the C library's resolver: what
+    /// `atomos_https::Client::new` asks with. Its profile grants it the
+    /// resolver's files and the store, read only, in one rule
+    /// ([`crate::Profile`]).
+    SystemStore,
+}
+
+/// Whether a program reads the machine's accounts, passwd(5), itself after
+/// its start -- by the one reader of the account databases (decision 0290)
+/// -- which its profile then grants, read only (decision 0323, amended
+/// 2026-12-30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Accounts {
+    /// It reads none: whom it runs as its manager settles before it starts.
+    #[default]
+    Unread,
+    /// It reads `/etc/passwd`: the forecast service, which holds forecasts
+    /// for the persons of the machine (decision 0206).
+    Read,
+}
+
 /// What a service may reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Network {
