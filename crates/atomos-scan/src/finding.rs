@@ -138,9 +138,23 @@ impl Rating {
                 _ => priority.ocsf_severity(),
             },
             cyclonedx_severity,
-            journal_priority: priority.level(),
+            journal_priority: journal_number(priority),
         }
     }
+}
+
+/// The number syslog counts `priority` by, from 0, the most urgent: the
+/// field `journal_priority` of a published finding or event, never a
+/// journal line's prefix, which the journal alone writes. It is the
+/// priority's place in [`Priority::ALL`], which runs from the most severe;
+/// the test of every rating's row holds it. Every priority is in the list:
+/// the least urgent number, 7, were one not.
+fn journal_number(priority: Priority) -> u8 {
+    Priority::ALL
+        .iter()
+        .position(|each| *each == priority)
+        .and_then(|place| u8::try_from(place).ok())
+        .unwrap_or(7)
 }
 
 /// Whether a vulnerability can be mended by an update.
