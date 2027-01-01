@@ -1353,7 +1353,11 @@ departs. A departure that removes the optimisation level (Rust's
 nothing without optimisation (glibc's `features.h`). A **constraint**
 removes a default of the common part the release cannot take, with where
 its own build files say so; it needs no measurement, so it never removes
-the project's own release flags or a level. A test
+the project's own release flags or a level. No change of a C or C++
+recipe takes the profile's `-g` away or puts another level of it last
+(`-g1`, `-gline-tables-only`, `-g0`), and no release flag names one
+(`-gsplit-dwarf` would stay on under it): the variadic check reads every
+function from the debugging information it writes (REQ-BUILD-795). A test
 holds every compile line to exactly the baseline, the release flags, the
 profile, and the recipe's departures and constraints.
 
@@ -1453,8 +1457,10 @@ regenerated before a bootstrap, `create` an empty file, `run` a program,
 record to the switches asked, `accepts` the configuring script held to
 taking every switch, `certificate` and `configure` the kernel's module
 certificate and configuration laid, `install` a file the build left,
-`link` a link made, `separate-debug` the debug information split off. A
-word or a group in parentheses followed by `?` is there at most once, by
+`link` a link made, `variadic` the code installed held to debugging
+information that describes it and to no variadic function LLVM compiled
+with a probing loop (REQ-BUILD-795), `separate-debug`
+the debug information split off. A word or a group in parentheses followed by `?` is there at most once, by
 `*` any number of times, by `+` at least once; without one, once. A test
 holds every recipe of `data/recipes` to its row, the toolchain's planned
 for an image as the line's are, and a property test every recipe the
@@ -1465,17 +1471,17 @@ toolchain](toolchain.md)).
 
 | Kind | Its plan's steps |
 | --- | --- |
-| `autotools` | `unpack*` `remove?` `(remove? create* run)?` `accepts?` `run` `hold?` `run` `run` `separate-debug` |
-| `meson` | `unpack*` `remove?` `run` `hold` `run` `run` `separate-debug` |
-| `cmake` | `unpack*` `remove?` `run` `hold` `run` `run` `separate-debug` |
-| `make` | `unpack*` `remove?` `run` `capture` `hold` `run` `run` `separate-debug` |
-| `makefile` | `unpack*` `remove?` `capture` `hold` `run` `run` `separate-debug` |
+| `autotools` | `unpack*` `remove?` `(remove? create* run)?` `accepts?` `run` `hold?` `run` `run` `variadic` `separate-debug` |
+| `meson` | `unpack*` `remove?` `run` `hold` `run` `run` `variadic` `separate-debug` |
+| `cmake` | `unpack*` `remove?` `run` `hold` `run` `run` `variadic` `separate-debug` |
+| `make` | `unpack*` `remove?` `run` `capture` `hold` `run` `run` `variadic` `separate-debug` |
+| `makefile` | `unpack*` `remove?` `capture` `hold` `run` `run` `variadic` `separate-debug` |
 | `cargo` | `unpack*` `remove?` `capture` `hold` `run` `run?` `install*` `link*` `separate-debug` |
 | `kernel` | `unpack*` `remove?` `certificate` `configure` `run` `hold` `run` `run` `run*` `install` |
 | `headers` | `unpack*` `remove?` `run` |
 | `go` | `unpack*` `remove?` `run+` `capture+` `hold` `install*` `link*` `separate-debug` |
 | `gn` | `remove?` `run` `capture` `capture?` `hold` `run` `install*` `link*` `separate-debug` |
-| `configure` | `remove?` `run` `capture` `hold` `run` `run` `separate-debug` |
+| `configure` | `remove?` `run` `capture` `hold` `run` `run` `variadic` `separate-debug` |
 
 A `remove` before the build takes away what the release adds and the build
 needs not. An autotools build's group in parentheses bootstraps a tag
@@ -1719,7 +1725,7 @@ its form `atomos_recipe::proof`:
 | glibc | nothing: the root's own | `formatting.c` (printf and scanf, REQ-BUILD-749), `conversion.c` (strtod and printf at binary64's boundaries, and 200,000 round trips, REQ-BUILD-750), `memory.c` (the string and memory functions at every alignment, and `_FORTIFY_SOURCE=3`'s refusals, REQ-BUILD-751), `locale.c` (C.UTF-8 and iconv, REQ-BUILD-752), `threads.c` (threads, setuid across them, nice, REQ-BUILD-753), `loader.c` (the loader's search and its tunables, REQ-BUILD-754) |
 | mpfr | gmp, mpfr | `format.c` (`mpfr_sprintf` and `mpfr_vsprintf`, REQ-BUILD-747), `rounding.c` (each rounding mode, and decision 0131's per-thread flags, REQ-BUILD-748) |
 | openssl | openssl | `algorithms.c` (the default and legacy providers and known answers -- among them each algorithm atomos-openssl fetches by its name, which a test of that crate, `tests/proved.rs`, reads from its code and finds here, so that one fetched without its answer is red -- REQ-BUILD-755), `handshake.c` (TLS 1.3, 1.2, and at security level 0 1.1 and 1.0, between its own client and server, REQ-BUILD-756) |
-| clang | nothing: the root's own | `handed.c` (doubles handed on by a program's own variadic function of each frame, to `vsnprintf` alone: the compiler's requirement, REQ-BUILD-766, so that its red names the compiler) |
+| clang | nothing: the root's own | `handed.c` (doubles handed on by a program's own variadic function of each frame Clang probes one probe at a time, to `vsnprintf` alone: the compiler's requirement, REQ-BUILD-766, so that its red names the compiler) |
 
 **Where it runs: in the system the library ships in.** A proof is a
 node of the line's run (`atomos_engine::line`) after the toolchain and
@@ -1733,6 +1739,9 @@ every recipe it lays, and is carried out in two plans
    `/usr`, a path two of them lay refused -- with the line's compile line
    and the root's link line, as the toolchain's probe is compiled
    ([the toolchain](toolchain.md)): the same function compiles both;
+   and the programs held as every C build's are, none with a variadic
+   function whose frame the official Clang probes in a loop
+   (REQ-BUILD-795, below);
 2. **run**, with that system as the sandbox's root and the programs laid
    at `/programs`: each started as an image starts a program -- by the
    psABI's loader at `/lib64/ld-linux-x86-64.so.2`, its libraries found in
@@ -1761,30 +1770,89 @@ a run in which every proof held.
 the compiler's, not MPFR's.** MPFR's `tsprintf`, built by Clang 19.1.7
 with the line's profile, said `mpfr_vsprintf(s, "%e", -1.25)` gave
 `0.000000e+00` (MPFR's recipe's header). Reduced (baselibtests,
-2026-12-29; [measurement 0513](../measurements/0513-the-libraries-proofs-and-the-variadic-fault.md)):
-the double is lost in the *caller*. A variadic function whose frame
-`-fstack-clash-protection` probes in a loop -- past 8 KiB; `tsprintf`'s
-`check_vsprintf` holds a buffer of 64 KiB -- reads its floating-point
-arguments as zero when Clang compiles it, 19.1.7 and the line's own
-23.1.8 alike, at `-O0` as at `-O2`, whether it hands them to
-`mpfr_vsprintf` or to glibc's `vsprintf`; with 4 or 8 KiB, without
-`-fstack-clash-protection`, or by GCC 14.2 it reads them right. The MPFR
-Clang builds with the profile is right. So the case is the compiler's
-requirement, REQ-BUILD-766, held by a proof of its own, the line's
-Clang's: `handed.c`, over the root alone, handing its arguments on to
-`vsnprintf` -- a red of it names the compiler, never MPFR. MPFR's own
-breaker is a build of MPFR (atomos-build12; each program compiled by
-Clang 23.1.8):
+2026-12-29; [measurement 0513](../measurements/0513-the-libraries-proofs-and-the-variadic-fault.md)),
+the double is lost in the *caller*, `tsprintf`'s `check_vsprintf`, a
+variadic function with a buffer of 64 KiB; and reduced to its pass
+(clangvariadic, 2026-12-31; [measurement 0584](../measurements/0584-llvm-s-variadic-save-lost-behind-the-stack-probe-loop.md)),
+no instruction loses it: LLVM's x86-64 backend saves the vector
+registers a variadic function's floating-point arguments come in by a
+pseudo-instruction at the start of the function's first block,
+`VASTART_SAVE_XMM_REGS`, and writes it out only where it finds it there
+(`X86ExpandPseudo.cpp`, `expandPseudosWhichAffectControlFlow`). Where
+`-fstack-clash-protection` probes the frame in a loop -- a stack
+allocation past eight probes, 32 KiB at the default probe of 4 KiB, or a
+buffer aligned to a page, however small -- the loop moves the rest of
+that block into a block of its own (`X86FrameLowering.cpp`), and the
+saving is never written: `va_arg` reads zeros. So in Clang 19.1.7 and
+the line's own 23.1.8 alike, at `-O0` as at `-O2`, with a frame pointer
+or none; GCC 14.2 reads them right, and so does Clang without the
+switch, which the line keeps. The MPFR Clang builds with the profile
+formats right.
+
+**The line keeps the protection and its Clang, and refuses what the fault
+reaches** (REQ-BUILD-795, roadmap M24.95). No flag of the official release
+avoids the loop but a larger probe, which is weaker protection. LLVM
+mended the fault on its main branch -- `907679a`, "Expand
+VASTART_SAVE_XMM_REGS outside the entry block" (pull request 234871,
+2026-11-24, closing issue 178268) -- and no official release the line can
+take holds it: release/23.x has neither it nor `aa5022f` (the coordinator,
+2027-01-01, from LLVM's titles, dates and branches). So the check stands
+until the first official release that contains `907679a`, proven by the
+breaker at that version (measurement 0584). The recipe runner reads every
+program, library and object a C or C++ build but GN's installs, and every
+member of its static libraries, before its debugging information is
+separated -- and a proof's programs -- for its variadic functions
+(`atomos_elf::variadic`): each function a compile unit's debugging
+information says is variadic (`DW_TAG_unspecified_parameters`, a
+declaration's or an abstract instance's followed), the compiler its unit
+names (`DW_AT_producer`), and whether the first instructions at its entry
+probe the stack in a loop, as LLVM writes one (`mov %rsp, %r11`, then the
+loop's bound); an object's sections laid out as a linker lays them and its
+debugging information relocated first. A static library is held in the
+recipe that builds it: its debugging information is separated before
+another recipe links it. A build with such a function LLVM compiled is
+refused, every one of them named with its file and entry, and its recipe
+is built by GCC with the whole profile, as the line's choice of compiler
+allows (D-20261224-0014). The reader is held to what such functions do: an
+oracle test compiles a program of seven variadic functions of each kind of
+frame by Debian's Clang 19 and GCC, runs it, and finds exactly the
+functions whose double did not come through named exposed, from the
+program and from its object alike, and a function of a large frame defined
+without a prototype named no variadic one. What the reader cannot tell is
+refused, never passed by: a file or member with code and no debugging
+information -- one its own build strips, or compiled without `-g` -- a
+variadic function LLVM compiled whose debugging information gives its code
+by ranges alone, with no entry, and two sections of one name of that
+information; and no recipe's change lowers the profile's `-g`. Not judged:
+units without `-g` linked beside described ones in one file, the C a Go or
+cargo build compiles (cgo, the `cc` crate), and Chromium's GN build, which
+takes its own flags, whose plans hold no such step -- roadmap M24.115's.
+Run once over the line (measurement 0584, 2027-01-01), each of the 55
+recipes of the line then whose plan holds the check, built by its plan
+with Clang 23.1.8, passes it -- 3,790 variadic functions by LLVM, none
+probed in a loop, no file undescribed; ninja, libmagic and readline, laid
+on the line since, are not yet run through it -- and so does the root the
+toolchain's five passes that hold it lay: glibc, compiler-rt's builtins
+and start files, libgcc_s and libc++, and the compiler's resource headers,
+which add no ELF file. No recipe is moved to GCC for it.
+
+So the case is the compiler's requirement, REQ-BUILD-766, held by a
+proof of its own, the line's Clang's: `handed.c`, over the root alone,
+handing its arguments on to `vsnprintf` from every frame the line lets
+its Clang compile -- 4, 8 and 16 KiB and 32,000 bytes, the most Clang
+probes one probe at a time -- a red of it names the compiler, never
+MPFR. MPFR's own breaker is a build of MPFR (atomos-build12; each
+program compiled by Clang 23.1.8):
 
 | Program | GCC's MPFR (the recipe's) | Clang 19.1.7's MPFR, the whole profile | GCC's MPFR `--disable-thread-safe` |
 | --- | --- | --- | --- |
 | `format.c`, 39 cases | holds | holds | holds |
 | `rounding.c`, 60 cases | holds | holds | red: built without its flags and caches per thread, and a flag raised in one thread seen in another (decision 0131, MP-8) |
 
-And the line's Clang's own proof, `handed.c`, 12 cases -- `%e` of -1.25,
-doubles among an `int` and a string, and nine doubles, one past the eight
-registers -- from frames of 4 KiB, 8 KiB, 64 KiB and 1 MiB, over the
-root alone (atomos-build16):
+And the line's Clang's own proof, `handed.c` -- `%e` of -1.25, doubles
+among an `int` and a string, and nine doubles, one past the eight
+registers -- as baselibtests measured it from frames of 4 KiB, 8 KiB,
+64 KiB and 1 MiB, over the root alone (atomos-build16):
 
 | Compiled by | `handed.c` |
 | --- | --- |
@@ -1792,15 +1860,11 @@ root alone (atomos-build16):
 | Clang 23.1.8, the profile less `-fstack-clash-protection` | holds |
 | GCC 14.2, the whole profile | holds |
 
-The brief's breaker -- Clang's MPFR red, GCC's green -- is therefore not
-what the line has: no MPFR turns red for the compiler that built it; what
-turns red is the compiler of the program. **Until the line's Clang is
-mended or its profile changes, `handed.c` fails the line's run** -- the
-truth about every program the line compiles with a variadic function of a
-large frame that takes a floating-point argument; REQ-BUILD-766 is in
-force, not met until roadmap M24.95, whose first item is the measurement
-that chooses between mending LLVM and changing the flag, stack-clash
-protection kept.
+Its frames of 64 KiB and 1 MiB are the ones the recipe runner refuses;
+its frames now are those the line's Clang compiles (measurement 0584).
+GCC's half of the requirement -- a recipe the check sends to GCC -- is
+measured with Debian's GCC 14.2 until the proof is compiled by the
+line's own GCC too (roadmap M24.113).
 
 **A breaker of each other library**, measured the same way (atomos-build18;
 glibc 2.44 at the recipe's commit built with pass 7's switches, OpenSSL
@@ -1867,7 +1931,7 @@ declared GMP its input since the giacfamily block, [below](#giac-and-the-librari
 | libtirpc 1.3.8 (no GSS-API) | autotools | unsigned | none: the release has no test suite |
 | libbz2-rs 0.2.8 (`libbz2.so.1.0`) | cargo | signed tag | none (its suite needs crates the recipe does not pin); the release's own `bzpipe` round trip passed |
 | libgcrypt 1.12.5 (libsecret's) | autotools | signature | `make check`: 41 passed, 2 skipped (the large-data hashes), against libgpg-error 1.62, which waits (below) |
-| MPFR 4.2.2 (by GCC) | autotools | signature | `make check`: 195 passed, 3 skipped; GCC builds it (D-20261224-0014) for a fault its `tsprintf` showed under Clang with `-fstack-clash-protection`, since reduced to Clang's code for the test's own variadic function, not the library (the recipe's header; [the proofs](#the-proofs-of-the-libraries)) |
+| MPFR 4.2.2 (by GCC) | autotools | signature | `make check`: 195 passed, 3 skipped; GCC builds it (D-20261224-0014) for a fault its `tsprintf` showed under Clang with `-fstack-clash-protection`, since reduced to LLVM's x86-64 backend, which never saves a variadic function's vector registers behind a probing loop -- the test's own function, not the library (the recipe's header; [the proofs](#the-proofs-of-the-libraries); measurement 0584) |
 | zstd 1.6.0 (`libzstd.so.1`) | makefile | signature | `make check`: "All tests completed successfully", 331 test steps |
 | lz4 1.11.1 (`liblz4.so.1`) | makefile | unsigned | `make check`: 19 test sections, none failed |
 | libcap 2.78 (`libcap.so.2`, no libpsx) | makefile | signature | `make test` in `libcap`, made with the build's variables: `cap_test` passed, the library run as a program |
