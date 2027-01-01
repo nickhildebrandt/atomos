@@ -129,8 +129,10 @@ this list, and only this list:
 The list lives in the project's Git repository, so its history is the record
 of who held what and when. Who is an administrator follows the project's
 groups: from atomos Identity where the project's Management Plane runs it,
-and from this list without one -- several administrators either way, with
-or without a plane (the owner, 2026-12-27, D-20261227-1526-31). Either way
+and from this list without one (the owner, 2026-12-27,
+D-20261227-1526-31). A project without a plane has one administrator, who
+may do everything; several are a plane's (the owner, 2026-12-25,
+D-20261225-0852, and again 2026-12-29, D-20261229-2152-16). Either way
 an administrator is in force only once an administrator who holds `full`
 has signed their entry (the owner, 2026-12-28, D-20261228-0305-4).
 atomos Identity shows and proposes, and a membership there makes nobody an
@@ -169,13 +171,16 @@ their keys -- and says three things of that count:
   Not for a second signature, which the owner's decision does away with,
   but because with one
   owner nobody else notices what that owner does, and nobody else can act
-  when they are away or their key is lost.
+  when they are away or their key is lost. Without a plane one owner is
+  all a project has, and the finding names the plane as the way to a
+  second.
 - **Too many** at any scale: more than four owners is
   `too-many-owners`. Each is
-  one more key whose theft is the whole administration.
+  one more key whose theft is the whole administration. Only a project
+  with a plane has more than one.
 - **All of them** in a team of three or more: where every administrator
   holds `full`, `every-administrator-an-owner` says so as a hint, never
-  held. A key that holds one right does only that when it is lost or
+  held; a team is a plane's too. A key that holds one right does only that when it is lost or
   misused; one that holds `full` reads every secret of the project.
 
 The bounds are published ones, not atomos's own: control 1.1.3 of the CIS
@@ -183,10 +188,13 @@ Microsoft 365 Foundations Benchmark asks between two and four holders of
 the role that holds everything, and Microsoft recommends fewer than five.
 Single rights are recommended for everyone else, where their work is done.
 
-A project needs no Management Plane for having several administrators:
-each person makes their key and is admitted by an owner, and the project
-stays an image project where nothing in its files is a [reason for
-one](the-management-plane.md#two-kinds-of-project). When
+A project without a Management Plane has one administrator (the owner,
+D-20261225-0852 and D-20261229-2152-16). `atomos validate` refuses its
+file where it admits a second person, at that admission, and `atomos admin
+add` refuses to admit one before anything is written, the admission
+register's act included. A project that wants several administrators
+writes its `plane`, whose atomos Identity admits them; each person makes
+their key and is admitted by an owner. When
 atomos Identity is down, nothing changes for the administrators: the list
 their machines read is the signed one, their keys are their own, and the
 recovery key opens the project's vault as before (Q-353).
@@ -534,6 +542,16 @@ then say `admitted.by: recovery`. The vault is opened with the recovery
 key, without any administrator's key, and sealed for the new administrator
 too where they hold `full`.
 
+In a project without a plane, the person the recovery key admits is a
+second beside the one who is gone (the owner, D-20261229-2152-17: "so
+that the project is never lost"). `atomos validate` refuses the project
+until it names one administrator, or sets up a plane. Without an
+admission register, the new administrator, who holds `full`, removes the
+one gone with `atomos admin remove <name>`, and the project is one
+administrator's again. Where the project keeps a register, its rule
+refuses that removal: it is signed by the key it removes, or by two who
+hold `full`.
+
 ### Every use is said
 
 Each use is recorded in the project file under `recovery.used`, signed by
@@ -631,17 +649,14 @@ by the majority of its sites.
   project file says it expires, and it must be an owner's key the project
   file admits. Where the file names a recovery key, the second act names
   it, so that the register's history replays from its log alone.
-- **Several administrators, without a plane too.** `atomos admin add`
-  logs the person's grant, with their rights, as an act of the register,
-  judged by its rule before anything is written: an administrator is in
-  force once one who may has signed (the owner, 2026-12-28,
-  D-20261228-0305-4). Until the register's rule is brought to that, it
-  still asks the recovery key's signature for the step from one person to
-  two, `atomos admin add --recovery`. Owners the file admitted before the
-  register was founded are nobody to it, and two owners writing the
-  register at once from two computers fork its log, which the next read
-  refuses: the project's store that keeps one register for everyone
-  (roadmap M9.38) is not built yet.
+- **One administrator.** A project without a plane has one (the owner,
+  D-20261229-2152-16): `atomos admin add` refuses a second person before
+  the register is asked. Where the administrator is gone, `atomos admin
+  add --recovery` logs the successor's grant, signed by the recovery key
+  and judged by the register's rule before anything is written, and an
+  administrator is in force once one who may has signed (the owner,
+  2026-12-28, D-20261228-0305-4). Owners the file admitted before the
+  register was founded are nobody to it.
 - **A machine is admitted by its identity.** That is the file of its TPM's
   endorsement key, or, for a foreign device, its WireGuard key; a virtual
   machine is a guest. A machine that serves others, such as a router or a
