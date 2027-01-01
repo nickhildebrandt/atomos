@@ -87,7 +87,7 @@
 //! journal holds no entry of the offer, the app was not read, or its
 //! environment forces software and it drew on the GPU all the same.
 
-use atomos_journal::message::compositor::{COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED};
+use atomos_journal::message::compositor::Dmabuf;
 use atomos_programs::{CALCULATOR, Program};
 
 use super::app_memory::{self, Gpu};
@@ -140,13 +140,10 @@ pub fn offered(read: &renderer::Read) -> Offer {
         .iter()
         .rev()
         .find_map(|said| {
-            if said.is(&COMPOSITOR_DMABUF_SERVED) {
-                Some(Offer::Served(said.text.clone()))
-            } else if said.is(&COMPOSITOR_DMABUF_NOT_SERVED) {
-                Some(Offer::NotServed(said.text.clone()))
-            } else {
-                None
-            }
+            Dmabuf::said(|message| said.is(message)).map(|dmabuf| match dmabuf {
+                Dmabuf::Served => Offer::Served(said.text.clone()),
+                Dmabuf::NotServed => Offer::NotServed(said.text.clone()),
+            })
         })
         .unwrap_or_else(|| Offer::Unsaid(read.unread.clone()))
 }
@@ -310,7 +307,7 @@ pub fn judged_offer(offer: &Offer, devices: &[String]) -> Result<Vec<String>, Re
     };
     match offer {
         Offer::Served(text) => Ok(vec![
-            said(&COMPOSITOR_DMABUF_SERVED, text),
+            said(Dmabuf::Served.message(), text),
             format!(
                 "the compositor draws on a GPU ({}), as the renderer claim holds: it serves \
                  version 5, the GPU its feedback's main device and tranche",
@@ -325,7 +322,7 @@ pub fn judged_offer(offer: &Offer, devices: &[String]) -> Result<Vec<String>, Re
             Verdict::Failed,
             Vec::new(),
             vec![
-                said(&COMPOSITOR_DMABUF_NOT_SERVED, text),
+                said(Dmabuf::NotServed.message(), text),
                 "the compositor serves no zwp_linux_dmabuf_v1 on a machine with a GPU: no \
                  app's buffers reach it as DMA-BUFs"
                     .to_owned(),

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The journal's part of the one catalogue (decision 0256 §2, amended
 //! 2026-12-29): the identifier a running program's entry carries in the

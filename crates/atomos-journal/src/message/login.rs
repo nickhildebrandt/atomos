@@ -8,6 +8,8 @@
 //! holds as fields of their own, so that a reader counts the
 //! attempts on an account by `MESSAGE_ID` and [`ACCOUNT`], never by words.
 
+use atomos_catalogue::journal::MessageId;
+
 use super::declaration::messages;
 use crate::entry::FieldName;
 
@@ -541,6 +543,33 @@ pub const FIELDS: [FieldName; 6] = [ACCOUNT, FAILURES, WAIT, CALLER, STATUS, PAS
 /// this unit wrote it (decision 0356), so the daemon's carrier gives its
 /// unit this name, read from here.
 pub const UNIT: &str = "atomos-login.service";
+
+/// The identifier of `message`, one of the daemon's messages, each of which
+/// has one: a constant of one without fails the build.
+const fn identifier(message: &atomos_catalogue::Entry) -> MessageId {
+    match message.message_id {
+        Some(identifier) => identifier,
+        None => panic!("a login message has an identifier"),
+    }
+}
+
+/// The `MESSAGE_ID` of [`LOGIN_AUTHENTICATED`]: what a reader of the
+/// journal -- the node's security events (decision 0356) -- keys an
+/// authentication that succeeded by, read here beside the message so that
+/// the daemon stays the one place that says it (C-WARNINGS-2).
+pub const LOGIN_AUTHENTICATED_ID: MessageId = identifier(&LOGIN_AUTHENTICATED);
+
+/// The `MESSAGE_ID` of [`LOGIN_GUESS_FAILED`], read as
+/// [`LOGIN_AUTHENTICATED_ID`] is.
+pub const LOGIN_GUESS_FAILED_ID: MessageId = identifier(&LOGIN_GUESS_FAILED);
+
+/// The `MESSAGE_ID` of [`LOGIN_REFUSED`], read as
+/// [`LOGIN_AUTHENTICATED_ID`] is.
+pub const LOGIN_REFUSED_ID: MessageId = identifier(&LOGIN_REFUSED);
+
+/// The `MESSAGE_ID` of [`LOGIN_FAILED_CLOSED`], read as
+/// [`LOGIN_AUTHENTICATED_ID`] is.
+pub const LOGIN_FAILED_CLOSED_ID: MessageId = identifier(&LOGIN_FAILED_CLOSED);
 
 #[cfg(test)]
 mod tests {

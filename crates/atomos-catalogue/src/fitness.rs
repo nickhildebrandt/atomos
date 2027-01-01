@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The entries the hardware's fitness rules raise
 //! (`atomos_hardware::fitness`, decision 0099 as amended 2026-12-24,

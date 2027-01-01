@@ -7,7 +7,8 @@
 use atomos_journal::Priority;
 use atomos_journal::message::pools::{
     DATASET_MAKING, DATASET_RECORD_ABSENT, DATASET_RECORD_NOT_READ, DATASET_RECORD_NOT_WRITTEN,
-    POOL_AS_GIVEN, POOL_ROOM_SHORT, POOL_TRIMMED, POOL_UNHEALTHY,
+    POOL_AS_GIVEN, POOL_RECORD_PLACE_LAID, POOL_RECORD_PLACE_REFUSED, POOL_ROOM_SHORT,
+    POOL_TRIMMED, POOL_UNHEALTHY, THING_LOST, THING_MADE, THING_NOT_MADE,
 };
 
 use crate::acts::Told;
@@ -68,4 +69,39 @@ pub(crate) fn making(told: &mut Told, line: String) {
 #[track_caller]
 pub(crate) fn record_not_written(told: &mut Told, line: String) {
     told.fail(&DATASET_RECORD_NOT_WRITTEN, line);
+}
+
+/// Says in `told` that the diagnostic record's place was laid or taken
+/// away, `line` saying which: information.
+#[track_caller]
+pub(crate) fn record_place_laid(told: &mut Told, line: String) {
+    told.say(Priority::Info, &POOL_RECORD_PLACE_LAID, line);
+}
+
+/// Says in `told` that the diagnostic record's place was left as it is,
+/// `line` saying why: an error, and the act failed.
+#[track_caller]
+pub(crate) fn record_place_refused(told: &mut Told, line: String) {
+    told.fail(&POOL_RECORD_PLACE_REFUSED, line);
+}
+
+/// Says in `told` that a thing on a pool was made, `line` saying which:
+/// information.
+#[track_caller]
+pub(crate) fn thing_made(told: &mut Told, line: String) {
+    told.say(Priority::Info, &THING_MADE, line);
+}
+
+/// Says in `told` that a thing on a pool could not be made, `line` saying
+/// which and why: an error.
+#[track_caller]
+pub(crate) fn thing_not_made(told: &mut Told, line: String) {
+    told.say(Priority::Error, &THING_NOT_MADE, line);
+}
+
+/// Says in `told`, at `priority`, that a thing on a pool is lost, `line`
+/// saying which and what of it.
+#[track_caller]
+pub(crate) fn thing_lost(told: &mut Told, priority: Priority, line: String) {
+    told.say(priority, &THING_LOST, line);
 }

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! systemd's own messages that atomos reads, each a foreign entry of the
 //! one catalogue (roadmap M0.613):

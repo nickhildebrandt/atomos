@@ -68,7 +68,8 @@
 use atomos_catalogue::journal::MessageId;
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::login::{
-    ACCOUNT, LOGIN_AUTHENTICATED, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_REFUSED, STATUS,
+    ACCOUNT, LOGIN_AUTHENTICATED_ID, LOGIN_FAILED_CLOSED_ID, LOGIN_GUESS_FAILED_ID,
+    LOGIN_REFUSED_ID, STATUS,
 };
 
 use crate::journal::file::Entry;
@@ -215,15 +216,6 @@ pub struct Mapping {
     pub fields: &'static [(Field, &'static str)],
 }
 
-/// The identifier of `message`, one of the login service's messages, each
-/// of which has one: a row of one without fails the build.
-const fn identifier(message: &atomos_catalogue::Entry) -> MessageId {
-    match message.message_id {
-        Some(identifier) => identifier,
-        None => panic!("a row's message has an identifier"),
-    }
-}
-
 /// Every security event a machine says, as OCSF classes it.
 pub static TABLE: &[Mapping] = &[
     Mapping {
@@ -251,7 +243,7 @@ pub static TABLE: &[Mapping] = &[
         ],
     },
     Mapping {
-        message: identifier(&LOGIN_AUTHENTICATED),
+        message: LOGIN_AUTHENTICATED_ID,
         unit: LOGIN,
         class: AUTHENTICATION,
         activity: 1,
@@ -262,7 +254,7 @@ pub static TABLE: &[Mapping] = &[
         ],
     },
     Mapping {
-        message: identifier(&LOGIN_GUESS_FAILED),
+        message: LOGIN_GUESS_FAILED_ID,
         unit: LOGIN,
         class: AUTHENTICATION,
         activity: 1,
@@ -274,7 +266,7 @@ pub static TABLE: &[Mapping] = &[
         ],
     },
     Mapping {
-        message: identifier(&LOGIN_REFUSED),
+        message: LOGIN_REFUSED_ID,
         unit: LOGIN,
         class: AUTHENTICATION,
         activity: 1,
@@ -286,7 +278,7 @@ pub static TABLE: &[Mapping] = &[
         ],
     },
     Mapping {
-        message: identifier(&LOGIN_FAILED_CLOSED),
+        message: LOGIN_FAILED_CLOSED_ID,
         unit: LOGIN,
         class: AUTHENTICATION,
         activity: 1,
@@ -503,9 +495,7 @@ mod tests {
 
     #[test]
     fn an_event_s_record_carries_its_class_and_the_attributes_its_fields_give() {
-        let failed = id(super::identifier(
-            &atomos_journal::message::login::LOGIN_GUESS_FAILED,
-        ));
+        let failed = id(atomos_journal::message::login::LOGIN_GUESS_FAILED_ID);
         let said = entry(&[
             ("MESSAGE_ID", &failed),
             ("_SYSTEMD_UNIT", LOGIN),

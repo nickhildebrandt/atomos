@@ -59,7 +59,6 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
-use atomos_journal::message::pools::{THING_LOST, THING_MADE, THING_NOT_MADE};
 
 use super::super::{Record, Stage, Store, written};
 use crate::acts::Told;
@@ -181,9 +180,9 @@ pub fn answered<S: Store>(
                 Some(_) => "recorded made",
                 None => "in no entry of the record, which only the creation of its dataset writes",
             };
-            told.say(
+            crate::journal::thing_lost(
+                told,
                 Priority::Warning,
-                &THING_LOST,
                 format!(
                     "{key} is {recorded}, and k3s holds no etcd data: they are lost, and the \
                      cluster is never founded here again -- this member joins one that answers"
@@ -194,9 +193,8 @@ pub fn answered<S: Store>(
         (Question::Founded, Some(Stage::Planned)) => match member() {
             Ok(true) => recorded(store, (pool, key), record, told),
             Ok(false) => {
-                told.say(
-                    Priority::Error,
-                    &THING_NOT_MADE,
+                crate::journal::thing_not_made(
+                    told,
                     format!(
                         "{key} was told made, and etcd's member directory is not there: nothing \
                          is recorded, and the entry stays planned -- k3s founded or joined \
@@ -228,9 +226,8 @@ fn recorded<S: Store>(
     if !written(store, (pool, &record), told) {
         return Answer::Unknown(format!("{key} was not recorded made: the journal says why"));
     }
-    told.say(
-        Priority::Info,
-        &THING_MADE,
+    crate::journal::thing_made(
+        told,
         format!("{key} is made, and recorded made: the cluster is never founded here again"),
     );
     Answer::Recorded

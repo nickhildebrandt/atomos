@@ -2529,6 +2529,41 @@ impl Drawing {
     }
 }
 
+/// What the compositor said of the buffers it takes as DMA-BUFs, as a
+/// reader of the journal tells it: the protocol served
+/// ([`COMPOSITOR_DMABUF_SERVED`]) or not ([`COMPOSITOR_DMABUF_NOT_SERVED`]).
+/// Read here, beside the messages, so that the one place that says each
+/// stays the one place its constant is used (C-WARNINGS-2): the hardware
+/// test harness judges its dmabuf claim by them (decision 0263).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dmabuf {
+    /// The compositor serves `zwp_linux_dmabuf_v1`.
+    Served,
+    /// The compositor serves no `zwp_linux_dmabuf_v1`.
+    NotServed,
+}
+
+impl Dmabuf {
+    /// Every one, in the order a reader judges them.
+    pub const ALL: [Self; 2] = [Self::Served, Self::NotServed];
+
+    /// Its message.
+    #[must_use]
+    pub fn message(self) -> &'static atomos_catalogue::Entry {
+        match self {
+            Self::Served => &COMPOSITOR_DMABUF_SERVED,
+            Self::NotServed => &COMPOSITOR_DMABUF_NOT_SERVED,
+        }
+    }
+
+    /// The one an entry is, by `is`, which tells whether the entry is an
+    /// instance of a message; none for an entry of any other.
+    #[must_use]
+    pub fn said(is: impl Fn(&'static atomos_catalogue::Entry) -> bool) -> Option<Self> {
+        Self::ALL.into_iter().find(|dmabuf| is(dmabuf.message()))
+    }
+}
+
 /// Every field of the compositor's entries, each named once: what a reader
 /// of the journal asks for by name.
 pub const FIELDS: [FieldName; 16] = [
