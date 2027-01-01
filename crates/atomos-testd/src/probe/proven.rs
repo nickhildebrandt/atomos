@@ -286,21 +286,22 @@ fn sent_in(printed: &str, words: usize) -> Option<(u64, Duration)> {
 }
 
 /// Whether the honest client connected to `machine` while SYNs in its name
-/// were sent, by what `syns-in-its-name` `printed`.
+/// were sent, by what `syns-in-its-name` `printed`. Where none was sent the
+/// claim was not asked, which a breaking run never takes for its fault.
 fn connected_held(machine: SocketAddrV4, printed: &str) -> Answer {
     let whether = printed.split_whitespace().next();
     let Some((sent, took)) =
         sent_in(printed, 1).filter(|_| matches!(whether, Some("connected" | "unconnected")))
     else {
-        return Answer::Failed(format!(
-            "syns-in-its-name said {printed:?}, which is no connection and count of SYNs"
+        return Answer::Unasked(format!(
+            "not asked: syns-in-its-name said {printed:?}, which is no connection and count of SYNs"
         ));
     };
     let seconds = took.as_secs_f64();
     let at = format!("tcp/{} at {}", machine.port(), machine.ip());
     match (whether, sent) {
-        (_, 0) => Answer::Failed(format!(
-            "{at}: no SYN could be sent in the prober's own name"
+        (_, 0) => Answer::Unasked(format!(
+            "not asked: {at}: no SYN could be sent in the prober's own name"
         )),
         (Some("connected"), _) => Answer::Ok(value(format!(
             "{at} connected while {sent} SYNs in the prober's own name were sent in {seconds:.1} s"
@@ -334,32 +335,40 @@ fn unmade(asked: Answer) -> Option<String> {
 
 /// Whether the device's handshake was `made` anew at `machine` while
 /// initiations in its name were sent, as `initiations-in-its-name` said
-/// it was `flooded`.
+/// it was `flooded`. It fails where none came in time, which the asking
+/// says as [`Answer::Silent`]. Any other answer is the prober's own fault,
+/// as is a flood that was not sent: the claim was not asked, which a
+/// breaking run never takes for its fault.
 fn handshake_held(machine: SocketAddrV4, made: Answer, flooded: Result<String, String>) -> Answer {
     let printed = match flooded {
         Ok(printed) => printed,
-        Err(why) => return Answer::Failed(why),
+        Err(why) => return Answer::Unasked(format!("not asked: {why}")),
     };
     let Some((sent, took)) = sent_in(&printed, 0) else {
-        return Answer::Failed(format!(
-            "initiations-in-its-name said {printed:?}, which is no count of initiations"
+        return Answer::Unasked(format!(
+            "not asked: initiations-in-its-name said {printed:?}, which is no count of initiations"
         ));
     };
     let seconds = took.as_secs_f64();
     let at = format!("udp/{} at {}", machine.port(), machine.ip());
-    match (unmade(made), sent) {
-        (_, 0) => Answer::Failed(format!(
-            "{at}: no initiation could be sent in the device's own name"
+    match (made, sent) {
+        (_, 0) => Answer::Unasked(format!(
+            "not asked: {at}: no initiation could be sent in the device's own name"
         )),
-        (Some(why), _) => Answer::Failed(format!(
+        (Answer::Silent(why), _) => Answer::Failed(format!(
             "{at}: no handshake was made anew while {sent} initiations in the device's own name \
              were sent in {seconds:.1} s -- its ceiling spent by what anybody may send in its \
              name: {why}"
         )),
-        (None, _) => Answer::Ok(value(format!(
-            "{at}: a handshake made anew while {sent} initiations in the device's own name were \
-             sent in {seconds:.1} s"
-        ))),
+        (made, _) => match unmade(made) {
+            None => Answer::Ok(value(format!(
+                "{at}: a handshake made anew while {sent} initiations in the device's own name \
+                 were sent in {seconds:.1} s"
+            ))),
+            Some(why) => Answer::Unasked(format!(
+                "not asked: {at}: the device's handshake was not asked for anew: {why}"
+            )),
+        },
     }
 }
 
@@ -382,7 +391,7 @@ impl Prober {
         port: &str,
         (runner, handshaking): (Runner<'_>, Handshaking<'_>),
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         match port.split_once('/') {
             Some(("tcp", _)) => match self.facing(network, port) {
                 Ok((side, own, machine, program)) => {
@@ -404,7 +413,7 @@ impl Prober {
                     ];
                     match runner(&argv) {
                         Ok(printed) => connected_held(machine, &printed),
-                        Err(why) => Answer::Failed(why),
+                        Err(why) => unasked(why),
                     }
                 }
                 Err(why) => unasked(why),
@@ -428,7 +437,7 @@ impl Prober {
         number: u16,
         (runner, (handshake, pause)): (Runner<'_>, Handshaking<'_>),
     ) -> Answer {
-        let unasked = |why: String| Answer::Failed(format!("not asked: {why}"));
+        let unasked = |why: String| Answer::Unasked(format!("not asked: {why}"));
         let joined = match &self.joined {
             Ok(joined) => joined,
             Err(why) => return unasked(why.clone()),
@@ -856,15 +865,16 @@ mod tests {
         );
         assert_eq!(
             connected_held(machine, "connected 0 8000123"),
-            Answer::Failed(
-                "tcp/22 at 198.18.0.10: no SYN could be sent in the prober's own name".to_owned()
+            Answer::Unasked(
+                "not asked: tcp/22 at 198.18.0.10: no SYN could be sent in the prober's own name"
+                    .to_owned()
             )
         );
         for unreadable in ["maybe 800 8000123", "connected 800", ""] {
             assert_eq!(
                 connected_held(machine, unreadable),
-                Answer::Failed(format!(
-                    "syns-in-its-name said {unreadable:?}, which is no connection and count of \
+                Answer::Unasked(format!(
+                    "not asked: syns-in-its-name said {unreadable:?}, which is no connection and count of \
                      SYNs"
                 ))
             );
@@ -883,22 +893,23 @@ mod tests {
             ))
         );
         // Silent is what the asking says where none came in time.
-        for none in [
-            Answer::Silent("none".to_owned()),
-            Answer::Failed("none".to_owned()),
-        ] {
-            assert_eq!(
-                handshake_held(machine, none, Ok("280000 14000000".to_owned())),
-                Answer::Failed(
-                    "udp/51820 at 198.18.0.10: no handshake was made anew while 280000 \
-                     initiations in the device's own name were sent in 14.0 s -- its ceiling \
-                     spent by what anybody may send in its name: none"
-                        .to_owned()
-                )
-            );
-        }
-        // No other answer is a handshake either, each by its own words.
+        assert_eq!(
+            handshake_held(
+                machine,
+                Answer::Silent("none".to_owned()),
+                Ok("280000 14000000".to_owned())
+            ),
+            Answer::Failed(
+                "udp/51820 at 198.18.0.10: no handshake was made anew while 280000 initiations \
+                 in the device's own name were sent in 14.0 s -- its ceiling spent by what \
+                 anybody may send in its name: none"
+                    .to_owned()
+            )
+        );
+        // No other answer is a handshake either, nor the ceiling's fault:
+        // the device could not ask for one, each by its own words.
         for other in [
+            Answer::Failed("other".to_owned()),
             Answer::Measured("other".to_owned()),
             Answer::Refused("other".to_owned()),
             Answer::Stopped("other".to_owned()),
@@ -908,28 +919,37 @@ mod tests {
             Answer::Elsewhere("other"),
             Answer::compared(true, "other".to_owned(), String::new(), String::new()),
         ] {
-            assert!(matches!(
-                handshake_held(machine, other, Ok("280000 14000000".to_owned())),
-                Answer::Failed(why) if why.ends_with("may send in its name: other")
-            ));
+            let answer = handshake_held(machine, other, Ok("280000 14000000".to_owned()));
+            // Not asked is a red of the claim where nothing is broken, and
+            // no outcome of a fault's where its breaker broke it.
+            assert!(answer.fails() && !answer.holds(), "{answer:?}");
+            assert_eq!((answer.word(), answer.outcome()), ("failed", None));
+            assert_eq!(
+                answer,
+                Answer::Unasked(
+                    "not asked: udp/51820 at 198.18.0.10: the device's handshake was not asked \
+                     for anew: other"
+                        .to_owned()
+                )
+            );
         }
         assert_eq!(
             handshake_held(machine, made(), Ok("0 14000000".to_owned())),
-            Answer::Failed(
-                "udp/51820 at 198.18.0.10: no initiation could be sent in the device's own name"
+            Answer::Unasked(
+                "not asked: udp/51820 at 198.18.0.10: no initiation could be sent in the device's own name"
                     .to_owned()
             )
         );
         assert_eq!(
             handshake_held(machine, made(), Ok("many".to_owned())),
-            Answer::Failed(
-                "initiations-in-its-name said \"many\", which is no count of initiations"
+            Answer::Unasked(
+                "not asked: initiations-in-its-name said \"many\", which is no count of initiations"
                     .to_owned()
             )
         );
         assert_eq!(
             handshake_held(machine, made(), Err("refused".to_owned())),
-            Answer::Failed("refused".to_owned())
+            Answer::Unasked("not asked: refused".to_owned())
         );
     }
 
@@ -957,16 +977,16 @@ mod tests {
         let refused = |_: &[&str]| Err("refused".to_owned());
         assert_eq!(
             prober.proven("uplink", "tcp/22", (&refused, (&never, &still))),
-            Answer::Failed("refused".to_owned())
+            Answer::Unasked("not asked: refused".to_owned())
         );
         assert_eq!(
             prober.proven("office", "tcp/22", (&refused, (&never, &still))),
-            Answer::Failed("not asked: no wire is on office".to_owned())
+            Answer::Unasked("not asked: no wire is on office".to_owned())
         );
         for port in ["22", "sctp/22", "udp/many"] {
             assert_eq!(
                 prober.proven("uplink", port, (&refused, (&never, &still))),
-                Answer::Failed(format!("not asked: {port} is no port"))
+                Answer::Unasked(format!("not asked: {port} is no port"))
             );
         }
     }
@@ -990,12 +1010,12 @@ mod tests {
         prober.joined = Err("no device handed".to_owned());
         assert_eq!(
             prober.proven("uplink", "udp/51820", (&flooded, (&made, &still))),
-            Answer::Failed("not asked: no device handed".to_owned())
+            Answer::Unasked("not asked: no device handed".to_owned())
         );
         prober.joined = Ok(vec![joined(51821)]);
         assert!(matches!(
             prober.proven("uplink", "udp/51820", (&flooded, (&made, &still))),
-            Answer::Failed(why) if why.contains("stands as no device at udp/51820 on uplink")
+            Answer::Unasked(why) if why.contains("stands as no device at udp/51820 on uplink")
         ));
         prober.joined = Ok(vec![joined(51821), joined(51820)]);
         // The device begins anew once the lead is due: two seconds in.
@@ -1035,7 +1055,7 @@ mod tests {
         prober.joined = Ok(vec![unreached]);
         assert!(matches!(
             prober.proven("uplink", "udp/51820", (&flooded, (&made, &still))),
-            Answer::Failed(why) if why.contains("which the prober is not the machine's way to")
+            Answer::Unasked(why) if why.contains("which the prober is not the machine's way to")
         ));
     }
 }
