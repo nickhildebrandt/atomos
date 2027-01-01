@@ -1,0 +1,1 @@
+{"header":{"cluster_id":"14841639068965178418","member_id":"10276657743932975437","revision":"9","raft_term":"3"},"version":"3.7.4","dbSize":"20480","leader":"10276657743932975437","raftIndex":"52","raftTerm":"3","raftAppliedIndex":"51","dbSizeInUse":"16384","storageVersion":"3.7.0"}
