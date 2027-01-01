@@ -1854,11 +1854,12 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
     }
 }
 
-/// Verifies: row d5f9030a48 (a unit runs its command's program and what
-/// that starts of its own). Technique: exhaustive over [`RUNS`] and
-/// scenario -- OpenSSH's server, and a program that starts nothing.
-/// Oracle: OpenSSH 10.0p1 on Debian 13, whose server's three programs
-/// `AN_SSH_SERVER_BEARS` names alike.
+/// A unit runs its command's program and what that starts of its own.
+///
+/// Verifies: REQ-SEC-255. Technique: exhaustive (over [`RUNS`]), scenario
+/// (OpenSSH's server, and a program that starts nothing). Oracle: reference
+/// (OpenSSH 10.0p1 on Debian 13, whose server's three programs
+/// `AN_SSH_SERVER_BEARS` names alike).
 #[test]
 fn a_unit_runs_its_command_s_program_and_what_it_starts_of_its_own() {
     use atomos_program_manifest::{AN_SSH_SERVER_BEARS, RUNS, run_by};

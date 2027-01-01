@@ -409,10 +409,12 @@ pub(crate) mod tests {
         }
     }
 
-    /// Verifies: row d5f9030a48 (what systemd shows of a unit is read).
-    /// Technique: partition -- an allowed list with the families
-    /// restricted, a refused list with none, none at all. Oracle:
-    /// systemd.exec(5)'s `SystemCallFilter=` and `RestrictAddressFamilies=`.
+    /// What systemd shows of a unit is read.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: partition (an allowed list with the
+    /// families restricted, a refused list with none, none at all). Oracle:
+    /// specification (systemd.exec(5)'s `SystemCallFilter=` and
+    /// `RestrictAddressFamilies=`).
     #[test]
     fn a_unit_s_programs_and_filter_are_read_as_systemd_shows_them() {
         let read = units(SHOWN);
@@ -436,14 +438,16 @@ pub(crate) mod tests {
         assert!(!Filter::of("", "none").refuses("chroot"));
     }
 
-    /// Verifies: row d5f9030a48 (a refusal by a unit's process between its
-    /// own break and its mend is counted in the round, and no other).
-    /// Technique: partition over the three conditions and the other units
-    /// -- inside the window, its program, its filter's call: counted; a
-    /// moment before the break, another program, a call its filter allows:
-    /// red; the same record beside an administrators' OpenSSH whose filter
-    /// refuses the call: red, and beside one whose filter allows it:
-    /// counted. Oracle: the coordinator's ruling of 2027-01-01.
+    /// A refusal by a unit's process between its own break and its mend is
+    /// counted in the round, and no other.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: partition (over the three conditions
+    /// and the other units: inside the window, its program, its filter's call:
+    /// counted; a moment before the break, another program, a call its filter
+    /// allows: red; the same record beside an administrators' OpenSSH whose
+    /// filter refuses the call: red, and beside one whose filter allows it:
+    /// counted). Oracle: specification (the coordinator's ruling of
+    /// 2027-01-01).
     #[test]
     fn a_unit_s_own_refusal_in_its_window_is_counted_and_another_s_stays_red() {
         let beside_nothing = window(Vec::new());
@@ -473,11 +477,12 @@ pub(crate) mod tests {
         assert!(window(vec![administrators("chroot socket")]).owns(&inside));
     }
 
-    /// Verifies: row d5f9030a48 (the unit a break holds is the one its
-    /// drop-in is laid over). Technique: scenario -- a runtime directory
-    /// with the breaker's drop-in over one unit, another drop-in over a
-    /// second, and a stray file. Oracle: `/run/systemd/system/<unit>.d/`,
-    /// systemd.unit(5).
+    /// The unit a break holds is the one its drop-in is laid over.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: scenario (a runtime directory with the
+    /// breaker's drop-in over one unit, another drop-in over a second, and a
+    /// stray file). Oracle: specification (`/run/systemd/system/<unit>.d/`,
+    /// systemd.unit(5)).
     #[test]
     fn the_units_held_broken_are_those_the_breaker_s_drop_in_is_laid_over() {
         let runtime = tempfile::tempdir().expect("a directory");
