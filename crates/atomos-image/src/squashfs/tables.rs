@@ -16,33 +16,35 @@ use std::collections::BTreeMap;
 use super::metadata::{self, BLOCK_SIZE, Reference};
 use super::{Compressor, Uncompressed, inode::NO_XATTR};
 
-/// Why a table cannot describe what it is given.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undescribable {
-    /// More owners than a 16-bit index reaches.
-    #[error(
-        "more than 65535 distinct owners in one image; the format stores a 16-bit index in every \
-         inode and a 16-bit count in the superblock, and cannot describe that"
-    )]
-    Owners,
-    /// A count wider than its field.
-    #[error("{what}: {count}, more than the format can hold")]
-    Unheld {
-        /// What it counts.
-        what: &'static str,
-        /// How many.
-        count: usize,
-    },
-    /// An extended attribute of a prefix the format has no number for.
-    #[error(
-        "an extended attribute named {:?}: squashfs stores the prefix as a number and knows only \
-         user., trusted. and security.",
-        String::from_utf8_lossy(name)
-    )]
-    Unprefixed {
-        /// Its whole name.
-        name: Vec<u8>,
-    },
+atomos_error::error! {
+    /// Why a table cannot describe what it is given.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undescribable {
+        /// More owners than a 16-bit index reaches.
+        #[error(
+            "more than 65535 distinct owners in one image; the format stores a 16-bit index in every \
+             inode and a 16-bit count in the superblock, and cannot describe that"
+        )]
+        Owners,
+        /// A count wider than its field.
+        #[error("{what}: {count}, more than the format can hold")]
+        Unheld {
+            /// What it counts.
+            what: &'static str,
+            /// How many.
+            count: usize,
+        },
+        /// An extended attribute of a prefix the format has no number for.
+        #[error(
+            "an extended attribute named {:?}: squashfs stores the prefix as a number and knows only \
+             user., trusted. and security.",
+            String::from_utf8_lossy(name)
+        )]
+        Unprefixed {
+            /// Its whole name.
+            name: Vec<u8>,
+        },
+    }
 }
 
 /// Owners and groups, deduplicated.

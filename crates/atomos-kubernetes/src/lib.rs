@@ -89,20 +89,22 @@ const APPLY: &str = "application/apply-patch+yaml";
 /// never asked, so that such an apply is refused as a conflict.
 pub const FIELD_MANAGER: &str = "atomos";
 
-/// Where an answer stops being JSON, or JSON of the form it is read as,
-/// and of what kind its fault is -- never what it holds: the JSON reader's
-/// own message may quote the bytes it stopped at, and an answer of the API
-/// server's may hold a Secret's value (C-ERROR-8). The kind is said in
-/// `atomos-json`'s one wording ([`atomos_json::Error::fault`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the answer is no JSON of the form asked: {why}, at line {line}, column {column}")]
-pub struct NotJson {
-    /// The kind of fault, in words that name nothing read.
-    pub why: &'static str,
-    /// The line, from one.
-    pub line: usize,
-    /// The column, in characters, from one.
-    pub column: usize,
+atomos_error::error! {
+    /// Where an answer stops being JSON, or JSON of the form it is read as,
+    /// and of what kind its fault is -- never what it holds: the JSON reader's
+    /// own message may quote the bytes it stopped at, and an answer of the API
+    /// server's may hold a Secret's value (C-ERROR-8). The kind is said in
+    /// `atomos-json`'s one wording ([`atomos_json::Error::fault`]).
+    #[error("the answer is no JSON of the form asked: {why}, at line {line}, column {column}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NotJson {
+        /// The kind of fault, in words that name nothing read.
+        pub why: &'static str,
+        /// The line, from one.
+        pub line: usize,
+        /// The column, in characters, from one.
+        pub column: usize,
+    }
 }
 
 impl NotJson {
@@ -118,34 +120,36 @@ impl NotJson {
     }
 }
 
-/// Why a request had no answer the caller can use.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The policy it was to ask by would take plain HTTP or follow a
-    /// redirect, which a client of the API server never does: the server
-    /// it trusts is the one it was given, over TLS.
-    #[error("the policy of {program} would take plain HTTP or follow a redirect")]
-    Unfit {
-        /// The program whose policy it is.
-        program: &'static str,
-    },
-    /// No client could be made of the servers' authority and the client's
-    /// certificate.
-    #[error("no client of the API server could be made")]
-    Unagented(#[source] tls::Error),
-    /// No answer came within the request's bound: whether a write was made
-    /// is not known.
-    #[error("the API server did not answer")]
-    Unanswered(#[source] Failure),
-    /// An answer came, and its body was not read whole within its bound.
-    #[error("the API server's answer was not read")]
-    Unread(#[source] Unread),
-    /// The API server refused the request.
-    #[error("the API server refused: {0}")]
-    Refused(Refusal),
-    /// The API server answered a write with what is no Secret.
-    #[error("the API server's answer is no Secret")]
-    Misread(#[source] secret::Error),
+atomos_error::error! {
+    /// Why a request had no answer the caller can use.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The policy it was to ask by would take plain HTTP or follow a
+        /// redirect, which a client of the API server never does: the server
+        /// it trusts is the one it was given, over TLS.
+        #[error("the policy of {program} would take plain HTTP or follow a redirect")]
+        Unfit {
+            /// The program whose policy it is.
+            program: &'static str,
+        },
+        /// No client could be made of the servers' authority and the client's
+        /// certificate.
+        #[error("no client of the API server could be made")]
+        Unagented(#[source] tls::Error),
+        /// No answer came within the request's bound: whether a write was made
+        /// is not known.
+        #[error("the API server did not answer")]
+        Unanswered(#[source] Failure),
+        /// An answer came, and its body was not read whole within its bound.
+        #[error("the API server's answer was not read")]
+        Unread(#[source] Unread),
+        /// The API server refused the request.
+        #[error("the API server refused: {0}")]
+        Refused(Refusal),
+        /// The API server answered a write with what is no Secret.
+        #[error("the API server's answer is no Secret")]
+        Misread(#[source] secret::Error),
+    }
 }
 
 impl Error {

@@ -60,37 +60,39 @@ pub struct Artefact {
     entries: BTreeMap<String, Content>,
 }
 
-/// Why a directory cannot be read as an artefact.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// A path that cannot be read.
-    #[error("{} cannot be read", path.display())]
-    Io {
-        /// The path.
-        path: std::path::PathBuf,
-        /// Why.
-        #[source]
-        why: std::io::Error,
-    },
-    /// What is neither a file, a link nor a directory: a device, a pipe,
-    /// a socket, which no build installs.
-    #[error("{} is neither a file, a link nor a directory", path.display())]
-    Special {
-        /// The path.
-        path: std::path::PathBuf,
-    },
-    /// A name that is no UTF-8, which no path of an artefact is.
-    #[error("{} is named otherwise than in UTF-8", path.display())]
-    Unnamed {
-        /// The path.
-        path: std::path::PathBuf,
-    },
-    /// A link whose target is no UTF-8, which no target in an artefact is.
-    #[error("{} is a link to a target not named in UTF-8", path.display())]
-    Untargeted {
-        /// The link's path.
-        path: std::path::PathBuf,
-    },
+atomos_error::error! {
+    /// Why a directory cannot be read as an artefact.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// A path that cannot be read.
+        #[error("{} cannot be read", path.display())]
+        Io {
+            /// The path.
+            path: std::path::PathBuf,
+            /// Why.
+            #[source]
+            why: std::io::Error,
+        },
+        /// What is neither a file, a link nor a directory: a device, a pipe,
+        /// a socket, which no build installs.
+        #[error("{} is neither a file, a link nor a directory", path.display())]
+        Special {
+            /// The path.
+            path: std::path::PathBuf,
+        },
+        /// A name that is no UTF-8, which no path of an artefact is.
+        #[error("{} is named otherwise than in UTF-8", path.display())]
+        Unnamed {
+            /// The path.
+            path: std::path::PathBuf,
+        },
+        /// A link whose target is no UTF-8, which no target in an artefact is.
+        #[error("{} is a link to a target not named in UTF-8", path.display())]
+        Untargeted {
+            /// The link's path.
+            path: std::path::PathBuf,
+        },
+    }
 }
 
 impl Artefact {

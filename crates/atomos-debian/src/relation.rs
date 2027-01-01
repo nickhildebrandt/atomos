@@ -25,51 +25,53 @@ use std::fmt;
 
 use crate::version::{self, compare};
 
-/// Why a field is not a list of relationships.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An alternative of nothing: two commas or bars with nothing between,
-    /// or one at either end.
-    #[error("{field:?}: an alternative with no package in it")]
-    Empty {
-        /// The field.
-        field: String,
-    },
-    /// A name that is not a package's.
-    #[error("{written:?}: not a package's name as Debian Policy 5.6.1 allows one")]
-    Name {
-        /// The alternative.
-        written: String,
-    },
-    /// An architecture qualifier that is no architecture's name.
-    #[error("{written:?}: its architecture qualifier is not an architecture's name")]
-    Architecture {
-        /// The alternative.
-        written: String,
-    },
-    /// A constraint that is not one operator and one version in
-    /// parentheses, or something after it.
-    #[error("{written:?}: not a version constraint in parentheses")]
-    Constraint {
-        /// The alternative.
-        written: String,
-    },
-    /// An operator Policy does not know.
-    #[error("{written:?}: not one of the operators <<, <=, =, >= and >>")]
-    Operator {
-        /// The alternative.
-        written: String,
-    },
-    /// A constraint's version that is not one.
-    #[error("{written:?}: its constraint's version does not read")]
-    Version {
-        /// The alternative.
-        written: String,
-        /// Why it does not, boxed so that every error of a field stays a
-        /// few words wide wherever it is carried.
-        #[source]
-        why: Box<version::Error>,
-    },
+atomos_error::error! {
+    /// Why a field is not a list of relationships.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An alternative of nothing: two commas or bars with nothing between,
+        /// or one at either end.
+        #[error("{field:?}: an alternative with no package in it")]
+        Empty {
+            /// The field.
+            field: String,
+        },
+        /// A name that is not a package's.
+        #[error("{written:?}: not a package's name as Debian Policy 5.6.1 allows one")]
+        Name {
+            /// The alternative.
+            written: String,
+        },
+        /// An architecture qualifier that is no architecture's name.
+        #[error("{written:?}: its architecture qualifier is not an architecture's name")]
+        Architecture {
+            /// The alternative.
+            written: String,
+        },
+        /// A constraint that is not one operator and one version in
+        /// parentheses, or something after it.
+        #[error("{written:?}: not a version constraint in parentheses")]
+        Constraint {
+            /// The alternative.
+            written: String,
+        },
+        /// An operator Policy does not know.
+        #[error("{written:?}: not one of the operators <<, <=, =, >= and >>")]
+        Operator {
+            /// The alternative.
+            written: String,
+        },
+        /// A constraint's version that is not one.
+        #[error("{written:?}: its constraint's version does not read")]
+        Version {
+            /// The alternative.
+            written: String,
+            /// Why it does not, boxed so that every error of a field stays a
+            /// few words wide wherever it is carried.
+            #[source]
+            why: Box<version::Error>,
+        },
+    }
 }
 
 /// How a version must compare with the one a constraint names.

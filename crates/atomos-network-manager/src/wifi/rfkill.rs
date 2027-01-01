@@ -33,18 +33,20 @@ pub const EVENT: usize = 8;
 /// hard block).
 pub const LONGEST_EVENT: usize = 9;
 
-/// Why an event was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An event of another length than the kernel writes.
-    #[error("an rfkill event is 8 or 9 bytes, and this one is {0}")]
-    Length(usize),
-    /// An operation the kernel does not name.
-    #[error("rfkill names no operation {0}")]
-    Operation(u8),
-    /// A block that is neither 0 nor 1.
-    #[error("an rfkill block is 0 or 1, and this one is {0}")]
-    Block(u8),
+atomos_error::error! {
+    /// Why an event was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An event of another length than the kernel writes.
+        #[error("an rfkill event is 8 or 9 bytes, and this one is {0}")]
+        Length(usize),
+        /// An operation the kernel does not name.
+        #[error("rfkill names no operation {0}")]
+        Operation(u8),
+        /// A block that is neither 0 nor 1.
+        #[error("an rfkill block is 0 or 1, and this one is {0}")]
+        Block(u8),
+    }
 }
 
 /// A kind of radio.

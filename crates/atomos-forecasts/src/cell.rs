@@ -49,15 +49,17 @@ pub struct Cell {
     width: i64,
 }
 
-/// Why a position has no cell.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Outside {
-    /// The latitude is no number from -90 to 90.
-    #[error("the latitude is no number of degrees from -90 to 90")]
-    Latitude,
-    /// The longitude is no number from -180 to 180.
-    #[error("the longitude is no number of degrees from -180 to 180")]
-    Longitude,
+atomos_error::error! {
+    /// Why a position has no cell.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Outside {
+        /// The latitude is no number from -90 to 90.
+        #[error("the latitude is no number of degrees from -90 to 90")]
+        Latitude,
+        /// The longitude is no number from -180 to 180.
+        #[error("the longitude is no number of degrees from -180 to 180")]
+        Longitude,
+    }
 }
 
 impl Outside {

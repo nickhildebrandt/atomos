@@ -77,37 +77,39 @@ enum Run {
     Letters(String),
 }
 
-/// Why a text is no version.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unversioned {
-    /// Nothing.
-    #[error("an empty text is no version")]
-    Empty,
-    /// Longer than [`MAX_LENGTH`].
-    #[error("{0} bytes are more than a version's {MAX_LENGTH}")]
-    Long(usize),
-    /// It does not begin with a number.
-    #[error("{0:?} does not begin with a number")]
-    NoNumber(String),
-    /// A number past `u64`.
-    #[error("{0:?} has a number past 2^64 - 1")]
-    Overflow(String),
-    /// More than [`MAX_NUMBERS`] numbers.
-    #[error("{0:?} has more than {MAX_NUMBERS} numbers")]
-    Numbers(String),
-    /// It ends after a separator.
-    #[error("{0:?} ends after a separator, where a pre-release begins")]
-    Unfinished(String),
-    /// A character no version holds, or one in no place a version holds it.
-    #[error("{text:?} has {found:?} at byte {at}, where a version holds none")]
-    Character {
-        /// The text.
-        text: String,
-        /// The character.
-        found: char,
-        /// Its byte.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a text is no version.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unversioned {
+        /// Nothing.
+        #[error("an empty text is no version")]
+        Empty,
+        /// Longer than [`MAX_LENGTH`].
+        #[error("{0} bytes are more than a version's {MAX_LENGTH}")]
+        Long(usize),
+        /// It does not begin with a number.
+        #[error("{0:?} does not begin with a number")]
+        NoNumber(String),
+        /// A number past `u64`.
+        #[error("{0:?} has a number past 2^64 - 1")]
+        Overflow(String),
+        /// More than [`MAX_NUMBERS`] numbers.
+        #[error("{0:?} has more than {MAX_NUMBERS} numbers")]
+        Numbers(String),
+        /// It ends after a separator.
+        #[error("{0:?} ends after a separator, where a pre-release begins")]
+        Unfinished(String),
+        /// A character no version holds, or one in no place a version holds it.
+        #[error("{text:?} has {found:?} at byte {at}, where a version holds none")]
+        Character {
+            /// The text.
+            text: String,
+            /// The character.
+            found: char,
+            /// Its byte.
+            at: usize,
+        },
+    }
 }
 
 /// `text` read as a version.

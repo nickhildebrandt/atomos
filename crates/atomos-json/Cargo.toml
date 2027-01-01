@@ -37,8 +37,6 @@ itoa = { workspace = true }
 memchr = { workspace = true }
 # The one interface of serialisation the workspace shares (decision 0007).
 serde = { workspace = true }
-# The canonical form's refusals, each an error of the crate's own.
-thiserror = { workspace = true }
 # A float written as the shortest decimal text that reads back to it, as
 # serde_json 1.0.157 writes it.
 zmij = { workspace = true }

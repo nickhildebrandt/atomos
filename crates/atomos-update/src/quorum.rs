@@ -90,28 +90,30 @@ pub const TRIAL_WHAT_TO_DO: &str = "the version on trial keeps running, not mark
                                     the machine starts the version before at its next start: \
                                     start it again once the other voters are back";
 
-/// Why no client of the member of etcd on this server was made.
-#[derive(Debug, thiserror::Error)]
-enum Unmade {
-    /// The unit was handed no credentials.
-    #[error("the unit was handed no credentials: k3s's client of etcd is not here")]
-    Uncredentialed,
-    /// Files of k3s's client it has not made yet, which the unit was
-    /// handed its default in place of: the unit, as its credentials'
-    /// directory is named (`/run/credentials/<unit>`), and k3s's files.
-    #[error("{unit}: k3s has not made {} yet", .files.join(" and "))]
-    NotMadeYet {
-        /// The unit.
-        unit: String,
-        /// k3s's files, as [`K3S`] names them.
-        files: Vec<&'static str>,
-    },
-    /// Its files make no client.
-    #[error(transparent)]
-    Client(#[from] atomos_etcd::Error),
-    /// The machine's revocation source could not be made.
-    #[error("the machine's revocation source")]
-    Unopened(#[from] atomos_revocation::machine::Unopened),
+atomos_error::error! {
+    /// Why no client of the member of etcd on this server was made.
+    #[derive(Debug)]
+    enum Unmade {
+        /// The unit was handed no credentials.
+        #[error("the unit was handed no credentials: k3s's client of etcd is not here")]
+        Uncredentialed,
+        /// Files of k3s's client it has not made yet, which the unit was
+        /// handed its default in place of: the unit, as its credentials'
+        /// directory is named (`/run/credentials/<unit>`), and k3s's files.
+        #[error("{unit}: k3s has not made {} yet", files.join(" and "))]
+        NotMadeYet {
+            /// The unit.
+            unit: String,
+            /// k3s's files, as [`K3S`] names them.
+            files: Vec<&'static str>,
+        },
+        /// Its files make no client.
+        #[error(transparent)]
+        Client(#[from] atomos_etcd::Error),
+        /// The machine's revocation source could not be made.
+        #[error("the machine's revocation source")]
+        Unopened(#[from] atomos_revocation::machine::Unopened),
+    }
 }
 
 /// The client of the member of etcd on this server, made of the files

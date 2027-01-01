@@ -178,70 +178,72 @@ pub struct Issued {
     pub order: Url,
 }
 
-/// Why the client stopped.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The server refused, with its problem.
-    #[error("the CA refused {during}")]
-    Refused {
-        /// What was asked.
-        during: &'static str,
-        /// The problem.
-        #[source]
-        problem: Box<Problem>,
-    },
-    /// The CA named a URL no request can be sent to: no `https` URL, or
-    /// one whose path no request line holds (RFC 8555 section 6.1).
-    #[error("the CA named `{url}`, which is no https URL a request can be sent to")]
-    Unaddressed {
-        /// The URL.
-        url: Url,
-    },
-    /// The response is not the object it should be.
-    #[error("the CA's answer to {during} is not its object")]
-    Malformed {
-        /// What was asked.
-        during: &'static str,
-        /// Why.
-        #[source]
-        why: Malformed,
-    },
-    /// A header field the response must carry is missing.
-    #[error("the CA's answer to {during} carries no `{field}`")]
-    Missing {
-        /// What was asked.
-        during: &'static str,
-        /// The field.
-        field: &'static str,
-    },
-    /// An authorization offers no challenge of the plan's kind.
-    #[error("the authorization of `{}` offers no `{}` challenge", .identifier.value, .kind.word())]
-    NoChallenge {
-        /// The kind.
-        kind: ChallengeKind,
-        /// The identifier.
-        identifier: Identifier,
-    },
-    /// An order, an authorization or the challenge answered failed.
-    #[error("the {what} is {status}")]
-    Failed {
-        /// "order", "authorization" or "challenge".
-        what: &'static str,
-        /// Its state.
-        status: &'static str,
-        /// Why, where the CA said.
-        #[source]
-        problem: Option<Box<Problem>>,
-    },
-    /// A resource stayed in processing past the plan's patience.
-    #[error("the {0} was still processing after the plan's patience")]
-    Impatient(&'static str),
-    /// A request could not be signed.
-    #[error("a request could not be signed")]
-    Unsigned(#[source] Unsigned),
-    /// The caller called out of turn.
-    #[error("the client was not waiting for {0}")]
-    OutOfTurn(&'static str),
+atomos_error::error! {
+    /// Why the client stopped.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The server refused, with its problem.
+        #[error("the CA refused {during}")]
+        Refused {
+            /// What was asked.
+            during: &'static str,
+            /// The problem.
+            #[source]
+            problem: Box<Problem>,
+        },
+        /// The CA named a URL no request can be sent to: no `https` URL, or
+        /// one whose path no request line holds (RFC 8555 section 6.1).
+        #[error("the CA named `{url}`, which is no https URL a request can be sent to")]
+        Unaddressed {
+            /// The URL.
+            url: Url,
+        },
+        /// The response is not the object it should be.
+        #[error("the CA's answer to {during} is not its object")]
+        Malformed {
+            /// What was asked.
+            during: &'static str,
+            /// Why.
+            #[source]
+            why: Malformed,
+        },
+        /// A header field the response must carry is missing.
+        #[error("the CA's answer to {during} carries no `{field}`")]
+        Missing {
+            /// What was asked.
+            during: &'static str,
+            /// The field.
+            field: &'static str,
+        },
+        /// An authorization offers no challenge of the plan's kind.
+        #[error("the authorization of `{}` offers no `{}` challenge", identifier.value, kind.word())]
+        NoChallenge {
+            /// The kind.
+            kind: ChallengeKind,
+            /// The identifier.
+            identifier: Identifier,
+        },
+        /// An order, an authorization or the challenge answered failed.
+        #[error("the {what} is {status}")]
+        Failed {
+            /// "order", "authorization" or "challenge".
+            what: &'static str,
+            /// Its state.
+            status: &'static str,
+            /// Why, where the CA said.
+            #[source]
+            problem: Option<Box<Problem>>,
+        },
+        /// A resource stayed in processing past the plan's patience.
+        #[error("the {0} was still processing after the plan's patience")]
+        Impatient(&'static str),
+        /// A request could not be signed.
+        #[error("a request could not be signed")]
+        Unsigned(#[source] Unsigned),
+        /// The caller called out of turn.
+        #[error("the client was not waiting for {0}")]
+        OutOfTurn(&'static str),
+    }
 }
 
 /// A POST to make: where, and what, and whether it is signed by the key

@@ -56,18 +56,20 @@ impl Resolver for Unbound {
     }
 }
 
-/// Why the resolver was not told.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The command was not given, or its answer not read.
-    #[error("the resolver was not told the names of the leases")]
-    Unreached(#[from] atomos_unbound_control::Error),
-    /// The resolver refused it.
-    #[error("the resolver refused the names of the leases: {said}")]
-    Refused {
-        /// What it said.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why the resolver was not told.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The command was not given, or its answer not read.
+        #[error("the resolver was not told the names of the leases")]
+        Unreached(#[from] atomos_unbound_control::Error),
+        /// The resolver refused it.
+        #[error("the resolver refused the names of the leases: {said}")]
+        Refused {
+            /// What it said.
+            said: String,
+        },
+    }
 }
 
 /// The records `named` is answered by, each name's together: a name given,

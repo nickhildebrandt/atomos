@@ -92,24 +92,26 @@ pub struct Answer {
     pub bytes: Vec<u8>,
 }
 
-/// Why a query has no answer.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// The query handed in is no DNS message, so no answer could be held to
-    /// it; nothing was sent.
-    #[error("the query is no DNS message")]
-    Query(#[source] atomos_dns::Error),
-    /// The server could not be asked, or said nothing that answered by the
-    /// deadline -- a `TimedOut` then -- or ended its stream first: as the
-    /// socket said it.
-    #[error("the server could not be asked, or gave no answer in time")]
-    Unreached(#[source] std::io::Error),
-    /// The server's answer, with the query's id, is no DNS message.
-    #[error("the server's answer is no DNS message")]
-    Unreadable(#[source] atomos_dns::Error),
-    /// Over a stream, the server answered another query.
-    #[error("the server answered another query")]
-    Unasked,
+atomos_error::error! {
+    /// Why a query has no answer.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// The query handed in is no DNS message, so no answer could be held to
+        /// it; nothing was sent.
+        #[error("the query is no DNS message")]
+        Query(#[source] atomos_dns::Error),
+        /// The server could not be asked, or said nothing that answered by the
+        /// deadline -- a `TimedOut` then -- or ended its stream first: as the
+        /// socket said it.
+        #[error("the server could not be asked, or gave no answer in time")]
+        Unreached(#[source] std::io::Error),
+        /// The server's answer, with the query's id, is no DNS message.
+        #[error("the server's answer is no DNS message")]
+        Unreadable(#[source] atomos_dns::Error),
+        /// Over a stream, the server answered another query.
+        #[error("the server answered another query")]
+        Unasked,
+    }
 }
 
 /// The answer of the server at `server` to `query`, a message as it is

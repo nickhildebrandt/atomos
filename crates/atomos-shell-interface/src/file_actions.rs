@@ -50,80 +50,82 @@ const DESKTOP_ENTRY: &str = "Desktop Entry";
 /// read it and write it.
 const ACCESS_ATTRIBUTES: &str = "access::can-read,access::can-write";
 
-/// Why a file action was not taken, or not run. A file handed to the
-/// action is the person's, and its URI -- below their home, naming their
-/// document -- is held as their content, which no text of the error says
-/// and no journal entry holds (CONTRIBUTING §12d); nor is the app's reply
-/// said, which may repeat it, but by the D-Bus error's name alone.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The entry's app is not reached by D-Bus activation, by which alone
-    /// an action is run.
-    #[error("{desktop_id} declares a file action and is not DBusActivatable=true")]
-    Unreachable {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-    },
-    /// The entry could not be read. Its file is held, never said: an
-    /// entry of the person's own lies below the home.
-    #[error("the file action of {desktop_id} could not be read")]
-    Unread {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-        /// Its file.
-        file: PathBuf,
-        /// GLib's reason.
-        #[source]
-        source: glib::Error,
-    },
-    /// The declaration does not read.
-    #[error("the file action of {desktop_id} is refused")]
-    Refused {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-        /// What is wrong with it.
-        #[source]
-        source: Malformed,
-    },
-    /// A file the action was to be handed is one the person may not read.
-    #[error("a file handed to the action may not be read")]
-    Unreadable {
-        /// The file's URI, for the person.
-        uri: String,
-    },
-    /// A file the action that changes files was to be handed is one the
-    /// person may not write.
-    #[error("a file handed to the action, which changes files, may not be written")]
-    Unwritable {
-        /// The file's URI, for the person.
-        uri: String,
-    },
-    /// A file's access could not be read.
-    #[error("whether a file handed to the action may be used could not be read")]
-    Unknown {
-        /// The file's URI, for the person.
-        uri: String,
-        /// GIO's reason.
-        #[source]
-        source: glib::Error,
-    },
-    /// The app's name makes no name on the bus.
-    #[error("{desktop_id} names no app on the bus")]
-    Nameless {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-    },
-    /// The app refused the action, or was not reached. The reply is its
-    /// source, which the desktop kit's journal says by the D-Bus error's
-    /// name alone, never by its text, which may name a file handed to it.
-    #[error("{desktop_id} did not run its file action")]
-    Run {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-        /// The bus's reason.
-        #[source]
-        source: glib::Error,
-    },
+atomos_error::error! {
+    /// Why a file action was not taken, or not run. A file handed to the
+    /// action is the person's, and its URI -- below their home, naming their
+    /// document -- is held as their content, which no text of the error says
+    /// and no journal entry holds (CONTRIBUTING §12d); nor is the app's reply
+    /// said, which may repeat it, but by the D-Bus error's name alone.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The entry's app is not reached by D-Bus activation, by which alone
+        /// an action is run.
+        #[error("{desktop_id} declares a file action and is not DBusActivatable=true")]
+        Unreachable {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+        },
+        /// The entry could not be read. Its file is held, never said: an
+        /// entry of the person's own lies below the home.
+        #[error("the file action of {desktop_id} could not be read")]
+        Unread {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+            /// Its file.
+            file: PathBuf,
+            /// GLib's reason.
+            #[source]
+            source: glib::Error,
+        },
+        /// The declaration does not read.
+        #[error("the file action of {desktop_id} is refused")]
+        Refused {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+            /// What is wrong with it.
+            #[source]
+            source: Malformed,
+        },
+        /// A file the action was to be handed is one the person may not read.
+        #[error("a file handed to the action may not be read")]
+        Unreadable {
+            /// The file's URI, for the person.
+            uri: String,
+        },
+        /// A file the action that changes files was to be handed is one the
+        /// person may not write.
+        #[error("a file handed to the action, which changes files, may not be written")]
+        Unwritable {
+            /// The file's URI, for the person.
+            uri: String,
+        },
+        /// A file's access could not be read.
+        #[error("whether a file handed to the action may be used could not be read")]
+        Unknown {
+            /// The file's URI, for the person.
+            uri: String,
+            /// GIO's reason.
+            #[source]
+            source: glib::Error,
+        },
+        /// The app's name makes no name on the bus.
+        #[error("{desktop_id} names no app on the bus")]
+        Nameless {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+        },
+        /// The app refused the action, or was not reached. The reply is its
+        /// source, which the desktop kit's journal says by the D-Bus error's
+        /// name alone, never by its text, which may name a file handed to it.
+        #[error("{desktop_id} did not run its file action")]
+        Run {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+            /// The bus's reason.
+            #[source]
+            source: glib::Error,
+        },
+    }
 }
 
 /// An entry that declares a file action, as the main thread finds it.

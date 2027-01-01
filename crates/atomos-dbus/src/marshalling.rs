@@ -75,82 +75,84 @@ impl Endianness {
     }
 }
 
-/// Why a value could not be written or read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The data ends inside a value.
-    #[error("the data ends inside a value, at byte {at}")]
-    Truncated {
-        /// Where.
-        at: usize,
-    },
-    /// A padding byte is not zero.
-    #[error("the padding at byte {at} is not zero")]
-    Padding {
-        /// Where.
-        at: usize,
-    },
-    /// A truth is neither 0 nor 1.
-    #[error("the truth at byte {at} is {value}, neither 0 nor 1")]
-    Boolean {
-        /// Where.
-        at: usize,
-        /// What it says.
-        value: u32,
-    },
-    /// Text that is not UTF-8.
-    #[error("the text at byte {at} is not UTF-8")]
-    Utf8 {
-        /// Where.
-        at: usize,
-    },
-    /// Text with a NUL inside it, or none after it.
-    #[error("the text at byte {at} has a NUL inside it or none after it")]
-    Nul {
-        /// Where.
-        at: usize,
-    },
-    /// Text longer than a message can be.
-    #[error("a text of {length} bytes is longer than the 128 MiB a message may have")]
-    TextTooLong {
-        /// Its length.
-        length: usize,
-    },
-    /// An array longer than [`LONGEST_ARRAY`].
-    #[error("an array of {length} bytes is longer than the 64 MiB one may have")]
-    ArrayTooLong {
-        /// Its length.
-        length: usize,
-    },
-    /// An element that runs past its array's end.
-    #[error("the array that ends at byte {end} has an element running past it")]
-    ArrayOverrun {
-        /// Where the array ends.
-        end: usize,
-    },
-    /// A descriptor's index the message carries none for.
-    #[error("the descriptor index {index} is not below the {count} the message carries")]
-    UnixFd {
-        /// The index.
-        index: u32,
-        /// How many the message carries.
-        count: u32,
-    },
-    /// Too many containers inside one another.
-    #[error("more than 64 containers are inside one another")]
-    TooDeep,
-    /// A signature, or a variant's, that breaks its grammar.
-    #[error("a signature in the data breaks the grammar")]
-    Signature(#[source] signature::Error),
-    /// An object path that breaks its grammar.
-    #[error("an object path in the data breaks the grammar")]
-    ObjectPath(#[source] names::Error),
-    /// Bytes left after the last value.
-    #[error("{length} bytes are left after the last value")]
-    TrailingData {
-        /// How many.
-        length: usize,
-    },
+atomos_error::error! {
+    /// Why a value could not be written or read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The data ends inside a value.
+        #[error("the data ends inside a value, at byte {at}")]
+        Truncated {
+            /// Where.
+            at: usize,
+        },
+        /// A padding byte is not zero.
+        #[error("the padding at byte {at} is not zero")]
+        Padding {
+            /// Where.
+            at: usize,
+        },
+        /// A truth is neither 0 nor 1.
+        #[error("the truth at byte {at} is {value}, neither 0 nor 1")]
+        Boolean {
+            /// Where.
+            at: usize,
+            /// What it says.
+            value: u32,
+        },
+        /// Text that is not UTF-8.
+        #[error("the text at byte {at} is not UTF-8")]
+        Utf8 {
+            /// Where.
+            at: usize,
+        },
+        /// Text with a NUL inside it, or none after it.
+        #[error("the text at byte {at} has a NUL inside it or none after it")]
+        Nul {
+            /// Where.
+            at: usize,
+        },
+        /// Text longer than a message can be.
+        #[error("a text of {length} bytes is longer than the 128 MiB a message may have")]
+        TextTooLong {
+            /// Its length.
+            length: usize,
+        },
+        /// An array longer than [`LONGEST_ARRAY`].
+        #[error("an array of {length} bytes is longer than the 64 MiB one may have")]
+        ArrayTooLong {
+            /// Its length.
+            length: usize,
+        },
+        /// An element that runs past its array's end.
+        #[error("the array that ends at byte {end} has an element running past it")]
+        ArrayOverrun {
+            /// Where the array ends.
+            end: usize,
+        },
+        /// A descriptor's index the message carries none for.
+        #[error("the descriptor index {index} is not below the {count} the message carries")]
+        UnixFd {
+            /// The index.
+            index: u32,
+            /// How many the message carries.
+            count: u32,
+        },
+        /// Too many containers inside one another.
+        #[error("more than 64 containers are inside one another")]
+        TooDeep,
+        /// A signature, or a variant's, that breaks its grammar.
+        #[error("a signature in the data breaks the grammar")]
+        Signature(#[source] signature::Error),
+        /// An object path that breaks its grammar.
+        #[error("an object path in the data breaks the grammar")]
+        ObjectPath(#[source] names::Error),
+        /// Bytes left after the last value.
+        #[error("{length} bytes are left after the last value")]
+        TrailingData {
+            /// How many.
+            length: usize,
+        },
+    }
 }
 
 /// Values written in one byte order, from a boundary of eight.

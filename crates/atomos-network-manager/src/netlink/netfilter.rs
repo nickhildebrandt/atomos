@@ -83,19 +83,21 @@ impl Netfilter {
     }
 }
 
-/// Why no link may be brought up.
-#[derive(Debug, thiserror::Error)]
-pub enum Unprotected {
-    /// The policy table is not loaded.
-    #[error("the firewall's {POLICY} is not loaded: no link is brought up")]
-    Absent,
-    /// The policy table is dormant: its chains see no packet
-    /// (`NFT_TABLE_F_DORMANT`).
-    #[error("the firewall's {POLICY} is dormant: no link is brought up")]
-    Dormant,
-    /// `nf_tables` could not be read.
-    #[error("the firewall's {POLICY} cannot be read, and no link is brought up")]
-    Unreadable(#[source] Error),
+atomos_error::error! {
+    /// Why no link may be brought up.
+    #[derive(Debug)]
+    pub enum Unprotected {
+        /// The policy table is not loaded.
+        #[error("the firewall's {POLICY} is not loaded: no link is brought up")]
+        Absent,
+        /// The policy table is dormant: its chains see no packet
+        /// (`NFT_TABLE_F_DORMANT`).
+        #[error("the firewall's {POLICY} is dormant: no link is brought up")]
+        Dormant,
+        /// `nf_tables` could not be read.
+        #[error("the firewall's {POLICY} cannot be read, and no link is brought up")]
+        Unreadable(#[source] Error),
+    }
 }
 
 /// The proof that the kernel held the firewall's policy table

@@ -318,46 +318,48 @@ pub enum Time {
     },
 }
 
-/// Why bytes are no request the kernel writes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Fewer bytes than the header, the opcode's argument and the
-    /// extensions need together.
-    #[error("a FUSE request needs {needed} bytes and has {got}")]
-    Short {
-        /// How many it needs.
-        needed: usize,
-        /// How many it has.
-        got: usize,
-    },
-    /// A header whose length is not the bytes read.
-    #[error("a FUSE request says it is {said} bytes long and is {got}")]
-    LengthDiffers {
-        /// The length the header says.
-        said: u32,
-        /// The bytes read.
-        got: usize,
-    },
-    /// A name not ended by a NUL at the end of its argument, or with a NUL
-    /// inside.
-    #[error("a name in a FUSE request is not ended by its one NUL")]
-    Unterminated,
-    /// A write whose size is not the bytes of data after its argument.
-    #[error("a FUSE write says {said} bytes of data and carries {got}")]
-    DataDiffers {
-        /// The size the argument says.
-        said: u32,
-        /// The bytes after it.
-        got: usize,
-    },
-    /// A batch of forgets whose count is not the entries after it.
-    #[error("a FUSE batch forget counts {count} entries and carries {got} bytes of them")]
-    BatchCount {
-        /// The count the argument says.
-        count: u32,
-        /// The bytes of entries after it.
-        got: usize,
-    },
+atomos_error::error! {
+    /// Why bytes are no request the kernel writes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Fewer bytes than the header, the opcode's argument and the
+        /// extensions need together.
+        #[error("a FUSE request needs {needed} bytes and has {got}")]
+        Short {
+            /// How many it needs.
+            needed: usize,
+            /// How many it has.
+            got: usize,
+        },
+        /// A header whose length is not the bytes read.
+        #[error("a FUSE request says it is {said} bytes long and is {got}")]
+        LengthDiffers {
+            /// The length the header says.
+            said: u32,
+            /// The bytes read.
+            got: usize,
+        },
+        /// A name not ended by a NUL at the end of its argument, or with a NUL
+        /// inside.
+        #[error("a name in a FUSE request is not ended by its one NUL")]
+        Unterminated,
+        /// A write whose size is not the bytes of data after its argument.
+        #[error("a FUSE write says {said} bytes of data and carries {got}")]
+        DataDiffers {
+            /// The size the argument says.
+            said: u32,
+            /// The bytes after it.
+            got: usize,
+        },
+        /// A batch of forgets whose count is not the entries after it.
+        #[error("a FUSE batch forget counts {count} entries and carries {got} bytes of them")]
+        BatchCount {
+            /// The count the argument says.
+            count: u32,
+            /// The bytes of entries after it.
+            got: usize,
+        },
+    }
 }
 
 /// What `INIT`'s reply says.

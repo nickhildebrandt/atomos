@@ -36,31 +36,33 @@ pub mod png;
 
 use std::ops::Range;
 
-/// Why a file could not be read into regions, or a plan written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The bytes are no JPEG, PNG or TIFF.
-    #[error("the file is no JPEG, PNG or TIFF")]
-    Format,
-    /// The container's framing breaks at a byte.
-    #[error("the file's framing is broken at its byte {0}")]
-    Framing(usize),
-    /// A block too large for the segments or chunks its standard frames it
-    /// in.
-    #[error("a metadata block of {0} bytes is larger than its framing holds")]
-    Size(usize),
-    /// A kept range outside the input.
-    #[error("the plan keeps bytes {0:?}, which the input does not hold")]
-    Range(Range<usize>),
-    /// A Multi-Picture Format index whose image cannot be found again
-    /// where the writer put it.
-    #[error(
-        "the Multi-Picture Format index names an image at byte {0}, which the plan does not keep"
-    )]
-    Picture(usize),
-    /// The TIFF structure of a TIFF file.
-    #[error("the TIFF file's structure")]
-    Tiff(#[source] crate::tiff::Error),
+atomos_error::error! {
+    /// Why a file could not be read into regions, or a plan written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The bytes are no JPEG, PNG or TIFF.
+        #[error("the file is no JPEG, PNG or TIFF")]
+        Format,
+        /// The container's framing breaks at a byte.
+        #[error("the file's framing is broken at its byte {0}")]
+        Framing(usize),
+        /// A block too large for the segments or chunks its standard frames it
+        /// in.
+        #[error("a metadata block of {0} bytes is larger than its framing holds")]
+        Size(usize),
+        /// A kept range outside the input.
+        #[error("the plan keeps bytes {0:?}, which the input does not hold")]
+        Range(Range<usize>),
+        /// A Multi-Picture Format index whose image cannot be found again
+        /// where the writer put it.
+        #[error(
+            "the Multi-Picture Format index names an image at byte {0}, which the plan does not keep"
+        )]
+        Picture(usize),
+        /// The TIFF structure of a TIFF file.
+        #[error("the TIFF file's structure")]
+        Tiff(#[source] crate::tiff::Error),
+    }
 }
 
 /// The formats the container layer reads.

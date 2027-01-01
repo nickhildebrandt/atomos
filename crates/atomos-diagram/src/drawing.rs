@@ -76,15 +76,17 @@ impl fmt::Display for ElementId {
     }
 }
 
-/// A name that is no [`ElementId`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{id:?} is no element's id: lower-case letters, digits and single hyphens, beginning with a \
-     letter and ending with a letter or a digit, at most 64 characters"
-)]
-pub struct NoId {
-    /// The name refused.
-    pub id: String,
+atomos_error::error! {
+    /// A name that is no [`ElementId`].
+    #[error(
+        "{id:?} is no element's id: lower-case letters, digits and single hyphens, beginning with a \
+         letter and ending with a letter or a digit, at most 64 characters"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoId {
+        /// The name refused.
+        pub id: String,
+    }
 }
 
 /// Where an element leads when it is followed: a section of the document
@@ -467,18 +469,20 @@ impl Line {
     }
 }
 
-/// An element added under an id another element of the drawing has, or
-/// under one its SVG would write as the id of the figure's caption.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the drawing {figure} has {id} already, an element's or its caption's: every element's id \
-     is its own"
-)]
-pub struct Duplicate {
-    /// The drawing's figure.
-    pub figure: ElementId,
-    /// The id given twice.
-    pub id: ElementId,
+atomos_error::error! {
+    /// An element added under an id another element of the drawing has, or
+    /// under one its SVG would write as the id of the figure's caption.
+    #[error(
+        "the drawing {figure} has {id} already, an element's or its caption's: every element's id \
+         is its own"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Duplicate {
+        /// The drawing's figure.
+        pub figure: ElementId,
+        /// The id given twice.
+        pub id: ElementId,
+    }
 }
 
 /// A figure as its layout laid it out, before the check.

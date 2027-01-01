@@ -89,84 +89,86 @@ pub struct Declared {
     pub owners: Vec<String>,
 }
 
-/// Why an actions' file does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No XML that reads, or none of the document type.
-    #[error("it is no XML of polkit's actions")]
-    Xml(#[source] atomos_xml::Error),
-    /// The root element is not `policyconfig`.
-    #[error("its root element is {0:?}, where polkit's is policyconfig")]
-    Root(String),
-    /// An element the DTD does not have where it stands.
-    #[error("{within} holds {found:?}, which polkit's DTD does not have there")]
-    Element {
-        /// The element it is in.
-        within: &'static str,
-        /// Its name.
-        found: String,
-    },
-    /// An attribute the DTD does not have.
-    #[error("{within} has the attribute {found:?}, which polkit's DTD does not have there")]
-    Attribute {
-        /// The element it is on.
-        within: &'static str,
-        /// Its name.
-        found: String,
-    },
-    /// An action without its identifier, or with one that is none.
-    #[error(
-        "an action's identifier {0:?} is none: words of letters, digits, - and _ apart by dots"
-    )]
-    Identifier(String),
-    /// An element the DTD has once given twice.
-    #[error("{action} gives its {element} twice")]
-    Twice {
-        /// The action.
-        action: String,
-        /// The element, or the annotation's key.
-        element: String,
-    },
-    /// An action without its description or its message.
-    #[error("{action} has no {element}")]
-    Missing {
-        /// The action.
-        action: String,
-        /// The element.
-        element: &'static str,
-    },
-    /// An implicit authorisation that is none.
-    #[error("{action}'s {element} says {found:?}")]
-    Implicit {
-        /// The action.
-        action: String,
-        /// The element.
-        element: &'static str,
-        /// What it says.
-        found: String,
-        /// Why it is none.
-        #[source]
-        why: action::Unknown,
-    },
-    /// An action implied that is no identifier.
-    #[error("{action} implies {found:?}, which is no action's identifier")]
-    Implied {
-        /// The action.
-        action: String,
-        /// What it names.
-        found: String,
-    },
-    /// An owner that is no `unix-user:<name>`.
-    #[error("{action}'s owner {found:?} is no unix-user:<name>")]
-    Owner {
-        /// The action.
-        action: String,
-        /// What it names.
-        found: String,
-    },
-    /// The same action twice in the file.
-    #[error("{0} is declared twice")]
-    Duplicate(String),
+atomos_error::error! {
+    /// Why an actions' file does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No XML that reads, or none of the document type.
+        #[error("it is no XML of polkit's actions")]
+        Xml(#[source] atomos_xml::Error),
+        /// The root element is not `policyconfig`.
+        #[error("its root element is {0:?}, where polkit's is policyconfig")]
+        Root(String),
+        /// An element the DTD does not have where it stands.
+        #[error("{within} holds {found:?}, which polkit's DTD does not have there")]
+        Element {
+            /// The element it is in.
+            within: &'static str,
+            /// Its name.
+            found: String,
+        },
+        /// An attribute the DTD does not have.
+        #[error("{within} has the attribute {found:?}, which polkit's DTD does not have there")]
+        Attribute {
+            /// The element it is on.
+            within: &'static str,
+            /// Its name.
+            found: String,
+        },
+        /// An action without its identifier, or with one that is none.
+        #[error(
+            "an action's identifier {0:?} is none: words of letters, digits, - and _ apart by dots"
+        )]
+        Identifier(String),
+        /// An element the DTD has once given twice.
+        #[error("{action} gives its {element} twice")]
+        Twice {
+            /// The action.
+            action: String,
+            /// The element, or the annotation's key.
+            element: String,
+        },
+        /// An action without its description or its message.
+        #[error("{action} has no {element}")]
+        Missing {
+            /// The action.
+            action: String,
+            /// The element.
+            element: &'static str,
+        },
+        /// An implicit authorisation that is none.
+        #[error("{action}'s {element} says {found:?}")]
+        Implicit {
+            /// The action.
+            action: String,
+            /// The element.
+            element: &'static str,
+            /// What it says.
+            found: String,
+            /// Why it is none.
+            #[source]
+            why: action::Unknown,
+        },
+        /// An action implied that is no identifier.
+        #[error("{action} implies {found:?}, which is no action's identifier")]
+        Implied {
+            /// The action.
+            action: String,
+            /// What it names.
+            found: String,
+        },
+        /// An owner that is no `unix-user:<name>`.
+        #[error("{action}'s owner {found:?} is no unix-user:<name>")]
+        Owner {
+            /// The action.
+            action: String,
+            /// What it names.
+            found: String,
+        },
+        /// The same action twice in the file.
+        #[error("{0} is declared twice")]
+        Duplicate(String),
+    }
 }
 
 /// The actions `file` declares, in its order.

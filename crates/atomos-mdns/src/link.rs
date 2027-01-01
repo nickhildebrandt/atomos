@@ -139,37 +139,39 @@ pub struct Datagram<'a> {
     pub way: Way,
 }
 
-/// Why a datagram is no multicast DNS as RFC 6762 has it sent.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Nonconforming {
-    /// No mDNS message, or one every receiver ignores.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
-    /// A response, not a legacy one, that holds questions, which no
-    /// response but a legacy one holds (section 6).
-    #[error(
-        "a response that holds questions, which only a legacy answer holds (RFC 6762, section 6)"
-    )]
-    ResponseWithQuestions,
-    /// A response to the group that says an identifier, which a response
-    /// to the group says as nought (section 18.1).
-    #[error(
-        "a response to the group of the identifier {0}, which is nought on every response to \
-         it (RFC 6762, section 18.1)"
-    )]
-    ResponseIdentified(u16),
-    /// A response from another port than 5353, which every receiver
-    /// ignores (section 6).
-    #[error("a response from port {0}, which every receiver ignores (RFC 6762, section 6)")]
-    ResponseFromAnotherPort(u16),
-    /// A query by unicast to another port than a responder's (section
-    /// 5.5).
-    #[error("a query to port {0}, which is no responder's (RFC 6762, section 5.5)")]
-    QueryToAnotherPort(u16),
-    /// A name asked of or answered for beyond the link's zones (sections 3
-    /// and 4).
-    #[error("the name {0}, beyond the link's zones (RFC 6762, sections 3 and 4)")]
-    NameBeyondTheLink(Name),
+atomos_error::error! {
+    /// Why a datagram is no multicast DNS as RFC 6762 has it sent.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Nonconforming {
+        /// No mDNS message, or one every receiver ignores.
+        #[error(transparent)]
+        Malformed(#[from] Malformed),
+        /// A response, not a legacy one, that holds questions, which no
+        /// response but a legacy one holds (section 6).
+        #[error(
+            "a response that holds questions, which only a legacy answer holds (RFC 6762, section 6)"
+        )]
+        ResponseWithQuestions,
+        /// A response to the group that says an identifier, which a response
+        /// to the group says as nought (section 18.1).
+        #[error(
+            "a response to the group of the identifier {0}, which is nought on every response to \
+             it (RFC 6762, section 18.1)"
+        )]
+        ResponseIdentified(u16),
+        /// A response from another port than 5353, which every receiver
+        /// ignores (section 6).
+        #[error("a response from port {0}, which every receiver ignores (RFC 6762, section 6)")]
+        ResponseFromAnotherPort(u16),
+        /// A query by unicast to another port than a responder's (section
+        /// 5.5).
+        #[error("a query to port {0}, which is no responder's (RFC 6762, section 5.5)")]
+        QueryToAnotherPort(u16),
+        /// A name asked of or answered for beyond the link's zones (sections 3
+        /// and 4).
+        #[error("the name {0}, beyond the link's zones (RFC 6762, sections 3 and 4)")]
+        NameBeyondTheLink(Name),
+    }
 }
 
 /// The message `datagram` is, where it conforms to RFC 6762 as sent on

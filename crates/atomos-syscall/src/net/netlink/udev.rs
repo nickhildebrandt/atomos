@@ -88,50 +88,52 @@ const LENGTH_AT: usize = 20;
 /// Where in the header the subsystem's hash is.
 const SUBSYSTEM_AT: u16 = 24;
 
-/// Why bytes are no event of udev's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Refusal {
-    /// It does not start with `libudev` and a NUL: the kernel's own form,
-    /// or none.
-    #[error("an event does not start with libudev's name")]
-    Prefix,
-    /// Its magic is not libudev's.
-    #[error("an event of libudev's name carries another magic")]
-    Magic,
-    /// Its header says a size of its own, or a place and a length of the
-    /// fields, that is not the message it heads.
-    #[error("an event's header does not fit its message")]
-    Header,
-    /// The last of its fields is not ended by a NUL.
-    #[error("an event's fields do not end with a NUL")]
-    Unterminated,
-    /// A field is not `KEY=VALUE`, its key not empty.
-    #[error("field {index} of an event is not KEY=VALUE")]
-    Field {
-        /// Its place among the fields, from nought.
-        index: usize,
-    },
-    /// A field's key was given by an earlier field.
-    #[error("field {index} of an event gives a key again")]
-    Repeated {
-        /// Its place among the fields, from nought.
-        index: usize,
-    },
-    /// A field every event carries is missing.
-    #[error("an event carries no {key} field")]
-    Missing {
-        /// The field's key.
-        key: &'static str,
-    },
-    /// `ACTION` names no action of the kernel's.
-    #[error("an event's ACTION is none of the kernel's")]
-    Action,
-    /// `DEVPATH` does not begin with a slash.
-    #[error("an event's DEVPATH is no path from the root of /sys")]
-    Devpath,
-    /// `SEQNUM` is no decimal number of 64 bits above nought.
-    #[error("an event's SEQNUM is no number above nought")]
-    Sequence,
+atomos_error::error! {
+    /// Why bytes are no event of udev's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Refusal {
+        /// It does not start with `libudev` and a NUL: the kernel's own form,
+        /// or none.
+        #[error("an event does not start with libudev's name")]
+        Prefix,
+        /// Its magic is not libudev's.
+        #[error("an event of libudev's name carries another magic")]
+        Magic,
+        /// Its header says a size of its own, or a place and a length of the
+        /// fields, that is not the message it heads.
+        #[error("an event's header does not fit its message")]
+        Header,
+        /// The last of its fields is not ended by a NUL.
+        #[error("an event's fields do not end with a NUL")]
+        Unterminated,
+        /// A field is not `KEY=VALUE`, its key not empty.
+        #[error("field {index} of an event is not KEY=VALUE")]
+        Field {
+            /// Its place among the fields, from nought.
+            index: usize,
+        },
+        /// A field's key was given by an earlier field.
+        #[error("field {index} of an event gives a key again")]
+        Repeated {
+            /// Its place among the fields, from nought.
+            index: usize,
+        },
+        /// A field every event carries is missing.
+        #[error("an event carries no {key} field")]
+        Missing {
+            /// The field's key.
+            key: &'static str,
+        },
+        /// `ACTION` names no action of the kernel's.
+        #[error("an event's ACTION is none of the kernel's")]
+        Action,
+        /// `DEVPATH` does not begin with a slash.
+        #[error("an event's DEVPATH is no path from the root of /sys")]
+        Devpath,
+        /// `SEQNUM` is no decimal number of 64 bits above nought.
+        #[error("an event's SEQNUM is no number above nought")]
+        Sequence,
+    }
 }
 
 /// One event of udev's, read: the hash of its subsystem the header

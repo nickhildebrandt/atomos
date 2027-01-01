@@ -66,27 +66,29 @@ const DATAGRAM: usize = 32 * 1024;
 /// keeps the ports apart -- still has its table read every round.
 const DRAINED: usize = 64;
 
-/// Why the table could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel refused a call.
-    #[error("the kernel refused {call}")]
-    Refused {
-        /// What was asked.
-        call: &'static str,
-        /// What it said.
-        #[source]
-        errno: Errno,
-    },
-    /// The kernel's answer could not be read, or it refused the dump.
-    #[error("the kernel's answer to a dump of its table cannot be read")]
-    Unread(#[source] atomos_netlink::Error),
-    /// The kernel changed the table during every dump of it.
-    #[error("the kernel's table changed during every dump of it")]
-    Unsettled(#[source] atomos_netlink::Interrupted),
-    /// An answer the kernel stopped before its end.
-    #[error("the kernel's answer to a dump stopped before its end")]
-    Unended,
+atomos_error::error! {
+    /// Why the table could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel refused a call.
+        #[error("the kernel refused {call}")]
+        Refused {
+            /// What was asked.
+            call: &'static str,
+            /// What it said.
+            #[source]
+            errno: Errno,
+        },
+        /// The kernel's answer could not be read, or it refused the dump.
+        #[error("the kernel's answer to a dump of its table cannot be read")]
+        Unread(#[source] atomos_netlink::Error),
+        /// The kernel changed the table during every dump of it.
+        #[error("the kernel's table changed during every dump of it")]
+        Unsettled(#[source] atomos_netlink::Interrupted),
+        /// An answer the kernel stopped before its end.
+        #[error("the kernel's answer to a dump stopped before its end")]
+        Unended,
+    }
 }
 
 impl From<atomos_netlink::Interrupted> for Error {

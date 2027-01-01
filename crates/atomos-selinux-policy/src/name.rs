@@ -42,97 +42,98 @@ pub const MOST_PERMISSIONS: usize = 32;
 /// What a reason for the base begins with, in its comment line.
 const BASE: &str = "the base: ";
 
-/// Why a value could not be made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Invalid {
-    /// A name is empty.
-    #[error("a name is empty: give it at least one letter")]
-    EmptyName,
-    /// A name begins with something other than an ASCII letter.
-    #[error("the name `{0}` does not begin with a letter, as CIL's names must")]
-    NameStart(String),
-    /// A name holds a character CIL does not allow in one.
-    #[error("the name `{name}` holds `{character}`: a name is ASCII letters, digits, `_` and `-`")]
-    NameCharacter {
-        /// The name, as given.
-        name: String,
-        /// The first character refused.
-        character: char,
-    },
-    /// A name is longer than [`LONGEST_NAME`].
-    #[error("a name of {0} bytes is longer than CIL's {LONGEST_NAME}")]
-    NameLength(usize),
-    /// A name is one of CIL's reserved words.
-    #[error("`{0}` is a word CIL reserves, and names nothing: choose another name")]
-    ReservedName(String),
-    /// A set of names holds none.
-    #[error("a set of names holds none: name at least one")]
-    EmptySet,
-    /// A list that is to name each member once names one twice.
-    #[error("`{0}` is named twice in one list: name it once")]
-    Repeated(String),
-    /// A quoted string is empty.
-    #[error("{0} is empty")]
-    EmptyText(&'static str),
-    /// A quoted string or a reason holds a character it may not.
-    #[error(
-        "{what} holds the character {character:?}: it may hold printable ASCII \
-         but a double quote"
-    )]
-    TextCharacter {
-        /// What the text is, as a person names it.
-        what: &'static str,
-        /// The first character refused.
-        character: char,
-    },
-    /// A file system's name that is no kernel file system type's.
-    #[error(
-        "the file system `{0}` is no file system type's name: ASCII letters, digits, `.`, \
-         `_` and `-`, a letter or a digit first"
-    )]
-    FileSystemName(String),
-    /// A class or a common with more permissions than an access vector
-    /// has bits.
-    #[error(
-        "{0} permissions are more than the {MOST_PERMISSIONS} bits of an access vector: \
-         split the class"
-    )]
-    Permissions(usize),
-    /// A file context's pattern holding a blank, which `file_contexts(5)`
-    /// reads as the end of the pattern.
-    #[error("the pattern `{0}` holds a blank, which ends a pattern in file_contexts(5)")]
-    PatternBlank(String),
-    /// A comment line that is no reason of either form.
-    #[error(
-        "`{0}` is no reason: say `the base: ` and the item, or a program's name, `: ` \
-         and the field of its description"
-    )]
-    ReasonForm(String),
-    /// A `genfscon` path that does not begin with `/`.
-    #[error("the path `{0}` does not begin with `/`, as a path in a file system does")]
-    Relative(String),
-    /// A type transition's object name that holds a `/` or is the `*` CIL
-    /// reads as no name at all.
-    #[error("the object name `{0}` is a path or `*`: name one file in its directory, without `/`")]
-    ObjectName(String),
-    /// A phrase with blanks around it, which its comment line would not
-    /// keep apart from the line's own.
-    #[error("the phrase `{0}` begins or ends with a blank: say it without")]
-    PhraseBlank(String),
-    /// A range of ports whose first is above its last.
-    #[error("the ports {first} to {last} run backwards: give the lower first")]
-    Backwards {
-        /// The first port, as given.
-        first: u16,
-        /// The last port, as given.
-        last: u16,
-    },
-    /// An expression nested deeper than [`crate::MOST_NESTING`].
-    #[error(
-        "a constraint nested {0} deep is deeper than the {most} a policy holds",
-        most = crate::MOST_NESTING
-    )]
-    Nesting(usize),
+atomos_error::error! {
+    /// Why a value could not be made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Invalid {
+        /// A name is empty.
+        #[error("a name is empty: give it at least one letter")]
+        EmptyName,
+        /// A name begins with something other than an ASCII letter.
+        #[error("the name `{0}` does not begin with a letter, as CIL's names must")]
+        NameStart(String),
+        /// A name holds a character CIL does not allow in one.
+        #[error("the name `{name}` holds `{character}`: a name is ASCII letters, digits, `_` and `-`")]
+        NameCharacter {
+            /// The name, as given.
+            name: String,
+            /// The first character refused.
+            character: char,
+        },
+        /// A name is longer than [`LONGEST_NAME`].
+        #[error("a name of {0} bytes is longer than CIL's {LONGEST_NAME}")]
+        NameLength(usize),
+        /// A name is one of CIL's reserved words.
+        #[error("`{0}` is a word CIL reserves, and names nothing: choose another name")]
+        ReservedName(String),
+        /// A set of names holds none.
+        #[error("a set of names holds none: name at least one")]
+        EmptySet,
+        /// A list that is to name each member once names one twice.
+        #[error("`{0}` is named twice in one list: name it once")]
+        Repeated(String),
+        /// A quoted string is empty.
+        #[error("{0} is empty")]
+        EmptyText(&'static str),
+        /// A quoted string or a reason holds a character it may not.
+        #[error(
+            "{what} holds the character {character:?}: it may hold printable ASCII \
+             but a double quote"
+        )]
+        TextCharacter {
+            /// What the text is, as a person names it.
+            what: &'static str,
+            /// The first character refused.
+            character: char,
+        },
+        /// A file system's name that is no kernel file system type's.
+        #[error(
+            "the file system `{0}` is no file system type's name: ASCII letters, digits, `.`, \
+             `_` and `-`, a letter or a digit first"
+        )]
+        FileSystemName(String),
+        /// A class or a common with more permissions than an access vector
+        /// has bits.
+        #[error(
+            "{0} permissions are more than the {MOST_PERMISSIONS} bits of an access vector: \
+             split the class"
+        )]
+        Permissions(usize),
+        /// A file context's pattern holding a blank, which `file_contexts(5)`
+        /// reads as the end of the pattern.
+        #[error("the pattern `{0}` holds a blank, which ends a pattern in file_contexts(5)")]
+        PatternBlank(String),
+        /// A comment line that is no reason of either form.
+        #[error(
+            "`{0}` is no reason: say `the base: ` and the item, or a program's name, `: ` \
+             and the field of its description"
+        )]
+        ReasonForm(String),
+        /// A `genfscon` path that does not begin with `/`.
+        #[error("the path `{0}` does not begin with `/`, as a path in a file system does")]
+        Relative(String),
+        /// A type transition's object name that holds a `/` or is the `*` CIL
+        /// reads as no name at all.
+        #[error("the object name `{0}` is a path or `*`: name one file in its directory, without `/`")]
+        ObjectName(String),
+        /// A phrase with blanks around it, which its comment line would not
+        /// keep apart from the line's own.
+        #[error("the phrase `{0}` begins or ends with a blank: say it without")]
+        PhraseBlank(String),
+        /// A range of ports whose first is above its last.
+        #[error("the ports {first} to {last} run backwards: give the lower first")]
+        Backwards {
+            /// The first port, as given.
+            first: u16,
+            /// The last port, as given.
+            last: u16,
+        },
+        /// An expression nested deeper than [`crate::MOST_NESTING`].
+        #[error(
+            "a constraint nested {0} deep is deeper than the {most} a policy holds", .0, most = crate::MOST_NESTING
+        )]
+        Nesting(usize),
+    }
 }
 
 /// A name as CIL declares one: an ASCII letter, then letters, digits, `_`

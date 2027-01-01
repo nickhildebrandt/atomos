@@ -15,12 +15,10 @@ domain = "build"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 atomos-jinja = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
 # Any text and any value rendered as the file they make (decision 0030).

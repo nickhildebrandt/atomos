@@ -85,33 +85,35 @@ pub fn way(loss: Loss, voters: usize) -> Way {
     }
 }
 
-/// Why a seat was not taken over.
-#[derive(Debug, thiserror::Error)]
-pub enum Untaken {
-    /// The group lists no member of this name.
-    #[error("the group lists no member called {0}")]
-    Unlisted(String),
-    /// The member named is a learner, or the learner named a voter --
-    /// in the group, or in the image's seats, or not of one site.
-    #[error("{0} is not seated as the change needs it")]
-    Unseated(String),
-    /// No quorum is left: the founding anew takes the learner's state.
-    #[error(
-        "no quorum is left without {member}: {learner}'s state goes to the founding anew \
-         (10-absencefence), never promoted without the round"
-    )]
-    Founding {
-        /// The member lost.
-        member: String,
-        /// The learner.
-        learner: String,
-    },
-    /// A change was held or refused.
-    #[error(transparent)]
-    Unchanged(#[from] Unchanged),
-    /// No other voter answered: each one asked, and why it did not.
-    #[error("no other voter of the group answered -- {0}")]
-    Unanswered(String),
+atomos_error::error! {
+    /// Why a seat was not taken over.
+    #[derive(Debug)]
+    pub enum Untaken {
+        /// The group lists no member of this name.
+        #[error("the group lists no member called {0}")]
+        Unlisted(String),
+        /// The member named is a learner, or the learner named a voter --
+        /// in the group, or in the image's seats, or not of one site.
+        #[error("{0} is not seated as the change needs it")]
+        Unseated(String),
+        /// No quorum is left: the founding anew takes the learner's state.
+        #[error(
+            "no quorum is left without {member}: {learner}'s state goes to the founding anew \
+             (10-absencefence), never promoted without the round"
+        )]
+        Founding {
+            /// The member lost.
+            member: String,
+            /// The learner.
+            learner: String,
+        },
+        /// A change was held or refused.
+        #[error(transparent)]
+        Unchanged(#[from] Unchanged),
+        /// No other voter answered: each one asked, and why it did not.
+        #[error("no other voter of the group answered -- {0}")]
+        Unanswered(String),
+    }
 }
 
 /// `step` taken through the group as each other voter of `voters` answers

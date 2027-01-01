@@ -34,20 +34,22 @@ use crate::names::{self, BusName, InterfaceName, MemberName, ObjectPath};
 /// The highest argument a rule may name, `arg63`.
 pub const HIGHEST_ARGUMENT: u8 = 63;
 
-/// Why a text is no match rule.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It breaks the grammar.
-    #[error("{text:?} is no match rule: {why}")]
-    Malformed {
-        /// The rule.
-        text: String,
-        /// What of the grammar it breaks.
-        why: String,
-    },
-    /// A value that breaks its name's grammar.
-    #[error("a value of the match rule breaks its grammar")]
-    Name(#[source] names::Error),
+atomos_error::error! {
+    /// Why a text is no match rule.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It breaks the grammar.
+        #[error("{text:?} is no match rule: {why}")]
+        Malformed {
+            /// The rule.
+            text: String,
+            /// What of the grammar it breaks.
+            why: String,
+        },
+        /// A value that breaks its name's grammar.
+        #[error("a value of the match rule breaks its grammar")]
+        Name(#[source] names::Error),
+    }
 }
 
 /// A match rule.

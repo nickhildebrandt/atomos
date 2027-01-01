@@ -55,6 +55,9 @@ atomos-clocks-model = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# Its errors, declared by atomos-error's macro (§5d rule 22), and said
+# whole in a test (§5d rule 39).
+atomos-error = { workspace = true }
 # The desktop's one message type, which the program names its messages and
 # its key table by (§5d rule 28); its catalogues' reader and writer make the
 # translations test's template and merge every catalogue with it (R9.4).
@@ -92,7 +95,6 @@ glib = { workspace = true }
 gtk = { workspace = true }
 # The engine's instants and zones, which the program hands it the time in.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The name and path an app is reached at by D-Bus activation, where its
@@ -106,9 +108,6 @@ atomos-clocks-alarms = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
-# What a test says of a failure, with every cause under it (§5d rule
-# 39).
-atomos-error = { workspace = true }
 # The desktop's smallest size (R23.7), which the window is held to.
 atomos-layout = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).

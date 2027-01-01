@@ -57,44 +57,48 @@ pub enum Line {
     Blank,
 }
 
-/// Why a unit's form cannot be written as text systemd reads back as it
-/// is: the section's name, and what in it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("in [{section}], {what}")]
-pub struct Unsayable {
-    /// The section's name: empty before the first.
-    pub section: String,
-    /// What cannot be said.
-    pub what: Unsaid,
+atomos_error::error! {
+    /// Why a unit's form cannot be written as text systemd reads back as it
+    /// is: the section's name, and what in it.
+    #[error("in [{section}], {what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unsayable {
+        /// The section's name: empty before the first.
+        pub section: String,
+        /// What cannot be said.
+        pub what: Unsaid,
+    }
 }
 
-/// What a unit's form holds that its text cannot carry.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsaid {
-    /// A section's name with a control character, a quote, a backslash, a
-    /// `]` or a blank at an end, or a header past [`LONGEST_LINE`].
-    #[error("the section's name {0:?} is no header systemd reads as it is")]
-    Section(String),
-    /// A directive's name that is empty, holds `=`, a line's end or a
-    /// blank at an end, or begins as a header, a comment or with a byte
-    /// order mark.
-    #[error("the directive {0:?} is no name systemd reads as it is")]
-    Name(String),
-    /// A value that spans lines, has a blank at an end, ends in a
-    /// backslash that continues it, or makes its line [`LONGEST_LINE`] long
-    /// or longer.
-    #[error("the value {value:?} of {name} is no value systemd reads as it is")]
-    Value {
-        /// The directive's name.
-        name: String,
-        /// The value.
-        value: String,
-    },
-    /// A comment that spans lines or is [`LONGEST_LINE`] long or longer. One
-    /// that ends in a backslash continues nothing: systemd drops a comment
-    /// before it joins lines.
-    #[error("the comment {0:?} is no line of its own")]
-    Comment(String),
+atomos_error::error! {
+    /// What a unit's form holds that its text cannot carry.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsaid {
+        /// A section's name with a control character, a quote, a backslash, a
+        /// `]` or a blank at an end, or a header past [`LONGEST_LINE`].
+        #[error("the section's name {0:?} is no header systemd reads as it is")]
+        Section(String),
+        /// A directive's name that is empty, holds `=`, a line's end or a
+        /// blank at an end, or begins as a header, a comment or with a byte
+        /// order mark.
+        #[error("the directive {0:?} is no name systemd reads as it is")]
+        Name(String),
+        /// A value that spans lines, has a blank at an end, ends in a
+        /// backslash that continues it, or makes its line [`LONGEST_LINE`] long
+        /// or longer.
+        #[error("the value {value:?} of {name} is no value systemd reads as it is")]
+        Value {
+            /// The directive's name.
+            name: String,
+            /// The value.
+            value: String,
+        },
+        /// A comment that spans lines or is [`LONGEST_LINE`] long or longer. One
+        /// that ends in a backslash continues nothing: systemd drops a comment
+        /// before it joins lines.
+        #[error("the comment {0:?} is no line of its own")]
+        Comment(String),
+    }
 }
 
 impl Unit {

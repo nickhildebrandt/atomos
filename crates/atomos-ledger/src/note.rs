@@ -86,37 +86,39 @@ pub fn named(name: &str) -> bool {
             .any(|letter| letter.is_whitespace() || letter == '+')
 }
 
-/// Why a text is not a signed note.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is longer than a note may be.
-    #[error("the note has {bytes} bytes, more than the {LENGTH} a note may have")]
-    Long {
-        /// How many bytes it has.
-        bytes: usize,
-    },
-    /// It holds a control character other than the newline.
-    #[error("the note holds the control character {character:#04x}")]
-    Control {
-        /// The character.
-        character: u32,
-    },
-    /// It has no blank line between its text and its signatures, or a text
-    /// that does not end in a newline.
-    #[error("the note has no blank line before its signatures")]
-    Unsigned,
-    /// A signature line is not of the form `— <name> <base64>`.
-    #[error("the signature line {line:?} is not an em dash, a name and base64")]
-    Line {
-        /// The line.
-        line: String,
-    },
-    /// It has more signature lines than a note may have.
-    #[error("the note has {lines} signature lines, more than the {SIGNATURES} it may have")]
-    Signatures {
-        /// How many it has.
-        lines: usize,
-    },
+atomos_error::error! {
+    /// Why a text is not a signed note.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is longer than a note may be.
+        #[error("the note has {bytes} bytes, more than the {LENGTH} a note may have")]
+        Long {
+            /// How many bytes it has.
+            bytes: usize,
+        },
+        /// It holds a control character other than the newline.
+        #[error("the note holds the control character {character:#04x}")]
+        Control {
+            /// The character.
+            character: u32,
+        },
+        /// It has no blank line between its text and its signatures, or a text
+        /// that does not end in a newline.
+        #[error("the note has no blank line before its signatures")]
+        Unsigned,
+        /// A signature line is not of the form `— <name> <base64>`.
+        #[error("the signature line {line:?} is not an em dash, a name and base64")]
+        Line {
+            /// The line.
+            line: String,
+        },
+        /// It has more signature lines than a note may have.
+        #[error("the note has {lines} signature lines, more than the {SIGNATURES} it may have")]
+        Signatures {
+            /// How many it has.
+            lines: usize,
+        },
+    }
 }
 
 /// The signed note `note`.

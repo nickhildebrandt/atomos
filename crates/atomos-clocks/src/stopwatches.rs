@@ -27,18 +27,20 @@ pub fn file() -> gio::File {
     gio::File::for_path(files::path(&glib::user_state_dir(), files::STOPWATCHES))
 }
 
-/// Why a file of stopwatches is refused whole.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// It is no `aa{sv}` in the normal form.
-    #[error("the file is no aa{{sv}} in GVariant's normal form")]
-    NotNormal,
-    /// It holds more stopwatches than a person keeps.
-    #[error("the file holds {count} stopwatches, more than {LIMIT}")]
-    TooMany {
-        /// How many it holds.
-        count: usize,
-    },
+atomos_error::error! {
+    /// Why a file of stopwatches is refused whole.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Refused {
+        /// It is no `aa{sv}` in the normal form.
+        #[error("the file is no aa{{sv}} in GVariant's normal form")]
+        NotNormal,
+        /// It holds more stopwatches than a person keeps.
+        #[error("the file holds {count} stopwatches, more than {LIMIT}")]
+        TooMany {
+            /// How many it holds.
+            count: usize,
+        },
+    }
 }
 
 /// The stopwatches of a file's `bytes`, each read or refused by the engine,

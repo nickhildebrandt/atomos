@@ -39,55 +39,59 @@ use atomos_unit_file::specifier::{UNKNOWN, Unit};
 
 use crate::run::Run;
 
-/// Why a start line is not read as the words its program receives.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// systemd does not read a unit's command line as written.
-    #[error("{value:?} is not read by systemd as written: {cause}")]
-    Unit {
-        /// The command line.
-        value: String,
-        /// What systemd reads otherwise.
-        cause: atomos_unit_file::command::Error,
-    },
-    /// systemd loads nothing of the unit file: a line of it it refuses.
-    #[error("the unit file is not loaded by systemd: {refused}")]
-    File {
-        /// The line, and why.
-        refused: atomos_unit_file::Refused,
-    },
-    /// A unit's command line holds a word only the machine fills in.
-    #[error(
-        "{value:?} holds a word only the machine fills in -- a variable, or a specifier of the \
-         unit's name or of a person's directories --, so that its program receives another"
-    )]
-    FilledIn {
-        /// The command line.
-        value: String,
-    },
+atomos_error::error! {
+    /// Why a start line is not read as the words its program receives.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// systemd does not read a unit's command line as written.
+        #[error("{value:?} is not read by systemd as written: {cause}")]
+        Unit {
+            /// The command line.
+            value: String,
+            /// What systemd reads otherwise.
+            cause: atomos_unit_file::command::Error,
+        },
+        /// systemd loads nothing of the unit file: a line of it it refuses.
+        #[error("the unit file is not loaded by systemd: {refused}")]
+        File {
+            /// The line, and why.
+            refused: atomos_unit_file::Refused,
+        },
+        /// A unit's command line holds a word only the machine fills in.
+        #[error(
+            "{value:?} holds a word only the machine fills in -- a variable, or a specifier of the \
+             unit's name or of a person's directories --, so that its program receives another"
+        )]
+        FilledIn {
+            /// The command line.
+            value: String,
+        },
+    }
 }
 
-/// Why words a program is started with start nothing.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unstarted {
-    /// The program's tree refuses them.
-    #[error("{program} {words:?} is refused by its tree: {refusal}")]
-    Refused {
-        /// The program, its tree's root's name.
-        program: &'static str,
-        /// The words, after the program's name.
-        words: Vec<OsString>,
-        /// The refusal, in the words the program would say it in.
-        refusal: String,
-    },
-    /// They ask for its help or its version.
-    #[error("{program} {words:?} asks for the help or the version, and starts nothing")]
-    Asked {
-        /// The program, its tree's root's name.
-        program: &'static str,
-        /// The words, after the program's name.
-        words: Vec<OsString>,
-    },
+atomos_error::error! {
+    /// Why words a program is started with start nothing.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unstarted {
+        /// The program's tree refuses them.
+        #[error("{program} {words:?} is refused by its tree: {refusal}")]
+        Refused {
+            /// The program, its tree's root's name.
+            program: &'static str,
+            /// The words, after the program's name.
+            words: Vec<OsString>,
+            /// The refusal, in the words the program would say it in.
+            refusal: String,
+        },
+        /// They ask for its help or its version.
+        #[error("{program} {words:?} asks for the help or the version, and starts nothing")]
+        Asked {
+            /// The program, its tree's root's name.
+            program: &'static str,
+            /// The words, after the program's name.
+            words: Vec<OsString>,
+        },
+    }
 }
 
 /// The invocation `words`, a program's words after its name, start the
@@ -179,32 +183,34 @@ pub fn unit_command(value: &str) -> Result<Vec<(String, Vec<String>)>, Error> {
         .collect()
 }
 
-/// Why the golden copies or the goldens a program's starts are read from
-/// could not be read ([`shipped`], [`unread_shipped`], [`unread_held`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unfound {
-    /// No folder above the asking crate's holds a workspace: a
-    /// `Cargo.toml` beside `crates/`.
-    #[error("no workspace holds {}", folder.display())]
-    Workspace {
-        /// The asking crate's folder.
-        folder: PathBuf,
-    },
-    /// The workspace holds no crate atomos-modules.
-    #[error("{} holds no crate atomos-modules", folder.display())]
-    Modules {
-        /// The asking crate's folder.
-        folder: PathBuf,
-    },
-    /// A folder or a file could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The folder or the file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the golden copies or the goldens a program's starts are read from
+    /// could not be read ([`shipped`], [`unread_shipped`], [`unread_held`]).
+    #[derive(Debug)]
+    pub enum Unfound {
+        /// No folder above the asking crate's holds a workspace: a
+        /// `Cargo.toml` beside `crates/`.
+        #[error("no workspace holds {}", folder.display())]
+        Workspace {
+            /// The asking crate's folder.
+            folder: PathBuf,
+        },
+        /// The workspace holds no crate atomos-modules.
+        #[error("{} holds no crate atomos-modules", folder.display())]
+        Modules {
+            /// The asking crate's folder.
+            folder: PathBuf,
+        },
+        /// A folder or a file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The folder or the file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// A start line of a program of atomos's in what the modules write, as
@@ -582,26 +588,28 @@ fn start_lines(text: &str, unit: bool) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Why a unit's start line does not start the program of a tree.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unrun {
-    /// systemd does not read the unit's start lines as written.
-    #[error(transparent)]
-    Unread(#[from] Error),
-    /// A start line names no program.
-    #[error("a start line of the unit names no program")]
-    NoProgram,
-    /// A start line starts another program than the tree's.
-    #[error("a start line starts {program}, not {name}")]
-    Other {
-        /// The program the line starts.
-        program: String,
-        /// The tree's root's name.
-        name: &'static str,
-    },
-    /// The tree reads its words as no start.
-    #[error(transparent)]
-    Unstarted(#[from] Unstarted),
+atomos_error::error! {
+    /// Why a unit's start line does not start the program of a tree.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unrun {
+        /// systemd does not read the unit's start lines as written.
+        #[error(transparent)]
+        Unread(#[from] Error),
+        /// A start line names no program.
+        #[error("a start line of the unit names no program")]
+        NoProgram,
+        /// A start line starts another program than the tree's.
+        #[error("a start line starts {program}, not {name}")]
+        Other {
+            /// The program the line starts.
+            program: String,
+            /// The tree's root's name.
+            name: &'static str,
+        },
+        /// The tree reads its words as no start.
+        #[error(transparent)]
+        Unstarted(#[from] Unstarted),
+    }
 }
 
 /// The invocations every command line `directive=` of `unit`, a unit

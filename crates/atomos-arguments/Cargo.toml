@@ -16,11 +16,9 @@ kind = "own"
 
 [dependencies]
 # A refusal, a library's error, said once (§5d rule 22).
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# A failure said whole, with its causes (§5d rule 39).
-atomos-error = { workspace = true }
 # The one definition of a median the budget's rounds are said in
 # (decision 0343).
 atomos-statistics = { workspace = true }

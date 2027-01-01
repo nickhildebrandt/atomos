@@ -15,16 +15,18 @@ use atomos_text_location::{Lines, Location};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-/// A body that is not the JSON of the object it was read as.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what}, at {at}: {why}")]
-pub struct Malformed {
-    /// What was read: "a problem document", "an order".
-    pub what: &'static str,
-    /// Where the reader stood when it refused.
-    pub at: Location,
-    /// What `atomos-json` found there, in its words without its place.
-    pub why: String,
+atomos_error::error! {
+    /// A body that is not the JSON of the object it was read as.
+    #[error("{what}, at {at}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// What was read: "a problem document", "an order".
+        pub what: &'static str,
+        /// Where the reader stood when it refused.
+        pub at: Location,
+        /// What `atomos-json` found there, in its words without its place.
+        pub why: String,
+    }
 }
 
 /// `text` read as the JSON of `what`.

@@ -192,14 +192,16 @@ impl std::fmt::Display for Origin {
     }
 }
 
-/// Why a text is not an origin as [`Origin`]'s [`Display`](std::fmt::Display)
-/// says one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "not an origin as docs/boot/testd.md says one: `<field>:<line>:<column>`, the project's \
-     file before it and other declarations after a comma, or `<field>:-`"
-)]
-pub struct Unsaid;
+atomos_error::error! {
+    /// Why a text is not an origin as [`Origin`]'s [`Display`](std::fmt::Display)
+    /// says one.
+    #[error(
+        "not an origin as docs/boot/testd.md says one: `<field>:<line>:<column>`, the project's \
+         file before it and other declarations after a comma, or `<field>:-`"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unsaid;
+}
 
 /// An origin read back as it is said -- the one reader of the one form
 /// [`Display`](std::fmt::Display) writes, which the claims file carries and

@@ -90,17 +90,19 @@ impl<'a, const N: usize> From<&'a [u8; N]> for Bounded<'a> {
     }
 }
 
-/// A field longer than a `string` holds, whose length is a `uint32`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the {field} is {length} bytes, more than an SSH string holds ({} bytes)",
-    u32::MAX
-)]
-pub struct TooLong {
-    /// The field, as its structure names it.
-    pub field: &'static str,
-    /// How many bytes it is.
-    pub length: usize,
+atomos_error::error! {
+    /// A field longer than a `string` holds, whose length is a `uint32`.
+    #[error(
+        "the {field} is {length} bytes, more than an SSH string holds ({} bytes)",
+        u32::MAX
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct TooLong {
+        /// The field, as its structure names it.
+        pub field: &'static str,
+        /// How many bytes it is.
+        pub length: usize,
+    }
 }
 
 /// What a [`Writer`] adds to: bytes of the process's own memory, or a
@@ -178,31 +180,33 @@ impl<'a> Writer<'a> {
     }
 }
 
-/// Why a structure in the wire encoding does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A field runs past the end of the bytes that hold it.
-    #[error("a field runs past its end")]
-    Short,
-    /// An `mpint` of a number below zero, which no key's field holds, or
-    /// one written with a byte its value does not need (RFC 4251, section
-    /// 5).
-    #[error("a number is below zero, or written with a byte it does not need")]
-    Number,
-    /// Bytes after the last field of a key whose fields are read.
-    #[error("bytes follow its last field")]
-    Trailing,
-    /// An Ed25519 key whose point is not 32 bytes.
-    #[error("an Ed25519 key is {} bytes, and this is {length}", POINT)]
-    Point {
-        /// How long its point is.
-        length: usize,
-    },
-    /// A `name-list` with a name RFC 4251 section 6 does not let a name be:
-    /// empty, longer than [`NAME_LENGTH`] characters, or with a character
-    /// that is no printable US-ASCII or is a space or a comma.
-    #[error("a name-list holds a name RFC 4251 does not allow")]
-    Name,
+atomos_error::error! {
+    /// Why a structure in the wire encoding does not read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A field runs past the end of the bytes that hold it.
+        #[error("a field runs past its end")]
+        Short,
+        /// An `mpint` of a number below zero, which no key's field holds, or
+        /// one written with a byte its value does not need (RFC 4251, section
+        /// 5).
+        #[error("a number is below zero, or written with a byte it does not need")]
+        Number,
+        /// Bytes after the last field of a key whose fields are read.
+        #[error("bytes follow its last field")]
+        Trailing,
+        /// An Ed25519 key whose point is not 32 bytes.
+        #[error("an Ed25519 key is {} bytes, and this is {length}", POINT)]
+        Point {
+            /// How long its point is.
+            length: usize,
+        },
+        /// A `name-list` with a name RFC 4251 section 6 does not let a name be:
+        /// empty, longer than [`NAME_LENGTH`] characters, or with a character
+        /// that is no printable US-ASCII or is a space or a comma.
+        #[error("a name-list holds a name RFC 4251 does not allow")]
+        Name,
+    }
 }
 
 /// What is still to be read of a structure in the wire encoding. A field

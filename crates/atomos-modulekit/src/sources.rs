@@ -181,70 +181,72 @@ const READ_BITS: u32 = 0o444;
 const NOT_TEXT: &str = "its name is not UTF-8: read as text it would change, and two such \
                         names could become one file";
 
-/// Why a source could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A path that may not be read.
-    #[error("{path:?} is not a usable source: {why}")]
-    Unusable {
-        /// The path as the configuration wrote it.
-        path: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a source could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A path that may not be read.
+        #[error("{path:?} is not a usable source: {why}")]
+        Unusable {
+            /// The path as the configuration wrote it.
+            path: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// A link on the way leads out of the configuration's directory, or
-    /// names an absolute path: a configuration takes no file from the build
-    /// machine, only the project's (D-20261224-1424-2).
-    #[error("{path:?} is not a usable source: a link on its way leads out of the project")]
-    Outside {
-        /// The path as the configuration wrote it.
-        path: String,
-        /// Which link, or which climb.
-        #[source]
-        source: atomos_config::inputs::Outside,
-    },
+        /// A link on the way leads out of the configuration's directory, or
+        /// names an absolute path: a configuration takes no file from the build
+        /// machine, only the project's (D-20261224-1424-2).
+        #[error("{path:?} is not a usable source: a link on its way leads out of the project")]
+        Outside {
+            /// The path as the configuration wrote it.
+            path: String,
+            /// Which link, or which climb.
+            #[source]
+            source: atomos_config::inputs::Outside,
+        },
 
-    /// The filesystem said no.
-    #[error("{path:?}")]
-    Io {
-        /// The path as the configuration wrote it.
-        path: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+        /// The filesystem said no.
+        #[error("{path:?}")]
+        Io {
+            /// The path as the configuration wrote it.
+            path: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
 
-    /// A file larger than a reader takes, refused before it is read.
-    #[error("{path:?} holds {size} bytes or more, where {most} are taken at most")]
-    Larger {
-        /// The path as the configuration wrote it.
-        path: String,
-        /// How many bytes it was found to hold, at least.
-        size: u64,
-        /// How many bytes are taken at most.
-        most: u64,
-    },
+        /// A file larger than a reader takes, refused before it is read.
+        #[error("{path:?} holds {size} bytes or more, where {most} are taken at most")]
+        Larger {
+            /// The path as the configuration wrote it.
+            path: String,
+            /// How many bytes it was found to hold, at least.
+            size: u64,
+            /// How many bytes are taken at most.
+            most: u64,
+        },
 
-    /// A source the step did not declare it reads (roadmap M0.263).
-    #[error(
-        "{path:?} is no source this step declared it reads: what a step reads goes into its \
-         key, so that a changed file changes the step (§13), and a step reads only what it \
-         names as a Need"
-    )]
-    Undeclared {
-        /// The path as the step asked for it.
-        path: String,
-    },
+        /// A source the step did not declare it reads (roadmap M0.263).
+        #[error(
+            "{path:?} is no source this step declared it reads: what a step reads goes into its \
+             key, so that a changed file changes the step (§13), and a step reads only what it \
+             names as a Need"
+        )]
+        Undeclared {
+            /// The path as the step asked for it.
+            path: String,
+        },
 
-    /// Something a copy cannot carry.
-    #[error("{path:?} is {what}, which a copy into an image cannot carry")]
-    Unsupported {
-        /// The path as the configuration wrote it.
-        path: String,
-        /// What it is.
-        what: &'static str,
-    },
+        /// Something a copy cannot carry.
+        #[error("{path:?} is {what}, which a copy into an image cannot carry")]
+        Unsupported {
+            /// The path as the configuration wrote it.
+            path: String,
+            /// What it is.
+            what: &'static str,
+        },
+    }
 }
 
 /// The directory a configuration lives in, and the only way into it.

@@ -8,19 +8,21 @@
 
 use crate::relation::{self, Operator};
 
-/// Why a field is not a list of what a package provides.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is not a list of relationships at all.
-    #[error("not a list of packages")]
-    Relation(#[source] relation::Error),
-    /// A name with alternatives, a qualifier or a constraint that is not
-    /// an exact version.
-    #[error("{written:?}: a package provided is a name, at an exact version or none")]
-    Provided {
-        /// The entry, as relationships write it.
-        written: String,
-    },
+atomos_error::error! {
+    /// Why a field is not a list of what a package provides.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is not a list of relationships at all.
+        #[error("not a list of packages")]
+        Relation(#[source] relation::Error),
+        /// A name with alternatives, a qualifier or a constraint that is not
+        /// an exact version.
+        #[error("{written:?}: a package provided is a name, at an exact version or none")]
+        Provided {
+            /// The entry, as relationships write it.
+            written: String,
+        },
+    }
 }
 
 /// A virtual package provided.

@@ -215,64 +215,66 @@ pub struct Compiled {
     pub set_aside: Vec<SetAside>,
 }
 
-/// Why a bus's files do not compile.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file is refused, at a place.
-    #[error("{file}, {at}")]
-    Refused {
-        /// The file.
-        file: String,
-        /// Where in it.
-        at: Location,
-        /// Why, boxed: a refusal is rare, and the error small.
-        #[source]
-        why: Box<Why>,
-    },
-    /// A file or a directory is there and cannot be read.
-    #[error("{file} cannot be read")]
-    Unreadable {
-        /// The file or the directory.
-        file: String,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// An `<include>` of a file that is not there, without
-    /// `ignore_missing="yes"`.
-    #[error("{file}, line {line}: it includes {target}, which is not there")]
-    Missing {
-        /// The including file.
-        file: String,
-        /// The include's line.
-        line: u64,
-        /// The file it names.
-        target: String,
-    },
-    /// An include that leads out of the policy's directories.
-    #[error(
-        "{file}, line {line}: it includes {target}, which is outside /usr/share/dbus-1/ and \
-         /etc/dbus-1/, where a bus's policy is read"
-    )]
-    Outside {
-        /// The including file.
-        file: String,
-        /// The include's line.
-        line: u64,
-        /// The file or directory it names.
-        target: String,
-    },
-    /// A file that includes itself, however far round, or includes nested
-    /// deeper than 16 files.
-    #[error("{file}, line {line}: it includes {target}, which is being read already, or too deep")]
-    Circular {
-        /// The including file.
-        file: String,
-        /// The include's line.
-        line: u64,
-        /// The file it names.
-        target: String,
-    },
+atomos_error::error! {
+    /// Why a bus's files do not compile.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file is refused, at a place.
+        #[error("{file}, {at}")]
+        Refused {
+            /// The file.
+            file: String,
+            /// Where in it.
+            at: Location,
+            /// Why, boxed: a refusal is rare, and the error small.
+            #[source]
+            why: Box<Why>,
+        },
+        /// A file or a directory is there and cannot be read.
+        #[error("{file} cannot be read")]
+        Unreadable {
+            /// The file or the directory.
+            file: String,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// An `<include>` of a file that is not there, without
+        /// `ignore_missing="yes"`.
+        #[error("{file}, line {line}: it includes {target}, which is not there")]
+        Missing {
+            /// The including file.
+            file: String,
+            /// The include's line.
+            line: u64,
+            /// The file it names.
+            target: String,
+        },
+        /// An include that leads out of the policy's directories.
+        #[error(
+            "{file}, line {line}: it includes {target}, which is outside /usr/share/dbus-1/ and \
+             /etc/dbus-1/, where a bus's policy is read"
+        )]
+        Outside {
+            /// The including file.
+            file: String,
+            /// The include's line.
+            line: u64,
+            /// The file or directory it names.
+            target: String,
+        },
+        /// A file that includes itself, however far round, or includes nested
+        /// deeper than 16 files.
+        #[error("{file}, line {line}: it includes {target}, which is being read already, or too deep")]
+        Circular {
+            /// The including file.
+            file: String,
+            /// The include's line.
+            line: u64,
+            /// The file it names.
+            target: String,
+        },
+    }
 }
 
 /// The policy of the bus `scope` names on the machine `sources` read,

@@ -73,59 +73,63 @@ impl Prepared {
     }
 }
 
-/// Why a save was refused; the file on the disk stays as it was.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// No update can be appended to this file.
-    #[error(transparent)]
-    Unappendable(#[from] Unappendable),
-    /// An object the save writes breaks the Arlington model.
-    #[error(transparent)]
-    Broken(#[from] Broken),
-    /// An object the overlay reverts could not be read from the file.
-    #[error("an object the save restores could not be read from the file")]
-    Unread(#[source] crate::object::Unread),
-    /// The fresh read could not open the file the save made.
-    #[error(transparent)]
-    Unopened(#[from] Unopened),
-    /// The fresh read could not compare the file with the one before.
-    #[error(transparent)]
-    Uncompared(#[from] Uncompared),
-    /// The fresh read holds what the save did not write.
-    #[error("the saved file does not read back as what was written: {0}")]
-    Disproved(Disproof),
-    /// The file could not be written.
-    #[error("the file could not be written")]
-    Written(#[source] io::Error),
-    /// The overlay writes or deletes object 0, the head of section
-    /// 7.5.4's list of free objects, which is never an object.
-    #[error("object 0 is never an object and is not written")]
-    ObjectZero,
-    /// Nothing changed since the last save: no update is made, so that a
-    /// save of nothing adds no revision -- to a signed file least of all.
-    #[error("nothing changed since the last save")]
-    Unchanged,
+atomos_error::error! {
+    /// Why a save was refused; the file on the disk stays as it was.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// No update can be appended to this file.
+        #[error(transparent)]
+        Unappendable(#[from] Unappendable),
+        /// An object the save writes breaks the Arlington model.
+        #[error(transparent)]
+        Broken(#[from] Broken),
+        /// An object the overlay reverts could not be read from the file.
+        #[error("an object the save restores could not be read from the file")]
+        Unread(#[source] crate::object::Unread),
+        /// The fresh read could not open the file the save made.
+        #[error(transparent)]
+        Unopened(#[from] Unopened),
+        /// The fresh read could not compare the file with the one before.
+        #[error(transparent)]
+        Uncompared(#[from] Uncompared),
+        /// The fresh read holds what the save did not write.
+        #[error("the saved file does not read back as what was written: {0}")]
+        Disproved(Disproof),
+        /// The file could not be written.
+        #[error("the file could not be written")]
+        Written(#[source] io::Error),
+        /// The overlay writes or deletes object 0, the head of section
+        /// 7.5.4's list of free objects, which is never an object.
+        #[error("object 0 is never an object and is not written")]
+        ObjectZero,
+        /// Nothing changed since the last save: no update is made, so that a
+        /// save of nothing adds no revision -- to a signed file least of all.
+        #[error("nothing changed since the last save")]
+        Unchanged,
+    }
 }
 
-/// Where a fresh read differs from what a save wrote.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Disproof {
-    /// The fresh read changed an object the save did not write.
-    #[error("object {0} changed, which the save did not write")]
-    Unwritten(u32),
-    /// The fresh read holds an object otherwise than the save wrote it.
-    #[error("object {0} reads otherwise than it was written")]
-    Otherwise(u32),
-    /// The fresh read changed the trailer otherwise than the save did.
-    #[error("the trailer reads otherwise than it was written")]
-    Trailer,
-    /// The fresh read does not read the update as one more revision.
-    #[error("the update is not read as one more revision")]
-    Revisions,
-    /// The fresh read could open the file only by rebuilding its cross
-    /// references: the update's own do not hold.
-    #[error("the update's cross references do not hold; the fresh read rebuilt them")]
-    Repaired,
+atomos_error::error! {
+    /// Where a fresh read differs from what a save wrote.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Disproof {
+        /// The fresh read changed an object the save did not write.
+        #[error("object {0} changed, which the save did not write")]
+        Unwritten(u32),
+        /// The fresh read holds an object otherwise than the save wrote it.
+        #[error("object {0} reads otherwise than it was written")]
+        Otherwise(u32),
+        /// The fresh read changed the trailer otherwise than the save did.
+        #[error("the trailer reads otherwise than it was written")]
+        Trailer,
+        /// The fresh read does not read the update as one more revision.
+        #[error("the update is not read as one more revision")]
+        Revisions,
+        /// The fresh read could open the file only by rebuilding its cross
+        /// references: the update's own do not hold.
+        #[error("the update's cross references do not hold; the fresh read rebuilt them")]
+        Repaired,
+    }
 }
 
 impl Draft {

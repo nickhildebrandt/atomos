@@ -44,88 +44,90 @@ pub struct Seen {
     pub index: u64,
 }
 
-/// Why a note is not taken.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unverified {
-    /// It is no signed note.
-    #[error("the {what} is no signed note")]
-    Note {
-        /// Which note.
-        what: &'static str,
-        /// Why.
-        #[source]
-        cause: note::Error,
-    },
-    /// No trusted key signed it, or a trusted key's signature over it does
-    /// not verify.
-    #[error("the {what} is not signed by the release key")]
-    Distrusted {
-        /// Which note.
-        what: &'static str,
-        /// Why.
-        #[source]
-        cause: Distrusted,
-    },
-    /// The index's text does not read.
-    #[error("the index does not read")]
-    Index(#[source] index::Unread),
-    /// The timestamp's text does not read.
-    #[error("the timestamp does not read")]
-    Timestamp(#[source] timestamp::Unread),
-    /// It has expired.
-    #[error("the {what} expired at {expires}, and the reader's clock says {now}")]
-    Expired {
-        /// Which note.
-        what: &'static str,
-        /// When it expired.
-        expires: u64,
-        /// The reader's clock.
-        now: u64,
-    },
-    /// Its version is below the highest the reader has seen.
-    #[error("the {what}'s version {version} is below the {seen} the reader has seen")]
-    Rollback {
-        /// Which note.
-        what: &'static str,
-        /// Its version.
-        version: u64,
-        /// The highest seen.
-        seen: u64,
-    },
-    /// The index is not the one the timestamp names.
-    #[error(
-        "the index is not the one the timestamp names: version {named}, {size} bytes and its \
-         SHA-512"
-    )]
-    Unnamed {
-        /// The version named.
-        named: u64,
-        /// The size named.
-        size: u64,
-    },
-    /// A note is of another line than the one the reader follows.
-    #[error("the {what} is of the line {found}, and the reader follows {line}")]
-    Line {
-        /// Which note.
-        what: &'static str,
-        /// Its line.
-        found: String,
-        /// The line followed.
-        line: String,
-    },
-    /// The note is larger than its kind is.
-    #[error("the {what} has {bytes} bytes, past the {largest} it may have")]
-    Large {
-        /// Which note.
-        what: &'static str,
-        /// Its size.
-        bytes: usize,
-        /// The bound.
-        largest: usize,
-    },
-    /// The index is not the one pinned.
-    #[error("the index is not the one pinned by its SHA-512")]
-    Unpinned,
+atomos_error::error! {
+    /// Why a note is not taken.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unverified {
+        /// It is no signed note.
+        #[error("the {what} is no signed note")]
+        Note {
+            /// Which note.
+            what: &'static str,
+            /// Why.
+            #[source]
+            cause: note::Error,
+        },
+        /// No trusted key signed it, or a trusted key's signature over it does
+        /// not verify.
+        #[error("the {what} is not signed by the release key")]
+        Distrusted {
+            /// Which note.
+            what: &'static str,
+            /// Why.
+            #[source]
+            cause: Distrusted,
+        },
+        /// The index's text does not read.
+        #[error("the index does not read")]
+        Index(#[source] index::Unread),
+        /// The timestamp's text does not read.
+        #[error("the timestamp does not read")]
+        Timestamp(#[source] timestamp::Unread),
+        /// It has expired.
+        #[error("the {what} expired at {expires}, and the reader's clock says {now}")]
+        Expired {
+            /// Which note.
+            what: &'static str,
+            /// When it expired.
+            expires: u64,
+            /// The reader's clock.
+            now: u64,
+        },
+        /// Its version is below the highest the reader has seen.
+        #[error("the {what}'s version {version} is below the {seen} the reader has seen")]
+        Rollback {
+            /// Which note.
+            what: &'static str,
+            /// Its version.
+            version: u64,
+            /// The highest seen.
+            seen: u64,
+        },
+        /// The index is not the one the timestamp names.
+        #[error(
+            "the index is not the one the timestamp names: version {named}, {size} bytes and its \
+             SHA-512"
+        )]
+        Unnamed {
+            /// The version named.
+            named: u64,
+            /// The size named.
+            size: u64,
+        },
+        /// A note is of another line than the one the reader follows.
+        #[error("the {what} is of the line {found}, and the reader follows {line}")]
+        Line {
+            /// Which note.
+            what: &'static str,
+            /// Its line.
+            found: String,
+            /// The line followed.
+            line: String,
+        },
+        /// The note is larger than its kind is.
+        #[error("the {what} has {bytes} bytes, past the {largest} it may have")]
+        Large {
+            /// Which note.
+            what: &'static str,
+            /// Its size.
+            bytes: usize,
+            /// The bound.
+            largest: usize,
+        },
+        /// The index is not the one pinned.
+        #[error("the index is not the one pinned by its SHA-512")]
+        Unpinned,
+    }
 }
 
 /// The newest index of the line `line`, as of `now`: the index note

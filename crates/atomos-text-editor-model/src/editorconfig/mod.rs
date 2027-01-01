@@ -138,116 +138,118 @@ pub const MAXIMUM_DIRECTORIES: usize = 128;
 /// The longest path of a document, in bytes: Linux's `PATH_MAX`.
 pub const MAXIMUM_PATH_LENGTH: usize = 4096;
 
-/// What a file is not, or a document's path does not allow: never by the
-/// document's path or a file's, which are below the person's home and so
-/// their content, which no journal entry holds (CONTRIBUTING §12d) --
-/// the caller handed them in, and knows them.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The file is longer than [`MAXIMUM_FILE_LENGTH`].
-    #[error(
-        "the file is {length} bytes long, longer than the {maximum} an EditorConfig file may be"
-    )]
-    TooLong {
-        /// Its length.
-        length: usize,
-        /// The longest it may be.
-        maximum: usize,
-    },
-    /// A line is none of the kinds a file holds.
-    #[error("line {line} is neither blank, a comment, a section's header nor a key and a value")]
-    Malformed {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A key is longer than [`MAXIMUM_KEY_LENGTH`].
-    #[error("line {line} has a key of {length} characters, longer than the {maximum} a key may be")]
-    KeyTooLong {
-        /// The line, from 1.
-        line: usize,
-        /// The key's length.
-        length: usize,
-        /// The longest it may be.
-        maximum: usize,
-    },
-    /// A value is longer than [`MAXIMUM_VALUE_LENGTH`].
-    #[error(
-        "line {line} has a value of {length} characters, longer than the {maximum} a value may be"
-    )]
-    ValueTooLong {
-        /// The line, from 1.
-        line: usize,
-        /// The value's length.
-        length: usize,
-        /// The longest it may be.
-        maximum: usize,
-    },
-    /// The file has more sections than [`MAXIMUM_SECTIONS`].
-    #[error("line {line} begins a section beyond the {maximum} a file may hold")]
-    TooManySections {
-        /// The line, from 1.
-        line: usize,
-        /// The most a file may hold.
-        maximum: usize,
-    },
-    /// The file has more pairs than [`MAXIMUM_PAIRS`].
-    #[error("line {line} holds a pair beyond the {maximum} a file may hold")]
-    TooManyPairs {
-        /// The line, from 1.
-        line: usize,
-        /// The most a file may hold.
-        maximum: usize,
-    },
-    /// The section names come to more than [`MAXIMUM_GLOBS_LENGTH`].
-    #[error(
-        "line {line} begins a section whose name takes the file's section names beyond the {maximum} characters they may come to"
-    )]
-    GlobsTooLong {
-        /// The line, from 1.
-        line: usize,
-        /// The most they may come to.
-        maximum: usize,
-    },
-    /// A section's name is no glob this reader takes.
-    #[error("line {line} begins a section whose name is no glob this reader takes")]
-    Glob {
-        /// The line, from 1.
-        line: usize,
-        /// Why.
-        #[source]
-        source: glob::Error,
-    },
-    /// The document's path is not absolute.
-    #[error("the document's path is not absolute")]
-    NotAbsolute,
-    /// The document's path names a parent directory.
-    #[error("the document's path names a parent directory")]
-    ParentDirectory,
-    /// The document's path is longer than [`MAXIMUM_PATH_LENGTH`].
-    #[error("the document's path is {length} bytes long, longer than the {maximum} a path may be")]
-    PathTooLong {
-        /// Its length.
-        length: usize,
-        /// The longest it may be.
-        maximum: usize,
-    },
-    /// A file handed in is in no directory above the document.
-    #[error(
-        "EditorConfig file {position} of those handed in is in no directory above the document"
-    )]
-    Unrelated {
-        /// Its place among the files handed in, from 1.
-        position: usize,
-    },
-    /// The program cancelled the work.
-    #[error("the matching of the document against its EditorConfig files was cancelled")]
-    Cancelled,
-    /// More files were handed in than [`MAXIMUM_DIRECTORIES`].
-    #[error("more than {maximum} EditorConfig files were handed in for one document")]
-    TooManyFiles {
-        /// The most there may be.
-        maximum: usize,
-    },
+atomos_error::error! {
+    /// What a file is not, or a document's path does not allow: never by the
+    /// document's path or a file's, which are below the person's home and so
+    /// their content, which no journal entry holds (CONTRIBUTING §12d) --
+    /// the caller handed them in, and knows them.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The file is longer than [`MAXIMUM_FILE_LENGTH`].
+        #[error(
+            "the file is {length} bytes long, longer than the {maximum} an EditorConfig file may be"
+        )]
+        TooLong {
+            /// Its length.
+            length: usize,
+            /// The longest it may be.
+            maximum: usize,
+        },
+        /// A line is none of the kinds a file holds.
+        #[error("line {line} is neither blank, a comment, a section's header nor a key and a value")]
+        Malformed {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A key is longer than [`MAXIMUM_KEY_LENGTH`].
+        #[error("line {line} has a key of {length} characters, longer than the {maximum} a key may be")]
+        KeyTooLong {
+            /// The line, from 1.
+            line: usize,
+            /// The key's length.
+            length: usize,
+            /// The longest it may be.
+            maximum: usize,
+        },
+        /// A value is longer than [`MAXIMUM_VALUE_LENGTH`].
+        #[error(
+            "line {line} has a value of {length} characters, longer than the {maximum} a value may be"
+        )]
+        ValueTooLong {
+            /// The line, from 1.
+            line: usize,
+            /// The value's length.
+            length: usize,
+            /// The longest it may be.
+            maximum: usize,
+        },
+        /// The file has more sections than [`MAXIMUM_SECTIONS`].
+        #[error("line {line} begins a section beyond the {maximum} a file may hold")]
+        TooManySections {
+            /// The line, from 1.
+            line: usize,
+            /// The most a file may hold.
+            maximum: usize,
+        },
+        /// The file has more pairs than [`MAXIMUM_PAIRS`].
+        #[error("line {line} holds a pair beyond the {maximum} a file may hold")]
+        TooManyPairs {
+            /// The line, from 1.
+            line: usize,
+            /// The most a file may hold.
+            maximum: usize,
+        },
+        /// The section names come to more than [`MAXIMUM_GLOBS_LENGTH`].
+        #[error(
+            "line {line} begins a section whose name takes the file's section names beyond the {maximum} characters they may come to"
+        )]
+        GlobsTooLong {
+            /// The line, from 1.
+            line: usize,
+            /// The most they may come to.
+            maximum: usize,
+        },
+        /// A section's name is no glob this reader takes.
+        #[error("line {line} begins a section whose name is no glob this reader takes")]
+        Glob {
+            /// The line, from 1.
+            line: usize,
+            /// Why.
+            #[source]
+            source: glob::Error,
+        },
+        /// The document's path is not absolute.
+        #[error("the document's path is not absolute")]
+        NotAbsolute,
+        /// The document's path names a parent directory.
+        #[error("the document's path names a parent directory")]
+        ParentDirectory,
+        /// The document's path is longer than [`MAXIMUM_PATH_LENGTH`].
+        #[error("the document's path is {length} bytes long, longer than the {maximum} a path may be")]
+        PathTooLong {
+            /// Its length.
+            length: usize,
+            /// The longest it may be.
+            maximum: usize,
+        },
+        /// A file handed in is in no directory above the document.
+        #[error(
+            "EditorConfig file {position} of those handed in is in no directory above the document"
+        )]
+        Unrelated {
+            /// Its place among the files handed in, from 1.
+            position: usize,
+        },
+        /// The program cancelled the work.
+        #[error("the matching of the document against its EditorConfig files was cancelled")]
+        Cancelled,
+        /// More files were handed in than [`MAXIMUM_DIRECTORIES`].
+        #[error("more than {maximum} EditorConfig files were handed in for one document")]
+        TooManyFiles {
+            /// The most there may be.
+            maximum: usize,
+        },
+    }
 }
 
 /// A key and its value.

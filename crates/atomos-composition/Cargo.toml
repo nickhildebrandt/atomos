@@ -64,7 +64,6 @@ atomos-unit-file = { workspace = true }
 # serde's data model, and the canonical term is this crate's serialiser and
 # deserialiser of it (term.rs).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The oracle a sysctl glob's inclusion is held to: the one matcher of

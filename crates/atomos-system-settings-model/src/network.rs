@@ -66,12 +66,14 @@ pub(crate) mod messages {
     pub(crate) const FAILED: Message = Message::new("Connection failed");
 }
 
-/// Why an answer could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The reply's parameters are not `Subscribe`'s.
-    #[error("the network manager's answer is not its model's")]
-    Malformed(#[source] atomos_json::Error),
+atomos_error::error! {
+    /// Why an answer could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The reply's parameters are not `Subscribe`'s.
+        #[error("the network manager's answer is not its model's")]
+        Malformed(#[source] atomos_json::Error),
+    }
 }
 
 /// A network of the plan.

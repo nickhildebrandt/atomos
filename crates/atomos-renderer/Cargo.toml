@@ -15,6 +15,7 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The one place atomos talks to Mesa: the OpenGL ES 3 context, its
 # programs, instance arrays and passes, textures and targets (decision 0113;
 # D-20261226-1651, its exception serving the applications too).
@@ -22,7 +23,6 @@ atomos-graphics = { workspace = true }
 # What is drawn: the closed set of the user interface's primitives
 # (decision 0393).
 atomos-scene = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The scale a test's scene is built at (decision 0341).

@@ -267,85 +267,87 @@ impl std::fmt::Display for Moment {
     }
 }
 
-/// Why the steerer did not do what it was asked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A step or raise that would land before the clock's floor: the
-    /// image's date, or the time the machine vouches for where that is
-    /// later ([`crate::vouched`]).
-    #[error(
-        "a move to before the image's date or the latest time the machine vouches for, which no \
-         clock is set to"
-    )]
-    BeforeTheFloor,
-    /// A raise under [`SMALLEST_RAISE`].
-    #[error("a raise by under a second, which is left to the first step")]
-    TooSmall,
-    /// A frequency beyond [`MOST_FREQUENCY`], or none at all.
-    #[error("a frequency correction beyond 500 parts per million")]
-    TooFast,
-    /// An error estimate below nought.
-    #[error("an error estimate below nought")]
-    Negative,
-    /// A request that is none.
-    #[error("a request that is none")]
-    Malformed,
-    /// The kernel refused, with this error number.
-    #[error("the kernel refused it (errno {0})")]
-    Kernel(i32),
-    /// A leap second announced on a day that is not a month's last: the
-    /// kernel would take it at that day's midnight, where none may fall.
-    #[error("a leap second on a day that is not a month's last")]
-    NotTheLastDay,
-    /// A step that would land after the image's horizon.
-    #[error("a step to after the image's horizon, which it is not built to run at")]
-    PastTheHorizon,
-    /// A step of a clock already set since the machine booted -- stepped
-    /// once, or marked synchronised: it is slewed from then on, never
-    /// stepped (decision 0207).
-    #[error("a step of a clock set since the machine booted, which is slewed and never stepped")]
-    AlreadySet,
-    /// A raise of a clock that is not behind the time it is raised to: a
-    /// raise moves the clock forward alone.
-    #[error("a raise of a clock not behind the time it is raised to, which moves it forward alone")]
-    NotBehind,
-    /// A second raise since the machine booted.
-    #[error("a second raise since the machine booted, which raises the clock once")]
-    AlreadyRaised,
-    /// A time to be kept of a clock not set since the machine booted, or
-    /// not marked synchronised now: only a clock the quorum set is vouched
-    /// for.
-    #[error("a time kept of a clock not set since the machine booted or not marked synchronised")]
-    NotSet,
-    /// A time to be kept within a day of the time kept last
-    /// ([`crate::vouched::KEPT_EVERY`]).
-    #[error("a time kept within a day of the last, which is kept once a day at most")]
-    NotDue,
-    /// A time to be kept where the TPM's record was not read as the
-    /// steerer started: nothing is written into what was not read.
-    #[error("a time kept where the TPM's record was not read as the steerer started")]
-    Unanchored,
-    /// A time the TPM did not keep: the steerer said why.
-    #[error("a time the TPM did not keep, tried again in a day")]
-    Unkept,
-    /// A time to be kept before the steerer's own hold passed: the clock
-    /// has not stayed synchronised, by the kernel's mark at every request,
-    /// for [`crate::vouched::HELD`] of the boot's time since the steerer
-    /// started and since its last step or raise -- or for a day, the
-    /// boot's first time after a step more than a day ahead
-    /// ([`crate::vouched`]).
-    #[error(
-        "a time kept before the clock stayed synchronised long enough since the steerer's start \
-         and its last step"
-    )]
-    Unheld,
-    /// A time to be kept that lies further on than the boot's time allows:
-    /// the clock moved, since the value the boot's keeping began from, by
-    /// more than the time passed and the most slew the steerer makes in
-    /// it -- by something other than the steerer. The steerer keeps the
-    /// figures ([`Steerer::capped_unsaid`]).
-    #[error("a time kept further on than the boot's time since the last allows")]
-    BeyondTheCap,
+atomos_error::error! {
+    /// Why the steerer did not do what it was asked.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A step or raise that would land before the clock's floor: the
+        /// image's date, or the time the machine vouches for where that is
+        /// later ([`crate::vouched`]).
+        #[error(
+            "a move to before the image's date or the latest time the machine vouches for, which no \
+             clock is set to"
+        )]
+        BeforeTheFloor,
+        /// A raise under [`SMALLEST_RAISE`].
+        #[error("a raise by under a second, which is left to the first step")]
+        TooSmall,
+        /// A frequency beyond [`MOST_FREQUENCY`], or none at all.
+        #[error("a frequency correction beyond 500 parts per million")]
+        TooFast,
+        /// An error estimate below nought.
+        #[error("an error estimate below nought")]
+        Negative,
+        /// A request that is none.
+        #[error("a request that is none")]
+        Malformed,
+        /// The kernel refused, with this error number.
+        #[error("the kernel refused it (errno {0})")]
+        Kernel(i32),
+        /// A leap second announced on a day that is not a month's last: the
+        /// kernel would take it at that day's midnight, where none may fall.
+        #[error("a leap second on a day that is not a month's last")]
+        NotTheLastDay,
+        /// A step that would land after the image's horizon.
+        #[error("a step to after the image's horizon, which it is not built to run at")]
+        PastTheHorizon,
+        /// A step of a clock already set since the machine booted -- stepped
+        /// once, or marked synchronised: it is slewed from then on, never
+        /// stepped (decision 0207).
+        #[error("a step of a clock set since the machine booted, which is slewed and never stepped")]
+        AlreadySet,
+        /// A raise of a clock that is not behind the time it is raised to: a
+        /// raise moves the clock forward alone.
+        #[error("a raise of a clock not behind the time it is raised to, which moves it forward alone")]
+        NotBehind,
+        /// A second raise since the machine booted.
+        #[error("a second raise since the machine booted, which raises the clock once")]
+        AlreadyRaised,
+        /// A time to be kept of a clock not set since the machine booted, or
+        /// not marked synchronised now: only a clock the quorum set is vouched
+        /// for.
+        #[error("a time kept of a clock not set since the machine booted or not marked synchronised")]
+        NotSet,
+        /// A time to be kept within a day of the time kept last
+        /// ([`crate::vouched::KEPT_EVERY`]).
+        #[error("a time kept within a day of the last, which is kept once a day at most")]
+        NotDue,
+        /// A time to be kept where the TPM's record was not read as the
+        /// steerer started: nothing is written into what was not read.
+        #[error("a time kept where the TPM's record was not read as the steerer started")]
+        Unanchored,
+        /// A time the TPM did not keep: the steerer said why.
+        #[error("a time the TPM did not keep, tried again in a day")]
+        Unkept,
+        /// A time to be kept before the steerer's own hold passed: the clock
+        /// has not stayed synchronised, by the kernel's mark at every request,
+        /// for [`crate::vouched::HELD`] of the boot's time since the steerer
+        /// started and since its last step or raise -- or for a day, the
+        /// boot's first time after a step more than a day ahead
+        /// ([`crate::vouched`]).
+        #[error(
+            "a time kept before the clock stayed synchronised long enough since the steerer's start \
+             and its last step"
+        )]
+        Unheld,
+        /// A time to be kept that lies further on than the boot's time allows:
+        /// the clock moved, since the value the boot's keeping began from, by
+        /// more than the time passed and the most slew the steerer makes in
+        /// it -- by something other than the steerer. The steerer keeps the
+        /// figures ([`Steerer::capped_unsaid`]).
+        #[error("a time kept further on than the boot's time since the last allows")]
+        BeyondTheCap,
+    }
 }
 
 impl Refusal {
@@ -397,18 +399,20 @@ impl Refusal {
     }
 }
 
-/// Why bytes on the socket are no request or reply.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Not the length every message has.
-    #[error("{0} bytes, where a message of the steerer's is 24")]
-    Length(usize),
-    /// A kind no message has.
-    #[error("a message of kind {0}, which none is")]
-    Kind(u8),
-    /// A byte that must be nought is not.
-    #[error("a message with padding that is not nought")]
-    Padding,
+atomos_error::error! {
+    /// Why bytes on the socket are no request or reply.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Not the length every message has.
+        #[error("{0} bytes, where a message of the steerer's is 24")]
+        Length(usize),
+        /// A kind no message has.
+        #[error("a message of kind {0}, which none is")]
+        Kind(u8),
+        /// A byte that must be nought is not.
+        #[error("a message with padding that is not nought")]
+        Padding,
+    }
 }
 
 impl Request {

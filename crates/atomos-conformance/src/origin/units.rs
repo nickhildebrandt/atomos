@@ -23,48 +23,50 @@ pub(super) fn beneath(path: &str) -> bool {
             .any(|segment| ["", ".", ".."].contains(&segment))
 }
 
-/// Why a `.units` could not be read: the first line out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is no unit: empty, or holding a space.
-    #[error(
-        "line {line} is no unit of an upstream: a file, or a directory ending in /, by its path \
-         from the upstream's root, without a space"
-    )]
-    Form {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A line whose path leaves the upstream's root, or names nothing in
-    /// it.
-    #[error(
-        "line {line} names {unit}, which is no unit beneath the upstream's root: no / before it, \
-         no segment .., . or empty"
-    )]
-    Outside {
-        /// The line, from one.
-        line: usize,
-        /// The path.
-        unit: String,
-    },
-    /// A line that names a unit a line before it named.
-    #[error("line {line} names {unit} a second time")]
-    Twice {
-        /// The line, from one.
-        line: usize,
-        /// The unit.
-        unit: String,
-    },
-    /// A unit inside another, one of the two named a line before.
-    #[error("line {line}: {inner} lies in {outer}, and no unit lies in another")]
-    Within {
-        /// The line, from one.
-        line: usize,
-        /// The unit inside.
-        inner: String,
-        /// The unit that holds it.
-        outer: String,
-    },
+atomos_error::error! {
+    /// Why a `.units` could not be read: the first line out of its form.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is no unit: empty, or holding a space.
+        #[error(
+            "line {line} is no unit of an upstream: a file, or a directory ending in /, by its path \
+             from the upstream's root, without a space"
+        )]
+        Form {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A line whose path leaves the upstream's root, or names nothing in
+        /// it.
+        #[error(
+            "line {line} names {unit}, which is no unit beneath the upstream's root: no / before it, \
+             no segment .., . or empty"
+        )]
+        Outside {
+            /// The line, from one.
+            line: usize,
+            /// The path.
+            unit: String,
+        },
+        /// A line that names a unit a line before it named.
+        #[error("line {line} names {unit} a second time")]
+        Twice {
+            /// The line, from one.
+            line: usize,
+            /// The unit.
+            unit: String,
+        },
+        /// A unit inside another, one of the two named a line before.
+        #[error("line {line}: {inner} lies in {outer}, and no unit lies in another")]
+        Within {
+            /// The line, from one.
+            line: usize,
+            /// The unit inside.
+            inner: String,
+            /// The unit that holds it.
+            outer: String,
+        },
+    }
 }
 
 impl Error {

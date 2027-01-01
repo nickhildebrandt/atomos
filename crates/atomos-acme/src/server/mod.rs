@@ -302,26 +302,30 @@ pub struct Handled {
     pub work: Option<Work>,
 }
 
-/// Why no server was made: its base names no place every resource can be
-/// named below.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the base `{base}` is no https URL without a query, a fragment or a trailing slash, which a request line holds (RFC 8555 section 6.1)"
-)]
-pub struct Unserved {
-    /// The base.
-    pub base: Url,
+atomos_error::error! {
+    /// Why no server was made: its base names no place every resource can be
+    /// named below.
+    #[error(
+        "the base `{base}` is no https URL without a query, a fragment or a trailing slash, which a request line holds (RFC 8555 section 6.1)"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unserved {
+        /// The base.
+        pub base: Url,
+    }
 }
 
-/// Why a settlement was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsettled {
-    /// No resource of that name.
-    #[error("no {0} of that name")]
-    Unknown(&'static str),
-    /// Its state draws no such transition.
-    #[error("its state draws no such transition")]
-    Undrawn(#[source] Undrawn),
+atomos_error::error! {
+    /// Why a settlement was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsettled {
+        /// No resource of that name.
+        #[error("no {0} of that name")]
+        Unknown(&'static str),
+        /// Its state draws no such transition.
+        #[error("its state draws no such transition")]
+        Undrawn(#[source] Undrawn),
+    }
 }
 
 /// A resource below the base, by its path.

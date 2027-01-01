@@ -232,138 +232,142 @@ impl std::fmt::Display for Place {
     }
 }
 
-/// The rule a file broke.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The file is larger than [`LARGEST`].
-    #[error("more than the 4 MiB a dashboard may take: {size} bytes read")]
-    TooLarge {
-        /// Its size in bytes.
-        size: usize,
-    },
-    /// The file is no JSON.
-    #[error("unreadable: {why}")]
-    NotJson {
-        /// What `atomos-json` said, in its words without its place: the
-        /// place is the refusal's [`Place::Text`], said once (clarity-r23
-        /// C23-a).
-        why: &'static str,
-    },
-    /// The file is JSON and no dashboard of either model.
-    #[error("no dashboard of Grafana's classic model or of schema v2: {why}")]
-    NotADashboard {
-        /// What it lacks.
-        why: &'static str,
-    },
-    /// An object names one member twice, in one case or two.
-    #[error("the member {name:?} written twice, which Grafana's server and its page read two ways")]
-    NameTwice {
-        /// The name.
-        name: String,
-    },
-    /// A data source that is not the workload's own.
-    #[error("the data source {found:?}, which is not one of the workload's own")]
-    ForeignDataSource {
-        /// The source as written.
-        found: String,
-    },
-    /// A data source chosen when the page loads: a variable in its place.
-    #[error("the data source {found:?}, a variable that chooses one when the page loads")]
-    ChosenDataSource {
-        /// The source as written.
-        found: String,
-    },
-    /// A variable of type `datasource`.
-    #[error("a variable that chooses a data source when the page loads")]
-    DataSourceVariable,
-    /// A query that names no data source, read from Grafana's default.
-    #[error("a query that names no data source, which Grafana would read from its default one")]
-    DefaultDataSource,
-    /// An entry of `__inputs` that binds to none of the workload's sources.
-    #[error("the input {name:?} of {kind:?}, which binds to none of the workload's data sources")]
-    UnboundInput {
-        /// The input's name.
-        name: String,
-        /// Its plugin, or its type where it is no data source.
-        kind: String,
-    },
-    /// A panel outside [`PANELS`].
-    #[error("a panel of type {kind:?}, which is not among those a dashboard may hold")]
-    RefusedPanel {
-        /// Its type.
-        kind: String,
-    },
-    /// A variable outside the variables a file may hold.
-    #[error("a variable of kind {kind:?}, which is not among those a dashboard may hold")]
-    RefusedVariable {
-        /// Its type or kind.
-        kind: String,
-    },
-    /// Text in a mode other than Markdown.
-    #[error("text in the mode {mode:?}, where only Markdown is rendered safely")]
-    TextMode {
-        /// The mode.
-        mode: String,
-    },
-    /// A table's cell of a type outside [`CELLS`]: an image, fetched from
-    /// its value's address; Markdown, which renders the data as HTML whose
-    /// images load from anywhere; actions; or one Grafana 13.4.1 does not
-    /// have.
-    #[error(
-        "a table's cell of the type {kind:?}, where only the types that draw the value itself are \
-         shown: an image is fetched from the data's address, Markdown renders the data as HTML"
-    )]
-    RefusedCell {
-        /// The type.
-        kind: String,
-    },
-    /// The field lookup, which fetches its gazetteer from an address.
-    #[error("the field lookup, which fetches its gazetteer from an address the file names")]
-    FetchingTransformation,
-    /// A library panel, fetched from Grafana's database.
-    #[error("a library panel, which Grafana fetches from its database past the file")]
-    LibraryPanel,
-    /// Visualisation actions.
-    #[error("actions, which make HTTP calls from a panel: Grafana displays and never acts")]
-    Action,
-    /// An absolute URL to a host that is none of the project's.
-    #[error("the address {found:?}, which leads to a host outside the project's domain")]
-    ForeignAddress {
-        /// The address as written.
-        found: String,
-    },
-    /// `__user` in any form.
-    #[error("{found:?}, which would put the viewer's identity into a request")]
-    UserVariable {
-        /// The string it is in.
-        found: String,
-    },
-    /// A variable in text a browser renders, whose value a link to the
-    /// page sets (`?var-<name>=`) past any check of the file.
-    #[error(
-        "{found:?}, a variable in rendered text, which a link to the page could fill with anything"
-    )]
-    VariableInText {
-        /// The text.
-        found: String,
-    },
-    /// A character reference or an entity in text a browser renders, which
-    /// could spell an address the check does not see.
-    #[error("{found:?}, a character reference in rendered text, which could spell an address")]
-    CharacterReference {
-        /// The text.
-        found: String,
-    },
+atomos_error::error! {
+    /// The rule a file broke.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The file is larger than [`LARGEST`].
+        #[error("more than the 4 MiB a dashboard may take: {size} bytes read")]
+        TooLarge {
+            /// Its size in bytes.
+            size: usize,
+        },
+        /// The file is no JSON.
+        #[error("unreadable: {why}")]
+        NotJson {
+            /// What `atomos-json` said, in its words without its place: the
+            /// place is the refusal's [`Place::Text`], said once (clarity-r23
+            /// C23-a).
+            why: &'static str,
+        },
+        /// The file is JSON and no dashboard of either model.
+        #[error("no dashboard of Grafana's classic model or of schema v2: {why}")]
+        NotADashboard {
+            /// What it lacks.
+            why: &'static str,
+        },
+        /// An object names one member twice, in one case or two.
+        #[error("the member {name:?} written twice, which Grafana's server and its page read two ways")]
+        NameTwice {
+            /// The name.
+            name: String,
+        },
+        /// A data source that is not the workload's own.
+        #[error("the data source {found:?}, which is not one of the workload's own")]
+        ForeignDataSource {
+            /// The source as written.
+            found: String,
+        },
+        /// A data source chosen when the page loads: a variable in its place.
+        #[error("the data source {found:?}, a variable that chooses one when the page loads")]
+        ChosenDataSource {
+            /// The source as written.
+            found: String,
+        },
+        /// A variable of type `datasource`.
+        #[error("a variable that chooses a data source when the page loads")]
+        DataSourceVariable,
+        /// A query that names no data source, read from Grafana's default.
+        #[error("a query that names no data source, which Grafana would read from its default one")]
+        DefaultDataSource,
+        /// An entry of `__inputs` that binds to none of the workload's sources.
+        #[error("the input {name:?} of {kind:?}, which binds to none of the workload's data sources")]
+        UnboundInput {
+            /// The input's name.
+            name: String,
+            /// Its plugin, or its type where it is no data source.
+            kind: String,
+        },
+        /// A panel outside [`PANELS`].
+        #[error("a panel of type {kind:?}, which is not among those a dashboard may hold")]
+        RefusedPanel {
+            /// Its type.
+            kind: String,
+        },
+        /// A variable outside the variables a file may hold.
+        #[error("a variable of kind {kind:?}, which is not among those a dashboard may hold")]
+        RefusedVariable {
+            /// Its type or kind.
+            kind: String,
+        },
+        /// Text in a mode other than Markdown.
+        #[error("text in the mode {mode:?}, where only Markdown is rendered safely")]
+        TextMode {
+            /// The mode.
+            mode: String,
+        },
+        /// A table's cell of a type outside [`CELLS`]: an image, fetched from
+        /// its value's address; Markdown, which renders the data as HTML whose
+        /// images load from anywhere; actions; or one Grafana 13.4.1 does not
+        /// have.
+        #[error(
+            "a table's cell of the type {kind:?}, where only the types that draw the value itself are \
+             shown: an image is fetched from the data's address, Markdown renders the data as HTML"
+        )]
+        RefusedCell {
+            /// The type.
+            kind: String,
+        },
+        /// The field lookup, which fetches its gazetteer from an address.
+        #[error("the field lookup, which fetches its gazetteer from an address the file names")]
+        FetchingTransformation,
+        /// A library panel, fetched from Grafana's database.
+        #[error("a library panel, which Grafana fetches from its database past the file")]
+        LibraryPanel,
+        /// Visualisation actions.
+        #[error("actions, which make HTTP calls from a panel: Grafana displays and never acts")]
+        Action,
+        /// An absolute URL to a host that is none of the project's.
+        #[error("the address {found:?}, which leads to a host outside the project's domain")]
+        ForeignAddress {
+            /// The address as written.
+            found: String,
+        },
+        /// `__user` in any form.
+        #[error("{found:?}, which would put the viewer's identity into a request")]
+        UserVariable {
+            /// The string it is in.
+            found: String,
+        },
+        /// A variable in text a browser renders, whose value a link to the
+        /// page sets (`?var-<name>=`) past any check of the file.
+        #[error(
+            "{found:?}, a variable in rendered text, which a link to the page could fill with anything"
+        )]
+        VariableInText {
+            /// The text.
+            found: String,
+        },
+        /// A character reference or an entity in text a browser renders, which
+        /// could spell an address the check does not see.
+        #[error("{found:?}, a character reference in rendered text, which could spell an address")]
+        CharacterReference {
+            /// The text.
+            found: String,
+        },
+    }
 }
 
-/// A file refused: the rule, and where.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("at {place}: {refusal}")]
-pub struct Error {
-    /// Where.
-    pub place: Place,
-    /// The rule.
-    pub refusal: Refusal,
+atomos_error::error! {
+    /// A file refused: the rule, and where.
+    #[error("at {place}: {refusal}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// Where.
+        pub place: Place,
+        /// The rule.
+        pub refusal: Refusal,
+    }
 }
 
 /// A file read and checked.

@@ -70,14 +70,16 @@ impl Campaign {
     }
 }
 
-/// A line out of the record's form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of the campaigns' record: {why}")]
-pub struct Misread {
-    /// The line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// A line out of the record's form.
+    #[error("line {line} of the campaigns' record: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Misread {
+        /// The line, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// The campaigns the record `text` holds, in its order; a blank line is

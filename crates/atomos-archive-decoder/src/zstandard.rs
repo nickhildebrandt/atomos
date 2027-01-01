@@ -55,49 +55,51 @@ const PREDATING: [u32; 7] = [
 /// The largest window libzstd decodes on a 64-bit machine: 2^31 bytes.
 const LARGEST_WINDOW_LOG: u32 = 31;
 
-/// How a frame is refused for its framing, by this crate's reading of it
-/// rather than libzstd's: the cause a refusal carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Misframed {
-    /// No byte at all: a stream holds one frame at least.
-    #[error("the stream holds no frame")]
-    Empty,
-    /// The input ends inside a frame, its header or after.
-    #[error("the stream ends inside a frame")]
-    Cut,
-    /// libzstd's reader of a frame's header refuses it: a number that
-    /// begins no frame of Zstandard, a reserved bit set, a window past the
-    /// largest libzstd decodes.
-    #[error("a frame's header does not read: {}", get_error_name(*.code))]
-    Header {
-        /// libzstd's code for why.
-        code: ErrorCode,
-    },
-    /// A frame names a window past the largest its decoder may hold.
-    #[error("a frame names a window of {window} bytes, past the {most} its decoder may hold")]
-    Window {
-        /// The window it names.
-        window: u64,
-        /// The largest the decoder may hold.
-        most: u64,
-    },
-    /// A frame holds a compressed block of no bytes.
-    #[error("a frame holds a compressed block of no bytes")]
-    EmptyBlock,
-    /// A frame ends before it has decoded to the content size it names.
-    #[error("a frame ends after {decoded} of the {named} bytes its header names")]
-    Short {
-        /// The content size it names.
-        named: u64,
-        /// What it decoded to.
-        decoded: u64,
-    },
-    /// A frame decodes past the content size it names.
-    #[error("a frame decodes past the {named} bytes its header names")]
-    Long {
-        /// The content size it names.
-        named: u64,
-    },
+atomos_error::error! {
+    /// How a frame is refused for its framing, by this crate's reading of it
+    /// rather than libzstd's: the cause a refusal carries.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) enum Misframed {
+        /// No byte at all: a stream holds one frame at least.
+        #[error("the stream holds no frame")]
+        Empty,
+        /// The input ends inside a frame, its header or after.
+        #[error("the stream ends inside a frame")]
+        Cut,
+        /// libzstd's reader of a frame's header refuses it: a number that
+        /// begins no frame of Zstandard, a reserved bit set, a window past the
+        /// largest libzstd decodes.
+        #[error("a frame's header does not read: {}", get_error_name(*code))]
+        Header {
+            /// libzstd's code for why.
+            code: ErrorCode,
+        },
+        /// A frame names a window past the largest its decoder may hold.
+        #[error("a frame names a window of {window} bytes, past the {most} its decoder may hold")]
+        Window {
+            /// The window it names.
+            window: u64,
+            /// The largest the decoder may hold.
+            most: u64,
+        },
+        /// A frame holds a compressed block of no bytes.
+        #[error("a frame holds a compressed block of no bytes")]
+        EmptyBlock,
+        /// A frame ends before it has decoded to the content size it names.
+        #[error("a frame ends after {decoded} of the {named} bytes its header names")]
+        Short {
+            /// The content size it names.
+            named: u64,
+            /// What it decoded to.
+            decoded: u64,
+        },
+        /// A frame decodes past the content size it names.
+        #[error("a frame decodes past the {named} bytes its header names")]
+        Long {
+            /// The content size it names.
+            named: u64,
+        },
+    }
 }
 
 /// A refusal of the framing as a read says it.

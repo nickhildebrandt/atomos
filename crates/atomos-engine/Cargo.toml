@@ -258,7 +258,6 @@ atomos-yaml = { workspace = true }
 # (decision 0200, roadmap M0.296).
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Indexes, packages and tarballs compressed as Debian and the upstreams

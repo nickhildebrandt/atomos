@@ -34,7 +34,6 @@ atomos-programs = { workspace = true }
 # The line `--version` says, as every program of atomos's says it
 # (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [lints]
 workspace = true

@@ -24,62 +24,66 @@ pub const MOST_TEXT: usize = 1 << 20;
 /// counted: each level is one frame of the descent.
 pub const MOST_NESTING: usize = 32;
 
-/// Why a schema was refused: what, and where.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what} at {at}")]
-pub struct Refused {
-    /// Where, in the schema's text.
-    pub at: Location,
-    /// What.
-    pub what: Fault,
+atomos_error::error! {
+    /// Why a schema was refused: what, and where.
+    #[error("{what} at {at}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refused {
+        /// Where, in the schema's text.
+        pub at: Location,
+        /// What.
+        pub what: Fault,
+    }
 }
 
-/// What is wrong with a schema.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// The text is longer than [`MOST_TEXT`].
-    #[error("a schema longer than {MOST_TEXT} bytes")]
-    TooLong,
-    /// A character no token begins with.
-    #[error("the character {0:?}, which begins no token of CDDL")]
-    Character(char),
-    /// A character a comment may not hold: one that is no printable ASCII
-    /// nor a tab, a carriage return before the line's end, or a backslash.
-    #[error("the character {0:?} in a comment, which holds printable ASCII without a backslash")]
-    Commented(char),
-    /// A text literal with no closing quotation mark on its line.
-    #[error("a text literal not closed on its line")]
-    OpenText,
-    /// A text literal with an escape, which no literal of a schema here
-    /// needs.
-    #[error("an escape in a text literal, which this reader does not take")]
-    Escape,
-    /// A number past what a 64-bit integer holds, or one written in a form
-    /// this reader does not take (a fraction, an exponent, a base).
-    #[error("the number {0}, which is no integer of 64 bits in decimal")]
-    Number(String),
-    /// Something else where the grammar wants a token.
-    #[error("{found}, where {wanted} belongs")]
-    Unexpected {
-        /// What the grammar wants there.
-        wanted: &'static str,
-        /// What stands there.
-        found: String,
-    },
-    /// A construct of CDDL this reader does not take, by its name.
-    #[error("{0}, which this reader does not take (see atomos-cddl's page)")]
-    Unsupported(&'static str),
-    /// Types nested deeper than [`MOST_NESTING`].
-    #[error("types nested deeper than {MOST_NESTING}")]
-    TooDeep,
-    /// A range whose low end is above its high one.
-    #[error("a range from {low} down to {high}")]
-    EmptyRange {
-        /// Its low end.
-        low: i128,
-        /// Its high end.
-        high: i128,
-    },
+atomos_error::error! {
+    /// What is wrong with a schema.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Fault {
+        /// The text is longer than [`MOST_TEXT`].
+        #[error("a schema longer than {MOST_TEXT} bytes")]
+        TooLong,
+        /// A character no token begins with.
+        #[error("the character {0:?}, which begins no token of CDDL")]
+        Character(char),
+        /// A character a comment may not hold: one that is no printable ASCII
+        /// nor a tab, a carriage return before the line's end, or a backslash.
+        #[error("the character {0:?} in a comment, which holds printable ASCII without a backslash")]
+        Commented(char),
+        /// A text literal with no closing quotation mark on its line.
+        #[error("a text literal not closed on its line")]
+        OpenText,
+        /// A text literal with an escape, which no literal of a schema here
+        /// needs.
+        #[error("an escape in a text literal, which this reader does not take")]
+        Escape,
+        /// A number past what a 64-bit integer holds, or one written in a form
+        /// this reader does not take (a fraction, an exponent, a base).
+        #[error("the number {0}, which is no integer of 64 bits in decimal")]
+        Number(String),
+        /// Something else where the grammar wants a token.
+        #[error("{found}, where {wanted} belongs")]
+        Unexpected {
+            /// What the grammar wants there.
+            wanted: &'static str,
+            /// What stands there.
+            found: String,
+        },
+        /// A construct of CDDL this reader does not take, by its name.
+        #[error("{0}, which this reader does not take (see atomos-cddl's page)")]
+        Unsupported(&'static str),
+        /// Types nested deeper than [`MOST_NESTING`].
+        #[error("types nested deeper than {MOST_NESTING}")]
+        TooDeep,
+        /// A range whose low end is above its high one.
+        #[error("a range from {low} down to {high}")]
+        EmptyRange {
+            /// Its low end.
+            low: i128,
+            /// Its high end.
+            high: i128,
+        },
+    }
 }
 
 /// A schema's rules, in the order the text has them.

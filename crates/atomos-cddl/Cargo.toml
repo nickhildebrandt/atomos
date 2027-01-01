@@ -20,13 +20,13 @@ kind = "own"
 # so that the lint stage generates the code again without linking a crate of
 # the product (decision 0200).
 atomos-checksum = { workspace = true }
+atomos-error = { workspace = true }
 # The words that name a secret in a member's name, whose value the
 # generated Debug withholds (§5d rule 48): the one list of them.
 atomos-secret-patterns = { workspace = true }
 # The one place type every reader of a text names its refusals by (C-REFUSALS-1),
 # and the lines that say an offset as one: a leaf.
 atomos-text-location = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The golden files of the code generated from a schema of every shape.

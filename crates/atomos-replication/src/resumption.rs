@@ -63,38 +63,40 @@ pub struct Served<'a> {
     pub bookmarks: &'a [u64],
 }
 
-/// Why a remainder is not honoured.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unresumed {
-    /// The copy is in the home's own site -- or the client no copy at
-    /// all, as the hub, whose scope admits no resumption before this is
-    /// asked.
-    #[error("a send is resumed only for a copy at another site: send it again from its base")]
-    InSite,
-    /// The remainder's stream is no raw one.
-    #[error("the remainder resumes a stream that was not raw, which no copy is sent")]
-    Plain,
-    /// The remainder names another dataset than the scope's volume's.
-    #[error("the remainder names {named}, which is not the volume's dataset {served}")]
-    Dataset {
-        /// What the remainder names.
-        named: String,
-        /// The volume's dataset here.
-        served: String,
-    },
-    /// The snapshot the remainder resumes is not one the home lists.
-    #[error("the remainder resumes {snapshot} with GUID {guid}, which the home does not list")]
-    Target {
-        /// The snapshot's name the remainder says.
-        snapshot: String,
-        /// Its GUID the remainder says.
-        guid: u64,
-    },
-    /// The base the remainder goes on from is not one the home lists.
-    #[error(
-        "the remainder goes on from GUID {0}, which the home lists neither as a snapshot nor as a bookmark"
-    )]
-    Base(u64),
+atomos_error::error! {
+    /// Why a remainder is not honoured.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unresumed {
+        /// The copy is in the home's own site -- or the client no copy at
+        /// all, as the hub, whose scope admits no resumption before this is
+        /// asked.
+        #[error("a send is resumed only for a copy at another site: send it again from its base")]
+        InSite,
+        /// The remainder's stream is no raw one.
+        #[error("the remainder resumes a stream that was not raw, which no copy is sent")]
+        Plain,
+        /// The remainder names another dataset than the scope's volume's.
+        #[error("the remainder names {named}, which is not the volume's dataset {served}")]
+        Dataset {
+            /// What the remainder names.
+            named: String,
+            /// The volume's dataset here.
+            served: String,
+        },
+        /// The snapshot the remainder resumes is not one the home lists.
+        #[error("the remainder resumes {snapshot} with GUID {guid}, which the home does not list")]
+        Target {
+            /// The snapshot's name the remainder says.
+            snapshot: String,
+            /// Its GUID the remainder says.
+            guid: u64,
+        },
+        /// The base the remainder goes on from is not one the home lists.
+        #[error(
+            "the remainder goes on from GUID {0}, which the home lists neither as a snapshot nor as a bookmark"
+        )]
+        Base(u64),
+    }
 }
 
 /// Whether the home resumes the send `remainder` names for a copy in

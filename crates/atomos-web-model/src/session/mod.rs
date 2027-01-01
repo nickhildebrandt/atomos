@@ -348,35 +348,37 @@ pub enum Closing {
     Window(WindowId),
 }
 
-/// Why an operation on the session was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No window of that number is open.
-    #[error("{0} is not open")]
-    NoWindow(WindowId),
-    /// No tab of that number is open.
-    #[error("{0} is not open")]
-    NoTab(TabId),
-    /// The tab has no entry at that index.
-    #[error("{tab} has no entry {index}")]
-    NoEntry {
-        /// The tab.
-        tab: TabId,
-        /// The index asked for.
-        index: usize,
-    },
-    /// A tab moved between a kept and a private window.
-    #[error("{tab} cannot move between a kept and a private window")]
-    Kinds {
-        /// The tab.
-        tab: TabId,
-    },
-    /// A page state larger than the model keeps.
-    #[error("a page state of {length} bytes is more than the {LARGEST_PAGE_STATE} kept")]
-    PageStateTooLarge {
-        /// Its length.
-        length: usize,
-    },
+atomos_error::error! {
+    /// Why an operation on the session was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No window of that number is open.
+        #[error("{0} is not open")]
+        NoWindow(WindowId),
+        /// No tab of that number is open.
+        #[error("{0} is not open")]
+        NoTab(TabId),
+        /// The tab has no entry at that index.
+        #[error("{tab} has no entry {index}")]
+        NoEntry {
+            /// The tab.
+            tab: TabId,
+            /// The index asked for.
+            index: usize,
+        },
+        /// A tab moved between a kept and a private window.
+        #[error("{tab} cannot move between a kept and a private window")]
+        Kinds {
+            /// The tab.
+            tab: TabId,
+        },
+        /// A page state larger than the model keeps.
+        #[error("a page state of {length} bytes is more than the {LARGEST_PAGE_STATE} kept")]
+        PageStateTooLarge {
+            /// Its length.
+            length: usize,
+        },
+    }
 }
 
 /// The windows open, their tabs, and what was closed.

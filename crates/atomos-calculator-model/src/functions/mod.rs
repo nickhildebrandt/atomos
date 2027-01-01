@@ -63,13 +63,15 @@ pub enum Change {
     Edited,
 }
 
-/// A function the person defined was not taken: its name is a built-in
-/// function's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{name} is a built-in function")]
-pub struct BuiltIn {
-    /// The name.
-    pub name: String,
+atomos_error::error! {
+    /// A function the person defined was not taken: its name is a built-in
+    /// function's.
+    #[error("{name} is a built-in function")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct BuiltIn {
+        /// The name.
+        pub name: String,
+    }
 }
 
 /// The functions a person defined, by name.

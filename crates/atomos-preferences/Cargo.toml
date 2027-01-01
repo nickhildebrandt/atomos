@@ -44,7 +44,6 @@ atomos-preferences-model = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # A file set aside is named by the moment it was.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A message's English summary in the fixture's declarations.

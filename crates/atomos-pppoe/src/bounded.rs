@@ -47,16 +47,18 @@ use std::num::NonZeroU8;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Bounded<B, const LEAST: usize, const MOST: usize>(B);
 
-/// Bytes of a length a field cannot carry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{length} bytes, where the field carries {least} to {most}")]
-pub struct Error {
-    /// How many there were.
-    pub length: usize,
-    /// The fewest the field carries.
-    pub least: usize,
-    /// The most the field carries.
-    pub most: usize,
+atomos_error::error! {
+    /// Bytes of a length a field cannot carry.
+    #[error("{length} bytes, where the field carries {least} to {most}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// How many there were.
+        pub length: usize,
+        /// The fewest the field carries.
+        pub least: usize,
+        /// The most the field carries.
+        pub most: usize,
+    }
 }
 
 impl<B: AsRef<[u8]>, const LEAST: usize, const MOST: usize> Bounded<B, LEAST, MOST> {

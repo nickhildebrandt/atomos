@@ -24,54 +24,56 @@ use atomos_objects::SysctlKey;
 /// Where the kernel shows its settings.
 pub const ROOT: &str = "/proc/sys";
 
-/// Why a setting was not named, read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The text is spelled as no setting's name is.
-    #[error(transparent)]
-    Misspelled(#[from] atomos_objects::Invalid),
-    /// A name with a `*` that matches no setting.
-    #[error("{name} matches no setting under {root}")]
-    Unmatched {
-        /// The name, as its path.
-        name: String,
-        /// Where it was looked for.
-        root: String,
-    },
-    /// A name without a `*` whose setting is not there, or is a directory.
-    #[error("{root} holds no setting {name}")]
-    Missing {
-        /// The name, as its path.
-        name: String,
-        /// Where it was looked for.
-        root: String,
-    },
-    /// A setting the kernel did not let be read.
-    #[error("{path} could not be read")]
-    Unread {
-        /// The setting's file.
-        path: String,
-        /// What the kernel said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A value the kernel refused.
-    #[error("{value:?} written to {path}")]
-    Unwritten {
-        /// The value.
-        value: String,
-        /// The setting's file.
-        path: String,
-        /// What the kernel said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// `set-kernel-setting` without an assignment.
-    #[error("set-kernel-setting <name>=<value>...")]
-    Usage,
-    /// An argument of `set-kernel-setting` that is no assignment.
-    #[error("{0:?} is no <name>=<value>")]
-    Unassigned(String),
+atomos_error::error! {
+    /// Why a setting was not named, read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The text is spelled as no setting's name is.
+        #[error(transparent)]
+        Misspelled(#[from] atomos_objects::Invalid),
+        /// A name with a `*` that matches no setting.
+        #[error("{name} matches no setting under {root}")]
+        Unmatched {
+            /// The name, as its path.
+            name: String,
+            /// Where it was looked for.
+            root: String,
+        },
+        /// A name without a `*` whose setting is not there, or is a directory.
+        #[error("{root} holds no setting {name}")]
+        Missing {
+            /// The name, as its path.
+            name: String,
+            /// Where it was looked for.
+            root: String,
+        },
+        /// A setting the kernel did not let be read.
+        #[error("{path} could not be read")]
+        Unread {
+            /// The setting's file.
+            path: String,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A value the kernel refused.
+        #[error("{value:?} written to {path}")]
+        Unwritten {
+            /// The value.
+            value: String,
+            /// The setting's file.
+            path: String,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// `set-kernel-setting` without an assignment.
+        #[error("set-kernel-setting <name>=<value>...")]
+        Usage,
+        /// An argument of `set-kernel-setting` that is no assignment.
+        #[error("{0:?} is no <name>=<value>")]
+        Unassigned(String),
+    }
 }
 
 /// Every setting `name` names under `root` -- `/proc/sys`, or a tree that

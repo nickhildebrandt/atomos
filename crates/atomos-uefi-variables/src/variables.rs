@@ -54,98 +54,100 @@ impl std::fmt::Display for Doing {
     }
 }
 
-/// Why the firmware's variables were not read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The variables could not be listed.
-    #[error("listing the firmware's variables in {}", at.display())]
-    Listed {
-        /// Where efivarfs has them.
-        at: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A variable could not be read.
-    #[error("reading {}", file.display())]
-    Read {
-        /// The variable's file.
-        file: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A variable's file was longer than [`LONGEST_FILE`].
-    #[error(
-        "reading {}: longer than {LONGEST_FILE} bytes, more than a firmware keeps of a variable",
-        file.display()
-    )]
-    Large {
-        /// The variable's file.
-        file: PathBuf,
-    },
-    /// A variable's file was shorter than its attributes.
-    #[error("reading {}", file.display())]
-    Truncated {
-        /// The variable's file.
-        file: PathBuf,
-        /// How short it was.
-        #[source]
-        source: crate::value::Truncated,
-    },
-    /// The immutable flag of a variable could not be read or lifted, and
-    /// nothing was written.
-    #[error("lifting the immutable flag of {}", file.display())]
-    Lifted {
-        /// The variable's file.
-        file: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A variable could not be made, written, appended to, deleted or
-    /// spent.
-    #[error(
-        "{doing} {}{}",
-        file.display(),
-        unlaid.as_ref().map_or_else(String::new, |why| format!(
-            ", and its immutable flag, lifted for it, is not laid again ({why})"
-        ))
-    )]
-    Written {
-        /// What was done.
-        doing: Doing,
-        /// The variable's file.
-        file: PathBuf,
-        /// Why the immutable flag, lifted for the call, was not laid again,
-        /// where it was not.
-        unlaid: Option<String>,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A variable the kernel knows, which it makes without the immutable
-    /// flag, carries one a person laid: nothing was written.
-    #[error(
-        "{} is immutable by a flag somebody laid, which the kernel never lays on it: atomos \
-         leaves it so and writes nothing; `chattr -i {}` lifts it",
-        file.display(),
-        file.display()
-    )]
-    Pinned {
-        /// The variable's file.
-        file: PathBuf,
-    },
-    /// A variable was written, and the immutable flag lifted for it could
-    /// not be laid again.
-    #[error("laying the immutable flag of {} again", file.display())]
-    Laid {
-        /// The variable's file.
-        file: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the firmware's variables were not read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The variables could not be listed.
+        #[error("listing the firmware's variables in {}", at.display())]
+        Listed {
+            /// Where efivarfs has them.
+            at: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A variable could not be read.
+        #[error("reading {}", file.display())]
+        Read {
+            /// The variable's file.
+            file: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A variable's file was longer than [`LONGEST_FILE`].
+        #[error(
+            "reading {}: longer than {LONGEST_FILE} bytes, more than a firmware keeps of a variable",
+            file.display()
+        )]
+        Large {
+            /// The variable's file.
+            file: PathBuf,
+        },
+        /// A variable's file was shorter than its attributes.
+        #[error("reading {}", file.display())]
+        Truncated {
+            /// The variable's file.
+            file: PathBuf,
+            /// How short it was.
+            #[source]
+            source: crate::value::Truncated,
+        },
+        /// The immutable flag of a variable could not be read or lifted, and
+        /// nothing was written.
+        #[error("lifting the immutable flag of {}", file.display())]
+        Lifted {
+            /// The variable's file.
+            file: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A variable could not be made, written, appended to, deleted or
+        /// spent.
+        #[error(
+            "{doing} {}{}",
+            file.display(),
+            unlaid.as_ref().map_or_else(String::new, |why| format!(
+                ", and its immutable flag, lifted for it, is not laid again ({why})"
+            ))
+        )]
+        Written {
+            /// What was done.
+            doing: Doing,
+            /// The variable's file.
+            file: PathBuf,
+            /// Why the immutable flag, lifted for the call, was not laid again,
+            /// where it was not.
+            unlaid: Option<String>,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A variable the kernel knows, which it makes without the immutable
+        /// flag, carries one a person laid: nothing was written.
+        #[error(
+            "{} is immutable by a flag somebody laid, which the kernel never lays on it: atomos \
+             leaves it so and writes nothing; `chattr -i {}` lifts it",
+            file.display(),
+            file.display()
+        )]
+        Pinned {
+            /// The variable's file.
+            file: PathBuf,
+        },
+        /// A variable was written, and the immutable flag lifted for it could
+        /// not be laid again.
+        #[error("laying the immutable flag of {} again", file.display())]
+        Laid {
+            /// The variable's file.
+            file: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 impl Error {

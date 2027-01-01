@@ -80,32 +80,34 @@ pub fn sign(
     jose::sign(signer, &members, payload.unwrap_or_default())
 }
 
-/// Why a body is no request a server reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// It is no flattened JWS, or its header no JSON object of ACME's
-    /// members.
-    #[error("the request is no flattened JWS")]
-    Json(#[source] Malformed),
-    /// JOSE refused it: a part that is not base64url, a header that is no
-    /// JSON object of an `alg` or names `crit`, a key that is no account
-    /// key.
-    #[error("the request's JWS is refused")]
-    Jose(#[source] jose::Error),
-    /// The algorithm signs no request: no algorithm of JOSE's, or HS256,
-    /// which MACs. Said without the word read, as every refusal of what a
-    /// client sent (C-SECRET-1).
-    #[error("the algorithm is not ES256 or ES384")]
-    Algorithm,
-    /// A member the header must hold is missing.
-    #[error("the protected header holds no `{0}`")]
-    Missing(&'static str),
-    /// The header names both the key and an account, or neither.
-    #[error("the protected header names neither or both of `jwk` and `kid`")]
-    Signatory,
-    /// The nonce is not base64url.
-    #[error("the protected header's nonce is not base64url")]
-    Nonce,
+atomos_error::error! {
+    /// Why a body is no request a server reads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// It is no flattened JWS, or its header no JSON object of ACME's
+        /// members.
+        #[error("the request is no flattened JWS")]
+        Json(#[source] Malformed),
+        /// JOSE refused it: a part that is not base64url, a header that is no
+        /// JSON object of an `alg` or names `crit`, a key that is no account
+        /// key.
+        #[error("the request's JWS is refused")]
+        Jose(#[source] jose::Error),
+        /// The algorithm signs no request: no algorithm of JOSE's, or HS256,
+        /// which MACs. Said without the word read, as every refusal of what a
+        /// client sent (C-SECRET-1).
+        #[error("the algorithm is not ES256 or ES384")]
+        Algorithm,
+        /// A member the header must hold is missing.
+        #[error("the protected header holds no `{0}`")]
+        Missing(&'static str),
+        /// The header names both the key and an account, or neither.
+        #[error("the protected header names neither or both of `jwk` and `kid`")]
+        Signatory,
+        /// The nonce is not base64url.
+        #[error("the protected header's nonce is not base64url")]
+        Nonce,
+    }
 }
 
 impl From<jose::Error> for Refusal {

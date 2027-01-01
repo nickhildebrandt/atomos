@@ -72,35 +72,37 @@ pub struct Options {
     pub aggregate: bool,
 }
 
-/// What keeps a plan from being drawn.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undrawable {
-    /// A text of the plan's that cannot be measured.
-    #[error("a text of the plan cannot be drawn as measured")]
-    Unmeasurable(#[from] Unmeasurable),
-    /// An id made of a name and a number that is no element's id.
-    #[error("an element of the figure cannot be named")]
-    Unnamed(#[from] NoId),
-    /// An id made twice.
-    #[error("an element of the figure is named twice")]
-    Duplicate(#[from] Duplicate),
-    /// A machine on a network between sites that is not one of its site's
-    /// bars, from which alone a stub leaves a site's cluster: at most two
-    /// routers of a site are on networks between sites (decided by the
-    /// coordinator, 2026-12-29).
-    #[error(
-        "the machine {machine:?} of the site {site:?} is on the network between sites \
-         {network:?} but is not one of its site's two routers drawn as bars, from which alone a \
-         line leaves the site: at most two routers of a site are on networks between sites"
-    )]
-    Unreached {
-        /// The machine.
-        machine: String,
-        /// The network between sites.
-        network: String,
-        /// The machine's site.
-        site: String,
-    },
+atomos_error::error! {
+    /// What keeps a plan from being drawn.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undrawable {
+        /// A text of the plan's that cannot be measured.
+        #[error("a text of the plan cannot be drawn as measured")]
+        Unmeasurable(#[from] Unmeasurable),
+        /// An id made of a name and a number that is no element's id.
+        #[error("an element of the figure cannot be named")]
+        Unnamed(#[from] NoId),
+        /// An id made twice.
+        #[error("an element of the figure is named twice")]
+        Duplicate(#[from] Duplicate),
+        /// A machine on a network between sites that is not one of its site's
+        /// bars, from which alone a stub leaves a site's cluster: at most two
+        /// routers of a site are on networks between sites (decided by the
+        /// coordinator, 2026-12-29).
+        #[error(
+            "the machine {machine:?} of the site {site:?} is on the network between sites \
+             {network:?} but is not one of its site's two routers drawn as bars, from which alone a \
+             line leaves the site: at most two routers of a site are on networks between sites"
+        )]
+        Unreached {
+            /// The machine.
+            machine: String,
+            /// The network between sites.
+            network: String,
+            /// The machine's site.
+            site: String,
+        },
+    }
 }
 
 /// `id` as an element's id.

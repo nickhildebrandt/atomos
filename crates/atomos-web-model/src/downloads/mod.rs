@@ -197,18 +197,20 @@ impl Download {
     }
 }
 
-/// Why a change to a download was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// No such download.
-    #[error("there is no download {0}")]
-    Absent(u64),
-    /// The download has ended.
-    #[error("download {0} has ended")]
-    Ended(u64),
-    /// A dangerous download kept, or a verdict changed after it was given.
-    #[error("download {0}'s verdict is given and stays")]
-    Judged(u64),
+atomos_error::error! {
+    /// Why a change to a download was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// No such download.
+        #[error("there is no download {0}")]
+        Absent(u64),
+        /// The download has ended.
+        #[error("download {0} has ended")]
+        Ended(u64),
+        /// A dangerous download kept, or a verdict changed after it was given.
+        #[error("download {0}'s verdict is given and stays")]
+        Judged(u64),
+    }
 }
 
 /// The downloads, the newest last.

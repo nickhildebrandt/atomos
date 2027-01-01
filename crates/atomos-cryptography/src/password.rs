@@ -156,36 +156,38 @@ impl<'a> Salt<'a> {
     }
 }
 
-/// Why no key was derived.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A salt shorter than [`SALT`].
-    #[error("a salt of {length} bytes, where a salt is {SALT} at the least")]
-    Unsalted {
-        /// How long it was.
-        length: usize,
-    },
-    /// A cost below [`Cost::FLOOR`].
-    #[error("a cost below the floor")]
-    Weak {
-        /// What was asked for.
-        asked: Cost,
-    },
-    /// A cost above [`Cost::CEILING`].
-    #[error("a cost above the ceiling")]
-    Excessive {
-        /// What was asked for.
-        asked: Cost,
-    },
-    /// The derivation refused.
-    #[error("the key could not be derived: {why}")]
-    Underived {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// The OpenSSL linked has no thread pool to compute the lanes on.
-    #[error("the key could not be derived: the OpenSSL linked has no thread pool for its lanes")]
-    Unthreaded,
+atomos_error::error! {
+    /// Why no key was derived.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A salt shorter than [`SALT`].
+        #[error("a salt of {length} bytes, where a salt is {SALT} at the least")]
+        Unsalted {
+            /// How long it was.
+            length: usize,
+        },
+        /// A cost below [`Cost::FLOOR`].
+        #[error("a cost below the floor")]
+        Weak {
+            /// What was asked for.
+            asked: Cost,
+        },
+        /// A cost above [`Cost::CEILING`].
+        #[error("a cost above the ceiling")]
+        Excessive {
+            /// What was asked for.
+            asked: Cost,
+        },
+        /// The derivation refused.
+        #[error("the key could not be derived: {why}")]
+        Underived {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// The OpenSSL linked has no thread pool to compute the lanes on.
+        #[error("the key could not be derived: the OpenSSL linked has no thread pool for its lanes")]
+        Unthreaded,
+    }
 }
 
 /// What OpenSSL's thread pool is allowed: every thread a derivation of this
@@ -267,13 +269,15 @@ const fn unpadded(bytes: usize) -> usize {
     (bytes * 4).div_ceil(3)
 }
 
-/// A record that could not be read: what about it, in the words a person
-/// holding the file is shown.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what}")]
-pub struct Unread {
-    /// What about it.
-    pub what: String,
+atomos_error::error! {
+    /// A record that could not be read: what about it, in the words a person
+    /// holding the file is shown.
+    #[error("{what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// What about it.
+        pub what: String,
+    }
 }
 
 /// `what` as the reason a record could not be read.

@@ -29,7 +29,7 @@
 //! a change of the field, the matrix, the bit matrices or the packet is a
 //! new [`Codec`], never a change of this one.
 //!
-//! The work is safe Rust, of the libraries on thiserror alone: each coefficient is an 8 x 8
+//! The work is safe Rust, on atomos-error and on no library: each coefficient is an 8 x 8
 //! matrix of bits, and each multiplication the exclusive or of packets of
 //! 512 bytes, which the compiler vectorises for the build's baseline.
 //!

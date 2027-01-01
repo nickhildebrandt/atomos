@@ -115,25 +115,27 @@ impl Minimum {
     }
 }
 
-/// What is said, loudly and on every start, of a minimum ahead of the clock
-/// (decision 0078): what it means, what is done instead, and the way back.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "this machine's TPM holds a minimum version of {day}, after tomorrow, {tomorrow}: no version \
-     was marked good on a day to come, so its counter was counted ahead -- by a process that may \
-     open the TPM, or a counter of another system's that ran higher before atomos defined its \
-     own. The minimum is not enforced: an update is taken where it is newer than the version \
-     that runs, as before the minimum was kept, and a version is held to the last one marked \
-     good, as the TPM records it beside the counter (decision 0094). Nothing lowers \
-     the counter: the state ends by itself on {day}, or \
-     with another TPM -- a firmware TPM whose NV memory the firmware's setup erases, or a \
-     discrete one replaced -- and the machine installed again (decision 0078)"
-)]
-pub struct Ahead {
-    /// The day it is of.
-    pub day: Day,
-    /// The day after today.
-    pub tomorrow: Day,
+atomos_error::error! {
+    /// What is said, loudly and on every start, of a minimum ahead of the clock
+    /// (decision 0078): what it means, what is done instead, and the way back.
+    #[error(
+        "this machine's TPM holds a minimum version of {day}, after tomorrow, {tomorrow}: no version \
+         was marked good on a day to come, so its counter was counted ahead -- by a process that may \
+         open the TPM, or a counter of another system's that ran higher before atomos defined its \
+         own. The minimum is not enforced: an update is taken where it is newer than the version \
+         that runs, as before the minimum was kept, and a version is held to the last one marked \
+         good, as the TPM records it beside the counter (decision 0094). Nothing lowers \
+         the counter: the state ends by itself on {day}, or \
+         with another TPM -- a firmware TPM whose NV memory the firmware's setup erases, or a \
+         discrete one replaced -- and the machine installed again (decision 0078)"
+    )]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Ahead {
+        /// The day it is of.
+        pub day: Day,
+        /// The day after today.
+        pub tomorrow: Day,
+    }
 }
 
 /// The last version marked good, as the TPM records it beside
@@ -240,95 +242,97 @@ pub enum Clock {
     Unsynchronised,
 }
 
-/// Why the version that runs is not held to the minimum, or the minimum
-/// not raised to it.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A version of no day.
-    #[error("the version that runs, {version:?}, is no moment, and is not held to the minimum")]
-    Unversioned {
-        /// What it is said to be.
-        version: String,
-    },
-    /// A version built later than tomorrow.
-    #[error(
-        "the version that runs is said to be {version}, built after {tomorrow}: a version from \
-         the future -- the build host's clock ahead -- would raise the minimum above every \
-         release before it, and it is not raised"
-    )]
-    Future {
-        /// What it is said to be.
-        version: String,
-        /// The day after today.
-        tomorrow: Day,
-    },
-    /// A version of a day before the minimum.
-    #[error(
-        "{version} runs, and this machine's TPM holds a minimum version of {floor}: a version \
-         marked good here is never gone back from -- one started on trial falls back, and one \
-         started by hand from the boot menu, or by an ESP changed, is said so here"
-    )]
-    Below {
-        /// The version that runs.
-        version: String,
-        /// The minimum's day.
-        floor: Day,
-    },
-    /// A version of a day before the minimum, and no clock set to
-    /// tell the minimum ahead of it by.
-    #[error(
-        "{version} runs, and this machine's TPM holds a minimum version of {floor}, a later day, \
-         and the clock was not set when asked -- for {seconds} seconds, or once where \
-         nothing this machine reaches can set it: a minimum ahead of the clock \
-         is not enforced, and the firmware's clock, which whoever reaches its setup may set \
-         back, would make any minimum look ahead -- so the version is held below it. One on \
-         trial falls back; one started by hand from the boot menu is said so, and judged again \
-         once the clock is set, by a start of atomos-update-floor.service",
-        seconds = atomos_image::floor::CLOCK_PATIENCE
-    )]
-    Unsynchronised {
-        /// The version that runs.
-        version: String,
-        /// The minimum's day.
-        floor: Day,
-    },
-    /// A version of a day before the last version marked good.
-    #[error(
-        "{version} runs, and this machine's TPM records {proven} as the day of the last version \
-         this machine ran and marked good -- a version marked good is never gone \
-         back from, and this one is of an earlier day. One on trial falls back; one started by \
-         hand from the boot menu is said so (decision 0078, decision 0094)"
-    )]
-    BelowProven {
-        /// The version that runs.
-        version: String,
-        /// The day of the last version marked good.
-        proven: Day,
-    },
-    /// No record of the last version marked good to hold a version to
-    /// while the minimum is ahead of the clock, and a version whose own
-    /// moment is older than [`RECENT`] days.
-    #[error(
-        "{version} runs, and this machine's TPM holds a minimum version after tomorrow, which \
-         is not enforced, and no record of the last version marked good to hold it to in its \
-         place: {lost}. A version is then taken only where its own moment, signed in its \
-         image, is of the last {RECENT} days, from {earliest} on -- {version} is older, so it \
-         is held closed. One on trial falls back; one started by hand from the boot menu is \
-         said so. The next update published for this machine passes its trial, and records \
-         itself again once it is marked good (decision 0094)"
-    )]
-    Unrecorded {
-        /// The version that runs.
-        version: String,
-        /// Why there is no record.
-        lost: Lost,
-        /// The earliest day a version's moment admits it on.
-        earliest: Day,
-    },
-    /// The minimum ahead of the clock: not raised, as nothing is to be
-    /// raised past it.
-    #[error(transparent)]
-    Ahead(#[from] Ahead),
+atomos_error::error! {
+    /// Why the version that runs is not held to the minimum, or the minimum
+    /// not raised to it.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// A version of no day.
+        #[error("the version that runs, {version:?}, is no moment, and is not held to the minimum")]
+        Unversioned {
+            /// What it is said to be.
+            version: String,
+        },
+        /// A version built later than tomorrow.
+        #[error(
+            "the version that runs is said to be {version}, built after {tomorrow}: a version from \
+             the future -- the build host's clock ahead -- would raise the minimum above every \
+             release before it, and it is not raised"
+        )]
+        Future {
+            /// What it is said to be.
+            version: String,
+            /// The day after today.
+            tomorrow: Day,
+        },
+        /// A version of a day before the minimum.
+        #[error(
+            "{version} runs, and this machine's TPM holds a minimum version of {floor}: a version \
+             marked good here is never gone back from -- one started on trial falls back, and one \
+             started by hand from the boot menu, or by an ESP changed, is said so here"
+        )]
+        Below {
+            /// The version that runs.
+            version: String,
+            /// The minimum's day.
+            floor: Day,
+        },
+        /// A version of a day before the minimum, and no clock set to
+        /// tell the minimum ahead of it by.
+        #[error(
+            "{version} runs, and this machine's TPM holds a minimum version of {floor}, a later day, \
+             and the clock was not set when asked -- for {seconds} seconds, or once where \
+             nothing this machine reaches can set it: a minimum ahead of the clock \
+             is not enforced, and the firmware's clock, which whoever reaches its setup may set \
+             back, would make any minimum look ahead -- so the version is held below it. One on \
+             trial falls back; one started by hand from the boot menu is said so, and judged again \
+             once the clock is set, by a start of atomos-update-floor.service",
+            seconds = atomos_image::floor::CLOCK_PATIENCE
+        )]
+        Unsynchronised {
+            /// The version that runs.
+            version: String,
+            /// The minimum's day.
+            floor: Day,
+        },
+        /// A version of a day before the last version marked good.
+        #[error(
+            "{version} runs, and this machine's TPM records {proven} as the day of the last version \
+             this machine ran and marked good -- a version marked good is never gone \
+             back from, and this one is of an earlier day. One on trial falls back; one started by \
+             hand from the boot menu is said so (decision 0078, decision 0094)"
+        )]
+        BelowProven {
+            /// The version that runs.
+            version: String,
+            /// The day of the last version marked good.
+            proven: Day,
+        },
+        /// No record of the last version marked good to hold a version to
+        /// while the minimum is ahead of the clock, and a version whose own
+        /// moment is older than [`RECENT`] days.
+        #[error(
+            "{version} runs, and this machine's TPM holds a minimum version after tomorrow, which \
+             is not enforced, and no record of the last version marked good to hold it to in its \
+             place: {lost}. A version is then taken only where its own moment, signed in its \
+             image, is of the last {RECENT} days, from {earliest} on -- {version} is older, so it \
+             is held closed. One on trial falls back; one started by hand from the boot menu is \
+             said so. The next update published for this machine passes its trial, and records \
+             itself again once it is marked good (decision 0094)"
+        )]
+        Unrecorded {
+            /// The version that runs.
+            version: String,
+            /// Why there is no record.
+            lost: Lost,
+            /// The earliest day a version's moment admits it on.
+            earliest: Day,
+        },
+        /// The minimum ahead of the clock: not raised, as nothing is to be
+        /// raised past it.
+        #[error(transparent)]
+        Ahead(#[from] Ahead),
+    }
 }
 
 /// The version that runs, `running`, held to the minimum `floor` by
@@ -419,51 +423,53 @@ pub fn target(floor: Floor, running: &str, today: Day) -> Result<u64, Error> {
     Ok(atomos_image::floor::count(built.number()).max(floor.count))
 }
 
-/// The raise of the minimum that is outstanding while the clock is not
-/// set (decision 0078): the version that runs, marked good, is of a later
-/// day than the minimum the TPM holds, and nothing raises a minimum before
-/// a clock its keeper set says what today is. Said as a warning after each
-/// pass of the raise that leaves it so -- the one sentence a person reading
-/// the machine is told -- with what makes it happen, which is not the same
-/// on every machine: where something can set the clock, the clock as it
-/// comes; where nothing the machine reaches can, as its configuration has
-/// it, a time source in the configuration.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Outstanding {
-    /// Something can set the clock, and has not yet: the raise's unit is
-    /// started again as the time service marks the clock synchronised.
-    #[error(
-        "{version} is marked good, and this machine's TPM still holds a minimum version of \
-         {floor}, not yet raised to {built}: the clock is not synchronised by a source that \
-         proved who it is (`atomos-time status` says why), and the minimum is raised as soon as \
-         it is"
-    )]
-    Unsynchronised {
-        /// The version that runs, marked good.
-        version: String,
-        /// The day the minimum is of.
-        floor: Day,
-        /// The day the version is of, which the minimum is to be raised to.
-        built: Day,
-    },
-    /// Nothing the machine reaches can set its clock, as its configuration
-    /// says (`atomos_config::schema::time::settable`): no raise is promised,
-    /// and a time source in the configuration is what makes it happen.
-    #[error(
-        "{version} is marked good, and this machine's TPM still holds a minimum version of \
-         {floor}, not raised to {built}: nothing this machine reaches can set its clock, as its \
-         configuration has it -- no time server it has a way to, and no hypervisor's clock -- and \
-         only a set clock raises the minimum; a time server the configuration gives it a way to \
-         (`time.servers`) raises it at the first start of the image built with it"
-    )]
-    Unsettable {
-        /// The version that runs, marked good.
-        version: String,
-        /// The day the minimum is of.
-        floor: Day,
-        /// The day the version is of, which the minimum is to be raised to.
-        built: Day,
-    },
+atomos_error::error! {
+    /// The raise of the minimum that is outstanding while the clock is not
+    /// set (decision 0078): the version that runs, marked good, is of a later
+    /// day than the minimum the TPM holds, and nothing raises a minimum before
+    /// a clock its keeper set says what today is. Said as a warning after each
+    /// pass of the raise that leaves it so -- the one sentence a person reading
+    /// the machine is told -- with what makes it happen, which is not the same
+    /// on every machine: where something can set the clock, the clock as it
+    /// comes; where nothing the machine reaches can, as its configuration has
+    /// it, a time source in the configuration.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Outstanding {
+        /// Something can set the clock, and has not yet: the raise's unit is
+        /// started again as the time service marks the clock synchronised.
+        #[error(
+            "{version} is marked good, and this machine's TPM still holds a minimum version of \
+             {floor}, not yet raised to {built}: the clock is not synchronised by a source that \
+             proved who it is (`atomos-time status` says why), and the minimum is raised as soon as \
+             it is"
+        )]
+        Unsynchronised {
+            /// The version that runs, marked good.
+            version: String,
+            /// The day the minimum is of.
+            floor: Day,
+            /// The day the version is of, which the minimum is to be raised to.
+            built: Day,
+        },
+        /// Nothing the machine reaches can set its clock, as its configuration
+        /// says (`atomos_config::schema::time::settable`): no raise is promised,
+        /// and a time source in the configuration is what makes it happen.
+        #[error(
+            "{version} is marked good, and this machine's TPM still holds a minimum version of \
+             {floor}, not raised to {built}: nothing this machine reaches can set its clock, as its \
+             configuration has it -- no time server it has a way to, and no hypervisor's clock -- and \
+             only a set clock raises the minimum; a time server the configuration gives it a way to \
+             (`time.servers`) raises it at the first start of the image built with it"
+        )]
+        Unsettable {
+            /// The version that runs, marked good.
+            version: String,
+            /// The day the minimum is of.
+            floor: Day,
+            /// The day the version is of, which the minimum is to be raised to.
+            built: Day,
+        },
+    }
 }
 
 /// What of the minimum `floor` is outstanding where `running`, the

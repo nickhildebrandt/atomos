@@ -209,100 +209,104 @@ pub struct CertificateFile<'a> {
     pub pem: &'a [u8],
 }
 
-/// Why a run of the line stopped.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The graph goes round.
-    #[error("the line's recipes are built from themselves: {0}")]
-    Cyclic(String),
-    /// The toolchain cannot be planned.
-    #[error("the toolchain cannot be planned")]
-    Toolchain(#[source] atomos_recipe::toolchain::Unplanned),
-    /// A recipe cannot be keyed.
-    #[error("a recipe cannot be keyed")]
-    Unkeyed(#[source] key::Unkeyed),
-    /// A proof cannot be keyed.
-    #[error("a proof cannot be keyed")]
-    Unproved(#[source] proof::Unkeyed),
-    /// An input that names no recipe of the line.
-    #[error("{0} is no recipe of the line")]
-    Unknown(String),
-    /// No token of the run's job server could be had.
-    #[error("the line's recipes could not be given their jobs")]
-    Jobs(#[source] crate::jobs::Error),
-    /// The run could not wait for its recipes' ends.
-    #[error("the line's run could not wait for its recipes' ends")]
-    Unwaited(#[source] atomos_syscall_process::Errno),
-    /// A node was not made.
-    #[error("{item} was not made")]
-    Unmade {
-        /// The node.
-        item: Item,
-        /// Why.
-        #[source]
-        cause: Box<Unmade>,
-    },
+atomos_error::error! {
+    /// Why a run of the line stopped.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The graph goes round.
+        #[error("the line's recipes are built from themselves: {0}")]
+        Cyclic(String),
+        /// The toolchain cannot be planned.
+        #[error("the toolchain cannot be planned")]
+        Toolchain(#[source] atomos_recipe::toolchain::Unplanned),
+        /// A recipe cannot be keyed.
+        #[error("a recipe cannot be keyed")]
+        Unkeyed(#[source] key::Unkeyed),
+        /// A proof cannot be keyed.
+        #[error("a proof cannot be keyed")]
+        Unproved(#[source] proof::Unkeyed),
+        /// An input that names no recipe of the line.
+        #[error("{0} is no recipe of the line")]
+        Unknown(String),
+        /// No token of the run's job server could be had.
+        #[error("the line's recipes could not be given their jobs")]
+        Jobs(#[source] crate::jobs::Error),
+        /// The run could not wait for its recipes' ends.
+        #[error("the line's run could not wait for its recipes' ends")]
+        Unwaited(#[source] atomos_syscall_process::Errno),
+        /// A node was not made.
+        #[error("{item} was not made")]
+        Unmade {
+            /// The node.
+            item: Item,
+            /// Why.
+            #[source]
+            cause: Box<Unmade>,
+        },
+    }
 }
 
-/// Why a node was not made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// Its releases could not be had.
-    #[error("its releases could not be had")]
-    Releases(#[source] atomos_modulekit::sandbox::Refusal),
-    /// A fragment a kernel's recipe pins is none the line carries.
-    #[error(
-        "the line carries no kernel configuration's fragment {file} of SHA-256 {sha256}: lay \
-         the file the recipe pins into the line's configurations, or pin the one the line \
-         carries"
-    )]
-    Unconfigured {
-        /// The file its recipe names.
-        file: String,
-        /// The SHA-256 its recipe pins.
-        sha256: Sha256,
-    },
-    /// Its build failed.
-    #[error("its build failed: {step}")]
-    Sandbox {
-        /// The plan's title.
-        step: String,
-        /// What the sandbox said.
-        #[source]
-        cause: crate::sandbox::Error,
-    },
-    /// What it built is not what its recipe declares.
-    #[error("what it built is not what its recipe declares")]
-    Held(#[source] crate::base::Error),
-    /// What the store keeps of it is no build's.
-    #[error("what the store keeps of it is no build's result")]
-    Kept(#[source] Packed),
-    /// Its build ended without saying how: its thread unwound.
-    #[error("its build ended without a result")]
-    Ended,
-    /// Two of what a proof's system lays hold the same path, and one of
-    /// them no directory.
-    #[error("/{path} is laid by {recipe} over another's")]
-    Overlaid {
-        /// The path.
-        path: String,
-        /// The recipe that lays it the second time.
-        recipe: String,
-    },
-    /// A file it built names its build environment: of the toolchain's
-    /// root, or of a recipe's destination.
-    #[error("/{path} of what it built")]
-    Contaminated {
-        /// The file.
-        path: String,
-        /// How it names the environment.
-        #[source]
-        why: crate::contamination::Contamination,
-    },
-    /// The store: a look, a keeping, or a refusal where its recipes are
-    /// served only.
-    #[error(transparent)]
-    Store(#[from] atomos_modulekit::module::Error),
+atomos_error::error! {
+    /// Why a node was not made.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// Its releases could not be had.
+        #[error("its releases could not be had")]
+        Releases(#[source] atomos_modulekit::sandbox::Refusal),
+        /// A fragment a kernel's recipe pins is none the line carries.
+        #[error(
+            "the line carries no kernel configuration's fragment {file} of SHA-256 {sha256}: lay \
+             the file the recipe pins into the line's configurations, or pin the one the line \
+             carries"
+        )]
+        Unconfigured {
+            /// The file its recipe names.
+            file: String,
+            /// The SHA-256 its recipe pins.
+            sha256: Sha256,
+        },
+        /// Its build failed.
+        #[error("its build failed: {step}")]
+        Sandbox {
+            /// The plan's title.
+            step: String,
+            /// What the sandbox said.
+            #[source]
+            cause: crate::sandbox::Error,
+        },
+        /// What it built is not what its recipe declares.
+        #[error("what it built is not what its recipe declares")]
+        Held(#[source] crate::base::Error),
+        /// What the store keeps of it is no build's.
+        #[error("what the store keeps of it is no build's result")]
+        Kept(#[source] Packed),
+        /// Its build ended without saying how: its thread unwound.
+        #[error("its build ended without a result")]
+        Ended,
+        /// Two of what a proof's system lays hold the same path, and one of
+        /// them no directory.
+        #[error("/{path} is laid by {recipe} over another's")]
+        Overlaid {
+            /// The path.
+            path: String,
+            /// The recipe that lays it the second time.
+            recipe: String,
+        },
+        /// A file it built names its build environment: of the toolchain's
+        /// root, or of a recipe's destination.
+        #[error("/{path} of what it built")]
+        Contaminated {
+            /// The file.
+            path: String,
+            /// How it names the environment.
+            #[source]
+            why: crate::contamination::Contamination,
+        },
+        /// The store: a look, a keeping, or a refusal where its recipes are
+        /// served only.
+        #[error(transparent)]
+        Store(#[from] atomos_modulekit::module::Error),
+    }
 }
 
 /// A node of the line's graph as its run takes it: the toolchain, a
@@ -991,16 +995,18 @@ fn ordered<'a>(recipes: &'a [Recipe], names: &[&str]) -> Result<Vec<&'a Recipe>,
     Ok(order)
 }
 
-/// Why the destinations of a part of the line are no one tree.
-#[derive(Debug, thiserror::Error)]
-pub enum Unjoined {
-    /// Two recipes lay one path, not a directory of both.
-    #[error("two recipes lay /{0}")]
-    Twice(String),
-    /// The destinations together are no tree, or one the line's checked
-    /// door refuses: a unit in systemd's directories among them.
-    #[error("the recipes' destinations together")]
-    Tree(#[source] atomos_modulekit::rootfs::Error),
+atomos_error::error! {
+    /// Why the destinations of a part of the line are no one tree.
+    #[derive(Debug)]
+    pub enum Unjoined {
+        /// Two recipes lay one path, not a directory of both.
+        #[error("two recipes lay /{0}")]
+        Twice(String),
+        /// The destinations together are no tree, or one the line's checked
+        /// door refuses: a unit in systemd's directories among them.
+        #[error("the recipes' destinations together")]
+        Tree(#[source] atomos_modulekit::rootfs::Error),
+    }
 }
 
 /// Every destination of `built` as one tree, as a part of the line
@@ -1597,20 +1603,22 @@ fn crates_of<'a>(
     (crates, released)
 }
 
-/// Why what the store keeps of a node is no build's result.
-#[derive(Debug, thiserror::Error)]
-pub enum Packed {
-    /// A place none of a build's is.
-    #[error("the store keeps /{0}, which is no place of a build")]
-    Placeless(String),
-    /// A hard link to a file of another place.
-    #[error("/{path} is a link to /{first}, in another place")]
-    Across {
-        /// The link.
-        path: String,
-        /// What it names.
-        first: String,
-    },
+atomos_error::error! {
+    /// Why what the store keeps of a node is no build's result.
+    #[derive(Debug)]
+    pub enum Packed {
+        /// A place none of a build's is.
+        #[error("the store keeps /{0}, which is no place of a build")]
+        Placeless(String),
+        /// A hard link to a file of another place.
+        #[error("/{path} is a link to /{first}, in another place")]
+        Across {
+            /// The link.
+            path: String,
+            /// What it names.
+            first: String,
+        },
+    }
 }
 
 /// Where a node's destination is kept, in the tree the store keeps of it.

@@ -23,10 +23,12 @@ pub trait Reopen {
     fn open(&self, bytes: Bytes) -> Result<Document, Unopened>;
 }
 
-/// Why a fresh read opened no document.
-#[derive(Debug, thiserror::Error)]
-#[error("the saved file could not be opened again")]
-pub struct Unopened(#[source] pub atomos_pdf_syntax::Error);
+atomos_error::error! {
+    /// Why a fresh read opened no document.
+    #[error("the saved file could not be opened again")]
+    #[derive(Debug)]
+    pub struct Unopened(#[source] pub atomos_pdf_syntax::Error);
+}
 
 /// The fresh read in the writer's own process, held to `budget` and the
 /// reader's limits.

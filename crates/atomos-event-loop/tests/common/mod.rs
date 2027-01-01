@@ -25,10 +25,12 @@ pub(crate) fn sources<Data>(event_loop: &EventLoop<Data>) -> String {
     format!("{:?}", event_loop.handle())
 }
 
-/// A callback's own error, a type of the tests'.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("the callback failed")]
-pub(crate) struct Failed;
+atomos_error::error! {
+    /// A callback's own error, a type of the tests'.
+    #[error("the callback failed")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub(crate) struct Failed;
+}
 
 /// What a test's loop is handed: what its sources told, and whether its
 /// bound has passed.

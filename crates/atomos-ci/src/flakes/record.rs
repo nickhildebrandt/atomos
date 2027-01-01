@@ -56,17 +56,19 @@ const SINCE: &str = "# since: ";
 const HEADER: &str = "# The flakes stage's runs of each program under each row, a line a day \
                       (atomos_ci::flakes::record): day, crate, target, row, runs.";
 
-/// A line of the count that is out of its form.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "line {line} of the flakes stage's kept count is {text:?}, not <day> <crate> <target> <row> \
-     <runs>: the count is the driver's own file; remove it and the count begins anew"
-)]
-pub struct Unformed {
-    /// Its number, from one.
-    pub line: usize,
-    /// What it says.
-    pub text: String,
+atomos_error::error! {
+    /// A line of the count that is out of its form.
+    #[error(
+        "line {line} of the flakes stage's kept count is {text:?}, not <day> <crate> <target> <row> \
+         <runs>: the count is the driver's own file; remove it and the count begins anew"
+    )]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unformed {
+        /// Its number, from one.
+        pub line: usize,
+        /// What it says.
+        pub text: String,
+    }
 }
 
 /// The runs of a program under a row on a day.

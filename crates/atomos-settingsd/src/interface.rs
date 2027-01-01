@@ -124,15 +124,17 @@ pub const INTROSPECTION: &str = concat!(
 "#,
 );
 
-/// Why an answer could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A message that breaks the protocol.
-    #[error("the answer breaks the protocol")]
-    Message(#[from] message::Error),
-    /// A value that breaks its type.
-    #[error("a value of the answer breaks its type")]
-    Value(#[from] value::Error),
+atomos_error::error! {
+    /// Why an answer could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A message that breaks the protocol.
+        #[error("the answer breaks the protocol")]
+        Message(#[from] message::Error),
+        /// A value that breaks its type.
+        #[error("a value of the answer breaks its type")]
+        Value(#[from] value::Error),
+    }
 }
 
 /// What the interface publishes.

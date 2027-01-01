@@ -22,32 +22,36 @@ use crate::fault;
 /// How much is read at once.
 const READ: usize = 1024;
 
-/// Why a conversation could not be opened or carried on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The account or the cookie cannot be written.
-    #[error("the authentication helper cannot be told the account and the cookie")]
-    Opening(#[source] Unwritable),
-    /// The socket could not be connected to.
-    #[error("the authentication helper could not be reached")]
-    Unreached(#[source] std::io::Error),
-    /// A line could not be written.
-    #[error("the authentication helper could not be written to")]
-    Unwritten(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a conversation could not be opened or carried on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The account or the cookie cannot be written.
+        #[error("the authentication helper cannot be told the account and the cookie")]
+        Opening(#[source] Unwritable),
+        /// The socket could not be connected to.
+        #[error("the authentication helper could not be reached")]
+        Unreached(#[source] std::io::Error),
+        /// A line could not be written.
+        #[error("the authentication helper could not be written to")]
+        Unwritten(#[source] std::io::Error),
+    }
 }
 
-/// Why the helper's lines ended without its last word.
-#[derive(Debug, thiserror::Error)]
-pub enum Lost {
-    /// The helper closed the connection.
-    #[error("the authentication helper closed the connection")]
-    Closed,
-    /// The connection could not be read.
-    #[error("the authentication helper could not be read")]
-    Unread(#[source] std::io::Error),
-    /// The helper said a line that does not read.
-    #[error("the authentication helper said what does not read")]
-    Unreadable(#[source] helper::Error),
+atomos_error::error! {
+    /// Why the helper's lines ended without its last word.
+    #[derive(Debug)]
+    pub enum Lost {
+        /// The helper closed the connection.
+        #[error("the authentication helper closed the connection")]
+        Closed,
+        /// The connection could not be read.
+        #[error("the authentication helper could not be read")]
+        Unread(#[source] std::io::Error),
+        /// The helper said a line that does not read.
+        #[error("the authentication helper said what does not read")]
+        Unreadable(#[source] helper::Error),
+    }
 }
 
 /// One conversation with the helper.

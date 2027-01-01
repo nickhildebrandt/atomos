@@ -42,38 +42,40 @@ pub mod settings;
 pub mod status;
 mod xml;
 
-/// Why a scanner's document, or a job's address, could not be read: one
-/// type for every reader of the crate, since they share the one XML reader
-/// and its bounds.
-#[derive(Debug, thiserror::Error)]
-pub enum Malformed {
-    /// A document the one XML reader refuses: beyond its bounds, or no
-    /// XML it takes.
-    #[error("a document the XML reader refuses")]
-    Document(#[from] atomos_xml::Error),
-    /// The root element is not the document's kind.
-    #[error("the document is no {expected}")]
-    Unexpected {
-        /// The element the root was to be.
-        expected: &'static str,
-    },
-    /// An element the document must hold and does not.
-    #[error("no {element}, which the document must hold")]
-    Missing {
-        /// The element missing, with its namespace's usual prefix.
-        element: &'static str,
-    },
-    /// An element whose text is no value of its kind.
-    #[error("a {element} that is no value of its kind")]
-    Invalid {
-        /// The element, with its namespace's usual prefix.
-        element: &'static str,
-    },
-    /// A `Location` that is no path beginning with '/' in printable ASCII,
-    /// or empty.
-    #[error("a Location that is no path beginning with '/' in printable ASCII")]
-    Location,
-    /// A base address that is no `http` or `https` address.
-    #[error("a base address that is no http or https address")]
-    Base,
+atomos_error::error! {
+    /// Why a scanner's document, or a job's address, could not be read: one
+    /// type for every reader of the crate, since they share the one XML reader
+    /// and its bounds.
+    #[derive(Debug)]
+    pub enum Malformed {
+        /// A document the one XML reader refuses: beyond its bounds, or no
+        /// XML it takes.
+        #[error("a document the XML reader refuses")]
+        Document(#[from] atomos_xml::Error),
+        /// The root element is not the document's kind.
+        #[error("the document is no {expected}")]
+        Unexpected {
+            /// The element the root was to be.
+            expected: &'static str,
+        },
+        /// An element the document must hold and does not.
+        #[error("no {element}, which the document must hold")]
+        Missing {
+            /// The element missing, with its namespace's usual prefix.
+            element: &'static str,
+        },
+        /// An element whose text is no value of its kind.
+        #[error("a {element} that is no value of its kind")]
+        Invalid {
+            /// The element, with its namespace's usual prefix.
+            element: &'static str,
+        },
+        /// A `Location` that is no path beginning with '/' in printable ASCII,
+        /// or empty.
+        #[error("a Location that is no path beginning with '/' in printable ASCII")]
+        Location,
+        /// A base address that is no `http` or `https` address.
+        #[error("a base address that is no http or https address")]
+        Base,
+    }
 }

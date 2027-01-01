@@ -191,10 +191,12 @@ impl fmt::Debug for Realisers {
     }
 }
 
-/// A second realiser of a kind one realises already.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("two realisers make the kind {}: one kind, one realiser", .0.word())]
-pub struct TwoRealisers(pub ResourceKind);
+atomos_error::error! {
+    /// A second realiser of a kind one realises already.
+    #[error("two realisers make the kind {}: one kind, one realiser", .0.word())]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct TwoRealisers(pub ResourceKind);
+}
 
 /// A realisation: its patch, and what it read.
 #[derive(Debug, Clone, PartialEq, Eq)]

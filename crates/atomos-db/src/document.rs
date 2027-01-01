@@ -228,30 +228,34 @@ impl fmt::Display for Fault {
     }
 }
 
-/// A document not written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a document for {table}.{column} is not written: {fault}")]
-pub struct Unwritten {
-    /// The table.
-    pub table: &'static str,
-    /// The column.
-    pub column: &'static str,
-    /// Why.
-    pub fault: Fault,
+atomos_error::error! {
+    /// A document not written.
+    #[error("a document for {table}.{column} is not written: {fault}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unwritten {
+        /// The table.
+        pub table: &'static str,
+        /// The column.
+        pub column: &'static str,
+        /// Why.
+        pub fault: Fault,
+    }
 }
 
-/// A document not read: an error naming the table, the column, and the
-/// row where its reader knows it (DAS-700), never a default.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub struct Unread {
-    /// The table.
-    pub table: &'static str,
-    /// The column.
-    pub column: &'static str,
-    /// The row's key, where the reader knows it.
-    pub row: Option<String>,
-    /// Why.
-    pub fault: Fault,
+atomos_error::error! {
+    /// A document not read: an error naming the table, the column, and the
+    /// row where its reader knows it (DAS-700), never a default.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The table.
+        pub table: &'static str,
+        /// The column.
+        pub column: &'static str,
+        /// The row's key, where the reader knows it.
+        pub row: Option<String>,
+        /// Why.
+        pub fault: Fault,
+    }
 }
 
 impl Unread {

@@ -113,44 +113,46 @@ impl Asker {
     }
 }
 
-/// Why a caller may not ask.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// A process of the desktop's session that is not its leader.
-    #[error("process {process} is not the leader of session {session}, its compositor")]
-    NotLeader {
-        /// The process.
-        process: u32,
-        /// The session.
-        session: String,
-    },
-    /// The compositor of a session not in the foreground of a seat.
-    #[error("session {session} is not in the foreground of a seat")]
-    Behind {
-        /// The session.
-        session: String,
-    },
-    /// The sound server of a person at no seat's screen.
-    #[error("user {uid} is at no seat's screen")]
-    Unseated {
-        /// The person's user.
-        uid: u32,
-    },
-    /// Anybody else.
-    #[error(
-        "process {process} of user {uid} is neither the compositor of a session at a seat's \
-         screen nor that person's sound server"
-    )]
-    Neither {
-        /// The process.
-        process: u32,
-        /// Its user.
-        uid: u32,
-    },
-    /// What says who the caller is could not be read, or the caller ended
-    /// while it was judged.
-    #[error("who the caller is could not be told")]
-    Untold(#[source] Judged),
+atomos_error::error! {
+    /// Why a caller may not ask.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// A process of the desktop's session that is not its leader.
+        #[error("process {process} is not the leader of session {session}, its compositor")]
+        NotLeader {
+            /// The process.
+            process: u32,
+            /// The session.
+            session: String,
+        },
+        /// The compositor of a session not in the foreground of a seat.
+        #[error("session {session} is not in the foreground of a seat")]
+        Behind {
+            /// The session.
+            session: String,
+        },
+        /// The sound server of a person at no seat's screen.
+        #[error("user {uid} is at no seat's screen")]
+        Unseated {
+            /// The person's user.
+            uid: u32,
+        },
+        /// Anybody else.
+        #[error(
+            "process {process} of user {uid} is neither the compositor of a session at a seat's \
+             screen nor that person's sound server"
+        )]
+        Neither {
+            /// The process.
+            process: u32,
+            /// Its user.
+            uid: u32,
+        },
+        /// What says who the caller is could not be read, or the caller ended
+        /// while it was judged.
+        #[error("who the caller is could not be told")]
+        Untold(#[source] Judged),
+    }
 }
 
 /// Who the caller `pidfd` names, process `process` running as `uid`, is,

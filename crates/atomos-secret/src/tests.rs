@@ -5,8 +5,6 @@
 
 use std::io::Write as _;
 
-use atomos_syscall_process::Errno;
-use atomos_syscall_process::memory;
 use proptest::prelude::*;
 
 use super::{Bounded, Buffer, Bytes, CHUNK, KEY, Key, SecretBox, SecretString, bytes};
@@ -203,19 +201,6 @@ fn a_buffer_grown_holds_zeros_and_a_reader_s_extra_bytes_never_count() {
     );
     failing.resize(5);
     assert_eq!(failing.expose_secret(), [5, 0, 0, 0, 0]);
-}
-
-/// `kept`'s word, said whole: an error and each cause beneath it.
-#[test]
-fn a_failure_to_keep_a_secret_is_said_with_its_cause() {
-    assert_eq!(
-        super::said(&memory::Error::Unoffered(Errno::NOSYS)),
-        format!(
-            "{}: {}",
-            memory::Error::Unoffered(Errno::NOSYS),
-            Errno::NOSYS
-        )
-    );
 }
 
 /// A program that can have no secret memory -- here, as where a unit's
@@ -626,4 +611,29 @@ proptest! {
         let joined = pieces.concat();
         prop_assert_eq!(buffer.expose_secret(), joined.as_slice());
     }
+}
+
+atomos_error::error! {
+    /// A refusal whose message already says its cause's.
+    #[error("the memory is not locked: the limit is reached")]
+    #[derive(Debug)]
+    struct Unlocked(#[source] Limited);
+}
+
+atomos_error::error! {
+    /// The cause the refusal above repeats.
+    #[error("the limit is reached")]
+    #[derive(Debug)]
+    struct Limited;
+}
+
+/// Roadmap M3.404 (clarity round 44, A44-3): a refusal of secret memory is
+/// said as `atomos_error::said` says every error, a cause its message
+/// already says said once. The oracle is the line `said` writes.
+#[test]
+#[should_panic(
+    expected = "a secret could not be kept: the memory is not locked: the limit is reached"
+)]
+fn a_refusal_whose_message_says_its_cause_says_it_once() {
+    super::kept::<(), _>(Err(Unlocked(Limited)));
 }

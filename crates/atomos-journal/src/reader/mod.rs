@@ -72,50 +72,52 @@ const _: () = assert!(OBJECT_HEADER == OBJECT_HEADER_BYTES as u64);
 /// object of its bucket (`HashItem`).
 const HASH_ITEM: u64 = 16;
 
-/// Why a journal file, or what was asked of it, could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read where it was asked.
-    #[error("the file could not be read")]
-    Unread(#[source] std::io::Error),
-    /// Its header is no journal file's header.
-    #[error("its header is not one journalctl reads: {0}")]
-    Unreadable(Unreadable),
-    /// An object in it is not as the format says.
-    #[error("an object in it is not as the format says: {0}")]
-    Broken(Broken),
-    /// An object larger than [`LARGEST`], or a value larger than
-    /// [`SMALL`] where a small field is asked, which is not read.
-    #[error("the object at {at:#x} says it is {size} bytes long, more than {most} are read")]
-    Oversized {
-        /// Where it is.
-        at: u64,
-        /// The size it says.
-        size: u64,
-        /// The most that is read of it.
-        most: u64,
-    },
-    /// An entry beyond those the header counts.
-    #[error("entry {index} was asked of a file whose header counts {entries}")]
-    Beyond {
-        /// The entry asked.
-        index: u64,
-        /// How many the header counts.
-        entries: u64,
-    },
-    /// A file whose hash tables are not keyed by its identity, which
-    /// systemd 257 never writes: its Jenkins hashes are not looked up here.
-    #[error("its hash tables are not keyed by its identity, as systemd 257 keys every file's")]
-    Unkeyed,
-    /// A compressed data object where its payload is to be compared or
-    /// read, which this reader does not unpack.
-    #[error("the data object at {at:#x} is compressed ({flags:#b}), which is not unpacked here")]
-    Packed {
-        /// Where it is.
-        at: u64,
-        /// Its compression flags.
-        flags: u8,
-    },
+atomos_error::error! {
+    /// Why a journal file, or what was asked of it, could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read where it was asked.
+        #[error("the file could not be read")]
+        Unread(#[source] std::io::Error),
+        /// Its header is no journal file's header.
+        #[error("its header is not one journalctl reads: {0}")]
+        Unreadable(Unreadable),
+        /// An object in it is not as the format says.
+        #[error("an object in it is not as the format says: {0}")]
+        Broken(Broken),
+        /// An object larger than [`LARGEST`], or a value larger than
+        /// [`SMALL`] where a small field is asked, which is not read.
+        #[error("the object at {at:#x} says it is {size} bytes long, more than {most} are read")]
+        Oversized {
+            /// Where it is.
+            at: u64,
+            /// The size it says.
+            size: u64,
+            /// The most that is read of it.
+            most: u64,
+        },
+        /// An entry beyond those the header counts.
+        #[error("entry {index} was asked of a file whose header counts {entries}")]
+        Beyond {
+            /// The entry asked.
+            index: u64,
+            /// How many the header counts.
+            entries: u64,
+        },
+        /// A file whose hash tables are not keyed by its identity, which
+        /// systemd 257 never writes: its Jenkins hashes are not looked up here.
+        #[error("its hash tables are not keyed by its identity, as systemd 257 keys every file's")]
+        Unkeyed,
+        /// A compressed data object where its payload is to be compared or
+        /// read, which this reader does not unpack.
+        #[error("the data object at {at:#x} is compressed ({flags:#b}), which is not unpacked here")]
+        Packed {
+            /// Where it is.
+            at: u64,
+            /// Its compression flags.
+            flags: u8,
+        },
+    }
 }
 
 /// Where an entry lies in time and in journald's numbering, read from the

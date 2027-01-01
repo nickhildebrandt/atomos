@@ -300,112 +300,114 @@ pub struct Settings {
     pub tss2: Vec<(&'static str, String)>,
 }
 
-/// Why a `.cargo/config.toml` is refused: each says the line, counting
-/// from one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line that is none of the keys the repository uses.
-    #[error(
-        "line {line}, {text:?}, is no setting of Cargo's configuration the repository uses: only \
-         [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags, which choose the \
-         processor, compress the debug sections and name the hash table's form, and [env] \
-         CFLAGS_x86_64_unknown_linux_gnu, which chooses the processor and the build profile's C \
-         flags, the same for each sanitizer's target, \
-         x86_64-unknown-linux-gnuasan and x86_64-unknown-linux-gnutsan, with \
-         [target.<its triple>.tss2-esys] rustc-link-lib and version, and [alias] xtask, each as \
-         the repository writes it; anything else could take a crate from elsewhere or run a \
-         program unread"
-    )]
-    Unpassed {
-        /// The line.
-        line: usize,
-        /// What it says.
-        text: String,
-    },
-    /// A flag that chooses more than the processor, but for the linker's
-    /// arguments the file may give and the build profile's C flags.
-    #[error(
-        "line {line}: {flag:?} is no flag that chooses the processor -- -C target-cpu= for \
-         rustc and rustdoc, -march= or -mtune= for C -- nor the debug sections' compression, -C \
-         {COMPRESSED_DEBUG_SECTIONS}, nor the hash table's form, -C {HASH_STYLE}, nor for C one \
-         of the build profile's flags, as written: {}",
-        PROFILE_C_FLAGS.join(" ")
-    )]
-    Flag {
-        /// The line.
-        line: usize,
-        /// The flag.
-        flag: String,
-    },
-    /// A flag that builds for another processor than the baseline, or adds
-    /// to its instructions.
-    #[error(
-        "line {line}: {flag:?} builds for another processor than atomos's baseline, {level}: a \
-         newer one's instructions stop a program on machines atomos supports, and an older one \
-         or one with features taken away is not what the programs are tested on -- name \
-         target-cpu={level} and -march={level}, and no target feature",
-        level = baseline
-    )]
-    NotTheBaseline {
-        /// The line.
-        line: usize,
-        /// The flag.
-        flag: String,
-        /// The baseline it was held to.
-        baseline: &'static str,
-    },
-    /// A file that does not name the baseline for both compilers, whose
-    /// programs would be built for the oldest x86-64.
-    #[error(
-        "the file names no processor for {compiler}, so its programs would be built for the \
-         oldest x86-64, which is not what they are tested on -- name {flag}{level} (decision \
-         0301)",
-        level = baseline
-    )]
-    NoProcessor {
-        /// The compiler that is told none.
-        compiler: &'static str,
-        /// The flag that names it, without its value.
-        flag: &'static str,
-        /// The baseline it was to name.
-        baseline: &'static str,
-    },
-    /// A table or a setting said a second time.
-    #[error("line {0} says again what an earlier line said")]
-    Twice(usize),
-    /// A sanitizer's target given a setting other than the target's own,
-    /// or none of one the target is given, or one the target is not.
-    #[error(
-        "line {line}: {target} is given other {setting} than x86_64-unknown-linux-gnu, or not \
-         the same of them: a sanitizer's target builds the workspace as the target does -- for \
-         the same processor, with the same compression and the same C flags -- so it is given \
-         each of the target's settings, the very same, or none at all"
-    )]
-    Unlike {
-        /// The line that names the target, its table's or its variable's,
-        /// where the setting is not there, or the setting's own.
-        line: usize,
-        /// The sanitizer's target.
-        target: &'static str,
-        /// The setting, as the file names it.
-        setting: &'static str,
-    },
-    /// An override of `tss2-esys`'s `links` that lacks one of its two
-    /// settings.
-    #[error(
-        "line {line}: [target.{target}.tss2-esys] gives no {setting}: cargo runs no build script \
-         where a table overrides it, so the table gives both -- rustc-link-lib, the TPM's four \
-         libraries, without which they are not linked, and version, which tss-esapi's build \
-         script reads"
-    )]
-    Unlinked {
-        /// The line of the table's heading.
-        line: usize,
-        /// The sanitizer's target.
-        target: &'static str,
-        /// The setting it lacks, as the file names it.
-        setting: &'static str,
-    },
+atomos_error::error! {
+    /// Why a `.cargo/config.toml` is refused: each says the line, counting
+    /// from one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line that is none of the keys the repository uses.
+        #[error(
+            "line {line}, {text:?}, is no setting of Cargo's configuration the repository uses: only \
+             [target.x86_64-unknown-linux-gnu] rustflags and rustdocflags, which choose the \
+             processor, compress the debug sections and name the hash table's form, and [env] \
+             CFLAGS_x86_64_unknown_linux_gnu, which chooses the processor and the build profile's C \
+             flags, the same for each sanitizer's target, \
+             x86_64-unknown-linux-gnuasan and x86_64-unknown-linux-gnutsan, with \
+             [target.<its triple>.tss2-esys] rustc-link-lib and version, and [alias] xtask, each as \
+             the repository writes it; anything else could take a crate from elsewhere or run a \
+             program unread"
+        )]
+        Unpassed {
+            /// The line.
+            line: usize,
+            /// What it says.
+            text: String,
+        },
+        /// A flag that chooses more than the processor, but for the linker's
+        /// arguments the file may give and the build profile's C flags.
+        #[error(
+            "line {line}: {flag:?} is no flag that chooses the processor -- -C target-cpu= for \
+             rustc and rustdoc, -march= or -mtune= for C -- nor the debug sections' compression, -C \
+             {COMPRESSED_DEBUG_SECTIONS}, nor the hash table's form, -C {HASH_STYLE}, nor for C one \
+             of the build profile's flags, as written: {}",
+            PROFILE_C_FLAGS.join(" ")
+        )]
+        Flag {
+            /// The line.
+            line: usize,
+            /// The flag.
+            flag: String,
+        },
+        /// A flag that builds for another processor than the baseline, or adds
+        /// to its instructions.
+        #[error(
+            "line {line}: {flag:?} builds for another processor than atomos's baseline, {level}: a \
+             newer one's instructions stop a program on machines atomos supports, and an older one \
+             or one with features taken away is not what the programs are tested on -- name \
+             target-cpu={level} and -march={level}, and no target feature",
+            level = baseline
+        )]
+        NotTheBaseline {
+            /// The line.
+            line: usize,
+            /// The flag.
+            flag: String,
+            /// The baseline it was held to.
+            baseline: &'static str,
+        },
+        /// A file that does not name the baseline for both compilers, whose
+        /// programs would be built for the oldest x86-64.
+        #[error(
+            "the file names no processor for {compiler}, so its programs would be built for the \
+             oldest x86-64, which is not what they are tested on -- name {flag}{level} (decision \
+             0301)",
+            level = baseline
+        )]
+        NoProcessor {
+            /// The compiler that is told none.
+            compiler: &'static str,
+            /// The flag that names it, without its value.
+            flag: &'static str,
+            /// The baseline it was to name.
+            baseline: &'static str,
+        },
+        /// A table or a setting said a second time.
+        #[error("line {0} says again what an earlier line said")]
+        Twice(usize),
+        /// A sanitizer's target given a setting other than the target's own,
+        /// or none of one the target is given, or one the target is not.
+        #[error(
+            "line {line}: {target} is given other {setting} than x86_64-unknown-linux-gnu, or not \
+             the same of them: a sanitizer's target builds the workspace as the target does -- for \
+             the same processor, with the same compression and the same C flags -- so it is given \
+             each of the target's settings, the very same, or none at all"
+        )]
+        Unlike {
+            /// The line that names the target, its table's or its variable's,
+            /// where the setting is not there, or the setting's own.
+            line: usize,
+            /// The sanitizer's target.
+            target: &'static str,
+            /// The setting, as the file names it.
+            setting: &'static str,
+        },
+        /// An override of `tss2-esys`'s `links` that lacks one of its two
+        /// settings.
+        #[error(
+            "line {line}: [target.{target}.tss2-esys] gives no {setting}: cargo runs no build script \
+             where a table overrides it, so the table gives both -- rustc-link-lib, the TPM's four \
+             libraries, without which they are not linked, and version, which tss-esapi's build \
+             script reads"
+        )]
+        Unlinked {
+            /// The line of the table's heading.
+            line: usize,
+            /// The sanitizer's target.
+            target: &'static str,
+            /// The setting it lacks, as the file names it.
+            setting: &'static str,
+        },
+    }
 }
 
 /// The table a line is in.

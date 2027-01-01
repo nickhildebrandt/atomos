@@ -45,59 +45,61 @@ pub struct Disk<'a> {
     pub extents: &'a [Extent<'a>],
 }
 
-/// A disk that could not be described.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A disk of no size.
-    #[error("a disk of no sectors is not a disk")]
-    Empty,
+atomos_error::error! {
+    /// A disk that could not be described.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A disk of no size.
+        #[error("a disk of no sectors is not a disk")]
+        Empty,
 
-    /// A disk larger than a byte count can say.
-    #[error("a disk of {sectors} sectors is larger than a 64-bit byte count")]
-    TooLarge {
-        /// How many sectors were asked for.
-        sectors: u64,
-    },
+        /// A disk larger than a byte count can say.
+        #[error("a disk of {sectors} sectors is larger than a 64-bit byte count")]
+        TooLarge {
+            /// How many sectors were asked for.
+            sectors: u64,
+        },
 
-    /// Something that does not fit on the disk it is on.
-    #[error(
-        "an extent at byte {at} is {length} bytes long, and the disk holds {bytes}. A disk \
-         image that says it contains something past its own end is one a guest reads as \
-         truncated"
-    )]
-    OutOfRange {
-        /// Where it starts.
-        at: u64,
-        /// How long it is.
-        length: usize,
-        /// How large the disk is, in bytes.
-        bytes: u64,
-    },
+        /// Something that does not fit on the disk it is on.
+        #[error(
+            "an extent at byte {at} is {length} bytes long, and the disk holds {bytes}. A disk \
+             image that says it contains something past its own end is one a guest reads as \
+             truncated"
+        )]
+        OutOfRange {
+            /// Where it starts.
+            at: u64,
+            /// How long it is.
+            length: usize,
+            /// How large the disk is, in bytes.
+            bytes: u64,
+        },
 
-    /// Two things in the same place.
-    #[error(
-        "the extent at byte {at} starts inside the one before it, which ends at {ends}. Two \
-         extents on one byte is a disk whose contents depend on the order they were written in"
-    )]
-    Overlap {
-        /// Where the second one starts.
-        at: u64,
-        /// Where the first one ends.
-        ends: u64,
-    },
+        /// Two things in the same place.
+        #[error(
+            "the extent at byte {at} starts inside the one before it, which ends at {ends}. Two \
+             extents on one byte is a disk whose contents depend on the order they were written in"
+        )]
+        Overlap {
+            /// Where the second one starts.
+            at: u64,
+            /// Where the first one ends.
+            ends: u64,
+        },
 
-    /// Extents given out of order, which is the same fault as an overlap and
-    /// worth a different message.
-    #[error(
-        "the extent at byte {at} comes after one that starts at {previous}. They are written \
-         in the order they are given, so the order has to be the disk's"
-    )]
-    OutOfOrder {
-        /// Where this one starts.
-        at: u64,
-        /// Where the previous one did.
-        previous: u64,
-    },
+        /// Extents given out of order, which is the same fault as an overlap and
+        /// worth a different message.
+        #[error(
+            "the extent at byte {at} comes after one that starts at {previous}. They are written \
+             in the order they are given, so the order has to be the disk's"
+        )]
+        OutOfOrder {
+            /// Where this one starts.
+            at: u64,
+            /// Where the previous one did.
+            previous: u64,
+        },
+    }
 }
 
 /// Where a disk with holes in it is written: a file, which can be sought

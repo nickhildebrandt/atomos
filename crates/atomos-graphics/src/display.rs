@@ -317,44 +317,46 @@ pub struct DeviceFiles {
     pub primary: Option<PathBuf>,
 }
 
-/// Why a display tells its clients of no DRM node: they then draw in
-/// software, into shared memory.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Nodeless {
-    /// The display's device names no render node: Mesa's software device,
-    /// which answers with none and `EGL_SUCCESS` (Mesa 25.0.7, measured), a
-    /// DRM device without one, or a device that has no such string
-    /// (`EGL_BAD_PARAMETER`).
-    #[error("the display's device names no DRM render node (EGL said {code:#x})")]
-    NoRenderNode {
-        /// `eglGetError`'s code.
-        code: i32,
-    },
-    /// The file the display's device names as its render node could not be
-    /// asked what it is.
-    #[error("the render node {path:?} the display's device names could not be asked: {kind}")]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// What the kernel said.
-        kind: io::ErrorKind,
-    },
-    /// The file the display's device names as its render node is no DRM
-    /// render node: not a character device of DRM's major number and a
-    /// render node's minor.
-    #[error("the file {path:?} the display's device names is no DRM render node")]
-    NotRenderNode {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The render node is drawn on by a software rasteriser, which Mesa
-    /// loads on a node it has no driver for: a client told it would take it
-    /// for a GPU.
-    #[error("the display's render node is drawn on by {renderer}, a software rasteriser")]
-    Software {
-        /// What GL said it renders with.
-        renderer: String,
-    },
+atomos_error::error! {
+    /// Why a display tells its clients of no DRM node: they then draw in
+    /// software, into shared memory.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Nodeless {
+        /// The display's device names no render node: Mesa's software device,
+        /// which answers with none and `EGL_SUCCESS` (Mesa 25.0.7, measured), a
+        /// DRM device without one, or a device that has no such string
+        /// (`EGL_BAD_PARAMETER`).
+        #[error("the display's device names no DRM render node (EGL said {code:#x})")]
+        NoRenderNode {
+            /// `eglGetError`'s code.
+            code: i32,
+        },
+        /// The file the display's device names as its render node could not be
+        /// asked what it is.
+        #[error("the render node {path:?} the display's device names could not be asked: {kind}")]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// What the kernel said.
+            kind: io::ErrorKind,
+        },
+        /// The file the display's device names as its render node is no DRM
+        /// render node: not a character device of DRM's major number and a
+        /// render node's minor.
+        #[error("the file {path:?} the display's device names is no DRM render node")]
+        NotRenderNode {
+            /// The file.
+            path: PathBuf,
+        },
+        /// The render node is drawn on by a software rasteriser, which Mesa
+        /// loads on a node it has no driver for: a client told it would take it
+        /// for a GPU.
+        #[error("the display's render node is drawn on by {renderer}, a software rasteriser")]
+        Software {
+            /// What GL said it renders with.
+            renderer: String,
+        },
+    }
 }
 
 /// The files `device`, the chosen one, names (GR-25): its render node's,

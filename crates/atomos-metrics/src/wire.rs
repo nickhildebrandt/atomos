@@ -70,100 +70,104 @@ pub const METRICS: usize = 16384;
 /// field's value, a string's value.
 pub const TEXT: usize = 4096;
 
-/// Why replies are no reading atomos reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Problem {
-    /// A name that is none.
-    #[error("{name:?} is no name atomos reads")]
-    Name {
-        /// What was said, cut to [`TEXT`].
-        name: String,
-        /// Why.
-        #[source]
-        why: name::Error,
-    },
-    /// A reply's parameter missing, or of another type than the
-    /// interface's.
-    #[error("a reply's {field} is not {expected}")]
-    Mistyped {
-        /// The parameter.
-        field: &'static str,
-        /// What it must be.
-        expected: &'static str,
-    },
-    /// A parameter the interface does not define.
-    #[error("a reply has {0:?}, which io.systemd.Metrics does not define")]
-    Unknown(String),
-    /// A type the interface does not define.
-    #[error("{name} is of the type {found:?}, which io.systemd.Metrics does not define")]
-    Type {
-        /// The family.
-        name: String,
-        /// What it said.
-        found: String,
-    },
-    /// A family described twice.
-    #[error("{0} is described twice")]
-    DescribedTwice(String),
-    /// A metric of a family not described.
-    #[error("{0} is listed and not described")]
-    Undescribed(String),
-    /// Two metrics of one family with one object and the same fields.
-    #[error("{0} has two metrics of one object and fields")]
-    Twice(String),
-    /// A value that is not its family's type's.
-    #[error("a value of {0} is not of its family's type")]
-    Value(String),
-    /// A counter's value below zero.
-    #[error("a total of {0} is below zero")]
-    Negative(String),
-    /// A text longer than [`TEXT`].
-    #[error("a text of {0} is longer than {TEXT} bytes")]
-    Long(String),
-    /// More than [`METRICS`] replies.
-    #[error("more than {METRICS} replies")]
-    Many,
-    /// A reply after the last one.
-    #[error("a reply came after the last one")]
-    AfterEnd,
-    /// An error answered in place of the replies.
-    #[error("the provider answered the error {0}")]
-    Failed(String),
-    /// A histogram's three families that are no histogram.
-    #[error("{name} is no histogram: {why}")]
-    Histogram {
-        /// The histogram's name.
-        name: String,
-        /// Why.
-        why: Unfolded,
-    },
+atomos_error::error! {
+    /// Why replies are no reading atomos reads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Problem {
+        /// A name that is none.
+        #[error("{name:?} is no name atomos reads")]
+        Name {
+            /// What was said, cut to [`TEXT`].
+            name: String,
+            /// Why.
+            #[source]
+            why: name::Error,
+        },
+        /// A reply's parameter missing, or of another type than the
+        /// interface's.
+        #[error("a reply's {field} is not {expected}")]
+        Mistyped {
+            /// The parameter.
+            field: &'static str,
+            /// What it must be.
+            expected: &'static str,
+        },
+        /// A parameter the interface does not define.
+        #[error("a reply has {0:?}, which io.systemd.Metrics does not define")]
+        Unknown(String),
+        /// A type the interface does not define.
+        #[error("{name} is of the type {found:?}, which io.systemd.Metrics does not define")]
+        Type {
+            /// The family.
+            name: String,
+            /// What it said.
+            found: String,
+        },
+        /// A family described twice.
+        #[error("{0} is described twice")]
+        DescribedTwice(String),
+        /// A metric of a family not described.
+        #[error("{0} is listed and not described")]
+        Undescribed(String),
+        /// Two metrics of one family with one object and the same fields.
+        #[error("{0} has two metrics of one object and fields")]
+        Twice(String),
+        /// A value that is not its family's type's.
+        #[error("a value of {0} is not of its family's type")]
+        Value(String),
+        /// A counter's value below zero.
+        #[error("a total of {0} is below zero")]
+        Negative(String),
+        /// A text longer than [`TEXT`].
+        #[error("a text of {0} is longer than {TEXT} bytes")]
+        Long(String),
+        /// More than [`METRICS`] replies.
+        #[error("more than {METRICS} replies")]
+        Many,
+        /// A reply after the last one.
+        #[error("a reply came after the last one")]
+        AfterEnd,
+        /// An error answered in place of the replies.
+        #[error("the provider answered the error {0}")]
+        Failed(String),
+        /// A histogram's three families that are no histogram.
+        #[error("{name} is no histogram: {why}")]
+        Histogram {
+            /// The histogram's name.
+            name: String,
+            /// Why.
+            why: Unfolded,
+        },
+    }
 }
 
-/// Why a histogram's three families are no histogram.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unfolded {
-    /// A bucket without the field `le`, or with one that is no bound as
-    /// [`listed`] writes one: `+Inf`, or a finite number in the shortest
-    /// form that reads back as it, as Prometheus's writers spell it.
-    #[error("a bucket has no bound written as a bound is written")]
-    Bound,
-    /// A subject with no bucket beyond every bound (`le="+Inf"`).
-    #[error("a subject has no bucket beyond every bound")]
-    Beyond,
-    /// A subject's bounds that are no histogram's.
-    #[error("a subject's bounds are no histogram's: {0}")]
-    Bounds(histogram::Problem),
-    /// A subject with buckets and without a count or a sum, or the other
-    /// way.
-    #[error("a subject lacks its buckets, its count or its sum")]
-    Unmatched,
-    /// A bucket counting fewer than the one below it, or a count other
-    /// than the last bucket's.
-    #[error("its buckets do not add up to its count")]
-    Unsummed,
-    /// A count that is not whole, or more than 2^63 - 1.
-    #[error("a count is not a whole number of observations")]
-    Fractional,
+atomos_error::error! {
+    /// Why a histogram's three families are no histogram.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unfolded {
+        /// A bucket without the field `le`, or with one that is no bound as
+        /// [`listed`] writes one: `+Inf`, or a finite number in the shortest
+        /// form that reads back as it, as Prometheus's writers spell it.
+        #[error("a bucket has no bound written as a bound is written")]
+        Bound,
+        /// A subject with no bucket beyond every bound (`le="+Inf"`).
+        #[error("a subject has no bucket beyond every bound")]
+        Beyond,
+        /// A subject's bounds that are no histogram's.
+        #[error("a subject's bounds are no histogram's: {0}")]
+        Bounds(histogram::Problem),
+        /// A subject with buckets and without a count or a sum, or the other
+        /// way.
+        #[error("a subject lacks its buckets, its count or its sum")]
+        Unmatched,
+        /// A bucket counting fewer than the one below it, or a count other
+        /// than the last bucket's.
+        #[error("its buckets do not add up to its count")]
+        Unsummed,
+        /// A count that is not whole, or more than 2^63 - 1.
+        #[error("a count is not a whole number of observations")]
+        Fractional,
+    }
 }
 
 /// A provider's families, read: those that are shipped, and the names of

@@ -176,27 +176,29 @@ pub const fn failure(identifier: u8) -> [u8; HEADER] {
     [Code::Failure.octet(), identifier, 0, 4]
 }
 
-/// Why octets are no EAP packet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer octets than a packet's header.
-    #[error("{0} octets, fewer than an EAP header's four")]
-    HeaderCutShort(usize),
-    /// A Length below the header's four octets.
-    #[error("a Length of {0}, below an EAP header's four octets")]
-    LengthBelowHeader(usize),
-    /// A Length past the octets received.
-    #[error("a Length of {said} with {held} octets received")]
-    LengthPastOctets {
-        /// What the Length says.
-        said: usize,
-        /// What was received.
-        held: usize,
-    },
-    /// A request or response without a type (RFC 3748, section 4.1).
-    #[error("a request or response without its type")]
-    TypeMissing,
-    /// A Success or Failure longer than its header (RFC 3748, section 4.2).
-    #[error("a Success or Failure of Length {0}, which is four")]
-    DataAfterOutcome(usize),
+atomos_error::error! {
+    /// Why octets are no EAP packet.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer octets than a packet's header.
+        #[error("{0} octets, fewer than an EAP header's four")]
+        HeaderCutShort(usize),
+        /// A Length below the header's four octets.
+        #[error("a Length of {0}, below an EAP header's four octets")]
+        LengthBelowHeader(usize),
+        /// A Length past the octets received.
+        #[error("a Length of {said} with {held} octets received")]
+        LengthPastOctets {
+            /// What the Length says.
+            said: usize,
+            /// What was received.
+            held: usize,
+        },
+        /// A request or response without a type (RFC 3748, section 4.1).
+        #[error("a request or response without its type")]
+        TypeMissing,
+        /// A Success or Failure longer than its header (RFC 3748, section 4.2).
+        #[error("a Success or Failure of Length {0}, which is four")]
+        DataAfterOutcome(usize),
+    }
 }

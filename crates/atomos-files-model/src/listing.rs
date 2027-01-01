@@ -102,39 +102,41 @@ pub struct Listing {
     pub truncated: bool,
 }
 
-/// Why a folder or an entry could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Nothing is there.
-    #[error("{} does not exist", path.display())]
-    NotFound {
-        /// The path asked for.
-        path: PathBuf,
-    },
-    /// What is there is no folder.
-    #[error("{} is not a folder", path.display())]
-    NotAFolder {
-        /// The path asked for.
-        path: PathBuf,
-    },
-    /// The person may not read it.
-    #[error("permission to read {} is denied", path.display())]
-    PermissionDenied {
-        /// The path asked for.
-        path: PathBuf,
-    },
-    /// The caller cancelled the work.
-    #[error("the reading was cancelled")]
-    Cancelled,
-    /// Another failure of the system.
-    #[error("{} could not be read", path.display())]
-    Io {
-        /// The path asked for.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
+atomos_error::error! {
+    /// Why a folder or an entry could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Nothing is there.
+        #[error("{} does not exist", path.display())]
+        NotFound {
+            /// The path asked for.
+            path: PathBuf,
+        },
+        /// What is there is no folder.
+        #[error("{} is not a folder", path.display())]
+        NotAFolder {
+            /// The path asked for.
+            path: PathBuf,
+        },
+        /// The person may not read it.
+        #[error("permission to read {} is denied", path.display())]
+        PermissionDenied {
+            /// The path asked for.
+            path: PathBuf,
+        },
+        /// The caller cancelled the work.
+        #[error("the reading was cancelled")]
+        Cancelled,
+        /// Another failure of the system.
+        #[error("{} could not be read", path.display())]
+        Io {
+            /// The path asked for.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+    }
 }
 
 impl Error {

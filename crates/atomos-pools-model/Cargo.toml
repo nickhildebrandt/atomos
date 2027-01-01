@@ -41,7 +41,6 @@ atomos-syscall-process = { workspace = true }
 # A pool's layout as ZFS takes it, and its state as ZFS answers it, read
 # without ZFS's libraries.
 atomos-zfs-model = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The founding act's test server, its connection taken by the one accept

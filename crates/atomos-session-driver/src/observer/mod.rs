@@ -31,43 +31,45 @@ use atomos_varlink::message::Call;
 /// Where the compositor of a person's session serves its observation.
 pub const SOCKET: &str = observation::SOCKET;
 
-/// Why the observation was not read, or did not tell what was waited for.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its socket could not be connected to: no compositor serves it --
-    /// the image declares no test agent, or no session runs.
-    #[error("the compositor's observation at {} could not be reached", path.display())]
-    Unreached {
-        /// The socket.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: connection::Error,
-    },
-    /// The connection failed while it was read or written.
-    #[error("the compositor's observation failed")]
-    Connection(#[source] connection::Error),
-    /// The compositor answered with an error: it refused the observer.
-    #[error("the compositor refused the observation with {0}")]
-    Refused(String),
-    /// The compositor ended the observation: it ended, or closed an
-    /// observer it does not serve.
-    #[error("the compositor ended the observation")]
-    Ended,
-    /// A reply carried no event the driver reads.
-    #[error("the compositor told what is no event")]
-    Malformed(#[source] Malformed),
-    /// The monotonic clock was not read.
-    #[error("the monotonic clock was not read")]
-    Clock(#[source] Errno),
-    /// What a wait waited for was not told within its bound.
-    #[error("not told within {} ms: {what}", within.as_millis())]
-    Untold {
-        /// What was waited for.
-        what: String,
-        /// The wait's bound.
-        within: Duration,
-    },
+atomos_error::error! {
+    /// Why the observation was not read, or did not tell what was waited for.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its socket could not be connected to: no compositor serves it --
+        /// the image declares no test agent, or no session runs.
+        #[error("the compositor's observation at {} could not be reached", path.display())]
+        Unreached {
+            /// The socket.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: connection::Error,
+        },
+        /// The connection failed while it was read or written.
+        #[error("the compositor's observation failed")]
+        Connection(#[source] connection::Error),
+        /// The compositor answered with an error: it refused the observer.
+        #[error("the compositor refused the observation with {0}")]
+        Refused(String),
+        /// The compositor ended the observation: it ended, or closed an
+        /// observer it does not serve.
+        #[error("the compositor ended the observation")]
+        Ended,
+        /// A reply carried no event the driver reads.
+        #[error("the compositor told what is no event")]
+        Malformed(#[source] Malformed),
+        /// The monotonic clock was not read.
+        #[error("the monotonic clock was not read")]
+        Clock(#[source] Errno),
+        /// What a wait waited for was not told within its bound.
+        #[error("not told within {} ms: {what}", within.as_millis())]
+        Untold {
+            /// What was waited for.
+            what: String,
+            /// The wait's bound.
+            within: Duration,
+        },
+    }
 }
 
 /// A moment on the monotonic clock, from the clock's start.

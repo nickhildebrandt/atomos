@@ -20,7 +20,6 @@
 
 use atomos_syscall_process::random::Seeded;
 use bytes::{Buf, BufMut};
-use thiserror::Error;
 
 use crate::{
     LOC_CID_COUNT, MAX_CID_SIZE, MAX_STREAM_COUNT, RESET_TOKEN_SIZE, ResetToken, Side,
@@ -208,38 +207,40 @@ impl TransportParameters {
     }
 }
 
-/// Why a peer's transport parameters were refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
-pub enum Error {
-    /// A value RFC 9000 section 18.2 forbids, or a parameter the peer's
-    /// side may not send.
-    #[error(
-        "a transport parameter holds a value RFC 9000 section 18.2 forbids, or is one the peer's side may not send"
-    )]
-    IllegalValue,
-    /// A value that does not fill its length or is no value of its
-    /// parameter, or a parameter that comes twice.
-    #[error(
-        "a transport parameter breaks RFC 9000 section 18: its value does not fill its length or is none the parameter takes, or the parameter comes twice"
-    )]
-    Malformed,
-    /// The parameters end before what is being read.
-    #[error("the transport parameters end at byte {at}, inside {what}")]
-    Short {
-        /// Where they end: their length.
-        at: usize,
-        /// What was being read.
-        what: &'static str,
-    },
-    /// An integer parameter's value, its length given, ends before the
-    /// variable-length integer it holds.
-    #[error(
-        "a transport parameter's value ends at byte {at}, as its length says, inside the integer it holds"
-    )]
-    ShortValue {
-        /// Where the value ends, by its length.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a peer's transport parameters were refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A value RFC 9000 section 18.2 forbids, or a parameter the peer's
+        /// side may not send.
+        #[error(
+            "a transport parameter holds a value RFC 9000 section 18.2 forbids, or is one the peer's side may not send"
+        )]
+        IllegalValue,
+        /// A value that does not fill its length or is no value of its
+        /// parameter, or a parameter that comes twice.
+        #[error(
+            "a transport parameter breaks RFC 9000 section 18: its value does not fill its length or is none the parameter takes, or the parameter comes twice"
+        )]
+        Malformed,
+        /// The parameters end before what is being read.
+        #[error("the transport parameters end at byte {at}, inside {what}")]
+        Short {
+            /// Where they end: their length.
+            at: usize,
+            /// What was being read.
+            what: &'static str,
+        },
+        /// An integer parameter's value, its length given, ends before the
+        /// variable-length integer it holds.
+        #[error(
+            "a transport parameter's value ends at byte {at}, as its length says, inside the integer it holds"
+        )]
+        ShortValue {
+            /// Where the value ends, by its length.
+            at: usize,
+        },
+    }
 }
 
 impl From<Error> for TransportError {

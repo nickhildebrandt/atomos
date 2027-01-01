@@ -156,58 +156,62 @@ pub enum Kind {
     },
 }
 
-/// Why a trace does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line is not one of the trace's.
-    #[error("line {line} of the trace: {fault}")]
-    Malformed {
-        /// The line, counting from one.
-        line: usize,
-        /// What is wrong with it.
-        fault: Fault,
-    },
-    /// The header does not say how many events were written and kept, so
-    /// that a loss could not be seen.
-    #[error(
-        "the trace says nowhere how many events were written and kept \
-         (\"# entries-in-buffer/entries-written:\"), so a loss could not be seen"
-    )]
-    Unaccounted,
-    /// The events are not in the order of their times.
-    #[error("line {line} of the trace is earlier than the line before it")]
-    Disordered {
-        /// The line, counting from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a trace does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line is not one of the trace's.
+        #[error("line {line} of the trace: {fault}")]
+        Malformed {
+            /// The line, counting from one.
+            line: usize,
+            /// What is wrong with it.
+            fault: Fault,
+        },
+        /// The header does not say how many events were written and kept, so
+        /// that a loss could not be seen.
+        #[error(
+            "the trace says nowhere how many events were written and kept \
+             (\"# entries-in-buffer/entries-written:\"), so a loss could not be seen"
+        )]
+        Unaccounted,
+        /// The events are not in the order of their times.
+        #[error("line {line} of the trace is earlier than the line before it")]
+        Disordered {
+            /// The line, counting from one.
+            line: usize,
+        },
+    }
 }
 
-/// What is wrong with a line ([`Error::Malformed`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// It is no line of tracefs's.
-    #[error("{0}")]
-    Line(line::Error),
-    /// Its event is not one the recorder enables.
-    #[error("the event {0} is none the recorder enables")]
-    Event(String),
-    /// Its event's text is not what the kernel writes for it.
-    #[error("the {event} event's text is not \"{expected}\"")]
-    Fields {
-        /// The event's name.
-        event: &'static str,
-        /// What the kernel writes for it.
-        expected: &'static str,
-    },
-    /// A kernel stack begins where no uninterruptible switch was the last
-    /// event of its CPU -- but as its CPU's first record in a trace that
-    /// lost events, whose switch the buffer overwrote: that stack is passed
-    /// over, and the loss said by the trace's account.
-    #[error("a kernel stack follows no uninterruptible switch of its CPU")]
-    Unpaired,
-    /// A frame of a kernel stack stands where no stack begins above it.
-    #[error("a frame of a kernel stack stands where none begins above it")]
-    Frame,
+atomos_error::error! {
+    /// What is wrong with a line ([`Error::Malformed`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Fault {
+        /// It is no line of tracefs's.
+        #[error("{0}")]
+        Line(line::Error),
+        /// Its event is not one the recorder enables.
+        #[error("the event {0} is none the recorder enables")]
+        Event(String),
+        /// Its event's text is not what the kernel writes for it.
+        #[error("the {event} event's text is not \"{expected}\"")]
+        Fields {
+            /// The event's name.
+            event: &'static str,
+            /// What the kernel writes for it.
+            expected: &'static str,
+        },
+        /// A kernel stack begins where no uninterruptible switch was the last
+        /// event of its CPU -- but as its CPU's first record in a trace that
+        /// lost events, whose switch the buffer overwrote: that stack is passed
+        /// over, and the loss said by the trace's account.
+        #[error("a kernel stack follows no uninterruptible switch of its CPU")]
+        Unpaired,
+        /// A frame of a kernel stack stands where no stack begins above it.
+        #[error("a frame of a kernel stack stands where none begins above it")]
+        Frame,
+    }
 }
 
 /// Read a trace.

@@ -24,10 +24,12 @@ use atomos_multiprecision::{Integer, Rational};
 use crate::form::{FRACTION_SLASH, OVERLINE, WHOLE_SEPARATOR};
 use crate::number::Number;
 
-/// The text is no number of the base.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the text is no number of its base")]
-pub struct Malformed;
+atomos_error::error! {
+    /// The text is no number of the base.
+    #[error("the text is no number of its base")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed;
+}
 
 /// The first code point of each run of ten decimal digits Unicode 18.0
 /// defines (General Category `Nd`), each run zero to nine: atomos's one

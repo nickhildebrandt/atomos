@@ -183,38 +183,40 @@ pub enum Said {
     },
 }
 
-/// Why bytes are no metrics table.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than the header's four bytes.
-    #[error("{length} bytes are shorter than a metrics table's header")]
-    Short {
-        /// How many there are.
-        length: usize,
-    },
-    /// A known revision's header says a size the bytes are not.
-    #[error("the metrics table says it is {said} bytes long, and it is {length}")]
-    Length {
-        /// What `structure_size` says.
-        said: u16,
-        /// How many bytes there are.
-        length: usize,
-    },
-    /// A revision this reader knows, of another size than its structure.
-    #[error(
-        "the metrics table of revision {format}.{content} is {said} bytes long, where its \
-         structure is {size}"
-    )]
-    Size {
-        /// Its format revision.
-        format: u8,
-        /// Its content revision.
-        content: u8,
-        /// What `structure_size` says.
-        said: u16,
-        /// `sizeof` the revision's structure.
-        size: u16,
-    },
+atomos_error::error! {
+    /// Why bytes are no metrics table.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than the header's four bytes.
+        #[error("{length} bytes are shorter than a metrics table's header")]
+        Short {
+            /// How many there are.
+            length: usize,
+        },
+        /// A known revision's header says a size the bytes are not.
+        #[error("the metrics table says it is {said} bytes long, and it is {length}")]
+        Length {
+            /// What `structure_size` says.
+            said: u16,
+            /// How many bytes there are.
+            length: usize,
+        },
+        /// A revision this reader knows, of another size than its structure.
+        #[error(
+            "the metrics table of revision {format}.{content} is {said} bytes long, where its \
+             structure is {size}"
+        )]
+        Size {
+            /// Its format revision.
+            format: u8,
+            /// Its content revision.
+            content: u8,
+            /// What `structure_size` says.
+            said: u16,
+            /// `sizeof` the revision's structure.
+            size: u16,
+        },
+    }
 }
 
 /// What the metrics table `bytes` says of the throttling.

@@ -335,7 +335,7 @@ const XTASK: (&str, &str) = (
 const CI: (&str, &str) = (
     "crates/atomos-ci/Cargo.toml",
     "[package]\nname = \"atomos-ci\"\n\n[dependencies]\nshared = { workspace = true }\n\
-     thiserror = \"2\"\n\n[dev-dependencies]\natomos-product = { workspace = true }\n",
+     memchr = \"2\"\n\n[dev-dependencies]\natomos-product = { workspace = true }\n",
 );
 
 /// The product's crate, which links nothing.
@@ -356,7 +356,7 @@ const DRIVER_TABLE: (&str, &str) = (
     DECISION,
     "# The CI in Rust\n\n| Crate | Holds | Links |\n| --- | --- | --- |\n\
      | `atomos-xtask` | the entry | `atomos-ci` |\n\
-     | `atomos-ci` | the driver | `atomos-leaf`; `thiserror` |\n\
+     | `atomos-ci` | the driver | `atomos-leaf`; `memchr` |\n\
      | `atomos-leaf` | a leaf | nothing |\n\nAfter the table.\n",
 );
 
@@ -400,7 +400,7 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     "crates/atomos-ci/Cargo.toml",
                     "[package]\nname = \"atomos-ci\"\n\n[dependencies]\nshared = { workspace = true }\n\
-                     regex = \"1\"\nthiserror = \"2\"\n",
+                     regex = \"1\"\nmemchr = \"2\"\n",
                 ),
                 LEAF,
                 PRODUCT,
@@ -435,7 +435,7 @@ pub(crate) const RULE: Rule = Rule {
                     DECISION,
                     "| Crate | Holds | Links |\n| --- | --- | --- |\n\
                      | `atomos-xtask` | the entry | `atomos-ci` |\n\
-                     | `atomos-ci` | the driver | `atomos-leaf`; `thiserror` |\n\
+                     | `atomos-ci` | the driver | `atomos-leaf`; `memchr` |\n\
                      | `atomos-leaf` | a leaf | nothing |\n\
                      | `atomos-product` | started, never linked | nothing |\n",
                 ),
@@ -454,7 +454,7 @@ pub(crate) const RULE: Rule = Rule {
                     DECISION,
                     "| Crate | Holds | Links |\n| --- | --- | --- |\n\
                      | `atomos-xtask` | the entry | `atomos-ci` |\n\
-                     | `atomos-ci` | the driver | `atomos-leaf`; `thiserror` |\n",
+                     | `atomos-ci` | the driver | `atomos-leaf`; `memchr` |\n",
                 ),
             ],
             links: &[],
@@ -535,7 +535,7 @@ mod tests {
         assert_eq!(
             said(2),
             [
-                "docs/decisions/0200-the-ci-in-rust.md:6:0: lists thiserror in the Links of \
+                "docs/decisions/0200-the-ci-in-rust.md:6:0: lists memchr in the Links of \
                  atomos-ci (atomos-xtask -> atomos-ci), which no build of atomos-ci links: the \
                  table and the manifests are two halves of one statement; change both \
                  (C-CRATES-5, §5 the driver's closure)"

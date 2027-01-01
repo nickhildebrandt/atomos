@@ -152,34 +152,36 @@ pub fn said(set: &BTreeSet<(Class, String)>) -> String {
         .join(", ")
 }
 
-/// Why a component list is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlisted {
-    /// A component that names no class, or more than one.
-    #[error("a component names one of {} -- exactly one", Class::ALL.map(Class::word).join(", "))]
-    NotOneClass,
-    /// A component's or a build's name that its option would not take as
-    /// one.
-    #[error(
-        "{0}: a component's and a build's name is a lowercase letter or digit, then lowercase \
-         letters, digits and _, and - in a build's (configure's option takes it as one name)"
-    )]
-    Name(String),
-    /// A list without builds, or a build named twice.
-    #[error("a component list names its builds, each once, the smallest first")]
-    Builds,
-    /// A component carried from a build the list does not name.
-    #[error("{0}: from names one of the list's builds")]
-    From(String),
-    /// A component named twice.
-    #[error("{0}: a component is listed once")]
-    Twice(String),
-    /// A purpose that is not one.
-    #[error(
-        "{0}: a component's purpose says what needs it: printable ASCII and spaces, 1 to 256 \
-         characters"
-    )]
-    Purpose(String),
+atomos_error::error! {
+    /// Why a component list is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unlisted {
+        /// A component that names no class, or more than one.
+        #[error("a component names one of {} -- exactly one", Class::ALL.map(Class::word).join(", "))]
+        NotOneClass,
+        /// A component's or a build's name that its option would not take as
+        /// one.
+        #[error(
+            "{0}: a component's and a build's name is a lowercase letter or digit, then lowercase \
+             letters, digits and _, and - in a build's (configure's option takes it as one name)"
+        )]
+        Name(String),
+        /// A list without builds, or a build named twice.
+        #[error("a component list names its builds, each once, the smallest first")]
+        Builds,
+        /// A component carried from a build the list does not name.
+        #[error("{0}: from names one of the list's builds")]
+        From(String),
+        /// A component named twice.
+        #[error("{0}: a component is listed once")]
+        Twice(String),
+        /// A purpose that is not one.
+        #[error(
+            "{0}: a component's purpose says what needs it: printable ASCII and spaces, 1 to 256 \
+             characters"
+        )]
+        Purpose(String),
+    }
 }
 
 /// What needs a component, as its list says it.
@@ -412,15 +414,17 @@ impl ComponentList {
     }
 }
 
-/// Why a component list's file is refused.
-#[derive(Debug, thiserror::Error)]
-#[error("the component list {name} is refused")]
-pub struct Refused {
-    /// The list's name, its file's.
-    pub name: String,
-    /// What the reader said.
-    #[source]
-    pub cause: Box<atomos_yaml::Error>,
+atomos_error::error! {
+    /// Why a component list's file is refused.
+    #[error("the component list {name} is refused")]
+    #[derive(Debug)]
+    pub struct Refused {
+        /// The list's name, its file's.
+        pub name: String,
+        /// What the reader said.
+        #[source]
+        pub cause: Box<atomos_yaml::Error>,
+    }
 }
 
 /// The component list `text`, from the file named `name`.

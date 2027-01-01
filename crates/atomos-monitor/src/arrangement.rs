@@ -210,24 +210,26 @@ pub enum Attachment {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Arrangement(Vec<Attachment>);
 
-/// Why an arrangement could not be made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unarranged {
-    /// No monitor, or more than [`MOST_MONITORS`].
-    #[error("an arrangement holds from one to {MOST_MONITORS} monitors, not {0}")]
-    Count(usize),
-    /// A monitor of no area.
-    #[error("monitor {0} has no area")]
-    Empty(usize),
-    /// Two monitors overlap.
-    #[error("monitors {0} and {1} overlap")]
-    Overlapping(usize, usize),
-    /// A monitor touches none of the others: a gap would part the desktop.
-    #[error("monitor {0} touches none of the others")]
-    Apart(usize),
-    /// The first is not at the origin, or one stands beside none before it.
-    #[error("monitor {0} stands beside no monitor before it")]
-    Unanchored(usize),
+atomos_error::error! {
+    /// Why an arrangement could not be made.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unarranged {
+        /// No monitor, or more than [`MOST_MONITORS`].
+        #[error("an arrangement holds from one to {MOST_MONITORS} monitors, not {0}")]
+        Count(usize),
+        /// A monitor of no area.
+        #[error("monitor {0} has no area")]
+        Empty(usize),
+        /// Two monitors overlap.
+        #[error("monitors {0} and {1} overlap")]
+        Overlapping(usize, usize),
+        /// A monitor touches none of the others: a gap would part the desktop.
+        #[error("monitor {0} touches none of the others")]
+        Apart(usize),
+        /// The first is not at the origin, or one stands beside none before it.
+        #[error("monitor {0} stands beside no monitor before it")]
+        Unanchored(usize),
+    }
 }
 
 impl Arrangement {

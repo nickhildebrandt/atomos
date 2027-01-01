@@ -27,19 +27,17 @@ source = "git+https://gitlab.freedesktop.org/wayland/wayland-protocols"
 version = "1.50"
 
 [dependencies]
+# The refusal of a string the wire cannot carry (the wire module).
+atomos-error = { workspace = true }
 # The server side's objects, connections and dispatch, which the generated
 # server code is written on (roadmap M22.5).
 atomos-wayland-server = { optional = true, workspace = true }
-# The refusal of a string the wire cannot carry (the wire module).
-thiserror = { workspace = true }
 # The protocol's vocabulary both sides are written in: each interface's
 # table, a message and its arguments.
 wayland-backend = { workspace = true }
 wayland-client = { optional = true, workspace = true }
 
 [dev-dependencies]
-# A refusal said with every cause under it, as every test says one.
-atomos-error = { workspace = true }
 # The pins read and written again as the update writes them
 # (tests/generated.rs).
 atomos-wayland-scanner = { workspace = true }

@@ -233,37 +233,39 @@ impl Places {
     }
 }
 
-/// Why the table was not sized: the machine keeps the least size the image
-/// holds, and the thresholds of the least table where they were written.
-#[derive(Debug, thiserror::Error)]
-pub enum Unsized {
-    /// A file that could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The share file holds no share.
-    #[error("{} holds no share", path.display())]
-    Unshared {
-        /// The file.
-        path: PathBuf,
-        /// What it holds instead.
-        #[source]
-        source: Unshared,
-    },
-    /// A file that could not be written.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the table was not sized: the machine keeps the least size the image
+    /// holds, and the thresholds of the least table where they were written.
+    #[derive(Debug)]
+    pub enum Unsized {
+        /// A file that could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The share file holds no share.
+        #[error("{} holds no share", path.display())]
+        Unshared {
+            /// The file.
+            path: PathBuf,
+            /// What it holds instead.
+            #[source]
+            source: Unshared,
+        },
+        /// A file that could not be written.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// What [`asked`] did: the table, and whether the thresholds were written
@@ -322,27 +324,29 @@ fn thresholds(places: &Places, entries: u64) -> Result<bool, Unsized> {
     }
 }
 
-/// Why the program sized nothing: the kernel did not say the memory, or
-/// the table was not sized.
-#[derive(Debug, thiserror::Error)]
-pub enum Unasked {
-    /// The kernel did not say how much memory the machine has.
-    #[error("the memory is not known")]
-    Memory(#[source] atomos_syscall_process::Errno),
-    /// The table was not sized.
-    #[error(transparent)]
-    Unsized(#[from] Unsized),
-    /// The table was not sized, nor its thresholds written: each a fault
-    /// of its own, both said -- why the table was not, as said, and the
-    /// thresholds' cause below it.
-    #[error("{sized}; and the SYN proxy's thresholds were not written")]
-    Neither {
-        /// Why the table was not sized, as said.
-        sized: String,
-        /// Why the thresholds were not written.
-        #[source]
-        thresholds: Unsized,
-    },
+atomos_error::error! {
+    /// Why the program sized nothing: the kernel did not say the memory, or
+    /// the table was not sized.
+    #[derive(Debug)]
+    pub enum Unasked {
+        /// The kernel did not say how much memory the machine has.
+        #[error("the memory is not known")]
+        Memory(#[source] atomos_syscall_process::Errno),
+        /// The table was not sized.
+        #[error(transparent)]
+        Unsized(#[from] Unsized),
+        /// The table was not sized, nor its thresholds written: each a fault
+        /// of its own, both said -- why the table was not, as said, and the
+        /// thresholds' cause below it.
+        #[error("{sized}; and the SYN proxy's thresholds were not written")]
+        Neither {
+            /// Why the table was not sized, as said.
+            sized: String,
+            /// Why the thresholds were not written.
+            #[source]
+            thresholds: Unsized,
+        },
+    }
 }
 
 /// What the program does once its command line asked nothing

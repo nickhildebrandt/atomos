@@ -201,19 +201,20 @@ pub fn started<A: Announcements>(
     1
 }
 
-/// Why the running kernel's release is not known.
-#[derive(Debug, thiserror::Error)]
-enum Unreleased {
-    /// `uname(2)` failed.
-    #[error("uname(2) did not answer the running kernel's release")]
-    Unanswered(#[source] Errno),
-    /// It answered what names no directory: nothing, `.`, `..`, or a word
-    /// with a `/` in it.
-    #[error(
-        "uname(2) answered {:?} as the running kernel's release, which names no directory",
-        String::from_utf8_lossy(.0)
-    )]
-    Unnamed(Vec<u8>),
+atomos_error::error! {
+    /// Why the running kernel's release is not known.
+    #[derive(Debug)]
+    enum Unreleased {
+        /// `uname(2)` failed.
+        #[error("uname(2) did not answer the running kernel's release")]
+        Unanswered(#[source] Errno),
+        /// It answered what names no directory: nothing, `.`, `..`, or a word
+        /// with a `/` in it.
+        #[error(
+            "uname(2) answered {:?} as the running kernel's release, which names no directory", String::from_utf8_lossy(.0)
+        )]
+        Unnamed(Vec<u8>),
+    }
 }
 
 /// The running kernel's release as the kernel answers `uname(2)`: what

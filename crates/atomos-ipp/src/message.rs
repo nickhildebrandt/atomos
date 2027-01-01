@@ -527,106 +527,108 @@ impl Message {
     }
 }
 
-/// Why a message could not be read, or written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The message ends before what it began.
-    #[error("the message ends at byte {at}, inside what it began")]
-    Truncated {
-        /// Where it ends.
-        at: usize,
-    },
-    /// Attributes longer than a message's may be.
-    #[error("attributes longer than 4 MiB")]
-    Oversized,
-    /// More values than a message may hold.
-    #[error("more than 65,536 values")]
-    Crowded,
-    /// Collections nested deeper than they may nest.
-    #[error("collections nested more than 8 deep")]
-    Deep,
-    /// A request's number beyond 2^31 - 1, which no request has.
-    #[error("a request number beyond 2^31 - 1")]
-    Request,
-    /// A delimiter tag IPP reserves.
-    #[error("a delimiter tag IPP reserves, 0x{tag:02x}")]
-    Group {
-        /// The tag.
-        tag: u8,
-    },
-    /// An attribute before any group.
-    #[error("an attribute before any group")]
-    Ungrouped,
-    /// A value without a name that follows no attribute of its group.
-    #[error("a value without a name at the start of a group")]
-    Unnamed,
-    /// A name that is no keyword: empty, or not printable ASCII.
-    #[error("a name that is no keyword")]
-    Name,
-    /// A name or a value longer than the encoding holds: written alone.
-    #[error("a name or a value longer than 32,767 bytes")]
-    Long,
-    /// A value whose length is not its type's.
-    #[error("a value of tag 0x{tag:02x} {length} bytes long, which is not its type's length")]
-    Length {
-        /// Its tag.
-        tag: u8,
-        /// Its length.
-        length: usize,
-    },
-    /// A boolean that is neither 0 nor 1.
-    #[error("a boolean that is neither 0 nor 1")]
-    Boolean,
-    /// A date and time with a field out of its range.
-    #[error("a date and time with a field out of its range")]
-    DateTime,
-    /// A range whose lower bound is above its upper.
-    #[error("a range whose lower bound is above its upper")]
-    Range,
-    /// A value of an ASCII type -- keyword, URI, scheme, charset,
-    /// language, media type, member name -- that is not printable ASCII.
-    #[error("a value of tag 0x{tag:02x} that is not printable ASCII")]
-    Ascii {
-        /// Its tag.
-        tag: u8,
-    },
-    /// A text or a name that is no UTF-8.
-    #[error("a text or a name of tag 0x{tag:02x} that is no UTF-8")]
-    Utf8 {
-        /// Its tag.
-        tag: u8,
-    },
-    /// A text or a name with a language whose lengths do not add up to the
-    /// value's.
-    #[error("a text or a name with a language whose lengths do not add up")]
-    Language,
-    /// The extension tag, which no registered type uses.
-    #[error("the extension tag 0x7f")]
-    Extension,
-    /// A member's name, or the end of a collection, outside any
-    /// collection.
-    #[error("tag 0x{tag:02x} outside any collection")]
-    Misplaced {
-        /// The tag.
-        tag: u8,
-    },
-    /// A collection that the message ends, or a group begins, inside of.
-    #[error("a collection that is never ended")]
-    Unended,
-    /// A value in a collection that has a name, or comes before any
-    /// member's name.
-    #[error("a value in a collection with a name, or before any member's name")]
-    Member,
-    /// An attribute or a member with no value.
-    #[error("an attribute or a member with no value")]
-    Valueless,
-    /// A value of another type carrying a tag the reader reads as a type
-    /// of its own, or a delimiter's: written alone.
-    #[error("a value of another type with tag 0x{tag:02x}, which is no reserved type's")]
-    Tag {
-        /// Its tag.
-        tag: u8,
-    },
+atomos_error::error! {
+    /// Why a message could not be read, or written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The message ends before what it began.
+        #[error("the message ends at byte {at}, inside what it began")]
+        Truncated {
+            /// Where it ends.
+            at: usize,
+        },
+        /// Attributes longer than a message's may be.
+        #[error("attributes longer than 4 MiB")]
+        Oversized,
+        /// More values than a message may hold.
+        #[error("more than 65,536 values")]
+        Crowded,
+        /// Collections nested deeper than they may nest.
+        #[error("collections nested more than 8 deep")]
+        Deep,
+        /// A request's number beyond 2^31 - 1, which no request has.
+        #[error("a request number beyond 2^31 - 1")]
+        Request,
+        /// A delimiter tag IPP reserves.
+        #[error("a delimiter tag IPP reserves, 0x{tag:02x}")]
+        Group {
+            /// The tag.
+            tag: u8,
+        },
+        /// An attribute before any group.
+        #[error("an attribute before any group")]
+        Ungrouped,
+        /// A value without a name that follows no attribute of its group.
+        #[error("a value without a name at the start of a group")]
+        Unnamed,
+        /// A name that is no keyword: empty, or not printable ASCII.
+        #[error("a name that is no keyword")]
+        Name,
+        /// A name or a value longer than the encoding holds: written alone.
+        #[error("a name or a value longer than 32,767 bytes")]
+        Long,
+        /// A value whose length is not its type's.
+        #[error("a value of tag 0x{tag:02x} {length} bytes long, which is not its type's length")]
+        Length {
+            /// Its tag.
+            tag: u8,
+            /// Its length.
+            length: usize,
+        },
+        /// A boolean that is neither 0 nor 1.
+        #[error("a boolean that is neither 0 nor 1")]
+        Boolean,
+        /// A date and time with a field out of its range.
+        #[error("a date and time with a field out of its range")]
+        DateTime,
+        /// A range whose lower bound is above its upper.
+        #[error("a range whose lower bound is above its upper")]
+        Range,
+        /// A value of an ASCII type -- keyword, URI, scheme, charset,
+        /// language, media type, member name -- that is not printable ASCII.
+        #[error("a value of tag 0x{tag:02x} that is not printable ASCII")]
+        Ascii {
+            /// Its tag.
+            tag: u8,
+        },
+        /// A text or a name that is no UTF-8.
+        #[error("a text or a name of tag 0x{tag:02x} that is no UTF-8")]
+        Utf8 {
+            /// Its tag.
+            tag: u8,
+        },
+        /// A text or a name with a language whose lengths do not add up to the
+        /// value's.
+        #[error("a text or a name with a language whose lengths do not add up")]
+        Language,
+        /// The extension tag, which no registered type uses.
+        #[error("the extension tag 0x7f")]
+        Extension,
+        /// A member's name, or the end of a collection, outside any
+        /// collection.
+        #[error("tag 0x{tag:02x} outside any collection")]
+        Misplaced {
+            /// The tag.
+            tag: u8,
+        },
+        /// A collection that the message ends, or a group begins, inside of.
+        #[error("a collection that is never ended")]
+        Unended,
+        /// A value in a collection that has a name, or comes before any
+        /// member's name.
+        #[error("a value in a collection with a name, or before any member's name")]
+        Member,
+        /// An attribute or a member with no value.
+        #[error("an attribute or a member with no value")]
+        Valueless,
+        /// A value of another type carrying a tag the reader reads as a type
+        /// of its own, or a delimiter's: written alone.
+        #[error("a value of another type with tag 0x{tag:02x}, which is no reserved type's")]
+        Tag {
+            /// Its tag.
+            tag: u8,
+        },
+    }
 }
 
 /// The message `input` holds: its attributes, and every byte after them

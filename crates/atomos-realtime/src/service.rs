@@ -179,36 +179,38 @@ pub const DESCRIBED: Interface = Interface::new(
     ],
 );
 
-/// Why the service ended otherwise than with its bus.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed.
-    #[error("the system bus failed")]
-    Bus(#[from] connection::Error),
-    /// Another process owns the service's name.
-    #[error("{NAME} is owned by another process")]
-    Taken,
-    /// An answer could not be made.
-    #[error("an answer could not be made")]
-    Message(#[from] atomos_dbus::message::Error),
-    /// An answer could not be made of what the grant gave.
-    #[error("an answer could not be made")]
-    Answer(#[from] served::Error),
-    /// The interface's description breaks a rule of D-Bus's.
-    #[error("the interface's description breaks a rule of D-Bus's")]
-    Described(#[from] atomos_dbus::description::Error),
-    /// The canary's or the watchdog's thread could not be started.
-    #[error("the canary's or the watchdog's thread could not be started")]
-    Thread(#[source] std::io::Error),
-    /// logind's records could not be watched, or their watch read.
-    #[error("logind's records could not be watched")]
-    Records(#[source] atomos_event_loop::Error),
-    /// A directory of logind's records went, and with it its watch.
-    #[error("a directory of logind's records is gone")]
-    Unwatched,
-    /// The wait on the bus and the records failed.
-    #[error("the wait on the bus and logind's records failed")]
-    Wait(#[source] Errno),
+atomos_error::error! {
+    /// Why the service ended otherwise than with its bus.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed.
+        #[error("the system bus failed")]
+        Bus(#[from] connection::Error),
+        /// Another process owns the service's name.
+        #[error("{NAME} is owned by another process")]
+        Taken,
+        /// An answer could not be made.
+        #[error("an answer could not be made")]
+        Message(#[from] atomos_dbus::message::Error),
+        /// An answer could not be made of what the grant gave.
+        #[error("an answer could not be made")]
+        Answer(#[from] served::Error),
+        /// The interface's description breaks a rule of D-Bus's.
+        #[error("the interface's description breaks a rule of D-Bus's")]
+        Described(#[from] atomos_dbus::description::Error),
+        /// The canary's or the watchdog's thread could not be started.
+        #[error("the canary's or the watchdog's thread could not be started")]
+        Thread(#[source] std::io::Error),
+        /// logind's records could not be watched, or their watch read.
+        #[error("logind's records could not be watched")]
+        Records(#[source] atomos_event_loop::Error),
+        /// A directory of logind's records went, and with it its watch.
+        #[error("a directory of logind's records is gone")]
+        Unwatched,
+        /// The wait on the bus and the records failed.
+        #[error("the wait on the bus and logind's records failed")]
+        Wait(#[source] Errno),
+    }
 }
 
 /// The bounds the service holds callers to.
@@ -1109,52 +1111,54 @@ fn refused_as(why: &Refusal) -> &'static atomos_journal::message::Message {
     }
 }
 
-/// Why a call is not granted.
-#[derive(Debug, thiserror::Error)]
-enum Refusal {
-    /// The caller's pidfd names no process.
-    #[error("the bus's descriptor of the caller names no process")]
-    Unnamed,
-    /// The caller may not ask.
-    #[error(transparent)]
-    Caller(#[from] caller::Refusal),
-    /// The thread is not granted.
-    #[error(transparent)]
-    Grant(#[from] grant::Refusal),
-    /// A priority above the caller's bound.
-    #[error("{who} is granted priority {most} at most, not {asked}")]
-    Above {
-        /// Who asks.
-        who: String,
-        /// Its bound.
-        most: u32,
-        /// The priority asked for.
-        asked: u32,
-    },
-    /// The caller holds as many threads as it may.
-    #[error("{who} of user {uid} holds {most} threads at realtime already")]
-    Full {
-        /// Who asks.
-        who: String,
-        /// Its user.
-        uid: u32,
-        /// The most it holds.
-        most: usize,
-    },
-    /// The canary or its watchdog could not be scheduled as they must be.
-    #[error("no thread is granted while nothing guards against starvation")]
-    Unguarded(#[from] Unguarded),
-    /// The canary went unheard, every thread granted was demoted, and
-    /// grants are refused for a while.
-    #[error(
-        "realtime scheduling is refused for {left} s more: {unheard}, and every thread granted \
-         was demoted",
-        unheard = crate::canary::UNHEARD_WORDS
-    )]
-    Starved {
-        /// The seconds left, rounded up.
-        left: u64,
-    },
+atomos_error::error! {
+    /// Why a call is not granted.
+    #[derive(Debug)]
+    enum Refusal {
+        /// The caller's pidfd names no process.
+        #[error("the bus's descriptor of the caller names no process")]
+        Unnamed,
+        /// The caller may not ask.
+        #[error(transparent)]
+        Caller(#[from] caller::Refusal),
+        /// The thread is not granted.
+        #[error(transparent)]
+        Grant(#[from] grant::Refusal),
+        /// A priority above the caller's bound.
+        #[error("{who} is granted priority {most} at most, not {asked}")]
+        Above {
+            /// Who asks.
+            who: String,
+            /// Its bound.
+            most: u32,
+            /// The priority asked for.
+            asked: u32,
+        },
+        /// The caller holds as many threads as it may.
+        #[error("{who} of user {uid} holds {most} threads at realtime already")]
+        Full {
+            /// Who asks.
+            who: String,
+            /// Its user.
+            uid: u32,
+            /// The most it holds.
+            most: usize,
+        },
+        /// The canary or its watchdog could not be scheduled as they must be.
+        #[error("no thread is granted while nothing guards against starvation")]
+        Unguarded(#[from] Unguarded),
+        /// The canary went unheard, every thread granted was demoted, and
+        /// grants are refused for a while.
+        #[error(
+            "realtime scheduling is refused for {left} s more: {unheard}, and every thread granted \
+             was demoted",
+            unheard = crate::canary::UNHEARD_WORDS
+        )]
+        Starved {
+            /// The seconds left, rounded up.
+            left: u64,
+        },
+    }
 }
 
 /// The process `pidfd` names, as its `fdinfo` says.
@@ -1234,16 +1238,18 @@ fn decide(
     Ok(asker)
 }
 
-/// Why the bus could not tell who sent a call.
-#[derive(Debug, thiserror::Error)]
-enum Untold {
-    /// The call names no sender, as no call through a bus does.
-    #[error("the call names no sender")]
-    NoSender,
-    /// The bus did not say who the sender is: it could not be asked,
-    /// refused, or handed no descriptor of the caller's process.
-    #[error("the bus did not say who called")]
-    Asked(#[from] connection::Error),
+atomos_error::error! {
+    /// Why the bus could not tell who sent a call.
+    #[derive(Debug)]
+    enum Untold {
+        /// The call names no sender, as no call through a bus does.
+        #[error("the call names no sender")]
+        NoSender,
+        /// The bus did not say who the sender is: it could not be asked,
+        /// refused, or handed no descriptor of the caller's process.
+        #[error("the bus did not say who called")]
+        Asked(#[from] connection::Error),
+    }
 }
 
 /// The user and the pidfd of the process that sent `call`, as the bus

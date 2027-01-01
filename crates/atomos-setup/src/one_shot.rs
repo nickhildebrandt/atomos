@@ -16,15 +16,17 @@
 
 use atomos_uefi_variables::{Attributes, Held, Value, Variable, Variables};
 
-/// Why the next start was not held to Setup, or not given back.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// Setup's entry could not be made the next start.
-    #[error("naming atomos Setup the next start")]
-    Armed(#[source] atomos_uefi_variables::Error),
-    /// Setup's entry, the next start, could not be spent.
-    #[error("taking atomos Setup back as the next start")]
-    Spent(#[source] atomos_uefi_variables::Error),
+atomos_error::error! {
+    /// Why the next start was not held to Setup, or not given back.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// Setup's entry could not be made the next start.
+        #[error("naming atomos Setup the next start")]
+        Armed(#[source] atomos_uefi_variables::Error),
+        /// Setup's entry, the next start, could not be spent.
+        #[error("taking atomos Setup back as the next start")]
+        Spent(#[source] atomos_uefi_variables::Error),
+    }
 }
 
 /// `LoaderEntryOneShot`, made by this program and naming its own entry.

@@ -115,21 +115,23 @@ pub struct SanitizerRun {
     pub finds: Result<Vec<Find>, Unjudged>,
 }
 
-/// Why a sanitizer's run left no finds to read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unjudged {
-    /// It ran not every unit: its record says `failed`.
-    #[error("it did not run every unit")]
-    Stopped,
-    /// The results hold no directory of it.
-    #[error("the results hold no directory of it")]
-    Absent,
-    /// Its directory holds no `finds.tsv`.
-    #[error("it left no {}", sanitizers::FINDS)]
-    Unwritten,
-    /// Its `finds.tsv` is out of its form.
-    #[error("its {}", sanitizers::FINDS)]
-    Misread(#[source] super::tables::Misread),
+atomos_error::error! {
+    /// Why a sanitizer's run left no finds to read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unjudged {
+        /// It ran not every unit: its record says `failed`.
+        #[error("it did not run every unit")]
+        Stopped,
+        /// The results hold no directory of it.
+        #[error("the results hold no directory of it")]
+        Absent,
+        /// Its directory holds no `finds.tsv`.
+        #[error("it left no {}", sanitizers::FINDS)]
+        Unwritten,
+        /// Its `finds.tsv` is out of its form.
+        #[error("its {}", sanitizers::FINDS)]
+        Misread(#[source] super::tables::Misread),
+    }
 }
 
 /// What a results directory holds, read.
@@ -151,54 +153,56 @@ pub struct Snapshot {
     pub passed_over: Vec<String>,
 }
 
-/// Why the directory could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or a directory that could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// It.
-        path: PathBuf,
-        /// What the file system answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A link, or no plain file: a copy of a VM's results may hold a link
-    /// planted to read a file of the machine an import runs on into a table
-    /// mirrored in public, so the results are read through none -- nor
-    /// through a file put in a plain file's place as it is read.
-    #[error("{} is a link or no plain file, which an import reads none of", path.display())]
-    Link {
-        /// It.
-        path: PathBuf,
-    },
-    /// The campaigns' record out of its form.
-    #[error("{} is no record of campaigns", path.display())]
-    Campaigns {
-        /// It.
-        path: PathBuf,
-        /// Its first line out of form.
-        #[source]
-        source: campaigns::Misread,
-    },
-    /// The sanitizers' record out of its form.
-    #[error("{} is no record of the sanitizers' runs", path.display())]
-    Recorded {
-        /// It.
-        path: PathBuf,
-        /// Its first line out of form.
-        #[source]
-        source: sanitizer_record::Misread,
-    },
-    /// The mutation job's record out of its form.
-    #[error("{} is no record of the mutation job's parts", path.display())]
-    Parts {
-        /// It.
-        path: PathBuf,
-        /// Its first line out of form.
-        #[source]
-        source: mutate::Misread,
-    },
+atomos_error::error! {
+    /// Why the directory could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or a directory that could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// It.
+            path: PathBuf,
+            /// What the file system answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A link, or no plain file: a copy of a VM's results may hold a link
+        /// planted to read a file of the machine an import runs on into a table
+        /// mirrored in public, so the results are read through none -- nor
+        /// through a file put in a plain file's place as it is read.
+        #[error("{} is a link or no plain file, which an import reads none of", path.display())]
+        Link {
+            /// It.
+            path: PathBuf,
+        },
+        /// The campaigns' record out of its form.
+        #[error("{} is no record of campaigns", path.display())]
+        Campaigns {
+            /// It.
+            path: PathBuf,
+            /// Its first line out of form.
+            #[source]
+            source: campaigns::Misread,
+        },
+        /// The sanitizers' record out of its form.
+        #[error("{} is no record of the sanitizers' runs", path.display())]
+        Recorded {
+            /// It.
+            path: PathBuf,
+            /// Its first line out of form.
+            #[source]
+            source: sanitizer_record::Misread,
+        },
+        /// The mutation job's record out of its form.
+        #[error("{} is no record of the mutation job's parts", path.display())]
+        Parts {
+            /// It.
+            path: PathBuf,
+            /// Its first line out of form.
+            #[source]
+            source: mutate::Misread,
+        },
+    }
 }
 
 /// The bytes of the file at `path`, never read through a link: what it is

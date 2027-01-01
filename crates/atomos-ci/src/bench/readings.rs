@@ -79,35 +79,37 @@ impl Readings {
     }
 }
 
-/// Why a daemon's readings were not taken.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// The machine said why it measured nothing.
-    #[error("the machine measured nothing: {0}")]
-    Nothing(String),
-    /// A reading it did not say.
-    #[error("the machine said no `{0}` reading")]
-    Missing(&'static str),
-    /// A reading it said twice.
-    #[error("the machine said its `{0}` reading twice")]
-    Twice(&'static str),
-    /// Fewer or more units than it counted.
-    #[error("the machine counted {counted} unit(s) and said {said}")]
-    Uncounted {
-        /// What `units` said.
-        counted: u64,
-        /// How many `memory` lines it said.
-        said: usize,
-    },
-    /// A moment at which the machine had spent no processor time.
-    #[error("the machine said it had spent no processor time at `{0}`")]
-    Nought(&'static str),
-    /// Readiness said to come before the start by the clock.
-    #[error("the machine said it was ready before its daemon started")]
-    Disordered,
-    /// A line of the readings that does not read.
-    #[error("a line of the readings does not read: {0:?}")]
-    Malformed(String),
+atomos_error::error! {
+    /// Why a daemon's readings were not taken.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// The machine said why it measured nothing.
+        #[error("the machine measured nothing: {0}")]
+        Nothing(String),
+        /// A reading it did not say.
+        #[error("the machine said no `{0}` reading")]
+        Missing(&'static str),
+        /// A reading it said twice.
+        #[error("the machine said its `{0}` reading twice")]
+        Twice(&'static str),
+        /// Fewer or more units than it counted.
+        #[error("the machine counted {counted} unit(s) and said {said}")]
+        Uncounted {
+            /// What `units` said.
+            counted: u64,
+            /// How many `memory` lines it said.
+            said: usize,
+        },
+        /// A moment at which the machine had spent no processor time.
+        #[error("the machine said it had spent no processor time at `{0}`")]
+        Nought(&'static str),
+        /// Readiness said to come before the start by the clock.
+        #[error("the machine said it was ready before its daemon started")]
+        Disordered,
+        /// A line of the readings that does not read.
+        #[error("a line of the readings does not read: {0:?}")]
+        Malformed(String),
+    }
 }
 
 /// `text` as a whole number, where it is digits alone.

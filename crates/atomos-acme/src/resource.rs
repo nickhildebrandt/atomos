@@ -60,10 +60,12 @@ impl fmt::Debug for Token {
     }
 }
 
-/// A token that is not base64url of at least 128 bits.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a challenge's token is base64url of at least 128 bits (RFC 8555 section 8.1)")]
-pub struct Unfit;
+atomos_error::error! {
+    /// A token that is not base64url of at least 128 bits.
+    #[error("a challenge's token is base64url of at least 128 bits (RFC 8555 section 8.1)")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unfit;
+}
 
 impl Token {
     /// The token `text` writes.

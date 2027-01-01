@@ -69,29 +69,31 @@ pub const BACKGROUND_SCAN: &str = "simple:30:-65:300";
 /// The longest SAE password a block takes, in bytes.
 pub const LONGEST_SAE_PASSWORD: usize = 128;
 
-/// Why a block could not be made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An SSID of no byte, or longer than 32.
-    #[error("an SSID is 1 to 32 bytes, and this one is {0}")]
-    Ssid(usize),
-    /// A block with no key management.
-    #[error("a network block names at least one key management")]
-    NoKeyManagement,
-    /// A passphrase a pre-shared key cannot use, where one is asked.
-    #[error(
-        "a pre-shared key's passphrase is 8 to 63 printable ASCII characters (IEEE 802.11 annex J.4.1)"
-    )]
-    Passphrase,
-    /// A password SAE cannot use.
-    #[error("an SAE password is 1 to 128 bytes without a control character")]
-    SaePassword,
-    /// A network that authenticates by a secret, and was given none.
-    #[error("the network authenticates by a passphrase, and none was given")]
-    NoPassphrase,
-    /// A network that authenticates by no secret, and was given one.
-    #[error("the network authenticates by no passphrase, and one was given")]
-    UnaskedPassphrase,
+atomos_error::error! {
+    /// Why a block could not be made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An SSID of no byte, or longer than 32.
+        #[error("an SSID is 1 to 32 bytes, and this one is {0}")]
+        Ssid(usize),
+        /// A block with no key management.
+        #[error("a network block names at least one key management")]
+        NoKeyManagement,
+        /// A passphrase a pre-shared key cannot use, where one is asked.
+        #[error(
+            "a pre-shared key's passphrase is 8 to 63 printable ASCII characters (IEEE 802.11 annex J.4.1)"
+        )]
+        Passphrase,
+        /// A password SAE cannot use.
+        #[error("an SAE password is 1 to 128 bytes without a control character")]
+        SaePassword,
+        /// A network that authenticates by a secret, and was given none.
+        #[error("the network authenticates by a passphrase, and none was given")]
+        NoPassphrase,
+        /// A network that authenticates by no secret, and was given one.
+        #[error("the network authenticates by no passphrase, and one was given")]
+        UnaskedPassphrase,
+    }
 }
 
 /// A key management `wpa_supplicant` joins with (`key_mgmt`).

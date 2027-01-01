@@ -243,67 +243,71 @@ fn network(address: &str, prefix: &str) -> Option<Exempt> {
     Prefix::new(address, prefix).ok().map(Exempt::Network)
 }
 
-/// Why a proxy's address does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Not `http://host:port`: empty, white space or a control character
-    /// in it, no host, empty credentials, or a path after `http:` without
-    /// an authority.
-    #[error("not `http://[user:password@]host[:port]`")]
-    Form,
-    /// Its authority does not read by atomos-uri's one reader of an
-    /// address: a host, a port or credentials outside RFC 3986's grammar.
-    #[error("not `http://[user:password@]host[:port]`")]
-    Address(#[source] atomos_uri::Error),
-    /// A scheme other than `http`: a proxy asked over TLS is one atomos
-    /// does not speak.
-    #[error("a proxy is asked over plain HTTP, `http://`; another scheme is not spoken")]
-    Scheme,
-    /// Port 0, which no proxy listens on.
-    #[error("a port that is not a number from 1 to 65535")]
-    Port,
+atomos_error::error! {
+    /// Why a proxy's address does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Not `http://host:port`: empty, white space or a control character
+        /// in it, no host, empty credentials, or a path after `http:` without
+        /// an authority.
+        #[error("not `http://[user:password@]host[:port]`")]
+        Form,
+        /// Its authority does not read by atomos-uri's one reader of an
+        /// address: a host, a port or credentials outside RFC 3986's grammar.
+        #[error("not `http://[user:password@]host[:port]`")]
+        Address(#[source] atomos_uri::Error),
+        /// A scheme other than `http`: a proxy asked over TLS is one atomos
+        /// does not speak.
+        #[error("a proxy is asked over plain HTTP, `http://`; another scheme is not spoken")]
+        Scheme,
+        /// Port 0, which no proxy listens on.
+        #[error("a port that is not a number from 1 to 65535")]
+        Port,
+    }
 }
 
-/// An entry of `no_proxy` that reads as none of its forms, named as it is
-/// written: never taken for a name, which no host would have and which
-/// would send the host the operator meant to spare through the proxy.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// `scheme://`: an entry names a host, never an address of a scheme.
-    #[error("`{entry}` names a scheme, and an entry is a host, an address or a network alone")]
-    Scheme {
-        /// The entry.
-        entry: String,
-    },
-    /// A `/` after something that is no network in CIDR form.
-    #[error(
-        "`{entry}` is no network in CIDR form: an address, `/`, and no more leading bits than the address has"
-    )]
-    Network {
-        /// The entry.
-        entry: String,
-    },
-    /// A `[` that opens no IPv6 address, or one followed by more than
-    /// `:port`.
-    #[error("`{entry}` is no IPv6 address in brackets, with `:port` after it or not")]
-    Bracketed {
-        /// The entry.
-        entry: String,
-    },
-    /// A `:port` that is no port.
-    #[error("`{entry}` names a port that is not a number from 1 to 65535")]
-    Port {
-        /// The entry.
-        entry: String,
-    },
-    /// Something that is no host's name.
-    #[error(
-        "`{entry}` is no host name: labels of letters, digits, `-` and `_` between dots, with `.` or `*.` before them or not"
-    )]
-    Name {
-        /// The entry.
-        entry: String,
-    },
+atomos_error::error! {
+    /// An entry of `no_proxy` that reads as none of its forms, named as it is
+    /// written: never taken for a name, which no host would have and which
+    /// would send the host the operator meant to spare through the proxy.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// `scheme://`: an entry names a host, never an address of a scheme.
+        #[error("`{entry}` names a scheme, and an entry is a host, an address or a network alone")]
+        Scheme {
+            /// The entry.
+            entry: String,
+        },
+        /// A `/` after something that is no network in CIDR form.
+        #[error(
+            "`{entry}` is no network in CIDR form: an address, `/`, and no more leading bits than the address has"
+        )]
+        Network {
+            /// The entry.
+            entry: String,
+        },
+        /// A `[` that opens no IPv6 address, or one followed by more than
+        /// `:port`.
+        #[error("`{entry}` is no IPv6 address in brackets, with `:port` after it or not")]
+        Bracketed {
+            /// The entry.
+            entry: String,
+        },
+        /// A `:port` that is no port.
+        #[error("`{entry}` names a port that is not a number from 1 to 65535")]
+        Port {
+            /// The entry.
+            entry: String,
+        },
+        /// Something that is no host's name.
+        #[error(
+            "`{entry}` is no host name: labels of letters, digits, `-` and `_` between dots, with `.` or `*.` before them or not"
+        )]
+        Name {
+            /// The entry.
+            entry: String,
+        },
+    }
 }
 
 /// The refusal of the proxy `text`, atomos-uri's `error` its cause. A text
@@ -615,117 +619,121 @@ impl fmt::Debug for Proxy {
     }
 }
 
-/// Why a request was not sent to a forward proxy, or its answer not taken:
-/// never its target, which may hold what is not the log's, and never the
-/// proxy's credentials.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unforwarded {
-    /// A method other than GET or HEAD.
-    #[error(
-        "a plain-HTTP address is asked through the proxy {proxy} with GET or HEAD alone, and this request is {method}"
-    )]
-    Method {
-        /// The proxy.
-        proxy: String,
-        /// The method.
-        method: String,
-    },
-    /// Its start is no request line, `METHOD /target HTTP/1.1`.
-    #[error(
-        "the request to forward through the proxy {proxy} does not begin with a request line, `METHOD /target HTTP/1.1`"
-    )]
-    Lineless {
-        /// The proxy.
-        proxy: String,
-    },
-    /// The proxy answered `407`: it asks for credentials, or refused those
-    /// it was given.
-    #[error(
-        "the proxy {proxy} asks for credentials, or refused those it was given: {line}; they are written into its address, `http://user:password@host:port`"
-    )]
-    Unauthorised {
-        /// The proxy.
-        proxy: String,
-        /// Its status line.
-        line: String,
-    },
-    /// An answer whose status line is none of HTTP/1.1's.
-    ///
-    /// Said in the message rather than as a source: the answer reaches its
-    /// caller as a connection's failure, whose error says no source after
-    /// its own.
-    #[error("the proxy {proxy} answered no HTTP head: {why}")]
-    Statusless {
-        /// The proxy.
-        proxy: String,
-        /// Why its status line does not read.
-        why: atomos_http::Error,
-    },
+atomos_error::error! {
+    /// Why a request was not sent to a forward proxy, or its answer not taken:
+    /// never its target, which may hold what is not the log's, and never the
+    /// proxy's credentials.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unforwarded {
+        /// A method other than GET or HEAD.
+        #[error(
+            "a plain-HTTP address is asked through the proxy {proxy} with GET or HEAD alone, and this request is {method}"
+        )]
+        Method {
+            /// The proxy.
+            proxy: String,
+            /// The method.
+            method: String,
+        },
+        /// Its start is no request line, `METHOD /target HTTP/1.1`.
+        #[error(
+            "the request to forward through the proxy {proxy} does not begin with a request line, `METHOD /target HTTP/1.1`"
+        )]
+        Lineless {
+            /// The proxy.
+            proxy: String,
+        },
+        /// The proxy answered `407`: it asks for credentials, or refused those
+        /// it was given.
+        #[error(
+            "the proxy {proxy} asks for credentials, or refused those it was given: {line}; they are written into its address, `http://user:password@host:port`"
+        )]
+        Unauthorised {
+            /// The proxy.
+            proxy: String,
+            /// Its status line.
+            line: String,
+        },
+        /// An answer whose status line is none of HTTP/1.1's.
+        ///
+        /// Said in the message rather than as a source: the answer reaches its
+        /// caller as a connection's failure, whose error says no source after
+        /// its own.
+        #[error("the proxy {proxy} answered no HTTP head: {why}")]
+        Statusless {
+            /// The proxy.
+            proxy: String,
+            /// Why its status line does not read.
+            why: atomos_http::Error,
+        },
+    }
 }
 
-/// Why a proxy opened no tunnel, said with the proxy -- never its
-/// credentials -- and, where it answered, its status line, escaped as a
-/// person reads it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Untunnelled {
-    /// `407`: it asks for credentials, or refused those it was given.
-    #[error(
-        "the proxy {proxy} asks for credentials, or refused those it was given: {line}; they are written into its address, `http://user:password@host:port`"
-    )]
-    Unauthorised {
-        /// The proxy.
-        proxy: String,
-        /// Its status line.
-        line: String,
-    },
-    /// Any other status that is not `2xx`.
-    #[error("the proxy {proxy} refused the tunnel: {line}")]
-    Refused {
-        /// The proxy.
-        proxy: String,
-        /// The status.
-        status: u16,
-        /// Its status line.
-        line: String,
-    },
-    /// An answer that is no head of HTTP/1.1's, or one past its limits.
-    ///
-    /// Said in the message rather than as a source: the answer reaches its
-    /// caller as a connection's failure, whose error says no source after
-    /// its own.
-    #[error("the proxy {proxy} answered no HTTP head: {why}")]
-    Statusless {
-        /// The proxy.
-        proxy: String,
-        /// Why what it sent does not read.
-        why: atomos_http::Error,
-    },
-    /// An answer whose head reads but which is no HTTP/1.1 answer the
-    /// client's machine takes: two framings, a switch, too many interim
-    /// answers.
-    #[error("the proxy {proxy} answered no HTTP/1.1: {why}")]
-    Unanswered {
-        /// The proxy.
-        proxy: String,
-        /// Why the machine refused it.
-        why: atomos_http::client::Failed,
-    },
-    /// The connection closed before the tunnel opened.
-    #[error("the proxy {proxy} closed the connection before its tunnel")]
-    Closed {
-        /// The proxy.
-        proxy: String,
-    },
-    /// Its name found no address, or no address took a connection: the
-    /// proxy named, so that a mistyped `http_proxy` does not read as the
-    /// origin's failure.
-    #[error("the proxy {proxy} cannot be reached: {why}")]
-    Unreached {
-        /// The proxy.
-        proxy: String,
-        /// Why, as the lookup or the connection said.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a proxy opened no tunnel, said with the proxy -- never its
+    /// credentials -- and, where it answered, its status line, escaped as a
+    /// person reads it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Untunnelled {
+        /// `407`: it asks for credentials, or refused those it was given.
+        #[error(
+            "the proxy {proxy} asks for credentials, or refused those it was given: {line}; they are written into its address, `http://user:password@host:port`"
+        )]
+        Unauthorised {
+            /// The proxy.
+            proxy: String,
+            /// Its status line.
+            line: String,
+        },
+        /// Any other status that is not `2xx`.
+        #[error("the proxy {proxy} refused the tunnel: {line}")]
+        Refused {
+            /// The proxy.
+            proxy: String,
+            /// The status.
+            status: u16,
+            /// Its status line.
+            line: String,
+        },
+        /// An answer that is no head of HTTP/1.1's, or one past its limits.
+        ///
+        /// Said in the message rather than as a source: the answer reaches its
+        /// caller as a connection's failure, whose error says no source after
+        /// its own.
+        #[error("the proxy {proxy} answered no HTTP head: {why}")]
+        Statusless {
+            /// The proxy.
+            proxy: String,
+            /// Why what it sent does not read.
+            why: atomos_http::Error,
+        },
+        /// An answer whose head reads but which is no HTTP/1.1 answer the
+        /// client's machine takes: two framings, a switch, too many interim
+        /// answers.
+        #[error("the proxy {proxy} answered no HTTP/1.1: {why}")]
+        Unanswered {
+            /// The proxy.
+            proxy: String,
+            /// Why the machine refused it.
+            why: atomos_http::client::Failed,
+        },
+        /// The connection closed before the tunnel opened.
+        #[error("the proxy {proxy} closed the connection before its tunnel")]
+        Closed {
+            /// The proxy.
+            proxy: String,
+        },
+        /// Its name found no address, or no address took a connection: the
+        /// proxy named, so that a mistyped `http_proxy` does not read as the
+        /// origin's failure.
+        #[error("the proxy {proxy} cannot be reached: {why}")]
+        Unreached {
+            /// The proxy.
+            proxy: String,
+            /// Why, as the lookup or the connection said.
+            why: String,
+        },
+    }
 }
 
 impl Untunnelled {

@@ -31,14 +31,16 @@ use std::net::Ipv4Addr;
 use atomos_dns::name::{self, Name};
 use atomos_dns::svcb::{self, Params};
 
-/// Why bytes are no option 162, and where they break which rule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{fault} at byte {at}")]
-pub struct Error {
-    /// Where, from the joined option's first byte.
-    pub at: usize,
-    /// What.
-    pub fault: Fault,
+atomos_error::error! {
+    /// Why bytes are no option 162, and where they break which rule.
+    #[error("{fault} at byte {at}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// Where, from the joined option's first byte.
+        pub at: usize,
+        /// What.
+        pub fault: Fault,
+    }
 }
 
 impl Error {
@@ -49,52 +51,54 @@ impl Error {
     }
 }
 
-/// A rule of option 162 broken, by bytes read or by an instance made.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// No instance at all: the option holds one or more (section 5.1).
-    #[error("no instance")]
-    Empty,
-    /// An instance whose two bytes of length, or the data they say, run
-    /// past the option's end.
-    #[error("an instance that runs past the option's end")]
-    InstancePastEnd,
-    /// A field that runs past the end its instance's length says.
-    #[error("a field that runs past its instance's end")]
-    FieldPastInstance,
-    /// A name of no bytes, or the root: no name to authenticate the
-    /// resolver by (section 3.1.8).
-    #[error("no authentication domain name")]
-    NoName,
-    /// A name that breaks DNS's rules: a label past its length, a label of
-    /// a type DNS reserves, no root at its end, more than 255 bytes.
-    #[error("an authentication domain name that is no DNS name")]
-    Name(#[source] atomos_dns::Error),
-    /// A name with a compression pointer, which RFC 8415 section 10 does
-    /// not allow.
-    #[error("a compressed authentication domain name")]
-    NameCompressed,
-    /// A name that ends before the length said of it.
-    #[error("an authentication domain name that does not fill its length")]
-    NameNotFilled,
-    /// Addresses of no bytes where more than a name is given: an instance
-    /// that is not ADN-only names an address or more (section 3.1.8).
-    #[error("no address")]
-    NoAddress,
-    /// Addresses whose length is no multiple of four (section 5.1).
-    #[error("addresses whose length is no multiple of four")]
-    AddressLength,
-    /// Service parameters that break a rule of RFC 9460 section 2.2.
-    #[error("service parameters that are none")]
-    Parameters(#[source] atomos_dns::Error),
-    /// `ipv4hint` or `ipv6hint` among the service parameters, which the
-    /// instance's addresses supersede (section 3.1.8).
-    #[error("an address hint among the service parameters")]
-    AddressHint,
-    /// An instance, or its addresses, longer than their lengths can say:
-    /// more than 63 addresses, or more than 65,535 bytes in all.
-    #[error("an instance longer than its length can say")]
-    TooLong,
+atomos_error::error! {
+    /// A rule of option 162 broken, by bytes read or by an instance made.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Fault {
+        /// No instance at all: the option holds one or more (section 5.1).
+        #[error("no instance")]
+        Empty,
+        /// An instance whose two bytes of length, or the data they say, run
+        /// past the option's end.
+        #[error("an instance that runs past the option's end")]
+        InstancePastEnd,
+        /// A field that runs past the end its instance's length says.
+        #[error("a field that runs past its instance's end")]
+        FieldPastInstance,
+        /// A name of no bytes, or the root: no name to authenticate the
+        /// resolver by (section 3.1.8).
+        #[error("no authentication domain name")]
+        NoName,
+        /// A name that breaks DNS's rules: a label past its length, a label of
+        /// a type DNS reserves, no root at its end, more than 255 bytes.
+        #[error("an authentication domain name that is no DNS name")]
+        Name(#[source] atomos_dns::Error),
+        /// A name with a compression pointer, which RFC 8415 section 10 does
+        /// not allow.
+        #[error("a compressed authentication domain name")]
+        NameCompressed,
+        /// A name that ends before the length said of it.
+        #[error("an authentication domain name that does not fill its length")]
+        NameNotFilled,
+        /// Addresses of no bytes where more than a name is given: an instance
+        /// that is not ADN-only names an address or more (section 3.1.8).
+        #[error("no address")]
+        NoAddress,
+        /// Addresses whose length is no multiple of four (section 5.1).
+        #[error("addresses whose length is no multiple of four")]
+        AddressLength,
+        /// Service parameters that break a rule of RFC 9460 section 2.2.
+        #[error("service parameters that are none")]
+        Parameters(#[source] atomos_dns::Error),
+        /// `ipv4hint` or `ipv6hint` among the service parameters, which the
+        /// instance's addresses supersede (section 3.1.8).
+        #[error("an address hint among the service parameters")]
+        AddressHint,
+        /// An instance, or its addresses, longer than their lengths can say:
+        /// more than 63 addresses, or more than 65,535 bytes in all.
+        #[error("an instance longer than its length can say")]
+        TooLong,
+    }
 }
 
 /// One encrypted resolver: its priority, its name, and how it is reached

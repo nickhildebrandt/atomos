@@ -178,25 +178,27 @@ const GREETED: Duration = Duration::from_secs(90);
 /// How long the loop waits for a message before it looks again.
 const IDLE: Duration = Duration::from_secs(60);
 
-/// What a caller is told when it is not answered: NetworkManager by the
-/// secret agent's own names, anybody else by the bus's.
-#[derive(Debug, thiserror::Error)]
-enum Refusal {
-    /// The asker is not NetworkManager.
-    #[error("{0}")]
-    PermissionDenied(String),
-    /// The secret is not this agent's to give.
-    #[error("{0}")]
-    NoSecrets(String),
-    /// What it is asked to do, it does not do.
-    #[error("{0}")]
-    Failed(String),
-    /// A method of no interface the keyring serves.
-    #[error("the keyring serves the secret agent's interface alone")]
-    UnknownMethod,
-    /// The answer could not be made.
-    #[error("the answer could not be made")]
-    Unmade(#[from] atomos_dbus::value::Error),
+atomos_error::error! {
+    /// What a caller is told when it is not answered: NetworkManager by the
+    /// secret agent's own names, anybody else by the bus's.
+    #[derive(Debug)]
+    enum Refusal {
+        /// The asker is not NetworkManager.
+        #[error("{0}")]
+        PermissionDenied(String),
+        /// The secret is not this agent's to give.
+        #[error("{0}")]
+        NoSecrets(String),
+        /// What it is asked to do, it does not do.
+        #[error("{0}")]
+        Failed(String),
+        /// A method of no interface the keyring serves.
+        #[error("the keyring serves the secret agent's interface alone")]
+        UnknownMethod,
+        /// The answer could not be made.
+        #[error("the answer could not be made")]
+        Unmade(#[from] atomos_dbus::value::Error),
+    }
 }
 
 impl Refusal {
@@ -640,11 +642,13 @@ impl Agent {
     }
 }
 
-/// Why NetworkManager is no longer answered: the connection to the bus could
-/// not be made, or it ended or failed.
-#[derive(Debug, thiserror::Error)]
-#[error("NetworkManager is no longer answered")]
-struct Unanswered(#[source] Error);
+atomos_error::error! {
+    /// Why NetworkManager is no longer answered: the connection to the bus could
+    /// not be made, or it ended or failed.
+    #[error("NetworkManager is no longer answered")]
+    #[derive(Debug)]
+    struct Unanswered(#[source] Error);
+}
 
 /// The secret agent for as long as it lasts: [`answer`] on the bus at
 /// `address` -- the system bus where none is named -- from `secrets`, a

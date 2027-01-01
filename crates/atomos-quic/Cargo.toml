@@ -35,6 +35,7 @@ name = "network"
 # are made with (decisions 0074 and 0261): the one cryptography the crate
 # has.
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # A connection ID shown as a person reads it, in hexadecimal (decision
 # 0053); the tests' expected packets written the same way.
 atomos-hexadecimal = { workspace = true }
@@ -56,14 +57,11 @@ bytes = { workspace = true }
 # The table of an endpoint's connections, each by a handle that stays its
 # own while it lives (the adoption's record).
 slab = { workspace = true }
-thiserror = { workspace = true }
 # The ranges of packet numbers an acknowledgement names, the first two
 # held inline (the adoption's record).
 tinyvec = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The network test target's wait for its sockets or its next timer, poll(2).
 atomos-syscall = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

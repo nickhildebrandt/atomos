@@ -18,16 +18,18 @@ use std::path::Path;
 
 use gtk::prelude::*;
 
-/// What went wrong holding a tree to its golden.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The tree is not its golden, as `diff -u` shows it, or there is no
-    /// golden, or it could not be read or written.
-    #[error(transparent)]
-    Golden(#[from] atomos_testkit::golden::Error),
-    /// The view could not be recorded as a reference of the look.
-    #[error("the view could not be recorded as a reference of the look")]
-    Reference(#[source] crate::reference::Error),
+atomos_error::error! {
+    /// What went wrong holding a tree to its golden.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The tree is not its golden, as `diff -u` shows it, or there is no
+        /// golden, or it could not be read or written.
+        #[error(transparent)]
+        Golden(#[from] atomos_testkit::golden::Error),
+        /// The view could not be recorded as a reference of the look.
+        #[error("the view could not be recorded as a reference of the look")]
+        Reference(#[source] crate::reference::Error),
+    }
 }
 
 /// Holds a [`tree`] to its golden byte for byte, or, with `ATOMOS_BLESS=1`,

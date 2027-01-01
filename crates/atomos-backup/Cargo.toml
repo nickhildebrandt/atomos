@@ -46,7 +46,6 @@ atomos-version = { workspace = true }
 # 0054, §3).
 atomos-zfs = { workspace = true }
 atomos-zfs-model = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 atomos-testkit = { workspace = true }

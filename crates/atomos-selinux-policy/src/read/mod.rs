@@ -26,82 +26,85 @@ use lexer::{Kind, Lexer};
 
 pub use lexer::{MOST_DEPTH, SYMBOL_PUNCTUATION};
 
-/// A text refused: where, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the policy's text at {at}: {refused}")]
-pub struct Error {
-    /// Where the text is refused.
-    pub at: Location,
-    /// Why.
-    pub refused: Refused,
+atomos_error::error! {
+    /// A text refused: where, and why.
+    #[error("the policy's text at {at}: {refused}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// Where the text is refused.
+        pub at: Location,
+        /// Why.
+        pub refused: Refused,
+    }
 }
 
-/// Why a text is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A character CIL does not read.
-    #[error(
-        "{0:?} is no character of CIL: a symbol is ASCII letters, digits and {punctuation}",
-        punctuation = SYMBOL_PUNCTUATION
-    )]
-    Character(char),
-    /// A quoted string not closed on its line.
-    #[error("a quoted string is not closed on its line: end it with `\"`")]
-    Unquoted,
-    /// A `)` that closes nothing.
-    #[error("`)` closes no list: take it away")]
-    Unopened,
-    /// A `(` never closed.
-    #[error("this list is never closed: end it with `)`")]
-    Unclosed,
-    /// Lists nested deeper than [`MOST_DEPTH`].
-    #[error("lists nest deeper than {MOST_DEPTH} here, deeper than any statement of the policy")]
-    Depth,
-    /// A comment inside a statement.
-    #[error("a comment inside a statement: a reason stands on its own line before its statements")]
-    Comment,
-    /// A word outside every statement.
-    #[error("a word outside every statement: a statement is a list, `(keyword ...)`")]
-    Word,
-    /// A statement before the first reason.
-    #[error("a statement before any reason: begin with `; ` and the reason it is in the policy")]
-    Reasonless,
-    /// A list that is no statement.
-    #[error("this list begins with no keyword: a statement is `(keyword ...)`")]
-    Keywordless,
-    /// A policy capability libsepol does not know.
-    #[error(
-        "`{0}` is no policy capability libsepol 3.12.2 knows: name one it knows, as \
-         `network_peer_controls`"
-    )]
-    Capability(String),
-    /// A keyword of no statement of the policy's model: CIL's
-    /// conveniences, and what an image's policy may not hold.
-    #[error(
-        "`{0}` is no statement of a policy atomos writes: \
-         its model holds what its description and its base state, and nothing else"
-    )]
-    Unwritten(String),
-    /// A statement not written in its form.
-    #[error("this `{keyword}` is not written `{form}`")]
-    Form {
-        /// The statement's keyword.
-        keyword: &'static str,
-        /// Its form.
-        form: &'static str,
-    },
-    /// A port that is no number from 0 to 65535.
-    #[error("`{0}` is no port: write a number from 0 to 65535")]
-    Port(String),
-    /// A value refused by its type.
-    #[error("{0}")]
-    Value(Invalid),
-    /// A text atomos would print otherwise.
-    #[error("atomos prints this otherwise: here it prints `{0}`")]
-    Otherwise(String),
-    /// A text that goes on where atomos's print of it ends.
-    #[error("atomos's print of this policy ends here: take away what follows")]
-    Longer,
+atomos_error::error! {
+    /// Why a text is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A character CIL does not read.
+        #[error(
+            "{0:?} is no character of CIL: a symbol is ASCII letters, digits and {punctuation}", .0, punctuation = SYMBOL_PUNCTUATION
+        )]
+        Character(char),
+        /// A quoted string not closed on its line.
+        #[error("a quoted string is not closed on its line: end it with `\"`")]
+        Unquoted,
+        /// A `)` that closes nothing.
+        #[error("`)` closes no list: take it away")]
+        Unopened,
+        /// A `(` never closed.
+        #[error("this list is never closed: end it with `)`")]
+        Unclosed,
+        /// Lists nested deeper than [`MOST_DEPTH`].
+        #[error("lists nest deeper than {MOST_DEPTH} here, deeper than any statement of the policy")]
+        Depth,
+        /// A comment inside a statement.
+        #[error("a comment inside a statement: a reason stands on its own line before its statements")]
+        Comment,
+        /// A word outside every statement.
+        #[error("a word outside every statement: a statement is a list, `(keyword ...)`")]
+        Word,
+        /// A statement before the first reason.
+        #[error("a statement before any reason: begin with `; ` and the reason it is in the policy")]
+        Reasonless,
+        /// A list that is no statement.
+        #[error("this list begins with no keyword: a statement is `(keyword ...)`")]
+        Keywordless,
+        /// A policy capability libsepol does not know.
+        #[error(
+            "`{0}` is no policy capability libsepol 3.12.2 knows: name one it knows, as \
+             `network_peer_controls`"
+        )]
+        Capability(String),
+        /// A keyword of no statement of the policy's model: CIL's
+        /// conveniences, and what an image's policy may not hold.
+        #[error(
+            "`{0}` is no statement of a policy atomos writes: \
+             its model holds what its description and its base state, and nothing else"
+        )]
+        Unwritten(String),
+        /// A statement not written in its form.
+        #[error("this `{keyword}` is not written `{form}`")]
+        Form {
+            /// The statement's keyword.
+            keyword: &'static str,
+            /// Its form.
+            form: &'static str,
+        },
+        /// A port that is no number from 0 to 65535.
+        #[error("`{0}` is no port: write a number from 0 to 65535")]
+        Port(String),
+        /// A value refused by its type.
+        #[error("{0}")]
+        Value(Invalid),
+        /// A text atomos would print otherwise.
+        #[error("atomos prints this otherwise: here it prints `{0}`")]
+        Otherwise(String),
+        /// A text that goes on where atomos's print of it ends.
+        #[error("atomos's print of this policy ends here: take away what follows")]
+        Longer,
+    }
 }
 
 /// A refusal at a byte of the text, before its place is said as a line and

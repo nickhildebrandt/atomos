@@ -97,77 +97,79 @@ pub(crate) mod keys {
     pub(crate) const ALL: [&str; 6] = [NAME, ICON, ACTION, MIME_TYPE, COUNT, CHANGES];
 }
 
-/// Why an action's declaration was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A required key is not there.
-    #[error("the {FILE_ACTION} group has no key {key}")]
-    Missing {
-        /// The key.
-        key: &'static str,
-    },
-    /// A key no file action has.
-    #[error("the {FILE_ACTION} group has a key {key:?}, which no file action has")]
-    Unknown {
-        /// The key, cut to [`NAME_BYTES`].
-        key: String,
-    },
-    /// A key twice.
-    #[error("the {FILE_ACTION} group has the key {key} twice")]
-    Repeated {
-        /// The key.
-        key: &'static str,
-    },
-    /// A key's value is empty.
-    #[error("the key {key} is empty")]
-    Empty {
-        /// The key.
-        key: &'static str,
-    },
-    /// The name is longer than [`NAME_CHARACTERS`].
-    #[error("the name is longer than {NAME_CHARACTERS} characters")]
-    Long,
-    /// The name holds a control or format character, which would change
-    /// how it reads -- a line's end, a direction's override, an invisible
-    /// joiner.
-    #[error("the name holds the character U+{character:04X}, which no menu shows")]
-    Character {
-        /// The character's code point.
-        character: u32,
-    },
-    /// The action is no action's name.
-    #[error("{name:?} is no name of an action of the app's")]
-    Action {
-        /// The name, cut to [`NAME_BYTES`].
-        name: String,
-    },
-    /// The icon is no themed icon's name.
-    #[error("{name:?} is no name of a themed icon")]
-    Icon {
-        /// The name, cut to [`NAME_BYTES`].
-        name: String,
-    },
-    /// A type is no type.
-    #[error("{value:?} is no type of file")]
-    Type {
-        /// The value, cut to [`NAME_BYTES`].
-        value: String,
-    },
-    /// More than [`TYPES`] types.
-    #[error("the action names more than {TYPES} types")]
-    Types,
-    /// The count is no count.
-    #[error("{value:?} is no count of files: 1, 2-5 or 1- are")]
-    Count {
-        /// The value, cut to [`NAME_BYTES`].
-        value: String,
-    },
-    /// `Changes` is no boolean.
-    #[error("{value:?} is no boolean: true or false")]
-    Changes {
-        /// The value, cut to [`NAME_BYTES`].
-        value: String,
-    },
+atomos_error::error! {
+    /// Why an action's declaration was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A required key is not there.
+        #[error("the {FILE_ACTION} group has no key {key}")]
+        Missing {
+            /// The key.
+            key: &'static str,
+        },
+        /// A key no file action has.
+        #[error("the {FILE_ACTION} group has a key {key:?}, which no file action has")]
+        Unknown {
+            /// The key, cut to [`NAME_BYTES`].
+            key: String,
+        },
+        /// A key twice.
+        #[error("the {FILE_ACTION} group has the key {key} twice")]
+        Repeated {
+            /// The key.
+            key: &'static str,
+        },
+        /// A key's value is empty.
+        #[error("the key {key} is empty")]
+        Empty {
+            /// The key.
+            key: &'static str,
+        },
+        /// The name is longer than [`NAME_CHARACTERS`].
+        #[error("the name is longer than {NAME_CHARACTERS} characters")]
+        Long,
+        /// The name holds a control or format character, which would change
+        /// how it reads -- a line's end, a direction's override, an invisible
+        /// joiner.
+        #[error("the name holds the character U+{character:04X}, which no menu shows")]
+        Character {
+            /// The character's code point.
+            character: u32,
+        },
+        /// The action is no action's name.
+        #[error("{name:?} is no name of an action of the app's")]
+        Action {
+            /// The name, cut to [`NAME_BYTES`].
+            name: String,
+        },
+        /// The icon is no themed icon's name.
+        #[error("{name:?} is no name of a themed icon")]
+        Icon {
+            /// The name, cut to [`NAME_BYTES`].
+            name: String,
+        },
+        /// A type is no type.
+        #[error("{value:?} is no type of file")]
+        Type {
+            /// The value, cut to [`NAME_BYTES`].
+            value: String,
+        },
+        /// More than [`TYPES`] types.
+        #[error("the action names more than {TYPES} types")]
+        Types,
+        /// The count is no count.
+        #[error("{value:?} is no count of files: 1, 2-5 or 1- are")]
+        Count {
+            /// The value, cut to [`NAME_BYTES`].
+            value: String,
+        },
+        /// `Changes` is no boolean.
+        #[error("{value:?} is no boolean: true or false")]
+        Changes {
+            /// The value, cut to [`NAME_BYTES`].
+            value: String,
+        },
+    }
 }
 
 /// What an action does to the files it is handed, and so what the

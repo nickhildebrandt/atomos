@@ -82,15 +82,17 @@ pub use profiles::{
     Address, Declared, File, Peer, Place, Routing, Tunnel, Unbound, Wlan, profiles, with_peer,
 };
 
-/// A settings file refused, and where in it.
-#[derive(Debug, thiserror::Error)]
-#[error("{}{error}", position.map_or_default(|(line, column)| format!("{line}:{column}: ")))]
-pub struct Refused {
-    /// The line and column of what the refusal is about, when it is about one
-    /// place. A file that does not parse says its own place in the error.
-    pub position: Option<(u64, u64)>,
-    /// What is wrong.
-    pub error: Error,
+atomos_error::error! {
+    /// A settings file refused, and where in it.
+    #[error("{}{error}", position.map_or_default(|(line, column)| format!("{line}:{column}: ")))]
+    #[derive(Debug)]
+    pub struct Refused {
+        /// The line and column of what the refusal is about, when it is about one
+        /// place. A file that does not parse says its own place in the error.
+        pub position: Option<(u64, u64)>,
+        /// What is wrong.
+        pub error: Error,
+    }
 }
 
 impl Refused {

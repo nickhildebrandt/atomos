@@ -70,7 +70,6 @@ atomos-varlink = { workspace = true }
 # What the program says to `--version` (decision 0068).
 atomos-version = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The harness of the program's test, which runs itself again in namespaces

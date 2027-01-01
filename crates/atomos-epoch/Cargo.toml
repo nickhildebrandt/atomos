@@ -34,7 +34,6 @@ atomos-graph = { workspace = true }
 # The reverse domain of atomos's namespace, spelled once: what an include
 # of a Varlink interface's file names (decision 0319).
 atomos-namespace = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

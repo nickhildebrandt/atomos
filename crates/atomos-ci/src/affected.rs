@@ -249,86 +249,89 @@ impl Reached {
     }
 }
 
-/// Why the crates a change reaches could not be said.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The change has no base to compare with.
-    #[error(transparent)]
-    Baseless(#[from] base::Baseless),
-    /// Git could not say what changed, or which files the crates hold.
-    #[error("Git could not say what changed since the base, or what the crates hold")]
-    Git(#[from] repository::Error),
-    /// Cargo could not say the workspace's crates.
-    #[error("cargo could not say the workspace's crates")]
-    Members(#[from] metadata::Error),
-    /// Cargo could not say the tree's resolved graph: a lock that lags its
-    /// manifests, a manifest it refuses.
-    #[error("cargo could not say what the tree resolves")]
-    Graph(#[source] metadata::Error),
-    /// The tree's workspace manifest could not be read.
-    #[error("the workspace's manifest {} could not be read", path.display())]
-    Unopened {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The workspace's manifest, the base's or the tree's, is no TOML.
-    #[error("the workspace's manifest, the base's or the tree's, is no TOML")]
-    Manifest(#[source] atomos_cargo_workspace::Error),
-    /// A crate's Rust file is none the compiler lexes.
-    #[error("{path} is no Rust the compiler lexes: {why}")]
-    Unread {
-        /// The file, from the root.
-        path: String,
-        /// What the lexer said.
-        why: String,
-    },
-    /// Places that name the repository's root, or climb to it from their
-    /// crate, each `<file>:<line>`.
-    #[error(
-        "{} names the repository's root, or climbs to it: name the paths it reads beneath it, \
-         so that a change to one tests it (M0.27)",
-        .0.join(", ")
-    )]
-    Rooted(Vec<String>),
-    /// The selection's event could not be written as JSON.
-    #[error("the selection's event could not be written as JSON")]
-    Unsaid(#[source] atomos_json::Error),
+atomos_error::error! {
+    /// Why the crates a change reaches could not be said.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The change has no base to compare with.
+        #[error(transparent)]
+        Baseless(#[from] base::Baseless),
+        /// Git could not say what changed, or which files the crates hold.
+        #[error("Git could not say what changed since the base, or what the crates hold")]
+        Git(#[from] repository::Error),
+        /// Cargo could not say the workspace's crates.
+        #[error("cargo could not say the workspace's crates")]
+        Members(#[from] metadata::Error),
+        /// Cargo could not say the tree's resolved graph: a lock that lags its
+        /// manifests, a manifest it refuses.
+        #[error("cargo could not say what the tree resolves")]
+        Graph(#[source] metadata::Error),
+        /// The tree's workspace manifest could not be read.
+        #[error("the workspace's manifest {} could not be read", path.display())]
+        Unopened {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The workspace's manifest, the base's or the tree's, is no TOML.
+        #[error("the workspace's manifest, the base's or the tree's, is no TOML")]
+        Manifest(#[source] atomos_cargo_workspace::Error),
+        /// A crate's Rust file is none the compiler lexes.
+        #[error("{path} is no Rust the compiler lexes: {why}")]
+        Unread {
+            /// The file, from the root.
+            path: String,
+            /// What the lexer said.
+            why: String,
+        },
+        /// Places that name the repository's root, or climb to it from their
+        /// crate, each `<file>:<line>`.
+        #[error(
+            "{} names the repository's root, or climbs to it: name the paths it reads beneath it, \
+             so that a change to one tests it (M0.27)", .0.join(", ")
+        )]
+        Rooted(Vec<String>),
+        /// The selection's event could not be written as JSON.
+        #[error("the selection's event could not be written as JSON")]
+        Unsaid(#[source] atomos_json::Error),
+    }
 }
 
-/// Why the base's graph could not be read, said in [`Why::Unresolved`].
-#[derive(Debug, thiserror::Error)]
-pub enum Unbased {
-    /// The place could not be made, or its lock opened.
-    #[error("{} could not be made or locked", place.display())]
-    Unlocked {
-        /// The place.
-        place: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Another run holds the place.
-    #[error("another run holds {}", .0.display())]
-    Held(PathBuf),
-    /// Git could not lay the base's tree out.
-    #[error("the base's tree could not be laid out")]
-    Unlaid(#[source] repository::Error),
-    /// Cargo could not say the base's graph, with why its lock could not
-    /// be fetched first, where it could not.
-    #[error(
-        "cargo could not say the base's graph{}",
-        fetched.as_ref().map_or_default(|why| format!(" after its lock could not be fetched ({why})"))
-    )]
-    Graph {
-        /// Why `cargo fetch` of the base's lock failed, where it did.
-        fetched: Option<String>,
-        /// Why the graph could not be said.
-        #[source]
-        source: metadata::Error,
-    },
+atomos_error::error! {
+    /// Why the base's graph could not be read, said in [`Why::Unresolved`].
+    #[derive(Debug)]
+    pub enum Unbased {
+        /// The place could not be made, or its lock opened.
+        #[error("{} could not be made or locked", place.display())]
+        Unlocked {
+            /// The place.
+            place: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Another run holds the place.
+        #[error("another run holds {}", .0.display())]
+        Held(PathBuf),
+        /// Git could not lay the base's tree out.
+        #[error("the base's tree could not be laid out")]
+        Unlaid(#[source] repository::Error),
+        /// Cargo could not say the base's graph, with why its lock could not
+        /// be fetched first, where it could not.
+        #[error(
+            "cargo could not say the base's graph{}",
+            fetched.as_ref().map_or_default(|why| format!(" after its lock could not be fetched ({why})"))
+        )]
+        Graph {
+            /// Why `cargo fetch` of the base's lock failed, where it did.
+            fetched: Option<String>,
+            /// Why the graph could not be said.
+            #[source]
+            source: metadata::Error,
+        },
+    }
 }
 
 /// The repository path `text`, a literal of the file `source` of the crate

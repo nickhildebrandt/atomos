@@ -114,58 +114,60 @@ const POLL: Duration = Duration::from_millis(10);
 /// says why it stopped.
 const LOG_TAIL: usize = 4096;
 
-/// What went wrong starting or ending the display.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The runtime directory, or a file in it, could not be made.
-    #[error("the display's runtime directory could not be made")]
-    Directory(#[source] io::Error),
-    /// A program could not be started.
-    #[error("{program} could not be started: install it (ci/host-setup.sh)")]
-    Start {
-        /// The program.
-        program: &'static str,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// A program ended before its socket appeared.
-    #[error("{program} ended before it listened, {status}; it said: {said}")]
-    Ended {
-        /// The program.
-        program: &'static str,
-        /// How it ended.
-        status: std::process::ExitStatus,
-        /// The end of its log, which goes with the display's directory.
-        said: String,
-    },
-    /// A program's socket did not appear in time.
-    #[error("{program} did not listen within {waited:?}; it said: {said}")]
-    Silent {
-        /// The program.
-        program: &'static str,
-        /// How long the harness waited.
-        waited: Duration,
-        /// The end of its log, which goes with the display's directory.
-        said: String,
-    },
-    /// Whether a program was still running could not be asked.
-    #[error("whether a program of the display still runs could not be asked")]
-    Wait(#[source] io::Error),
-    /// The runtime directory could not be taken away, and is left where it
-    /// is.
-    #[error("the display's runtime directory {} could not be removed", directory.display())]
-    Removal {
-        /// The directory.
-        directory: PathBuf,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// The look's references were asked for wrongly, or the session's
-    /// faces are missing.
-    #[error("the display cannot draw as the person's session draws")]
-    Reference(#[from] crate::reference::Error),
+atomos_error::error! {
+    /// What went wrong starting or ending the display.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The runtime directory, or a file in it, could not be made.
+        #[error("the display's runtime directory could not be made")]
+        Directory(#[source] io::Error),
+        /// A program could not be started.
+        #[error("{program} could not be started: install it (ci/host-setup.sh)")]
+        Start {
+            /// The program.
+            program: &'static str,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// A program ended before its socket appeared.
+        #[error("{program} ended before it listened, {status}; it said: {said}")]
+        Ended {
+            /// The program.
+            program: &'static str,
+            /// How it ended.
+            status: std::process::ExitStatus,
+            /// The end of its log, which goes with the display's directory.
+            said: String,
+        },
+        /// A program's socket did not appear in time.
+        #[error("{program} did not listen within {waited:?}; it said: {said}")]
+        Silent {
+            /// The program.
+            program: &'static str,
+            /// How long the harness waited.
+            waited: Duration,
+            /// The end of its log, which goes with the display's directory.
+            said: String,
+        },
+        /// Whether a program was still running could not be asked.
+        #[error("whether a program of the display still runs could not be asked")]
+        Wait(#[source] io::Error),
+        /// The runtime directory could not be taken away, and is left where it
+        /// is.
+        #[error("the display's runtime directory {} could not be removed", directory.display())]
+        Removal {
+            /// The directory.
+            directory: PathBuf,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// The look's references were asked for wrongly, or the session's
+        /// faces are missing.
+        #[error("the display cannot draw as the person's session draws")]
+        Reference(#[from] crate::reference::Error),
+    }
 }
 
 /// A running headless display and its session bus.

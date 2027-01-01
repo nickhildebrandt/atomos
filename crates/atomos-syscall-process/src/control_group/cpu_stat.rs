@@ -12,11 +12,13 @@
 
 use crate::process::ProcessorTime;
 
-/// Why a text is no `cpu.stat` this reader can take: the kernel never
-/// writes it so, and a test or a fuzzer may.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct Error(String);
+atomos_error::error! {
+    /// Why a text is no `cpu.stat` this reader can take: the kernel never
+    /// writes it so, and a test or a fuzzer may.
+    #[error("{0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error(String);
+}
 
 /// The processor time `text` says: its `user_usec` and `system_usec`, the
 /// microseconds the group's processes spent in user mode and in the kernel

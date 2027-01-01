@@ -49,18 +49,20 @@ pub const CONSOLE_REQUESTS: std::ops::Range<u32> = 0x5600..0x5700;
 pub const REFUSED: &str = "the consoles are switched by logind alone: a request of the console's \
                            own kind (VT_ACTIVATE among them) ends the compositor";
 
-/// Why the compositor did not put itself under its filter.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The table of system calls names no `ioctl`.
-    #[error("the compositor's filter names a call the table does not")]
-    Unknown(#[from] Unknown),
-    /// `no_new_privs`, which a filter needs, was refused.
-    #[error("no_new_privs was refused")]
-    NoNewPrivs(#[source] Errno),
-    /// The kernel refused the filter.
-    #[error("the kernel refused the filter against switching the consoles")]
-    Filter(#[source] Errno),
+atomos_error::error! {
+    /// Why the compositor did not put itself under its filter.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The table of system calls names no `ioctl`.
+        #[error("the compositor's filter names a call the table does not")]
+        Unknown(#[from] Unknown),
+        /// `no_new_privs`, which a filter needs, was refused.
+        #[error("no_new_privs was refused")]
+        NoNewPrivs(#[source] Errno),
+        /// The kernel refused the filter.
+        #[error("the kernel refused the filter against switching the consoles")]
+        Filter(#[source] Errno),
+    }
 }
 
 /// The filter: an `ioctl` of the console's kind ([`CONSOLE_REQUESTS`])

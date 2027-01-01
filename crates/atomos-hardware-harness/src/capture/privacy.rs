@@ -519,15 +519,17 @@ pub struct Finding {
     pub offset: usize,
 }
 
-/// An identifier no pattern can tell apart from other bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a {} of the machine is written in fewer than {SHORTEST} bytes, too few to be told apart from any other bytes",
-    kind.word()
-)]
-pub struct Unsearchable {
-    /// Its kind.
-    pub kind: Kind,
+atomos_error::error! {
+    /// An identifier no pattern can tell apart from other bytes.
+    #[error(
+        "a {} of the machine is written in fewer than {SHORTEST} bytes, too few to be told apart from any other bytes",
+        kind.word()
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unsearchable {
+        /// Its kind.
+        pub kind: Kind,
+    }
 }
 
 /// The check: every pattern of every identifier of the machine.

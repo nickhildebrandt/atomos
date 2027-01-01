@@ -16,31 +16,33 @@ pub const MAXIMUM_QUESTION: usize = 4 + 1 + 4 * SEARCH_CHARACTERS;
 /// The characters of an expression at most: the search's budget's.
 const SEARCH_CHARACTERS: usize = crate::budget::Limits::search().input_characters;
 
-/// A question that does not read, or could not be asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// More bytes than [`MAXIMUM_QUESTION`].
-    #[error("a question of {0} bytes, more than {MAXIMUM_QUESTION}")]
-    Long(usize),
-    /// Bytes that are no UTF-8.
-    #[error("a question that is no UTF-8")]
-    Encoding,
-    /// No line feed after the radix.
-    #[error("a question without its radix's line")]
-    Unparted,
-    /// A radix that is not one character, or is a letter, a digit, white
-    /// space or a control character.
-    #[error("a radix that is no one mark: {0:?}")]
-    Radix(String),
-    /// An expression of no character but white space.
-    #[error("an empty expression")]
-    Empty,
-    /// An expression longer than the search's budget allows.
-    #[error("an expression of {0} characters, more than {SEARCH_CHARACTERS}")]
-    Expression(usize),
-    /// An expression with a control character, a line feed among them.
-    #[error("an expression with a control character")]
-    Control,
+atomos_error::error! {
+    /// A question that does not read, or could not be asked.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// More bytes than [`MAXIMUM_QUESTION`].
+        #[error("a question of {0} bytes, more than {MAXIMUM_QUESTION}")]
+        Long(usize),
+        /// Bytes that are no UTF-8.
+        #[error("a question that is no UTF-8")]
+        Encoding,
+        /// No line feed after the radix.
+        #[error("a question without its radix's line")]
+        Unparted,
+        /// A radix that is not one character, or is a letter, a digit, white
+        /// space or a control character.
+        #[error("a radix that is no one mark: {0:?}")]
+        Radix(String),
+        /// An expression of no character but white space.
+        #[error("an empty expression")]
+        Empty,
+        /// An expression longer than the search's budget allows.
+        #[error("an expression of {0} characters, more than {SEARCH_CHARACTERS}")]
+        Expression(usize),
+        /// An expression with a control character, a line feed among them.
+        #[error("an expression with a control character")]
+        Control,
+    }
 }
 
 /// A question: an expression and the radix it is answered with.
