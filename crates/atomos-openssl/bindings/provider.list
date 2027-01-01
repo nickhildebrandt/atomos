@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The C symbols of OpenSSL 3.5 that src/raw/ffi/provider.rs declares, the
+# subject `provider` of the binding (decision 0422 section 3.8): what a
+# provider of atomos's own needs -- the dispatch and callback types of a key
+# management and a signature, the OSSL_* constants and parameters they read
+# and write, the asynchronous jobs a signature pauses (ASYNC_*, and libssl's
+# SSL_MODE_ASYNC and its kin), and ERR_new with the two that follow it -- and
+# the types their declarations name that bindings.list does not. One per
+# line, sorted (C locale), nothing else but a comment giving the reason a
+# symbol is held for a test alone; every symbol is this list's or
+# bindings.list's, never both. bindgen is given exactly this list, with
+# bindings.list's blocked (the command is in the file's header). A symbol is
+# added here, never written into the file by hand.
+ASYNC_JOB
+ASYNC_WAIT_CTX
+ASYNC_WAIT_CTX_clear_fd
+ASYNC_WAIT_CTX_set_wait_fd
+ASYNC_get_current_job
+ASYNC_get_wait_ctx
+ASYNC_pause_job
+ASYNC_set_mem_functions
+ASYNC_stack_alloc_fn
+ASYNC_stack_free_fn
+ERR_LIB_USER
+ERR_new
+ERR_set_debug
+ERR_set_error
+# A test alone calls the next: how OpenSSL reads a forwarded key's
+# default digest (`forwarding`).
+EVP_PKEY_get_default_digest_name
+OSSL_ALGORITHM
+OSSL_CORE_HANDLE
+OSSL_FUNC_KEYMGMT_FREE
+OSSL_FUNC_KEYMGMT_GETTABLE_PARAMS
+OSSL_FUNC_KEYMGMT_GET_PARAMS
+OSSL_FUNC_KEYMGMT_HAS
+OSSL_FUNC_KEYMGMT_IMPORT
+OSSL_FUNC_KEYMGMT_IMPORT_TYPES
+OSSL_FUNC_KEYMGMT_MATCH
+OSSL_FUNC_KEYMGMT_NEW
+OSSL_FUNC_KEYMGMT_QUERY_OPERATION_NAME
+OSSL_FUNC_PROVIDER_QUERY_OPERATION
+OSSL_FUNC_SIGNATURE_DIGEST_SIGN
+OSSL_FUNC_SIGNATURE_DIGEST_SIGN_INIT
+OSSL_FUNC_SIGNATURE_FREECTX
+OSSL_FUNC_SIGNATURE_NEWCTX
+OSSL_FUNC_keymgmt_free_fn
+OSSL_FUNC_keymgmt_get_params_fn
+OSSL_FUNC_keymgmt_gettable_params_fn
+OSSL_FUNC_keymgmt_has_fn
+OSSL_FUNC_keymgmt_import_fn
+OSSL_FUNC_keymgmt_import_types_fn
+OSSL_FUNC_keymgmt_match_fn
+OSSL_FUNC_keymgmt_new_fn
+OSSL_FUNC_keymgmt_query_operation_name_fn
+OSSL_FUNC_provider_query_operation_fn
+OSSL_FUNC_signature_digest_sign_fn
+OSSL_FUNC_signature_digest_sign_init_fn
+OSSL_FUNC_signature_freectx_fn
+OSSL_FUNC_signature_newctx_fn
+OSSL_KEYMGMT_SELECT_DOMAIN_PARAMETERS
+OSSL_KEYMGMT_SELECT_PRIVATE_KEY
+OSSL_KEYMGMT_SELECT_PUBLIC_KEY
+OSSL_LIB_CTX_new
+OSSL_OP_KEYMGMT
+OSSL_OP_SIGNATURE
+OSSL_PARAM_INTEGER
+OSSL_PARAM_OCTET_STRING
+OSSL_PARAM_UTF8_STRING
+OSSL_PARAM_get_octet_string_ptr
+OSSL_PARAM_get_utf8_string_ptr
+OSSL_PARAM_locate
+OSSL_PARAM_set_int
+OSSL_PARAM_set_octet_string
+OSSL_PARAM_set_utf8_string
+OSSL_PROVIDER
+OSSL_PROVIDER_add_builtin
+OSSL_PROVIDER_load
+OSSL_provider_init_fn
+SSL_CTRL_CLEAR_MODE
+SSL_ERROR_WANT_ASYNC
+SSL_MODE_ASYNC
+SSL_get_all_async_fds
+SSL_is_init_finished
+SSL_waiting_for_async
+async_job_st
+async_wait_ctx_st
+ossl_algorithm_st
+ossl_core_handle_st
+ossl_provider_st

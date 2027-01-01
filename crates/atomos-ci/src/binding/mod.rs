@@ -313,7 +313,9 @@ pub const BINDINGS: &[Binding] = &[
         enumerators: Enumerators::Prefixed,
         macros: Macros::Signed,
         precondition: "OS-1",
-        subjects: &[],
+        // A provider of atomos's own and the asynchronous jobs its
+        // signatures pause (forwardingkey), apart from the rest.
+        subjects: &["provider"],
     },
     // Linux-PAM's, which atomos-login alone depends on (decision 0039).
     Binding {
