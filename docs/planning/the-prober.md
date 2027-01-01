@@ -155,9 +155,12 @@ on a network SSH does not answer on, a route from the DMZ to the private
 network, an answer for an address nobody holds — and the prober has to fail
 all four: a checker that answered everything with yes would otherwise pass.
 
-**As a device** (Q-159): for each device whose file the build wrote into the
-keys directory, the prober makes its tunnel's interface on the side the
-internet is, as the file says -- at the machine's address there rather than
+**As a device** (Q-159): for each device it is handed -- one lent with
+`--peer`, or one the project writes by the key the test world makes for its
+name (Q-251), with the preshared key the test's copy of the vault holds for
+it; no build writes a device's file any longer (D-20261229-2152-19,
+amended 2026-12-31) --, the prober makes its tunnel's interface on the side the
+internet is, as its line says -- at the machine's address there rather than
 the name it gives, which only the world's DNS could say -- moves it into a
 namespace of the device's own, and asks through it whether its handshake with
 the machine is made (`wireguard:joined`) and, for a whole tunnel, whether the

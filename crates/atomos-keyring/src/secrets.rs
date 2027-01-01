@@ -17,12 +17,36 @@ pub const TABLE: &str = "/etc/atomos/secrets";
 
 /// The settings and keys a profile leaves to an agent, by NetworkManager's
 /// names: a PPPoE password, a WLAN's passphrase, a `WireGuard` access's
-/// private key.
+/// private key -- and, beside these, each foreign peer's preshared key
+/// ([`PEER`], [`PRESHARED`]).
 const LEFT_TO_AN_AGENT: [(&str, &str); 3] = [
     ("pppoe", "password"),
     ("802-11-wireless-security", "psk"),
     ("wireguard", "private-key"),
 ];
+
+/// How NetworkManager names a `WireGuard` peer's setting in a profile, its
+/// public key after it: where a foreign device's preshared key is
+/// (decision 0066), which NetworkManager asks for with the access's
+/// private key, in the `wireguard` setting's `peers`.
+pub const PEER: &str = "wireguard-peer.";
+
+/// The key a peer's preshared key is under, in its setting.
+pub const PRESHARED: &str = "preshared-key";
+
+/// The public key of the peer whose setting `setting` is, where it is a
+/// `WireGuard` peer's: 44 characters of base64, the last `=`, as
+/// NetworkManager's keyfile writes it.
+#[must_use]
+pub fn peer_of(setting: &str) -> Option<&str> {
+    setting.strip_prefix(PEER).filter(|public| {
+        public.len() == 44
+            && public.ends_with('=')
+            && public[..43]
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'+' || b == b'/')
+    })
+}
 
 /// One secret NetworkManager may ask for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,9 +104,11 @@ pub fn read(text: &str) -> Result<Table, Malformed> {
         if network.is_empty() || network.chars().any(char::is_whitespace) {
             return Err(malformed("a network's name second"));
         }
-        let Some(&(_, key)) = LEFT_TO_AN_AGENT
+        let Some(key) = LEFT_TO_AN_AGENT
             .iter()
             .find(|&&(known, known_key)| known == setting && known_key == key)
+            .map(|&(_, key)| key)
+            .or_else(|| (peer_of(setting).is_some() && key == PRESHARED).then_some(PRESHARED))
         else {
             return Err(malformed(
                 "a setting and its key that a profile leaves to an agent",
@@ -124,6 +150,9 @@ mod tests {
 
     const UUID: &str = "0f4e3c2a-1b2c-8d3e-9f40-112233445566";
 
+    /// A peer's public key, with a slash and a plus in it.
+    const PHONE: &str = "A/XkExx6MBEb8xo1qz06XPX6fpOQPIY9wPIPjPEHXwM=";
+
     #[test]
     fn a_table_gives_each_secret_by_its_profile_and_setting() {
         let table = read(&format!(
@@ -131,10 +160,25 @@ mod tests {
              {UUID}\texternal\tpppoe\tpassword\tisp\n\
              \n\
              0f4e3c2a-1b2c-8d3e-9f40-aabbccddeeff\tguests\t802-11-wireless-security\tpsk\twlan\n\
-             0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa\tvpn\twireguard\tprivate-key\twireguard_vpn\n"
+             0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa\tvpn\twireguard\tprivate-key\twireguard_vpn\n\
+             0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa\tvpn\twireguard-peer.{PHONE}\tpreshared-key\t\
+             wireguard_preshared_vpn_phone\n"
         ))
         .unwrap_or_else(|why| panic!("{why}"));
-        assert_eq!(table.len(), 3);
+        assert_eq!(table.len(), 4);
+        // A foreign peer's preshared key, by the group NetworkManager
+        // writes the peer in.
+        assert_eq!(
+            table.get(&(
+                "0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa".to_owned(),
+                format!("wireguard-peer.{PHONE}")
+            )),
+            Some(&Secret {
+                network: "vpn".to_owned(),
+                key: "preshared-key",
+                entry: "wireguard_preshared_vpn_phone".to_owned(),
+            })
+        );
         assert_eq!(
             table.get(&(
                 "0f4e3c2a-1b2c-8d3e-9f40-ffeeddccbbaa".to_owned(),
@@ -192,6 +236,28 @@ mod tests {
             ),
             (
                 format!("{UUID}\texternal\tpppoe\tpsk\tisp"),
+                "leaves to an agent",
+            ),
+            (
+                format!("{UUID}\tvpn\twireguard-peer.{PHONE}\tprivate-key\tvpn"),
+                "leaves to an agent",
+            ),
+            (
+                format!("{UUID}\tvpn\twireguard\tpreshared-key\tvpn"),
+                "leaves to an agent",
+            ),
+            (
+                format!(
+                    "{UUID}\tvpn\twireguard-peer.{}\tpreshared-key\tvpn",
+                    PHONE.get(..43).expect("44 characters")
+                ),
+                "leaves to an agent",
+            ),
+            (
+                format!(
+                    "{UUID}\tvpn\twireguard-peer.{}!=\tpreshared-key\tvpn",
+                    PHONE.get(..42).expect("44 characters")
+                ),
                 "leaves to an agent",
             ),
             (

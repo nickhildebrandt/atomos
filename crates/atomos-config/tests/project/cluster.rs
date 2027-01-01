@@ -1269,8 +1269,8 @@ fn an_access_on_a_member_is_refused_on_the_port_the_pods_tunnel_answers_on() {
     let project = LAB
         .replace(
             "    internet: none\n",
-            "    internet: none\n    vlan: 9\n    wireguard:\n      peers:\n        - name: \
-             phone\n          address: 10.9.1.200\n          key: generate\n  - name: uplink\n    \
+            "    internet: none\n    vlan: 9\n    vpn:\n      peers:\n        - name: \
+             phone\n          address: 10.9.1.200\n          key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: uplink\n    \
              internet: exposed\n",
         )
         .replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:");

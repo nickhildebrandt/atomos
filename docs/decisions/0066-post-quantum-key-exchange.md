@@ -29,7 +29,9 @@ atomos devices alone);
 the coordinator's ruling of 2026-12-29 16:17 on norms-r1 (D1) -- atomos's
 TLS profile is the application profile RFC 9846 section 9.1 allows, so no
 `TLS_AES_128_GCM_SHA256` and no `secp256r1` where it serves
-([amendment of 2026-12-30](#amendment-2026-12-30-block-normeditions2-the-edition-of-rfc-9846-and-the-application-profile))
+([amendment of 2026-12-30](#amendment-2026-12-30-block-normeditions2-the-edition-of-rfc-9846-and-the-application-profile));
+01-wireguardpeers of 2026-12-31 (an external peer's preshared key kept by
+`atomos vpn add`, R-50's sentence below)
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** chrony is in no image and no test. Its two rows below -- the NTS key exchange held to X25519 and the NTS client a named exception, both for GnuTLS without ML-KEM -- end: the time service's NTS client (`tls::NtsClient`) and server (`tls::NtsServer`) are OpenSSL's, offer and agree the hybrid X25519MLKEM768 first, and `time:nts_audited` holds the server to it as every TLS server of atomos's is held. The rows stay as the record of 2026-12-13; the one exception left outside OpenSSL is the kiosk's Chromium.
 
@@ -290,6 +292,18 @@ meets this record's groups is for the adoption's roadmap row to settle.*
   (F34, "hybrid everywhere"): a random preshared key per pair of peers,
   through the vault, in both peers' files and an external peer's, built
   by roadmap M4.22.*
+  *Amended 2026-12-31 (01-wireguardpeers; D-20261229-2152-19,
+  D-20261222-2218): no peer has a file any build writes. An external
+  peer's preshared key is made by `atomos vpn add` with the device's
+  configuration -- or read from a file or standard input where the
+  device's side made it, never an argument -- kept in the project's vault
+  as `wireguard_preshared_<network>_<device>`, shown once in the
+  configuration and nowhere else, and given to NetworkManager by the
+  keyring's secret agent (`preshared-key-flags=1`, decision 0032): in no
+  image, build record or profile in the clear. Between atomos devices the
+  vault holds none: their pair's key is derived from the link
+  attestation (D-20261222-2218). Roadmap M21.25 moves its delivery with
+  the agent.*
 - The internal CA's algorithm (M4.13).
 
 ## What checks it

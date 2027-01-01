@@ -22,26 +22,48 @@ An access is one of two kinds, by the network it names:
   peer as it reaches any neighbour. Whatever reaches the network's openings and
   routes from the wire reaches them from the tunnel.
 
-A device whose key is `generate` has its pair made by the build and is handed
-a file to join with ([below](#a-device-whose-key-is-generate)).
+A foreign device -- a phone, a sensor, a camera, a branch office's router --
+is an entry of its network's `peers` in the project: its name, its address,
+its public key and its `tunnel`, and nothing else
+(D-20261229-2152-19). It is added, changed and
+removed only as the project is changed, and reaches the router as every
+version does: no act at run time, no register's admission and no directory
+of devices lets one in. Its private half is its own: the device makes its
+pair and its administrator writes the public half, or, where it cannot,
+`atomos vpn add` makes the pair in memory, writes the public half and shows
+the device's configuration once
+([below](#a-foreign-devices-configuration)). No build makes or keeps a
+device's pair, and `key: generate` is refused where it is written.
+
+**The dynamic way is a person's own profile alone** (D-20261229-2152-19): a
+VPN access given at run time exists only as a person's own profile of
+Identity (46-runtimekinds), and a person sponsored into Identity (Q-587,
+decision 0096) gets no network access by being sponsored, nor sponsors
+another device's. The router's
+access holds the project's `peers` (foreign devices by their public keys;
+atomos machines by their link attestation), atomos devices' own profiles
+proved by the link attestation, and persons' profiles of Identity: nothing
+else admits a device.
 
 **In a project** (round 15) the access is the network's, declared once with
-it in `atomos.project.yaml` — `wireguard:` with its `port` and `peers` under
-the network — and its end is the network's provider: that machine's build is
+it in `atomos.project.yaml` — `vpn:` with its `port` and `peers` under
+the network, the noun of `atomos vpn add` and `remove` (the coordinator's
+ruling of 2026-12-31 12:2x; `wireguard:`, its word before, is refused as a
+key nobody knows) — and its end is the network's provider: that machine's build is
 given the access as if its own file had a `wireguard` block naming the
 network, and a machine's file may not declare one. Every line of it is the
 project file's, and a refusal or a claim says so
-(`atomos.project.yaml: networks.wireguard.peers.address:14:20`). The server's key
+(`atomos.project.yaml: networks.vpn.peers.address:14:20`). The server's key
 is the project's secret, `wireguard_<network>`, which the provider's build
 makes into the project's vault where it lacks it, and whose public half it
 writes beside the project, `atomos.project.keys/wireguard-<network>.pub`
 ([the CLI](../../manual/src/concepts/what-a-build-delivers.md)); `atomos key rotate wireguard
 --of <network>` makes it anew. The provider's own vault holds it, and no
 other machine's. A tunnel no machine ends is refused:
-a network with `wireguard` that no machine of the project provides is a
-contradiction at the tunnel's first line, below `wireguard:` -- its peers
+a network with `vpn` that no machine of the project provides is a
+contradiction at the tunnel's first line, below `vpn:` -- its peers
 would reach nothing, and nothing would check them. Give the network a
-provider, or take `wireguard` out
+provider, or take `vpn` out
 ([projects](../planning/projects.md#wireguard)).
 
 **A link between two sites** (round 15, [Q-274](../QUESTIONS.md)) is the
@@ -86,12 +108,12 @@ so, until the project's test boots the other end beside it.
 networks:
   - name: vpn
     range: 10.99.0.0/24
-    wireguard:
+    vpn:
       port: 51821
       peers:
         - name: sensor-hall
           address: 10.99.0.2
-          key: generate
+          key: UTxqslSIDar7BGF0jwxxIqSh23hvJ/xAESX4p0r+etU=
 ```
 
 Three parts of the build make an access, and this module is the smallest:
@@ -122,13 +144,13 @@ refused, as a tunnel the project's network does not say.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `networks.wireguard` | block | none | The access to the network it is under |
-| `networks.wireguard.port` | 1–65535 | 51820 | The UDP port it answers on from the exposed network |
-| `networks.wireguard.peers` | list, at least one | required | The devices that may join |
-| `networks.wireguard.peers.name` | `a-z`, `0-9`, `-`, 1–63, a letter first | required | What the device is called in the build's files and in the claims |
-| `networks.wireguard.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
-| `networks.wireguard.peers.key` | base64 public key, or `generate` | required | The device's public half as `wg pubkey` prints it; or `generate`, for a pair the build makes and a file it hands the device (Q-158) |
-| `networks.wireguard.peers.tunnel` | `split` \| `full` | none: a choice | What the device sends through the tunnel: what its network reaches through the machine, or everything, the machine its way out (Q-197) -- which needs a route from its network to the public one it is let along, or is refused. For a device whose key is written, its own file is the device's to write; the machine's side is the route. A choice written on every peer; `split` is recommended (decision 0100) |
+| `networks.vpn` | block | none | The access to the network it is under |
+| `networks.vpn.port` | 1–65535 | 51820 | The UDP port it answers on from the exposed network |
+| `networks.vpn.peers` | list, at least one | required | The devices that may join |
+| `networks.vpn.peers.name` | `a-z`, `0-9`, `-`, 1–63, a letter first | required | What the device is called in what the machine says, in the claims and in its preshared key's vault entry |
+| `networks.vpn.peers.address` | IPv4 address | required | Its one address on the network: the one it may send from, and the one the network's rules know it by |
+| `networks.vpn.peers.key` | base64 public key | required | The device's public half as `wg pubkey` prints it: the one it made, or the one `atomos vpn add` made and wrote. `generate` is refused: no build makes a device's pair (D-20261229-2152-19, Q-487) |
+| `networks.vpn.peers.tunnel` | `split` \| `full` | none: a choice | What the device sends through the tunnel: what its network reaches through the machine, or everything, the machine its way out (Q-197) -- which needs a route from its network to the public one it is let along, or is refused. The device's own configuration says it; the machine's side is the route. A choice written on every peer; `split` is recommended (decision 0100) |
 
 The server's key is not a field. It is the project vault's entry
 `wireguard_<network>`, made once by [the build](../../manual/src/concepts/what-a-build-delivers.md)
@@ -137,19 +159,20 @@ beside the project as `atomos.project.keys/wireguard-<network>.pub`, where a
 peer configured by hand finds it — and made anew by `atomos key rotate
 wireguard --of <network>`.
 
-### A device whose key is `generate`
+### A foreign device's configuration
 
-The build makes its pair once, with OpenSSL's X25519 as `wg genkey` makes one,
-and keeps it in the providing machine's keys directory beside the project,
-`atomos.project.keys/<machine>/` (or `--keys`), as it keeps every key it
-generates (decision 0013): the private half as
-`wireguard-<network>-<peer>`, the public half beside it as `.pub` — the one the
-image's profile and its claims name. A later build reads the private half
-again and keeps it, so the device stays let in.
-
-And at every build it writes the file the device is handed,
-`wireguard/<peer>/<network>.conf`, `0600`, in `wg-quick`'s format, which every
-WireGuard client reads (Q-158):
+`atomos vpn add <name> --network <network> --address <address> --tunnel
+split|full` writes the device into the project, through the one editor of
+a project file (`atomos-yaml-edit`), and keeps the preshared key of its
+pair of peers in the project's vault. With `--key <public>`, the public
+half the device made itself, atomos sees no private half at all -- the way
+to prefer. Without it, the command makes the pair in memory, with OpenSSL's
+X25519 as `wg genkey` makes one, writes its public half, and shows the
+device's whole configuration once on the terminal: as text, and as a QR
+code a phone's WireGuard app reads (decision 0333, `atomos-qr`'s one
+encoder). Its private half is written nowhere: not into the project, the
+keys directory, the vault, a build's record, a log or a temporary file
+(Q-487, Q-489).
 
 ```
 [Interface]
@@ -157,20 +180,43 @@ PrivateKey = <the device's>
 Address = <its address>/32
 
 [Peer]
-PublicKey = <this machine's, from wireguard-<network>.pub>
+PublicKey = <the router's, the access's server key>
+PresharedKey = <the pair's>
 Endpoint = <the domain, else the exposed network's fixed address>:<port>
 AllowedIPs = <the network>
 PersistentKeepalive = 25
 ```
 
+- **The preshared key** is made with the pair, or, for a device that made
+  its own, made alone and shown once for the device's side; or the
+  device's side -- a provider's router -- made it, and `--preshared-key
+  <file>` reads it, `-` standard input, never an argument and never
+  echoed. Either way it is kept in the project's vault under the device's
+  name, `wireguard_preshared_<network>_<device>`, so that a router
+  installed anew gets it back with the access's server key and no access
+  given breaks (D-20261229-2152-19, D-20261229-2152-20 as amended
+  2026-12-31). The router's profile names it as an agent's secret
+  (`preshared-key-flags=1`), which the keyring answers NetworkManager with
+  as it answers the private key (decision 0032): no file of the machine,
+  no image and no build record holds it. Between two atomos devices no
+  preshared key is in the vault: theirs is derived from the link
+  attestation (D-20261222-2218). A device the project lets in already,
+  named by its key again, keeps a preshared key anew: shown with its
+  configuration where the command makes it, and nothing shown where its
+  side made it (`--preshared-key`) -- the way a project written before
+  the command gives its devices theirs, which every build refuses to go
+  without, naming the command.
 - **Where it reaches the machine**: the instance's `domain`, which
   [`dyndns`](dyndns.md) keeps pointing here, else the exposed network's fixed
   address. A domain under a name set aside for use inside a network --
   `home.arpa` (RFC 8375), `local` (RFC 6762), `internal`, `localhost`,
   `test`, `invalid`, `example` (RFC 6761, RFC 2606) -- is no way in, as
-  nothing on the internet answers it, and counts as none. A configuration
-  with neither, and a device whose key is `generate`, is refused at that
-  key: the file would lead nowhere.
+  nothing on the internet answers it, and counts as none. With neither,
+  the command refuses before it makes anything: the configuration would
+  lead nowhere. Where the router's line has no public IPv4 address -- an
+  uplink behind the provider's carrier-grade NAT, DS-Lite (Q-570) -- the
+  command says that no VPN access can reach it, before a configuration is
+  shown.
 - **Split**: the network the device joins goes through the tunnel, and every
   network a route takes it to but the internet -- what it reaches through the
   machine -- and nothing else (Q-158).
@@ -180,13 +226,20 @@ PersistentKeepalive = 25
   network.
 - **Kept open**: a keepalive every 25 seconds, so that a device behind
   somebody else's NAT is still reached from the network.
-- **Named after the network**: `wg-quick` names the tunnel after the file, in
-  fifteen characters, which a network's name always fits; the device's
-  directory keeps two networks' files apart.
-- **The machine's public half** is read from `wireguard-<network>.pub` in the
-  keys directory, or beside the configuration where the build that made the
-  key wrote it; a build without it, whose vault holds the key, stops before
-  anything is built, naming `atomos key rotate wireguard`.
+- **The machine's public half** is the access's server key, derived from
+  the project's vault, where the provider's first build or `atomos key
+  rotate wireguard --of <network>` made it.
+- **A device lost or stolen** is refused by the register's revoke of it, at
+  once on every router of the project (D-20261224-0115; built with the table
+  of standing every machine reads, 47-registeranswer), and its entry leaves
+  the project by a version marked security-critical, whose restart is
+  enforced within the standard time (D-20261229-2152-4). `atomos vpn remove
+  <name> --network <network>` takes the entry out of the project's file and its preshared key
+  out of the vault in one act (`-n` says what it would take out); the
+  routers refuse the device once they run the version the next `atomos
+  publish` hands out. No version is marked security-critical yet: until the
+  mark and the register's revoke are built, the device is let in until that
+  version runs.
 
 Decided here and not offered:
 
@@ -233,9 +286,11 @@ Decided here and not offered:
   file goes through the first, `iputils-ping` for an end of a link through the
   second.
 - **Needs** a `internet: exposed` network to be reached over and a `vault:` holding
-  the server's key; the check refuses an access without them. A peer is a
-  device or a site — a sensor, a camera, a branch office's router — and never a
-  person (Q-183): it names no account.
+  the server's key and each device's preshared key; the check refuses an
+  access without them. A peer is a device or a site — a sensor, a camera, a
+  branch office's router — and never a person (Q-183): it names no account. A
+  person's VPN access is their own profile of Identity, never a peer here
+  (D-20261229-2152-19).
 - **Nothing** without an access to a network the machine provides: no step,
   no package, no file.
 
@@ -275,8 +330,12 @@ peers too, which hold the network's addresses and ask at its address, and
 
 ## Hardening
 
-- **The private key is on no disk.** It reaches NetworkManager from the vault
-  through the keyring, at the moment the profile comes up.
+- **The private key and each preshared key are on no disk.** They reach
+  NetworkManager from the vault through the keyring, at the moment the
+  profile comes up.
+- **No device's private half is atomos's.** A device's key is written as its
+  public half; a pair `atomos vpn add` makes is shown once and stored
+  nowhere (Q-487, Q-489).
 - **Loose reverse-path filtering on the tunnel alone, by the firewall**
   ([master prompt §27](../planning/master-prompt.md#27-kernel-hardening)):
   what a tunnel carries beside an ordinary network is routed asymmetrically by
@@ -313,7 +372,7 @@ the `wireguard` setting in `nm-settings-nmcli(5)` as Debian 13 ships it
 | Security | `peer-routes=false`, the routes `routeN=` in `route-table=` 3000 and its place, `routing-rule1=` at 31000 and its place | A lease's routes, in `main` or a table asked later, never answer for what the tunnel carries; a peer's `allowed-ips` routes nothing the configuration does not name |
 | Stability | `listen-port` always written | Left out, the port is chosen at random when the interface comes up |
 | Stability | `fwmark`, `ip4-auto-default-route`, `mtu` left as they are | Off, off by its own rule without a `/0` peer, and the kernel's default; nothing here routes by mark or changes the path's size |
-| Security | No preshared key, so no post-quantum exchange | WireGuard agrees its keys over X25519 alone, which a quantum computer could read back from a recorded tunnel; a random preshared key per pair of peers, in both peers' files and an external peer's, closes that; atomos makes one, decided 2026-12-13 under the owner's central cryptography policy (F34, "hybrid everywhere"), and it is built with roadmap M4.22 ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)) |
+| Security | A preshared key per foreign peer, `preshared-key-flags=1`, the key the keyring's | WireGuard agrees its keys over X25519 alone, which a quantum computer could read back from a recorded tunnel; a random preshared key per pair of peers closes that (decided 2026-12-13 under the owner's central cryptography policy, F34, "hybrid everywhere"; [decision 0066](../decisions/0066-post-quantum-key-exchange.md), roadmap M4.22). A foreign peer's is kept in the project's vault and served by the keyring as the private key is; two atomos devices derive theirs from the link attestation (D-20261222-2218) |
 | Speed | Nothing to change | The kernel's WireGuard, with no process of its own |
 
 ## Tests
@@ -352,7 +411,8 @@ lookup (`RTM_GETROUTE`), [the kind `routed`](../boot/testd.md#the-file-it-reads)
 | `wireguard:proxied/<network>` | L2 | Beside a wire: `/proc/sys/net/ipv4/conf/<network>/proxy_arp` is 1 |
 | `wireguard:answered_for/<network>/<name>` | L4 | Beside a wire, asked on it by [the prober](../planning/the-prober.md) as a host there asks for a neighbour: the peer's address is answered with the hardware address the machine answers for its own |
 | `wireguard:answers_for_peers_alone/<network>` | L4 | Beside a wire, asked on it: the lowest address nobody the configuration knows holds — not the machine's, a peer's or the pool's — is not answered by the machine |
-| `wireguard:joined/<network>/<name>` | L4 | For a device whose pair the build made, asked by [the prober](../planning/the-prober.md) as that device, from the internet, with the file the build handed it (Q-159): a handshake with the machine is made, afresh each time it is asked -- the machine took its key, and its file names the machine's. A handshake rather than an echo, which the firewall does not answer. Broken by taking the device off the machine's tunnel |
+| `wireguard:joined/<network>/<name>` | L4 | For a device whose written key is the test world's own pair for it (Q-251) -- a fixture names its public half, and only the test world makes its private one --, asked by [the prober](../planning/the-prober.md) as that device, from the internet, with its private half and the preshared key the test's copy of the vault keeps for it: a handshake with the machine is made, afresh each time it is asked -- the machine took its key and the pair's preshared key. A handshake rather than an echo, which the firewall does not answer. Broken by taking the device off the machine's tunnel |
+| `wireguard:preshared_from_vault/<network>/<name>` | L3 | Where the vault opens at boot: NetworkManager was given the device's preshared key by the keyring, with the access's private key -- the keyring's journal names the tunnel and the peer's group, never the key, which no file of the machine holds (decision 0066, decision 0032). Unbreakable: what the journal said this boot |
 | `wireguard:out/<network>/<name>` | L4 | For such a device that says `tunnel: full` (Q-197): the world answers through the tunnel, the machine its way out. Broken as above |
 
 **A link's claims**, on each end, of the lines in the project file that
@@ -385,8 +445,8 @@ claim above it can from inside on the running machine. The prober's gateway
 (`a_prober_asks_a_gateway_what_only_its_networks_can_answer`) has an access
 beside its private network's wire, and the prober asks the two L4 claims there.
 
-**A network of its own whose devices all have their keys written** is stood
-on by the prober as a device of the test's own (Q-251): the build sets the
+**A network of its own none of whose devices the test world holds the pair
+of** is stood on by the prober as a device of the test's own (Q-251): the build sets the
 highest address nobody holds on the network aside for it -- the lowest is the
 one the claims ask nobody answers for -- and a test image lets the device in,
 its key made from the network's name, the same at every run. It does so in
@@ -451,7 +511,7 @@ networks:
     internet: exposed
   - name: vpn
     range: 10.98.0.0/24
-    wireguard:
+    vpn:
       peers:
         - name: sensor-hall
           address: 10.98.0.2
@@ -511,7 +571,7 @@ networks:
     range: 192.168.50.0/24
     vlan: 50
     dhcp: 192.168.50.100-192.168.50.200
-    wireguard:
+    vpn:
       port: 51821
       peers:
         - name: branch-office

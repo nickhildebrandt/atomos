@@ -19,37 +19,34 @@
 //!
 //! Whether the wire answers for the peers is asked on it, by the prober, as a
 //! host there asks for a neighbour. Whether a device gets through, from the
-//! exposed network, the prober asks as that device, with the file the build
-//! handed it -- where the build made its pair, which is the one file of a
-//! device's there is to have (Q-159).
+//! exposed network, the prober asks as that device -- where the test world
+//! holds its pair, as no build makes a device's pair (Q-251,
+//! D-20261229-2152-19).
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, kernel_setting, quoted, setting_written,
-    unreachable,
+    Breaker, Check, Expectation, Level, Origin, Outcome, Why, kernel_setting, quoted,
+    setting_written, unreachable,
 };
 use crate::error::Location;
 use crate::schema::Config;
 use crate::schema::networks::{parse_octets, parse_range};
-use crate::schema::wireguard::WireGuard;
+use crate::schema::wireguard::{Peer, WireGuard};
 
 /// Each field an access's claims are said of, as a configuration of a single
 /// file writes it and as a project file does ([`written`]).
 type Field = (&'static str, &'static str);
 /// The access, what nobody writes of it.
-const BLOCK: Field = ("wireguard", "networks.wireguard");
+const BLOCK: Field = ("wireguard", "networks.vpn");
 /// The network it joins: in a project, the network's own name.
 const NETWORK: Field = ("wireguard.network", "networks.name");
 /// The port it answers on.
-const PORT: Field = ("wireguard.port", "networks.wireguard.port");
+const PORT: Field = ("wireguard.port", "networks.vpn.port");
 /// A peer's key.
-const KEY: Field = ("wireguard.peers.key", "networks.wireguard.peers.key");
+const KEY: Field = ("wireguard.peers.key", "networks.vpn.peers.key");
 /// A peer's address.
-const ADDRESS: Field = (
-    "wireguard.peers.address",
-    "networks.wireguard.peers.address",
-);
+const ADDRESS: Field = ("wireguard.peers.address", "networks.vpn.peers.address");
 /// What a peer sends through the tunnel.
-const TUNNEL: Field = ("wireguard.peers.tunnel", "networks.wireguard.peers.tunnel");
+const TUNNEL: Field = ("wireguard.peers.tunnel", "networks.vpn.peers.tunnel");
 
 /// What `wg` and the kernel answer about each access, and -- beside a
 /// wire -- what is asked of the wire.
@@ -59,6 +56,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         let device = config.tunnel_of(access);
         out.extend(of_the_tunnel(config, access, &device));
         out.extend(joined(config, access, &device));
+        out.extend(preshared_from_vault(config, access, &device));
         out.extend(the_tests_own(config, access, &device));
         if device != access.network.value {
             out.extend(beside_the_wire(config, access, &device));
@@ -118,7 +116,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
             // so that 10.99.0.2/3 cannot pass on 10.99.0.2/32.
             check: Check::WireguardPeer {
                 device: device.to_owned(),
-                key: Some(peer.public_key().to_owned()),
+                key: Some(peer.key.value.clone()),
                 exactly: true,
                 allowed: vec![format!("{address}/32")],
             },
@@ -189,7 +187,7 @@ fn sealed(config: &Config, access: &WireGuard, device: &str) -> Option<Expectati
 /// Where an access's field is written, at `at` or defaulted: under
 /// `wireguard` in a configuration of a single file, `whole`, and -- a machine
 /// of a project's tunnel being its network's (round 15) -- under that
-/// network's `wireguard` in the project file, `project`, the network itself
+/// network's `vpn` in the project file, `project`, the network itself
 /// by its `name`.
 fn written(config: &Config, (whole, project): Field, at: Option<Location>) -> Origin {
     if super::of_a_project(config) {
@@ -199,22 +197,32 @@ fn written(config: &Config, (whole, project): Field, at: Option<Location>) -> Or
     }
 }
 
-/// What the prober asks as each device whose pair the build made, with the
-/// file it was handed (Q-159): that it joins, and -- where it sends
-/// everything through the tunnel -- that it reaches the world, this machine
-/// its way out (Q-197). Broken by taking the device off the tunnel `device`,
-/// which then leaves its handshake unanswered.
+/// What the prober asks as each device the access lets in by the test
+/// world's own pair for it (Q-251) -- whose public half a fixture writes, and
+/// whose private half only the test world makes: that it joins, and -- where
+/// it sends everything through the tunnel -- that it reaches the world, this
+/// machine its way out (Q-197). That it joins is broken by the machine's
+/// side of its preshared key changed to one nobody holds, which Noise's
+/// `IKpsk2` mixes into every handshake (decision 0066): the device joins by
+/// its key and its preshared key both; that it reaches the world, by
+/// taking the device off the tunnel `device`. No other device is joined
+/// as: its private half is the device's own, never the build's
+/// (D-20261229-2152-19).
 fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation> {
     let network = &access.network.value;
     let mut out = Vec::new();
-    for peer in access.peers.value.iter().filter(|peer| peer.generated()) {
-        let breaker = Breaker::WireguardPeerRemoved {
-            device: device.to_owned(),
-            key: peer.public_key().to_owned(),
-            outcome: Outcome::Silent,
-        };
+    for peer in access
+        .peers
+        .value
+        .iter()
+        .filter(|peer| the_test_world_s(network, peer))
+    {
         out.push(Expectation {
-            breaker: breaker.clone(),
+            breaker: Breaker::WireguardPresharedChanged {
+                device: device.to_owned(),
+                key: peer.key.value.clone(),
+                outcome: Outcome::Silent,
+            },
             id: format!("wireguard:joined/{network}/{}", peer.name.value),
             level: Level::Four,
             origin: written(config, KEY, Some(crate::schema::at(&peer.key))),
@@ -226,7 +234,11 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
         });
         if let Some(tunnel) = peer.tunnel.as_ref().filter(|_| peer.whole_tunnel()) {
             out.push(Expectation {
-                breaker,
+                breaker: Breaker::WireguardPeerRemoved {
+                    device: device.to_owned(),
+                    key: peer.key.value.clone(),
+                    outcome: Outcome::Silent,
+                },
                 id: format!("wireguard:out/{network}/{}", peer.name.value),
                 level: Level::Four,
                 origin: written(config, TUNNEL, Some(crate::schema::at(tunnel))),
@@ -239,6 +251,60 @@ fn joined(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation>
         }
     }
     out
+}
+
+/// That NetworkManager was given each device's preshared key by the keyring
+/// (decision 0066, decision 0032) -- with the access's private key, in the
+/// setting's `peers` --, as the keyring says each it gives: by the tunnel,
+/// `device`, and the peer's group, never with the key, which no file of the
+/// machine holds. A machine with an access has a vault, which opens at boot
+/// whichever way it unlocks (the schema refuses an access without one).
+fn preshared_from_vault(config: &Config, access: &WireGuard, device: &str) -> Vec<Expectation> {
+    let network = &access.network.value;
+    access
+        .peers
+        .value
+        .iter()
+        .map(|peer| Expectation {
+            breaker: Breaker::Unbreakable(
+                Why::Said,
+                "what the keyring said in this boot's journal when it handed the key over, \
+                 which the journal keeps until the machine starts again",
+            ),
+            id: format!(
+                "wireguard:preshared_from_vault/{network}/{}",
+                peer.name.value
+            ),
+            level: Level::Three,
+            origin: written(config, KEY, Some(crate::schema::at(&peer.key))),
+            check: Check::CommandOutputContains {
+                argv: [
+                    "journalctl",
+                    &format!("--unit={}", crate::schema::vault::KEYRING_UNIT),
+                    "--output=cat",
+                    "--no-pager",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                // The keyring's stream names the message, then the tunnel
+                // and the peer's group with its key (decision 0256).
+                needle: format!(
+                    "[{}] {device}, wireguard-peer.{}.preshared-key: ",
+                    atomos_journal::message::keyring::KEYRING_NETWORK_SECRET_GIVEN.id,
+                    peer.key.value
+                ),
+            },
+        })
+        .collect()
+}
+
+/// Whether `peer` of the access to `network` is let in by the test world's
+/// own pair for it (Q-251): the one device of an access the prober can
+/// stand as, as only the device holds its private half elsewhere
+/// (D-20261229-2152-19).
+pub(super) fn the_test_world_s(network: &str, peer: &Peer) -> bool {
+    atomos_cryptography::wireguard::Pair::the_test_world_s(network, &peer.name.value)
+        .is_ok_and(|pair| pair.public() == peer.key.value)
 }
 
 /// What is asked of a network of its own, `device`, where the build sets an
@@ -479,7 +545,7 @@ mod tests {
         for address in ["10.99.0.0/31", "255.255.255.255/32"] {
             let mut config = crate::recommended::on(
                 "domain: home.arpa\nnetworks:\n  - name: vpn\n    range: 10.99.0.0/24\n    \
-                 vlan: 10\n    wireguard:\n      peers:\n        - name: phone\n          \
+                 vlan: 10\n    vpn:\n      peers:\n        - name: phone\n          \
                  address: 10.99.0.2\n          key: \
                  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: uplink\n    internet: \
                  exposed\n",

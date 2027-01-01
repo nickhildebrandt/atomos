@@ -32,16 +32,18 @@
 //! [`Purpose::SignedTokens`](policy::Purpose::SignedTokens) ([`jose`]), the
 //! one-time passwords a person's authenticator shows ([`one_time`]), QUIC's
 //! packet protection and TLS handshake for the link between two atomos
-//! devices ([`quic`]), the TPM -- built with the feature `tpm` alone
-//! (`tpm`) --, the TPM as data without one -- atomos's NV indices, its
-//! policy digests and `.pcrsig` ([`tpm_policy`]) -- and the credential a
-//! verifier challenges a TPM with, made without one ([`tpm_credential`]), a
-//! [`tls`] client -- or the TLS server a test stands up for one to ask --
-//! and the socket TLS is made over, which no signal interrupts
-//! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
-//! read through) -- and the servers of the world's atomos itself fetches
-//! from below the standard's strict level, each approved with its reason
-//! ([`approved`]). A change of the standard is a change of this crate.
+//! devices ([`quic`]), a `WireGuard` key pair and the preshared key two
+//! peers mix into their handshake ([`wireguard`]), the TPM -- built with
+//! the feature `tpm` alone (`tpm`) --, the TPM as data without one --
+//! atomos's NV indices, its policy digests and `.pcrsig` ([`tpm_policy`])
+//! -- and the credential a verifier challenges a TPM with, made without one
+//! ([`tpm_credential`]), a [`tls`] client -- or the TLS server a test
+//! stands up for one to ask -- and the socket TLS is made over, which no
+//! signal interrupts ([`tls::Uninterrupted`], what every socket of atomos's
+//! given a timeout is read through) -- and the servers of the world's
+//! atomos itself fetches from below the standard's strict level, each
+//! approved with its reason ([`approved`]). A change of the standard is a
+//! change of this crate.
 //!
 //! The implementations are OpenSSL's, Debian's (Q-204, decision 0040). This
 //! crate is the one that links it but for the crates and files
@@ -97,6 +99,7 @@ pub mod tls;
 pub mod tpm;
 pub mod tpm_credential;
 pub mod tpm_policy;
+pub mod wireguard;
 
 /// What OpenSSL said when it refused, as its words -- or what this crate
 /// refused before asking it, as the policy's: the one form an error of the

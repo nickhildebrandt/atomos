@@ -1014,9 +1014,12 @@ pub struct ProjectNetwork {
     #[serde(default)]
     pub wifi: Option<Wifi>,
     /// The devices that reach it through a tunnel, whose end is its
-    /// provider; said at the tunnel's first line, the one below
-    /// `wireguard:`.
-    #[serde(default)]
+    /// provider; said at the tunnel's first line, the one below `vpn:` --
+    /// the noun of `atomos vpn add` and `remove` (the coordinator's ruling
+    /// of 2026-12-31 12:2x on archreview-r160-7 (b)). `wireguard:`, its
+    /// word before, is no second spelling (decision 0082): refused as a key
+    /// nobody knows, with `vpn` among the keys offered.
+    #[serde(default, rename = "vpn")]
     pub wireguard: Option<Spanned<Tunnelled>>,
 }
 
@@ -1193,11 +1196,11 @@ impl Described for ProjectNetwork {
                 ),
                 Field::of(
                     wireguard,
-                    "wireguard",
+                    "vpn",
                     Kind::Feature,
                     Absence::Nothing("none: no device reaches it through a tunnel"),
-                    "The devices that reach it through a tunnel, whose end is its provider; said \
-                        at the tunnel's first line, the one below `wireguard:`.",
+                    "The devices that reach it through a WireGuard tunnel, whose end is its \
+                        provider; said at the tunnel's first line, the one below `vpn:`.",
                 ),
             ],
         }

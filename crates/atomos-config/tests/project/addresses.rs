@@ -380,5 +380,5 @@ fn a_name_passes_a_tunnel_s_peer_s_address_and_leaves_an_unreadable_one_to_its_c
     };
     let said = error.to_string();
     assert!(said.contains("atomos.project.yaml"), "{said}");
-    assert!(said.contains("networks.wireguard.peers.address"), "{said}");
+    assert!(said.contains("networks.vpn.peers.address"), "{said}");
 }
