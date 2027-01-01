@@ -185,6 +185,11 @@ pub(crate) struct Kept {
     entries: BTreeSet<Refusal>,
     /// The units journald placed each process in ([`Seen::units`]).
     units: Units,
+    /// The refusals counted in the breaking round, each by the claim whose
+    /// breaker held its unit broken ([`crate::windows`]).
+    counted: BTreeSet<(String, Refusal)>,
+    /// The kernel's records of them said on the transcript already.
+    told: BTreeSet<refusal::Stamp>,
 }
 
 impl Kept {
@@ -194,6 +199,8 @@ impl Kept {
             records: BTreeSet::new(),
             entries: BTreeSet::new(),
             units: BTreeMap::new(),
+            counted: BTreeSet::new(),
+            told: BTreeSet::new(),
         }
     }
 }
@@ -214,12 +221,53 @@ fn journalled(units: &Units, refusal: &Refusal) -> Option<String> {
     }
 }
 
-/// `nothing-refused` asked with `fields`: none where there are any.
-pub(crate) fn about(fields: &[&str]) -> Option<Answer> {
+/// `nothing-refused` asked with `fields`: none where there are any. The
+/// kernel's records it counted in the breaking round and has not said yet
+/// are said by `tell`, where it is given -- the daemon's transcript --, so
+/// that a serial line judged beside the journal passes over exactly those
+/// ([`untold`]).
+pub(crate) fn about(fields: &[&str], tell: Option<&dyn Fn(&str)>) -> Option<Answer> {
     fields.is_empty().then(|| {
         let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
-        judged(&Reading::of(&MACHINE), &excused(), &mut read)
+        let answer = judged(&Reading::of(&MACHINE), &excused(), &mut read);
+        if let Some(tell) = tell {
+            for line in untold(&mut read) {
+                tell(&line);
+            }
+        }
+        answer
     })
+}
+
+/// The lines of the kernel's records `read` counted in the breaking round
+/// and said nowhere yet, one for each claim, filter's answer and call
+/// ([`refusal::Excused`]), each record taken as said.
+pub(crate) fn untold(read: &mut Kept) -> Vec<String> {
+    let mut lines: BTreeMap<(String, String, String), Vec<refusal::Stamp>> = BTreeMap::new();
+    for (claim, refusal) in &read.counted {
+        let Said::Audit(stamp) = refusal.seen else {
+            continue;
+        };
+        if read.told.insert(stamp) {
+            lines
+                .entry((claim.clone(), refusal.wall.clone(), refusal.object.clone()))
+                .or_default()
+                .push(stamp);
+        }
+    }
+    lines
+        .into_iter()
+        .filter_map(|((id, wall, object), stamps)| {
+            Some(
+                refusal::Excused {
+                    id,
+                    provoked: Provoked::of("seccomp", &wall, &object)?,
+                    stamps,
+                }
+                .to_string(),
+            )
+        })
+        .collect()
 }
 
 /// The refusals excused so far.
@@ -306,6 +354,9 @@ pub(crate) struct Reading {
     pub(crate) own: String,
     /// How a refusal's process is placed in its unit.
     pub(crate) placed: fn(&Refusal) -> Option<String>,
+    /// The windows of the units breakers held broken in this boot
+    /// ([`crate::windows`]).
+    pub(crate) windows: Vec<crate::windows::Window>,
 }
 
 impl Reading {
@@ -333,6 +384,7 @@ impl Reading {
             mediators: places.mediators,
             own: std::process::id().to_string(),
             placed: places.placed,
+            windows: crate::windows::kept(),
         }
     }
 }
@@ -819,19 +871,12 @@ pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>, read: &mut 
         .iter()
         .map(|why| format!("a record of the kernel's is unreadable: {why}"))
         .collect();
-    let mut forgiven = 0;
-    let mut borne_by_design = 0;
-    let bearing = borne();
-    let mut refusals: Vec<&Refusal> = Vec::new();
-    for refusal in &found {
-        if excused.contains(refusal) {
-            forgiven += 1;
-        } else if bearing.iter().any(|borne| borne.bears(refusal)) {
-            borne_by_design += 1;
-        } else {
-            refusals.push(refusal);
-        }
-    }
+    let Sorted {
+        forgiven,
+        borne: borne_by_design,
+        refusals,
+        counted,
+    } = sorted(&found, excused, &reading.windows, read);
     if !refusals.is_empty() {
         failures.insert(
             0,
@@ -874,7 +919,7 @@ pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>, read: &mut 
             .collect();
         Answer::Measured(format!(
             "no refusal among the kernel's {} audit record(s) of this boot, serials 1 to \
-             {highest}, and the journal's entries{}{}; {kept}{forged}",
+             {highest}, and the journal's entries{}{}; {kept}{forged}{counted}",
             seen.records.len(),
             refusal::ByDesign::ALL
                 .iter()
@@ -886,8 +931,56 @@ pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>, read: &mut 
             passed_over(forgiven, borne_by_design),
         ))
     } else {
-        Answer::Failed(failures.join("\n") + &forged)
+        Answer::Failed(failures.join("\n") + &forged + &counted)
     }
+}
+
+/// The refusals found, sorted by what passes each over: the breakers'
+/// provoked as they declared (`excused`), those the programs bear by design
+/// ([`borne`]), and a unit's own while its breaker held it broken
+/// ([`crate::windows::Window::owns`]), kept in `read` and said; what is
+/// left fails the claim.
+struct Sorted<'a> {
+    forgiven: usize,
+    borne: usize,
+    refusals: Vec<&'a Refusal>,
+    counted: String,
+}
+
+fn sorted<'a>(
+    found: impl IntoIterator<Item = &'a Refusal>,
+    excused: &BTreeSet<Refusal>,
+    windows: &[crate::windows::Window],
+    read: &mut Kept,
+) -> Sorted<'a> {
+    let bearing = borne();
+    let mut sorted = Sorted {
+        forgiven: 0,
+        borne: 0,
+        refusals: Vec::new(),
+        counted: String::new(),
+    };
+    let mut counted: Vec<String> = Vec::new();
+    for refusal in found {
+        if excused.contains(refusal) {
+            sorted.forgiven += 1;
+        } else if bearing.iter().any(|borne| borne.bears(refusal)) {
+            sorted.borne += 1;
+        } else if let Some(window) = windows.iter().find(|window| window.owns(refusal)) {
+            counted.push(window.said(refusal));
+            read.counted.insert((window.claim.clone(), refusal.clone()));
+        } else {
+            sorted.refusals.push(refusal);
+        }
+    }
+    if !counted.is_empty() {
+        sorted.counted = format!(
+            "\ncounted in the breaking round, each a unit's own while its breaker held it \
+             broken:\n{}",
+            counted.join("\n")
+        );
+    }
+    sorted
 }
 
 /// What the claim passed over, said after what it read: the refusals
@@ -1407,6 +1500,7 @@ pub(crate) mod tests {
             mediators: AUTHORITY,
             own: OWN.to_owned(),
             placed: unplaced,
+            windows: Vec::new(),
         }
     }
 
@@ -1415,6 +1509,60 @@ pub(crate) mod tests {
         unit: "atomos-authority.service",
         uid: 0,
     }];
+
+    /// Verifies: row d5f9030a48 (a refusal by a unit's process between its
+    /// own break and its mend is counted in the round by name, and said
+    /// once for the serial line; none other). Technique: scenario -- QA's
+    /// keeper on 530af43f048: the hub met the backup's endpoint while its
+    /// breaker held it as root, and its sshd-auth was refused `chroot` --,
+    /// beside an administrators' OpenSSH whose filter refuses the call, and
+    /// with no window. Oracle: the coordinator's ruling of 2027-01-01.
+    #[test]
+    fn a_unit_s_own_refusal_in_its_breaker_s_window_is_counted_there_and_said_once() {
+        let record = "audit: type=1326 audit(1798763406.765:4): auid=4294967295 uid=0 gid=0 \
+                      ses=4294967295 subj=unconfined pid=97711 comm=\\\"sshd-auth\\\" \
+                      exe=\\\"/usr/lib/openssh/sshd-auth\\\" sig=0 arch=c000003e syscall=161 \
+                      compat=0 ip=0x7f9741bfb557 code=0x50000";
+        let mut entries = quiet();
+        entries.push(kernel(record));
+        let windowed = Reading {
+            windows: vec![crate::windows::tests::window(Vec::new())],
+            ..reading(&entries)
+        };
+        let mut read = Kept::new();
+        let Answer::Measured(said) = judged(&windowed, &BTreeSet::new(), &mut read) else {
+            panic!("a unit's own refusal in its window failed the claim");
+        };
+        assert!(
+            said.contains(
+                "counted in the breaking round, each a unit's own while its breaker held it \
+                 broken:\nchroot by /usr/lib/openssh/sshd-auth (97711) in \
+                 atomos-backup-endpoint.service, broken by backup:endpoint's breaker from "
+            ),
+            "{said}"
+        );
+        let lines = super::untold(&mut read);
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        let excused = atomos_test_world::refusal::Excused::read(&lines[0]).expect("a line");
+        assert_eq!(
+            (excused.id.as_str(), excused.stamps.len()),
+            ("backup:endpoint", 1)
+        );
+        assert!(super::untold(&mut read).is_empty(), "said once");
+        // A second filtered unit running the program, which refuses the
+        // call: the record may be its own, and stays red.
+        let beside = Reading {
+            windows: vec![crate::windows::tests::window(vec![
+                crate::windows::tests::administrators("~chroot"),
+            ])],
+            ..reading(&entries)
+        };
+        assert!(
+            failed(judged(&beside, &BTreeSet::new(), &mut Kept::new()))
+                .starts_with("refused 1 time(s) in this boot:")
+        );
+        assert!(failed(judged_alone(&entries)).starts_with("refused 1 time(s) in this boot:"));
+    }
 
     fn judged_alone(entries: &[String]) -> Answer {
         judged(&reading(entries), &BTreeSet::new(), &mut Kept::new())
@@ -1817,6 +1965,7 @@ pub(crate) mod tests {
             records: read.records.clone(),
             entries: read.entries.clone(),
             units: read.units.clone(),
+            ..Kept::default()
         };
         assert!(failed(asked(&[kernel(DENIED)], &mut refused)).starts_with("refused 1 "));
         assert!(
@@ -1827,6 +1976,7 @@ pub(crate) mod tests {
             records: read.records.clone(),
             entries: read.entries.clone(),
             units: read.units.clone(),
+            ..Kept::default()
         };
         let start = spawn_failed("x.service", "/usr/bin/x", "13", 12);
         assert!(failed(asked(&[start], &mut started)).starts_with("refused 1 "));
@@ -2773,7 +2923,7 @@ pub(crate) mod tests {
     /// fields it does not take is not this kind's question.
     #[test]
     fn it_answers_its_kind_with_no_fields_alone() {
-        assert_eq!(about(&["x"]), None);
-        assert!(about(&[]).is_some());
+        assert_eq!(about(&["x"], None), None);
+        assert!(about(&[], None).is_some());
     }
 }
