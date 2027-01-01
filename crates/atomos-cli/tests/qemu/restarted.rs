@@ -19,6 +19,15 @@
 //! restarted a quarter of an hour after the warning. Each boots a machine
 //! of `acceptance::slots` with a desktop for `ada`, built once, its disk
 //! and its project copied for each of five runs side by side.
+//!
+//! The wait runs under its own `AppArmor` profile, enforced (roadmap M4.9,
+//! the coordinator's ruling of 2027-01-01): the run as built reads the
+//! kernel's label of its process before the kill, the start of the
+//! version after claims its unit attached to the profile without `-`
+//! and pulling the one loader in, and the profile loaded and enforcing,
+//! and a refusal the profile makes on any run fails the test as the
+//! serial line says it. A breaker's command, which no profile names,
+//! runs under none.
 
 use std::path::Path;
 use std::time::Duration;
@@ -179,6 +188,9 @@ struct PushSeen {
     publication: Option<(bool, String)>,
     /// When the host saw the machine warn, where the run waited for it.
     warned: Option<Timestamp>,
+    /// The kernel's label of the restart's wait's process as it waited,
+    /// read before the kill: of the run as built alone.
+    label: Option<String>,
 }
 
 /// What a machine says once the version pushed to it is written.
@@ -238,15 +250,30 @@ fn readied(machine: &Machine, (ssh, root): (u16, &Path), restart: Restart) {
     if let Some(command) = restart.command() {
         let directory = format!("{}/{UNIT}.d", BROKEN.0);
         let file = BROKEN.1;
+        // Under no profile: the wait's own, enforced, names no command but
+        // the program's, and would refuse the breaker's (roadmap M4.9).
         said_over_ssh(
             "root",
             (ssh, root),
             &format!(
-                "mkdir -p {directory} && printf '[Service]\\nExecStart=\\nExecStart={command}\\n' \
-                 > {directory}/{file} && systemctl daemon-reload"
+                "mkdir -p {directory} && printf '[Service]\\nAppArmorProfile=\\nExecStart=\\n\
+                 ExecStart={command}\\n' > {directory}/{file} && systemctl daemon-reload"
             ),
         );
     }
+}
+
+/// The kernel's label of the restart's wait's process, read over SSH as
+/// root with `root`: `atomos-update-restart (enforce)` for a process its
+/// profile confines, enforced.
+fn label_of((ssh, root): (u16, &Path)) -> String {
+    said_over_ssh(
+        "root",
+        (ssh, root),
+        &format!(
+            "cat /proc/$(systemctl show --property=MainPID --value {UNIT})/attr/apparmor/current"
+        ),
+    )
 }
 
 /// When the host saw `machine` warn of the restart into the version whose
@@ -309,6 +336,7 @@ fn pushed_while_held(at: &Path, update: &Updated, (name, restart): (&str, Restar
         (Timestamp::now(), early)
     });
     let mut killed = String::new();
+    let mut label = None;
     let warned = matches!(
         restart,
         Restart::AsBuilt | Restart::Stepped | Restart::Unheld
@@ -326,6 +354,9 @@ fn pushed_while_held(at: &Path, update: &Updated, (name, restart): (&str, Restar
         );
     }
     if matches!(restart, Restart::AsBuilt) {
+        // Its profile, enforced, confines the wait as it waits (roadmap
+        // M4.9): the kernel's label of its process, read before the kill.
+        label = Some(label_of((ssh, &root)));
         // Killed once it warned: a kill is no success, and restarts
         // nothing; systemd starts the unit again a minute later, which
         // warns anew -- its second warning after the write.
@@ -391,6 +422,7 @@ fn pushed_while_held(at: &Path, update: &Updated, (name, restart): (&str, Restar
         journal,
         publication,
         warned,
+        label,
     }
 }
 
@@ -510,7 +542,10 @@ fn a_desktop_s_person_holding_an_inhibitor_is_restarted_only_once_it_is_let_go()
     // go and the moment the host sees the machine restart, the machine's
     // own lines, and systemd.unit(5) (`OnSuccess=`, which starts the
     // reboot's unit, on a success alone; a oneshot killed by a signal is no
-    // success).
+    // success). The wait runs under its own profile, enforced (roadmap
+    // M4.9, the coordinator's ruling of 2027-01-01): the run as built is
+    // seen confined by it as it waits, the start after claims it loaded
+    // and enforcing, and a refusal of it on any run fails the test.
     let at = workspace();
     let update = a_desktop_updated(&at);
     let runs = [
@@ -553,6 +588,13 @@ fn a_desktop_s_person_holding_an_inhibitor_is_restarted_only_once_it_is_let_go()
         "{}",
         held.journal
     );
+    // The wait ran under its own profile, enforced.
+    let label = held.label.as_deref().unwrap_or_default();
+    assert!(
+        label.contains("atomos-update-restart (enforce)"),
+        "{label}:\n{}",
+        held.journal
+    );
     restarted_once_let_go(&held, &update.after)
         .unwrap_or_else(|why| panic!("{why}:\n{}\n{}", held.journal, tail(&held.said)));
     kept_its_quarter_awake(&stepped);
@@ -587,8 +629,19 @@ fn a_desktop_s_person_holding_an_inhibitor_is_restarted_only_once_it_is_let_go()
         .booted
         .as_ref()
         .expect("restarted into the version after");
+    // And on the start of the version after, the wait's unit naming its
+    // profile without `-`, pulling its loader in and started after it,
+    // and the profile loaded and enforcing once the claim started the
+    // loader (roadmap M4.9).
     held_with_the_updater(
         booted,
-        &["updates:slot", "updates:blessed", "updates:restart"],
+        &[
+            "updates:slot",
+            "updates:blessed",
+            "updates:restart",
+            "hardening:apparmor/attached/atomos-update-restart.service",
+            "hardening:apparmor/loaded_before/atomos-update-restart.service",
+            "hardening:apparmor/enforced/atomos-update-restart",
+        ],
     );
 }
