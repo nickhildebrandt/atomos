@@ -47,11 +47,18 @@ pub struct Browser {
     /// none.
     #[property(get, set, builder(State::Loading))]
     pub(super) state: Cell<State>,
-    /// Whether the place is shown in part: a search stopped at its bounds
-    /// before it was complete, or a trash shown without a disk's whose
-    /// trash could not be read.
+    /// Whether the place is shown in part: what [`Self::gaps`] says is
+    /// left out.
     #[property(get, set)]
     pub(super) incomplete: Cell<bool>,
+    /// What the place shown leaves out, said in one text: the sentences of
+    /// [`Self::gaps`], the banner's title over the items.
+    #[property(get, set)]
+    pub(super) incompleteness: RefCell<String>,
+    /// What the place shown leaves out, one sentence each.
+    pub(super) gaps: RefCell<Vec<String>>,
+    /// How far a place is read.
+    pub(super) bounds: Cell<super::Bounds>,
     /// Why the place could not be read, in the person's words, where it
     /// could not.
     #[property(get, set)]
@@ -124,6 +131,9 @@ impl Default for Browser {
             show_hidden: Cell::default(),
             state: Cell::new(State::Loading),
             incomplete: Cell::default(),
+            incompleteness: RefCell::default(),
+            gaps: RefCell::default(),
+            bounds: Cell::new(super::Bounds::DEFAULT),
             failure: RefCell::default(),
             can_go_back: Cell::default(),
             can_go_forward: Cell::default(),
