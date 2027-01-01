@@ -216,6 +216,17 @@ pub fn mkdirat(directory: At<'_>, path: &CStr, mode: u32) -> Result<(), Errno> {
     raw::file::mkdirat(directory.raw(), path, mode)
 }
 
+/// `mknodat(2)`: a file made of the kind and with the permission bits
+/// `mode` says, the latter less the umask -- a named pipe (`S_IFIFO`), a
+/// device of the number `device`.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn mknodat(directory: At<'_>, path: &CStr, mode: u32, device: u64) -> Result<(), Errno> {
+    raw::file::mknodat(directory.raw(), path, mode, device)
+}
+
 /// How [`openat2`] opens, the kernel's `struct open_how`: its `O_*` flags,
 /// the mode a file it makes is given, and its `RESOLVE_*` flags, each as
 /// the C library's bits, in the widths the C library gives them.

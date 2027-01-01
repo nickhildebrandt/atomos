@@ -249,7 +249,7 @@ pub struct Setting<'a> {
     /// What every job's environment holds besides the caller's.
     pub environment: &'a [(String, String)],
     /// The jobserver every job's cargo draws its cores from.
-    pub jobserver: &'a jobserver::Client,
+    pub jobserver: &'a atomos_syscall_process::jobserver::Server,
     /// Where the driver shows what it does.
     pub output: &'a Output,
     /// The signal the run was asked to end by, once one came: nought
@@ -772,7 +772,7 @@ fn ended(
     work: &Work,
     slot: &mut Slot,
     ending: bool,
-    jobserver: &jobserver::Client,
+    jobserver: &atomos_syscall_process::jobserver::Server,
 ) -> Result<Option<Done>, std::io::Error> {
     let end = match &mut slot.running {
         None => None,
@@ -1347,7 +1347,10 @@ mod tests {
             "printf '%s|%s|%s\\n' \"$RUST_TEST_THREADS\" \"$CARGO_TARGET_DIR\" \"$ATOMOS_CI_JOBSERVER\"\n",
         )
         .expect("written");
-        let jobserver = jobserver::Client::new(4).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 4)
+                .expect("a jobserver");
         let (output, _kept) = Output::kept(false);
         let opening = opening();
         let environment = [
@@ -1491,7 +1494,10 @@ mod tests {
              \"${ATOMOS_TEST_SHALLOW-none}\"\n",
         )
         .expect("written");
-        let jobserver = jobserver::Client::new(4).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 4)
+                .expect("a jobserver");
         let (output, _kept) = Output::kept(false);
         let opening = opening();
         let environment = [
@@ -1808,7 +1814,10 @@ mod tests {
     // could spend in the time it ran on the processors it had.
     #[test]
     fn a_job_that_ended_is_accounted_its_processor_time() {
-        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 1)
+                .expect("a jobserver");
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let log = directory.path().join("lint-legacy.log");
         let file = std::fs::File::create(&log).expect("made");
@@ -1876,7 +1885,10 @@ mod tests {
     // no program meets.
     #[test]
     fn a_job_that_ended_past_its_deadline_overran_however_late_the_look() {
-        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 1)
+                .expect("a jobserver");
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let log = directory.path().join("lint-legacy.log");
         let file = std::fs::File::create(&log).expect("made");
@@ -1931,7 +1943,10 @@ mod tests {
     // started without, so no other jobserver can be the one it names.
     #[test]
     fn a_test_job_s_judging_draws_from_the_run_s_jobserver() {
-        let jobserver = jobserver::Client::new(2).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 2)
+                .expect("a jobserver");
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let log = directory.path().join("affected-legacy.log");
         let told = directory.path().join("told");
@@ -1991,7 +2006,13 @@ mod tests {
         // It wrote no judgement: the job failed, as a judging that fails.
         assert!(done.outcome.failure().is_some(), "{:?}", done.outcome);
         let named = std::fs::read_to_string(&told).expect("the judging said its jobserver");
-        assert!(named.contains("--jobserver-"), "{named:?}");
+        assert!(
+            named.contains(&format!(
+                "--jobserver-auth=fifo:{}",
+                jobserver.path().display()
+            )),
+            "{named:?}"
+        );
     }
 
     // Requirement: decision 0154, a finding names what failed and how;
@@ -2038,7 +2059,10 @@ mod tests {
     // has nothing to say. Technique: partition. Oracle: the fields shown.
     #[test]
     fn a_setting_is_said_without_its_rule_of_deadlines() {
-        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 1)
+                .expect("a jobserver");
         let (output, _kept) = Output::kept(false);
         let opening = opening();
         let said = format!(
@@ -2305,7 +2329,10 @@ mod tests {
     /// scope of the user's service manager (`plan::DELEGATED_SCOPE`).
     #[test]
     fn the_flakes_job_starts_in_a_delegated_scope() {
-        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 1)
+                .expect("a jobserver");
         let (output, _kept) = Output::kept(false);
         let setting = Setting {
             root: Path::new("/repository"),
@@ -2346,7 +2373,10 @@ mod tests {
     /// deps stage's job alone, every other job handed it empty.
     #[test]
     fn the_index_s_files_written_once_are_handed_to_the_deps_jobs_alone() {
-        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 1)
+                .expect("a jobserver");
         let (output, _kept) = Output::kept(false);
         let environment = [(crate::inputs::EXPORTED.to_owned(), "/shared".to_owned())];
         let setting = Setting {
@@ -2403,7 +2433,10 @@ mod tests {
     /// without it.
     #[test]
     fn the_gate_s_record_is_handed_the_mutation_job_alone() {
-        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 1)
+                .expect("a jobserver");
         let (output, _kept) = Output::kept(false);
         let record = Path::new("/gate/record");
         let setting = Setting {
@@ -2461,7 +2494,10 @@ mod tests {
     /// held.
     #[test]
     fn the_effect_stage_s_job_is_named_its_share_of_steps_and_lets_it_go_saying_what_it_held() {
-        let jobserver = jobserver::Client::new(1).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 1)
+                .expect("a jobserver");
         let (output, kept) = Output::kept(false);
         let root = tempfile::tempdir().expect("a checkout");
         let setting = Setting {

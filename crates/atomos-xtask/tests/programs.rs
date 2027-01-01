@@ -1793,10 +1793,10 @@ fn drawing_on(mut words: Vec<String>, jobserver: &str) -> Vec<String> {
 
 /// Verifies: REQ-CI-665. Technique: error guessing -- the runner told to
 /// draw on the run's jobserver where none is named, where the one named is
-/// no pipe of its own (a variable that reached a program past the runner
-/// that withheld its descriptors), and told neither word. Oracle:
-/// specification -- each refused, saying why, and no program started:
-/// never a silent admission by the machine's load alone.
+/// a pipe by its descriptors (a form the driver never makes) or no named
+/// pipe, and told neither word. Oracle: specification -- each refused,
+/// saying why, and no program started: never a silent admission by the
+/// machine's load alone.
 #[test]
 fn a_runner_told_to_draw_on_a_jobserver_it_cannot_is_refused_saying_why() {
     let root = directory();
@@ -1820,7 +1820,13 @@ fn a_runner_told_to_draw_on_a_jobserver_it_cannot_is_refused_saying_why() {
         (
             &[("CARGO_MAKEFLAGS", "-j --jobserver-auth=7,7")][..],
             "environment",
-            "the run's jobserver's reading end, /proc/self/fd/7, is no pipe",
+            "is a pipe by its descriptors (7,7), not the run's",
+            1,
+        ),
+        (
+            &[("CARGO_MAKEFLAGS", "-j --jobserver-auth=fifo:/dev/null")][..],
+            "environment",
+            "the run's jobserver, /dev/null, is no named pipe",
             1,
         ),
         (
@@ -1863,15 +1869,18 @@ fn a_runner_told_to_draw_on_a_jobserver_it_cannot_is_refused_saying_why() {
 
 /// Verifies: REQ-CI-665, REQ-CI-6111. Technique: scenario. Oracle:
 /// specification -- a program is handed none of the jobserver's variables
-/// cargo recorded it with: their descriptors are the runner's, which it
-/// withholds; nor the driver's word that a job draws on the jobserver.
+/// cargo recorded it with: the runner draws their tokens for it, and
+/// withholds them; nor the driver's word that a job draws on the jobserver.
 #[test]
 fn no_program_is_handed_the_jobserver_s_variables() {
     let root = directory();
     // Recorded as cargo hands a program the run's variables.
     let mut handed = environment("unpooled0");
     for name in ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"] {
-        handed.insert(name.to_owned(), "-j --jobserver-auth=7,7".to_owned());
+        handed.insert(
+            name.to_owned(),
+            "-j --jobserver-auth=fifo:/run/jobserver".to_owned(),
+        );
     }
     handed.insert("ATOMOS_CI_JOBSERVER".to_owned(), "environment".to_owned());
     let probe = root.path().join("unpooled.recorded");

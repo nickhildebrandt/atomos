@@ -1004,9 +1004,7 @@ fn finished(
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::AsRawFd as _;
-
-    use atomos_syscall_process::jobserver::Named;
+    use atomos_syscall_process::jobserver::{Named, Server};
 
     use super::{Admission, Pressure};
     use crate::programs::pool::{self, Pool};
@@ -1024,13 +1022,13 @@ mod tests {
     /// run the count at once alone admits.
     #[test]
     fn the_rounds_programs_start_on_the_room_and_the_tokens_they_need() {
-        use std::io::{Read as _, Write as _};
-        let (mut reading, mut writing) = std::io::pipe().expect("a pipe");
-        writing.write_all(b"+").expect("one token");
-        let named = Named::Pipe {
-            read: reading.as_raw_fd(),
-            write: writing.as_raw_fd(),
-        };
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let server = Server::new_in(directory.path(), 3).expect("the run's jobserver");
+        // Two of its three held back by the test, so that one is free.
+        let kept: Vec<_> = (0..2)
+            .map(|_| server.try_take().expect("read").expect("a token"))
+            .collect();
+        let named = Named::Fifo(server.path().to_path_buf());
         let measured = |need| Pending {
             need,
             measured: true,
@@ -1068,7 +1066,7 @@ mod tests {
                 .expect("asked"),
             Vec::<usize>::new()
         );
-        writing.write_all(b"++").expect("two more");
+        drop(kept);
         assert_eq!(
             admission
                 .starting(&[1, 2], &[0], room, true)
@@ -1088,10 +1086,9 @@ mod tests {
         admission.ended().expect("given");
         assert_eq!(held(&admission), Some(0));
         drop(admission);
-        drop(writing);
-        let mut back = Vec::new();
-        reading.read_to_end(&mut back).expect("read");
-        assert_eq!(back, b"+++", "every token given back as it came");
+        // Held until counted: a token dropped at once would be read again.
+        let returned: Vec<_> = std::iter::from_fn(|| server.try_take().expect("read")).collect();
+        assert_eq!(returned.len(), 3, "every token given back");
         let mut alone = Admission::default();
         assert_eq!(
             alone
