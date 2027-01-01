@@ -25,6 +25,7 @@ pub(crate) mod concordance;
 pub(crate) mod connection;
 pub(crate) mod console;
 pub(crate) mod crash_points;
+pub(crate) mod ctrl_alt_del;
 pub(crate) mod desktop;
 pub(crate) mod desktop_apps;
 pub(crate) mod desktop_chromium;

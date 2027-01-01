@@ -1774,6 +1774,98 @@ fn every_image_claims_no_login_on_any_console_and_a_breaker_for_each() {
     );
 }
 
+/// Verifies: REQ-POWER-25. Technique: partition. Oracle: specification.
+///
+/// No key on a console ends the machine's run (D-20261229-2358-3), held on
+/// the running machine by three claims of every image: the restart
+/// Ctrl-Alt-Del starts masked, and a burst of it doing nothing -- the
+/// manager's file, and what the manager holds, read from it. The classes:
+/// the file as the machine has it, the manager's own value, the unit's
+/// mask; each with its breaker. The specification: systemd-system.conf(5)'s
+/// `CtrlAltDelBurstAction=` (`none`, where systemd's own default is
+/// `reboot-force`), read from `system.conf.d` again at a reload, and
+/// systemctl(1)'s `LoadState=masked`.
+#[test]
+fn every_image_claims_ctrl_alt_del_starts_nothing_and_a_breaker_for_each() {
+    use atomos_config::expectations::{
+        CTRL_ALT_DEL_MANAGER, CTRL_ALT_DEL_MANAGER_SAYS, MASKED_UNITS,
+    };
+    assert_eq!(
+        CTRL_ALT_DEL_MANAGER,
+        "/etc/systemd/system.conf.d/90-atomos-ctrl-alt-del.conf"
+    );
+    assert_eq!(
+        CTRL_ALT_DEL_MANAGER_SAYS,
+        "[Manager]\nCtrlAltDelBurstAction=none\n"
+    );
+    let asked = claims("");
+    let file = claim(&asked, "hardening:consoles/ctrl-alt-del-file");
+    assert_eq!(
+        file.check,
+        Check::FileContains {
+            path: CTRL_ALT_DEL_MANAGER.to_owned(),
+            needle: CTRL_ALT_DEL_MANAGER_SAYS.to_owned(),
+        }
+    );
+    assert_eq!(
+        (file.breaker.clone(), file.level),
+        (Breaker::OfItsKind, Level::One)
+    );
+    let held = claim(&asked, "hardening:consoles/ctrl-alt-del-burst");
+    assert_eq!(
+        held.check,
+        Check::CommandOutputContains {
+            argv: ["systemctl", "show", "--property=CtrlAltDelBurstAction"]
+                .map(str::to_owned)
+                .to_vec(),
+            needle: "CtrlAltDelBurstAction=none".to_owned(),
+        }
+    );
+    assert_eq!(held.level, Level::Three);
+    assert_eq!(
+        held.breaker,
+        Breaker::Commands {
+            breaks: format!(
+                "mv {CTRL_ALT_DEL_MANAGER} /run/atomos-broken-ctrl-alt-del && systemctl \
+                 daemon-reload"
+            ),
+            mends: format!(
+                "mv /run/atomos-broken-ctrl-alt-del {CTRL_ALT_DEL_MANAGER} && systemctl \
+                 daemon-reload"
+            ),
+            outcome: Outcome::Otherwise,
+        }
+    );
+    let masked = claim(&asked, "hardening:unit_masked/ctrl-alt-del.target");
+    assert_eq!(
+        masked.check,
+        Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=LoadState",
+                "ctrl-alt-del.target"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "LoadState=masked".to_owned(),
+        }
+    );
+    assert_eq!(
+        masked.breaker,
+        Breaker::Commands {
+            breaks: "systemctl unmask --quiet 'ctrl-alt-del.target'".to_owned(),
+            mends: "systemctl mask --quiet 'ctrl-alt-del.target'".to_owned(),
+            outcome: Outcome::Otherwise,
+        }
+    );
+    assert!(
+        MASKED_UNITS
+            .iter()
+            .any(|(unit, why)| *unit == "ctrl-alt-del.target" && why.contains("D-20261229-2358-3"))
+    );
+}
+
 /// Requirement: REQ-BOOT-229, REQ-LOGIN-169 -- emergency and rescue mode
 /// run atomos-init's message on the running machine, a drop-in laid at run
 /// time read too. Technique: equivalence partitioning of the two modes.

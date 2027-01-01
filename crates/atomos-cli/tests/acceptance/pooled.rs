@@ -34,7 +34,10 @@ use super::shares::{every_part_held_within_its_share, its_uki};
 use super::slots::on_the_esp;
 use super::stop_ends::{Ended, UnitStop};
 use super::vaulted::{PASSPHRASE, admitted};
-use super::vm::{changed_in_its_project, common_name, every_pool_claim_holds, root_logs_in};
+use super::vm::{
+    changed_in_its_project, common_name, every_pool_claim_holds, every_pool_claim_holds_but,
+    root_logs_in,
+};
 
 pub(crate) use binding::{
     changes_its_pool_whole_at_any_flush, installer_s_refusal_held_where_zfs_is,
@@ -1091,6 +1094,35 @@ fn a_job_still_running_is_said_at_no_level_and_an_error_is_at_the_error_level() 
     assert_eq!(at_the_error_level(&console), [erred]);
 }
 
+/// What logind says once it reads the machine's power button: a press
+/// before it is lost, as nothing reads the button's events.
+pub(crate) const POWER_BUTTON_WATCHED: &str = "(Power Button)";
+
+/// `machine` shut down in order by its power button (ACPI's, QMP's
+/// `system_powerdown`), pressed once logind says it watches the button --
+/// waited for on the console, as its line comes -- and stopped: what a
+/// person at a machine without a screen does to end its run
+/// (D-20261230-0028-2).
+///
+/// # Panics
+///
+/// Where logind never watches the button, or the machine does not stop
+/// within a boot's time.
+pub(crate) fn powered_off_by_its_button(machine: &mut Machine) {
+    let _ = machine.waiting_for(
+        "logind watching the power button",
+        Timeout::Boot.duration(),
+        |said| {
+            plain(said).lines().any(|line| {
+                line.contains("Watching system buttons") && line.contains(POWER_BUTTON_WATCHED)
+            })
+        },
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("the machine did not power off by its button: {why}"));
+}
+
 /// What the kernel says as the machine starts again, once systemd has
 /// stopped everything for a reboot.
 pub(crate) const RESTARTING: &str = "reboot: Restarting system";
@@ -1158,13 +1190,18 @@ fn writes_limited(machine: &Machine, bytes_per_second: u64) {
 /// creation planned in the pool's record, which the stopped start never
 /// made, is made at the start after, once; every claim holds, and the
 /// pool is given each property and feature `zpool create` of the same
-/// release gives one under the same options.
+/// release gives one under the same options. The chord, masked on every
+/// image (D-20261229-2358-3), is laid back in this test's image alone
+/// ([`the_chord_laid_back`](super::ctrl_alt_del::the_chord_laid_back)): the
+/// power button is not heard before logind runs, long after the creation.
 ///
 /// # Panics
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
-    let own = pooled_built(at);
+    use super::ctrl_alt_del::{CHORD_LAID_BACK, the_chord_laid_back};
+
+    let own = pooled_built_laying(at, &the_chord_laid_back());
     let (machine, port) = pooled_started(at, at, &own, ORDINARY, None);
     writes_limited(&machine, SLOWED);
     let creating = "[pool-creating] creating the pool data on";
@@ -1180,9 +1217,7 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
     // creation comes before, said nothing, and its start is cancelled by
     // the reboot's.
     let from = machine.transcript().len();
-    machine
-        .press_together(&["ctrl", "alt", "delete"])
-        .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
+    super::ctrl_alt_del::ctrl_alt_del_pressed(&machine, 1);
     // The disk at its own pace again once the stop has reached the unit --
     // or the creation ended without one, which the assertions below say --
     // so the creation goes on to its end, and the start after is an
@@ -1249,8 +1284,8 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
          after:\n{}",
         tail(again)
     );
-    every_claim_it_makes_about_itself(&answered, &[], 20);
-    every_pool_claim_holds(&answered);
+    every_claim_it_makes_about_itself(&answered, &[CHORD_LAID_BACK], 20);
+    every_pool_claim_holds_but(&answered, &[CHORD_LAID_BACK]);
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     // What `zpool create` gives a pool that libzfs does not -- its features,
@@ -1988,10 +2023,11 @@ fn number_after(said: &str, name: &str) -> u64 {
 /// refused. And a pool that holds blocks
 /// cloned before -- by an image with cloning on, here the switch turned on
 /// for a copy of eight random mebibytes by `cp`, as the claim copies, which
-/// the pool counts as cloned whole, and off again -- still reads
-/// them, after a reboot under cloning off, as they were written, and frees
-/// them: once the clone and its original are deleted, the pool counts no
-/// cloned block, and its scrub finds nothing wrong.
+/// the pool counts as cloned whole, and off again -- still reads them,
+/// after a power-off by the machine's button and a start again under
+/// cloning off, as they were written, and frees them: once the clone and
+/// its original are deleted, the pool counts no cloned block, and its scrub
+/// finds nothing wrong.
 ///
 /// # Panics
 ///
@@ -2041,32 +2077,22 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
         .trim()
         .to_owned();
 
-    // Rebooted as a person asks for it, and only this start's lines read:
-    // the first start's summary is said already: what its console and its
-    // daemon's transcript held before the reboot was asked, left out.
-    let before = machine.said();
-    let (since, from) = (before.len(), before.transcript().len());
-    machine
-        .press_together(&["ctrl", "alt", "delete"])
-        .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let again = machine.waiting_for(
-        "a restart and its summary",
-        Timeout::Boot.duration() * 2,
-        |said| {
-            said.get(since..)
-                .is_some_and(|own| own.contains(RESTARTING))
-                && said
-                    .transcript()
-                    .get(from..)
-                    .is_some_and(|own| own.contains("TESTD summary"))
-        },
-    );
-    let answered = again.transcript().since(from);
-    let again = plain(again.get(since..).unwrap_or_default());
+    // Shut down in order as a person at the machine does it, by its power
+    // button (D-20261230-0028-2) -- a keyboard ends no machine's run
+    // (D-20261229-2358-3) -- and started again from the same disk, a start
+    // of its own whose lines alone are read.
+    let mut machine = machine;
+    powered_off_by_its_button(&mut machine);
+    drop(machine);
+    let again = at.join("after-the-power-off");
+    std::fs::create_dir_all(&again).expect("a directory for the start after the power-off");
+    let own = vault_secret(at, "machines/pooled/passphrase");
+    let (machine, port) = pooled_started(at, &again, &own, ORDINARY, None);
+    let again = machine.until(&["TESTD summary"], Timeout::Boot.duration());
     assert!(
-        again.contains(RESTARTING) && claim_held(&answered, "storage:block_cloning_off"),
-        "the reboot was not done, or cloning is on after it:\n{}",
-        tail(&again)
+        claim_held(&again, "storage:block_cloning_off"),
+        "cloning is on after the start again:\n{}",
+        tail(&plain(&again))
     );
     super::connection::anew(port, super::connection::Again::Started);
     root_logs_in(&machine, port, &root);

@@ -63,6 +63,20 @@
 //!   refused by its own name; the names are the Debian kernel's own, and an
 //!   oracle holds them to a real one's `modules.dep`.
 //!
+//! ## No key ends the machine's run
+//!
+//! A keyboard at most locks a machine; ending its run is done at the
+//! machine and confirmed there (D-20261229-2358-3). Ctrl-Alt-Del at a
+//! console -- the machine's own keyboard, or a remote console's "send
+//! Ctrl-Alt-Del" to the wrong host -- reaches systemd, which starts
+//! `ctrl-alt-del.target`, a restart, and pressed more than seven times
+//! within two seconds restarts at once, without a shutdown. On every
+//! image, atomos Setup's start included, the target is masked
+//! ([`MASKED_UNITS`]) and a burst does nothing ([`CTRL_ALT_DEL_MANAGER`]);
+//! before systemd runs, `atomos-init` has the kernel hand the chord to
+//! itself, and ignores it. Under a compositor the chord is a key like any
+//! other, and never reaches systemd.
+//!
 //! ## No person holds a graphics card
 //!
 //! A graphics card's primary node, `/dev/dri/card*`, is granted to nobody
@@ -116,11 +130,12 @@
 
 use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
-    CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
-    GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    PtraceScope, RESCUE_RUNS, STOPPED_WITH_THE_MACHINE, UDISKS_MOUNT_OPTIONS,
-    UNDRIVEN_GRAPHICS_RULES, VARLINK_FOR_ROOT, enforced_on, graphics_device_rules, kernel_settings,
-    parser_on, udisks_declared, udisks_mount_options, undriven_graphics_rules,
+    CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, CTRL_ALT_DEL_MANAGER,
+    CTRL_ALT_DEL_MANAGER_SAYS, EMERGENCY_RUNS, GENERATORS, GRAPHICS_DEVICE_RULES,
+    KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN, PtraceScope,
+    RESCUE_RUNS, STOPPED_WITH_THE_MACHINE, UDISKS_MOUNT_OPTIONS, UNDRIVEN_GRAPHICS_RULES,
+    VARLINK_FOR_ROOT, enforced_on, graphics_device_rules, kernel_settings, parser_on,
+    udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::RESCUE_UNITS;
@@ -388,6 +403,7 @@ impl Legacy for Hardening {
         .writes(Place::path(KERNEL_SETTINGS_FILE))
         .writes(Place::path(GRAPHICS_DEVICE_RULES))
         .writes(Place::path(CONSOLES_LOGIND))
+        .writes(Place::path(CTRL_ALT_DEL_MANAGER))
         .writes(Place::path(UNDRIVEN_GRAPHICS_RULES));
         let step = if mounts {
             step.writes(Place::path(UDISKS_MOUNT_OPTIONS))
@@ -497,17 +513,7 @@ impl Legacy for Hardening {
             },
         )?;
 
-        // No text login on any console (D-20261226-1715): logind starts
-        // none on a virtual terminal a person switches to, and reserves
-        // none for one.
-        systemfile::install(
-            image,
-            &SystemFile {
-                path: CONSOLES_LOGIND.to_owned(),
-                contents: CONSOLES_LOGIND_SAYS.to_owned(),
-                because: "D-20261226-1715: no text login on any console".to_owned(),
-            },
-        )?;
+        consoles_laid(image)?;
 
         for masked in MASKED_GENERATORS {
             systemd::mask_generator(image, ID, *masked)?;
@@ -516,6 +522,39 @@ impl Legacy for Hardening {
         messages_laid(image)?;
         apt::install(build, &Request::declared(step)?)
     }
+}
+
+/// What the consoles start and what their keys do: no text login on any
+/// (D-20261226-1715), logind starting none on a virtual terminal a person
+/// switches to; and no key ending the machine's run (D-20261229-2358-3),
+/// the manager taking a burst of Ctrl-Alt-Del for nothing -- its target is
+/// masked with [`MASKED_UNITS`].
+fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    // No text login on any console (D-20261226-1715): logind starts
+    // none on a virtual terminal a person switches to, and reserves
+    // none for one.
+    systemfile::install(
+        image,
+        &SystemFile {
+            path: CONSOLES_LOGIND.to_owned(),
+            contents: CONSOLES_LOGIND_SAYS.to_owned(),
+            because: "D-20261226-1715: no text login on any console".to_owned(),
+        },
+    )?;
+
+    // No key on a console ends the machine's run (D-20261229-2358-3):
+    // Ctrl-Alt-Del's target is masked with `MASKED_UNITS`, and a burst of
+    // it, which systemd would answer by a restart without a shutdown,
+    // does nothing.
+    systemfile::install(
+        image,
+        &SystemFile {
+            path: CTRL_ALT_DEL_MANAGER.to_owned(),
+            contents: CTRL_ALT_DEL_MANAGER_SAYS.to_owned(),
+            because: "D-20261229-2358-3: a keyboard ends no machine's run".to_owned(),
+        },
+    )?;
+    Ok(())
 }
 
 /// Over each mode's unit, the drop-in that runs its message ([`MESSAGES`]):
@@ -562,6 +601,8 @@ fn messages_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
 /// root's alone -- and its early sockets stopped with the machine (roadmap
 /// M0.605).
 fn of_systemd_s_package(image: &mut Rootfs) -> Result<(), Error> {
+    // Among the units masked, the restart Ctrl-Alt-Del starts
+    // (D-20261229-2358-3).
     for (unit, _) in MASKED_UNITS {
         systemd::mask(image, unit)?;
     }

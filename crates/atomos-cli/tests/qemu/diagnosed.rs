@@ -260,9 +260,7 @@ fn a_machine_raised_to_debug_keeps_its_record_on_its_pool_across_a_restart() {
         ),
     );
     let told_in = boot_of(&restarted_at);
-    machine
-        .press_together(&["ctrl", "alt", "delete"])
-        .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
+    as_root(port, &root, RESTART);
     let again = machine.waiting_for(
         &format!("{ROUND:?} twice"),
         Timeout::Boot.duration() * 2,
@@ -377,17 +375,20 @@ fn place_said(port: u16, root: &Path) -> String {
     )
 }
 
-/// The machine restarted as a person asks, and logged into again: `starts`
-/// rounds said by then; what it said.
+/// How a test restarts the machine: as root, the restart queued two
+/// seconds on so that the asking shell returns first -- no key ends a
+/// machine's run (D-20261229-2358-3).
+const RESTART: &str = "systemd-run -q --no-block --on-active=2 systemctl reboot";
+
+/// The machine restarted as root asks it ([`RESTART`]), and logged into
+/// again: `starts` rounds said by then; what it said.
 fn rebooted_and_logged_in(
     machine: &atomos_testkit::qemu::Machine,
     port: u16,
     root: &Path,
     starts: usize,
 ) -> atomos_testkit::qemu::Said {
-    machine
-        .press_together(&["ctrl", "alt", "delete"])
-        .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
+    as_root(port, root, RESTART);
     let said = machine.waiting_for(
         &format!("{ROUND:?} {starts} times"),
         Timeout::Boot.duration() * 2,

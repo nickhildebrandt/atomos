@@ -361,6 +361,13 @@ pub(crate) fn common_name(path: &str) -> String {
 /// from `pools.survives`): a pool that survives nothing has nothing of the
 /// kind to show.
 pub(crate) fn every_pool_claim_holds(round: &impl AsRef<Transcript>) {
+    every_pool_claim_holds_but(round, &[]);
+}
+
+/// [`every_pool_claim_holds`], `excused` -- each a claim's id and why, as
+/// [`super::booted::every_claim_it_makes_about_itself`] takes them, which
+/// holds that each does fail -- left out of "none failed".
+pub(crate) fn every_pool_claim_holds_but(round: &impl AsRef<Transcript>, excused: &[(&str, &str)]) {
     let round = round.as_ref();
     let answers = super::booted::reported(round);
     for claim in [
@@ -406,9 +413,12 @@ pub(crate) fn every_pool_claim_holds(round: &impl AsRef<Transcript>) {
     );
     super::booted::every_failure_read(round);
     assert!(
-        !answers
-            .iter()
-            .any(|line| super::booted::not_passed(line).is_some()),
+        !answers.iter().any(|line| {
+            super::booted::not_passed(line).is_some()
+                && !excused
+                    .iter()
+                    .any(|(claim, _)| line.starts_with(&format!("TESTD failed {claim} ")))
+        }),
         "a claim failed or was not judged once the pool was there:\n{round}"
     );
 }

@@ -55,6 +55,11 @@ ReserveVT=0
 == /etc/systemd/system-generators/systemd-fstab-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-getty-generator  link to /dev/null, 0777, 0:0
 == /etc/systemd/system-generators/systemd-ssh-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system.conf.d/90-atomos-ctrl-alt-del.conf  file, 0644, 0:0
+# Written by atomos: D-20261229-2358-3: a keyboard ends no machine's run.
+# Changes here are replaced on the next build; change the configuration instead.
+[Manager]
+CtrlAltDelBurstAction=none
 == /etc/systemd/system/atomos-apparmor-profiles.service  file, 0644, 0:0
 # Written by atomos: the atomos-apparmor-profiles service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -112,6 +117,7 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.3
+== /etc/systemd/system/ctrl-alt-del.target  link to /dev/null, 0777, 0:0
 == /etc/systemd/system/debug-shell.service  link to /dev/null, 0777, 0:0
 == /etc/systemd/system/emergency.service.d/30-atomos-message.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of emergency.service.

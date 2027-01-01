@@ -3,12 +3,14 @@
 //! PID 1 inside the built image.
 //!
 //! The kernel unpacks the initramfs, finds this, and runs it. What it does is
-//! short and in one order: hold the kernel's command line to the image's own,
-//! which the initramfs carries (decision 0102), load the drivers it needs,
-//! find the system's slot and read it through dm-verity as that line names
-//! it, mount it read-only, stack a tmpfs over it, put the machine's ID in place from the ESP it booted from -- and the name
-//! and the host ID that follow from it -- move the
-//! pseudo-filesystems across, and hand the machine to the real init.
+//! short and in one order: switch the kernel's Ctrl-Alt-Del off, which would
+//! restart the machine at once (D-20261229-2358-3), hold the kernel's command
+//! line to the image's own, which the initramfs carries (decision 0102), load
+//! the drivers it needs, find the system's slot and read it through dm-verity
+//! as that line names it, mount it read-only, stack a tmpfs over it, put the
+//! machine's ID in place from the ESP it booted from -- and the name and the
+//! host ID that follow from it -- move the pseudo-filesystems across, and hand
+//! the machine to the real init.
 //!
 //! **If any of that fails, it says so in one sentence**: where the version
 //! is on trial the machine starts again after a minute, until systemd-boot
@@ -80,12 +82,16 @@ fn main() {
     if boot::as_a_program(std::process::id() == 1, &arguments) {
         std::process::exit(invoked(&mut std::io::stderr()));
     }
-    #[cfg(coverage)]
-    measured();
+    // Ctrl-Alt-Del switched off before anything else (D-20261229-2358-3):
+    // from here the chord restarts no machine whose initramfs runs, and
+    // `off`, its proof, is what every mount of the start takes. Then
     // `/proc` first and on its own, because the kernel command line is in it
     // and the failure path has to know what the command line said: whether
     // this is atomos Setup's start, whose next step is another.
-    let proc = mount_pseudo("proc", "/proc", "proc", sys::Pseudo::Inert);
+    let off = boot::ctrl_alt_del_off_first(sys::ctrl_alt_del_off, say);
+    #[cfg(coverage)]
+    measured(&off);
+    let proc = mount_pseudo(&off, "proc", "/proc", "proc", sys::Pseudo::Inert);
     if proc.is_ok() {
         restarts_after_a_panic();
     }
@@ -95,8 +101,8 @@ fn main() {
     // trial reads its ESP by (decision 0067, amended 2026-12-31).
     let mut seen = atomos_init::esp::Seen::default();
     let booted = proc
-        .and_then(|()| mount_pseudo("sysfs", "/sys", "sysfs", sys::Pseudo::Inert))
-        .and_then(|()| mount_pseudo("devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices))
+        .and_then(|()| mount_pseudo(&off, "sysfs", "/sys", "sysfs", sys::Pseudo::Inert))
+        .and_then(|()| mount_pseudo(&off, "devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices))
         .and_then(|()| run(&mut seen));
     if let Err(problem) = booted {
         // Everything after this point is about the person standing in front of
@@ -336,7 +342,7 @@ fn the_console_held(said_to: &mut impl std::io::Write) -> i32 {
 /// a build for measuring has this (`cargo llvm-cov` builds with
 /// `--cfg=coverage`): no `atomos-init` that ships carries it.
 #[cfg(coverage)]
-fn measured() {
+fn measured(off: &boot::CtrlAltDelOff) {
     use std::os::unix::fs::MetadataExt as _;
 
     use atomos_init::measurement::{FIRST_START, IN_THE_INITRAMFS, KEPT, UNKEPT};
@@ -369,7 +375,7 @@ fn measured() {
         );
     }
     let devices = Path::new("/dev");
-    if let Err(problem) = mount_pseudo("devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices) {
+    if let Err(problem) = mount_pseudo(off, "devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices) {
         say(
             Priority::Warning,
             &format!("{UNKEPT}: {} failed: {}", problem.doing, problem.because),
@@ -885,8 +891,10 @@ fn run(seen: &mut atomos_init::esp::Seen<PathBuf>) -> Result<(), Failure> {
 /// devtmpfs rather than a static set of nodes: the device-mapper's verified
 /// root does not exist until the kernel is asked for it, and a node that has
 /// to be created by hand is a node whose major and minor numbers are written
-/// down somewhere they can go stale.
+/// down somewhere they can go stale. Only once Ctrl-Alt-Del is switched off
+/// (`_off`, [`boot::CtrlAltDelOff`]): no mount comes before it.
 fn mount_pseudo(
+    _off: &boot::CtrlAltDelOff,
     source: &str,
     target: &str,
     filesystem: &str,

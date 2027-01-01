@@ -630,41 +630,7 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
     memory: NonZeroU64,
     told: impl FnOnce(&Path),
 ) -> (Machine, u16, PathBuf) {
-    let key = at.join("key");
-    let made = atomos_testkit::run::command("ssh-keygen")
-        .args(["-q", "-t", "ed25519", "-N", "", "-C", "bounded@test", "-f"])
-        .arg(&key)
-        .status()
-        .expect("ssh-keygen runs; the effect stage checks that it is installed");
-    assert!(made.success(), "no key was made");
-    let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
-        edited(&fixture, EXAMPLE_KEY, public.trim())
-    });
-    told(at);
-    build_from(at, &configuration.display().to_string());
-    its_raw_disk(at);
-
-    // Not restricted: a restricted user network hands out no name server,
-    // and the machine claims it was told one.
-    let (machine, port) = with_ssh_forwarded(|network| {
-        Machine::start(
-            &enrolled_firmware(&at.join("keys"), at),
-            at,
-            // On its image's floor: a plane's, where `told` made its
-            // project a managed one.
-            &on_what_it_needs(
-                at,
-                machine::Machine {
-                    memory,
-                    disks: vec![booted_from(&started_from(at))],
-                    cards: vec![card("52:54:00:00:04:02", Some(0x10), network)],
-                    ports: vec![asked(at)],
-                    ..described(at)
-                },
-            ),
-        )
-    });
+    let (machine, port, key) = a_machine_of_its_project_started(at, memory, told);
     let said = machine
         .until(&["TESTD summary"], Timeout::Boot.duration())
         .plain();
@@ -706,6 +672,53 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
     // directory the build was given.
     let (root, said) = logged_in_as("root", port, &at.join("keys/ssh-root"), "id -u");
     assert!(root && said.trim() == "0", "root did not log in: {said}");
+    (machine, port, key)
+}
+
+/// The machine of [`a_machine_of_its_project_to_log_in_to`], built and
+/// started, and nothing waited for: what a test that acts while it starts
+/// is handed -- the machine, the port its SSH is reached at, and `ada`'s
+/// key.
+pub(crate) fn a_machine_of_its_project_started(
+    at: &Path,
+    memory: NonZeroU64,
+    told: impl FnOnce(&Path),
+) -> (Machine, u16, PathBuf) {
+    let key = at.join("key");
+    let made = atomos_testkit::run::command("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "bounded@test", "-f"])
+        .arg(&key)
+        .status()
+        .expect("ssh-keygen runs; the effect stage checks that it is installed");
+    assert!(made.success(), "no key was made");
+    let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
+    let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
+        edited(&fixture, EXAMPLE_KEY, public.trim())
+    });
+    told(at);
+    build_from(at, &configuration.display().to_string());
+    its_raw_disk(at);
+
+    // Not restricted: a restricted user network hands out no name server,
+    // and the machine claims it was told one.
+    let (machine, port) = with_ssh_forwarded(|network| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), at),
+            at,
+            // On its image's floor: a plane's, where `told` made its
+            // project a managed one.
+            &on_what_it_needs(
+                at,
+                machine::Machine {
+                    memory,
+                    disks: vec![booted_from(&started_from(at))],
+                    cards: vec![card("52:54:00:00:04:02", Some(0x10), network)],
+                    ports: vec![asked(at)],
+                    ..described(at)
+                },
+            ),
+        )
+    });
     (machine, port, key)
 }
 

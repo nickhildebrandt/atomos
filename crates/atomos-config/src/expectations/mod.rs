@@ -94,24 +94,25 @@ pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
     AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
     CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
-    CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
-    DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Enforced, Excepted, GENERATORS,
-    GRAPHICS_DEVICE_RULES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT,
-    GREETER_UNIT, HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS,
-    MESSAGE_DROP_IN, NAMING, NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE, PERSON_UNITS,
-    POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED,
-    RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED, Researched, SERIAL_PASSWORD_AGENT,
-    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, STOPPED_DROP_IN, STOPPED_SAYS,
-    STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
-    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES,
-    UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session,
-    enforced_on, graphics_device_rules, holding, is_enforced, kernel_command_line, parser_on,
-    pattern_matches, profiles_loader_unit, researched, resolver_unit_file,
-    stopped_with_the_machine, udisks_declared, udisks_mount_options, under_its_ceiling,
-    undriven_graphics_rules, unprofiled_on,
+    CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, CTRL_ALT_DEL_MANAGER,
+    CTRL_ALT_DEL_MANAGER_SAYS, Console, ConsoleSession, CredentialImport, DRAWING_UNIT, Debt,
+    EMERGENCY_RUNS, ENFORCED, Enforced, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
+    GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
+    HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN, NAMING,
+    NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
+    REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED,
+    Researched, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT,
+    STOPPED_DROP_IN, STOPPED_SAYS, STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind,
+    UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
+    UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
+    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
+    holding, is_enforced, kernel_command_line, parser_on, pattern_matches, profiles_loader_unit,
+    researched, resolver_unit_file, stopped_with_the_machine, udisks_declared,
+    udisks_mount_options, under_its_ceiling, undriven_graphics_rules, unprofiled_on,
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
+pub use ingress::{holding_back, releasing};
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
     FORWARDING, KERNEL_SETTINGS_FILE, KernelSetting, PTRACE_SCOPE, PtraceScope, forwarding,
@@ -2342,41 +2343,6 @@ fn covered(path: &str) -> Breaker {
     }
 }
 
-/// The script that holds the ingress program back from `interface`, which
-/// the test daemon's `held-back` runs (decision 0086) -- asked by the QEMU
-/// test of the gateway alone, never by a claim an image carries, since it
-/// takes the program off the network (D-20261224-1421, the coordinator's
-/// ruling of 2026-12-25): a runtime drop-in of its own
-/// name -- beside a breaker's, `atomos-broken.conf` -- has the network's
-/// unit wait, in place of its attach, for as long as it is not stopped;
-/// then the unit is started again without waiting for it: it stops as ever
-/// -- the network's entries and statement taken away, its Kea, bound to it,
-/// stopped first -- and stays in its start, attaching nothing, its Kea's
-/// start waiting behind it. Written here beside the breakers' drop-ins, the
-/// one place a unit's section is laid over a machine under test.
-#[must_use]
-pub fn holding_back(interface: &str) -> String {
-    let unit = atomos_ingress_definition::units::instance(interface);
-    let laid = DropIn::new(&unit, HELD_BACK_DROP_IN).laid(&[(
-        Section::Service,
-        "ExecStart=\nExecStart=/usr/bin/sleep infinity\nTimeoutStartSec=infinity\n",
-    )]);
-    format!("{laid} && {}", restarted(&unit, Restart::Queued))
-}
-
-/// The script that releases the program again over `interface`: the
-/// drop-in of [`holding_back`] taken away, whether it was laid or not, and
-/// the network's unit started again -- its Kea with it.
-#[must_use]
-pub fn releasing(interface: &str) -> String {
-    let unit = atomos_ingress_definition::units::instance(interface);
-    format!(
-        "rm -f {} && {}",
-        DropIn::new(&unit, HELD_BACK_DROP_IN).file(),
-        restarted(&unit, Restart::Waited)
-    )
-}
-
 /// What the test daemon's `card-returned` is asked on `config`'s machine
 /// -- the network, its number, its VLAN or 0, and the card by its socket
 /// and by its name --
@@ -2389,9 +2355,6 @@ pub fn releasing(interface: &str) -> String {
 pub fn card_returning(config: &Config) -> Option<[String; 5]> {
     ingress::card_returning(config)
 }
-
-/// What [`holding_back`]'s drop-in is named.
-const HELD_BACK_DROP_IN: &str = "atomos-held-back";
 
 /// Whether [`restarted`] waits for the restart it asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

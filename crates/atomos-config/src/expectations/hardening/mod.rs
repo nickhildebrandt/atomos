@@ -60,9 +60,9 @@ use unbound_control::unbound_control_not_shipped;
 
 pub use consoles::{
     CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
-    Console, ConsoleSession, EMERGENCY_RUNS, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
-    LOGIN_PROMPTS, MESSAGE_DROP_IN, RESCUE_RUNS, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
-    SessionKind, console_session,
+    CTRL_ALT_DEL_MANAGER, CTRL_ALT_DEL_MANAGER_SAYS, Console, ConsoleSession, EMERGENCY_RUNS,
+    GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, LOGIN_PROMPTS, MESSAGE_DROP_IN, RESCUE_RUNS,
+    SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SessionKind, console_session,
 };
 pub use enforced::{ENFORCED, Enforced, PARSER_RUN_BY_THE_LOADER_ALONE, is_enforced};
 pub use media::{
@@ -431,6 +431,11 @@ pub const MASKED_GENERATORS: &[(&str, &str)] = &[
 /// systemd's units no atomos machine starts, each with why: masked on every
 /// image, as `systemctl mask` masks one.
 ///
+/// `ctrl-alt-del.target` is what systemd starts when Ctrl-Alt-Del is pressed
+/// at a console -- the machine's own keyboard, or a remote console's "send
+/// Ctrl-Alt-Del" -- a restart (D-20261229-2358-3: a keyboard never ends a
+/// machine's run; [`CTRL_ALT_DEL_MANAGER_SAYS`] for a burst of it).
+///
 /// `debug-shell.service` is a root shell on `tty9` without a password. A
 /// storage device udev reads can ask for it in systemd before 261: the
 /// words a SCSI disk gives of itself reach `SYSTEMD_WANTS` unchecked
@@ -438,11 +443,18 @@ pub const MASKED_GENERATORS: &[(&str, &str)] = &[
 /// nothing of atomos's asks for it either. dpkg leaves the unit's file out
 /// (`atomos_modules::apt`), and the mask stays as a second wall: a mask
 /// holds without the file, and `systemctl unmask` breaks it all the same.
-pub const MASKED_UNITS: &[(&str, &str)] = &[(
-    "debug-shell.service",
-    "a root shell on tty9 without a password, which a crafted storage device could start \
-     through udev before systemd 261",
-)];
+pub const MASKED_UNITS: &[(&str, &str)] = &[
+    (
+        "debug-shell.service",
+        "a root shell on tty9 without a password, which a crafted storage device could start \
+         through udev before systemd 261",
+    ),
+    (
+        "ctrl-alt-del.target",
+        "a restart Ctrl-Alt-Del at a console starts, and a keyboard ends no machine's run \
+         (D-20261229-2358-3)",
+    ),
+];
 
 /// A unit of systemd's that imports credentials the machine was handed at
 /// boot -- with what one would take -- and imports none on an atomos

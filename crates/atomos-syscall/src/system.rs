@@ -221,13 +221,36 @@ pub fn io_uring_creatable() -> Result<(), Errno> {
 /// `reboot(2)`: the machine ended as `command` says -- or, called by the
 /// first process of a PID namespace, the namespace, its first process
 /// killed by `SIGHUP` for a restart and `SIGINT` for a halt. Returns only
-/// where the kernel refused, with why.
+/// where the kernel refused, with why: a return without an error, which
+/// the kernel never gives an ending command, is [`Errno::IO`], as
+/// [`Errno::last`] reads a failure that left no number.
 #[must_use]
 pub fn reboot(command: RebootCommand) -> Errno {
     raw::system::reboot(match command {
         RebootCommand::Restart => libc::RB_AUTOBOOT,
         RebootCommand::Halt => libc::RB_HALT_SYSTEM,
     })
+    .err()
+    .unwrap_or(Errno::IO)
+}
+
+/// `reboot(2)` with `RB_DISABLE_CAD` (the kernel's
+/// `LINUX_REBOOT_CMD_CAD_OFF`): Ctrl-Alt-Del, which the kernel otherwise
+/// answers by restarting the machine at once, without a sync, is handed
+/// to the machine's first process as `SIGINT` instead -- which a first
+/// process without a handler for it ignores (signal(7), the init's
+/// exception), and systemd answers by starting `ctrl-alt-del.target`.
+/// Asked by atomos-init as its first act, so that no key restarts a
+/// machine while its initramfs runs (D-20261229-2358-3). Returns.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SYS_BOOT` in
+/// the user namespace that owns the caller's PID namespace;
+/// [`Errno::INVAL`] in any PID namespace but the first -- Ctrl-Alt-Del
+/// is the machine's, never a namespace's.
+pub fn disable_ctrl_alt_del() -> Result<(), Errno> {
+    raw::system::reboot(libc::RB_DISABLE_CAD)
 }
 
 #[cfg(test)]

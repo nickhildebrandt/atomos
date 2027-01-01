@@ -53,6 +53,7 @@ use crate::acceptance::building::{
     Starting, around, db_certificate, enrolled_firmware, every_machine_keyed, given_its_policy,
     machine_keys, project_keys, shipped, signed_with,
 };
+use crate::acceptance::ctrl_alt_del::{BURST, ctrl_alt_del_pressed, refused_at_the_console};
 use crate::acceptance::pooled::{ORDINARY, as_root, started_on_its_pool};
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::vaulted::atomos_installed;
@@ -786,7 +787,8 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
     // description and what it holds and asks for the name found on it,
     // `other`, or its serial where it names none, typed out to erase it;
     // `box` typed by habit, or Enter alone, writes nothing, and Setup ends
-    // saying so and the way out.
+    // saying so and the way out. And Ctrl-Alt-Del pressed in a burst while
+    // it asks ends no run (D-20261229-2358-3).
     // Technique: scenario, each disk laid out as its writer leaves it.
     // Oracle: what Setup says on the console, the kernel's own words for
     // the disk among it, and the whole disk's digest before and after.
@@ -833,6 +835,22 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
             ],
         );
         let asked = asked_for_the_name(&machine, word);
+        if name == "other" {
+            // D-20261229-2358-3 at Setup's terminal (REQ-POWER-25):
+            // Ctrl-Alt-Del pressed once, then a burst, while Setup asks --
+            // each press refused by the target's mask, a burst's action
+            // `none` -- and Setup still asks: a restart would end QEMU,
+            // whose machine starts nothing again here, before the answer
+            // below.
+            let from = machine.said().len();
+            ctrl_alt_del_pressed(&machine, 1);
+            let once = refused_at_the_console(&machine, from, 1);
+            assert!(!once.contains("reboot: "), "{once}");
+            let from = machine.said().len();
+            ctrl_alt_del_pressed(&machine, BURST);
+            let refusals = refused_at_the_console(&machine, from, BURST);
+            assert!(!refusals.contains("reboot: "), "{refusals}");
+        }
         let typed = keys_of(answer);
         machine
             .press(&typed.iter().map(String::as_str).collect::<Vec<_>>())

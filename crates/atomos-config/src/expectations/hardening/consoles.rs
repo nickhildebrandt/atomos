@@ -42,6 +42,15 @@
 //! which exports every disk over NVMe-TCP without authentication once
 //! anything reaches its target -- left out with their programs.
 //!
+//! Nor does a key on a console end the machine's run (D-20261229-2358-3):
+//! Ctrl-Alt-Del, which the kernel hands systemd, starts nothing --
+//! `ctrl-alt-del.target` is masked ([`super::MASKED_UNITS`]) -- and pressed
+//! more than seven times within two seconds does nothing either
+//! ([`CTRL_ALT_DEL_MANAGER_SAYS`]), where systemd would restart without a
+//! shutdown; in the initramfs `atomos-init` hands it to itself, and ignores
+//! it, as its first act. A restart at the machine is an act chosen on its
+//! screen and confirmed there, or its power button.
+//!
 //! What is left on a console is one declared set, [`CONSOLES`], and the
 //! sessions the unit builder writes, exactly [`CONSOLE_SESSIONS`] --
 //! systemd opens such a session through PAM without asking anything
@@ -79,6 +88,19 @@ pub const CONSOLES_LOGIND: &str = "/etc/systemd/logind.conf.d/atomos-consoles.co
 /// given a login when a person switches to it, and none is reserved for
 /// one.
 pub const CONSOLES_LOGIND_SAYS: &str = "[Login]\nNAutoVTs=0\nReserveVT=0\n";
+
+/// Where systemd's manager reads what Ctrl-Alt-Del pressed at a console
+/// in a burst does: a drop-in of `system.conf` (systemd-system.conf(5)).
+pub const CTRL_ALT_DEL_MANAGER: &str = "/etc/systemd/system.conf.d/90-atomos-ctrl-alt-del.conf";
+
+/// What [`CTRL_ALT_DEL_MANAGER`] says: Ctrl-Alt-Del pressed more than seven
+/// times within two seconds is no burst (`CtrlAltDelBurstAction=none`),
+/// where systemd's own default, `reboot-force`, restarts without a
+/// shutdown: systemd takes every press as one, and starts
+/// `ctrl-alt-del.target`, which every image masks
+/// ([`super::MASKED_UNITS`]) -- a keyboard, a remote console's too, ends no
+/// machine's run (D-20261229-2358-3).
+pub const CTRL_ALT_DEL_MANAGER_SAYS: &str = "[Manager]\nCtrlAltDelBurstAction=none\n";
 
 /// What a login session on a console is for: the kind of each of
 /// [`CONSOLE_SESSIONS`], which the image's audit holds it to.
@@ -305,6 +327,43 @@ pub(super) fn consoles() -> Vec<Expectation> {
                 .map(str::to_owned)
                 .to_vec(),
                 needle: "u 0".to_owned(),
+            },
+        },
+        Expectation {
+            breaker: Breaker::OfItsKind,
+            id: "hardening:consoles/ctrl-alt-del-file".to_owned(),
+            level: Level::One,
+            origin: Origin::defaulted("hardening"),
+            check: Check::FileContains {
+                path: CTRL_ALT_DEL_MANAGER.to_owned(),
+                needle: CTRL_ALT_DEL_MANAGER_SAYS.to_owned(),
+            },
+        },
+        // What the manager holds, which is what a burst of Ctrl-Alt-Del
+        // meets: read from it, not from the file. Its file moved aside and
+        // the manager told to read its configuration again -- which a
+        // reload of systemd 257 does, `system.conf` and its drop-ins with
+        // the units -- and back.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!(
+                    "mv {CTRL_ALT_DEL_MANAGER} /run/atomos-broken-ctrl-alt-del && systemctl \
+                     daemon-reload"
+                ),
+                mends: format!(
+                    "mv /run/atomos-broken-ctrl-alt-del {CTRL_ALT_DEL_MANAGER} && systemctl \
+                     daemon-reload"
+                ),
+                outcome: Outcome::Otherwise,
+            },
+            id: "hardening:consoles/ctrl-alt-del-burst".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("hardening"),
+            check: Check::CommandOutputContains {
+                argv: ["systemctl", "show", "--property=CtrlAltDelBurstAction"]
+                    .map(str::to_owned)
+                    .to_vec(),
+                needle: "CtrlAltDelBurstAction=none".to_owned(),
             },
         },
         // systemd knows no target of the logins, so no boot says it reached

@@ -6,7 +6,9 @@
 //! the same four members:
 //!
 //! 0. **short** -- its first start with its fourth disk absent, stopped --
-//!    Ctrl-Alt-Del -- once the creation says it waits for it: the creation
+//!    Ctrl-Alt-Del, which its test image alone lays back (every image masks
+//!    it, D-20261229-2358-3; the power button is not heard before logind
+//!    runs) -- once the creation says it waits for it: the creation
 //!    refuses nothing and ends one of two ways, each checked -- with
 //!    nothing written, said at the info level, where systemd waits for it;
 //!    or killed by systemd's `SIGKILL` right after its `SIGTERM`, where
@@ -41,7 +43,8 @@ use atomos_testkit::qemu::plain;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, pool_disks, pool_listed, tail};
-use super::building::{Starting, around, built_answering, output, signing_keys};
+use super::building::{Starting, around, built_answering, fitted_for_a_test, output, signing_keys};
+use super::ctrl_alt_del::{CHORD_LAID_BACK, the_chord_laid_back};
 use super::kept::machine_own;
 use super::mirrored::{
     ABSENT, CONFIGURATION, POOL, Start, off, started, started_off_its_pool, stopped_once_it_says,
@@ -214,23 +217,37 @@ fn created_whole(start: &Start) {
     );
 }
 
-/// The machine built in `at` on one RAIDZ2 of four disks, started as the
-/// module says.
+/// The machine of four disks built in `at`, its boot disk laid out around
+/// its test image -- made with the chord laid back, which its first start
+/// is stopped by ([`stopped_while_it_waits`]) -- beside its four members:
+/// the boot disk, the members, and its vault and its own passphrase.
 ///
 /// # Panics
 ///
-/// Where any of that is not so, naming what was found.
-pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
+/// Where it is not built.
+fn its_disk_laid(
+    at: &Path,
+) -> (
+    std::path::PathBuf,
+    Vec<std::path::PathBuf>,
+    (String, String),
+) {
     let configuration = changed_in_its_project(at, CONFIGURATION, |fixture| {
         fixture.replace("    disks: 2\n", &format!("    disks: {MEMBERS}\n"))
     });
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
-    let uki = built_answering(
+    built_answering(
         at,
         &configuration.display().to_string(),
         (true, None),
         &[PASSPHRASE],
+    );
+    let uki = fitted_for_a_test(
+        at,
+        &configuration,
+        &std::fs::read(output(at, "efi")).expect("the UKI the build wrote"),
+        &the_chord_laid_back(),
     );
     let (vault, own) = machine_own(at, "mirrored");
     let members = pool_disks(at, POOL, MEMBERS);
@@ -241,6 +258,17 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         pool_listed(POOL, MEMBERS).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
+    (disk, members, (vault, own))
+}
+
+/// The machine built in `at` on one RAIDZ2 of four disks, started as the
+/// module says.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
+    let (disk, members, (vault, own)) = its_disk_laid(at);
     let machine = (at, disk.as_path(), (vault.as_str(), own.as_str()), PHYSICAL);
 
     stopped_while_it_waits(machine, &members[..3]);
@@ -251,7 +279,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
 
     let mut whole = started(machine, &members, "whole", &[]);
     created_whole(&whole);
-    every_claim_it_makes_about_itself(&whole.said, &[], 20);
+    every_claim_it_makes_about_itself(&whole.said, &[CHORD_LAID_BACK], 20);
     off(&mut whole);
 
     let absent_ids: Vec<&str> = ABSENT.iter().map(|(id, _)| *id).collect();
@@ -276,7 +304,8 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         ],
         "{listed}"
     );
-    every_claim_it_makes_about_itself(&absent.said, ABSENT, 20);
+    let excused: Vec<(&str, &str)> = ABSENT.iter().copied().chain([CHORD_LAID_BACK]).collect();
+    every_claim_it_makes_about_itself(&absent.said, &excused, 20);
     // The pool let go while the machine runs, as at a start without it: the
     // import asked again, its wait for the disks not there refused by the
     // kernel as it asks (`ppoll`, `ENOMEM`), fails at once, said so.
@@ -328,6 +357,6 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
     assert_eq!(leaves(&resilvered), [(true, "ONLINE"); 4], "{resilvered}");
     let healthy = back.machine.ask_again(Timeout::Scenario.duration());
     back.kept("every claim asked again once it was resilvered", &healthy);
-    every_claim_it_makes_about_itself(&healthy, &[], 20);
+    every_claim_it_makes_about_itself(&healthy, &[CHORD_LAID_BACK], 20);
     off(&mut back);
 }
