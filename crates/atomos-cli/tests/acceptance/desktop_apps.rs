@@ -208,7 +208,7 @@ fn names(said: &str) -> Vec<String> {
 /// ([`SESSION_TARGET`]), what it binds and wants (`BindsTo=`, `Wants=`:
 /// the graphical session), and what each target of those wants (the
 /// session's infrastructure the image links into its `.wants`, the Clocks'
-/// alarm service and the Secret Service among them); in the system's, each
+/// alarm service and the search among them); in the system's, each
 /// part of the shell the session's unit upholds (`Upholds=`). Each lists
 /// one unit at least. Each unit `active` -- or, for a bus's service
 /// (`Type=dbus`), started and ended with success, as such a service ends

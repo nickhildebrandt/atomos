@@ -2,18 +2,15 @@
 
 //! A person's own Secret Service (decision 0242, roadmap M12.4): the
 //! freedesktop.org Secret Service API's collections, items and sessions,
-//! served on the person's session bus as `org.freedesktop.secrets` and on
-//! a socket of the provider's own, and the Secret portal's back end for
-//! confined apps.
+//! served on the person's session bus as `org.freedesktop.secrets`.
 //!
 //! - [`store`]: the person's secrets, sealed at rest.
 //! - [`unlock`]: the key that unlocks them with the session.
-//! - [`transfer`]: the sessions a secret crosses in, and where each
-//!   algorithm may be used -- never `plain` on the session bus.
+//! - [`transfer`]: the sessions a secret crosses in, and the one algorithm
+//!   they speak -- never `plain`.
 //! - [`objects`]: the objects' paths.
-//! - [`service`]: the API answered, a core without a socket.
-//! - [`portal`]: the Secret portal's back end.
-//! - [`program`]: the bus, the socket and the loop.
+//! - [`service`]: the API answered, a core without a connection.
+//! - [`program`]: the bus and the loop.
 //! - [`command_line`]: its command line's tree, by which `main` reads its
 //!   words.
 //!
@@ -31,7 +28,6 @@
 pub mod command_line;
 pub mod journal;
 pub mod objects;
-pub mod portal;
 pub mod program;
 pub mod service;
 pub mod store;

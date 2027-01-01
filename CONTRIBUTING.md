@@ -2771,7 +2771,7 @@ can test.
 | `atomos-access` | What every asker of atomos shares (decision 0297): whether the person is present to be asked, one ordered verdict whose every error is a refusal, and the access record each decision writes to the journal -- facts handed in, no input or output |
 | `atomos-authority-model` | atomos's own polkit, its decisions without a bus (decision 0297): the image's polkit actions and its packages' declarative rules compiled at build into one table, the rules decided elsewhere and the signed list's administrators beside them, polkit's subjects and details read bounded, who may check for whom, temporary authorisations, and every check decided fail closed |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as de.ts13.atomos.Power |
-| `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
+| `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted |
 | `atomos-session-manager` | The atomos Desktop's session manager (decision 0209): the subset of GNOME's `org.gnome.SessionManager` GTK and the desktop shell ask -- the apps' inhibitions held and forwarded to logind as `block` inhibitors with decision 0209's mapping, and the session's end asked of the person with the busy apps listed and made by logind -- one process without GLib |
 | `atomos-testd` | Assertion daemon running inside the guest |
 | `atomos-test-setup` | `atomos test`'s stand-in for atomos Setup on a machine whose TPM opens its vault (decision 0258 as amended 2026-12-23): at a test machine's first start, the secret the test hands it sealed once through `atomos-tpm`'s one seal function, under the moment of the next start, on the ESP; laid in the test's layer alone, never in an image that ships |
@@ -4808,12 +4808,11 @@ inherited from the workspace, each by the crate it is:
   the knobs its profiles set, and nothing from the build side reaches it.
 - `atomos-secret-service` depends on `atomos-cryptography`, which seals
   the store and holds the Secret Service API's transfer, on `atomos-dbus`,
-  over which it serves the session bus and its own socket, on
-  `atomos-peer`, which tells each caller by the unit the process of its
-  pidfd runs in, on `atomos-error`, `atomos-journal`, `atomos-syscall` and
-  `atomos-version` (decision 0242). It runs on the target in a person's session; it shares
-  nothing with `atomos-keyring` and `atomos-vault`, the root keyring kept
-  apart.
+  over which it serves the session bus, on `atomos-peer`, which tells each
+  caller by the unit the process of its pidfd runs in, on `atomos-error`,
+  `atomos-journal`, `atomos-syscall` and `atomos-version` (decision 0242).
+  It runs on the target in a person's session; it shares nothing with
+  `atomos-keyring` and `atomos-vault`, the root keyring kept apart.
 - `atomos-terminal-text` depends on nothing of this project: what of a
   text a terminal must never be handed, its one escaped form and the
   columns of every character are pure, a table generated from the Unicode

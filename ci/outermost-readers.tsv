@@ -79,8 +79,8 @@ atomos_instance_listener::relay::request	receive_instance_stream	-	a guest's req
 atomos_bus::broker::Broker::receive	drive_dbus_broker	-	a connection's bytes to the bus: any program of the machine; the driver hands each connection's bytes on as they came
 atomos_dbus::connection::Connection::receive	receive_dbus_stream	drive_name_follower	a bus answering a client of atomos's, the system's or the session's: its authentication's lines, the answer to its Hello and every message after, greeted by the target as Connection::open greets (the crate's harness, Connection::greeted_on)
 atomos_dbus::peer_to_peer::PeerConnection::client	receive_dbus_stream	drive_launcher_entries	a bus or a peer answering a client of atomos's, its authentication's lines, messages and descriptors, read by the wire every connection of atomos-dbus reads through; the dock hears any app's launcher entries over it
-atomos_dbus::peer_to_peer::PeerConnection::accept	receive_dbus_stream	drive_secret_service	a client of a peer's socket, the Secret Service's own among them: any program of the person's
-atomos_dbus::message::Message::read	read_dbus_message	-	a message off a bus's or a peer's connection
+atomos_dbus::peer_to_peer::PeerConnection::accept	receive_dbus_stream	-	a client of a peer's socket: the bus's broker, as its launcher's controller accepts it
+atomos_dbus::message::Message::read	read_dbus_message	drive_secret_service	a message off a bus's or a peer's connection
 atomos_dbus::authentication::Server::receive	read_dbus_authentication	-	a client's authentication lines, before it is known who it is
 atomos_varlink::connection::Connection::fill	receive_varlink_stream	-	a Varlink peer's bytes and descriptors: the callers of atomos's services, and the services answering its clients
 atomos_varlink::framer::Framer::push	read_varlink_stream	-	a Varlink stream cut at its NULs, in the pieces reads deliver

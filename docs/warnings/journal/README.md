@@ -789,15 +789,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`secret-store-lost`](#secret-store-lost) | `atomos-secret-service` | The person's secret store is lost |
 | [`secret-service-serving`](#secret-service-serving) | `atomos-secret-service` | The person's Secret Service serves their secrets |
 | [`secret-service-ended`](#secret-service-ended) | `atomos-secret-service` | The person's Secret Service stopped serving |
-| [`secret-service-connection-not-authenticated`](#secret-service-connection-not-authenticated) | `atomos-secret-service` | A connection to the Secret Service's socket did not authenticate |
 | [`secret-service-change-undone`](#secret-service-change-undone) | `atomos-secret-service` | A change of the person's secrets could not be kept, and was undone |
 | [`secret-service-secret-given`](#secret-service-secret-given) | `atomos-secret-service` | A secret of the person's was given to a program |
 | [`secret-service-secret-kept`](#secret-service-secret-kept) | `atomos-secret-service` | A secret was kept for a program |
-| [`secret-service-portal-refused`](#secret-service-portal-refused) | `atomos-secret-service` | The Secret portal's back end refused a program that is not its front end |
 | [`secret-service-caller-refused`](#secret-service-caller-refused) | `atomos-secret-service` | The person's Secret Service refused a program it does not serve |
-| [`secret-service-portal-secret-made`](#secret-service-portal-secret-made) | `atomos-secret-service` | The Secret portal made an app's secret |
-| [`secret-service-portal-secret-handed`](#secret-service-portal-secret-handed) | `atomos-secret-service` | The Secret portal handed an app its secret |
-| [`secret-service-portal-secret-not-handed`](#secret-service-portal-secret-not-handed) | `atomos-secret-service` | The Secret portal could not hand an app its secret |
 | [`session-manager-serving`](#session-manager-serving) | `atomos-session-manager` | The session manager serves the person's session |
 | [`session-manager-ended`](#session-manager-ended) | `atomos-session-manager` | The session manager ended |
 | [`session-inhibition-held`](#session-inhibition-held) | `atomos-session-manager` | An app's inhibition is held |
@@ -10539,11 +10534,11 @@ Nothing, where the entry names a peer or a home the feed refuses by design. Wher
 
 ### What it says
 
-The provider of the person's secrets did not start, and no program of the session can keep or read a secret until it does. The entry says why: the session names no runtime or data directory, a directory of the provider's could not be made the person's, the store's key or the store could not be read, the session bus could not be reached, another program holds `org.freedesktop.secrets` on it, or the provider's socket could not be made.
+The provider of the person's secrets did not start, and no program of the session can keep or read a secret until it does. The entry says why: the session names no data directory or session bus, a directory of the provider's could not be made the person's, the store's key or the store could not be read, the session bus could not be reached, or another program holds `org.freedesktop.secrets` on it.
 
 ### What to do
 
-Mend what the entry names -- a full or read-only home, a key or store that is no longer the provider's, another keyring started in the session -- and log in again; the person's service manager starts the provider with the session.
+Mend what the entry names: a full or read-only home, a key or store that is no longer the provider's, another keyring started in the session. The person's service manager starts the provider again at the next call of a program for `org.freedesktop.secrets`.
 
 ## secret-store-lost
 
@@ -10563,7 +10558,7 @@ Put the store back from the person's backups, the file secrets beside its key in
 
 ### What it says
 
-The provider opened the person's store with the session's key, took `org.freedesktop.secrets` on the session bus and listens on its own socket in the person's runtime directory. The entry says how many secrets in how many collections it serves.
+The provider opened the person's store with the session's key and took `org.freedesktop.secrets` on the session bus. The entry says how many secrets in how many collections it serves.
 
 ### What to do
 
@@ -10575,23 +10570,11 @@ Nothing.
 
 ### What it says
 
-The provider ended: the session bus it served on went away, or its loop could not wait on the bus and its socket. No secret can be kept or read until it starts again. At the end of the person's session this is how it ends, the bus gone; at any other time the bus or the loop failed, which the entry says.
+The provider ended: the session bus it served on went away, or its loop could not wait on the bus. No secret can be kept or read until it starts again. At the end of the person's session this is how it ends, the bus gone; at any other time the bus or the loop failed, which the entry says.
 
 ### What to do
 
 Nothing, where the person logged out. Otherwise read the entries of the session bus before this one, which say why it went, and log in again.
-
-## secret-service-connection-not-authenticated
-
-**A connection to the Secret Service's socket did not authenticate.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7677af1c9a9648699342b22f71d331ac`
-
-### What it says
-
-A process of the person's connected to the provider's own socket and did not complete D-Bus's authentication in time, or said something else: it was let go, and nothing was handed out. The entry says what failed.
-
-### What to do
-
-Nothing, where it does not come again. Where it does, the program that connects speaks no D-Bus on the socket: report it to whoever made it.
 
 ## secret-service-change-undone
 
@@ -10629,18 +10612,6 @@ The provider kept a secret in the person's store -- a new item, or a new secret 
 
 Nothing, where the program is one the person keeps the secret for.
 
-## secret-service-portal-refused
-
-**The Secret portal's back end refused a program that is not its front end.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=864fe0515b3f43d19be1b665f95b2881`
-
-### What it says
-
-A program asked the provider's back end of the Secret portal for an app's secret, and is not the portal's front end, `atomos-portal.service`: it was refused, and given nothing. The entry names the program, told by the unit its process runs in, and its connection. It is an audit record, said however often it asks.
-
-### What to do
-
-Find the program by its unit: it asked for another app's secret past the portal, which no app has a reason to do.
-
 ## secret-service-caller-refused
 
 **The person's Secret Service refused a program it does not serve.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d919219f7d7149e78bce791c7942a7fc`
@@ -10652,42 +10623,6 @@ A process called the provider on the session bus that is not the person's -- the
 ### What to do
 
 Where the entry says the bus did not say who the process is -- it did not answer in time, or handed no pidfd --, the program asks again and is told at its next call: look at the session bus's load. Where it names another user, find the process by its connection: no program of another user has a reason to ask for the person's secrets.
-
-## secret-service-portal-secret-made
-
-**The Secret portal made an app's secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d075c2d340ec423ead88939cb49a823a`
-
-### What it says
-
-The portal's front end asked for the secret of the app the entry names, which had none: the provider made one at random and kept it in the person's store, to give that app alone from now on. It is an audit record.
-
-### What to do
-
-Nothing.
-
-## secret-service-portal-secret-handed
-
-**The Secret portal handed an app its secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e27289cea8eb4ff58b20f3cd8c5d21c0`
-
-### What it says
-
-The provider wrote the secret of the app the entry names into the descriptor the portal's front end handed over, for that app to read. It is an audit record, said however often the app asks.
-
-### What to do
-
-Nothing.
-
-## secret-service-portal-secret-not-handed
-
-**The Secret portal could not hand an app its secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2e479cc6333d4906a56af1d3930dd741`
-
-### What it says
-
-The provider could not write the secret of the app the entry names into the descriptor the portal's front end handed over -- the app closed its end, or did not read in time -- and answered that it failed. The entry says what the descriptor said. It is an audit record.
-
-### What to do
-
-Nothing, where the app asks again. Where it never gets its secret, start the app again.
 
 ## session-manager-serving
 

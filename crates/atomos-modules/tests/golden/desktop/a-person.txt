@@ -2495,8 +2495,6 @@ Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
 Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 Environment=GTK_A11Y=none
 Environment=ACCESSIBILITY_ENABLED=0
-# The session's infrastructure, beside the Secret portal's front end
-# it answers (decision 0242).
 Slice=session.slice
 Restart=on-failure
 NoNewPrivileges=yes
@@ -2512,13 +2510,8 @@ LimitNOFILE=65536
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
-
-[Install]
-WantedBy=graphical-session.target
-X-AtomosStartedBecause=The session's infrastructure, beside the Secret portal's front end it answers (decision 0242).
 == /usr/lib/systemd/user/graphical-session.target.wants/atomos-clocks-alarms.service  link to ../atomos-clocks-alarms.service, 0777, 0:0
 == /usr/lib/systemd/user/graphical-session.target.wants/atomos-search.service  link to ../atomos-search.service, 0777, 0:0
-== /usr/lib/systemd/user/graphical-session.target.wants/atomos-secret-service.service  link to ../atomos-secret-service.service, 0777, 0:0
 == /usr/share/applications/de.ts13.atomos.Clocks.Alarms.desktop  file, 0644, 0:0
 # Written by atomos: the name and icon of the alarm service's notifications, and its live items in the shell (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
