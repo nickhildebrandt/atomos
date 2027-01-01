@@ -28,7 +28,8 @@ use atomos_dbus::connection::Connection;
 use atomos_journal::message::authority::{AUTHORITY_BUS_ENDED, AUTHORITY_NOT_SERVING};
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_journal::{Priority, Process};
-use atomos_peer::accounts::{Accounts, PASSWD};
+use atomos_user_database::Database;
+use atomos_user_database::accounts::Accounts;
 
 /// How long a call of the service's own to the bus is waited for.
 const PATIENCE: Duration = Duration::from_secs(25);
@@ -45,9 +46,9 @@ enum Error {
     /// The table does not read.
     #[error("the authority's table {0} does not read")]
     Table(String, #[source] Box<atomos_authority_model::table::Error>),
-    /// The machine's accounts could not be read.
-    #[error("the machine's accounts {PASSWD} could not be read")]
-    Accounts(#[source] std::io::Error),
+    /// systemd's user database did not list the machine's accounts.
+    #[error("the machine's accounts could not be asked of systemd's user database")]
+    Accounts(#[source] atomos_user_database::Error),
     /// The system bus's address, as the process's environment names it,
     /// does not read: no address is guessed in its place.
     #[error("the system bus's address could not be read")]
@@ -73,10 +74,19 @@ fn settings(path: Option<&Path>) -> Result<Settings, Error> {
     let table = std::fs::read(path).map_err(|why| Error::Unread(named(), why))?;
     let table = atomos_authority_model::table::read(&table)
         .map_err(|why| Error::Table(named(), Box::new(why)))?;
-    let accounts = std::fs::read_to_string(PASSWD).map_err(Error::Accounts)?;
+    // The machine's accounts, as systemd's user database lists them
+    // (decision 0317): a record it refuses is left out and said.
+    let listing = Database::machine().users().map_err(Error::Accounts)?;
+    if let Some(left_out) = listing.left_out() {
+        atomos_journal::say(
+            Priority::Warning,
+            atomos_journal::message::user_records_refused(),
+            left_out,
+        );
+    }
     Ok(Settings {
         table,
-        accounts: Accounts::read(&accounts),
+        accounts: Accounts::of(&listing.users),
         machine: Machine::own(),
         patience: PATIENCE,
         bounds: Bounds::SERVICE,

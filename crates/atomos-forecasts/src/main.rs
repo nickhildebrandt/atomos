@@ -15,12 +15,12 @@ use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
 use atomos_cryptography::tls::revocation::Checked;
-use atomos_forecasts::accounts::PASSWD;
 use atomos_forecasts::command_line::COMMAND_LINE;
 use atomos_forecasts::journal;
 use atomos_forecasts::program::{SERVING, run};
 use atomos_forecasts::service::Journal;
 use atomos_revocation::machine::Machine;
+use atomos_user_database::Database;
 
 fn main() -> ExitCode {
     // What systemd first, on the process's one thread, before any
@@ -65,7 +65,7 @@ fn main() -> ExitCode {
     };
     ExitCode::from(run(
         listener,
-        (cache, std::path::Path::new(PASSWD)),
+        (cache, &Database::machine()),
         SERVING,
         Checked::By(machine),
         &journal,

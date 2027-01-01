@@ -23,7 +23,7 @@ use std::path::Path;
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
-use common::{PAGE, QUICK, Served, ended_as, on_a_socket};
+use common::{OnASocket, PAGE, QUICK, Served, alice_named, ended_as, on_a_socket};
 
 /// Where libcups looks for its server by default.
 const CUPS_SOCKET: &str = "/run/cups/cups.sock";
@@ -101,10 +101,14 @@ fn libcups_s_lp_and_lpstat_print_from_a_development_environment() {
     let directory = atomos_testkit::shallow::directory("printd-libcups")
         .expect("a directory of the test's own");
     let served = Served::office(&simulated, QUICK);
-    let (bound, _serving) = on_a_socket(
+    let OnASocket {
+        socket: bound,
+        accounts: _accounts,
+        ..
+    } = on_a_socket(
         &served,
         directory.path(),
-        true,
+        alice_named(),
         Timeout::Scenario.duration(),
     );
     // bwrap binds them in a mount namespace of its own, whose /tmp holds

@@ -13,6 +13,7 @@ use atomos_journal::message::polkit_agent::{
     POLKIT_AGENT_AUTHORITY_LEFT, POLKIT_AGENT_CONVERSATION_ENDED, POLKIT_AGENT_HELPER_UNREACHED,
     POLKIT_AGENT_REGISTERED,
 };
+use atomos_journal::message::user_database::USER_RECORDS_REFUSED;
 use atomos_polkit_agent::agent::WAITING_LIMIT;
 use atomos_polkit_agent::authentication::Authentication;
 use atomos_polkit_agent::dialog::Handlers;
@@ -41,6 +42,10 @@ pub(crate) fn agent_tests() -> Vec<Test> {
         Test::new(
             "the_right_password_authenticates_and_the_helper_alone_tells_polkitd",
             the_right_password_authenticates_and_the_helper_alone_tells_polkitd,
+        ),
+        Test::new(
+            "a_user_whose_record_systemd_refuses_is_left_out_and_recorded",
+            a_user_whose_record_systemd_refuses_is_left_out_and_recorded,
         ),
         Test::new(
             "a_wrong_password_says_sorry_and_asks_again",
@@ -206,6 +211,42 @@ fn the_right_password_authenticates_and_the_helper_alone_tells_polkitd() {
         "{:?}",
         rig.said.all()
     );
+}
+
+fn a_user_whose_record_systemd_refuses_is_left_out_and_recorded() {
+    use atomos_user_database::multiplexer::{Records, user};
+
+    let rig = Rig::new(RIGHT);
+    let mut ada = user("ada", uid());
+    ada["realName"] = "Ada Lovelace,,,".into();
+    let odd = uid() + 2;
+    rig.world.multiplexer().answer(Records {
+        users: vec![user("root", 0), ada, user("-", odd)],
+        ..Records::default()
+    });
+    let reply = rig.polkitd.begin(
+        &rig.name,
+        "1-odd",
+        Some(IN_SESSION),
+        &[Identity::User(odd), Identity::User(uid())],
+    );
+    // The odd account is left out; the person is asked, alone.
+    let dialog = rig.asked();
+    assert_eq!(dialog.person_label().label(), "Ada Lovelace");
+    assert!(!dialog.identity_list().is_visible());
+    let left_out = rig.said.of(&USER_RECORDS_REFUSED);
+    assert!(
+        left_out.len() == 1
+            && left_out[0].starts_with(
+                "1 account(s) of the user database left out, their records refused by systemd's \
+                 rules"
+            ),
+        "{:?}",
+        rig.said.all()
+    );
+    answer_and_wait(&dialog, "correct horse");
+    assert_eq!(answered("polkitd is answered", &reply), Ok(()));
+    until("the dialog closes", || rig.agent.shown().is_none());
 }
 
 /// Answers by Enter, as a person does.

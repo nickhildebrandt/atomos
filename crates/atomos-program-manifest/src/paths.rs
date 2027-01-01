@@ -113,14 +113,14 @@ pub enum GroupAccess {
 ///
 /// Never `/run/systemd` or anything in it but the password agents'
 /// directory ([`PASSWORD_QUESTIONS`]) and, to read, the image's signed PCR
-/// policy ([`PCR_POLICY`]) and logind's records ([`SESSION_RECORDS`]) --
-/// and, by the unit module alone, the measuring service
-/// ([`PCR_EXTENSION`]) and journald's Varlink service
-/// ([`JOURNAL_CONTROL`]) --, and never the bus's directory: what of them a
-/// program reaches is the unit module's to show, by the program's
-/// kind and case (the unit module refuses any other). The manager's own
-/// sockets -- `/run/systemd/private`, its Varlink services -- take a process
-/// of root's for an administrator.
+/// policy ([`PCR_POLICY`]), logind's records ([`SESSION_RECORDS`]) and the
+/// user database's multiplexer ([`USER_DATABASE`]) -- and, by the unit
+/// module alone, the measuring service ([`PCR_EXTENSION`]) and journald's
+/// Varlink service ([`JOURNAL_CONTROL`]) --, and never the bus's directory:
+/// what of them a program reaches is the unit module's to show, by the
+/// program's kind and case (the unit module refuses any other). The
+/// manager's own sockets -- `/run/systemd/private`, its Varlink services --
+/// take a process of root's for an administrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     /// The path, under `/run`.
@@ -220,6 +220,15 @@ pub const NOTIFY_SOCKET: &str = "/run/systemd/notify";
 /// unit starts, and a directory left out then would never be there for it,
 /// made later or not (decision 0327 as amended 2026-12-28).
 pub const BUS_DIRECTORY: &str = "/run/dbus";
+
+/// systemd's user database's multiplexer's socket (decision 0317): what a
+/// program with a `/run` of its own that asks the database for an account
+/// is shown, read-only, and nothing else of the database's directory
+/// (0317 point 7) -- where the manager's own `io.systemd.DynamicUser` is
+/// too, which no caller shows (decision 0327). The socket rather than the
+/// directory: `systemd-userdbd.socket` makes it once, early in every boot,
+/// and never anew.
+pub const USER_DATABASE: &str = "/run/systemd/userdb/io.systemd.Multiplexer";
 
 /// How a program sees `/dev` ([`crate::ProgramManifest::dev`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

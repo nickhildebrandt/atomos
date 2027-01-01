@@ -32,13 +32,15 @@ messages! {
         category: Reliability,
         title: "The authority could not serve and stopped",
         explanation: "atomos's authority stopped for the reason the entry gives: its \
-                      table of the image's actions or the machine's accounts could not be \
-                      read, the system bus could not be reached, or its connection failed \
-                      while it served. Nobody answers polkit's name meanwhile, so logind, \
-                      systemd and every mechanism grant nothing that needs a check.",
+                      table of the image's actions could not be read, systemd's user \
+                      database did not list the machine's accounts, the system bus could \
+                      not be reached, or its connection failed while it served. Nobody \
+                      answers polkit's name meanwhile, so logind, systemd and every \
+                      mechanism grant nothing that needs a check.",
         remedy: "Where the table cannot be read, the image is not as its build laid it: \
-                 build it again. Otherwise the reason names what failed; systemd starts \
-                 the authority again at the next check.",
+                 build it again. A user database that does not answer is mended as \
+                 user-database-not-answering says. Otherwise the reason names what \
+                 failed; systemd starts the authority again at the next check.",
         finding: None,
     };
 

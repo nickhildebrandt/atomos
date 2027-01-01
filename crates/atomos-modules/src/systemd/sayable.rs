@@ -618,11 +618,12 @@ pub(super) fn not_by_its_path<W: AsRef<str> + std::fmt::Debug>(words: &[W]) -> O
 /// the bus's and the users' ([`USERS`]) -- each component's own, never a
 /// prefix of a name -- of which the password agents' directory
 /// ([`atomos_program_manifest::PASSWORD_QUESTIONS`]) and, read-only, the
-/// image's signed PCR policy ([`atomos_program_manifest::PCR_POLICY`]) and
-/// logind's records ([`atomos_program_manifest::SESSION_RECORDS`]), each
-/// itself and nothing above it, alone. The manager's sockets, and each
-/// user manager's, are never a caller's to show, and the notify socket, the
-/// bus, systemd's measuring service
+/// image's signed PCR policy ([`atomos_program_manifest::PCR_POLICY`]),
+/// logind's records ([`atomos_program_manifest::SESSION_RECORDS`]) and the
+/// user database's multiplexer ([`atomos_program_manifest::USER_DATABASE`],
+/// decision 0317 point 7), each itself and nothing above it, alone. The
+/// manager's sockets, and each user manager's, are never a caller's to
+/// show, and the notify socket, the bus, systemd's measuring service
 /// ([`atomos_program_manifest::PCR_EXTENSION`]) and journald's Varlink
 /// service ([`atomos_program_manifest::JOURNAL_CONTROL`]) are the unit
 /// module's (`run_shown`).
@@ -635,7 +636,8 @@ fn shown_by_its_caller(shown: &Shown) -> bool {
     path == atomos_program_manifest::PASSWORD_QUESTIONS
         || (!shown.writable
             && (atomos_program_manifest::PCR_POLICY.contains(&path)
-                || atomos_program_manifest::SESSION_RECORDS.contains(&path)))
+                || atomos_program_manifest::SESSION_RECORDS.contains(&path)
+                || path == atomos_program_manifest::USER_DATABASE))
         || !(within("/run/systemd")
             || within(atomos_program_manifest::BUS_DIRECTORY)
             || within(USERS))
@@ -675,12 +677,14 @@ fn unsayable_run(service: &Service) -> Option<String> {
         return Some(format!(
             "{:?} is the manager's, a user manager's or the bus's: of /run/systemd a caller \
              shows the password agents' directory ({}) and, to read, the image's signed PCR \
-             policy ({}) and logind's records ({}) alone, and the unit module shows the notify \
-             socket, the bus and systemd's measuring service by the service's kind and case",
+             policy ({}), logind's records ({}) and the user database's multiplexer ({}) alone, \
+             and the unit module shows the notify socket, the bus and systemd's measuring \
+             service by the service's kind and case",
             path.path,
             atomos_program_manifest::PASSWORD_QUESTIONS,
             atomos_program_manifest::PCR_POLICY.join(" "),
-            atomos_program_manifest::SESSION_RECORDS.join(" ")
+            atomos_program_manifest::SESSION_RECORDS.join(" "),
+            atomos_program_manifest::USER_DATABASE
         ));
     }
     if super::run_shown(service).is_some()

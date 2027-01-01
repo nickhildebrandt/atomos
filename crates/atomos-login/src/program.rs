@@ -9,12 +9,13 @@
 //!   other end -- keeping every account's failed sign-ins in the file
 //!   `--attempts` names and every account's line of tries at the TPM in
 //!   the file `--offline` names ([`crate::offline`]). Its unit names all
-//!   three: the socket in its runtime directory, the files in the place of
-//!   attempts (`atomos_config::state::ATTEMPTS`). At its start it says a
-//!   start of the TPM that followed no shutdown. It reads the persons from
-//!   `/etc/passwd`, authenticates through `/etc/pam.d/atomos-login`, and
-//!   asks systemd on the system bus to start a person's session. It runs
-//!   until SIGTERM or SIGINT, then ends with 0.
+//!   three: the socket in its runtime directory, the files in the place
+//!   of attempts (`atomos_config::state::ATTEMPTS`). At its start it says
+//!   a start of the TPM that followed no shutdown. It asks systemd's user
+//!   database for the persons (decision 0317), authenticates through
+//!   `/etc/pam.d/atomos-login`, and asks systemd on the system bus to
+//!   start a person's session. It runs until SIGTERM or SIGINT, then ends
+//!   with 0.
 //! - `verify --socket=PATH`: the program `pam_exec` runs for every other
 //!   service that asks a person's password (decision 0270): the password
 //!   on standard input, the account in `PAM_USER`, the daemon on `PATH`
@@ -39,6 +40,7 @@ use atomos_password_policy::throttle::{Throttle, Unread};
 use atomos_peer::Roots;
 use atomos_syscall::process::{self, SignalSet};
 use atomos_syscall_process::process::Signal;
+use atomos_user_database::Database;
 
 use crate::command_line::{ATTEMPTS, COMMAND_LINE, OFFLINE, SERVE, SOCKET, VERIFY};
 use crate::offline::Offline;
@@ -46,9 +48,6 @@ use crate::places::Places;
 use crate::server::{self, Daemon};
 use crate::session::Systemd as Sessions;
 use crate::{caller, journal, store_key, verify};
-
-/// The accounts.
-const PASSWD: &str = "/etc/passwd";
 
 /// How long a person's answer to a prompt is waited for: typing a new
 /// password twice included.
@@ -199,7 +198,7 @@ fn daemon(
     let offline = opened(offline, Offline::open);
     let hush = server::Hush::default();
     let daemon = Arc::new(Daemon {
-        passwd: PathBuf::from(PASSWD),
+        accounts: server::Lookup::new(Database::machine()),
         confdir: None,
         throttle: Mutex::new(throttle),
         list,
@@ -223,11 +222,10 @@ fn daemon(
         answer_within: ANSWER_WITHIN,
         step_within: STEP_WITHIN,
         silent_within: SILENT_WITHIN,
-        identify: Box::new(move |stream, people, greeter| {
+        identify: Box::new(move |stream, named| {
             server::identified(
                 stream,
-                people,
-                greeter,
+                named,
                 (&Roots::machine(), caller::ROOT),
                 &hush,
                 &mut atomos_journal::Process,

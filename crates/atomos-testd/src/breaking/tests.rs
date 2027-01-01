@@ -9,6 +9,8 @@ use std::time::Duration;
 
 use atomos_test_world::refusal::Provoked;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{Multiplexer, Records};
+use atomos_user_database::{Database, WITHIN};
 
 use super::{
     BROKEN, Broken, ByItsKind, Declared, Hosted, Module, OneByOne, Outcome, Patience, Undo,
@@ -136,6 +138,33 @@ fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
         (manager.machine(), unasked),
         &answer::asked,
     )
+}
+
+/// The place at `path`, which the test made, given the access control list
+/// owner rwx, group r-x, `group` r-x, the mask r-x, others r-x; and the
+/// list as the kernel keeps it. `group` is the test's own, which every user
+/// namespace it can run in maps: the kernel refuses an entry naming a group
+/// the namespace does not map with `EINVAL` (acl(5), `user_namespaces(7)`).
+pub(crate) fn listed(path: &Path, group: u32) -> Vec<u8> {
+    let mut value = 2u32.to_le_bytes().to_vec();
+    for (tag, bits, id) in [
+        (1u16, 7u16, u32::MAX),
+        (4, 5, u32::MAX),
+        (8, 5, group),
+        (0x10, 5, u32::MAX),
+        (0x20, 5, u32::MAX),
+    ] {
+        value.extend(tag.to_le_bytes());
+        value.extend(bits.to_le_bytes());
+        value.extend(id.to_le_bytes());
+    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: the test gives the place it made the list it claims"
+    )]
+    atomos_syscall::fs::setxattr(path, crate::answer::ACL, &value)
+        .expect("an access control list: a filesystem that keeps one");
+    value
 }
 
 /// A directory of the test's own, named for it, which goes with the test:
@@ -1259,18 +1288,21 @@ fn an_access_control_list_is_taken_away_and_put_back() {
     // it can run in maps: a group of another's is nobody where the
     // namespace does not map it, and the kernel refuses an entry naming
     // it with EINVAL, as it maps the entry's ID in (acl(5),
-    // user_namespaces(7)). Said as `getfacl` says it, by its name
-    // where the group database gives one.
+    // user_namespaces(7)). Said as `getfacl` says it, by its name where
+    // the user database gives one: the test's own names none, so by its
+    // number.
     let group = atomos_syscall::process::getegid().as_raw();
-    let entry = format!(
-        "group:{}:r-x",
-        answer::name_in(atomos_accounts::Database::Group, group)
-            .unwrap_or_else(|| group.to_string())
-    );
+    let entry = format!("group:{group}:r-x");
     let claim = claim("file-acl", &[&said, &entry]);
+    let multiplexer = Multiplexer::serving(&at.join("io.systemd.Multiplexer"), Records::default())
+        .expect("the multiplexer serving");
+    let accounts = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
+    let manager = Manager::forgetting();
+    let ask = |claim: &Claim, _: &Asking| answer::asked(claim, &Asking::of(accounts.clone()));
+    let quick = |claim: &Claim| broken((claim, None), QUICK, (manager.machine(), unasked), &ask);
     // The breaker: with no list to take away, nothing is broken, and
     // the claim it breaks is said to be one whose breaker is wrong.
-    let Broken::Unmended(why) = quick(&claim, None) else {
+    let Broken::Unmended(why) = quick(&claim) else {
         panic!("a list taken away where there is none");
     };
     assert!(
@@ -1279,28 +1311,9 @@ fn an_access_control_list_is_taken_away_and_put_back() {
         )),
         "{why}"
     );
-    // owner rwx, group r-x, the test's group r-x, the mask r-x, others
-    // r-x.
-    let mut value = 2u32.to_le_bytes().to_vec();
-    for (tag, bits, id) in [
-        (1u16, 7u16, u32::MAX),
-        (4, 5, u32::MAX),
-        (8, 5, group),
-        (0x10, 5, u32::MAX),
-        (0x20, 5, u32::MAX),
-    ] {
-        value.extend(tag.to_le_bytes());
-        value.extend(bits.to_le_bytes());
-        value.extend(id.to_le_bytes());
-    }
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "made here: the test gives the directory it made the list it claims"
-    )]
-    atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value)
-        .expect("an access control list: a filesystem that keeps one");
+    let value = listed(&path, group);
     assert_eq!(
-        quick(&claim, None),
+        quick(&claim),
         Broken::Failed(format!("{said} has no access control list"))
     );
     let back = atomos_syscall::fs::getxattr(said.as_str(), crate::answer::ACL).expect("put back");
