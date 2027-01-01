@@ -2,14 +2,15 @@
 
 //! The project's kind and its plane's place (roadmap M9.56): each test
 //! traced to the decision it holds -- Q-511 (the plane, indivisible, one
-//! per managed project, written), Q-621 (the boundary's list),
-//! D-20261229-2348-3 (a network served is no reason: a router alone, or
-//! with the machines it serves, has no plane), D-20261227-1526-31
-//! (administrators, however many, are no reason), Q-622 with
-//! D-20261223-0828 (a desktop session first, then the perimeter, by facts)
-//! and the coordinator's ruling of 2026-12-29 on Q-622 (the plane on one
-//! named member of a router pair, never moved by itself: D-20261226-1644,
-//! D-20261227-2253) -- its technique named.
+//! per managed project, written), Q-621 (the boundary's list, a cluster
+//! among it), D-20261229-2348-3 (a network served is no reason: a router
+//! alone, or with the machines it serves, has no plane), D-20261231-0202
+//! (nor a `WireGuard` access whose peers the project writes, on the owner's
+//! Q-360), D-20261227-1526-31 (administrators, however many, are no
+//! reason), Q-622 with D-20261223-0828 (a desktop session first, then the
+//! perimeter, by facts) and the coordinator's ruling of 2026-12-29 on Q-622
+//! (the plane on one named member of a router pair, never moved by itself:
+//! D-20261226-1644, D-20261227-2253) -- its technique named.
 
 use std::fmt::Write as _;
 
@@ -20,48 +21,50 @@ use atomos_config::project::{self, Entry, ImageFile, Project};
 use proptest::prelude::*;
 
 use crate::common::administrators::admitting_two;
+use crate::common::wireguard::VPN;
 
 /// What a project's files can say that the boundary reads, each written
-/// alone: Q-621's list of reasons, and the one fact D-20261229-2348-3 took
-/// off it -- the oracle of the partition.
+/// alone: Q-621's list of reasons, and the two facts D-20261229-2348-3 and
+/// D-20261231-0202 took off it -- the oracle of the partition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Fact {
     /// `alpha` serves `lan`: no reason (D-20261229-2348-3).
     Network,
     /// `alpha` offers the service `web`.
     Service,
-    /// `alpha` serves `vpn`, which devices reach through `WireGuard`: a
-    /// VPN access, its end the network's provider.
-    Access,
+    /// `alpha` serves `vpn`, a `WireGuard` access, its end the network's
+    /// provider, whose one peer, a phone, the project writes: no reason
+    /// (D-20261231-0202).
+    Tunnel,
     /// The site link `tun` joins `alpha` and `beta`.
     Link,
     /// A pool of `beta` holds its site's backups.
     Backups,
+    /// The site `here` runs a cluster of `beta` alone.
+    Cluster,
 }
 
 impl Fact {
     /// Each, in the order the derivation names them: the machines' in the
     /// project's order -- what each serves, then its services, then its
-    /// pools -- and the project file's after.
-    const ALL: [Self; 5] = [
+    /// pools -- and the project file's after, each site's cluster before
+    /// the site links.
+    const ALL: [Self; 6] = [
         Self::Network,
-        Self::Access,
+        Self::Tunnel,
         Self::Service,
         Self::Backups,
+        Self::Cluster,
         Self::Link,
     ];
 
     /// The reason the derivation is to name for it, where it is one.
     fn trigger(self) -> Option<Trigger> {
         match self {
-            Self::Network => None,
+            Self::Network | Self::Tunnel => None,
             Self::Service => Some(Trigger::Service {
                 machine: "alpha".to_owned(),
                 service: "web".to_owned(),
-            }),
-            Self::Access => Some(Trigger::Access {
-                machine: "alpha".to_owned(),
-                network: "vpn".to_owned(),
             }),
             Self::Link => Some(Trigger::Link {
                 link: "tun".to_owned(),
@@ -69,7 +72,17 @@ impl Fact {
             Self::Backups => Some(Trigger::Backups {
                 machine: "beta".to_owned(),
             }),
+            Self::Cluster => Some(Trigger::Cluster {
+                site: "here".to_owned(),
+            }),
         }
+    }
+
+    /// Where in [`Self::ALL`] the facts are that are reasons.
+    fn reasons() -> Vec<usize> {
+        (0..Self::ALL.len())
+            .filter(|at| Self::ALL[*at].trigger().is_some())
+            .collect()
     }
 
     /// What `written` makes the project without a plane: managed by each
@@ -88,15 +101,17 @@ impl Fact {
 /// the class `desks` -- with what `written` adds to it, and `plane` where
 /// it writes one.
 fn project_text(written: &[Fact], plane: Option<&str>) -> String {
-    let mut text = "name: plant\nsites:\n  - name: here\n    timezone: UTC\n    people: 3\n\
-                    networks:\n  - name: wan\n    internet: exposed\n  - \
-                    name: lan\n    range: 192.168.10.0/24\n"
-        .to_owned();
-    if written.contains(&Fact::Access) {
-        text.push_str(
-            "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
-             name: phone\n          address: 10.99.0.2\n          key: generate\n",
-        );
+    let mut text =
+        "name: plant\nsites:\n  - name: here\n    timezone: UTC\n    people: 3\n".to_owned();
+    if written.contains(&Fact::Cluster) {
+        text.push_str("    cluster:\n      machines: [beta]\n");
+    }
+    text.push_str(
+        "networks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    range: \
+         192.168.10.0/24\n",
+    );
+    if written.contains(&Fact::Tunnel) {
+        text.push_str(VPN);
     }
     text.push_str(
         "machines:\n  - name: alpha\n    instances: one\n  - name: beta\n    instances: one\n  \
@@ -117,8 +132,8 @@ fn files_text(written: &[Fact]) -> [String; 3] {
     if written.contains(&Fact::Network) {
         alpha.push_str("  - network: lan\n    role: provider\n");
     }
-    if written.contains(&Fact::Access) {
-        alpha.push_str("  - network: vpn\n    role: provider\n");
+    if written.contains(&Fact::Tunnel) {
+        alpha.push_str(ENDED);
     }
     if written.contains(&Fact::Service) {
         alpha.push_str(SERVICE);
@@ -203,9 +218,11 @@ impl Read {
 /// Verifies: REQ-PLANE-10. Technique: partition. Oracle: specification.
 #[test]
 fn each_reason_alone_makes_a_project_managed_and_none_leaves_an_image_project() {
-    // Partition over Q-621's list as D-20261229-2348-3 left it: each
-    // class alone, a network served, which is none of them, and the empty
-    // class. Oracle: the decisions' lists.
+    // Partition over Q-621's list as D-20261229-2348-3 and D-20261231-0202
+    // left it: each class alone -- a cluster's among them, "a cluster always
+    // has a plane" --, a network served and a WireGuard access whose peers
+    // the project writes, which are none of them, and the empty class.
+    // Oracle: the decisions' lists.
     assert_eq!(Read::written(&[], None).kind(), Kind::Image);
     for written in Fact::ALL {
         assert_eq!(
@@ -215,6 +232,13 @@ fn each_reason_alone_makes_a_project_managed_and_none_leaves_an_image_project() 
         );
     }
     assert_eq!(Read::written(&[Fact::Network], None).kind(), Kind::Image);
+    assert_eq!(Read::written(&[Fact::Tunnel], None).kind(), Kind::Image);
+    assert_eq!(
+        Read::written(&[Fact::Cluster], None).kind(),
+        Kind::Managed(vec![Trigger::Cluster {
+            site: "here".to_owned()
+        }])
+    );
 }
 
 /// Verifies: REQ-PLANE-10. Technique: partition. Oracle: specification.
@@ -286,15 +310,16 @@ proptest! {
     #[test]
     fn adding_a_reason_manages_an_image_project_and_taking_the_last_away_unmanages_it(
         chosen in proptest::collection::vec(any::<bool>(), Fact::ALL.len()),
-        added in 1..Fact::ALL.len(),
+        added in proptest::sample::select(Fact::reasons()),
         order in Just((0..Fact::ALL.len()).collect::<Vec<usize>>()).prop_shuffle(),
     ) {
         // Metamorphic: whatever a project writes, a reason added to it
         // makes it managed; taken away one at a time, in any order, what
         // it writes leaves it managed while a reason is left, by exactly
         // those left, and an image project once none is -- a network
-        // served left or not. `added` is never the network served, which
-        // is no reason (D-20261229-2348-3).
+        // served and a WireGuard access of written peers left or not.
+        // `added` is never either, which are no reasons
+        // (D-20261229-2348-3, D-20261231-0202).
         prop_assert!(Fact::ALL[added].trigger().is_some());
         let mut left: Vec<usize> = (0..Fact::ALL.len())
             .filter(|at| chosen[*at] || *at == added)
@@ -350,24 +375,34 @@ proptest! {
     }
 }
 
+/// What a test writes into a home of [`home_text`]: lines under its site,
+/// into its networks, into its machines and after them.
+#[derive(Clone, Copy, Default)]
+struct Added<'a> {
+    site: &'a str,
+    networks: &'a str,
+    machines: &'a str,
+    after: &'a str,
+}
+
 /// A home's project file: its router `gw` -- a single machine, or a
 /// router pair where `pair` -- serving `lan` behind `wan`, which the
 /// internet reaches; a single machine on `lan` for each of `laptops`; and
-/// what `added` writes into its networks, its machines and after them.
-fn home_text(pair: bool, laptops: &[&str], added: (&str, &str, &str)) -> String {
-    let (networks, machines, after) = added;
+/// what `added` writes.
+fn home_text(pair: bool, laptops: &[&str], added: Added<'_>) -> String {
     let instances = if pair { "pair" } else { "one" };
     let mut text = format!(
-        "name: home\nsites:\n  - name: here\n    timezone: UTC\n    people: 2\nnetworks:\n  - \
-         name: wan\n    internet: exposed\n  - name: lan\n    range: 192.168.1.0/24\n{networks}\
-         machines:\n  - name: gw\n    instances: {instances}\n"
+        "name: home\nsites:\n  - name: here\n    timezone: UTC\n    people: 2\n{}networks:\n  - \
+         name: wan\n    internet: exposed\n  - name: lan\n    range: 192.168.1.0/24\n{}\
+         machines:\n  - name: gw\n    instances: {instances}\n",
+        added.site, added.networks
     );
     for laptop in laptops {
         writeln!(text, "  - name: {laptop}\n    instances: one")
             .expect("a string takes every write");
     }
-    text.push_str(machines);
-    text.push_str(after);
+    text.push_str(added.machines);
+    text.push_str(added.after);
     text
 }
 
@@ -382,12 +417,7 @@ const LAPTOP: &str = "networks:\n  - network: lan\ndesktop:\n  users: [ada]\n";
 
 /// The home of [`home_text`], its router's file [`router_text`]'s and every
 /// other machine's [`LAPTOP`].
-fn router_home(
-    pair: bool,
-    laptops: &[&str],
-    added: (&str, &str, &str),
-    router: (&str, &str),
-) -> Read {
+fn router_home(pair: bool, laptops: &[&str], added: Added<'_>, router: (&str, &str)) -> Read {
     let router = router_text(router.0, router.1);
     let laptop = LAPTOP.to_owned();
     let mut files = vec![("gw", &router)];
@@ -403,14 +433,13 @@ fn a_router_alone_with_its_laptops_or_paired_needs_no_plane() {
     // study's walks V2 and V3, a router and the laptops it serves -- and a
     // router pair, which is one machine to the project. Partition: alone,
     // with two laptops, paired, paired with a laptop.
-    let none = ("", "", "");
     for (pair, laptops) in [
         (false, &[][..]),
         (false, &["laptop-a", "laptop-b"][..]),
         (true, &[][..]),
         (true, &["laptop-a"][..]),
     ] {
-        let read = router_home(pair, laptops, none, ("", ""));
+        let read = router_home(pair, laptops, Added::default(), ("", ""));
         assert!(
             read.files
                 .iter()
@@ -425,36 +454,62 @@ fn a_router_alone_with_its_laptops_or_paired_needs_no_plane() {
     }
 }
 
-/// The network `vpn` a router serves as a VPN access, as the project
-/// declares it.
-const VPN: &str = "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
-                   name: phone\n          address: 10.99.0.2\n          key: generate\n";
+/// What a machine's file adds to its networks to end [`VPN`]: it provides
+/// the network.
+const ENDED: &str = "  - network: vpn\n    role: provider\n";
 
 /// Verifies: REQ-PLANE-10. Technique: partition. Oracle: specification.
 #[test]
-fn a_router_with_an_access_a_service_a_link_or_a_backup_pool_needs_its_plane() {
-    // The breakers of the router's partition: each reason D-20261229-2348-3
-    // left standing, written on the same home's router alone, is its one
-    // trigger -- named by the machine it is on -- and the networks it
-    // serves add none beside it.
-    let served = "  - network: vpn\n    role: provider\n";
+fn a_router_ending_a_wireguard_access_of_written_peers_needs_no_plane() {
+    // D-20261231-0202, on the owner's Q-360 (static WireGuard connections
+    // are infrastructure, runtime profiles the way in from outside): the
+    // home's router ending `vpn`, whose one peer the project writes, is no
+    // reason, alone, with its laptops and paired -- its pair's one file
+    // read as one machine's before the files are assembled, where an access
+    // on a pair is refused (`pair.rs`). The breaker of the reading:
+    // `triggers` reading a reason from a network's written peers names it
+    // here, and this is red.
+    let tunnel = Added {
+        networks: VPN,
+        ..Added::default()
+    };
+    for (pair, laptops) in [
+        (false, &[][..]),
+        (false, &["laptop-a", "laptop-b"][..]),
+        (true, &[][..]),
+    ] {
+        let read = router_home(pair, laptops, tunnel, (ENDED, ""));
+        assert!(
+            read.project
+                .network("vpn")
+                .is_some_and(|vpn| vpn.wireguard.is_some())
+        );
+        assert_eq!(read.triggers(), [], "pair {pair}, {laptops:?}");
+        assert_eq!(read.kind(), Kind::Image, "pair {pair}, {laptops:?}");
+    }
+}
+
+/// Verifies: REQ-PLANE-10. Technique: partition. Oracle: specification.
+#[test]
+fn a_router_with_a_service_a_link_a_backup_pool_or_a_cluster_needs_its_plane() {
+    // The breakers of the router's partition: each reason left standing,
+    // written on the same home's router alone, is its one trigger -- named
+    // by the machine it is on, or by its site -- and the networks it serves
+    // add none beside it. Its cluster, the router its one server, is Q-621's
+    // last reason: "a cluster always has a plane".
     let gw = || "gw".to_owned();
-    let link = (
-        "",
-        "  - name: far\n    instances: one\n",
-        "links:\n  - name: tun\n    between: [gw, far]\n",
-    );
+    let link = Added {
+        machines: "  - name: far\n    instances: one\n",
+        after: "links:\n  - name: tun\n    between: [gw, far]\n",
+        ..Added::default()
+    };
+    let cluster = Added {
+        site: "    cluster:\n      machines: [gw]\n",
+        ..Added::default()
+    };
     for (added, router, trigger) in [
         (
-            (VPN, "", ""),
-            (served, ""),
-            Trigger::Access {
-                machine: gw(),
-                network: "vpn".to_owned(),
-            },
-        ),
-        (
-            ("", "", ""),
+            Added::default(),
             ("", SERVICE),
             Trigger::Service {
                 machine: gw(),
@@ -469,9 +524,16 @@ fn a_router_with_an_access_a_service_a_link_or_a_backup_pool_needs_its_plane() {
             },
         ),
         (
-            ("", "", ""),
+            Added::default(),
             ("", BACKUPS),
             Trigger::Backups { machine: gw() },
+        ),
+        (
+            cluster,
+            ("", ""),
+            Trigger::Cluster {
+                site: "here".to_owned(),
+            },
         ),
     ] {
         for laptops in [&[][..], &["laptop-a", "laptop-b"][..]] {
@@ -484,18 +546,38 @@ fn a_router_with_an_access_a_service_a_link_or_a_backup_pool_needs_its_plane() {
             assert_eq!(read.kind(), Kind::Managed(vec![trigger.clone()]));
         }
     }
-    // A pair's VPN access is the pair's, named once for its two members:
-    // the derivation reads the files before they are assembled, where an
-    // access on a pair is refused (`pair.rs`), so this holds its reading
-    // of a pair's one file as one machine's.
-    let paired = router_home(true, &[], (VPN, "", ""), (served, ""));
-    assert_eq!(paired.files.len(), 2);
+}
+
+/// Verifies: REQ-PLANE-10. Technique: partition. Oracle: specification.
+#[test]
+fn each_site_s_cluster_is_one_reason_named_by_its_site_in_the_order_of_sites() {
+    // Q-621 per site (decision 0148: one cluster per site at most, never
+    // across sites, Q-361): two sites, each its own cluster of one, are two
+    // reasons in the order the project writes its sites, after what its
+    // machines provide; a site without one is none.
+    let source = "name: plant\nsites:\n  - name: north\n    timezone: UTC\n    people: 3\n    \
+                  cluster:\n      machines: [beta]\n  - name: middle\n    timezone: UTC\n    \
+                  people: 1\n  - name: south\n    timezone: UTC\n    people: 3\n    cluster:\n      \
+                  machines: [alpha]\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n\
+                  machines:\n  - name: alpha\n    site: south\n    instances: one\n  - name: \
+                  beta\n    site: north\n    instances: one\n";
+    let alpha = format!("networks:\n  - network: lan\n{SERVICE}");
+    let beta = "networks:\n  - network: lan\n".to_owned();
+    let read = Read::named(source, &[("alpha", &alpha), ("beta", &beta)]);
     assert_eq!(
-        paired.triggers(),
-        [Trigger::Access {
-            machine: gw(),
-            network: "vpn".to_owned(),
-        }]
+        read.triggers(),
+        [
+            Trigger::Service {
+                machine: "alpha".to_owned(),
+                service: "web".to_owned(),
+            },
+            Trigger::Cluster {
+                site: "north".to_owned(),
+            },
+            Trigger::Cluster {
+                site: "south".to_owned(),
+            },
+        ]
     );
 }
 
@@ -503,12 +585,8 @@ fn a_router_with_an_access_a_service_a_link_or_a_backup_pool_needs_its_plane() {
 #[test]
 fn each_reason_is_said_as_the_refusal_of_a_missing_plane_names_it() {
     // The refusal names every reason in these words: one for each kind of
-    // reason, the VPN access saying what makes its network one.
+    // reason, a cluster by its site.
     let said: Vec<String> = [
-        Trigger::Access {
-            machine: "gw".to_owned(),
-            network: "vpn".to_owned(),
-        },
         Trigger::Service {
             machine: "gw".to_owned(),
             service: "web".to_owned(),
@@ -519,6 +597,9 @@ fn each_reason_is_said_as_the_refusal_of_a_missing_plane_names_it() {
         Trigger::Backups {
             machine: "gw".to_owned(),
         },
+        Trigger::Cluster {
+            site: "here".to_owned(),
+        },
     ]
     .iter()
     .map(ToString::to_string)
@@ -526,12 +607,82 @@ fn each_reason_is_said_as_the_refusal_of_a_missing_plane_names_it() {
     assert_eq!(
         said,
         [
-            "gw serves vpn, a VPN access through WireGuard",
             "gw offers the service web",
             "the site link tun joins two machines",
             "gw holds its site's backups",
+            "the site here runs a Kubernetes cluster",
         ]
     );
+}
+
+/// A project of [`project_text`]'s with `accesses` more `WireGuard`
+/// accesses: each a network of its own, `vpn<n>`, ended by `alpha` or
+/// `beta`, and as many peers as its count, each written with its address
+/// and its key -- the files of [`files_text`] with each machine's accesses
+/// among its networks.
+fn with_accesses(written: &[Fact], accesses: &[(bool, u8)]) -> Read {
+    let mut networks = String::new();
+    let mut ended = [String::new(), String::new()];
+    for (at, (by_alpha, peers)) in accesses.iter().enumerate() {
+        writeln!(
+            networks,
+            "  - name: vpn{at}\n    range: 10.{at}.0.0/24\n    wireguard:\n      peers:"
+        )
+        .expect("a string takes every write");
+        for peer in 0..*peers {
+            let host = u16::from(peer) + 2;
+            writeln!(
+                networks,
+                "        - name: device{peer}\n          address: 10.{at}.0.{host}\n          \
+                 key: generate"
+            )
+            .expect("a string takes every write");
+        }
+        writeln!(
+            ended[usize::from(!*by_alpha)],
+            "  - network: vpn{at}\n    role: provider"
+        )
+        .expect("a string takes every write");
+    }
+    let source =
+        project_text(written, None).replacen("machines:\n", &format!("{networks}machines:\n"), 1);
+    let [alpha, beta, desks] = files_text(written);
+    let [to_alpha, to_beta] = &ended;
+    let among =
+        |file: &str, lines: &str| file.replacen("networks:\n", &format!("networks:\n{lines}"), 1);
+    Read::of(
+        &source,
+        &[among(&alpha, to_alpha), among(&beta, to_beta), desks],
+    )
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-PLANE-10. Technique: metamorphic. Oracle: specification.
+    #[test]
+    fn wireguard_accesses_of_written_peers_never_add_a_trigger(
+        chosen in proptest::collection::vec(any::<bool>(), Fact::ALL.len()),
+        accesses in proptest::collection::vec((any::<bool>(), 1..4_u8), 1..4),
+    ) {
+        // Metamorphic (D-20261231-0202): WireGuard accesses -- any number,
+        // each ended by either single machine, its peers any number, every
+        // one written in the project -- added to whatever the project writes
+        // leave its triggers as they were: an image project stays one, a
+        // managed one is managed by the same reasons.
+        let written: Vec<Fact> = Fact::ALL
+            .iter()
+            .zip(&chosen)
+            .filter_map(|(written, chosen)| chosen.then_some(*written))
+            .collect();
+        let before = Read::written(&written, None);
+        let after = with_accesses(&written, &accesses);
+        prop_assert_eq!(
+            after.project.networks.iter().filter(|network| network.wireguard.is_some()).count(),
+            accesses.len() + usize::from(written.contains(&Fact::Tunnel))
+        );
+        prop_assert_eq!(after.triggers(), before.triggers());
+        prop_assert_eq!(after.kind(), Fact::kind_of(&written));
+    }
 }
 
 /// A project of single machines, each by its name with its file, and a

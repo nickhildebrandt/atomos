@@ -677,11 +677,15 @@ machines:
     instances: one
   - name: node3
     instances: one
+plane: node1  # where the atomos Management Plane runs, whole
 ```
 
-Each member then has a pool and a vault that opens at boot, as
-`crates/atomos-cli/data/machines/cluster/` shows; the build makes the
-site's entry `k3s_lab` in the project's vault, and writes the servers'
+A site's cluster makes its project managed: "a cluster always has a
+plane" (Q-621), so the project writes where its plane runs, and
+`atomos validate` refuses it unwritten, naming the machine the placement
+model recommends. Each member then has a pool and a vault that opens at
+boot, as `crates/atomos-cli/data/machines/cluster/` shows; the build makes
+the site's entry `k3s_lab` in the project's vault, and writes the servers'
 authority beside it as `k3s-lab-ca.crt`.
 
 ## See also

@@ -1,0 +1,31 @@
+exit: 1
+--- standard output
+--- standard error
+Validate ./router.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[choice-not-written]: ./router.atomos.yaml: `updates.reachable_from` is not written
+ --> ./router.atomos.yaml, after line 19
+  |
+  | updates: { reachable_from: [vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+  |
+  = every choice is written where it applies (rules.md, D7); [vpn] is recommended: the networks the project runs that the machine is on, but one the internet reaches into, one whose DHCP pool hands an address to any device -- a network for guests -- and one whose clients are kept apart where it has no address of its own (decision 0098, Q-492); vpn, the WireGuard access it ends, through which its administrators reach it from anywhere, the receiver opened on no network the internet reaches into (D-20261231-0202)
+  = or run, once the assistant is built (M3.61):
+      atomos machine set router updates.reachable_from=[vpn]
+error[choice-not-written]: ./laptop-a.atomos.yaml: `updates.reachable_from` is not written
+ --> ./laptop-a.atomos.yaml, after line 16
+  |
+  | updates: { reachable_from: [] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+  |
+  = every choice is written where it applies (rules.md, D7); nothing is recommended here: no network the project runs reaches it but one the internet reaches into, one whose DHCP pool hands an address to any device -- a network for guests -- or one whose clients are kept apart where it has no address of its own: name such a network, a weakening acknowledged as reached-from-the-internet where the internet reaches into it, or write [] for versions by stick alone, acknowledged as updates-by-stick-alone
+  = or run, once the assistant is built (M3.61):
+      atomos machine set laptop-a updates.reachable_from=[]
+error[choice-not-written]: ./laptop-b.atomos.yaml: `updates.reachable_from` is not written
+ --> ./laptop-b.atomos.yaml, after line 16
+  |
+  | updates: { reachable_from: [] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+  |
+  = every choice is written where it applies (rules.md, D7); nothing is recommended here: no network the project runs reaches it but one the internet reaches into, one whose DHCP pool hands an address to any device -- a network for guests -- or one whose clients are kept apart where it has no address of its own: name such a network, a weakening acknowledged as reached-from-the-internet where the internet reaches into it, or write [] for versions by stick alone, acknowledged as updates-by-stick-alone
+  = or run, once the assistant is built (M3.61):
+      atomos machine set laptop-b updates.reachable_from=[]
+error: refused: 3 refusals above, each of them to mend
