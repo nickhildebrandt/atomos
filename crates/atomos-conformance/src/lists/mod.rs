@@ -37,10 +37,11 @@
 //!   itself, that names the list and that the list's base cites on no row,
 //!   a grant given for what it comes with -- but the owner's standing
 //!   grants (`STANDING`), each given for every row of its kind in its list,
-//!   many changes long: the quarantine's, and the owner's grants of what
-//!   stood when a rule came, which the coordinator ruled citable while they
-//!   are settled (2026-12-27). A list's kind or declaration changes only by
-//!   a grant its base's list cites on no row.
+//!   or for the rows of a list a ruling named, many changes long: the
+//!   quarantine's, and the owner's grants of what stood when a rule came,
+//!   which the coordinator ruled citable while they are settled
+//!   (2026-12-27). A list's kind or declaration changes only by a grant its
+//!   base's list cites on no row.
 //! - C-LISTS-3, the rule of [`subjects`], holds every row to the tree: each cell
 //!   of a column whose kind the list's header declares (`# subjects:`)
 //!   names a thing the tree has.
@@ -245,6 +246,14 @@ struct Standing {
     /// The last day a row it grants may end on, where the owner bounded
     /// the grant (`YYYY-MM-DD`): a later day is his to grant anew.
     last: Option<&'static str>,
+    /// The rows it grants alone, each by its subject ([`identity`]), where
+    /// a ruling read the grant onto named rows of a list its question does
+    /// not name: the rows are named here, so the question need not name
+    /// the list, and a row of any other subject stands by nothing it gives.
+    /// Such a grant only moves a named row's day, on the roadmap row it
+    /// had: a row added -- one of them put back once paid included -- or
+    /// tied to another roadmap row stands by nothing it gives.
+    rows: Option<&'static [&'static str]>,
 }
 
 /// The owner's grant of the doubles that stood on develop when the
@@ -256,6 +265,20 @@ pub(crate) const DOUBLES: &str = "Q-715";
 /// [`DOUBLES`], dates a debt to: none past 2027-03-26, at most three months
 /// off (D-20261226-2249).
 pub(crate) const LAST_DOUBLE: &str = "2027-03-26";
+
+/// The five cells of `glib-unix` in the list of the technologies'
+/// dependents, each a crate that stood on develop with it when the
+/// one-technology rule came, by their subject: the coordinator read the
+/// owner's grant of the doubles, [`DOUBLES`], onto them alone
+/// (D-20261231-2301) -- each day moved to its last day at the latest,
+/// [`LAST_DOUBLE`], on its own roadmap row, and none added.
+const GLIB_UNIX_DEPENDENTS: &[&str] = &[
+    "glib-unix\tatomos-greeter",
+    "glib-unix\tatomos-login-client",
+    "glib-unix\tatomos-polkit-agent",
+    "glib-unix\tatomos-shell",
+    "glib-unix\tatomos-system-clock",
+];
 
 /// The owner's standing grants. Every other grant is given once, so that a
 /// grant of one row -- "each by a question of its own" (Q-662), and the
@@ -270,6 +293,7 @@ const STANDING: &[Standing] = &[
         widens: false,
         dated: true,
         last: None,
+        rows: None,
     },
     // The reds landed until 1.0 (decision 0438): a row added, whose
     // conditions C-QUARANTINE-1 proves on the same row, its kind's grant
@@ -280,16 +304,19 @@ const STANDING: &[Standing] = &[
         widens: false,
         dated: true,
         last: None,
+        rows: None,
     },
     // The doubles that stood on develop when the one-technology rule came,
-    // each dated with the row that ends it (D-20261226-2249): rows added
-    // and their days moved, as the coordinator applies the grant.
+    // each dated with the row that ends it (D-20261226-2249): rows added,
+    // their days moved or the roadmap row that ends them named anew, as
+    // the coordinator applies the grant.
     Standing {
         list: dependencies::LIST,
         grant: DOUBLES,
         widens: true,
         dated: true,
         last: Some(LAST_DOUBLE),
+        rows: None,
     },
     Standing {
         list: crate::owners::TABLE,
@@ -297,6 +324,7 @@ const STANDING: &[Standing] = &[
         widens: true,
         dated: true,
         last: Some(LAST_DOUBLE),
+        rows: None,
     },
     // The stopgaps that stand, and the kept waits no check saw before
     // (D-20261227-1526-3): each listed with its day.
@@ -306,6 +334,7 @@ const STANDING: &[Standing] = &[
         widens: false,
         dated: true,
         last: None,
+        rows: None,
     },
     Standing {
         list: "ci/pauses.tsv",
@@ -313,6 +342,7 @@ const STANDING: &[Standing] = &[
         widens: false,
         dated: true,
         last: None,
+        rows: None,
     },
     Standing {
         list: "ci/polls.tsv",
@@ -320,6 +350,7 @@ const STANDING: &[Standing] = &[
         widens: false,
         dated: true,
         last: None,
+        rows: None,
     },
     // The lines only a running machine reaches, listed over weeks (the
     // coordinator's ruling of 2026-12-27 on coveredonmachines' review): a
@@ -331,6 +362,20 @@ const STANDING: &[Standing] = &[
         widens: false,
         dated: false,
         last: None,
+        rows: None,
+    },
+    // The five cells of glib-unix in the list of the technologies'
+    // dependents, which the coordinator read the grant of the doubles onto
+    // (D-20261231-2301): each day moved to its last day at the latest, on
+    // its own roadmap row, none added, and a row of any other subject
+    // granted nothing.
+    Standing {
+        list: crate::technologies::DEPENDENTS,
+        grant: DOUBLES,
+        widens: true,
+        dated: true,
+        last: Some(LAST_DOUBLE),
+        rows: Some(GLIB_UNIX_DEPENDENTS),
     },
 ];
 
@@ -1173,7 +1218,9 @@ impl<'a> Grants<'a> {
 
     /// Whether `row` cites one of the list's standing grants settled on the
     /// base, `widens` a debt where asked for, is a debt where the grant
-    /// gives debts alone, and ends no later than the grant's last day.
+    /// gives debts alone, ends no later than the grant's last day, and is
+    /// one of the rows it grants where it names them, a debt widened --
+    /// whose question then need not name the list ([`Standing::rows`]).
     fn stands(&self, row: &Row, widens: bool) -> bool {
         row.granted.as_deref().is_some_and(|grant| {
             self.standing(grant).is_some_and(|standing| {
@@ -1186,7 +1233,18 @@ impl<'a> Grants<'a> {
                             .zip(Day::written(last))
                             .is_some_and(|(until, last)| until <= last)
                     })
-            }) && self.settled(grant)
+                    && match standing.rows {
+                        Some(rows) => {
+                            widens
+                                && rows.iter().any(|named| *named == identity(self.name, row))
+                                && self
+                                    .questions
+                                    .get(grant)
+                                    .is_some_and(|question| !question.open)
+                        }
+                        None => self.settled(grant),
+                    }
+            })
         })
     }
 
@@ -1205,13 +1263,24 @@ impl<'a> Grants<'a> {
     /// the list before: a fresh grant, or a standing grant of debts widened
     /// ([`Standing::widens`]) where the row stays a debt, its keyed columns
     /// kept -- never a debt dropped or made data, which only its paying
-    /// ends.
+    /// ends -- and, under a grant that names its rows, its roadmap row kept
+    /// too ([`Standing::rows`]).
     fn given_widening(&self, row: &Row, was: &Row) -> bool {
         self.fresh(row)
             || (row.until.is_some()
                 && row.ended_by.is_some()
                 && row.keyed == was.keyed
+                && (row.ended_by == was.ended_by || !self.names_rows(row))
                 && self.stands(row, true))
+    }
+
+    /// Whether `row` cites a standing grant of the list that names the rows
+    /// it grants ([`Standing::rows`]).
+    fn names_rows(&self, row: &Row) -> bool {
+        row.granted
+            .as_deref()
+            .and_then(|grant| self.standing(grant))
+            .is_some_and(|standing| standing.rows.is_some())
     }
 
     /// Why `row`, a breach the list before had not, stands by nothing the

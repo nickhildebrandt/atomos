@@ -224,6 +224,17 @@ const MACHINES: (&str, &str) = (
     "# kind: data\n# columns:\tpath\t#lines\twhy\ncrates/a/src/x.rs\t3\tgranted: Q-708\twhy\n",
 );
 
+/// The list of the technologies' dependents as the base has it, none of
+/// its rows granted: a cell of `glib-unix` the grant of the doubles is read
+/// onto ([`super::GLIB_UNIX_DEPENDENTS`]), and one it is not -- the same
+/// package's in another crate.
+const DEPENDENTS: (&str, &str) = (
+    "ci/technology-dependents.tsv",
+    "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+     glib-unix\tatomos-greeter\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n\
+     glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n",
+);
+
 /// The breakers of [`super::ROWS`].
 pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
@@ -1198,6 +1209,113 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             ),
             X_PROPOSED,
             STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a cell of glib-unix moved past the last day of the grant of the doubles read onto it",
+        says: "moves the last day of glib-unix atomos-greeter from 2027-01-25 to 2027-03-27",
+        base: &[DEPENDENTS, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/technology-dependents.tsv",
+                "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+                 glib-unix\tatomos-greeter\tuntil: 2027-03-27\trow: M0.8\tgranted: Q-715\tthe toolkit\n\
+                 glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a dependent beyond the five cells of glib-unix moved later under the grant of the doubles",
+        says: "moves the last day of glib-unix atomos-clocks from 2027-01-25 to 2027-02-28",
+        base: &[DEPENDENTS, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/technology-dependents.tsv",
+                "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+                 glib-unix\tatomos-greeter\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n\
+                 glib-unix\tatomos-clocks\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-715\tthe toolkit\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a sixth cell of glib-unix added under the grant of the doubles",
+        says: "glib-unix atomos-files is a breach the list before had not",
+        base: &[DEPENDENTS, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/technology-dependents.tsv",
+                "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+                 glib-unix\tatomos-greeter\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n\
+                 glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n\
+                 glib-unix\tatomos-files\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-715\tthe toolkit\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "one of the five cells of glib-unix put back under the grant of the doubles once paid",
+        says: "glib-unix atomos-greeter is a breach the list before had not",
+        base: &[
+            (
+                "ci/technology-dependents.tsv",
+                "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+                 glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/technology-dependents.tsv",
+                "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+                 glib-unix\tatomos-greeter\tuntil: 2027-03-26\trow: M0.8\tgranted: Q-715\tthe toolkit\n\
+                 glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a cell of glib-unix tied to another roadmap row under the grant of the doubles",
+        says: "ties glib-unix atomos-greeter to M0.11 where the list before ends it by M0.8",
+        base: &[DEPENDENTS, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/technology-dependents.tsv",
+                "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+                 glib-unix\tatomos-greeter\tuntil: 2027-01-25\trow: M0.11\tgranted: Q-715\tthe toolkit\n\
+                 glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a cell of glib-unix moved later while the grant of the doubles is open",
+        says: "moves the last day of glib-unix atomos-greeter from 2027-01-25 to 2027-03-26",
+        base: &[
+            DEPENDENTS,
+            (
+                "docs/QUESTIONS.md",
+                "| ID | Answer |\n|---|---|\n| Q-715 | **Open -- the doubles, each dated** |\n",
+            ),
+        ],
+        tree: &[
+            (
+                "ci/technology-dependents.tsv",
+                "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+                 glib-unix\tatomos-greeter\tuntil: 2027-03-26\trow: M0.8\tgranted: Q-715\tthe toolkit\n\
+                 glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n",
+            ),
+            (
+                "docs/QUESTIONS.md",
+                "| ID | Answer |\n|---|---|\n| Q-715 | **Open -- the doubles, each dated** |\n",
+            ),
         ],
         today: TODAY,
     },
@@ -2348,6 +2466,48 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
                     "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
                     "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-03-26\trow: M0.8\tgranted: Q-715\ta double\n",
                     "y\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-03-26\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a cell of glib-unix moved to the last day of the grant of the doubles read onto it",
+        says: "",
+        base: &[DEPENDENTS, STANDING_GRANTED],
+        tree: &[
+            (
+                "ci/technology-dependents.tsv",
+                "# kind: exceptions\n# columns:\tpackage\tdependent\twhy\n\
+                 glib-unix\tatomos-greeter\tuntil: 2027-03-26\trow: M0.8\tgranted: Q-715\tthe toolkit\n\
+                 glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n",
+            ),
+            STANDING_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a double tied to another roadmap row under the standing grant of doubles",
+        says: "",
+        base: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.8\tgranted: Q-715\ta double\n",
+                ),
+            ),
+            X_PROPOSED,
+            STANDING_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/dependencies.tsv",
+                concat!(
+                    "# kind: data\n# columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\trecommendation\twhy\n",
+                    "x\t2\t0002\tits use\tours\tlittle\tgood\t1\treplace M0.8\tuntil: 2027-01-31\trow: M0.11\tgranted: Q-715\ta double\n",
                 ),
             ),
             X_PROPOSED,
