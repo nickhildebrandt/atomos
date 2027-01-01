@@ -28,7 +28,9 @@ use atomos_syscall::net::filter::{self as socket_filter, Filter, Instruction};
 use atomos_syscall::net::{AddressFamily, SocketType, eth, ipproto};
 use atomos_testd::segment::{self, Segment};
 
-use super::connecting::{at_once, connected, connecting_filter, first_for, handed_on_to, holding};
+use super::connecting::{
+    AT_ONCE, at_once, connected, connecting_filter, crowded, first_for, handed_on_to, holding,
+};
 use super::dhcp::Runner;
 use super::speaking::{SPOKEN_TRIES, Spoken, speaking_filter, spoke};
 use super::{Prober, Side, Stand, handed_until, itself, run};
@@ -81,19 +83,6 @@ pub(crate) const FLOOD: Flood = Flood {
 /// forged sources, and nothing else the prober asks spends what the guard
 /// allows it. No forged SYN is sent from it ([`never_forged`]).
 const SHARED: Ipv4Addr = Ipv4Addr::new(5, 1, 255, 80);
-
-/// Linux's least retransmission timeout (`TCP_RTO_MIN`, a fifth of a
-/// second): the soonest a client's kernel sends a lost segment again.
-const TCP_RTO_MIN: Duration = Duration::from_millis(200);
-
-/// How soon a connection, or the client that speaks first, is to be handed
-/// on to the server: within half of [`TCP_RTO_MIN`], so that a hand-on
-/// counted at once is one that needed nothing sent again -- not the second
-/// a guard's refill takes (decision 0465). A liveness bound in QEMU: what
-/// it tells apart is a retransmission, never a speed.
-pub(super) const AT_ONCE: Duration = Duration::from_millis(100);
-
-const _: () = assert!(AT_ONCE.as_nanos() * 2 <= TCP_RTO_MIN.as_nanos());
 
 /// The largest window scale there is (RFC 7323, 2.3): a shift of 14, a
 /// window of up to 2^30 bytes.
@@ -325,17 +314,6 @@ fn window_scale(written: &str) -> Result<u8, String> {
         .ok()
         .filter(|scale| *scale <= LARGEST_SCALE)
         .ok_or_else(|| format!("{written} is no window scale, 0 to {LARGEST_SCALE}"))
-}
-
-/// The crowd a claim names, `written`: 1 to 256 connections begun at once,
-/// as many as one address may have in flight (decision 0465) -- or why it
-/// is none.
-fn crowded(written: &str) -> Result<u32, String> {
-    written
-        .parse()
-        .ok()
-        .filter(|crowd| (1..=256).contains(crowd))
-        .ok_or_else(|| format!("{written} is no crowd, 1 to 256 connections"))
 }
 
 /// What `watch-segments` said it saw, read back: the segment, or none --

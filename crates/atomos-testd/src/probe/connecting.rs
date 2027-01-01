@@ -23,9 +23,33 @@ use atomos_syscall_process::Errno;
 use atomos_testd::segment::{self, Segment};
 
 use super::dhcp::Runner;
-use super::forged::{AT_ONCE, PROXY_WINDOW};
+use super::forged::PROXY_WINDOW;
 use super::handed_until;
 use super::speaking::FIRST_BYTE;
+
+/// Linux's least retransmission timeout (`TCP_RTO_MIN`, a fifth of a
+/// second): the soonest a client's kernel sends a lost segment again.
+const TCP_RTO_MIN: Duration = Duration::from_millis(200);
+
+/// How soon a connection, or the client that speaks first, is to be handed
+/// on to the server: within half of [`TCP_RTO_MIN`], so that a hand-on
+/// counted at once is one that needed nothing sent again -- not the second
+/// a guard's refill takes (decision 0465). A liveness bound in QEMU: what
+/// it tells apart is a retransmission, never a speed.
+pub(super) const AT_ONCE: Duration = Duration::from_millis(100);
+
+const _: () = assert!(AT_ONCE.as_nanos() * 2 <= TCP_RTO_MIN.as_nanos());
+
+/// The crowd a claim names, `written`: 1 to 256 connections begun at once,
+/// as many as one address may have in flight (decision 0465) -- or why it
+/// is none.
+pub(super) fn crowded(written: &str) -> Result<u32, String> {
+    written
+        .parse()
+        .ok()
+        .filter(|crowd| (1..=256).contains(crowd))
+        .ok_or_else(|| format!("{written} is no crowd, 1 to 256 connections"))
+}
 
 /// The filter the socket that hears the flood's connections handed on
 /// hears through: a whole TCP segment -- no fragment of one -- for an
@@ -280,9 +304,9 @@ mod tests {
 
     use atomos_testd::segment::{self, ACK, RST, SYN};
 
-    use super::super::forged::{AT_ONCE, PROXY_WINDOW};
+    use super::super::forged::PROXY_WINDOW;
     use super::super::tests::{answer, datagrams};
-    use super::{Made, at_once, connected, connecting_filter, hand_on, sorted};
+    use super::{AT_ONCE, Made, at_once, connected, connecting_filter, hand_on, sorted};
 
     /// The prober's own address on the uplink, and the machine's.
     const OWN: Ipv4Addr = Ipv4Addr::new(198, 18, 0, 1);
