@@ -1,0 +1,7 @@
+time	round	bench	label	score	seconds	busy_before	busy_run	wall	exit	ended	peak_pss_kib	peak_kinds	unread	error
+11:11:08	1	js3-nowasm	jit	-	-	12.0	55.4	97	0	term	2286687	{}	0	redone: the host above the quiet bound
+11:13:26	1	js3-nowasm	jit	-	-	18.0	50.7	93	0	term	2310522	{}	0	redone: the host above the quiet bound
+11:14:55	1	js3-nowasm	jit	279.651	-	11.1	26.6	78	0	term	2382332	{"browser": 236055, "gpu-process": 131390, "renderer": 1931769, "utility:NetworkService": 42061, "utility:StorageService": 8984, "zygote": 32073}	0	-
+11:23:07	1	js3-nowasm	noopt	-	-	19.9	68.2	482	0	term	1866395	{}	0	redone: the host above the quiet bound
+11:37:20	1	js3-nowasm	noopt	-	-	19.3	63.8	452	0	term	2245611	{}	0	redone: the host above the quiet bound
+11:45:18	1	js3-nowasm	noopt	76.645	-	18.3	52.2	418	0	term	1942112	{"browser": 189129, "gpu-process": 70322, "renderer": 1631312, "utility:NetworkService": 28431, "utility:StorageService": 7340, "zygote": 15578}	0	-
