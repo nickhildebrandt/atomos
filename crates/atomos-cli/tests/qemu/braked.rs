@@ -90,6 +90,15 @@ fn blocked_said(said: &str, data: &[&str]) -> bool {
     has_entry(said, "brake-blocked", data) || has_entry(said, "brake-still-blocked", data)
 }
 
+/// The acts an approval of a version of `braking` shows, as the brake
+/// counts them: its administrators granted and its one publication.
+fn acts_approved(braking: &Braking) -> [String; 2] {
+    [
+        format!("{} administrator grants", braking.granted),
+        "1 publication".to_owned(),
+    ]
+}
+
 #[test]
 fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     // Decision 0097, stage 3, on a machine of two administrators -- the
@@ -110,6 +119,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         laid: &[],
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
+    let acts = acts_approved(&braking);
     let Started { machine, port } = update.started(&at);
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     held_with_the_updater(&said, &["updates:slot"]);
@@ -138,7 +148,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
     // The signer's approval alone: shown its acts, and short of four eyes.
-    let first = update.approved(&at, administrator_key_file().as_ref());
+    let first = update.approved(&at, administrator_key_file().as_ref(), &acts);
     assert!(first.contains("awaiting another signature"), "{first}");
     // Blocked still after a restart, its signer's approval handed over with
     // it: four eyes are a second administrator's, and waiting is no
@@ -158,7 +168,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         "{}",
         tail(&unreleased)
     );
-    let second = update.approved(&at, &co_signer_key(&at));
+    let second = update.approved(&at, &co_signer_key(&at), &acts);
     assert!(second.contains("Approved"), "{second}");
     let publishing = update.publishing(port);
     let (said, _) = started_into_the_update(&machine, &update);
@@ -192,6 +202,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         laid: &[],
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
+    let acts = acts_approved(&braking);
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let (published, publication) = update.publishing_planned(port).ended(Timeout::Scenario);
@@ -200,9 +211,9 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         publication.contains("the publication is held back: "),
         "{publication}"
     );
-    let said = update.approved(&at, administrator_key_file().as_ref());
+    let said = update.approved(&at, administrator_key_file().as_ref(), &acts);
     assert!(said.contains("awaiting another signature"), "{said}");
-    let said = update.approved(&at, &co_signer_key(&at));
+    let said = update.approved(&at, &co_signer_key(&at), &acts);
     // Read as words: the summary's table wraps a row at its width, wherever
     // the statement's digest and the machine's name leave the break.
     let words: Vec<&str> = said
