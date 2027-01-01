@@ -400,7 +400,7 @@ mod tests {
                 let refused = came.expect_err(word);
                 assert_eq!(
                     atomos_error::said(refused.as_ref()),
-                    "image did not get as far as every claim answered again in 5 min 00 s",
+                    "image did not get as far as every claim answered again in 5\u{a0}min",
                     "{word}"
                 );
                 assert_eq!(clock.get(), super::RECOVERING, "{word}");

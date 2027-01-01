@@ -653,21 +653,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr "Tekstiredaktorist _lähemalt"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Umbes %u aasta tagasi"
-msgstr[1] "Umbes %u aastat tagasi"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "About a year ago"
-msgstr "Umbes aasta tagasi"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "An hour ago"
-msgstr "Tund aega tagasi"
-
 msgid "Arabic"
 msgstr ""
 
@@ -779,10 +764,6 @@ msgstr ""
 
 msgid "Japanese"
 msgstr ""
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Just now"
-msgstr "Just praegu"
 
 msgid "Korean"
 msgstr ""
@@ -1003,10 +984,6 @@ msgid "This file is not text (%s)"
 msgstr ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Today"
-msgstr "Täna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Eemalda rea lõpu tühimärgid"
 
@@ -1040,10 +1017,6 @@ msgstr ""
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
-msgid "Yesterday"
-msgstr "Eile"
 
 msgid "You can read this file but not change it"
 msgstr ""

@@ -132,10 +132,7 @@ impl Weekdays {
             let abbreviations: Vec<&str> = Self::ordered(words)
                 .into_iter()
                 .filter(|day| self.contains(*day))
-                .map(|day| {
-                    words.abbreviations[usize::from(day.to_monday_zero_offset().unsigned_abs())]
-                        .as_str()
-                })
+                .map(|day| words.calendar.weekday_abbreviation(day))
                 .collect();
             Text::Literal(abbreviations.join(", "))
         };
@@ -249,9 +246,7 @@ mod tests {
         for (index, day) in Weekdays::ordered(&words).into_iter().enumerate() {
             let context = Weekdays::symbol(day).context.unwrap_or_default();
             assert!(
-                context.ends_with(
-                    &words.names[usize::from(day.to_monday_zero_offset().unsigned_abs())]
-                ),
+                context.ends_with(words.calendar.weekday_name(day)),
                 "day {index}: {context}"
             );
         }

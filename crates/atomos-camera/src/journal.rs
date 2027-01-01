@@ -7,11 +7,11 @@
 
 use std::fmt::Display;
 
-use atomos_journal::Priority;
 use atomos_journal::message::camera::{
-    CAMERA_CAMERAS_NOT_LISTED, CAMERA_FAILED, CAMERA_FRAMES_COUNTED, CAMERA_NOT_HANDED_ON,
-    CAMERA_WINDOW_STATE, Counted, said_frames,
+    CAMERA_CAMERAS_NOT_LISTED, CAMERA_FAILED, CAMERA_FRAMES_COUNTED, CAMERA_KERNEL_CLOCK_REFUSED,
+    CAMERA_NOT_HANDED_ON, CAMERA_WINDOW_STATE, Counted, said_frames,
 };
+use atomos_journal::{Journal, Priority};
 
 /// Says that the cameras could not be listed or followed, `text` saying
 /// why: an error.
@@ -46,4 +46,11 @@ pub fn window_state(said: impl Display) {
 #[track_caller]
 pub fn frames_counted(counted: Counted) {
     atomos_journal::say(Priority::Info, &CAMERA_FRAMES_COUNTED, said_frames(counted));
+}
+
+/// Says to `journal`, at `priority`, that the kernel refused the Camera a
+/// clock or a timer: `text`.
+#[track_caller]
+pub fn kernel_clock_refused(journal: &mut dyn Journal, priority: Priority, text: impl Display) {
+    journal.say(priority, &CAMERA_KERNEL_CLOCK_REFUSED, text);
 }
