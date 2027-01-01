@@ -79,6 +79,9 @@ pub struct Transcript {
     /// Where in `said` each start of the daemon's lines begins: at each
     /// record numbered 1.
     started: Vec<usize>,
+    /// Where each whole record begins in the transcript, in bytes, and
+    /// where its line begins in `said`, in order.
+    records: Vec<(usize, usize)>,
     /// The record begun after them and not yet whole, where one is.
     begun: Option<Begun>,
 }
@@ -117,6 +120,48 @@ impl Transcript {
             .iter()
             .zip(ends)
             .map(|(&from, to)| self.said.get(from..to).unwrap_or_default())
+            .collect()
+    }
+
+    /// Where in the transcript, in bytes, each start of the daemon begins,
+    /// in order: each whole record numbered 1 ([`Self::starts`]).
+    #[must_use]
+    pub fn starts_at(&self) -> Vec<usize> {
+        self.records
+            .iter()
+            .filter(|(_, line)| self.started.binary_search(line).is_ok())
+            .map(|(at, _)| *at)
+            .collect()
+    }
+
+    /// The lines of [`Self::said`] parted at the places `at` of the
+    /// transcript, in bytes, as QEMU wrote it: the lines of the records
+    /// that begin before `at`'s first place, then for each place those that
+    /// begin at it or after it and before the next -- `at.len() + 1` parts,
+    /// each a line feed after each line, together all of `said`. A
+    /// place before the one ahead of it parts nothing off between them.
+    ///
+    /// Where the places are the transcript's length as each start of its
+    /// machine began -- QEMU appends to it from every start -- each part
+    /// after the first is what the machine's daemon said in one start: the
+    /// test kit's record keeps its claims so, start by start.
+    #[must_use]
+    pub fn parted(&self, at: &[usize]) -> Vec<&str> {
+        let mut ends = Vec::with_capacity(at.len() + 2);
+        ends.push(0);
+        let mut place = 0;
+        for &from in at {
+            place = place.max(from);
+            let first = self.records.partition_point(|(begins, _)| *begins < place);
+            ends.push(
+                self.records
+                    .get(first)
+                    .map_or(self.said.len(), |(_, line)| *line),
+            );
+        }
+        ends.push(self.said.len());
+        ends.windows(2)
+            .map(|pair| self.said.get(pair[0]..pair[1]).unwrap_or_default())
             .collect()
     }
 
@@ -220,6 +265,7 @@ pub enum Torn {
 pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
     let mut said = String::new();
     let mut started = Vec::new();
+    let mut records = Vec::new();
     let mut last = 0_u64;
     let mut at = 0_usize;
     while at < bytes.len() {
@@ -228,6 +274,7 @@ pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
             return Ok(Transcript {
                 said,
                 started,
+                records,
                 begun: Some(Begun {
                     at,
                     there: rest.len(),
@@ -249,6 +296,7 @@ pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
                 return Ok(Transcript {
                     said,
                     started,
+                    records,
                     begun: Some(Begun {
                         at,
                         there: rest.len(),
@@ -266,6 +314,7 @@ pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
         if number == 1 {
             started.push(said.len());
         }
+        records.push((at, said.len()));
         said.push_str(line);
         said.push('\n');
         last = number;
@@ -274,6 +323,7 @@ pub fn read(bytes: &[u8]) -> Result<Transcript, Torn> {
     Ok(Transcript {
         said,
         started,
+        records,
         begun: None,
     })
 }
@@ -411,10 +461,12 @@ mod tests {
     fn a_new_start_of_the_daemon_numbers_its_records_from_one_again() {
         // A reboot's daemon, appended to the same file. Oracle: both starts'
         // lines, in order, and each start's alone, parted where its first
-        // record is.
-        let transcript =
-            transcribed(1, &["TESTD round 1", SUMMARY]) + &transcribed(1, &["TESTD rebooted"]);
+        // record is -- in bytes, at the file's beginning and its length
+        // as the first start left it.
+        let first = transcribed(1, &["TESTD round 1", SUMMARY]);
+        let transcript = first.clone() + &transcribed(1, &["TESTD rebooted"]);
         let read = read(transcript.as_bytes()).expect("whole");
+        assert_eq!(read.starts_at(), [0, first.len()]);
         assert_eq!(
             read.said(),
             format!("TESTD round 1\n{SUMMARY}\nTESTD rebooted\n")
@@ -593,10 +645,47 @@ mod tests {
     }
 
     #[test]
+    fn a_transcript_is_parted_where_each_start_of_its_machine_began() {
+        // Technique: example of a machine started three times on one
+        // transcript, the second start saying nothing, and a place inside a
+        // record. Oracle: the places are lengths of the file as QEMU wrote
+        // it; a record that begins at a place is the next part's, one that
+        // begins before it the part's before.
+        let first = transcribed(1, &["TESTD round 1", SUMMARY]);
+        let third = transcribed(1, &["TESTD rebooted"]);
+        let transcript = format!("{first}{third}");
+        let read = read(transcript.as_bytes()).expect("whole");
+        let at = [0, first.len(), first.len(), first.len() + 3];
+        assert_eq!(
+            read.parted(&at),
+            [
+                "",
+                format!("TESTD round 1\n{SUMMARY}\n").as_str(),
+                "",
+                "TESTD rebooted\n",
+                "",
+            ],
+            "a start that said nothing is an empty part, and a place inside a record parts \
+             after it"
+        );
+        assert_eq!(read.parted(&[]), [read.said()], "no place: one part");
+        assert_eq!(
+            read.parted(&[first.len(), 0]),
+            [
+                format!("TESTD round 1\n{SUMMARY}\n").as_str(),
+                "",
+                "TESTD rebooted\n"
+            ],
+            "a place before the one ahead of it parts nothing off"
+        );
+    }
+
+    #[test]
     fn an_empty_transcript_says_nothing_and_is_whole() {
         let read = read(b"").expect("whole");
         assert_eq!(read.said(), "");
         assert_eq!(read.starts(), Vec::<&str>::new(), "no start");
+        assert_eq!(read.starts_at(), Vec::<usize>::new(), "no start begins");
         assert_eq!(read.ended(), Ok(String::new()));
     }
 
@@ -627,6 +716,37 @@ mod tests {
             let read_back = read(transcript.as_bytes()).expect("whole");
             prop_assert_eq!(read_back.starts(), parted.iter().map(String::as_str).collect::<Vec<_>>());
             prop_assert_eq!(read_back.ended(), Ok(expected));
+        }
+
+        /// Technique: property over generated transcripts of several starts,
+        /// parted at the length the file had as each began. Oracle: each
+        /// part is the lines of one start, in order, and together they are
+        /// what was said; each start that said a line begins at that length.
+        #[test]
+        fn a_transcript_parted_where_its_starts_began_holds_each_start_s_lines(
+            starts in proptest::collection::vec(proptest::collection::vec(a_line(), 0..6), 0..4)
+        ) {
+            let mut transcript = String::new();
+            let mut at = Vec::new();
+            for start in &starts {
+                at.push(transcript.len());
+                transcript.push_str(&transcribed(1, &start.iter().map(String::as_str).collect::<Vec<_>>()));
+            }
+            let read_back = read(transcript.as_bytes()).expect("whole");
+            let begun: Vec<usize> = starts
+                .iter()
+                .zip(&at)
+                .filter(|(start, _)| !start.is_empty())
+                .map(|(_, &place)| place)
+                .collect();
+            prop_assert_eq!(read_back.starts_at(), begun);
+            let each: Vec<String> = starts
+                .iter()
+                .map(|start| start.iter().flat_map(|line| [line.as_str(), "\n"]).collect())
+                .collect();
+            let mut expected = vec![""];
+            expected.extend(each.iter().map(String::as_str));
+            prop_assert_eq!(read_back.parted(&at), expected);
         }
 
         /// Technique: fault injection, property: one byte of a generated

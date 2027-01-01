@@ -1587,17 +1587,17 @@ been judged then.
 
 Every QEMU test keeps a record, passed or failed (roadmap M0.268,
 `atomos_testkit::evidence`): in a run of the driver in the directory the
-driver names in `ATOMOS_CI_RECORDS`, the run's own
-`target/ci/<run>/qemu/`, under `<test program>/<test>/`, kept on the
-machine the run ran on with the run's other evidence; outside one under
-`target/<profile>/qemu-records/`. A test of many cases keeps the last
-case's record, and the last failed case's beside it as `<test>.failed`
-until another case fails. The gate on a build VM -- the coordination's,
-outside this repository -- is to bring home after a green run every test's
-`timeline.json`, `programs/`, `left-out` and `claims`, and the consoles too
-only after a red one; until its change of 2026-12-24 is applied there, it
-brings home none of a green run's QEMU records, its patterns one level
-short of `<test program>/<test>/`. It holds
+driver names in `ATOMOS_CI_RECORDS`, the run's own `target/ci/<run>/qemu/`,
+under `<test program>/<test>/`, kept on the machine the run ran on with the
+run's other evidence; outside one under `target/<profile>/qemu-records/`. A
+test of many cases keeps the last case's record, and the last failed case's
+beside it as `<test>.failed` until another case fails. The gate on a build
+VM -- the coordination's, outside this repository -- is to bring home after
+a green run every test's `timeline.json`, `programs/`, `left-out`,
+`version`, `starts` and `claims`, and the consoles too only after a red
+one; until its change of 2026-12-24 is applied there, it brings home none
+of a green run's QEMU records, its patterns one level short of
+`<test program>/<test>/`. It holds
 
 - `timeline.json`: the test's phases in the Trace Event Format, the form
   `atomos` writes its own timeline in (`ATOMOS_TIMINGS`, roadmap M15.49) --
@@ -1612,6 +1612,21 @@ short of `<test program>/<test>/`. It holds
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
   [the command's](../manual/src/concepts/how-a-machine-is-tested.md#the-machines-consoles)), passed or failed;
+  a machine the harness starts again on its console, which QEMU then
+  writes anew, keeps each: the console as it was is moved aside in the
+  workspace, `<console>.start-<k>`, and kept before the next;
+- `starts`: where each start of the harness's machines begins, a JSON
+  object a line in the order begun (`atomos_test_record::qemu::Start`):
+  the machine, which of its starts, how it began -- `launched`, QEMU
+  started on it; `reset`, its reset button; `restarted`, a restart its
+  kernel said on its console, heard at the harness's next reading of it
+  -- when by the host's clock in milliseconds since the Unix epoch, and
+  the numbers of the console it is in and of its machine's transcript. A
+  machine's daemon writes its transcript from every start into one file:
+  the harness notes the file's length as each start begins, and that alone
+  says which of its lines are which start's -- a restart heard late begins
+  where its new daemon's first record stands, where the transcript holds
+  it past the start before's own;
 - `transcripts/<n>-<name>.gz`: beside each console, its test daemon's
   transcript, the lines the daemon said as its one reader reads them
   ([testd's](boot/testd.md#its-transcript)), by the console's number --
@@ -1637,8 +1652,13 @@ short of `<test program>/<test>/`. It holds
   stage's runner ran it (`cargo xtask __acceptance`, atomos-ci's `admission`);
 - `claims`: every answer its machines' test daemons and probers said of a
   claim, in any of those transcripts -- never read from a console, which
-  the kernel prints into -- a line each: the console's number, a
-  tab, and the answer line in its one form ([testd's](boot/testd.md#what-it-says)):
+  the kernel prints into -- a line each: the transcript's number, a tab,
+  where it was said -- `start <n>`, the start by its number among
+  `starts`; `program <n>`, a console the test's program `<n>` kept, whose
+  starts the harness did not begin; `workspace`, any other console, what a
+  transcript held before its machine's first start, or a transcript whose
+  starts could not be placed, as `left-out` says -- a tab, and the answer
+  line in its one form ([testd's](boot/testd.md#what-it-says)):
   the verdict, the claim and its origin, the reason, the values, and its
   evidence, the claim's kind, what was asked, the raw answer of one that
   held -- whole where it is a short value, by its length and SHA-256 where
@@ -1648,7 +1668,13 @@ short of `<test program>/<test>/`. It holds
   and none an answer, the daemon answered a round the file would keep
   nothing of: the record is kept whole and refused, and the test fails for
   it;
-- `left-out`: what did not fit, and why, or that no console was found.
+- `left-out`: what did not fit, and why, or that no console was found;
+- `version`: the record's version, `2`, written as the record begins.
+  `starts` and `claims` are read by one reader,
+  `atomos_test_record::qemu::Kept`, which hands each start its claims
+  and refuses a record of another version (decision 0082): the first
+  form, which said none and kept a machine's claims unplaced, is read by
+  no reader.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last
 fifteen; a failed test's journals are held to no figure of the record's,
@@ -1689,28 +1715,30 @@ cargo xtask __claims counted RECORDS 40   # the answers counted by kind and verd
 ```
 
 It says last a table of every claim kind's answers, `ok`, `failed`,
-`elsewhere`, `unbuilt` and `unjudged` -- what the stage's tests asked of their
-machines -- and fails the stage for every test whose record does not keep
-what its machines answered: a record without `claims`, a line of it that is
-no answer, or a transcript whose answers are not those its `claims` keeps
-of it, in their order. A transcript the record cut to its head and tail
-holds its first answers and its last; claims `left-out` says were cut to
-their bound hold each transcript's first answers, as many as were kept. A failed case's
-record set aside (`<test>.failed`) is held to the same rule, its answers
-not counted twice. A held answer -- an `ok` line -- without its kind, what
-was asked, its raw answer or its time fails its record too, naming what
-it lacks: what every speaker's held answer carries by construction is
-checked on every run. Every such line of a record is named and its answer
-counted with the rest, the first five quoted whole and those beyond by
-their line numbers, so that the table says every answer judged and a
-record none of whose answers carries its evidence says a few lines, not
-hundreds. A record
-whose transcripts hold a test daemon's summary (`TESTD summary`) while its
+`elsewhere`, `unbuilt` and `unjudged` -- what the stage's tests asked of
+their machines -- and fails the stage for every test whose record does not
+keep what its machines answered: a record of another version, or without
+its `starts` or its `claims`, a line the record's one reader refuses -- an
+answer placed into a start whose machine wrote another transcript among
+them --, a line that is no answer, or a transcript whose answers are not
+those its `claims` keeps of it, in their order. A transcript the record cut
+to its head and tail holds its first answers and its last; claims
+`left-out` says were cut to their bound hold each transcript's first
+answers, as many as were kept. A failed case's record set aside
+(`<test>.failed`) is held to the same rule, its answers not counted twice.
+A held answer -- an `ok` line -- without its kind, what was asked, its raw
+answer or its time fails its record too, naming what it lacks: what every
+speaker's held answer carries by construction is checked on every run.
+Every such line of a record is named and its answer counted with the rest,
+the first five quoted whole and those beyond by their line numbers, so that
+the table says every answer judged and a record none of whose answers
+carries its evidence says a few lines, not hundreds. A record whose
+transcripts hold a test daemon's summary (`TESTD summary`) while its
 `claims` keeps no answer fails as well, saying so: a daemon that reached
-its summary answered its round, and a check that read none of it would
-pass with nothing behind it -- unless `left-out` says the claims were cut
-to their bound. `<ran>` is the number of acceptance test targets the stage ran: a
-stage that ran any and whose tests kept no record at all fails. The
+its summary answered its round, and a check that read none of it would pass
+with nothing behind it -- unless `left-out` says the claims were cut to
+their bound. `<ran>` is the number of acceptance test targets the stage
+ran: a stage that ran any and whose tests kept no record at all fails. The
 transcripts are read for it, not what the record says of them.
 
 The effect stage does not call it yet. It reads the answers from the test

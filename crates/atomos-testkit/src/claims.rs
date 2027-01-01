@@ -9,15 +9,29 @@
 //! can be read back claim by claim: what was asked, the raw answer or its
 //! length and digest, the verdict and when it was given.
 //!
-//! A line each, in the order the consoles are numbered in the record's
-//! `consoles/` and in the order each said them: the console's number, a
-//! tab, and the answer as the line's writer writes it -- what a console put
-//! around it, the kernel's time before it and the carriage return after,
-//! left behind:
+//! A line each, a [`Claim`] -- written by its one writer and read by its
+//! one reader, `atomos_test_record::qemu` -- in the order the transcripts
+//! are numbered in the record's `transcripts/`, by the console each was
+//! written beside, and in the order each said them: the transcript's
+//! number, a tab, where it was said -- `start <n>`, the start of a machine
+//! by its number among the record's `starts`; `program <n>`, a console
+//! the `atomos test` the test ran as its program `<n>` kept, whose starts
+//! the harness did not begin; or `workspace`, any other: a console the
+//! workspace holds, what a transcript held before the harness began its
+//! machine, or all of a transcript whose starts could not be placed in it,
+//! as `left-out` says --, a tab, and the answer as the line's writer
+//! writes it, what a console put around it left behind:
 //!
 //! ```text
-//! 1<TAB>TESTD ok system:hostname/live [hostname:4]<TAB><TAB>took=1<TAB>kind=file-equals<TAB>...
+//! 1<TAB>start 2<TAB>TESTD ok system:hostname/live [hostname:4]<TAB><TAB>took=1<TAB>kind=file-equals<TAB>...
 //! ```
+//!
+//! **Placed by where each start began.** A machine's daemon writes its
+//! transcript from every start of it into one file, which QEMU appends to:
+//! the harness notes the file's length as each start of the machine
+//! begins, and an answer is the start's whose length its record begins at
+//! or after, and before the next's
+//! (`atomos_test_world::transcript::Transcript::parted`).
 //!
 //! **Bounded.** A test's `claims` holds at most [`Bounds::claims`] bytes,
 //! and a run's tests together at most [`RUN`]: what a run's records keep is
@@ -51,19 +65,10 @@ use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::locked::{Locked, opened};
-use atomos_test_record::qemu::RECORDS;
-use atomos_test_world::answer::{Answer, PREFIX};
+use atomos_test_record::qemu::{CLAIMS, Claim, Place, RECORDS};
+use atomos_test_world::answer::{Answer, PREFIX, SUMMARY};
 
 use crate::evidence::{Transcribed, Unkept, at, transcribed, transcript_beside};
-
-/// The claims, in a test's record.
-pub const CLAIMS: &str = "claims";
-
-/// What a test daemon's summary of a round begins with, wherever a console
-/// puts it (`docs/boot/testd.md`, "What it says"): a daemon that said it
-/// answered its round, so that a record whose consoles hold one and whose
-/// claims keep no answer did not read them.
-pub const SUMMARY: &str = "TESTD summary ";
 
 /// What a run counts the bytes its tests' `claims` keep in, a decimal
 /// number, in the directory that holds its directory of records
@@ -101,9 +106,40 @@ pub(crate) struct Kept {
     pub(crate) torn: Option<(PathBuf, atomos_test_world::transcript::Torn)>,
 }
 
-/// Every answer the consoles `consoles` say -- each numbered as the record
-/// numbers it, each console redacted as the record keeps it -- kept in
-/// `record`'s `claims`,
+/// A transcript a record reads its claims from: the number of the console
+/// it was written beside, that console, where what was said outside every
+/// start of its machine was said, and each start of its machine -- its
+/// number among the record's starts and the transcript's length, in bytes,
+/// as it began; none where the harness started no machine on the console.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Transcribing<'a> {
+    /// The console's number, as the record numbers its consoles.
+    pub(crate) number: usize,
+    /// The console.
+    pub(crate) console: &'a Path,
+    /// Where what was said before its machine's first start the harness
+    /// began was said: the program's that kept the console, or the
+    /// workspace.
+    pub(crate) place: Place,
+    /// Each start of its machine, in the order begun.
+    pub(crate) starts: Vec<(u32, u64)>,
+}
+
+impl Transcribing<'_> {
+    /// Where in its transcript each start of its machine began, in bytes:
+    /// the places it is parted at.
+    pub(crate) fn places(&self) -> Vec<usize> {
+        self.starts
+            .iter()
+            .map(|(_, began)| usize::try_from(*began).unwrap_or(usize::MAX))
+            .collect()
+    }
+}
+
+/// Every answer the transcripts `transcripts` say -- each read beside its
+/// console as the record numbers it, each redacted as the record keeps it,
+/// each answer placed into the start it was said in -- kept in `record`'s
+/// `claims`,
 /// within `bound` bytes and the room the run whose directory of records is
 /// `run` has left of `run_bound`, where the test is one of a run's; the
 /// lines the test typed, `typed`, withheld as from every file.
@@ -113,7 +149,7 @@ pub(crate) struct Kept {
 /// A console, the file or the run's ledger that could not be read or
 /// written.
 pub(crate) fn kept(
-    consoles: &[(usize, &Path)],
+    transcripts: &[Transcribing<'_>],
     record: &Path,
     bound: u64,
     run: Option<(&Path, u64)>,
@@ -135,17 +171,23 @@ pub(crate) fn kept(
     let mut said = String::new();
     let (mut answers, mut cut) = (0_usize, false);
     let (mut summed, mut torn) = (None, None);
-    for (number, console) in consoles {
-        let summary = answered(console, typed, &mut torn, |line| {
+    for transcript in transcripts {
+        let number = u32::try_from(transcript.number).unwrap_or(u32::MAX);
+        let summary = answered(transcript, typed, &mut torn, |place, answer| {
             answers += 1;
-            let entry = format!("{number}\t{line}\n");
+            let claim = Claim {
+                transcript: number,
+                place,
+                answer,
+            };
+            let entry = format!("{}\n", claim.line());
             cut = cut || said.len() + entry.len() > room;
             if !cut {
                 said.push_str(&entry);
             }
         })?;
         if summary && summed.is_none() {
-            summed = Some(transcript_beside(console));
+            summed = Some(transcript_beside(transcript.console));
         }
     }
     let kept_answers = said.lines().count();
@@ -209,35 +251,49 @@ pub(crate) fn given_back(record: &Path, run: Option<&Path>) -> Result<(), Unkept
     held.booked(0)
 }
 
-/// The answers the transcript beside the console at `path` says
+/// The answers the transcript `transcript` says, beside its console
 /// ([`transcript_beside`]), redacted as the record keeps it -- `typed`
-/// withheld --, each as its writer writes it, handed to `each` in order: a
-/// line that holds [`PREFIX`] and reads as an answer. Whether it holds a
-/// test daemon's summary ([`SUMMARY`]). A transcript that is not there
-/// says none; one cut, what its whole records do -- the record says it in
-/// `left-out` as it keeps the transcript -- and one torn none, its path and
-/// how it is torn given to `torn` where none was before.
+/// withheld --, each as its writer writes it, handed to `each` in order
+/// with where it was said: a line that holds [`PREFIX`] and reads as an
+/// answer. Whether it holds a test daemon's summary ([`SUMMARY`]). A
+/// transcript that is not there says none; one cut, what its whole records
+/// do -- the record says it in `left-out` as it keeps the transcript -- and
+/// one torn none, its path and how it is torn given to `torn` where none
+/// was before.
 fn answered(
-    path: &Path,
+    transcript: &Transcribing<'_>,
     typed: &[String],
     torn: &mut Option<(PathBuf, atomos_test_world::transcript::Torn)>,
-    mut each: impl FnMut(String),
+    mut each: impl FnMut(Place, String),
 ) -> Result<bool, Unkept> {
-    let text = match transcribed(path, typed, &mut Vec::new())? {
+    let parts = match transcribed(
+        transcript.console,
+        typed,
+        &mut Vec::new(),
+        &transcript.places(),
+    )? {
         None => return Ok(false),
-        Some(Transcribed::Read(text)) => text,
-        Some(Transcribed::Torn(_, transcript, how)) => {
-            torn.get_or_insert((transcript, how));
+        Some(Transcribed::Read(parts)) => parts,
+        Some(Transcribed::Torn(_, path, how)) => {
+            torn.get_or_insert((path, how));
             return Ok(false);
         }
     };
     let mut summary = false;
-    for line in text.split('\n') {
-        summary |= line.contains(SUMMARY);
-        if line.contains(PREFIX)
-            && let Some(answer) = Answer::read(line)
-        {
-            each(answer.written());
+    for (index, part) in parts.iter().enumerate() {
+        // The first part is what was said before the machine's first start
+        // the harness began: in no start.
+        let place = index
+            .checked_sub(1)
+            .and_then(|index| transcript.starts.get(index))
+            .map_or(transcript.place, |(number, _)| Place::Start(*number));
+        for line in part.split('\n') {
+            summary |= line.contains(SUMMARY);
+            if line.contains(PREFIX)
+                && let Some(answer) = Answer::read(line)
+            {
+                each(place, answer.written());
+            }
         }
     }
     Ok(summary)
@@ -281,27 +337,34 @@ impl Ledger {
     }
 }
 
-/// The record's consoles, numbered as `consoles/` numbers them.
-pub(crate) fn numbered(found: &[PathBuf]) -> Vec<(usize, &Path)> {
-    found
-        .iter()
-        .enumerate()
-        .map(|(index, console)| (index + 1, console.as_path()))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use std::fmt::Write as _;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use atomos_test_record::Said;
+    use atomos_test_record::qemu::{Claim, Place};
     use atomos_test_world::answer::{Answer, Speaker, Verdict};
     use atomos_test_world::transcript::record;
 
     use super::{
-        CLAIMS, given_back, kept, ledger, left_out, numbered, run_within, transcript_beside,
+        CLAIMS, Transcribing, given_back, kept, ledger, left_out, run_within, transcript_beside,
     };
+
+    /// The consoles `found`, numbered as `consoles/` numbers them, each a
+    /// console of the workspace's: in no start the harness began.
+    fn numbered(found: &[PathBuf]) -> Vec<Transcribing<'_>> {
+        found
+            .iter()
+            .enumerate()
+            .map(|(index, console)| Transcribing {
+                number: index + 1,
+                console: console.as_path(),
+                place: Place::Workspace,
+                starts: Vec::new(),
+            })
+            .collect()
+    }
 
     /// An answer line as a daemon writes it, held, with its evidence.
     fn held(id: &str, raw: &str) -> String {
@@ -380,7 +443,8 @@ mod tests {
         ]);
         let record = directory.path().join("record");
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
-        let expected = format!("1\t{first}\n1\t{second}\n2\t{probed}\n");
+        let expected =
+            format!("1\tworkspace\t{first}\n1\tworkspace\t{second}\n2\tworkspace\t{probed}\n");
         assert_eq!(read(&record), expected);
         assert_eq!(
             came,
@@ -390,6 +454,56 @@ mod tests {
                 unanswered: None,
                 torn: None,
             }
+        );
+    }
+
+    #[test]
+    fn each_answer_is_placed_into_the_start_its_machine_said_it_in() {
+        // Technique: example of a machine started three times on one
+        // transcript -- its second start saying nothing, its third begun
+        // where the second left the file -- beside a console a program
+        // kept. Oracle: the module's rule: an answer is the start's whose
+        // length of the transcript its record begins at or after, and
+        // before the next's; a program's console's answers are in none.
+        let first = held("hostname", "gw");
+        let second = held("timezone", "Europe/Berlin");
+        let third = held("locale", "de_DE");
+        let (directory, paths) = consoles(&["", &format!("{third}\n")]);
+        let one = record(1, &first) + &record(2, "TESTD summary 1 answered, 0 failed");
+        let other = record(1, &second);
+        std::fs::write(transcript_beside(&paths[0]), format!("{one}{other}")).expect("written");
+        let began = |length: &str| u64::try_from(length.len()).expect("small");
+        let transcripts = [
+            super::Transcribing {
+                number: 1,
+                console: &paths[0],
+                place: Place::Workspace,
+                starts: vec![(1, 0), (3, began(&one)), (4, began(&one))],
+            },
+            super::Transcribing {
+                number: 2,
+                console: &paths[1],
+                place: Place::Program(1),
+                starts: Vec::new(),
+            },
+        ];
+        let record = directory.path().join("record");
+        kept(&transcripts, &record, 1 << 20, None, &[]).expect("kept");
+        assert_eq!(
+            read(&record),
+            format!("1\tstart 1\t{first}\n1\tstart 4\t{second}\n2\tprogram 1\t{third}\n")
+        );
+        let read_back: Vec<Claim> = read(&record)
+            .lines()
+            .map(|line| Claim::read(line).expect("a claim"))
+            .collect();
+        assert_eq!(
+            read_back
+                .iter()
+                .map(|claim| claim.place)
+                .collect::<Vec<_>>(),
+            [Place::Start(1), Place::Start(4), Place::Program(1)],
+            "read by the one reader as it was placed"
         );
     }
 
@@ -444,7 +558,7 @@ mod tests {
         .expect("written");
         let record = directory.path().join("record");
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
-        assert_eq!(read(&record), format!("1\t{first}\n"));
+        assert_eq!(read(&record), format!("1\tworkspace\t{first}\n"));
         assert_eq!(came.unanswered, None);
     }
 
@@ -485,7 +599,7 @@ mod tests {
         let (directory, paths) = consoles(&[&format!("{first}\nTESTD ok system:timez")]);
         let record = directory.path().join("record");
         let came = kept(&numbered(&paths), &record, 1 << 20, None, &[]).expect("kept");
-        assert_eq!(read(&record), format!("1\t{first}\n"));
+        assert_eq!(read(&record), format!("1\tworkspace\t{first}\n"));
         assert_eq!(came.left_out, None);
     }
 
@@ -516,7 +630,7 @@ mod tests {
             .fold(String::new(), |all, line| all + line + "\n");
         let (directory, paths) = consoles(&[&console]);
         let record = directory.path().join("record");
-        let one = u64::try_from(lines[0].len() + 3).expect("small");
+        let one = u64::try_from(lines[0].len() + "1\tworkspace\t\n".len()).expect("small");
 
         let came = kept(&numbered(&paths), &record, 2 * one + 1, None, &[]).expect("kept");
         assert_eq!(read(&record).lines().count(), 2);
@@ -586,7 +700,7 @@ mod tests {
         assert!(!kept.contains(&token), "{kept}");
         assert!(
             kept.contains(atomos_secret_patterns::WITHHELD)
-                && kept.starts_with("1\tTESTD ok system:token [x:1]"),
+                && kept.starts_with("1\tworkspace\tTESTD ok system:token [x:1]"),
             "{kept}"
         );
     }
@@ -604,7 +718,7 @@ mod tests {
             .fold(String::new(), |all, line| all + line + "\n");
         let (directory, paths) = consoles(&[&console]);
         let record = directory.path().join("record");
-        let one = u64::try_from(lines[0].len() + 3).expect("small");
+        let one = u64::try_from(lines[0].len() + "1\tworkspace\t\n".len()).expect("small");
         let run = directory.path().join("run");
         std::fs::create_dir(&run).expect("made");
         let booked = || std::fs::read_to_string(ledger(&run)).expect("counted");
@@ -647,11 +761,11 @@ mod tests {
         // Technique: decision table of the line `left-out` is given -- cut,
         // kept whole, nothing said. Oracle: the module's rule that loss of
         // an answer is always said, and why.
-        let said = "1\tTESTD ok a [b]\n";
+        let said = "1\tworkspace\tTESTD ok a [b]\n";
         assert_eq!(
             left_out(said, (1, 3), "the test's bound of 9 bytes").as_deref(),
             Some(
-                "claims: 1 of 3 answers kept, 17 bytes: the rest past the test's bound of 9 bytes\n"
+                "claims: 1 of 3 answers kept, 27 bytes: the rest past the test's bound of 9 bytes\n"
             )
         );
         assert_eq!(left_out(said, (1, 1), "x"), None);
@@ -686,7 +800,7 @@ mod tests {
             .lines()
             .find(|line| line.starts_with("TESTD failed"))
             .expect("the answer kept");
-        assert_eq!(claims, format!("1\t{answer}\n"));
+        assert_eq!(claims, format!("1\tworkspace\t{answer}\n"));
     }
 
     #[test]
@@ -716,7 +830,7 @@ mod tests {
             .lines()
             .find(|line| line.starts_with("TESTD failed"))
             .expect("the answer kept");
-        assert_eq!(claims, format!("1\t{answer}\n"));
+        assert_eq!(claims, format!("1\tworkspace\t{answer}\n"));
     }
 
     #[test]

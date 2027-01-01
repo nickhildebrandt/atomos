@@ -46,9 +46,6 @@ thiserror = { workspace = true }
 # A record's transcript packed as the test kit packs it, by the workspace's
 # one encoder.
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
-# The names a record keeps its claims, transcripts and what it left out
-# under, held equal to the test kit's.
-atomos-testkit = { workspace = true }
 # A run's records written in a directory of the test's own.
 tempfile = { workspace = true }
 
