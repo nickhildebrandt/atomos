@@ -170,13 +170,16 @@ fn each_proof_lays_the_line_s_recipes_and_each_program_traces_its_requirement() 
     );
 }
 
-/// Verifies: REQ-BUILD-745. Technique: partition. Oracle: specification.
+/// Verifies: REQ-BUILD-745, REQ-BUILD-795. Technique: partition. Oracle:
+/// specification.
 ///
 /// A proof's programs are compiled as every program of atomos's against
 /// the root is -- by the official Clang for the line's target, against the
 /// system laid at `/system` alone, with the line's compile line, the
 /// profile's link line and the system's own, its unwinder, the libraries
-/// after the source -- each into the destination by its name; and run by
+/// after the source -- each into the destination by its name, and held
+/// there as every C build's programs are, to no variadic function LLVM
+/// compiled with a probing loop; and run by
 /// that name from where the run lays them, in the build directory, with no
 /// argument and no variable of the plan's own: as an image's program starts.
 #[test]
@@ -205,6 +208,7 @@ fn a_proof_is_compiled_against_its_system_and_run_in_it() {
             "run in /build: {line} -o /destination/{name} /build/{file} -lmpfr -lgmp"
         ));
     }
+    expected.push(Step::Variadic.to_string());
     let steps: Vec<String> = (compiled.steps.iter())
         .map(|step| match step {
             Step::Write { path, .. } => format!("write {path}"),

@@ -211,6 +211,7 @@ hold /build/config.log, autoconf's config.log, to the switches asked, and /build
 run in /build: make
 run in /build: make install DESTDIR=/destination
 run in /build: make localedata/install-locale-files SUPPORTED-LOCALES=C.UTF-8/UTF-8 DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/ld-linux-x86-64.so.2 0755
 output runtime file /usr/lib/libc.so.6 0755
@@ -291,6 +292,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     COMPILER_RT_DEFAULT_TARGET_ONLY ON
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == llvm-runtimes, destination: libgcc_s.so.1, the unwinder every program and glibc's thread cancellation take, as llvm-libgcc lays libunwind with compiler-rt's builtins, linked by the first pass's start files and builtins
@@ -337,6 +339,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     COMPILER_RT_DEFAULT_TARGET_ONLY ON
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == llvm-runtimes, destination: libc++.so.1, the C++ library of the line, with libc++abi linked in and unwinding through libgcc_s.so.1: one unwinder in a process
@@ -375,6 +378,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     LIBCXX_HARDENING_MODE extensive
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == llvm-runtimes, destination: the compiler's own headers in the root's resource directory, beside its runtime: what a compile against the root alone includes (stddef.h), in the same command as its link
@@ -400,6 +404,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
 run in /source: cmake --install /build --component core-resource-headers
 run in /source: cmake --install /build --component x86-resource-headers
 run in /source: cmake --install /build --component utility-resource-headers
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libunwind.so.1.0 0644
 output runtime link /usr/lib/libunwind.so.1 -> libunwind.so.1.0

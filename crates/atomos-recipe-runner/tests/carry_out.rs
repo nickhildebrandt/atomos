@@ -1864,3 +1864,225 @@ proptest! {
         }
     }
 }
+
+/// The prologue Clang 23.1.8 writes for a variadic function of a 64 KiB
+/// frame (measurement 0584): its stack copied into `%r11` and the frame
+/// taken from it, a loop.
+const LOOPED: [u8; 17] = [
+    0xf3, 0x0f, 0x1e, 0xfa, 0x41, 0x56, 0x53, 0x49, 0x89, 0xe3, 0x49, 0x81, 0xeb, 0x00, 0x00, 0x01,
+    0x00,
+];
+
+/// A shared library of x86-64 whose `.text`, at 0x1000, begins with
+/// `code`, and whose debugging information names `producer` and describes
+/// `first`, variadic, at 0x1000, and `second`, not, at 0x1100.
+fn variadic_library(producer: &str, code: &[u8]) -> Vec<u8> {
+    let (info, abbrev) = atomos_testkit::elf::described(
+        producer,
+        &[("first", 0x1000, true), ("second", 0x1100, false)],
+    );
+    let mut text = code.to_vec();
+    text.resize(0x200, 0xcc);
+    let mut library = atomos_testkit::elf::Builder::new();
+    library
+        .section_at(".text", 1, (0x6, 0x1000), &text)
+        .section(".debug_abbrev", 1, &abbrev)
+        .section(".debug_info", 1, &info);
+    library.bytes()
+}
+
+/// An object file of x86-64 whose one section of code, `.text.first`,
+/// holds `code`, and whose debugging information names `producer` and
+/// describes `first`, variadic, at 0x1000: where the reader of ELF lays an
+/// object's first section that takes memory, so that no relocation needs
+/// to move its entry.
+fn variadic_object(producer: &str, code: &[u8]) -> Vec<u8> {
+    let (info, abbrev) = atomos_testkit::elf::described(producer, &[("first", 0x1000, true)]);
+    let mut object = atomos_testkit::elf::Builder::relocatable();
+    object
+        .section_at(".text.first", 1, (0x6, 0), code)
+        .section(".debug_abbrev", 1, &abbrev)
+        .section(".debug_info", 1, &info);
+    object.bytes()
+}
+
+/// A static library as GNU `ar` writes one, of `members`, each by its
+/// name: the magic, then each member's header of 60 bytes and its
+/// contents, padded to an even length.
+fn static_library(members: &[(&str, Vec<u8>)]) -> Vec<u8> {
+    let mut out = b"!<arch>\n".to_vec();
+    for (name, contents) in members {
+        let header = format!(
+            "{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
+            format!("{name}/"),
+            0,
+            0,
+            0,
+            644,
+            contents.len()
+        );
+        out.extend(header.as_bytes());
+        out.extend(contents);
+        if contents.len() % 2 == 1 {
+            out.push(b'\n');
+        }
+    }
+    out
+}
+
+/// Lays `files` below the destination of a root of the test's own.
+fn destination_of(files: &[(&str, Vec<u8>)]) -> tempfile::TempDir {
+    let built = root(&[]);
+    for (path, bytes) in files {
+        let path = below(built.path(), &format!("/destination/{path}"));
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(path, bytes).expect("laid");
+    }
+    built
+}
+
+/// Verifies: REQ-BUILD-795. Technique: decision table. Oracle:
+/// specification -- measurement 0584: a variadic function LLVM compiled
+/// with its frame probed in a loop reads its floating-point arguments as
+/// zero, and only that one refuses the build, named with its file or its
+/// static library's member; GCC's, an unrolled one, an object or a member
+/// described without one, a file for another machine and what is no ELF
+/// file pass.
+#[test]
+fn a_build_with_a_variadic_function_llvm_probed_in_a_loop_is_refused_naming_it() {
+    let clang = "clang version 23.1.8 (https://github.com/llvm/llvm-project 8bd1f7f)";
+    let steps = [Step::Variadic];
+    let unrolled = [0x48, 0x81, 0xec, 0xd8, 0x00, 0x00, 0x00, 0x89, 0xfb];
+    let (info, abbrev) = atomos_testkit::elf::described(clang, &[("first", 0x1000, false)]);
+    let mut object = atomos_testkit::elf::Builder::relocatable();
+    object
+        .section(".text", 1, &LOOPED)
+        .section(".debug_abbrev", 1, &abbrev)
+        .section(".debug_info", 1, &info);
+    let mut other_machine = variadic_library(clang, &LOOPED);
+    other_machine[0x12] = 0xb7;
+    let passing = destination_of(&[
+        (
+            "usr/lib/libgcc-made.so",
+            variadic_library("GNU C17 14.2.0", &LOOPED),
+        ),
+        ("usr/lib/libunrolled.so", variadic_library(clang, &unrolled)),
+        ("usr/lib/first.o", object.bytes()),
+        (
+            "usr/lib/libz.a",
+            static_library(&[
+                ("gcc.o", variadic_object("GNU C17 14.2.0", &LOOPED)),
+                ("unrolled.o", variadic_object(clang, &unrolled)),
+                ("notes.txt", b"odd".to_vec()),
+            ]),
+        ),
+        ("usr/lib/firmware.bin", other_machine),
+        ("usr/share/doc/a", b"x".to_vec()),
+    ]);
+    let (asked, ended) = carried(passing.path(), &order(None, &steps), succeeded);
+    ended.expect("every variadic function hands its arguments on");
+    assert_eq!(asked, Vec::<Asked>::new(), "no program is started");
+
+    let refused = destination_of(&[
+        ("usr/bin/tool", variadic_library(clang, &LOOPED)),
+        ("usr/lib/libunrolled.so", variadic_library(clang, &unrolled)),
+        ("usr/lib/libz.so.1", variadic_library(clang, &LOOPED)),
+        (
+            "usr/lib/libz.a",
+            static_library(&[("first.o", variadic_object(clang, &LOOPED))]),
+        ),
+    ]);
+    let (_, ended) = carried(refused.path(), &order(None, &steps), succeeded);
+    match ended {
+        Err(Failed::Step {
+            index: 1,
+            cause: Cause::Variadic(atomos_recipe_runner::variadic::Refused::Exposed { exposed }),
+            ..
+        }) => assert_eq!(
+            exposed,
+            [
+                "usr/bin/tool: first at 0x1000",
+                "usr/lib/libz.a(first.o): first at 0x1000",
+                "usr/lib/libz.so.1: first at 0x1000"
+            ]
+        ),
+        other => panic!("{other:?}"),
+    }
+
+    // A build that installs nothing has nothing to hold.
+    let empty = root(&[]);
+    let (_, ended) = carried(empty.path(), &order(None, &steps), succeeded);
+    ended.expect("no destination");
+}
+
+/// Verifies: REQ-BUILD-795. Technique: equivalence partitioning. Oracle:
+/// the cause -- a program whose debugging information cannot be read, or
+/// that has code no debugging information describes (the review of
+/// clangvariadic, decision 2), a static library whose members cannot be
+/// read, or a destination that cannot be walked, ends the build, naming
+/// the file.
+#[test]
+fn a_program_whose_variadic_functions_cannot_be_read_ends_the_build() {
+    use atomos_recipe_runner::variadic::Refused;
+    let steps = [Step::Variadic];
+    let unread = destination_of(&[("usr/bin/tool", b"\x7fELF\x02\x01\x01".to_vec())]);
+    let (_, ended) = carried(unread.path(), &order(None, &steps), succeeded);
+    assert!(
+        matches!(
+            &ended,
+            Err(Failed::Step {
+                cause: Cause::Variadic(Refused::Unread { file, .. }),
+                ..
+            }) if file == "usr/bin/tool"
+        ),
+        "{ended:?}"
+    );
+    let mut stripped = atomos_testkit::elf::Builder::new();
+    stripped.section_at(".text", 1, (0x6, 0x1000), &LOOPED);
+    let undescribed = destination_of(&[("usr/bin/stripped", stripped.bytes())]);
+    let (_, ended) = carried(undescribed.path(), &order(None, &steps), succeeded);
+    assert!(
+        matches!(
+            &ended,
+            Err(Failed::Step {
+                cause: Cause::Variadic(Refused::Unread {
+                    file,
+                    cause: atomos_elf::Error::Undescribed,
+                }),
+                ..
+            }) if file == "usr/bin/stripped"
+        ),
+        "{ended:?}"
+    );
+    let cut = destination_of(&[("usr/lib/libz.a", b"!<arch>\nfirst.o/".to_vec())]);
+    let (_, ended) = carried(cut.path(), &order(None, &steps), succeeded);
+    assert!(
+        matches!(
+            &ended,
+            Err(Failed::Step {
+                cause: Cause::Variadic(Refused::Archive { file, .. }),
+                ..
+            }) if file == "usr/lib/libz.a"
+        ),
+        "{ended:?}"
+    );
+    let flat = root(&[]);
+    std::fs::write(below(flat.path(), "/destination"), b"a file").expect("laid");
+    let (_, ended) = carried(flat.path(), &order(None, &steps), succeeded);
+    assert!(
+        matches!(
+            &ended,
+            Err(Failed::Step {
+                cause: Cause::Variadic(Refused::Io { .. }),
+                ..
+            })
+        ),
+        "{ended:?}"
+    );
+    let said = ended.map_err(|failed| atomos_error::said(&failed));
+    assert!(
+        said.as_ref()
+            .is_err_and(|said| said.contains("the variadic functions installed do not hold")),
+        "{said:?}"
+    );
+}

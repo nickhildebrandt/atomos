@@ -2724,7 +2724,7 @@ can test.
 | `atomos-backup` | The backup's programs in Rust (Q-454), over ZFS's own libraries (`atomos-zfs`) and never `zfs`: the check of what a restore fetched back from the hub -- each dataset judged alone, sealed, a filesystem, a snapshot this machine took and of the moment its marker names, and every block that holds data read with the pool's key, which checks each block's MAC, holes never read (SEEK_DATA, SEEK_HOLE), how far each read is said as it goes -- the directory of each dataset's moment marker, made once, immutable, beyond the reach of the account whose dataset holds it, and the marker written through it, never through a link |
 | `atomos-backup-moment` | The backup's moments, said one way for both sides (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, and the second of the Unix clock it is; and which datasets the backup snapshots on the machine, how often and for how long, as its own files say -- read once for the configuration's restore orders and lists and for Files's earlier versions; and the backup's other names both sides read, which the program on the machine reads without the configuration |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
-| `atomos-elf` | The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers; pure, a leaf every crate may reach |
+| `atomos-elf` | The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers; and its variadic functions, by its own debugging information, the compiler of each and whether its prologue probes the stack in a loop (REQ-BUILD-795); pure, a leaf every crate may reach |
 | `atomos-recipe` | The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link, whose development files the build hosts hold or whose packages an example image carries, with what becomes of it, held to a line -- the format alone, and the line's one value of what every recipe shares, its baseline, its build profile and its layout, which describes the line, not a recipe; its recipes atomos-base-line holds |
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list and the keys and tag objects they name, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
@@ -4140,12 +4140,14 @@ inherited from the workspace, each by the crate it is:
 - `atomos-recipe-runner` depends on nothing of this project but
   `atomos-recipe`, whose plan it carries out and whose readers hold a
   build's records, `atomos-archive-read`, the one tar reader a release is
-  unpacked by (decision 0135), `atomos-archive`, whose member kinds it
+  unpacked by (decision 0135) and the one reader of `ar` whose static
+  libraries' members are held to their variadic functions, `atomos-archive`, whose member kinds it
   reads, `atomos-archive-decoder`, the one bounded decoder a release is
   decompressed by (roadmap M4.80), `atomos-cryptography`, whose framed digest
   makes its epoch the key's `protocol` part, `atomos-elf`, the one reader
-  of ELF, whose magic tells a debug file's object from the rest, and
-  `atomos-epoch`, a build dependency, which works that epoch out. It
+  of ELF, whose magic tells a debug file's object from the rest and whose
+  reading of the variadic functions holds a build to the ones LLVM
+  compiles right (REQ-BUILD-795), and `atomos-epoch`, a build dependency, which works that epoch out. It
   starts no process itself:
   the sandbox hands it its one door for a program. It links no recipe of
   the line, so that its epoch moves with the code that carries a plan out
@@ -5019,8 +5021,9 @@ inherited from the workspace, each by the crate it is:
   reads it by one code, below every edge (the owner's "one way", Q-339,
   roadmap M15.133). The build reads every program and library of a tree
   by it -- what each asks of the loader, the loader's search for each
-  library, its dlopen notes, its symbols, how it was hardened and whether
-  init keeps LLVM's counters --; `atomos-kernel-modules` finds a module's
+  library, its dlopen notes, its symbols, how it was hardened, whether
+  init keeps LLVM's counters and which variadic functions LLVM compiled
+  with a probing loop --; `atomos-kernel-modules` finds a module's
   `.modinfo` by it, which `atomos-image` could not hold, since the image's
   crate reaches PID 1's and PID 1 the modules'; the CI's driver asks it
   whether a program its preflight needs static names a loader, which

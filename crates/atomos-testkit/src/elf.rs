@@ -45,6 +45,30 @@ enum Linking {
     Relocatable,
 }
 
+/// A section a test adds ([`Builder::section_at`]): its name, its type,
+/// its flags, the address its header gives it and its bytes.
+#[derive(Debug, Clone)]
+struct Laid {
+    name: String,
+    kind: u32,
+    flags: u64,
+    address: u64,
+    bytes: Vec<u8>,
+}
+
+/// A section's header as [`Builder::bytes`] writes it: the place of its
+/// name in the table of names, its type, flags and address, and where its
+/// bytes lie in the file and how many there are.
+#[derive(Debug, Clone, Copy, Default)]
+struct Placed {
+    name: u32,
+    kind: u32,
+    flags: u64,
+    address: u64,
+    offset: u64,
+    size: u64,
+}
+
 /// An object being built.
 #[derive(Debug, Clone)]
 pub struct Builder {
@@ -55,7 +79,7 @@ pub struct Builder {
     dynamic: Vec<(u64, u64)>,
     blobs: Vec<u8>,
     segments: Vec<(u32, u64, u64, u64)>,
-    sections: Vec<(String, u32, Vec<u8>)>,
+    sections: Vec<Laid>,
     extended: bool,
 }
 
@@ -161,19 +185,18 @@ impl Builder {
     /// itself there: the section, of [`SHT_PROGBITS`], is added with the
     /// first string, and each later one follows the strings before it.
     pub fn comment(&mut self, text: &str) -> &mut Self {
-        if let Some((_, _, bytes)) = self
+        if let Some(laid) = self
             .sections
             .iter_mut()
-            .find(|(name, _, _)| name == ".comment")
+            .find(|laid| laid.name == ".comment")
         {
-            bytes.extend_from_slice(text.as_bytes());
-            bytes.push(0);
+            laid.bytes.extend_from_slice(text.as_bytes());
+            laid.bytes.push(0);
         } else {
             let mut bytes = vec![0];
             bytes.extend_from_slice(text.as_bytes());
             bytes.push(0);
-            self.sections
-                .push((".comment".to_owned(), SHT_PROGBITS, bytes));
+            self.section(".comment", SHT_PROGBITS, &bytes);
         }
         self
     }
@@ -183,7 +206,27 @@ impl Builder {
     /// empty one, and the table of the sections' names, `.shstrtab`, is the
     /// last.
     pub fn section(&mut self, name: &str, kind: u32, bytes: &[u8]) -> &mut Self {
-        self.sections.push((name.to_owned(), kind, bytes.to_vec()));
+        self.section_at(name, kind, (0, 0), bytes)
+    }
+
+    /// A section as [`Self::section`] adds one, with its flags (`sh_flags`)
+    /// and the address its header says it is loaded at (`sh_addr`),
+    /// `placed` as `(flags, address)`: a section of code, at the address
+    /// a reader finds a function's instructions by.
+    pub fn section_at(
+        &mut self,
+        name: &str,
+        kind: u32,
+        (flags, address): (u64, u64),
+        bytes: &[u8],
+    ) -> &mut Self {
+        self.sections.push(Laid {
+            name: name.to_owned(),
+            kind,
+            flags,
+            address,
+            bytes: bytes.to_vec(),
+        });
         self
     }
 
@@ -288,7 +331,7 @@ impl Builder {
     /// its type, where its bytes lie and how many there are -- the empty
     /// first section's first and the table's last. None where there is no
     /// section.
-    fn lay_sections(&mut self, sections: &[(String, u32, Vec<u8>)]) -> Vec<(u32, u32, u64, u64)> {
+    fn lay_sections(&mut self, sections: &[Laid]) -> Vec<Placed> {
         if sections.is_empty() {
             return Vec::new();
         }
@@ -299,32 +342,47 @@ impl Builder {
             names.push(0);
             at
         };
-        let offsets: Vec<u32> = sections.iter().map(|(text, ..)| name(text)).collect();
+        let offsets: Vec<u32> = sections.iter().map(|laid| name(&laid.name)).collect();
         let table = name(".shstrtab");
-        let mut placed = vec![(0, 0, 0, 0)];
-        for ((_, kind, bytes), at) in sections.iter().zip(offsets) {
-            let offset = self.blob(bytes) - self.base;
-            placed.push((at, *kind, offset, bytes.len() as u64));
+        let mut placed = vec![Placed::default()];
+        for (laid, at) in sections.iter().zip(offsets) {
+            let offset = self.blob(&laid.bytes) - self.base;
+            placed.push(Placed {
+                name: at,
+                kind: laid.kind,
+                flags: laid.flags,
+                address: laid.address,
+                offset,
+                size: laid.bytes.len() as u64,
+            });
         }
         let offset = self.blob(&names) - self.base;
-        placed.push((table, SHT_STRTAB, offset, names.len() as u64));
+        placed.push(Placed {
+            name: table,
+            kind: SHT_STRTAB,
+            offset,
+            size: names.len() as u64,
+            ..Placed::default()
+        });
         placed
     }
 
     /// The section headers of `sections`, as [`Self::lay_sections`] laid them,
     /// appended to `out` at the next multiple of eight, and the file header
     /// told where they are and how many, by the numbering asked for.
-    fn section_headers(&self, out: &mut Vec<u8>, sections: &[(u32, u32, u64, u64)]) {
+    fn section_headers(&self, out: &mut Vec<u8>, sections: &[Placed]) {
         out.resize(out.len().next_multiple_of(8), 0);
         let table = out.len() as u64;
         let count = sections.len() as u64;
         let names = count - 1;
-        for (index, (name, kind, at, size)) in sections.iter().enumerate() {
+        for (index, placed) in sections.iter().enumerate() {
             let mut header = [0u8; 64];
-            header[..4].copy_from_slice(&name.to_le_bytes());
-            header[4..8].copy_from_slice(&kind.to_le_bytes());
-            header[0x18..0x20].copy_from_slice(&at.to_le_bytes());
-            header[0x20..0x28].copy_from_slice(&size.to_le_bytes());
+            header[..4].copy_from_slice(&placed.name.to_le_bytes());
+            header[4..8].copy_from_slice(&placed.kind.to_le_bytes());
+            header[0x08..0x10].copy_from_slice(&placed.flags.to_le_bytes());
+            header[0x10..0x18].copy_from_slice(&placed.address.to_le_bytes());
+            header[0x18..0x20].copy_from_slice(&placed.offset.to_le_bytes());
+            header[0x20..0x28].copy_from_slice(&placed.size.to_le_bytes());
             if index == 0 && self.extended {
                 header[0x20..0x28].copy_from_slice(&count.to_le_bytes());
                 let names = u32::try_from(names).expect("fewer sections than a u32 counts");
@@ -367,6 +425,51 @@ impl Default for Builder {
             extended: false,
         }
     }
+}
+
+/// The debugging information of one compile unit of DWARF 4 whose
+/// producer (`DW_AT_producer`) is `producer`, describing `functions`, each
+/// by its name, the address of its code and whether it is variadic -- a
+/// child `DW_TAG_unspecified_parameters`, its `...` (DWARF 5, 3.3.4): the
+/// bytes of its `.debug_info` and its `.debug_abbrev`, every string inline
+/// and every address given, as a reader of the format takes them.
+///
+/// # Panics
+///
+/// Where the unit would be 4 GiB or more, which no test's is.
+#[must_use]
+pub fn described(producer: &str, functions: &[(&str, u64, bool)]) -> (Vec<u8>, Vec<u8>) {
+    // 1: the unit, its producer; 2: a function, its entry and its name; 3:
+    // a `...`. Tag, children, then each attribute's name and form.
+    let abbrev = vec![
+        1, 0x11, 1, 0x25, 0x08, 0, 0, //
+        2, 0x2e, 1, 0x11, 0x01, 0x03, 0x08, 0, 0, //
+        3, 0x18, 0, 0, 0, //
+        0,
+    ];
+    let mut entries = vec![1];
+    entries.extend(producer.as_bytes());
+    entries.push(0);
+    for (name, entry, variadic) in functions {
+        entries.push(2);
+        entries.extend(entry.to_le_bytes());
+        entries.extend(name.as_bytes());
+        entries.push(0);
+        if *variadic {
+            entries.push(3);
+        }
+        entries.push(0);
+    }
+    entries.push(0);
+    // Its version, its abbreviations' offset and the size of an address
+    // after its length.
+    let length = u32::try_from(2 + 4 + 1 + entries.len()).expect("a unit shorter than 4 GiB");
+    let mut info = length.to_le_bytes().to_vec();
+    info.extend(4u16.to_le_bytes());
+    info.extend(0u32.to_le_bytes());
+    info.push(8);
+    info.extend(entries);
+    (info, abbrev)
 }
 
 /// A note of `owner`'s, of the type `kind`, holding `description`, as a
