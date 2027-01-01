@@ -113,6 +113,10 @@ pub enum Keeper {
     /// a pool runs its scrub, trim and checks, and its backups (roadmap
     /// M24.61).
     Timers,
+    /// The sites' agreement member, where the machine holds a seat of its
+    /// project's group (decision 0081 as amended 2026-12-31): etcd's data
+    /// and the anchor's record beside them.
+    SitesMember,
 }
 
 /// How a place's unit reaches it, and so whether it waits for its mount.
@@ -646,8 +650,43 @@ pub const PERSONS: Place = Place {
     loss: Loss::Holding,
 };
 
+/// The sites' agreement member's state (decision 0081 as amended
+/// 2026-12-31, roadmap M5.30): etcd's data -- the group's log, its voter
+/// set and what it holds -- and, beside them, the record of the TPM count
+/// they are anchored at (`atomos_node::sites::anchor`), in one dataset of
+/// the machine's own pool, so that a copy of the one is a copy of the
+/// other. Never a k3s's: a dataset of its own, beside the cluster's.
+pub const SITES_MEMBER: Place = Place {
+    keeper: Keeper::SitesMember,
+    path: crate::project::sitesgroup::MEMBER_DATA,
+    dataset: "atomos-sites-member",
+    unit: Some(crate::project::sitesgroup::MEMBER_UNIT),
+    user: crate::project::sitesgroup::MEMBER_ACCOUNT,
+    group: crate::project::sitesgroup::MEMBER_ACCOUNT,
+    // systemd's own mode for a state directory: the unit says none, and
+    // etcd makes its data directory below it 0700 itself.
+    mode: 0o755,
+    // etcd's write-ahead log is cut into files of 64 MiB it makes whole
+    // before it writes them, and five are kept; its database a few MiB for
+    // the group's closed list (the brief's list: the register's acts, the
+    // voter set, the writers' records, the claims): a GiB, as the
+    // cluster's etcd keeps (`project::CLUSTER_RESERVATION`).
+    reservation: 1 << 30,
+    // Writers at once: one, etcd -- the anchor writes its record before
+    // etcd starts.
+    writers: 1,
+    // The log moves with every write: the place's own outliving is what
+    // the claim asks.
+    content: None,
+    holds: "the sites' agreement member's log and its anchor's record",
+    lost: "the member's log and what it voted on: refused at its next start, its state behind \
+           its TPM counter, until it is readmitted -- its site votes in the group no more",
+    reach: Reach::Required,
+    loss: Loss::Holding,
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 10] = [
+pub const PLACES: [Place; 11] = [
     LEASES,
     FEEDS,
     CURSOR,
@@ -658,6 +697,7 @@ pub const PLACES: [Place; 10] = [
     BUFFER,
     NETWORK,
     PERSONS,
+    SITES_MEMBER,
 ];
 
 // No place keeps less than its writers' room: refused as the crate is
@@ -964,6 +1004,7 @@ impl Config {
             // The desktop carries the scan service, as its module installs
             // it, wherever it is declared.
             Keeper::Scans => crate::schema::desktop::scans(self),
+            Keeper::SitesMember => self.laid_seat().is_some(),
         }
     }
 

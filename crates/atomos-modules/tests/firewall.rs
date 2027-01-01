@@ -2063,6 +2063,98 @@ fn a_link_s_networks_cross_it_both_ways_and_its_other_end_asks_whether_it_carrie
     );
 }
 
+/// Verifies: REQ-CLUSTER-322. The sites' agreement group's client and
+/// peer ports, on a router that holds its site's seat laid, opened to the
+/// other seat alone -- from its address, which reaches this router over the
+/// link -- and to nobody else, beside etcd, its units and, on the
+/// member's seat, its promotion's; a project
+/// without a plane has no group and opens neither. And today, the one
+/// switch off (`atomos_config::project::sitesgroup::LAID`), the same seat
+/// lays nothing: no etcd, no unit, no port -- an image carries nothing
+/// that cannot start until the members' certificates are issued.
+/// Technique: decision table (a plane laid, a plane as assembled, none).
+/// Oracle: decision 0081 as amended 2026-12-31 (the brief's item 3) and
+/// the coordinator's ruling of 2026-12-31.
+#[test]
+fn the_sites_group_s_ports_are_opened_to_the_other_seats_alone_once_its_seat_is_laid() {
+    let planed = common::linked_router_planed("plane: gw-hamburg\n");
+    let seat = planed
+        .sites_group
+        .as_ref()
+        .expect("a seat where the project has a plane");
+    assert!(!seat.laid, "laid by the one switch alone");
+    let today = common::built_assembled(planed.clone());
+    assert!(!rules(&today.image).contains("2385, 2386"));
+    for path in [
+        atomos_modules::sitesgroup::PATH,
+        "/etc/systemd/system/atomos-sites-member.service",
+        "/etc/systemd/system/atomos-sites-anchor.service",
+        "/etc/systemd/system/atomos-sites-start.service",
+        "/etc/systemd/system/atomos-sites-promote.service",
+        atomos_node::sites::SETTINGS,
+    ] {
+        assert!(today.image.entry(path).is_none(), "{path} laid");
+    }
+    // The switch on, as the block that issues the certificates turns it.
+    let mut laid = planed;
+    if let Some(seat) = laid.sites_group.as_mut() {
+        seat.laid = true;
+    }
+    let built = common::built_assembled(laid);
+    let written = rules(&built.image);
+    let rule = "ip saddr { 192.168.20.1 } tcp dport { 2385, 2386 } accept";
+    assert!(written.contains(rule), "{rule:?} in:\n{written}");
+    assert_eq!(
+        written.matches("dport { 2385, 2386 }").count(),
+        1,
+        "{written}"
+    );
+    assert!(
+        built
+            .image
+            .entry(atomos_modules::sitesgroup::PATH)
+            .is_some()
+    );
+    // etcd started by its own unit, from what its start laid, which runs
+    // before every start of it.
+    let member = built.text("/etc/systemd/system/atomos-sites-member.service");
+    for line in [
+        "ExecStart=/usr/bin/etcd --name=gw-berlin",
+        "EnvironmentFile=/run/atomos-sites-member/start.env",
+        "Requires=basic.target atomos-sites-start.service",
+    ] {
+        assert!(member.contains(line), "{line} in:\n{member}");
+    }
+    assert!(
+        built
+            .text("/etc/systemd/system/atomos-sites-start.service")
+            .contains("ExecStart=/usr/lib/atomos/atomos-node sites-member start\n")
+    );
+    // The member's seat promoted once etcd is ready, at each of its
+    // starts, and started again while the group holds it.
+    assert!(
+        member
+            .lines()
+            .any(|line| line.starts_with("Wants=") && line.contains("atomos-sites-promote.service")),
+        "{member}"
+    );
+    let promote = built.text("/etc/systemd/system/atomos-sites-promote.service");
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-node sites-member promote\n",
+        "RestartForceExitStatus=75\n",
+    ] {
+        assert!(promote.contains(line), "{line} in:\n{promote}");
+    }
+    assert!(
+        promote
+            .lines()
+            .any(|line| line.starts_with("After=") && line.contains("atomos-sites-member.service")),
+        "{promote}"
+    );
+    let unplaned = rules(&common::built_assembled(common::linked_router()).image);
+    assert!(!unplaned.contains("2385, 2386"), "{unplaned}");
+}
+
 /// Verifies: REQ-NET-847 (attack-r7-1 item 5, form (b)) -- what a link carries leaves by
 /// it alone: the firewall drops a packet to the other site's networks on
 /// every other link, sent by this machine and forwarded from a client, the

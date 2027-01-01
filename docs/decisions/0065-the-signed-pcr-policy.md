@@ -288,7 +288,12 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 >   Setup's NV writer (M18.54) and -- amended 2026-12-29 (roadmap M5.179, the
 >   block clockfloor) -- the time service's steerer (`ClockFloor`), which
 >   reads and writes the record of the latest time the machine vouches for
->   ([decision 0207](0207-the-time-service.md)). The steerer starts on the
+>   ([decision 0207](0207-the-time-service.md)); and -- amended 2026-12-31
+>   (roadmap M5.30, the lane sitesgroup) -- the sites' agreement member's
+>   anchor (`SitesAnchor`, `atomos-sites-anchor`), which reads and counts
+>   the member's NV counter before etcd starts and reaches no network
+>   ([decision 0081](0081-the-site-switch-by-majority.md) as amended
+>   2026-12-31). The steerer starts on the
 >   synchronising process's first request, after `sysinit.target`, when the
 >   moment is closed; what it can do with the device beyond its record --
 >   count a counter of atomos's, as any member of `tss` can while the
