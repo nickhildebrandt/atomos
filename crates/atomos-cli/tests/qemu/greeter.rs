@@ -34,6 +34,9 @@ const COMPOSITOR: &str = "atomos-greeter-session.service";
 /// The login daemon's transient unit, as the wiring will name its own.
 const DAEMON: &str = "atomos-login.service";
 
+/// What the login daemon says, at debug, of each connection it answers.
+const ANSWERED: &str = "atomos-login: a connection is answered";
+
 /// The greeter's compositor's socket.
 const WAYLAND: &str = atomos_modules::desktop::GREETER_SOCKET;
 
@@ -170,9 +173,13 @@ fn greeter_started(seated: &Seated) -> (u32, String, String) {
     // login screen's.
     seated.as_root("systemctl stop atomos-desktop.service");
     // The login daemon, as root in a transient unit of its own: the
-    // wiring's unit is not built yet.
+    // wiring's unit is not built yet. Its detail raised as a machine's
+    // image raises a component's, by systemd's one signal (decision 0352):
+    // whom it answers, said once a connection, is said at debug alone.
     seated.as_root(&format!(
-        "systemd-run --unit={DAEMON} --service-type=notify -p RuntimeDirectory=atomos-login {}",
+        "systemd-run --unit={DAEMON} --service-type=notify -p RuntimeDirectory=atomos-login \
+         -p Environment={}=1 {}",
+        atomos_journal::detail::SIGNAL,
         login_served("/run/atomos-login/attempts")
     ));
     let uid = greeter_uid(seated);
@@ -224,8 +231,18 @@ fn greeter_started(seated: &Seated) -> (u32, String, String) {
         &format!("the greeter is served, process {screen_pid} of its unit {screen}"),
     );
     assert!(served.contains(&screen), "{served}");
-    let answered = journal_awaited(seated, &start, "a connection of the greeter is answered");
-    assert!(answered.contains("answered"), "{answered}");
+    // Answered by the daemon, which says each connection it answers at
+    // debug, the kind of caller in a field of its own: the greeter's.
+    let answered = journal_awaited(seated, &start, ANSWERED);
+    assert!(answered.contains(ANSWERED), "{answered}");
+    let greeter = seated.as_root(&format!(
+        "journalctl -b -q --no-pager -o cat --after-cursor='{start}' _SYSTEMD_UNIT={DAEMON} \
+         {field}={caller} MESSAGE='{ANSWERED}'",
+        field = atomos_journal::message::login::CALLER.word(),
+        caller = atomos_login::caller::Caller::Greeter.word(),
+    ));
+    println!("READ greeter: the greeter answered\n{greeter}");
+    assert!(greeter.lines().any(|line| line == ANSWERED), "{greeter}");
     (uid, screen_pid, compositor_pid)
 }
 
