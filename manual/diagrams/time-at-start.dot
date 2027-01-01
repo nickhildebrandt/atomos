@@ -22,5 +22,5 @@ digraph "Where the clock starts from as a machine starts" {
     raise -> step;
     servers -> step [label="authenticated"];
     step -> slew;
-    slew -> saved [label="saved every minute\nwhile synchronised"];
+    slew -> saved [label="saved every hour\nwhile synchronised"];
 }
