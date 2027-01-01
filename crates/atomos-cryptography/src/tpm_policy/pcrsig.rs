@@ -55,7 +55,7 @@ mod tests {
     /// Verifies: REQ-TPM-3. Technique: round trip. Oracle: reference
     /// (systemd-measure 257's short JSON, its member order).
     #[test]
-    fn what_is_written_is_what_is_read_in_systemd_measure_s_order() {
+    fn a_pcrsig_reads_back_with_its_members_in_systemd_measure_s_order() {
         let measured = Measured {
             sha256: vec![MeasuredPolicy {
                 pcrs: vec![11],
