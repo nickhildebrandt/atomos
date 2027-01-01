@@ -1786,15 +1786,23 @@ fn journal_refuses_nothing(desktop: &Desktop, from: usize) {
 /// system's manager's, and WirePlumber's is held by a drop-in of the
 /// test's own whose condition never holds, as [`without_wireplumber`]
 /// holds it -- a mask under /run would lie beneath the unit's own file
-/// under /etc.
+/// under /etc. The daemon is made the host of Bluetooth's enumerator,
+/// which the image's own configuration never makes it: it is granted, by
+/// a drop-in of the test's own, what the host opens, as WirePlumber's unit
+/// is where the image lays the plugin -- Bluetooth's sockets, in the
+/// machine's network namespace, the one the kernel opens them in
+/// (`bt_sock_create`) --, and started again on it.
 const PIPEWIRE_ALONE: &str = "\
 uid=$(id -u ada)
 mkdir -p /run/systemd/system/wireplumber@$uid.service.d
 printf '[Unit]\\nConditionPathExists=/run/atomos-test-wireplumber-wanted\\n' \\
   > /run/systemd/system/wireplumber@$uid.service.d/95-atomos-test-held.conf
+mkdir -p /run/systemd/system/pipewire@$uid.service.d
+printf '[Service]\\nRestrictAddressFamilies=AF_BLUETOOTH\\nPrivateNetwork=no\\n' \\
+  > /run/systemd/system/pipewire@$uid.service.d/95-atomos-test-bluetooth-host.conf
 systemctl daemon-reload 2>&1
 systemctl stop wireplumber@$uid.service 2>&1
-systemctl start pipewire@$uid.service 2>&1
+systemctl restart pipewire@$uid.service 2>&1
 echo pipewire: $(systemctl show -P ActiveState pipewire@$uid.service)
 echo wireplumber: $(systemctl show -P ActiveState wireplumber@$uid.service)
 echo uuids: $(busctl --system get-property org.bluez /org/bluez/hci0 org.bluez.Adapter1 UUIDs)
