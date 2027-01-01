@@ -147,6 +147,7 @@ mod scanners;
 mod service_manager;
 mod settling;
 mod signer;
+mod slice_units;
 mod sockets;
 mod sources;
 mod ssh;

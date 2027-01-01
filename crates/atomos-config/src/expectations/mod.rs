@@ -29,6 +29,7 @@ pub(crate) mod dyndns;
 mod egress;
 mod engines;
 mod exhaustion;
+mod fields;
 mod files;
 mod firewall;
 pub mod fresh_run;
@@ -92,6 +93,7 @@ pub use desktop::{
 pub use dns::{Lookup, NameFrom, Resolver};
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
+pub use fields::{PathKind, SliceUnits, StandIn};
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
     A_PERSON_S_HOST_SPAWN, AS_SHIPPED, AbsentImporter, BLUETOOTH_CONTROLLERS, BLUETOOTH_FAMILY,
@@ -855,6 +857,14 @@ pub enum Check {
         /// The bytes of memory a task takes.
         task_bytes: u64,
     },
+    /// Every service a unit file places in a slice or a slice beneath it
+    /// that runs, starts or waits for its restart -- a transient unit is
+    /// none --, and a stand-in the daemon starts there, holds a property of
+    /// its resource control at a value as its manager says it over D-Bus,
+    /// and its control group's file the same; and the slice enables the
+    /// controller below it ([`SliceUnits`]). Read and judged by the daemon
+    /// itself, never a shell's words.
+    SliceUnitsHold(SliceUnits),
     /// A flood of DHCP discoveries for made-up hardware addresses, sent on
     /// `network` as `flood` says, is answered within the newcomers' budgets,
     /// while a client asking at the same time gets its lease.
@@ -1845,33 +1855,6 @@ impl Check {
             | Self::SymlinkTargetEndsWith { path, .. }
             | Self::ManualPage { path } => Some(path),
             _ => None,
-        }
-    }
-}
-
-/// What a path has to be for a [`Check::PathIs`] to hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PathKind {
-    /// Anything at all: a file, a directory, a link.
-    Anything,
-    /// A regular file.
-    File,
-    /// A directory.
-    Directory,
-    /// A character device: a node of the kernel's, such as ZFS's
-    /// `/dev/zfs`, and no file laid in its place.
-    CharacterDevice,
-}
-
-impl PathKind {
-    /// The word the claim is written with.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Anything => "anything",
-            Self::File => "file",
-            Self::Directory => "directory",
-            Self::CharacterDevice => "character-device",
         }
     }
 }

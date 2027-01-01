@@ -501,6 +501,28 @@ fn a_claim_of_a_run_s_watchdog_is_answered_by_its_own_module() {
     );
 }
 
+/// Verifies: REQ-BOOT-271. Technique: error guessing. Oracle: the
+/// wire's fields, docs/boot/testd.md -- a claim of a slice's units reaches
+/// its own answer, which refuses a value that is no number before it
+/// starts or asks anything.
+#[test]
+fn a_claim_of_a_slice_s_units_is_answered_by_its_own_module() {
+    assert_eq!(
+        about(&claim(
+            "slice-units-hold",
+            &[
+                "workload.slice",
+                "cpu",
+                "CPUWeight",
+                "much",
+                "cpu.weight",
+                "-"
+            ]
+        )),
+        Answer::Failed("`much` is no number a property holds".to_owned())
+    );
+}
+
 #[test]
 fn a_path_is_asked_of_the_filesystem_and_can_fail() {
     // What `test -e` could not do: the claim fails when the path is not
