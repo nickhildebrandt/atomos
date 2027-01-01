@@ -28,8 +28,17 @@ use super::{Error, unmade};
 pub struct Certified {
     certificate: X509,
     chain: Vec<X509>,
-    key: PKey<Private>,
+    key: Key,
     ends: i64,
+}
+
+/// The key a client's certificate certifies: read into OpenSSL, or held
+/// elsewhere and signing through its holder.
+enum Key {
+    /// Read from PEM, OpenSSL's.
+    Held(PKey<Private>),
+    /// A forwarding key, of a TLS client's use.
+    Forwarded(super::forwarding::ForwardingKey),
 }
 
 impl fmt::Debug for Certified {
@@ -67,12 +76,47 @@ impl Certified {
         if !certified {
             return Err(Error::Mismatched);
         }
+        Self::of(certificate, chain.collect(), Key::Held(key))
+    }
+
+    /// The chain `certificates` holds -- PEM, as [`Certified::read`] reads
+    /// it -- and `key`, a forwarding key of a TLS client's use, which signs
+    /// through its holder: what a client shows whose key is never in its
+    /// process.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Uncertified`] where `certificates` holds no certificate,
+    /// [`Error::Unmade`] where OpenSSL cannot read one it holds, and
+    /// [`Error::Mismatched`] where `key` is not the one the first
+    /// certificate certifies, or is no TLS 1.3 client's.
+    pub fn forwarding(
+        certificates: &[u8],
+        key: super::forwarding::ForwardingKey,
+    ) -> Result<Self, Error> {
+        use super::forwarding::{Role, Usage};
+        let mut chain = X509::stack_from_pem(certificates)
+            .map_err(unmade)?
+            .into_iter();
+        let certificate = chain.next().ok_or(Error::Uncertified)?;
+        let certified = *key.usage() == Usage::Tls13(Role::Client)
+            && certificate
+                .public_key()
+                .is_ok_and(|public| key.forwarded().public_eq(&public));
+        if !certified {
+            return Err(Error::Mismatched);
+        }
+        Self::of(certificate, chain.collect(), Key::Forwarded(key))
+    }
+
+    /// `certificate`, `chain` above it, and its `key`.
+    fn of(certificate: X509, chain: Vec<X509>, key: Key) -> Result<Self, Error> {
         let difference = Asn1Time::from_unix(0)
             .and_then(|epoch| epoch.diff(certificate.not_after()))
             .map_err(unmade)?;
         Ok(Self {
             certificate,
-            chain: chain.collect(),
+            chain,
             key,
             ends: i64::from(difference.days) * 24 * 60 * 60 + i64::from(difference.secs),
         })
@@ -94,7 +138,10 @@ impl Certified {
         for above in &self.chain {
             builder.add_extra_chain_cert(above.clone())?;
         }
-        builder.set_private_key(&self.key)
+        match &self.key {
+            Key::Held(key) => builder.set_private_key(key),
+            Key::Forwarded(key) => builder.set_forwarded_key(key.forwarded()),
+        }
     }
 }
 

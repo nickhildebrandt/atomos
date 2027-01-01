@@ -79,7 +79,8 @@ tss-esapi = { optional = true, workspace = true }
 atomos-statistics = { workspace = true }
 # The kernel's processor clocks of the process and of its threads, which
 # show that the password derivation computes its lanes on threads other
-# than the caller's (REQ-CRYPTO-265).
+# than the caller's (REQ-CRYPTO-265); and a forwarded session's holder
+# descriptors waited for as a reactor polls them (`tls::forwarding`).
 atomos-syscall = { workspace = true }
 # A thread's ID as the clocks of atomos-syscall take it, read from the
 # names /proc/self/task lists (REQ-CRYPTO-265).
