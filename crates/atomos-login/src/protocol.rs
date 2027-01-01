@@ -13,7 +13,7 @@
 
 use std::sync::LazyLock;
 
-use atomos_json::{Map, Value};
+use atomos_json::{Map, Value, wiped};
 use atomos_secret::{Buffer, SecretString};
 use atomos_varlink::message::{self, Message};
 use atomos_varlink::service::{Failure, Info, Interface};
@@ -111,7 +111,7 @@ impl Parameters {
             None | Some(Value::Null) if optional => Ok(None),
             refused => {
                 if let Some(value) = refused {
-                    message::wiped(value);
+                    wiped(value);
                 }
                 Err(Failure::InvalidParameter(name.to_owned()))
             }
@@ -130,7 +130,7 @@ impl Parameters {
 
 impl Drop for Parameters {
     fn drop(&mut self) {
-        message::wiped(Value::Object(std::mem::take(&mut self.0)));
+        wiped(Value::Object(std::mem::take(&mut self.0)));
     }
 }
 
@@ -146,7 +146,7 @@ pub fn read(frame: &[u8]) -> Result<Call, Unreadable> {
     let call = match message::read(frame) {
         Ok(Message::Call(call)) => call,
         Ok(Message::Reply(reply)) => {
-            message::wiped(Value::Object(reply.parameters));
+            wiped(Value::Object(reply.parameters));
             return Err(Unreadable::Malformed);
         }
         Err(_) => return Err(Unreadable::Malformed),
@@ -169,7 +169,7 @@ pub fn read(frame: &[u8]) -> Result<Call, Unreadable> {
             // Varlink's own answer, which may say back what was sent,
             // goes unsent: wiped.
             if let Some(reply) = answered {
-                message::wiped(Value::Object(reply.parameters));
+                wiped(Value::Object(reply.parameters));
             }
             return Err(refused(Failure::InvalidParameter(flag.to_owned())));
         }
@@ -366,7 +366,7 @@ pub fn write(reply: Reply) -> Buffer {
         Reply::Varlink(reply) => reply,
     };
     let frame = message.secret_frame();
-    message::wiped(Value::Object(message.parameters));
+    wiped(Value::Object(message.parameters));
     frame
 }
 
