@@ -7,7 +7,7 @@
 #![cfg(test)]
 
 use std::collections::BTreeMap;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use atomos_kernel_firmware::selection::Admitted;
 use atomos_kernel_modules::Name;
@@ -105,6 +105,15 @@ fn a_real_machine_takes_network_and_storage_and_its_categories() {
 /// a tar, xz's or gzip's as its project compresses it, cut short where
 /// a file's bytes say `<CUT>`.
 fn archive(release: &Finished, members: &[(&str, &[u8])]) -> Vec<u8> {
+    let xz = std::path::Path::new(&release.source.url.to_string())
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("xz"));
+    packed(release.directory.as_str(), xz, members)
+}
+
+/// A release's archive of the top directory `top`, of `members` as
+/// [`archive`] takes them, xz's where `xz` says so, else gzip's.
+fn packed(top: &str, xz: bool, members: &[(&str, &[u8])]) -> Vec<u8> {
     use std::io::Write as _;
 
     use atomos_archive::tar::{Format, Header, Writer};
@@ -113,7 +122,7 @@ fn archive(release: &Finished, members: &[(&str, &[u8])]) -> Vec<u8> {
     for (path, bytes) in members {
         let name = match path.strip_prefix('/') {
             Some(beside) => beside.to_owned(),
-            None => format!("{}/{path}", release.directory.as_str()),
+            None => format!("{top}/{path}"),
         };
         let header = if let Some(target) = bytes.strip_prefix(b"link:") {
             Header::symlink(name.as_bytes(), target)
@@ -135,10 +144,7 @@ fn archive(release: &Finished, members: &[(&str, &[u8])]) -> Vec<u8> {
     if members.iter().any(|(path, _)| *path == "<GARBAGE>") {
         tar = vec![b'A'; 1024];
     }
-    let encoding = if std::path::Path::new(&release.source.url.to_string())
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("xz"))
-    {
+    let encoding = if xz {
         Encoding::Xz(atomos_archive_methods::Xz::preset(1))
     } else {
         Encoding::Gzip(atomos_archive_methods::Gzip(1))
@@ -151,7 +157,9 @@ fn archive(release: &Finished, members: &[(&str, &[u8])]) -> Vec<u8> {
 /// The three releases, each a few members of its real layout -- or,
 /// for the release a test names, the members it gives instead; or, off
 /// line, none -- and a store of files by their hashes; and the
-/// manifest it serves as kept, where it serves one.
+/// manifest it serves as kept, where it serves one. Beside them the
+/// line's kernel's release, as [`Kernel`] says, and the kernel's table
+/// it serves as kept, where it serves one.
 #[derive(Default)]
 struct Releases {
     instead: Option<(&'static str, Members)>,
@@ -159,7 +167,94 @@ struct Releases {
     kept: Kept,
     served: Option<Rootfs>,
     fetched: Mutex<usize>,
+    kernel: Kernel,
+    table_served: Option<Rootfs>,
+    kernel_fetched: Mutex<usize>,
 }
+
+/// What [`Releases`] serves as the line's kernel's release.
+#[derive(Default)]
+enum Kernel {
+    /// Its table of one entry, Raptor Lake's 06-ba-03 of [`PLATFORMS`],
+    /// at [`ACCEPTED`].
+    #[default]
+    Table,
+    /// These members below its top directory, each a path and its bytes.
+    Members(Vec<(String, Vec<u8>)>),
+    /// None: it cannot be had.
+    Offline,
+}
+
+/// Raptor Lake's 06-ba-03, the processor the stand-in kernel's table
+/// names.
+const RAPTOR_LAKE: u32 = 0xb06a3;
+
+/// The platforms the stand-in kernel's table names it on, 5 to 7.
+const PLATFORMS: u32 = 0xe0;
+
+/// The revision the stand-in kernel's table accepts at least.
+const ACCEPTED: u32 = 0x4128;
+
+/// The stand-in Intel release's update: at the revision the table
+/// accepts.
+static INTEL_UPDATE: LazyLock<Vec<u8>> =
+    LazyLock::new(|| intel_update(RAPTOR_LAKE, PLATFORMS, ACCEPTED));
+
+/// An update of Intel's microcode for the signature `cpuid` on
+/// `platforms`, at `revision`, of 16 bytes of data and no extended
+/// table: its checksum made to hold, as the kernel's loader sums it.
+fn intel_update(cpuid: u32, platforms: u32, revision: u32) -> Vec<u8> {
+    let mut words = vec![
+        1,
+        revision,
+        0x2026_1110,
+        cpuid,
+        0,
+        1,
+        platforms,
+        16,
+        64,
+        0,
+        0,
+        0,
+        1,
+        2,
+        3,
+        4,
+    ];
+    let sum = words
+        .iter()
+        .fold(0_u32, |sum, word| sum.wrapping_add(*word));
+    words[4] = 0_u32.wrapping_sub(sum);
+    words.iter().flat_map(|word| word.to_le_bytes()).collect()
+}
+
+/// A kernel's table of one line for each of `entries`: a family, a
+/// model, the steppings, the platforms and the revision accepted.
+fn kernel_table(entries: &[(u16, u16, u16, u32, u32)]) -> String {
+    use std::fmt::Write as _;
+
+    let mut table = "/* SPDX-License-Identifier: GPL-2.0 */\n".to_owned();
+    for (family, model, steppings, platforms, revision) in entries {
+        let _ = writeln!(
+            table,
+            "{{ .flags = X86_CPU_ID_FLAG_ENTRY_VALID, .vendor = X86_VENDOR_INTEL, .family = \
+             {family:#x}, .model = {model:#04x}, .steppings = {steppings:#06x}, .platform_mask \
+             = {platforms:#04x}, .driver_data = {revision:#x} }},"
+        );
+    }
+    table
+}
+
+/// The line's kernel, its one recipe of a kernel build.
+fn the_line_s_kernel() -> atomos_recipe::Recipe {
+    super::minimum::the_kernel(atomos_base_line::recipes().expect("the line's recipes"))
+        .expect("the line's kernel")
+}
+
+/// The path of the kernel's table in its release, below its top
+/// directory.
+const TABLE_IN_RELEASE: &str = atomos_kernel_firmware::minimum::FILE;
 
 /// sof-bin's members that lay whole, but for `leaving` and with `adding`.
 fn sof(leaving: &str, adding: &[(&'static str, &'static [u8])]) -> Releases {
@@ -225,6 +320,26 @@ impl Facility for Releases {
     }
 
     fn source(&self, source: &Source, given: (&str, &Moment)) -> Result<Vec<u8>, Refusal> {
+        let kernel = the_line_s_kernel();
+        if *source == kernel.source {
+            assert_eq!(given, (kernel.tag.as_str(), &kernel.released));
+            *self.kernel_fetched.lock().expect("the count") += 1;
+            let top = format!("{}-{}", kernel.name, kernel.version);
+            let table = kernel_table(&[(6, 0xba, 1 << 3, PLATFORMS, ACCEPTED)]);
+            let members: Vec<(String, Vec<u8>)> = match &self.kernel {
+                Kernel::Table => vec![
+                    ("Makefile".to_owned(), b"VERSION = 7".to_vec()),
+                    (TABLE_IN_RELEASE.to_owned(), table.into_bytes()),
+                ],
+                Kernel::Members(members) => members.clone(),
+                Kernel::Offline => return Err(Refusal("the kernel off line".to_owned())),
+            };
+            let members: Vec<(&str, &[u8])> = members
+                .iter()
+                .map(|(path, bytes)| (path.as_str(), bytes.as_slice()))
+                .collect();
+            return Ok(packed(&top, true, &members));
+        }
         if self.offline {
             return Err(Refusal("off line".to_owned()));
         }
@@ -266,7 +381,7 @@ impl Facility for Releases {
             INTEL_MICROCODE => archive(
                 &release,
                 &[
-                    ("intel-ucode/06-ba-03", b"intel"),
+                    ("intel-ucode/06-ba-03", INTEL_UPDATE.as_slice()),
                     ("intel-ucode-with-caveats/06-4f-01", b"caveat"),
                     ("license", b"intel's terms"),
                 ],
@@ -296,10 +411,15 @@ impl Facility for Releases {
 
     fn recipe(
         &self,
-        _: (&str, &[u8; 32]),
+        (what, _): (&str, &[u8; 32]),
         build: &mut dyn FnMut() -> Result<Rootfs, Error>,
     ) -> Result<(Rootfs, Made), Error> {
-        if let Some(served) = &self.served {
+        let served = if what == super::minimum::TABLE {
+            &self.table_served
+        } else {
+            &self.served
+        };
+        if let Some(served) = served {
             return Ok((copied(served), Made::Kept));
         }
         build().map(|built| (built, Made::Built))
@@ -1831,4 +1951,336 @@ fn a_row_the_licence_table_cannot_hold_refuses_the_build_by_its_path() {
             "{said}"
         );
     }
+}
+
+/// Intel's release with `files` in place of its own, each a path below
+/// its directory and its bytes, beside its licence.
+fn intel(files: Vec<(&'static str, Vec<u8>)>) -> Releases {
+    let mut members: Members = files
+        .into_iter()
+        .map(|(path, bytes)| (path, &*Vec::leak(bytes)))
+        .collect();
+    members.push(("license", b"intel's terms"));
+    Releases {
+        instead: Some((INTEL_MICROCODE, members)),
+        ..Releases::default()
+    }
+}
+
+/// The line's Intel release and kernel, as a refusal names them.
+fn named_releases() -> (String, String) {
+    let intel = releases_of_the_line()
+        .into_iter()
+        .find(|release| release.name.as_str() == INTEL_MICROCODE)
+        .expect("Intel's microcode");
+    (
+        format!("intel-microcode {}", intel.version),
+        format!("Linux {}", the_line_s_kernel().version),
+    )
+}
+
+/// Requirement: M8.45 as decision 0416 is amended 2027-01-01 -- an image
+/// whose Intel microcode the kernel the line builds would call old is
+/// refused at the build, the processor, its platform, both revisions and
+/// both releases named; one as new as the kernel's table, or newer, is
+/// laid. Technique: equivalence partitioning over the revision of the
+/// one update the kernel's table names, with its boundary; the breaker,
+/// an update one below the table's entry. Oracle: `cpu_has_old_microcode()`,
+/// Linux 7.3.10's arch/x86/kernel/cpu/common.c:1435-1466.
+#[test]
+fn microcode_older_than_the_kernel_accepts_refuses_the_build_by_its_processor() {
+    let at = |revision: u32| {
+        laid_from(&intel(vec![(
+            "intel-ucode/06-ba-03",
+            intel_update(RAPTOR_LAKE, PLATFORMS, revision),
+        )]))
+    };
+    let (microcode, kernel) = named_releases();
+    for held in [ACCEPTED, ACCEPTED + 1] {
+        let log = atomos_testkit::heard::listen();
+        let laid = at(held).unwrap_or_else(|why| panic!("{held:#x}: {why}"));
+        assert!(
+            laid.read("/usr/lib/firmware/intel-ucode/06-ba-03")
+                .is_some()
+        );
+        assert_eq!(
+            log.of(&atomos_journal::message::build::MICROCODE_HELD),
+            [format!(
+                "kernel: the microcode of {microcode} is as new as {kernel} accepts for each of \
+                 the 3 processors and platforms its table names or an update serves; 0 more, of \
+                 processors that cannot have x86-64-v3, which no atomos image runs on, not judged"
+            )]
+        );
+    }
+    let why = at(ACCEPTED - 1).expect_err("one below the table");
+    assert!(
+        why.contains(&format!(
+            "the microcode of {microcode} is older than {kernel}, the line's kernel, accepts by its \
+             table arch/x86/kernel/cpu/microcode/intel-ucode-defs.h, which would say \
+             `old_microcode: Vulnerable` on 3 processors and platforms: 06-ba-03 of platform 5: \
+             the kernel accepts revision 0x4128 at least, and the newest update that serves it \
+             is 0x4127; 06-ba-03 of platform 6: "
+        )),
+        "{why}"
+    );
+    let why = at(ACCEPTED | 0x8000_0000).expect_err("a debug revision");
+    assert!(
+        why.contains("is 0x80004128, a debug revision, which the kernel counts old"),
+        "{why}"
+    );
+    // An update for another stepping alone: the table's processor has
+    // none.
+    let why = laid_from(&intel(vec![(
+        "intel-ucode/06-ba-02",
+        intel_update(RAPTOR_LAKE - 1, PLATFORMS, ACCEPTED),
+    )]))
+    .expect_err("no update for it");
+    assert!(
+        why.contains("06-ba-03 of platform 5: the kernel accepts revision 0x4128 at least, and no update serves it"),
+        "{why}"
+    );
+    let why = laid_from(&intel(vec![(
+        "intel-ucode/06-ba-03",
+        b"no microcode".to_vec(),
+    )]))
+    .expect_err("no microcode");
+    assert!(
+        why.contains(&format!(
+            "/usr/lib/firmware/intel-ucode/06-ba-03, of {microcode}, is no file of microcode the \
+             kernel loads: the update at byte 0: 12 bytes are left"
+        )),
+        "{why}"
+    );
+}
+
+/// Requirement: what is judged is what can run an image (decision 0301):
+/// Intel's family 15, whose processors the kernel's table holds to
+/// another model's revision by its model wildcard, and family 6 before
+/// Haswell are not judged, and the rest still is. Technique: the released
+/// table's form for family 15 -- Willamette's model 0 before Prescott's
+/// model 4 -- with Prescott's newest update below Willamette's entry, and
+/// Ivy Bridge's 06-3a, the model before Haswell's, with no update at all.
+/// Oracle: `x86_match_cpu()`'s wildcard, Linux 7.3.10's match.c:47, and
+/// the processors' extensions (Intel SDM Vol. 1).
+#[test]
+fn the_pentium_4_s_processors_are_not_judged_and_the_rest_are() {
+    let table = kernel_table(&[
+        (0xf, 0, 1 << 7, 0x01, 0x12),
+        (0xf, 4, 1 << 7, 0x9d, 0x3),
+        (6, 0x3a, 1 << 9, 0x12, 0x21),
+        (6, 0xba, 1 << 3, PLATFORMS, ACCEPTED),
+    ]);
+    let releases = |revision: u32| Releases {
+        kernel: Kernel::Members(vec![(
+            TABLE_IN_RELEASE.to_owned(),
+            table.clone().into_bytes(),
+        )]),
+        ..intel(vec![
+            (
+                "intel-ucode/06-ba-03",
+                intel_update(RAPTOR_LAKE, PLATFORMS, revision),
+            ),
+            ("intel-ucode/0f-04-07", intel_update(0xf47, 0x9d, 0x3)),
+        ])
+    };
+    let log = atomos_testkit::heard::listen();
+    laid_from(&releases(ACCEPTED)).unwrap_or_else(|why| panic!("{why}"));
+    let said = log.of(&atomos_journal::message::build::MICROCODE_HELD);
+    assert!(
+        said.len() == 1
+            && said[0].contains(" the 3 processors and platforms ")
+            && said[0].contains("; 8 more, of processors that cannot have x86-64-v3,"),
+        "{said:?}"
+    );
+    let why = laid_from(&releases(ACCEPTED - 1)).expect_err("Raptor Lake's still judged");
+    assert!(
+        why.contains("on 3 processors and platforms: 06-ba-03 of platform 5"),
+        "{why}"
+    );
+}
+
+/// Requirement: the kernel's table is taken out of the kernel's own
+/// release, once for every image of a base line, and a release or a
+/// kept table that does not give it refuses the build, said. Technique:
+/// equivalence partitioning over what the facility gives, with a fault
+/// injected in each. Oracle: the fetches counted, and each refusal's
+/// words.
+#[test]
+fn the_kernel_s_table_is_taken_out_of_its_release_once_or_the_build_says_why() {
+    let (_, kernel) = named_releases();
+    let recipe = the_line_s_kernel();
+    let release = format!("{} {}", recipe.name, recipe.version);
+    let fetched = Releases::default();
+    laid_from(&fetched).unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(*fetched.kernel_fetched.lock().expect("the count"), 1);
+    let mut kept = Rootfs::new();
+    kept.write(
+        "/intel-ucode-defs.h",
+        kernel_table(&[(6, 0xba, 1 << 3, PLATFORMS, ACCEPTED)]).as_bytes(),
+        0o644,
+    )
+    .expect("a file");
+    let served = Releases {
+        table_served: Some(kept),
+        ..Releases::default()
+    };
+    laid_from(&served).unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(*served.kernel_fetched.lock().expect("the count"), 0, "kept");
+
+    let members = |members: Vec<(&str, &[u8])>| Releases {
+        kernel: Kernel::Members(
+            members
+                .into_iter()
+                .map(|(path, bytes)| (path.to_owned(), bytes.to_vec()))
+                .collect(),
+        ),
+        ..Releases::default()
+    };
+    let cases = [
+        (
+            members(vec![("Makefile", &b"VERSION = 7"[..])]),
+            format!(
+                "{release}'s release holds no arch/x86/kernel/cpu/microcode/intel-ucode-defs.h, \
+                 which its table of the oldest acceptable microcode is read from"
+            ),
+        ),
+        (
+            members(vec![(TABLE_IN_RELEASE, &b"{ nothing },"[..])]),
+            format!("{kernel}: arch/x86/kernel/cpu/microcode/intel-ucode-defs.h, line 1: "),
+        ),
+        (
+            members(vec![(TABLE_IN_RELEASE, &b"/* cut <CUT> short */"[..])]),
+            format!("{release}: "),
+        ),
+        (
+            members(vec![("<GARBAGE>", &b""[..])]),
+            format!("{release}: "),
+        ),
+        (
+            Releases {
+                kernel: Kernel::Offline,
+                ..Releases::default()
+            },
+            format!("kernel: fetching {}: the kernel off line", recipe.name),
+        ),
+        (
+            Releases {
+                table_served: Some(Rootfs::new()),
+                ..Releases::default()
+            },
+            format!(
+                "the kernel's table of the oldest acceptable microcode of {kernel} was kept without its file"
+            ),
+        ),
+    ];
+    for (releases, expected) in cases {
+        let why = laid_from(&releases).expect_err(&expected);
+        assert!(why.contains(&expected), "{expected}: {why}");
+    }
+}
+
+/// Requirement: the microcode is held to the one kernel the line builds,
+/// and a line of none or of two refuses; a line whose recipes cannot be
+/// read says why. Technique: equivalence partitioning over the number of
+/// kernels. Oracle: the line's recipes, of which `linux` alone builds a
+/// kernel, and the refusals' words.
+#[test]
+fn the_line_s_one_kernel_is_the_one_held_to() {
+    let recipes = atomos_base_line::recipes().expect("the line's recipes");
+    let kernel = super::minimum::the_kernel(recipes.clone()).expect("one kernel");
+    assert_eq!(kernel.name.as_str(), "linux");
+    let others: Vec<atomos_recipe::Recipe> = recipes
+        .iter()
+        .filter(|recipe| recipe.name != kernel.name)
+        .cloned()
+        .collect();
+    let twice = [others.clone(), vec![kernel.clone(), kernel]].concat();
+    for (recipes, count) in [(others, 0), (twice, 2)] {
+        let said = atomos_error::said(&super::minimum::the_kernel(recipes).expect_err("refused"));
+        assert!(
+            said.contains(&format!("the base line builds {count} kernels")),
+            "{said}"
+        );
+    }
+    let error = atomos_recipe::read("x", "nonsense").expect_err("no recipe");
+    let said = atomos_error::said(&super::minimum::unread(&error));
+    assert!(said.contains("the base line's recipes: "), "{said}");
+}
+
+/// Requirement: a tree that refuses the table's file refuses the build,
+/// saying what it was keeping and why (the coverage of the block's lines).
+/// Technique: error guessing -- the one refusal a tree gives a file, a
+/// path through another file. Oracle: the error's words.
+#[test]
+fn a_table_its_tree_refuses_is_said_as_the_table_unkept() {
+    let mut tree = Rootfs::new();
+    tree.write("/intel-ucode-defs.h", b"", 0o644)
+        .expect("a file of its own");
+    let source = tree
+        .write("/intel-ucode-defs.h/inside", b"", 0o644)
+        .expect_err("a path through a file");
+    let said = atomos_error::said(&super::minimum::unkept(source));
+    assert!(
+        said.contains(super::minimum::TABLE) && said.contains("passes through"),
+        "{said}"
+    );
+}
+
+/// Requirement: the base line's pinned kernel and Intel's pinned
+/// microcode hold together -- the image built from them passes the
+/// check -- and what taking the table out of the kernel's release
+/// costs. Technique: measurement over the real releases, on a build VM:
+/// `ATOMOS_FIRMWARE_RELEASES` a directory of the line's Intel release and
+/// the kernel's, each by its file's name. Oracle: the check itself, held
+/// to the kernel's comparison by its own tests, and the counts roadmap
+/// M8.45 records for the pinned pair, Linux 7.3.10 and Intel's
+/// microcode-20261110 -- 238 processors and platforms judged, 216 not --
+/// asserted, so that a pin that moves either states them again; what
+/// it takes is printed and recorded.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the kernel or Intel's microcode is taken"]
+fn the_pinned_microcode_is_as_new_as_the_pinned_kernel_accepts() {
+    let pinned = Pinned {
+        directory: given("ATOMOS_FIRMWARE_RELEASES"),
+        kept: tempfile::tempdir().expect("a store of the harness's own"),
+    };
+    let line: Vec<Finished> = releases_of_the_line()
+        .into_iter()
+        .filter(|release| release.name.as_str() == INTEL_MICROCODE)
+        .collect();
+    let manifest =
+        unpacked(&pinned, &line).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let asking = BTreeMap::new();
+    let wanted = Wanted {
+        asking: &asking,
+        admitted: Admitted::Proprietary,
+        microcode: true,
+        audio: false,
+    };
+    let log = atomos_testkit::heard::listen();
+    let started = std::time::Instant::now();
+    let tree = taken(&pinned, (&manifest, &line), &wanted)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .expect("every file kept");
+    let said = log.of(&atomos_journal::message::build::MICROCODE_HELD);
+    for said in &said {
+        println!("held: said: {said}");
+    }
+    assert!(
+        said.len() == 1
+            && said[0].contains(
+                " is as new as Linux 7.3.10 accepts for each of the 238 processors and platforms "
+            )
+            && said[0].contains("; 216 more, of processors that cannot have x86-64-v3,"),
+        "the counts roadmap M8.45 records: {said:?}"
+    );
+    println!(
+        "held: {} files of Intel's microcode laid and held to the table, taken out of the \
+         kernel's release, in {:.1} s",
+        tree.entries()
+            .keys()
+            .filter(|path| path.starts_with("usr/lib/firmware/intel-ucode/"))
+            .count(),
+        started.elapsed().as_secs_f64()
+    );
 }
