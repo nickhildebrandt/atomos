@@ -21,14 +21,14 @@ const PROJECT: &str = indoc! {"
         range: 192.168.10.0/24
         vlan: 10
         dhcp: 192.168.10.100-192.168.10.200
-        wireguard:
+        vpn:
           peers:
             - name: branch-office
               address: 192.168.10.201
-              key: generate
+              key: +/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=
       - name: vpn
         range: 10.99.0.0/24
-        wireguard:
+        vpn:
           port: 51821
           peers:
             - name: sensor-hall
@@ -76,54 +76,23 @@ fn project_replacing(old: &str, new: &str) -> String {
     PROJECT.replace(old, new)
 }
 
+/// Verifies: D-20261229-2152-19 (a device's key is written, and a build
+/// hands it nothing), Q-405 (a tunnel needs the vault its server key is
+/// in). Technique: partition -- a way in from the internet or none, the
+/// vault said or not. Oracle: the decisions.
 #[test]
-fn a_generated_peer_needs_a_file_that_says_where_it_reaches_the_machine() {
-    // Q-158: the device's file names the machine by the instance's domain,
-    // else by the public network's fixed address -- and with neither, the
-    // file would lead nowhere, which is refused at the peer's key. A domain
-    // set aside for inside, `home.arpa`, is no way in from the internet.
-    let nowhere = expect_contradiction_on(PROJECT, VAULTED);
-    assert_eq!(nowhere.path, "atomos.project.yaml");
-    assert_eq!(nowhere.primary.field, "networks.wireguard.peers.key");
-    assert_eq!(nowhere.primary.location.line, 13);
-    assert!(
-        nowhere.problem.contains("\"branch-office\" on \"office\""),
-        "{nowhere:?}"
-    );
-    assert_eq!(nowhere.related[0].field, "domain");
-    for option in [
-        "`domain` a public one",
-        "`dyndns`",
-        "fixed address",
-        "public key",
-    ] {
-        assert!(
-            nowhere.remedy.contains(option),
-            "{option}: {}",
-            nowhere.remedy
-        );
-    }
-    // A public domain, or a fixed address on the public network: built.
+fn a_tunnel_whose_devices_keys_are_written_needs_no_way_in_but_its_vault() {
+    // Its peers' keys written, both are built without a way in: the network
+    // with a wire the branch office joins, and the sensor's network of its
+    // own -- its server key in the vault, which says how it opens. A
+    // domain set aside for inside, `home.arpa`, is no way in, and none is
+    // asked for: no build hands a device a file that would name one.
+    let written = PROJECT.to_owned();
+    accepts_on(&written, VAULTED);
     accepts_on(
         &project_replacing("domain: home.arpa\n", "domain: office.example.com\n"),
         VAULTED,
     );
-    accepts_on(
-        PROJECT,
-        &VAULTED.replace(
-            "  - network: uplink\n",
-            "  - network: uplink\n    address: 203.0.113.7/24\n    gateway: 203.0.113.1\n",
-        ),
-    );
-    // And no domain at all is refused before, at the network it serves
-    // (Q-278).
-    let unnamed = expect_contradiction_on(&project_replacing("domain: home.arpa\n", ""), VAULTED);
-    assert_eq!(unnamed.primary.field, "networks.role");
-    // Its peers' keys written, both are built without a way in: the network
-    // with a wire the branch office joins, and the sensor's network of its
-    // own -- its server key in the vault, which says how it opens.
-    let written = project_replacing("key: generate", WRITTEN);
-    accepts_on(&written, VAULTED);
     // Without saying how the vault its server key is in opens: refused at
     // the tunnel that needs it (Q-405).
     let unsaid = expect_contradiction_on(&written, GATEWAY);
@@ -139,12 +108,12 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
     // Q-197: a device that sends everything through the tunnel is routed to
     // the public network by a route for its network, or it would reach
     // nothing.
-    let whole = project_replacing("key: generate", WRITTEN).replace(
+    let whole = PROJECT.to_owned().replace(
         "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         "key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n          tunnel: full\n",
     );
     let nowhere = expect_contradiction_on(&whole, VAULTED);
-    assert_eq!(nowhere.primary.field, "networks.wireguard.peers.tunnel");
+    assert_eq!(nowhere.primary.field, "networks.vpn.peers.tunnel");
     assert!(
         nowhere.problem.contains("from \"vpn\" to uplink"),
         "{}",
@@ -180,7 +149,7 @@ fn a_whole_tunnel_needs_the_machine_as_its_way_out() {
 fn the_tunnel_beside_a_wire_is_the_one_its_access_makes() {
     // One access, to a network with a wire: its tunnel is beside that
     // network and no other.
-    let project = project_replacing("key: generate", WRITTEN);
+    let project = PROJECT.to_owned();
     let project = &project[..project.find("  - name: vpn\n").expect("the vpn")];
     let config = accepts_on(
         project,
@@ -220,7 +189,7 @@ fn the_tunnel_beside_a_wire_is_the_one_its_access_makes() {
 /// clients, on the tunnel beside its wire).
 #[test]
 fn a_receiver_on_a_network_with_an_access_listens_on_its_wire_and_its_tunnel_once() {
-    let project = project_replacing("key: generate", WRITTEN);
+    let project = PROJECT.to_owned();
     let project = crate::common::administrators::admitted(
         &project[..project.find("  - name: vpn\n").expect("the vpn")],
     );
@@ -249,7 +218,7 @@ fn a_receiver_on_a_network_with_an_access_listens_on_its_wire_and_its_tunnel_onc
 /// derivation's own names of those claims.
 #[test]
 fn every_interface_the_receiver_is_bound_to_is_claimed_up() {
-    let project = project_replacing("key: generate", WRITTEN);
+    let project = PROJECT.to_owned();
     let project = crate::common::administrators::admitted(
         &project[..project.find("  - name: vpn\n").expect("the vpn")],
     );
@@ -292,7 +261,7 @@ fn every_interface_the_receiver_is_bound_to_is_claimed_up() {
 /// device, `ip -o link show dev '<network>'`.
 #[test]
 fn a_receiver_on_a_pppoe_network_is_told_up_by_its_session() {
-    let project = project_replacing("key: generate", WRITTEN);
+    let project = PROJECT.to_owned();
     let project = crate::common::administrators::admitted(
         &project[..project.find("  - name: vpn\n").expect("the vpn")],
     );
@@ -338,7 +307,7 @@ fn two_tunnels_beside_wires_are_two_interfaces() {
     };
     let alike = |first: &str, second: &str| {
         named(
-            &project_replacing("key: generate", WRITTEN).replace(
+            &PROJECT.to_owned().replace(
                 "range: 10.99.0.0/24\n",
                 "range: 10.99.0.0/24\n    vlan: 11\n",
             ),
@@ -392,8 +361,9 @@ fn a_tunnel_is_ended_by_its_network_s_provider() {
     let theirs = expect_contradiction_on(
         &project_replacing(
             "    internet: exposed\n",
-            "    internet: exposed\n    wireguard:\n      peers:\n        - name: laptop\n          \
-             address: 192.0.2.7\n          key: generate\n",
+            "    internet: exposed\n    vpn:\n      peers:\n        - name: laptop\n          \
+             address: 192.0.2.7\n          key: \
+             AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
         ),
         VAULTED,
     );
@@ -404,7 +374,7 @@ fn a_tunnel_is_ended_by_its_network_s_provider() {
             .contains("\"uplink\" has a tunnel that no machine ends"),
         "{theirs:?}"
     );
-    assert_eq!(theirs.primary.field, "networks.wireguard");
+    assert_eq!(theirs.primary.field, "networks.vpn");
     assert_eq!(theirs.related[0].field, "networks.name");
 }
 
@@ -457,13 +427,16 @@ fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
             GATEWAY,
         );
         assert!(refused.problem.contains(said), "{address}: {refused:?}");
-        assert_eq!(refused.primary.field, "networks.wireguard.peers.address");
+        assert_eq!(refused.primary.field, "networks.vpn.peers.address");
     }
     let twice = expect_contradiction_on(
         &project_replacing(
-            "          key: generate\n",
-            "          key: generate\n        - name: camera-gate\n          \
-             address: 192.168.10.201\n          key: generate\n",
+            &format!("          {WRITTEN}\n"),
+            &format!(
+                "          {WRITTEN}\n        - name: camera-gate\n          \
+                 address: 192.168.10.201\n          \
+                 key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+            ),
         ),
         GATEWAY,
     );
@@ -515,7 +488,10 @@ fn an_access_on_a_port_one_of_atomos_s_programs_answers_on_is_refused() {
     );
     assert!(taken.problem.contains(" both claim listen:"), "{taken:?}");
     assert!(taken.problem.contains("udp/53"), "{taken:?}");
-    assert!(taken.primary.field.ends_with("wireguard.port"), "{taken:?}");
+    assert!(
+        taken.primary.field.ends_with("networks.vpn.port"),
+        "{taken:?}"
+    );
 }
 
 /// Verifies: REQ-RESOURCE-50. Technique: scenario, a service of the
@@ -528,10 +504,7 @@ fn a_service_on_the_port_an_access_answers_on_is_refused() {
     // The branch office's key written out, so that its device's file needs
     // no way in named.
     let taken = expect_contradiction_on(
-        &project_replacing(
-            "key: generate",
-            "key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-        ),
+        &project_replacing(WRITTEN, "key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="),
         &format!(
             "{GATEWAY}services:\n  - name: beacon\n    command: [/usr/bin/beacon]\n    \
              speaks: [udp/51821]\n    reachable_from: [office]\n"
@@ -569,10 +542,7 @@ fn a_service_on_the_port_an_access_answers_on_is_refused() {
 #[test]
 fn an_access_beside_two_services_on_one_port_leaves_the_services_refused() {
     let taken = expect_contradiction_on(
-        &project_replacing(
-            "key: generate",
-            "key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
-        ),
+        &project_replacing(WRITTEN, "key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="),
         &format!(
             "{GATEWAY}services:\n  - name: first\n    command: [/usr/bin/first]\n    \
              speaks: [tcp/7000]\n    reachable_from: [office]\n  - name: second\n    \
@@ -598,7 +568,7 @@ fn an_access_beside_two_services_on_one_port_leaves_the_services_refused() {
 fn each_access_s_tunnel_carries_its_network_or_its_peers_alone() {
     use atomos_config::schema::networks::Carried;
 
-    let gateway = accepts_on(&project_replacing("key: generate", WRITTEN), VAULTED);
+    let gateway = accepts_on(PROJECT, VAULTED);
     let prefix = |written: &str| written.parse().expect("a prefix");
     assert_eq!(
         gateway.carried(),

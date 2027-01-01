@@ -676,7 +676,14 @@ fn an_ssid_is_written_as_networkmanager_writes_it() {
 
 #[test]
 fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
-    let files = profiles(&tunnelled(), &settings("gw01")).expect("bound");
+    // The phone a foreign device, with a preshared key in the vault
+    // (decision 0066); the laptop the test's own, with none.
+    let mut networks = tunnelled();
+    let Address::Tunnel(tunnel) = &mut networks.last_mut().expect("the tunnel").address else {
+        panic!("the last network a tunnel");
+    };
+    tunnel.peers[0] = Peer::foreign(PHONE, "10.99.0.2", "wireguard_preshared_vpn_phone");
+    let files = profiles(&networks, &settings("gw01")).expect("bound");
     let tunnel = file(&files, &format!("{KEYFILES}/vpn.nmconnection"));
     assert_eq!(tunnel.mode, 0o600);
     for line in [
@@ -684,7 +691,8 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
         "type=wireguard\n",
         "interface-name=vpn\n",
         "[wireguard]\nlisten-port=51821\npeer-routes=false\nprivate-key-flags=1\n",
-        &format!("[wireguard-peer.{PHONE}]\nallowed-ips=10.99.0.2/32;\n"),
+        // Its preshared key the keyring's, as the private key is.
+        &format!("[wireguard-peer.{PHONE}]\nallowed-ips=10.99.0.2/32;\npreshared-key-flags=1\n"),
         &format!("[wireguard-peer.{LAPTOP}]\nallowed-ips=10.99.0.3/32;\n"),
         "[ipv4]\nmethod=manual\naddress1=10.99.0.1/24\n",
         "[ipv6]\nmethod=disabled\n",
@@ -695,8 +703,14 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
             tunnel.contents
         );
     }
+    assert_eq!(
+        tunnel.contents.matches("preshared-key-flags=1").count(),
+        1,
+        "the phone's alone:\n{}",
+        tunnel.contents
+    );
     assert!(
-        !tunnel.contents.contains("private-key="),
+        !tunnel.contents.contains("private-key=") && !tunnel.contents.contains("preshared-key="),
         "no key in it: the keyring answers with it"
     );
     // No socket: no name given to any, and nothing in the settings for it.
@@ -715,6 +729,17 @@ fn a_wireguard_network_of_its_own_is_its_tunnel_and_on_no_socket() {
         "{}",
         table.contents
     );
+    // The phone's preshared key by the group its peer is written in, as
+    // the keyring answers NetworkManager with it; nothing of the laptop's.
+    assert!(
+        table.contents.contains(&format!(
+            "{}\tvpn\twireguard-peer.{PHONE}\tpreshared-key\twireguard_preshared_vpn_phone\n",
+            uuid_of(tunnel)
+        )),
+        "{}",
+        table.contents
+    );
+    assert!(!table.contents.contains(LAPTOP), "{}", table.contents);
 
     // And bound to a socket, as if a wire carried it: refused.
     let wired = Settings::read(
@@ -794,6 +819,7 @@ fn a_tunnel_s_profile_with_a_peer_more_is_the_profile_written_with_it() {
         allowed: vec!["10.20.0.0/24".to_owned(), "10.21.0.0/24".to_owned()],
         endpoint: Some("198.51.100.7:51820".to_owned()),
         keepalive: true,
+        preshared: None,
     };
     assert_eq!(
         with_peer("vpn", "", &reached).expect("written").contents,

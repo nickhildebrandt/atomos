@@ -743,6 +743,7 @@ fn linked(carried: &[Carried], link: &atomos_config::project::LinkEnd) -> Declar
                 allowed: link.peer.ranges(),
                 endpoint: link.peer.endpoint.clone(),
                 keepalive: link.keepalive,
+                preshared: None,
             }],
             to: Some(link.peer.name.clone()),
             carries: Carried::of(carried, &link.name),
@@ -818,7 +819,16 @@ fn access(
             .peers
             .value
             .iter()
-            .map(|peer| Peer::device(peer.public_key(), &peer.address.value))
+            .map(|peer| {
+                Peer::foreign(
+                    &peer.key.value,
+                    &peer.address.value,
+                    &atomos_config::schema::wireguard::preshared_entry(
+                        &network.name.value,
+                        &peer.name.value,
+                    ),
+                )
+            })
             .collect(),
         to: None,
         carries: Carried::of(carried, &interface),
@@ -1062,6 +1072,7 @@ mod tests {
                 allowed: vec!["192.168.39.0/24".to_owned()],
                 endpoint: Some("198.51.100.30:51820".to_owned()),
                 keepalive: true,
+                preshared: None,
             }]
         );
         // What it routes is what the configuration lists it carries.
@@ -1710,7 +1721,7 @@ mod tests {
     fn a_wireguard_network_of_its_own_is_on_no_socket_and_is_declared_a_tunnel() {
         let config = on(
             "domain: home.arpa\nnetworks:\n  - name: lan\n    internet: exposed\n  - name: vpn\n    \
-             range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        - name: \
+             range: 10.99.0.0/24\n    vpn:\n      port: 51821\n      peers:\n        - name: \
              sensor-hall\n          address: 10.99.0.2\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "gw",
@@ -1727,9 +1738,12 @@ mod tests {
                 address: "10.99.0.1/24".to_owned(),
                 port: 51_821,
                 entry: "wireguard_vpn".to_owned(),
-                peers: vec![Peer::device(
+                // A foreign device, with its preshared key's entry (decision
+                // 0066).
+                peers: vec![Peer::foreign(
                     "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                     "10.99.0.2",
+                    "wireguard_preshared_vpn_sensor-hall",
                 )],
                 to: None,
                 carries: vec!["10.99.0.0/24".parse().expect("a prefix")],
@@ -1759,7 +1773,7 @@ mod tests {
     fn a_network_with_a_wire_an_access_joins_has_its_tunnel_beside_it() {
         let config = on(
             "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
-             vlan: 10\n    range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: \
+             vlan: 10\n    range: 192.168.10.0/24\n    vpn:\n      peers:\n        - name: \
              branch-office\n          address: 192.168.10.201\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "gw",
@@ -1781,9 +1795,10 @@ mod tests {
                 address: "192.168.10.1/32".to_owned(),
                 port: 51_820,
                 entry: "wireguard_lan".to_owned(),
-                peers: vec![Peer::device(
+                peers: vec![Peer::foreign(
                     "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
                     "192.168.10.201",
+                    "wireguard_preshared_lan_branch-office",
                 )],
                 to: None,
                 carries: vec!["192.168.10.201/32".parse().expect("a prefix")],
@@ -1801,10 +1816,10 @@ mod tests {
     fn each_tunnel_s_table_is_the_same_to_the_claims_and_to_the_profiles() {
         let config = on(
             "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: exposed\n  - name: lan\n    \
-             vlan: 10\n    range: 192.168.10.0/24\n    wireguard:\n      peers:\n        - name: \
+             vlan: 10\n    range: 192.168.10.0/24\n    vpn:\n      peers:\n        - name: \
              branch-office\n          address: 192.168.10.201\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: vpn\n    range: \
-             10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        - name: \
+             10.99.0.0/24\n    vpn:\n      port: 51821\n      peers:\n        - name: \
              sensor-hall\n          address: 10.99.0.2\n          key: \
              AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             "gw",

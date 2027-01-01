@@ -411,13 +411,13 @@ it is one of a closed set, `block` where it holds others.
 | `networks.wifi` | feature | block | none: no machine joins it over the air |
 | `networks.wifi.ssid` | fact | text | Refused: the radio network's name; atomos cannot know it |
 | `networks.wifi.passphrase` | fact | secret | Refused: the radio network's key, in the vault; atomos cannot know it |
-| `networks.wireguard` | feature | block | none: no device reaches it through a tunnel |
-| `networks.wireguard.port` | fact | count | 51820, `WireGuard`'s own: the UDP port a router in front of the provider forwards |
-| `networks.wireguard.peers` | list | list of block | Refused: a tunnel's devices; a tunnel to nobody is no tunnel |
-| `networks.wireguard.peers.name` | identity | text | Refused: the device's name, which the files made for it carry |
-| `networks.wireguard.peers.address` | fact | text | Refused: the device's address in the tunnel |
-| `networks.wireguard.peers.key` | fact | text | Refused: its public key, or `generate`: which of the two is the operator's to say |
-| `networks.wireguard.peers.tunnel` | choice | `split`, `full` | choice-not-written: on every peer; split is recommended |
+| `networks.vpn` | feature | block | none: no device reaches it through a tunnel |
+| `networks.vpn.port` | fact | count | 51820, `WireGuard`'s own: the UDP port a router in front of the provider forwards |
+| `networks.vpn.peers` | list | list of block | Refused: a tunnel's devices; a tunnel to nobody is no tunnel |
+| `networks.vpn.peers.name` | identity | text | Refused: the device's name, which the files made for it carry |
+| `networks.vpn.peers.address` | fact | text | Refused: the device's address in the tunnel |
+| `networks.vpn.peers.key` | fact | text | Refused: its public key, which the device made or `atomos vpn add` made and wrote |
+| `networks.vpn.peers.tunnel` | choice | `split`, `full` | choice-not-written: on every peer; split is recommended |
 | `machines` | list | list of block | Refused: a project of no machine builds nothing |
 | `machines.name` | identity | text | Refused: the machine's name, its host name and its file's |
 | `machines.file` | fact | text | `<name>.atomos.yaml`, the file named after the machine |

@@ -257,6 +257,37 @@ pub(crate) fn atomos_stored_as(
     )
 }
 
+/// `atomos vpn add <name> --network <network> --key <public>
+/// --preshared-key - -p <project>` as the administrator whose key is at
+/// `key`, as [`atomos_stored_as`] runs `vault set`: `passphrase` a line on
+/// standard input, and `preshared` the rest of it -- the preshared key of a
+/// device the project lets in by `public` already, kept anew. What it said.
+pub(crate) fn atomos_vpn_added_as(
+    key: &Path,
+    project: &std::ffi::OsStr,
+    (name, network, public): (&str, &str, &str),
+    (passphrase, preshared): (&str, &str),
+) -> String {
+    atomos_given_within(
+        key,
+        &[
+            "vpn".as_ref(),
+            "add".as_ref(),
+            name.as_ref(),
+            "--network".as_ref(),
+            network.as_ref(),
+            "--key".as_ref(),
+            public.as_ref(),
+            "--preshared-key".as_ref(),
+            "-".as_ref(),
+            "-p".as_ref(),
+            project,
+        ],
+        format!("{passphrase}\n{preshared}"),
+        Timeout::Start,
+    )
+}
+
 /// [`atomos_typed_within`], with `input` on standard input as it is.
 fn atomos_given_within(
     key: &Path,

@@ -27,6 +27,7 @@ fn a_device_is_never_printed_with_its_private_half() {
         server: "gw.example.net".to_owned(),
         port: 51820,
         allowed: vec!["10.9.0.0/24".to_owned()],
+        preshared: Some("cHJlc2hhcmVk".to_owned()),
     };
     let printed = format!("{device:?}");
     assert_eq!(

@@ -87,7 +87,7 @@ fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
 // ports, which the kernel holds their sockets at (roadmap M3.170;
 // the brief's rule for sockets the kernel makes for an interface).
 // Technique: partition (no tunnel; an access at its default port).
-// Oracle: the configuration's `wireguard` block and its default port.
+// Oracle: the project's `vpn` block and its default port.
 #[test]
 fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
     let claims = claims_on(HOME, COHERENT);
@@ -195,7 +195,7 @@ fn vpn_server() -> Config {
                 internet: exposed
               - name: vpn
                 range: 10.99.0.0/24
-                wireguard:
+                vpn:
                   peers:
                     - name: camera
                       address: 10.99.0.4

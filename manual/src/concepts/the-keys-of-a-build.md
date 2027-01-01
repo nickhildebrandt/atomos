@@ -210,12 +210,17 @@ assessment](updates-and-boot-assessment.md) explains.
 ## Keys a configuration asks for
 
 A configuration can ask the build to make a key: `generate` among an SSH
-user's `keys`, or `key: generate` for a WireGuard peer, whose device is
-then handed a file of its own. An SSH user's key is made by the signer
-beside the build, which writes it into the machine's keys directory; the
-build itself sees only its public half. A WireGuard peer's key is made by
-the build. The build says so in a summary of its own, with every file
-written and that this is the only copy of the private half.
+user's `keys`. An SSH user's key is made by the signer beside the build,
+which writes it into the machine's keys directory; the build itself sees
+only its public half. The build says so in a summary of its own, with every
+file written and that this is the only copy of the private half.
+
+A foreign WireGuard device -- a phone, a sensor, a branch office's router
+-- is never the build's to make a key for: the project writes its public
+half, which the device made itself, or which `atomos vpn add` made in
+memory and wrote, showing the device's configuration once and storing its
+private half nowhere. `key: generate` for such a device is refused, naming
+that command.
 
 The private half is stored with the mode 0600 in that directory and
 nowhere else: not in the image, not in the vault and not in the build's
