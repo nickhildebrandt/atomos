@@ -46,6 +46,24 @@ build:
       - name: libc
         version: 0.2.167
         sha256: 09d6582e104315a817dff97f75133544b2e094ee22447d2acf4a74e189ba06fc
+        # rust-lang/libc's release tag, made by its release tool on the
+        # branch libc-0.2; the crate's .cargo_vcs_info.json names the
+        # commit at the repository's top. The tree has no .gitattributes
+        # and no submodule, so its export is the commit's tree (measured on
+        # a build VM, 2026-12-31; docs/build/recipes.md).
+        tag: "0.2.167"
+        tag_tree:
+          object: 28e07cdb6d86289465fc4eec4830c9c1609a5a00
+          commit: 3831e59feb28cdf00a80b2c5ca85af47b1659fb3
+          tree: 63587211b07467aed26efbaf067ee28c2aadda67
+          export_tree: 63587211b07467aed26efbaf067ee28c2aadda67
+          url: https://github.com/rust-lang/libc/archive/refs/tags/0.2.167.tar.gz
+          content: a941e771f1fdb37e06853de549153187e731a18a7e57ad9836184bf5b7b5feaa
+          trusted:
+            - why: "rewritten and normalized by cargo package from the tag's Cargo.toml, which the crate keeps as Cargo.toml.orig (the Cargo Book, cargo package)"
+              row: M24.116
+              files:
+                - {path: Cargo.toml, sha256: 0912337103f997c684c700d066b62181c7f7b9a23e4e12faaf5c1a2b54a78757}
     library:
       archive: libbz2_rs.a
       soname: libbz2.so.1.0
