@@ -757,10 +757,16 @@ claim is shown able to fail where its kind does not say (Q-230,
 [breakers](../planning/breakers.md)) — a line for each claim whose module
 breaks it, its id, `commands`, the script that breaks it and the one that
 mends it, each run by `sh -c` as root; for each claim a WireGuard peer's
-absence breaks -- a device's joining (`joined-as`) --, its id,
-`wireguard-peer-removed`, the device and the peer's public key in base64,
-the peer taken away by the daemon over WireGuard's generic family and put
-back as the kernel held it; for each claim untrue while units
+absence breaks -- a device's reaching the world through its tunnel
+(`joined-out`) --, its id, `wireguard-peer-removed`, the device and
+the peer's public key in base64, the peer taken away by the daemon over
+WireGuard's generic family and put back as the kernel held it; for each
+claim a changed preshared key breaks -- a device's joining (`joined`),
+which Noise's IKpsk2 mixes the key into (decision 0066) --, its id,
+`wireguard-preshared-changed`, the device and the peer's public key, the
+peer's preshared key changed by the daemon to one it draws, which nobody
+holds and nothing says, and put back as the kernel held it; for each claim
+untrue while units
 are stopped, its id, `stopped` -- or `stopped-alone`, where the units that
 require them are left running (`--job-mode=ignore-dependencies`) -- the
 units a space apart, the script run
@@ -2235,8 +2241,13 @@ Handed another machine's claims, networks and wires through QEMU's firmware
 configuration device — `opt/de.ts13.atomos/claims`, `networks`, `wires`, `world`
 where the machine expects anything of it, `zone`, the world's names, and
 `authority`, the instance's root, where the test found one in the keys
-directory (Q-198), `devices`, the files of the devices it joins as, where
-the build wrote any there (Q-159), `logins`, the private halves of the SSH
+directory (Q-198), `devices`, the devices it joins as -- each a line of
+eight fields apart by tabs: the network, the device, its address there, its
+private key, the machine's public key, the port, what goes through the
+tunnel and its preshared key, or `-` where it has none: a device lent with
+`--peer`, one whose pair the test world makes for its name (Q-251) with the
+preshared key the test's copy of the vault holds for it, or the test's own
+(Q-159, D-20261229-2152-19) -- `logins`, the private halves of the SSH
 keys the build made the accounts, an account and its key a line, escaped as
 a claim's field (Q-159), `provider`, the terms of the provider
 the machine keeps its domain with, its secret among them, where it keeps one

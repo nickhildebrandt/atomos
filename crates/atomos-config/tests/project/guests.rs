@@ -117,7 +117,7 @@ fn a_card_is_derived_for_each_wired_network_left_unbound_and_each_member_of_a_pa
     // on no card: its uplink alone is derived.
     let gateway = atomos_config::recommended::machine(
         "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
-         vpn\n    range: 10.99.0.0/24\n    wireguard:\n      port: 51821\n      peers:\n        \
+         vpn\n    range: 10.99.0.0/24\n    vpn:\n      port: 51821\n      peers:\n        \
          - name: sensor-hall\n          address: 10.99.0.2\n          key: \
          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\nname: home\nmachines:\n  - name: \
          gw\n    instances: one\n",

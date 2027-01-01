@@ -566,7 +566,7 @@ fn kept_unlocked_by_a_passphrase(fixture: &str) -> String {
 /// (Q-132), a camera whose address the wire answers for, which only a host
 /// on the wire can ask -- the private network's tunnel, which its project
 /// declares with it.
-const GATEWAY_WIREGUARD: &str = "    wireguard:\n      peers:\n        - name: camera-lobby\n          \
+const GATEWAY_WIREGUARD: &str = "    vpn:\n      peers:\n        - name: camera-lobby\n          \
                                  tunnel: split\n          address: 192.168.10.30\n          key: \
                                  AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 

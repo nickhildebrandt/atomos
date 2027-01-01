@@ -682,9 +682,9 @@ fn the_link_s_control_plane_is_a_gap_at_the_switch_whatever_one_socket_carries_a
     let project = "name: home\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
                    Europe/Berlin\n    country: DE\n    people: 4\nnetworks:\n  - name: lan\n    \
                    range: 10.0.1.0/24\n    vlan: 11\n  - name: wan\n    internet: exposed\n    \
-                   vlan: 7\n  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      \
+                   vlan: 7\n  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      \
                    peers:\n        - name: phone\n          address: 10.99.0.2\n          key: \
-                   generate\n  - name: air\n    internet: none\n    wifi:\n      ssid: Floor\n      \
+                   AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n  - name: air\n    internet: none\n    wifi:\n      ssid: Floor\n      \
                    passphrase: vault:floor\nmachines:\n  - name: gw\n    instances: one\n  - \
                    name: w0\n    instances: one\n";
     let joined = "hardware: [wifi]\nnetworks:\n  - network: air\nvault:\n  unlock: passphrase\n";
@@ -921,8 +921,8 @@ impl Generated {
         project.push_str("  - name: wan\n    internet: exposed\n    vlan: 7\n");
         if self.has(Optional::Access) {
             project.push_str(
-                "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
-                 name: phone\n          address: 10.99.0.2\n          key: generate\n",
+                "  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - \
+                 name: phone\n          address: 10.99.0.2\n          key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
             );
         }
         if self.has(Optional::Wifi) {

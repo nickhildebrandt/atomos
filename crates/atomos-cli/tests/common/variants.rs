@@ -64,6 +64,8 @@ pub(crate) fn prepared(
             .filter(|entry| {
                 **entry != atomos_config::schema::vault::issuing_entry(&config.name.value)
             })
+            // An access's server key is made by its provider's first build,
+            // and a device's preshared key kept by `atomos vpn add`, below.
             .filter(|entry| !entry.starts_with("wireguard_"))
         {
             crate::common::administrator::atomos_stored_as(
@@ -71,6 +73,19 @@ pub(crate) fn prepared(
                 (named, entry),
                 (passphrase, A_SECRET),
             );
+        }
+        // Each device's preshared key, as its administrator keeps it: by
+        // `atomos vpn add` with the key its side made -- [`A_SECRET`] is 32
+        // bytes in base64, as `wg genpsk` prints them.
+        for access in &config.wireguard {
+            for peer in &access.peers.value {
+                crate::common::administrator::atomos_vpn_added_as(
+                    key,
+                    named,
+                    (&peer.name.value, &access.network.value, &peer.key.value),
+                    (passphrase, A_SECRET),
+                );
+            }
         }
     }
     choices_written(variant, &configuration)?;

@@ -1,6 +1,6 @@
 # 0379 -- One admission register of signed acts: kept by the certificate authority, certified by the majority, applied at once wherever it arrives
 
-**Date:** 2026-12-25 · **Status:** amended (2026-12-28 by 0420 among others; below); accepted; the coordinator's ruling of
+**Date:** 2026-12-25 · **Status:** amended (2026-12-28 by 0420 among others, 2026-12-31 by 01-wireguardpeers; below); accepted; the coordinator's ruling of
 2026-12-25 13:25 (D-20261225-1325) under the owner's delegation of
 2026-12-24 about 01:23 (D-20261224-0123: admission and revocation
 "designed afresh for all of atomos ... the coordinator decides on the
@@ -38,7 +38,9 @@ renewal beyond its days each one holder's of `full`);
 declaration against a continued line, and two declarations; item 13, the
 owner's answer where the majority is lost for good); block onestatement,
 2026-12-31 (item 1: an act is a statement of the one form, the project
-ledger's decision as amended that day, roadmap M9.109) · **Research:** the coordination's study reports
+ledger's decision as amended that day, roadmap M9.109); the block
+01-wireguardpeers (2026-12-31: a foreign device the project's file writes
+by `atomos vpn add`, items 1, 2 and 9, D-20261229-2152-19) · **Research:** the coordination's study reports
 `revocationway-report.md` (sections 3 to 9; its lab runs in section 5) and
 `siteconcept2-report.md` (section 1.2, the one mechanism of every global
 record) · **Amended by:**
@@ -194,6 +196,17 @@ list's grants (Q-491); Identity shows it.
 > of names (`atomos_brake::kept::is_name`), so that the register takes no
 > name `validate` refuses. No compatibility (decision 0082).
 
+> **Amended 2026-12-31** (01-wireguardpeers; D-20261229-2152-19, the
+> coordinator's ruling of 2026-12-31 06:45): a foreign device let in the
+> fixed way is written in the project's file by `atomos vpn add`, its
+> public key and its preshared key's entry its own (decision 0066).
+> Dynamic access is a person's own profile alone (46-runtimekinds), and no
+> person sponsors another device's access. A device's revocation holds for
+> all of atomos, WireGuard included (the owner's D-20261224-0115), so the
+> register's revoke refuses a device's project peer at once on every
+> router; that is the block's item 4, not built: it waits on
+> 47-registeranswer and the coordinator's word.
+
 > **Amended 2026-12-25** (the coordinator's rulings on the review of the
 > block register, its findings 2 and 3): two acts more. **The recovery
 > key** (Q-384) is named by an act of the register's own -- at its
@@ -227,7 +240,10 @@ the subject's public identity (an atomos device: its EK's public area; a
 foreign WireGuard device: its key; an administrator: the key). A relying
 party checks the id **and that the presented key is the one the register
 names for it**; a credential whose key the register does not name is
-refused, whoever certified it.
+refused, whoever certified it. *Amended 2026-12-31 (01-wireguardpeers): a
+foreign WireGuard device's key is the public key `atomos vpn add` writes
+in the project's file; its private half is the device's alone, or shown
+once and kept nowhere (D-20261229-2152-19).*
 
 **3. Who signs.** Restricting acts by one holder of the right (`lock`
 within its scope, `full`, or a device's owner for that device); an
@@ -375,6 +391,14 @@ logged restriction, retried until answered; a restricted key's session ends
 by `cgroup.kill` on its scope; a plane instance is dropped from the trust
 store on revoke; the updater counts only unrevoked signers; dbx is appended
 only when both slots boot without the revoked leaf.
+
+> **Amended 2026-12-31** (01-wireguardpeers): a WireGuard peer the
+> project's file writes is removed by a version without it, built and
+> installed, whose router then refuses the peer's handshake (the claim
+> `wireguard:out`); the removal on revoke at once waits on
+> 47-registeranswer's table of standing, which is not built, and the
+> times from revoke and from the removal's version to the refused
+> handshake are measured with it.
 
 **10. Acknowledgements.** Every relying party signs an acknowledgement of
 each restriction once its enforcing point has changed (its TPM usage key

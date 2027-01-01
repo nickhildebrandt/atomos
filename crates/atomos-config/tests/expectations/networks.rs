@@ -24,7 +24,7 @@ fn what_answers_on_each_network_is_claimed_to_be_what_the_ruleset_opens_there_an
     let expectations = claims_on(
         &HOME.replace(
             "  - name: external\n",
-            "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
+            "  - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - \
              name: phone\n          key: xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg=\n          \
              address: 10.99.0.2\n  - name: external\n",
         ),

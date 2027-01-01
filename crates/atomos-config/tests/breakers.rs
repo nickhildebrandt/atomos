@@ -237,12 +237,12 @@ fn of_the_machine(check: &Check) -> &'static [Outcome] {
 fn misplanted(claim: &Expectation) -> Option<String> {
     let planted = match &claim.breaker {
         Breaker::Commands { outcome, .. }
-        | Breaker::TakesAVoter(Guarded::Commands { outcome, .. }) => *outcome,
+        | Breaker::TakesAVoter(Guarded::Commands { outcome, .. })
+        | Breaker::WireguardPeerRemoved { outcome, .. }
+        | Breaker::WireguardPresharedChanged { outcome, .. }
+        | Breaker::Refusing { outcome, .. } => *outcome,
         Breaker::Stopped(stopped) | Breaker::TakesAVoter(Guarded::Stopped(stopped)) => {
             stopped.outcome
-        }
-        Breaker::WireguardPeerRemoved { outcome, .. } | Breaker::Refusing { outcome, .. } => {
-            *outcome
         }
         Breaker::OfItsKind | Breaker::Unbreakable(..) => return None,
     };

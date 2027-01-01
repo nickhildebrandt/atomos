@@ -626,15 +626,20 @@ fn with_accesses(written: &[Fact], accesses: &[(bool, u8)]) -> Read {
     for (at, (by_alpha, peers)) in accesses.iter().enumerate() {
         writeln!(
             networks,
-            "  - name: vpn{at}\n    range: 10.{at}.0.0/24\n    wireguard:\n      peers:"
+            "  - name: vpn{at}\n    range: 10.{at}.0.0/24\n    vpn:\n      peers:"
         )
         .expect("a string takes every write");
         for peer in 0..*peers {
             let host = u16::from(peer) + 2;
+            // A public key of each device's own, as the project writes one
+            // (D-20261229-2152-19): 32 bytes in base64, its first two bytes'
+            // letters the access's and the device's.
+            let access = char::from(b'A' + u8::try_from(at).expect("four accesses at most"));
+            let device = char::from(b'A' + peer);
             writeln!(
                 networks,
                 "        - name: device{peer}\n          address: 10.{at}.0.{host}\n          \
-                 key: generate"
+                 key: {access}{device}ECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
             )
             .expect("a string takes every write");
         }

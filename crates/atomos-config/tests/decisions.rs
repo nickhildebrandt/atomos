@@ -382,7 +382,7 @@ fn what_the_internet_reaches_is_said_where_there_is_an_internet() {
         "{said:?}"
     );
     let tunnelled = format!(
-        "{project}    wireguard:\n      peers:\n        - name: phone\n          address: \
+        "{project}    vpn:\n      peers:\n        - name: phone\n          address: \
          192.168.10.30\n          key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
     );
     let said = about(&decided_on(&tunnelled, public), "exposure").clone();
@@ -415,7 +415,7 @@ fn several_ways_out_are_said_in_their_order_and_each_reached_once() {
     // the internet reaches said once, though it is opened on each.
     let project = "domain: office.example.com\nnetworks:\n  - name: dsl\n    internet: \
                    exposed\n  - name: fibre\n    internet: exposed\n  - name: lan\n    range: \
-                   192.168.10.0/24\n    vlan: 10\n    wireguard:\n      peers:\n        - name: \
+                   192.168.10.0/24\n    vlan: 10\n    vpn:\n      peers:\n        - name: \
                    phone\n          address: 192.168.10.30\n          key: \
                    AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
     let source = "networks:\n  - network: dsl\n    priority: 2\n  - network: fibre\n    \
@@ -855,7 +855,7 @@ const PUBLIC_PROJECT: &str = indoc! {"
       - name: lan
         vlan: 10
         range: 192.168.10.0/24
-        wireguard:
+        vpn:
           peers:
             - name: phone
               address: 192.168.10.30

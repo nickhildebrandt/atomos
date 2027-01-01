@@ -208,7 +208,7 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
 /// the SYN proxy does not answer -- the TCP opening with the lowest
 /// ceiling, which a counter of SYNs would let a forger spend with the
 /// fewest -- and at each `WireGuard` port the
-/// prober stands as a device of, one whose pair the build made (Q-159) or
+/// prober stands as a device of, one whose pair the test world holds or
 /// the test's own (Q-251). Broken by the count line the ruleset had before
 /// -- each SYN counted, or each initiation from an answered address --
 /// put first in the input chain, at the opening's set, which this read
@@ -238,7 +238,7 @@ fn proven(config: &Config) -> Vec<Expectation> {
                             .peers
                             .value
                             .iter()
-                            .any(crate::schema::wireguard::Peer::generated)
+                            .any(|peer| super::wireguard::the_test_world_s(joined, peer))
                             || super::wireguard::the_tests_device(config, access).is_some()
                     }),
                 _ => false,

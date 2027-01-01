@@ -46,7 +46,7 @@ const ROUTER: &str = "vault:\n  unlock: passphrase\nnetworks:\n  - network: priv
 /// A project of two `WireGuard` networks the internet reaches through
 /// `uplink` (the wireguard test's).
 const TUNNELLED: &str = "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
-     - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - name: \
+     - name: vpn\n    range: 10.99.0.0/24\n    vpn:\n      peers:\n        - name: \
      branch-office\n          address: 10.99.0.2\n          key: \
      AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n";
 
@@ -207,8 +207,8 @@ fn every_opening_s_rule_carries_the_limit_the_opening_does() {
 /// end of a link between sites.
 fn walked_configurations() -> Vec<atomos_config::schema::Config> {
     let written = TUNNELLED.replace(
-        "wireguard:\n      peers:",
-        "wireguard:\n      port: 51900\n      peers:",
+        "vpn:\n      peers:",
+        "vpn:\n      port: 51900\n      peers:",
     );
     vec![
         built_router().0,

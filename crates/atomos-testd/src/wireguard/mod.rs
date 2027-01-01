@@ -345,6 +345,45 @@ pub(crate) fn peer_removed(name: &str, key: &str) -> Result<Taken, String> {
     removed(kernel, name, device, key)
 }
 
+/// The preshared key of the peer `key` of the device `name` changed to one
+/// nobody holds, drawn here and never said: the breaker a module names for
+/// a device's joining by its preshared key (`wireguard-preshared-changed`),
+/// which Noise's `IKpsk2` mixes into every handshake (decision 0066).
+///
+/// # Errors
+///
+/// Why it was not: no such device, no such peer, no randomness, a refusal.
+pub(crate) fn preshared_changed(name: &str, key: &str) -> Result<Taken, String> {
+    let key = public(key)?;
+    let (mut kernel, device) = device(name)?;
+    let peer = held(name, device, key)?;
+    let mut drawn = Ok(());
+    let another = Key::init_with_mut(|bytes| drawn = atomos_cryptography::random::private(bytes));
+    drawn.map_err(|why| why.to_string())?;
+    let changed = [PeerSetting::Set(PeerConfiguration {
+        public_key: key,
+        only_if_present: true,
+        preshared_key: KeyChange::Set(&another),
+        endpoint: None,
+        keepalive: None,
+        allowed: AllowedChange::Added(&[]),
+    })];
+    set(&mut kernel, &setting(name, &changed))?;
+    Ok(Taken::Peer {
+        device: name.to_owned(),
+        peer,
+    })
+}
+
+/// The peer `key` of `device`, the device `name`, as the kernel holds it.
+fn held(name: &str, device: Device, key: PublicKey) -> Result<Peer, String> {
+    device
+        .peers
+        .into_iter()
+        .find(|peer| peer.public_key == key)
+        .ok_or_else(|| format!("{name} has no peer {}", printed(&key)))
+}
+
 /// The peer `key` of `device` taken away, as the kernel held it.
 fn removed(
     mut kernel: Kernel,
@@ -352,11 +391,7 @@ fn removed(
     device: Device,
     key: PublicKey,
 ) -> Result<Taken, String> {
-    let peer = device
-        .peers
-        .into_iter()
-        .find(|peer| peer.public_key == key)
-        .ok_or_else(|| format!("{name} has no peer {}", printed(&key)))?;
+    let peer = held(name, device, key)?;
     set(&mut kernel, &setting(name, &[PeerSetting::Removed(key)]))?;
     Ok(Taken::Peer {
         device: name.to_owned(),

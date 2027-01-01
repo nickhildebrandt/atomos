@@ -20,7 +20,7 @@ const PROJECT: &str = indoc! {"
         vlan: 10
       - name: vpn
         range: 10.99.0.0/24
-        wireguard:
+        vpn:
           peers:
             - name: sensor
               address: 10.99.0.2

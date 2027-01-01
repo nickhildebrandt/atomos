@@ -363,10 +363,10 @@ impl Key {
                 Ok((cluster.entry(), cluster.servers().to_owned()))
             }
             KeyKind::WireGuardAccess | KeyKind::WireGuardLink => {
-                let pair = atomos_engine::material::WireGuardPair::made(self.kind)
+                let pair = atomos_cryptography::wireguard::Pair::made(self.kind)
                     .context("making the key")?;
                 Ok((
-                    Buffer::from(pair.private().as_bytes()),
+                    Buffer::from(pair.private().expose_secret().as_bytes()),
                     format!("{}\n", pair.public()),
                 ))
             }
@@ -893,6 +893,27 @@ pub(crate) fn by_the_build(
         for_the_build(config),
         (route, asking),
     )
+}
+
+/// The server key of the `WireGuard` access to `network` of `project`, made
+/// where the project's vault lacks it -- as the build of the machine that
+/// provides it would make it -- and its public half's file beside the
+/// project's keys: what `atomos vpn add` writes a device's configuration
+/// with before any build ran. A step of `route` where it is made.
+///
+/// # Errors
+///
+/// As [`made`].
+pub(crate) fn of_an_access(
+    project: &crate::reading::Resolution,
+    network: &str,
+    (route, asking): (&Route, &crate::vault::Asking),
+) -> Result<(Vec<Made>, PathBuf), Error> {
+    let keys = crate::material::beside(project.file());
+    let key = Key::access(network);
+    let file = keys.join(&key.file);
+    let made = made(project, &keys, vec![key], (route, asking))?;
+    Ok((made, file))
 }
 
 /// What a command that builds several machines of one project makes before

@@ -479,8 +479,8 @@ fn a_pair_without_a_domain_a_vault_or_with_an_access_is_refused() {
     // be on one member alone.
     let accessed = PAIRED.replace(
         "    dhcp: 10.20.0.100-10.20.0.200\n",
-        "    dhcp: 10.20.0.100-10.20.0.200\n    wireguard:\n      port: 51821\n      peers:\n        \
-         - name: phone\n          address: 10.20.0.50\n          key: generate\n",
+        "    dhcp: 10.20.0.100-10.20.0.200\n    vpn:\n      port: 51821\n      peers:\n        \
+         - name: phone\n          address: 10.20.0.50\n          key: AQECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n",
     );
     let refusal = refused(office_of(
         &accessed,

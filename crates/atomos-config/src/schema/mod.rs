@@ -1865,6 +1865,36 @@ impl Reference<'_> {
 }
 
 impl Config {
+    /// The secrets of the `WireGuard` accesses: each access's server key,
+    /// and each foreign device's preshared key ([`Config::references`]).
+    fn secrets_of_wireguard(&self) -> Vec<Reference<'_>> {
+        let mut out = Vec::new();
+        // Each access's server key, which the build puts in the vault under
+        // its network's name where the vault lacks it (Q-132 3a, M3.5).
+        for access in &self.wireguard {
+            out.push(Reference {
+                field: SecretField::WireguardNetwork,
+                at: at(&access.network),
+                entry: format!("wireguard_{}", access.network.value).into(),
+            });
+        }
+        // Each foreign device's preshared key, which `atomos vpn add` keeps
+        // in the project's vault under its name and its network's, and the
+        // keyring hands NetworkManager (decision 0066, D-20261229-2152-20):
+        // never the build's to make, as only the device's side may hold it.
+        for access in &self.wireguard {
+            for peer in &access.peers.value {
+                out.push(Reference {
+                    field: SecretField::WireguardPeersName,
+                    at: at(&peer.name),
+                    entry: wireguard::preshared_entry(&access.network.value, &peer.name.value)
+                        .into(),
+                });
+            }
+        }
+        out
+    }
+
     /// The secrets the program that keeps the domain and the backup are
     /// given: their vault references, each with the field it is written in
     /// -- or, for the backup's, the field it is derived from.
@@ -1959,15 +1989,7 @@ impl Config {
                 entry: key.value.entry().into(),
             });
         }
-        // Each access's server key, which the build puts in the vault under
-        // its network's name where the vault lacks it (Q-132 3a, M3.5).
-        for access in &self.wireguard {
-            out.push(Reference {
-                field: SecretField::WireguardNetwork,
-                at: at(&access.network),
-                entry: format!("wireguard_{}", access.network.value).into(),
-            });
-        }
+        out.extend(self.secrets_of_wireguard());
         // Each link's key of this end's, which the build puts in the
         // project's vault under the link's name and the end's (Q-274, M3.5).
         for link in &self.links {

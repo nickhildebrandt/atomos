@@ -165,6 +165,9 @@ const WRITES: &[(&str, &[Shared])] = &[
     ("atomos vault set", &[Vault, Keys]),
     ("atomos vault show", &[]),
     ("atomos vault verify", &[]),
+    ("atomos vpn", &[]),
+    ("atomos vpn add", &[ProjectFile, Vault, Keys]),
+    ("atomos vpn remove", &[ProjectFile, Vault, Keys]),
 ];
 
 /// The project of three machines SSH answers on, `gw` its network's
