@@ -64,13 +64,14 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::time::Duration;
 
-use atomos_desktop_entry::keyfile::{self, Locale};
+use atomos_desktop_entry::keyfile;
 use atomos_frametrace::frames;
 use atomos_frametrace::latency;
 use atomos_frametrace::marker::{Input, Marker};
 use atomos_frametrace::run::Invalidity;
 use atomos_frametrace::suites::{FirstPresented, first_presented};
 use atomos_frametrace::trace;
+use atomos_gettext::locale::Locale;
 use atomos_journal::message::compositor::{
     COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_WINDOW_FIRST_PRESENTED,
 };
@@ -1499,6 +1500,8 @@ mod tests {
     }
 
     mod dock {
+        use atomos_gettext::locale;
+
         use super::{App, Docked, Reading, dock_place, docked, screen};
         use crate::claims::at_once::Unplaced;
         use crate::claims::resize::Screen;
@@ -1549,7 +1552,7 @@ mod tests {
         fn a_session_s_dock_holds_its_apps_by_the_names_of_its_language() {
             let reading =
                 Reading::of(b"HOME=/home/ada\0LANG=de_DE.UTF-8\0XDG_CURRENT_DESKTOP=atomos\0");
-            assert_eq!(reading.locale, "de_DE.UTF-8".parse().ok());
+            assert_eq!(reading.locale, locale::read("de_DE.UTF-8").ok());
             assert_eq!(reading.desktops, ["atomos"]);
             let entry = "[Desktop Entry]\nName=Files\nName[de]=Dateien\nName[de_AT]=Ordner\n\
                          DBusActivatable=true\n";
@@ -1558,7 +1561,7 @@ mod tests {
                 Some(app("de.ts13.atomos.Files", "Dateien"))
             );
             let austrian = Reading::of(b"LANG=de_AT.UTF-8\0LC_MESSAGES=de_AT@euro\0");
-            assert_eq!(austrian.locale, "de_AT@euro".parse().ok());
+            assert_eq!(austrian.locale, locale::read("de_AT@euro").ok());
             assert_eq!(
                 docked("de.ts13.atomos.Files", entry, &austrian),
                 Some(app("de.ts13.atomos.Files", "Ordner"))
