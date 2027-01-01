@@ -15,8 +15,8 @@ use atomos_config::requirements::{
 use atomos_qemu::machine;
 use atomos_qemu::machine::{Bus, Disk};
 use atomos_testkit::qemu::{
-    Machine, Said, asked, beside, booted_from, card, credential, described, enclosing, plain,
-    serial_number,
+    Firmware, Machine, Said, asked, beside, booted_from, card, credential, described, enclosing,
+    plain, serial_number,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -289,13 +289,57 @@ fn started_in(
     (workspace, machine): (&Path, &str),
     own: &str,
     shape: Shape,
+    started: (Option<&machine::Moment>, &[machine::Credential]),
+    beside: &[Disk],
+) -> (Machine, u16) {
+    let firmware = enrolled_firmware(&at.join("keys"), at);
+    started_under_firmware(
+        &firmware,
+        (at, workspace, machine),
+        own,
+        shape,
+        started,
+        beside,
+    )
+}
+
+/// The pooled machine built in `at` started in `mebibytes` of memory on
+/// `firmware` -- a store a test changed or one an earlier start left --
+/// its passphrase `own` handed to it, with what QEMU keeps of this start in
+/// `workspace`: the machine, and the port its SSH is reached at.
+pub(crate) fn pooled_started_on(
+    firmware: &Firmware,
+    (at, workspace): (&Path, &Path),
+    own: &str,
+    mebibytes: u64,
+) -> (Machine, u16) {
+    let shape = Shape {
+        memory: machine::mebibytes(mebibytes),
+        ..ORDINARY
+    };
+    started_under_firmware(
+        firmware,
+        (at, workspace, "pooled"),
+        own,
+        shape,
+        (None, &[]),
+        &[],
+    )
+}
+
+/// [`started_in`] on `firmware`.
+fn started_under_firmware(
+    firmware: &Firmware,
+    (at, workspace, machine): (&Path, &Path, &str),
+    own: &str,
+    shape: Shape,
     (clock, handed): (Option<&machine::Moment>, &[machine::Credential]),
     beside: &[Disk],
 ) -> (Machine, u16) {
     let vault = machine_vault(at, machine);
     with_ssh_forwarded(|network| {
         Machine::start(
-            &enrolled_firmware(&at.join("keys"), at),
+            firmware,
             workspace,
             // On the floor of its image: a plane's, where its project is
             // managed -- as a project offering a service of its own is.

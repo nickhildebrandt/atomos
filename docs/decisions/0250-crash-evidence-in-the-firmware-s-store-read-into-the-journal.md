@@ -10,6 +10,51 @@ named gap any more) · **Paragraphs:** §7, §11b, §12b
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): ERST
 follows the hardware that has it, glossed no longer as "servers".
 
+**Amended 2026-12-31** (morclear; roadmap M4.332, measurement
+[0583](../measurements/0583-the-firmware-s-overwrite-of-memory-at-a-restart-and-a-power-on.md)):
+the Memory Overwrite Request for which ramoops was set aside is a
+variable the firmware keeps, the TCG's `MemoryOverwriteRequestControl`
+(PC Client Platform Reset Attack Mitigation 1.2), not the TPM's.
+
+What atomos sets: every kernel atomos builds or takes sets the request to
+`0x01` at every start where the firmware keeps the variable
+(`CONFIG_RESET_ATTACK_MITIGATION`): `ClearMemory`, with
+`DisableAutoDetect` (bit 4) clear, which lets a firmware that detects an
+orderly stop clear the request without overwriting memory (section 3.3).
+So atomos-init writes `0x11` once at every start, before systemd, both
+bits set, where the firmware keeps the variable and it is not `0x11`
+already: the firmware then overwrites memory after every reset, an orderly
+stop's included (the coordinator's ruling of 2026-12-31, 21:1x, on the
+review of morclear, finding 1). The write is the product's own, through
+the one writer of firmware variables, `atomos-uefi-variables`, which lifts
+efivarfs's immutable flag on a variable the kernel does not know and lays
+it again. A firmware that refuses it -- one whose request is locked --
+keeps the kernel's `0x01`: atomos-init says so and the start goes on, and
+the claim below fails. No variable is made where the firmware keeps none.
+
+What atomos clears: nothing, at no stop, an orderly one's included.
+**This departs from section 4.1.3**, which expects an operating system to
+clear its secrets and then the request at an orderly stop (the
+coordinator's ruling (B) of 2026-12-31, 21:1x, on the review of morclear,
+decision 2, which the coordinator puts to the owner). Section 3.3,
+informative, asks a system that does not clear it to offer the owner a
+way out: atomos offers none. The reasons:
+
+- A clear is safe only once memory is proven to hold no secret at the
+  stop, and it does not: the pools' keys stay loaded, and `/run` (the SSH
+  host key's opened copy, the system's credentials) and the root's
+  writable layer are freed by no step before the reset.
+- The overwrite asked for at every reset is the stronger protection: with
+  `DisableAutoDetect` set, an orderly stop that leaves a secret in memory
+  is overwritten too, a power key pressed at a locked machine included.
+- Its cost is the firmware's time at a start. OVMF keeps the request and
+  overwrites no memory for it (measurement 0583); what an overwrite adds
+  to a real machine's start is measured nowhere.
+
+No lock (section 4.2.3) is built. Every machine claims the request asked
+as atomos writes it, `0x11` (`hardening:memory_overwrite_requested`; the
+firmware's own question, `elsewhere`, on a firmware that keeps none).
+
 **Amended 2026-12-27** (criticalkept; [measurement
 0460](../measurements/0460-what-keeps-a-critical-line-through-a-panic.md)):
 a line said at the critical level is not written to the pool "at once".

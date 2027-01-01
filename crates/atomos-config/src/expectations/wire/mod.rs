@@ -606,6 +606,7 @@ fn check(check: &Check) -> Vec<String> {
         Check::FileAcl { path, entry } => two("file-acl", path, entry),
         Check::FileGroup { path, group } => two("file-group", path, group),
         Check::PasswordLocked { account } => vec!["password-locked".to_owned(), account.clone()],
+        Check::MemoryOverwriteRequested => vec!["memory-overwrite-requested".to_owned()],
         Check::NoPrivateKeyMaterial { root, own } => listed("no-private-keys", Some(root), own),
         Check::Unbuilt { why, claim } => {
             let mut fields = vec!["unbuilt".to_owned(), why.clone()];

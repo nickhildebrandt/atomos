@@ -1364,7 +1364,7 @@ fn a_claim_unbreakable_or_not_its_own_again_once_mended_is_said_so() {
             &|claim: &Claim, _: &Asking| answers(claim),
         )
     };
-    let elsewhere = asked(|_| Answer::Elsewhere("the prober's"));
+    let elsewhere = asked(|_| Answer::elsewhere("the prober's"));
     assert_eq!(
         elsewhere,
         Broken::Unmended("it is asked elsewhere now: the prober's".to_owned())
@@ -2125,7 +2125,7 @@ fn a_claim_broken_counts_only_where_it_failed_as_its_fault_makes_it_fail() {
             );
         }
         assert_eq!(
-            super::judged(planted, &Answer::Elsewhere("the prober's"), ""),
+            super::judged(planted, &Answer::elsewhere("the prober's"), ""),
             Broken::Unproven("it was asked elsewhere while it was broken: the prober's".to_owned())
         );
         // Not asked, and about what is not built: no outcome of the

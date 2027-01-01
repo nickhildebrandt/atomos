@@ -407,10 +407,11 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest == "manager_out_of_reach"
                 || rest.starts_with("confinement/")
                 || rest.starts_with("confined_helpers/")
-                // The kernel's answer to io_uring_setup, the switch's
-                // effect: its value is `hardening:io_uring`'s, held here
-                // as every setting's is.
+                // The kernel's answer to io_uring_setup, `hardening:io_uring`'s
+                // value, held here as every setting's is; and the firmware's
+                // overwrite of memory, which atomos-init asks (decision 0250).
                 || rest.starts_with("io_uring/")
+                || rest == "memory_overwrite_requested"
                 || rest.starts_with("not_periodic/")
                 || rest.starts_with("modules/")
                 || rest.starts_with("kernel/")

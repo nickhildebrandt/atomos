@@ -82,7 +82,9 @@ finds this, and runs it. What it does is short and in one order:
 6. Put the machine's ID into the new root's `/etc/machine-id`, from the ESP it
    booted from — or made there, where there is none
    ([below](#the-machines-id)) — and, on a class's device, the host name
-   made of it ([below](#a-classs-devices-name)); where the image carries the text of
+   made of it ([below](#a-classs-devices-name)); the firmware asked to
+   overwrite memory after every reset
+   ([below](#the-memory-overwrite-request)); where the image carries the text of
    the slices' memory, the base's floor and the workload's bounds of
    memory and of tasks, of `MemTotal` and of what the image says the
    machine holds of its own (`/usr/lib/atomos/layers/own-memory`), laid
@@ -672,6 +674,37 @@ in words the claim of the ID's keeping does not take for its own:
 ```
 atomos-init: the host name is kiosk-4f1c2a9b: the class's, with the first digits of its ID
 ```
+
+### The Memory Overwrite Request
+
+The kernel sets the TCG Memory Overwrite Request at every start where the
+firmware keeps it, `0x01`: `ClearMemory`, with `DisableAutoDetect` clear,
+which lets a firmware leave memory as it is after a stop it finds orderly.
+atomos-init writes `0x11` over it once, both bits set, after the class's
+device name and before systemd, so that the firmware overwrites memory after
+every reset, an orderly stop's included, and atomos clears it at no stop
+([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)).
+It loads `efivarfs`, mounts it for the write alone and writes through
+`atomos-uefi-variables`, the one writer of firmware variables, which lifts
+the file's immutable flag for the write and lays it again. A firmware that
+keeps no request is left as it is, and no variable is made. It says which:
+
+```
+atomos-init: the firmware asked to overwrite memory after every reset, an orderly stop's included: MemoryOverwriteRequestControl-e20939be-32d4-41be-a150-897f85d49829 written 0x11 over 0x01
+```
+
+A write the firmware refuses -- a request its lock holds -- is said as a
+warning and stops no boot; the claim on every machine,
+`hardening:memory_overwrite_requested`, then fails. Efivarfs that cannot
+be let go of is a warning of its own, beside whichever line was said and
+worded by what was done -- after writing, reading, or failing to write the
+request: it stays mounted as atomos-init mounted it, without the options
+systemd mounts it with, since systemd finds it mounted and leaves it so.
+Tested: the byte and
+what is said, in `memory_overwrite.rs`'s unit tests; and in QEMU,
+`memory_overwrite::the_request_is_held_set_at_a_start_and_left_set_by_an_orderly_stop`
+reads `0x11` in efivarfs after a start and in the store an orderly stop
+left.
 
 ### The SSH host key sealed on the ESP
 
