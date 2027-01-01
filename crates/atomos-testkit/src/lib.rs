@@ -265,6 +265,7 @@ pub mod transcript;
 pub mod udev;
 pub mod uevent;
 pub mod uki;
+pub mod user_manager;
 pub mod variants;
 pub mod vbe;
 pub mod watched;
