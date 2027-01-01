@@ -1568,9 +1568,7 @@ fn echoed(reply: &mut Message, asked: &Message) {
 /// The options of `reply` in the order `asked`'s Parameter Request List
 /// names them (RFC 2132, section 9.8, which has a server try it), each at
 /// its first mention; those it does not name after them, in the order they
-/// were in -- but the subnet mask before the router where the reply holds
-/// both (RFC 2132, section 3.3, a MUST a list does not lift): where the
-/// list's order puts the router first, the mask just before it.
+/// were in.
 fn ordered(reply: &mut Message, asked: &Message) {
     let wanted = asked
         .options
@@ -1591,20 +1589,7 @@ fn ordered(reply: &mut Message, asked: &Message) {
         .map(|(position, code)| (rank(code), position))
         .collect();
     ranked.sort_unstable();
-    let mut order: Vec<usize> = ranked.into_iter().map(|(_, position)| position).collect();
-    let codes: Vec<u8> = reply.options.codes().collect();
-    let at = |order: &[usize], code: u8| {
-        order
-            .iter()
-            .position(|position| codes.get(*position) == Some(&code))
-    };
-    if let (Some(mask), Some(router)) =
-        (at(&order, option::SUBNET_MASK), at(&order, option::ROUTER))
-        && router < mask
-    {
-        let taken = order.remove(mask);
-        order.insert(router, taken);
-    }
+    let order: Vec<usize> = ranked.into_iter().map(|(_, position)| position).collect();
     reply.options.reorder(&order);
 }
 
