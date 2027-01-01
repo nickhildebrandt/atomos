@@ -116,13 +116,13 @@ fn feed_said(load: &str, active: &str, result: &str, deactivated: u32) -> String
     format!("atomos-search-feed@0-992-36398.service {load} {active} {result} {deactivated}")
 }
 
+/// Verifies: M22.627. Technique: partition, systemd's states of a
+/// unit an instance of the feed can be in after the marking.
+/// Oracle: specification, `systemd.service(5)` and
+/// `org.freedesktop.systemd1(5)` (`Result=success` until a run
+/// fails; a unit collected is `not-found`).
 #[test]
 fn an_instance_serving_or_ended_successfully_holds() {
-    // M22.627. Technique: partition, systemd's states of a
-    // unit an instance of the feed can be in after the marking.
-    // Oracle: specification, `systemd.service(5)` and
-    // `org.freedesktop.systemd1(5)` (`Result=success` until a run
-    // fails; a unit collected is `not-found`).
     assert_eq!(
         fed(&feed_said("loaded", "active", "success", 0)),
         Ok(Fed::Serving)

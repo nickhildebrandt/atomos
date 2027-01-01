@@ -247,12 +247,18 @@ names it cannot see (roadmap M0.462). The traceability check (M0.131,
 CONTRIBUTING §7a) is two rules of the `lint` stage on the one reader of the
 trace: every test -- a libtest test, a `harness = false` target's test, a
 fuzz target -- names what it verifies, each id defined by the registry's
-books and in force and each technique by a name of CONTRIBUTING §7a rule
-6's table, or is a row of `ci/untraced-tests.tsv` (C-TRACE-1); and
+books and in force, each technique by a name of CONTRIBUTING §7a rule
+6's table and the one oracle that decides it by a word of rule 7's, or is
+a row of `ci/untraced-tests.tsv` (C-TRACE-1); and
 every requirement in force and met is verified, technique by technique as
 its row demands, by a test that names both, or the pair is a row of
 `ci/unverified-requirements.tsv` (C-TRACE-3). Both lists name exactly what is
-owed and only shrink: against its base each names no test and no pair its
+owed, and `cargo xtask build generated trace-lists` writes them from the crates,
+the specification, the registry's books and the lists before, by the
+computation the two rules hold them with: a test traced or a technique
+used leaves its list when it is written again, a row kept keeps its last
+day and its roadmap row, and a list is never mended by hand. Both only
+shrink: against its base each names no test and no pair its
 base's list does not, a subject never renamed (C-TRACE-12, a rule over the
 change), beside C-LISTS-1 and C-LISTS-2. The docbuild stage's doc tests,
 `cargo test --locked --doc --workspace`, are a cargo the driver starts

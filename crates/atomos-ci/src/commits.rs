@@ -936,7 +936,7 @@ mod tests {
                          Impact: maintainability\nFault-class: integration\nFound-by: review\n\
                          Should-find: review";
 
-    /// Verifies: M3.221, CLI-024 -- what the commit stage is handed is
+    /// Verifies: M3.221, CLI-024. What the commit stage is handed is
     /// named by its flag, never told apart by what the word names.
     /// Technique: partition -- a message's file that is missing, a range
     /// that is also a file's name, words of neither form; round trip of

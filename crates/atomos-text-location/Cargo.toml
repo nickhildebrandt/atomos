@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Where something is in a text, the one place type every reader of a text format names (C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value"
+description = "Where something is in a text, the one place type every reader of a text format names (rule C-REFUSALS-1): a line and a column in characters for the person who has the file open, a byte offset and a stretch of bytes for the program, and the index of a text's lines that says the one as the other; and the kind of a value a type refused, which a refusal names in place of the value"
 
 [package.metadata.atomos]
 domain = "foundation"

@@ -1190,13 +1190,13 @@ fn a_member_s_pods_ask_the_resolver_it_runs_itself_or_nobody() {
 }
 
 /// Verifies: REQ-SEC-236
+/// Technique: partition of the senders of a member's cluster ports
+/// through the provider of their network, whose clients are kept apart
+/// (Q-492): each other member, and nobody else. Oracle: decision 0148,
+/// "from that member's address alone" -- the openings' own narrowing,
+/// carried over as the backup's and the failover's are (Q-454, 0128).
 #[test]
 fn a_member_s_ports_are_let_through_by_the_router_from_the_other_members_alone() {
-    // Technique: partition of the senders of a member's cluster ports
-    // through the provider of their network, whose clients are kept apart
-    // (Q-492): each other member, and nobody else. Oracle: decision 0148,
-    // "from that member's address alone" -- the openings' own narrowing,
-    // carried over as the backup's and the failover's are (Q-454, 0128).
     let files = members();
     let router = files[1].replace(
         "    address: 10.9.1.12\n",

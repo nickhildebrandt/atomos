@@ -862,7 +862,7 @@ fn a_release_the_snapshot_keeps_no_record_of_is_believed_from_its_own_manifest()
     );
 }
 
-/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Verifies: CLI-060. As amended for `cargo xtask` (2026-12-29).
 /// Technique: scenario -- an install rehearsed in a home that holds none.
 /// Oracle: specification -- each act said, nothing copied, written or
 /// asked of cargo or systemctl, and 0.

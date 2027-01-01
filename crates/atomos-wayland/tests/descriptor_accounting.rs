@@ -339,7 +339,7 @@ fn a_client_that_reads_nothing_is_passed_a_message_s_worth_and_ended_past_what_m
     );
 }
 
-/// Verifies: R22.64 (review inflightdescriptors2, finding 2). Technique:
+/// Verifies: R22.64. (review inflightdescriptors2, finding 2). Technique:
 /// scenario -- a client in lockstep, answered at every turn. Oracle: the
 /// tables it asked for, every one told.
 ///
@@ -377,7 +377,7 @@ fn a_client_answered_at_every_turn_that_reads_all_is_passed_without_end() {
     assert_eq!(tables_told(&mut client), asked);
 }
 
-/// Verifies: R22.64 (the coordinator's ruling of 2026-12-30 16:50: the
+/// Verifies: R22.64. (the coordinator's ruling of 2026-12-30 16:50: the
 /// bound per holder, served and kept connections together, and room held
 /// for the shell's roles). Technique: scenario. Oracle: the bounds'
 /// figures, `passing::HOLDER_UNREAD`; what each client is told.

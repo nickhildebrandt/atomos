@@ -2504,8 +2504,6 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
 /// a find said by status 4, and nothing found the second time -- and a
 /// command line out of its form refused with 3, a record that cannot be
 /// written with 1.
-///
-/// Verifies: C-FUZZ-10.
 #[test]
 fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     let fixture = Fixture::new(TOOLS);

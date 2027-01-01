@@ -249,7 +249,7 @@ fn results() {
     assert!(own.connection().unregister_object(registration).is_ok());
 }
 
-/// Verifies: R21.6 (a hung provider and an absent one held to the shell's
+/// Verifies: R21.6. (a hung provider and an absent one held to the shell's
 /// deadline). Technique: state transition (a helper that says it is ready,
 /// reads and never answers; one that never says it is ready; one that is
 /// not there). Oracle: specification (decision 0262 point 6: a provider
@@ -347,7 +347,7 @@ fn started_for_a_search() {
 /// none, or none where it was not asked.
 type Replied = Option<Result<Answer, Failure>>;
 
-/// Verifies: R21.6 (a hung provider held to the shell's deadline).
+/// Verifies: R21.6. (a hung provider held to the shell's deadline).
 /// Technique: state transition (queries of one call, while helpers that
 /// say they are ready and never answer hold them in turn). Oracle:
 /// specification (decision 0262 point 6; M22.52's "the front answers the

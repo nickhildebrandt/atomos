@@ -273,15 +273,24 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
     (out.status.success(), score, said)
 }
 
-/// STD-SEC-32 (Q-091) -- each daemon of a package's atomos
+/// Verifies: STD-SEC-32, C-HARDENING-23. Technique: partition (three
+/// classes of the daemons a router with a radio, Bluetooth and a pool runs,
+/// not every daemon atomos enables: a package's unit under atomos's
+/// drop-in -- `NetworkManager.service`, `wpa_supplicant.service`,
+/// `bluetooth.service`, `smartmontools.service` and `zfs-zed.service` --
+/// which passes; Debian's unit alone, each of those five and Debian's
+/// `kea-dhcp4-server.service` and `unbound.service`, which is refused; and
+/// atomos's own unit in Debian's place, `atomos-kea@private.service` and
+/// `unbound.service`, which passes), boundary (at the ceiling and one tenth
+/// under it). Oracle: reference (`systemd-analyze security --offline`,
+/// systemd 257's own score).
+///
+/// Q-091 -- each daemon of a package's atomos
 /// hardens scores at the ceiling its walls derive: Debian's unit and the
 /// drop-in over it, as the build writes the drop-in where the package's
 /// unit is unpacked, and Debian's unit alone above it, so that a drop-in
 /// that did not apply fails; Kea and the resolver, in units of atomos's own
-/// in place of Debian's, under the ceiling each says. Technique: each
-/// daemon a router with a radio, Bluetooth and a pool runs. Oracle:
-/// `systemd-analyze security --offline`, systemd 257's own score, at the
-/// ceiling and one tenth under it.
+/// in place of Debian's, under the ceiling each says.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 #[expect(

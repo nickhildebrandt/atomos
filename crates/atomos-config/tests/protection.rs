@@ -441,11 +441,11 @@ fn matrix_of(name: &str, config: &Config) -> Matrix {
 }
 
 /// Verifies: REQ-FIREWALL-72. Technique: exhaustive over the layers.
+/// Oracle: research network-isolation §7.1's column heads for the nine
+/// a flow passes, and the four the machine holds whole by their usual
+/// short names -- each its own, so that a column says one layer.
 #[test]
 fn every_layer_is_written_by_its_own_abbreviation_as_research_writes_it() {
-    // Oracle: research network-isolation §7.1's column heads for the nine
-    // a flow passes, and the four the machine holds whole by their usual
-    // short names -- each its own, so that a column says one layer.
     let written: Vec<&str> = Layer::ALL
         .iter()
         .map(|layer| layer.abbreviation())
@@ -460,13 +460,13 @@ fn every_layer_is_written_by_its_own_abbreviation_as_research_writes_it() {
 }
 
 /// Verifies: REQ-FIREWALL-72
+/// Class: C.
+/// Research network-isolation §7.1's fixed table: no class without a
+/// required layer, every layer one that acts on a flow, each once and in
+/// the matrix's column order. Technique: exhaustive over the classes
+/// (oracle: §7.1's table).
 #[test]
 fn every_class_requires_a_layer_and_names_each_once_in_the_order_of_a_flow_s_layers() {
-    // Class: C.
-    // Research network-isolation §7.1's fixed table: no class without a
-    // required layer, every layer one that acts on a flow, each once and in
-    // the matrix's column order. Technique: exhaustive over the classes
-    // (oracle: §7.1's table).
     for class in Class::ALL {
         let needs = class.needs();
         assert!(
@@ -492,12 +492,12 @@ fn every_class_requires_a_layer_and_names_each_once_in_the_order_of_a_flow_s_lay
 }
 
 /// Verifies: REQ-FIREWALL-72
+/// Class: T.
+/// §7.1's table, transcribed here independently of the code as the
+/// oracle: `R` required, `o` absent by design, `.` not asked. Technique:
+/// decision table, every cell.
 #[test]
 fn the_fixed_table_is_research_s_table_cell_for_cell() {
-    // Class: T.
-    // §7.1's table, transcribed here independently of the code as the
-    // oracle: `R` required, `o` absent by design, `.` not asked. Technique:
-    // decision table, every cell.
     const TABLE: [(&str, &str); 14] = [
         ("C1", "RRR.RRRR."),
         ("C2", "RRR.RR.RR"),
@@ -531,16 +531,16 @@ fn the_fixed_table_is_research_s_table_cell_for_cell() {
 }
 
 /// Verifies: REQ-FIREWALL-72, STD-SEC-50
+/// Class: T.
+/// Q-494: every layer configured correctly for every project -- no cell
+/// a class requires is left unaccounted for (§7.2's error: atomos's own
+/// fault); every present cell is held by one claim the machine derives,
+/// shown able to fail (Q-230); every gap is a finding the configuration
+/// raises for the same subject (decision 0154: one finding for the
+/// weakening). Technique: property over every configuration there is
+/// (oracle: the claims each derives and the findings each raises).
 #[test]
 fn every_configuration_s_matrix_is_whole_held_by_breakable_claims_and_its_gaps_are_its_findings() {
-    // Class: T.
-    // Q-494: every layer configured correctly for every project -- no cell
-    // a class requires is left unaccounted for (§7.2's error: atomos's own
-    // fault); every present cell is held by one claim the machine derives,
-    // shown able to fail (Q-230); every gap is a finding the configuration
-    // raises for the same subject (decision 0154: one finding for the
-    // weakening). Technique: property over every configuration there is
-    // (oracle: the claims each derives and the findings each raises).
     let mut contradictions = Vec::new();
     for (name, config) in by_name() {
         let claims = derive(&config);
@@ -592,16 +592,16 @@ fn every_configuration_s_matrix_is_whole_held_by_breakable_claims_and_its_gaps_a
 }
 
 /// Verifies: REQ-FIREWALL-72
+/// Class: T.
+/// M5.270: the kernel hands the port's packet sockets a VLAN's frame
+/// before the VLAN's interface, so that nothing of the stack's stands
+/// between a host on the VLAN and the DHCP server of the network the
+/// port carries untagged; the ingress cell of that flow is held by the
+/// claim that the server hears it not. The other way round, and where
+/// the machine is not bound, the program's own. Technique: example of
+/// the gateway, bound and unbound (oracle: measurement 0487).
 #[test]
 fn a_vlan_s_flow_to_the_network_untagged_on_its_port_is_held_by_that_network_s_server_deaf_to_it() {
-    // Class: T.
-    // M5.270: the kernel hands the port's packet sockets a VLAN's frame
-    // before the VLAN's interface, so that nothing of the stack's stands
-    // between a host on the VLAN and the DHCP server of the network the
-    // port carries untagged; the ingress cell of that flow is held by the
-    // claim that the server hears it not. The other way round, and where
-    // the machine is not bound, the program's own. Technique: example of
-    // the gateway, bound and unbound (oracle: measurement 0487).
     let ingress = |config: &Config, flow: &str| -> Option<String> {
         let held = matrix_of("gateway", config);
         let row = held
@@ -639,16 +639,16 @@ fn a_vlan_s_flow_to_the_network_untagged_on_its_port_is_held_by_that_network_s_s
 }
 
 /// Verifies: REQ-FIREWALL-72, REQ-NET-56
+/// Class: T.
+/// Q-494: the matrix of every topology built is whole and without a
+/// gap the configuration writes; the one gap the wiring opens -- C11's
+/// admission and firewall on each network served through one socket,
+/// which a switch atomos does not run holds -- is on every router.
+/// Technique: exhaustive over the built topologies (oracle: §7.2, "the
+/// default project of every topology class: no gap", as M5.285 amends
+/// it for the wiring; Q-446).
 #[test]
 fn a_built_topology_s_machine_has_no_gap_but_the_wiring_s() {
-    // Class: T.
-    // Q-494: the matrix of every topology built is whole and without a
-    // gap the configuration writes; the one gap the wiring opens -- C11's
-    // admission and firewall on each network served through one socket,
-    // which a switch atomos does not run holds -- is on every router.
-    // Technique: exhaustive over the built topologies (oracle: §7.2, "the
-    // default project of every topology class: no gap", as M5.285 amends
-    // it for the wiring; Q-446).
     let configurations = by_name();
     for topology in TOPOLOGIES {
         let Built::Booted(fixture) = topology.built else {
@@ -766,13 +766,13 @@ fn the_link_s_control_plane_is_a_gap_at_the_switch_whatever_one_socket_carries_a
 }
 
 /// Verifies: REQ-FIREWALL-72
+/// Class: T.
+/// The matrix each project's machine makes, printed as `atomos doc
+/// protection` prints it, one golden copy for each project. Technique:
+/// golden comparison (oracle: the copies, each read as a diff when
+/// blessed).
 #[test]
 fn the_matrix_of_every_configuration_is_its_golden_copy() {
-    // Class: T.
-    // The matrix each project's machine makes, printed as `atomos doc
-    // protection` prints it, one golden copy for each project. Technique:
-    // golden comparison (oracle: the copies, each read as a diff when
-    // blessed).
     let mut projects: BTreeMap<String, String> = BTreeMap::new();
     for (name, config) in by_name() {
         // A block a module's page shows is named by its page and line.
@@ -1599,13 +1599,13 @@ fn chapter() -> String {
 }
 
 /// Verifies: REQ-FIREWALL-72
+/// Class: C.
+/// Research network-isolation §7.5: the chapter "How atomos protects each
+/// network", its table and what each weakening opens generated from the
+/// matrix's code, never written by hand. Technique: golden comparison
+/// (oracle: the chapter generated above).
 #[test]
 fn the_manual_s_chapter_is_the_one_the_matrix_s_code_makes() {
-    // Class: C.
-    // Research network-isolation §7.5: the chapter "How atomos protects each
-    // network", its table and what each weakening opens generated from the
-    // matrix's code, never written by hand. Technique: golden comparison
-    // (oracle: the chapter generated above).
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../manual/src/concepts/how-atomos-protects-each-network.md");
     atomos_testkit::golden::held(path, chapter());

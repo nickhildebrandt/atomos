@@ -2103,7 +2103,7 @@ const COSTLIEST_PAIR: usize = 40;
 /// five reads in a build for release, fewer in one for tests.
 const COSTLIEST_ROUNDS: usize = 8;
 
-/// Verifies: R22.33 (F-14: what bounds one dispatch). Technique: boundary
+/// Verifies: R22.33. (F-14: what bounds one dispatch). Technique: boundary
 /// -- a client that fills every read with the costliest requests it can
 /// send, two reads at a time. Oracle: specification -- one dispatch reads
 /// it once (`atomos_wayland_server::bounds::READS`), so that two reads

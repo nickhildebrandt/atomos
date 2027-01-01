@@ -15,31 +15,35 @@
 //! A test is what a file of the target registers, named by its string:
 //! `Trial::test("<name>", <runner>)`, `Test::new("<name>", <runner>)`,
 //! `Test { name: "<name>", body: <runner>, .. }`, a call `<wrapper>("<name>",
-//! <runner>)` of a function of the target or of a crate's library that
-//! hands its first parameter to one of the first two, or a row `("<name>",
-//! <runner>)` of a table -- a constant's, a static's or a binding's array
-//! whose type, or one of whose rows, names its runners function pointers,
-//! `fn(..)` or a name the target gives that type. A file is read once
-//! however often it is declared. Its trace is the documentation of the
-//! function the runner names by its path: from `crate`, `self` or `super`,
-//! the function of that name in that one module; else the function of that
-//! name in the module the path's leading segments end in, or, for a bare
-//! name, in the registering module, else the one function of that name in
-//! the target. A runner that is a closure, or a path no one function
-//! answers, has no documentation to carry its trace. A registration whose
-//! name is no string literal is a finding, since the suite cannot name its
-//! test -- unless the name is handed on: in the body of a wrapper, whose
-//! caller names the test, or of a function that names a table, whose rows
-//! do. A target whose root the tree does not hold is a finding; one whose
-//! files register none is one test, its `main`, named as the target is.
+//! <runner>)` of a function of the target or of a crate's library, or of a
+//! closure a binding of the target holds, that hands its first parameter to one
+//! of the first two, or a row `("<name>", <runner>)` of a table -- a
+//! constant's, a static's or a binding's array, or one a statement begins and a
+//! method's call follows, whose type, or one of whose rows, names its runners
+//! function pointers, `fn(..)` or a name the target gives a type that holds
+//! one, an alias or a structure. A name is a string, or a constant of the
+//! target that holds one, `const <NAME>: &str = "<name>";`, where no other
+//! constant of its name holds another. A file is read once however often it is
+//! declared. Its trace is the documentation of the function the runner names by
+//! its path: from `crate`, `self` or `super`, the function of that name in that
+//! one module; else the function of that name in the module the path's leading
+//! segments end in, or, for a bare name, in the registering module, else the
+//! one function of that name in the target. A runner that is a closure, or a
+//! path no one function answers, has no documentation to carry its trace. A
+//! registration whose name is neither is a finding, since the suite cannot name
+//! its test -- unless the name is handed on: the parameter a wrapper is handed,
+//! whose caller names the test, or, in the body of a function that names a
+//! table, holds one that a statement begins, is handed a runner or is mapped
+//! over a collection, `.map(trial)`, a binding, its field or its copy, `name`,
+//! `test.name` or `name.clone()`, which the rows name. A target whose root the
+//! tree does not hold is a finding; one whose files register none is one test,
+//! its `main`, named as the target is.
 
 use std::collections::{BTreeMap, BTreeSet};
-
 use std::sync::Arc;
 
-use crate::flat::{Delimiter, Stream, Token, Tokens};
-
 use super::suite::{Said, Test, attributed, streams};
+use crate::flat::{Delimiter, Stream, Token, Tokens};
 use crate::manifests::toml_of;
 use crate::syntax::{is_punct, is_rust, lexed, place, string_value, unraw};
 use crate::testing::function_at;
@@ -293,6 +297,40 @@ struct Registered {
     runner: Option<Vec<String>>,
 }
 
+/// What the files of a target say of how they register their tests, read
+/// before their registrations are.
+struct Known {
+    /// The functions, and the closures bindings hold, that register a test
+    /// by the name they are handed.
+    wrappers: BTreeSet<String>,
+    /// The names the target gives a type that holds a function pointer.
+    aliases: BTreeSet<String>,
+    /// The tables of tests, by the name of the item or binding.
+    tables: BTreeSet<String>,
+    /// The constants that hold a test's name, and the name each holds:
+    /// none where two constants of one name hold two.
+    names: BTreeMap<String, Option<String>>,
+    /// The functions handed to a method by their names, `.map(trial)`:
+    /// each handed its rows by the collection it is mapped over.
+    mapped: BTreeSet<String>,
+}
+
+impl Known {
+    /// The constant `constant`, which holds the test's name `test`: a name
+    /// two constants give two tests names neither.
+    fn name(&mut self, constant: String, test: String) {
+        match self.names.get(&constant) {
+            Some(Some(held)) if *held != test => {
+                self.names.insert(constant, None);
+            }
+            Some(_) => {}
+            None => {
+                self.names.insert(constant, Some(test));
+            }
+        }
+    }
+}
+
 /// The parts of the tokens within a group, `tokens`, separated by commas,
 /// a trailing comma beginning none.
 fn arguments(tokens: Stream<'_>) -> Vec<Vec<Token<'_>>> {
@@ -338,28 +376,88 @@ fn path(tokens: &[Token<'_>]) -> Option<Vec<String>> {
 }
 
 /// The registration whose arguments are `name` and `runner`, where `name`
-/// is a string literal; else the place where a name was looked for.
-fn registered(name: &[Token<'_>], runner: &[Token<'_>]) -> Result<Registered, (usize, usize)> {
+/// is a string literal or a constant among `names` that holds one, the
+/// one of its name; else the place where a name was looked for.
+fn registered(
+    name: &[Token<'_>],
+    runner: &[Token<'_>],
+    names: &BTreeMap<String, Option<String>>,
+) -> Result<Registered, (usize, usize)> {
     match name {
-        [literal] => string_value(literal)
+        [only] => string_value(only)
+            .or_else(|| match only {
+                Token::Ident(word) => names.get(&unraw(word)).cloned().flatten(),
+                _ => None,
+            })
             .map(|name| Registered {
                 name,
-                place: place(literal.span()),
+                place: place(only.span()),
                 runner: path(runner),
             })
-            .ok_or_else(|| place(literal.span())),
+            .ok_or_else(|| place(only.span())),
         [first, ..] => Err(place(first.span())),
         [] => Err(runner.first().map_or((0, 0), |token| place(token.span()))),
     }
 }
 
-/// The functions `stream` defines that register a test by the name they
-/// are handed: a function whose first parameter is the name a
-/// `Trial::test(..)` or `Test::new(..)` of its body is given -- `fn
-/// test(name: &'static str, body: fn()) -> Test { Test::new(name, body) }`.
+/// Whether a `Trial::test(..)` or `Test::new(..)` of `tokens`, at any
+/// depth, is given the name `first`.
+fn constructs_with(tokens: &[Token<'_>], first: &str) -> bool {
+    let named = |tokens: &[Token<'_>]| {
+        constructions(tokens).iter().any(
+            |(name, _)| matches!(name.as_slice(), [Token::Ident(word)] if word.as_str() == first),
+        )
+    };
+    named(tokens)
+        || tokens.iter().any(|token| match token {
+            Token::Group(group) => streams(group.stream())
+                .iter()
+                .any(|(tokens, _)| named(tokens)),
+            _ => false,
+        })
+}
+
+/// The closure a binding of `stream` holds whose statement begins at `at`:
+/// its name, its first parameter and its statement from the closure on --
+/// `let <name> = |<first>: ..| ..;`.
+fn closure_at<'s, 'a>(
+    stream: &'s [Token<'a>],
+    at: usize,
+) -> Option<(String, String, &'s [Token<'a>])> {
+    let (Some(Token::Ident(keyword)), Some(Token::Ident(name))) =
+        (stream.get(at), stream.get(at + 1))
+    else {
+        return None;
+    };
+    let Some(Token::Ident(first)) = stream.get(at + 4) else {
+        return None;
+    };
+    if keyword != "let" || !is_punct(stream.get(at + 2), '=') || !is_punct(stream.get(at + 3), '|')
+    {
+        return None;
+    }
+    let statement = &stream[at + 3..];
+    let end = statement
+        .iter()
+        .position(|token| is_punct(Some(token), ';'))
+        .unwrap_or(statement.len());
+    Some((unraw(name), unraw(first), &statement[..end]))
+}
+
+/// The functions `stream` defines, and the closures its bindings hold,
+/// that register a test by the name they are handed: one whose first
+/// parameter is the name a `Trial::test(..)` or `Test::new(..)` of its body
+/// is given -- `fn test(name: &'static str, body: fn()) -> Test {
+/// Test::new(name, body) }`, `let trial = |name: &'static str, body: fn()|
+/// Trial::test(name, body);`.
 fn wrappers(stream: &[Token<'_>]) -> Vec<String> {
     let mut found = Vec::new();
     for at in 0..stream.len() {
+        if let Some((name, first, statement)) = closure_at(stream, at)
+            && constructs_with(statement, &first)
+        {
+            found.push(name);
+        }
         let (Some(Token::Ident(keyword)), Some(Token::Ident(name))) =
             (stream.get(at), stream.get(at + 1))
         else {
@@ -378,19 +476,13 @@ fn wrappers(stream: &[Token<'_>]) -> Vec<String> {
         let Some(body) = stream[at + 2..]
             .iter()
             .take_while(|token| !is_punct(Some(token), ';'))
-            .find_map(|token| match token {
-                Token::Group(group) if group.delimiter() == Delimiter::Brace => Some(group),
-                _ => None,
+            .find(|token| {
+                matches!(token, Token::Group(group) if group.delimiter() == Delimiter::Brace)
             })
         else {
             continue;
         };
-        let forwards = streams(body.stream()).iter().any(|(tokens, _)| {
-            constructions(tokens).iter().any(
-                |(name, _)| matches!(name.as_slice(), [Token::Ident(word)] if word.as_str() == first.as_str()),
-            )
-        });
-        if forwards {
+        if constructs_with(std::slice::from_ref(body), first.as_str()) {
             found.push(unraw(name));
         }
     }
@@ -422,18 +514,18 @@ fn constructions<'a>(stream: &[Token<'a>]) -> Vec<Entry<'a>> {
     found
 }
 
-/// The tests `stream` registers, given the functions that register a test
-/// by the name they are handed, `wrappers`, and the target's names of a
-/// function pointer's type, `aliases`; and the place of each
-/// `Trial::test(..)` or `Test::new(..)` whose name is no string literal.
-fn registrations(
-    stream: &[Token<'_>],
-    wrappers: &BTreeSet<String>,
-    aliases: &BTreeSet<String>,
-) -> Vec<Result<Registered, (usize, usize)>> {
+/// The tests `stream` registers, given what its target's files say,
+/// `known`; and the place of each registration whose name is no string
+/// literal, nor a constant that holds one.
+fn registrations(stream: &[Token<'_>], known: &Known) -> Vec<Result<Registered, (usize, usize)>> {
     let mut found: Vec<Result<Registered, (usize, usize)>> = constructions(stream)
         .iter()
-        .map(|(name, runner)| registered(name, runner))
+        .map(|(name, runner)| registered(name, runner, &known.names))
+        .chain(
+            inline(stream, &known.aliases)
+                .iter()
+                .map(|(name, runner)| registered(name, runner, &known.names)),
+        )
         .collect();
     for (at, token) in stream.iter().enumerate() {
         let Token::Ident(word) = token else {
@@ -442,7 +534,7 @@ fn registrations(
         let before = |back: usize| at.checked_sub(back).and_then(|before| stream.get(before));
         // A call, not the wrapper's definition, a method's call or a
         // construction counted above.
-        if wrappers.contains(&unraw(word))
+        if known.wrappers.contains(&unraw(word))
             && !matches!(before(1), Some(Token::Ident(keyword)) if keyword == "fn")
             && !is_punct(before(1), '.')
             && (at < 2
@@ -452,9 +544,11 @@ fn registrations(
             && called.delimiter() == Delimiter::Parenthesis
             && let [name, runner, ..] = arguments(called.stream()).as_slice()
         {
-            found.push(registered(name, runner));
+            found.push(registered(name, runner, &known.names));
         }
+        // A structure's literal, not its definition.
         if word == "Test"
+            && !matches!(before(1), Some(Token::Ident(keyword)) if keyword == "struct")
             && let Some(Token::Group(fields)) = stream.get(at + 1)
             && fields.delimiter() == Delimiter::Brace
         {
@@ -470,11 +564,18 @@ fn registrations(
                 })
             };
             if let Some(named) = field("name") {
-                found.push(registered(&named, &field("body").unwrap_or_default()));
+                found.push(registered(
+                    &named,
+                    &field("body").unwrap_or_default(),
+                    &known.names,
+                ));
             }
         }
-        if let Some((_, rows)) = table_at(stream, at, aliases) {
-            found.extend(rows.iter().map(|(name, runner)| registered(name, runner)));
+        if let Some((_, rows)) = table_at(stream, at, &known.aliases) {
+            found.extend(
+                rows.iter()
+                    .map(|(name, runner)| registered(name, runner, &known.names)),
+            );
         }
     }
     found
@@ -523,10 +624,21 @@ fn table_at<'a>(
             Token::Group(group) if group.delimiter() == Delimiter::Bracket => Some(group.stream()),
             _ => None,
         })?;
-    // Each row a tuple of its own, an element of the array: a group after
-    // a call's name is the call's arguments.
+    let rows = rows(value);
+    let typed = names_a_runner(&statement[..equals], aliases)
+        || rows
+            .iter()
+            .any(|(_, runner)| names_a_runner(runner, aliases));
+    typed.then(|| (unraw(name), rows))
+}
+
+/// The rows `("<name>", <runner>)` of the array whose elements are
+/// `value`: each row a tuple of two, an element of the array, its name a
+/// literal or a word, which a constant may hold -- a group after a call's
+/// name is the call's arguments.
+fn rows<'a>(value: Stream<'a>) -> Vec<Entry<'a>> {
     let elements: Vec<Token<'a>> = value.into_iter().collect();
-    let rows: Vec<Entry<'a>> = elements
+    elements
         .iter()
         .enumerate()
         .filter_map(|(index, row)| match row {
@@ -537,7 +649,9 @@ fn table_at<'a>(
                         .is_none_or(|before| is_punct(elements.get(before), ',')) =>
             {
                 match <[Vec<Token<'a>>; 2]>::try_from(arguments(row.stream())) {
-                    Ok([name, runner]) if matches!(name.as_slice(), [Token::Literal(_)]) => {
+                    Ok([name, runner])
+                        if matches!(name.as_slice(), [Token::Literal(_) | Token::Ident(_)]) =>
+                    {
                         Some((name, runner))
                     }
                     _ => None,
@@ -545,27 +659,118 @@ fn table_at<'a>(
             }
             _ => None,
         })
-        .collect();
-    let typed = names_a_runner(&statement[..equals], aliases)
-        || rows
-            .iter()
-            .any(|(_, runner)| names_a_runner(runner, aliases));
-    typed.then(|| (unraw(name), rows))
+        .collect()
+}
+
+/// The rows of the tables of `stream` that no item or binding holds: each
+/// an array that begins a statement and a method's call follows, `[("<name>",
+/// <runner>), ..].into_iter()`, one of whose rows names its runner a
+/// function pointer, among them the target's `aliases`.
+fn inline<'a>(stream: &[Token<'a>], aliases: &BTreeSet<String>) -> Vec<Entry<'a>> {
+    let mut found = Vec::new();
+    for (at, token) in stream.iter().enumerate() {
+        if let Token::Group(group) = token
+            && group.delimiter() == Delimiter::Bracket
+            && is_punct(stream.get(at + 1), '.')
+            && at
+                .checked_sub(1)
+                .is_none_or(|before| is_punct(stream.get(before), ';'))
+        {
+            let rows = rows(group.stream());
+            if rows
+                .iter()
+                .any(|(_, runner)| names_a_runner(runner, aliases))
+            {
+                found.extend(rows);
+            }
+        }
+    }
+    found
+}
+
+/// The places of the `Trial::test(..)` and `Test::new(..)` of `tokens`, at
+/// any depth, whose name is handed on: the parameter `first`, where one is
+/// named; else a binding, `name`, its field, `test.name`, or its copy,
+/// `name.clone()` -- never a name made in place, which is the suite's to
+/// read.
+fn forwarded(tokens: &[Token<'_>], first: Option<&str>) -> Vec<(usize, usize)> {
+    let mut read = vec![tokens.to_vec()];
+    for token in tokens {
+        if let Token::Group(group) = token {
+            read.extend(
+                streams(group.stream())
+                    .into_iter()
+                    .map(|(tokens, _)| tokens),
+            );
+        }
+    }
+    let handed = |name: &[Token<'_>]| match (name, first) {
+        ([Token::Ident(word)], Some(first)) => word.as_str() == first,
+        ([Token::Ident(_)], None) => true,
+        ([Token::Ident(_), dot, Token::Ident(_)], None) => is_punct(Some(dot), '.'),
+        // A binding's copy: `name.clone()`, `name.to_owned()`.
+        (
+            [
+                Token::Ident(_),
+                dot,
+                Token::Ident(copied),
+                Token::Group(called),
+            ],
+            None,
+        ) => {
+            is_punct(Some(dot), '.')
+                && ["clone", "to_owned", "to_string"].contains(&copied.as_str())
+                && called.stream().into_iter().next().is_none()
+        }
+        _ => false,
+    };
+    read.iter()
+        .flat_map(|tokens| constructions(tokens))
+        .filter(|(name, _)| handed(name))
+        .filter_map(|(name, _)| name.first().map(|token| place(token.span())))
+        .collect()
+}
+
+/// The functions `stream` hands a collection's method by their names:
+/// `.map(trial)`, `.flat_map(trials)`, `.filter_map(trial)`.
+fn mapped(stream: &[Token<'_>]) -> Vec<String> {
+    let mut found = Vec::new();
+    for at in 1..stream.len() {
+        if let (Some(Token::Ident(method)), Some(Token::Group(called))) =
+            (stream.get(at), stream.get(at + 1))
+            && is_punct(stream.get(at - 1), '.')
+            && ["map", "flat_map", "filter_map"].contains(&method.as_str())
+            && called.delimiter() == Delimiter::Parenthesis
+            && let [Token::Ident(function)] = called.stream().into_iter().collect::<Vec<_>>()[..]
+        {
+            found.push(unraw(&function));
+        }
+    }
+    found
+}
+
+/// The names of the tables of tests whose items or bindings `stream`
+/// holds, its target's `aliases` read.
+fn tables(stream: &[Token<'_>], aliases: &BTreeSet<String>) -> Vec<String> {
+    (0..stream.len())
+        .filter_map(|at| table_at(stream, at, aliases).map(|(name, _)| name))
+        .collect()
 }
 
 /// The places of the registrations of `stream` whose names are no string
-/// literals but are handed on: each in the body of a function among
-/// `wrappers`, which registers the name its caller hands it, or of a
-/// function that names a table among `tables` and so registers its rows'
-/// names. The target's `aliases` read the tables of those bodies.
-fn handed_on(
-    stream: &[Token<'_>],
-    wrappers: &BTreeSet<String>,
-    tables: &BTreeSet<String>,
-    aliases: &BTreeSet<String>,
-) -> BTreeSet<(usize, usize)> {
+/// literals but are handed on: each in the body of a wrapper among
+/// `known`'s, a function or a binding's closure, which registers the name
+/// its caller hands it, or of a function that names one of `known`'s
+/// tables, holds a table that a statement begins, is handed a runner or
+/// is mapped over a collection, and so registers its rows' names.
+fn handed_on(stream: &[Token<'_>], known: &Known) -> BTreeSet<(usize, usize)> {
     let mut places = BTreeSet::new();
     for at in 0..stream.len() {
+        if let Some((name, first, statement)) = closure_at(stream, at)
+            && known.wrappers.contains(&name)
+        {
+            places.extend(forwarded(statement, Some(&first)));
+        }
         let (Some(Token::Ident(keyword)), Some(Token::Ident(name))) =
             (stream.get(at), stream.get(at + 1))
         else {
@@ -574,25 +779,44 @@ fn handed_on(
         if keyword != "fn" {
             continue;
         }
-        let Some(body) = stream[at + 2..]
+        let Some((body, group)) = stream[at + 2..]
             .iter()
             .take_while(|token| !is_punct(Some(token), ';'))
             .find_map(|token| match token {
-                Token::Group(group) if group.delimiter() == Delimiter::Brace => Some(group),
+                Token::Group(group) if group.delimiter() == Delimiter::Brace => {
+                    Some((token, group))
+                }
                 _ => None,
             })
         else {
             continue;
         };
-        if !wrappers.contains(&unraw(name)) && !names_one(body.stream(), tables) {
-            continue;
-        }
-        for (tokens, _) in streams(body.stream()) {
-            for registration in registrations(&tokens, wrappers, aliases) {
-                if let Err(place) = registration {
-                    places.insert(place);
+        // Its parameters: a function handed its tests' runners, as a table
+        // of names and runners whose rows its callers' tables write, hands
+        // on their names.
+        let parameters = stream[at + 2..]
+            .iter()
+            .take_while(|token| !is_punct(Some(token), ';'))
+            .find_map(|token| match token {
+                Token::Group(group) if group.delimiter() == Delimiter::Parenthesis => {
+                    Some(group.stream().into_iter().collect::<Vec<_>>())
                 }
-            }
+                _ => None,
+            })
+            .unwrap_or_default();
+        let handed = names_a_runner(&parameters, &known.aliases);
+        let tabled = names_one(group.stream(), &known.tables)
+            || streams(group.stream())
+                .iter()
+                .any(|(tokens, _)| !inline(tokens, &known.aliases).is_empty());
+        let body = std::slice::from_ref(body);
+        if handed || tabled || known.mapped.contains(&unraw(name)) {
+            places.extend(forwarded(body, None));
+        }
+        if known.wrappers.contains(&unraw(name))
+            && let Some(Token::Ident(first)) = parameters.first()
+        {
+            places.extend(forwarded(body, Some(first.as_str())));
         }
     }
     places
@@ -624,23 +848,82 @@ fn names_a_runner(tokens: &[Token<'_>], aliases: &BTreeSet<String>) -> bool {
     })
 }
 
-/// The names `stream` gives a function pointer's type, `type <name> =
-/// fn(..)`.
+/// The names `stream` gives a type that holds a function pointer, at any
+/// depth: `type <name> = fn(..)`, a tuple of a test's name and its runner,
+/// `type Named = (&'static str, fn(&Path))`, and a structure with a field
+/// of one, `struct Test { name: &'static str, body: fn() }`.
 fn aliases(stream: &[Token<'_>]) -> Vec<String> {
-    stream
-        .windows(4)
-        .filter_map(|window| match window {
-            [
-                Token::Ident(keyword),
-                Token::Ident(name),
-                equals,
-                Token::Ident(pointer),
-            ] if keyword == "type" && is_punct(Some(equals), '=') && pointer == "fn" => {
-                Some(unraw(name))
-            }
-            _ => None,
-        })
-        .collect()
+    let mut found = Vec::new();
+    for at in 0..stream.len() {
+        let (Some(Token::Ident(keyword)), Some(Token::Ident(name))) =
+            (stream.get(at), stream.get(at + 1))
+        else {
+            continue;
+        };
+        let defined: Vec<Token<'_>> = if keyword == "type" && is_punct(stream.get(at + 2), '=') {
+            stream[at + 3..]
+                .iter()
+                .take_while(|token| !is_punct(Some(token), ';'))
+                .copied()
+                .collect()
+        } else if keyword == "struct" {
+            // Its fields, a brace's or a tuple's, past its generics.
+            stream[at + 2..]
+                .iter()
+                .take_while(|token| !is_punct(Some(token), ';'))
+                .find_map(|token| match token {
+                    Token::Group(group) if group.delimiter() != Delimiter::Bracket => {
+                        Some(group.stream().into_iter().collect())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_default()
+        } else {
+            continue;
+        };
+        if names_a_runner(&defined, &BTreeSet::new()) {
+            found.push(unraw(name));
+        }
+    }
+    found
+}
+
+/// The constants of `stream` that hold a test's name, each with the name:
+/// `const <NAME>: &str = "<name>";`.
+fn named(stream: &[Token<'_>]) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    for at in 0..stream.len() {
+        let (Some(Token::Ident(keyword)), Some(Token::Ident(name))) =
+            (stream.get(at), stream.get(at + 1))
+        else {
+            continue;
+        };
+        if keyword != "const" || !is_punct(stream.get(at + 2), ':') {
+            continue;
+        }
+        let statement: Vec<&Token<'_>> = stream[at + 3..]
+            .iter()
+            .take_while(|token| !is_punct(Some(token), ';'))
+            .collect();
+        let Some(equals) = statement
+            .iter()
+            .position(|token| is_punct(Some(token), '='))
+        else {
+            continue;
+        };
+        // A string's type alone: `&str` or `&'static str`, no array's.
+        let typed = &statement[..equals];
+        if typed
+            .iter()
+            .any(|token| matches!(token, Token::Ident(word) if word == "str"))
+            && !typed.iter().any(|token| matches!(token, Token::Group(_)))
+            && let [value] = &statement[equals + 1..]
+            && let Some(test) = string_value(value)
+        {
+            found.push((unraw(name), test));
+        }
+    }
+    found
 }
 
 /// The function `runner`, registered in the module `modules`, names among
@@ -741,9 +1024,13 @@ pub(super) fn tests(
     for target in targets(tree, rule) {
         let files = modules(tree, &target.root, rule);
         let mut functions: BTreeMap<String, Vec<Function>> = BTreeMap::new();
-        let mut forwarding = shared.clone();
-        let mut pointers = BTreeSet::new();
-        let mut tabled = BTreeSet::new();
+        let mut known = Known {
+            wrappers: shared.clone(),
+            aliases: BTreeSet::new(),
+            tables: BTreeSet::new(),
+            names: BTreeMap::new(),
+            mapped: BTreeSet::new(),
+        };
         let read: Vec<(&Module, _)> = files
             .iter()
             .map(|file| (file, streams(file.tokens.stream())))
@@ -753,16 +1040,17 @@ pub(super) fn tests(
                 let mut within = file.modules.clone();
                 within.extend(inline.iter().cloned());
                 documented(stream, &within, &mut functions);
-                forwarding.extend(wrappers(stream));
-                pointers.extend(aliases(stream));
+                known.wrappers.extend(wrappers(stream));
+                known.aliases.extend(aliases(stream));
+                known.mapped.extend(mapped(stream));
+                for (constant, test) in named(stream) {
+                    known.name(constant, test);
+                }
             }
         }
         for (_, streams) in &read {
             for (stream, _) in streams {
-                tabled.extend(
-                    (0..stream.len())
-                        .filter_map(|at| table_at(stream, at, &pointers).map(|(name, _)| name)),
-                );
+                known.tables.extend(tables(stream, &known.aliases));
             }
         }
         let mut registered = Vec::new();
@@ -771,10 +1059,10 @@ pub(super) fn tests(
             for (stream, inline) in streams {
                 let mut within = file.modules.clone();
                 within.extend(inline.iter().cloned());
-                for registration in registrations(stream, &forwarding, &pointers) {
+                for registration in registrations(stream, &known) {
                     registered.push((file.path.clone(), within.clone(), registration));
                 }
-                for place in handed_on(stream, &forwarding, &tabled, &pointers) {
+                for place in handed_on(stream, &known) {
                     forwarded.insert((file.path.clone(), place));
                 }
             }

@@ -1881,12 +1881,12 @@ mod tests {
         assert!(spent < Duration::from_millis(100), "{spent:?}");
     }
 
-    // Verifies: REQ-CI-785. A program that ended by its deadline is not
-    // signalled, nor said to have overrun, however late the look that
-    // learnt its end: it is judged by the time of its end. Technique: state transition (ended and unreaped, then
-    // reaped, each look at or past the deadline) and boundary value (a
-    // deadline at its end, and one half as long). Oracle: its own status,
-    // and the time of its end as its watcher took it.
+    /// Verifies: REQ-CI-785. A program that ended by its deadline is not
+    /// signalled, nor said to have overrun, however late the look that
+    /// learnt its end: it is judged by the time of its end. Technique: state transition (ended and unreaped, then
+    /// reaped, each look at or past the deadline) and boundary value (a
+    /// deadline at its end, and one half as long). Oracle: its own status,
+    /// and the time of its end as its watcher took it.
     #[test]
     fn a_program_that_ended_in_time_is_not_held_past_its_deadline() {
         let (mut started, _directory) = ready("echo ready; exit 5");

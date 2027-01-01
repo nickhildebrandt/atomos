@@ -70,16 +70,15 @@ fn recipe(name: &str) -> Recipe {
         .expect("the recipe")
 }
 
-/// The base line is exactly its data files, each a recipe
-/// named by its file -- an image's or the toolchain's, every one read in
-/// the one form of the format (the coordinator's ruling on recipekinds2,
-/// 2026-12-25) -- whose keys, tag objects and kernel configurations the
-/// line carries, a configuration as data read at build time, each named
-/// by a recipe (brief: "Port three recipes"; M24.18's core libraries
-/// since; kernelline: the configuration taken once as data). Technique:
-/// reading the repository's own data.
-/// Oracle: the directory listing, and each configuration's SHA-256 as its
-/// recipe pins it.
+/// The base line is exactly its data files, each a recipe named by its
+/// file -- an image's or the toolchain's, every one read in the one form
+/// of the format (the coordinator's ruling on recipekinds2, 2026-12-25)
+/// -- whose keys, tag objects and kernel configurations the line carries,
+/// a configuration as data read at build time, each named by a recipe
+/// (brief: "Port three recipes"; M24.18's core libraries since;
+/// kernelline: the configuration taken once as data). Technique: reading
+/// the repository's own data. Oracle: the directory listing, and each
+/// configuration's SHA-256 as its recipe pins it.
 #[test]
 fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
     let data = std::path::Path::new(HERE).join("data");
@@ -167,12 +166,12 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
     );
 }
 
-/// A reviewer reads every command and variable a recipe's
-/// build runs with before it runs, and every switch with its citation, its
-/// reason and what of the build's record it is held to (brief: "a golden of
-/// the three recipes' plans"; recipeeffective, items 1 and 2). Technique:
-/// golden file, blessed with `ATOMOS_BLESS=1`. Oracle: the reviewed file --
-/// each switch held to its citation and its reason by eye.
+/// A reviewer reads every command and variable a recipe's build runs with
+/// before it runs, and every switch with its citation, its reason and what
+/// of the build's record it is held to (brief: "a golden of the three
+/// recipes' plans"; recipeeffective, items 1 and 2). Technique: golden
+/// file, blessed with `ATOMOS_BLESS=1`. Oracle: the reviewed file -- each
+/// switch held to its citation and its reason by eye.
 #[test]
 fn the_plans_of_the_line_are_the_reviewed_ones() {
     let mut text = String::new();
@@ -288,8 +287,8 @@ fn measured_switches(recipe: &Recipe) -> impl Iterator<Item = (&str, Measurement
         })
 }
 
-/// A source whose publisher serves it from a host that agrees
-/// a post-quantum key exchange is fetched from there, as atomos asks every
+/// A source whose publisher serves it from a host that agrees a
+/// post-quantum key exchange is fetched from there, as atomos asks every
 /// server of the outside (D-20261227-1555-8; the coordinator's ruling of
 /// 2026-12-28): kernel.org's from www.kernel.org, not from cdn.kernel.org
 /// (TLS 1.2 alone) or mirrors.edge.kernel.org (X25519 alone), and GMP's
@@ -444,11 +443,11 @@ const OTHER_PROFILE: BuildProfile = BuildProfile {
 
 /// Verifies: REQ-BUILD-702.
 ///
-/// Each recipe of the line has a
-/// key of its own, the same each time and another for other code that
-/// carries a plan out (decision 0056: "the engine's code that ran it").
-/// Technique: examples of the line's own recipes, beside the property
-/// test, which the coverage stage does not run. Oracle: equality.
+/// Each recipe of the line has a key of its own, the same each time and
+/// another for other code that carries a plan out (decision 0056: "the
+/// engine's code that ran it"). Technique: examples of the line's own
+/// recipes, beside the property test, which the coverage stage does not
+/// run. Oracle: equality.
 #[test]
 fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
     let keys: Vec<[u8; 32]> = atomos_base_line::recipes()
@@ -469,14 +468,13 @@ proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-BUILD-702.
     ///
-    /// A recipe's key changes with
-    /// every input -- source, switch, environment, baseline, build
-    /// profile, the code that carries a plan out (brief) -- and with
-    /// nothing that makes no other bytes: the watch, a citation, the
-    /// licence, a switch's reason (recipeeffective, item 1).
-    /// Technique: property, each input changed alone. Oracle: the
-    /// invariant that a key names everything its result is made of
-    /// (decision 0056).
+    /// A recipe's key changes with every input -- source, switch,
+    /// environment, baseline, build profile, the code that carries a
+    /// plan out (brief) -- and with nothing that makes no other
+    /// bytes: the watch, a citation, the licence, a switch's reason
+    /// (recipeeffective, item 1). Technique: property, each input
+    /// changed alone. Oracle: the invariant that a key names
+    /// everything its result is made of (decision 0056).
     #[test]
     fn a_recipe_s_key_changes_with_every_input(
         environment in any::<[u8; 32]>(),
@@ -579,12 +577,12 @@ proptest! {
         prop_assert_eq!(base, key(&reasoned, &BASE, &environment, &protocol));
     }
 
-    /// Every recipe's compile line carries the baseline, its
-    /// project's release flags and the default profile plus exactly its
-    /// declared departures (brief; decision 0300, point 10). Technique:
-    /// property over random departures and constraints. Oracle: the line's
-    /// baseline and profile and the recipe's release flags, read apart from
-    /// the plan.
+    /// Every recipe's compile line carries the baseline, its project's
+    /// release flags and the default profile plus exactly its declared
+    /// departures (brief; decision 0300, point 10). Technique: property
+    /// over random departures and constraints. Oracle: the line's baseline
+    /// and profile and the recipe's release flags, read apart from the
+    /// plan.
     #[test]
     fn every_compile_line_is_the_baseline_the_release_and_the_profile_with_exactly_its_departures(
         removed in proptest::collection::btree_set(0..=PROFILE.compile.len() + PROFILE.link.len(), 0..4),
@@ -719,12 +717,12 @@ fn a_cargo_recipe_builds_with_the_release_profile_and_the_baseline() {
     );
 }
 
-/// A C library made by cargo is linked from the static archive
-/// of the package's library whatever crate types its manifest declares,
-/// and with its symbols' version script only where the project has one
-/// (M24.18: libbz2-rs declares a `cdylib` alone, and bzip2 versions no
-/// symbol). Technique: the line's two cargo libraries, one of each.
-/// Oracle: cargo's `rustc --crate-type` (cargo 1.64) and GNU ld's options.
+/// A C library made by cargo is linked from the static archive of the
+/// package's library whatever crate types its manifest declares, and with
+/// its symbols' version script only where the project has one (M24.18:
+/// libbz2-rs declares a `cdylib` alone, and bzip2 versions no symbol).
+/// Technique: the line's two cargo libraries, one of each. Oracle: cargo's
+/// `rustc --crate-type` (cargo 1.64) and GNU ld's options.
 #[test]
 fn a_cargo_library_is_linked_from_its_static_archive_with_its_script_where_it_has_one() {
     for (name, soname, script) in [
@@ -779,10 +777,10 @@ fn a_cargo_library_is_linked_from_its_static_archive_with_its_script_where_it_ha
     }
 }
 
-/// A cargo recipe without a C library to link is cargo's
-/// build alone, its default features off where it disables them (the
-/// module's table: `default` only, `--no-default-features`). Technique:
-/// the line's cargo recipe varied. Oracle: cargo's own options.
+/// A cargo recipe without a C library to link is cargo's build alone,
+/// its default features off where it disables them (the module's table:
+/// `default` only, `--no-default-features`). Technique: the line's
+/// cargo recipe varied. Oracle: cargo's own options.
 #[test]
 fn a_cargo_recipe_without_a_library_is_cargo_s_build_alone() {
     let text = include_str!("../data/recipes/zlib-rs.yaml")
@@ -808,11 +806,11 @@ fn a_cargo_recipe_without_a_library_is_cargo_s_build_alone() {
     assert!(!runs[0].contains(&"--features".to_owned()), "{runs:?}");
 }
 
-/// What a build is held to is in its plan, so that a
-/// recipe's key changes with it (brief recipeeffective, item 2: every
-/// requested switch is in the record). Technique: the line's util-linux
-/// recipe with one switch's conditional renamed, as written. Oracle: the
-/// plan's hold step.
+/// What a build is held to is in its plan, so that a recipe's key
+/// changes with it (brief recipeeffective, item 2: every requested
+/// switch is in the record). Technique: the line's util-linux recipe
+/// with one switch's conditional renamed, as written. Oracle: the plan's
+/// hold step.
 #[test]
 fn a_build_is_held_to_what_its_plan_says() {
     let recipe = recipe("util-linux");
@@ -842,12 +840,12 @@ fn a_build_is_held_to_what_its_plan_says() {
     assert_ne!(base, key(&renamed, &BASE, &environment, &[1; 32]));
 }
 
-/// Clang builds a recipe by default; GCC only where the
-/// project prefers it, the recipe saying why (D-20261224-0014,
-/// D-20261224-0016). Technique: the line's recipes, and one of them with
-/// GCC written in, for a reason of two kinds. Oracle: the plan's `CC` and
-/// `CXX`, the kernel's make line, and the key: the compiler is in it, its
-/// reason is not.
+/// Clang builds a recipe by default; GCC only where the project prefers
+/// it, the recipe saying why (D-20261224-0014, D-20261224-0016).
+/// Technique: the line's recipes, and one of them with GCC written in,
+/// for a reason of two kinds. Oracle: the plan's `CC` and `CXX`, the
+/// kernel's make line, and the key: the compiler is in it, its reason is
+/// not.
 #[test]
 fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
     for name in ["k3s", "openssl", "util-linux", "zlib-rs"] {
@@ -2240,14 +2238,14 @@ fn a_misnamed_recipe_says_both_names() {
     );
 }
 
-/// A recipe's profile fits it -- a departure of its language
-/// that sets no key twice and chooses no processor's features, a
-/// constraint with its citation -- every recipe has its tuning row (why its
-/// project's release stands, or its departures, never neither and never
-/// both), and names release flags exactly where its build system's
-/// configuration sets them only for an empty environment (M24.55; decision
-/// 0300, point 10). Technique: breakers of the line's own recipes, one per
-/// refusal. Oracle: the crate's rules.
+/// A recipe's profile fits it -- a departure of its language that sets no
+/// key twice and chooses no processor's features, a constraint with its
+/// citation -- every recipe has its tuning row (why its project's release
+/// stands, or its departures, never neither and never both), and names
+/// release flags exactly where its build system's configuration sets them
+/// only for an empty environment (M24.55; decision 0300, point 10).
+/// Technique: breakers of the line's own recipes, one per refusal. Oracle:
+/// the crate's rules.
 #[test]
 fn a_recipe_s_profile_that_does_not_fit_or_lacks_its_tuning_row_is_refused() {
     let openssl = include_str!("../data/recipes/openssl.yaml");
@@ -2326,16 +2324,16 @@ fn a_recipe_s_profile_that_does_not_fit_or_lacks_its_tuning_row_is_refused() {
     }
 }
 
-/// A recipe departs from its project's release only by a
-/// measured way: a meson or `CMake` build's level by its build system's
-/// option, said why for each kind; no switch sets the build type the plan
-/// passes; a switch of the release's LTO stands only with a measurement;
-/// no constraint, which needs a citation alone, removes the release's own
-/// flags; and a departure that removes the level puts another in its place
-/// (M24.55; review of fix round 1, findings 2 to 4). Technique: breakers of
-/// the line's own recipes, one per refusal. Oracle: the rule of the tuning
-/// row; meson passes `optimization` before the environment's flags,
-/// `CMake` its build type's after them.
+/// A recipe departs from its project's release only by a measured way: a
+/// meson or `CMake` build's level by its build system's option, said why
+/// for each kind; no switch sets the build type the plan passes; a switch
+/// of the release's LTO stands only with a measurement; no constraint,
+/// which needs a citation alone, removes the release's own flags; and a
+/// departure that removes the level puts another in its place (M24.55;
+/// review of fix round 1, findings 2 to 4). Technique: breakers of the
+/// line's own recipes, one per refusal. Oracle: the rule of the tuning row;
+/// meson passes `optimization` before the environment's flags, `CMake` its
+/// build type's after them.
 #[test]
 fn a_recipe_departs_from_its_release_only_by_a_measured_way() {
     let brotli = include_str!("../data/recipes/brotli.yaml");
@@ -2409,10 +2407,10 @@ fn a_recipe_departs_from_its_release_only_by_a_measured_way() {
     }
 }
 
-/// A file taken from within the release's directory is taken
-/// however it is written: with `.` and an empty part, or climbing no higher
-/// than the release. Technique: the line's own recipe with each spelling.
-/// Oracle: the module's rules -- read, not refused.
+/// A file taken from within the release's directory is taken however it is
+/// written: with `.` and an empty part, or climbing no higher than the
+/// release. Technique: the line's own recipe with each spelling. Oracle:
+/// the module's rules -- read, not refused.
 #[test]
 fn a_file_from_within_the_release_is_taken_however_written() {
     let zlib = include_str!("../data/recipes/zlib-rs.yaml");
@@ -2426,22 +2424,21 @@ fn a_file_from_within_the_release_is_taken_however_written() {
     }
 }
 
-/// What each recipe's plan makes is linked as
-/// the profile asks -- position-independent, RELRO, bound at once, its stack
-/// not executable (brief: readelf-style positive checks; decision 0300).
-/// Technique: oracle over real outputs: one binary of each recipe that has
-/// one kept, built by its blessed plan on a build VM -- OpenSSL's and
-/// util-linux's with the host's GCC 14, zlib-rs's and libbz2-rs's with the
-/// host's Clang (2026-12-24), kbd's loadkeys with it too (2026-12-26),
-/// each standing in for M24.5's toolchain --
-/// kept as a header skeleton -- every byte the loader does
-/// not read for these protections zeroed and the section headers dropped;
-/// readelf said the same of each skeleton as of its binary (M24.2's
+/// What each recipe's plan makes is linked as the profile asks --
+/// position-independent, RELRO, bound at once, its stack not executable
+/// (brief: readelf-style positive checks; decision 0300). Technique: oracle
+/// over real outputs: one binary of each recipe that has one kept, built by
+/// its blessed plan on a build VM -- OpenSSL's and util-linux's with the
+/// host's GCC 14, zlib-rs's and libbz2-rs's with the host's Clang
+/// (2026-12-24), kbd's loadkeys with it too (2026-12-26), each standing in
+/// for M24.5's toolchain -- kept as a header skeleton -- every byte the
+/// loader does not read for these protections zeroed and the section headers
+/// dropped; readelf said the same of each skeleton as of its binary (M24.2's
 /// evidence build). Oracle: the System V gABI's definitions, read by
-/// `atomos_elf::hardening`. CET's two features are not asserted:
-/// Debian's `crti.o`, `crtn.o` and `libc_nonshared.a` carry no property
-/// note, and the linker gives a library only the features every object of
-/// it has -- M24.5's glibc is built with them.
+/// `atomos_elf::hardening`. CET's two features are not asserted: Debian's
+/// `crti.o`, `crtn.o` and `libc_nonshared.a` carry no property note, and the
+/// linker gives a library only the features every object of it has --
+/// M24.5's glibc is built with them.
 #[test]
 fn each_recipe_s_outputs_are_linked_hardened() {
     for (recipe_name, file, program) in [
@@ -2481,17 +2478,16 @@ fn each_recipe_s_outputs_are_linked_hardened() {
     }
 }
 
-/// What kbd's recipe lays loads no library by `dlopen`, since
-/// its build declares none (roadmap M24.19: the four decompression
-/// libraries off); a build that saw a library of its host does
-/// (configure.ac:295-301@v2.10.0 looks for libbz2 whatever
-/// `--without-bzip2` says), which 02-hermeticsandbox's check of an output's
-/// dlopen names against its declared inputs refuses. Technique: oracle over
-/// real outputs, both loadkeys of the plan's build on atomos-build12
-/// (2026-12-26), kept as header skeletons: one in a build root without
-/// libbz2, one on the host as it is. Oracle: the UAPI group's ELF dlopen
-/// metadata, read by `atomos_elf::dlopen`, as `readelf -n` printed it
-/// for each binary.
+/// What kbd's recipe lays loads no library by `dlopen`, since its build
+/// declares none (roadmap M24.19: the four decompression libraries off); a
+/// build that saw a library of its host does (configure.ac:295-301@v2.10.0
+/// looks for libbz2 whatever `--without-bzip2` says), which
+/// 02-hermeticsandbox's check of an output's dlopen names against its
+/// declared inputs refuses. Technique: oracle over real outputs, both
+/// loadkeys of the plan's build on atomos-build12 (2026-12-26), kept as
+/// header skeletons: one in a build root without libbz2, one on the host as
+/// it is. Oracle: the UAPI group's ELF dlopen metadata, read by
+/// `atomos_elf::dlopen`, as `readelf -n` printed it for each binary.
 #[test]
 fn kbd_s_programs_load_no_library_by_dlopen() {
     let outputs = std::path::Path::new(HERE).join("tests/fixtures/outputs");
@@ -2508,12 +2504,12 @@ fn kbd_s_programs_load_no_library_by_dlopen() {
     assert_eq!(named, [(Some("bzip2"), &["libbz2.so.1".to_owned()][..])]);
 }
 
-/// Each departure's measurement resolves to a measurement
-/// document (brief M24.55: "each departure's measurement id resolves to a
-/// measurement document"). Technique: every departure of the profile and
-/// every switch a measurement chose, of the line's recipes and its
-/// toolchain's. Oracle:
-/// `docs/measurements/`, whose records are named by their four digits.
+/// Each departure's measurement resolves to a measurement document (brief
+/// M24.55: "each departure's measurement id resolves to a measurement
+/// document"). Technique: every departure of the profile and every switch
+/// a measurement chose, of the line's recipes and its toolchain's.
+/// Oracle: `docs/measurements/`, whose records are named by their four
+/// digits.
 #[test]
 fn every_departure_s_measurement_is_a_record_of_the_measurements() {
     let records: Vec<String> =
@@ -2558,23 +2554,22 @@ fn every_departure_s_measurement_is_a_record_of_the_measurements() {
     assert!(cited.contains(&"glibc 0355".to_owned()), "{cited:?}");
 }
 
-/// The profile's bounds of trailing arrays,
-/// `-fstrict-flex-arrays=3`, is left out only for the release whose source
-/// cannot take it, and at the strongest level that release builds with
-/// (D-20261227-1936, Nick, 2026-12-27 19:36: elfutils from its official
-/// release, with an exception for `-fstrict-flex-arrays`; the coordinator's
-/// flex-1 (a): each departure stands in its recipe with its evidence and is
-/// checked again at every new release); every other setting of the profile
-/// is elfutils' too, its link's `--gc-sections` among them (the
-/// coordinator's ruling of 2026-12-28: a foreign suite is not run,
-/// D-20261225-0414-8, so its own test reading its debug information is no
-/// reason to depart). Technique: every departure of the line's and the
-/// toolchain's recipes that removes the bounds' setting, and every
-/// departure of elfutils', with its recipe's release, against the one
-/// release measured. Oracle: measurement 0468 -- elfutils 0.197 does not
-/// build under level 3 (its `[0]` trailing arrays of `Elf_Scn`,
-/// `Dwarf_Lines` and `Dwarf_Files` indexed past their size, its own
-/// `-Werror=array-bounds`) and builds under level 2.
+/// The profile's bounds of trailing arrays, `-fstrict-flex-arrays=3`, is
+/// left out only for the release whose source cannot take it, and at the
+/// strongest level that release builds with (D-20261227-1936, Nick,
+/// 2026-12-27 19:36: elfutils from its official release, with an exception
+/// for `-fstrict-flex-arrays`; the coordinator's flex-1 (a): each departure
+/// stands in its recipe with its evidence and is checked again at every new
+/// release); every other setting of the profile is elfutils' too, its
+/// link's `--gc-sections` among them (the coordinator's ruling of
+/// 2026-12-28: a foreign suite is not run, D-20261225-0414-8, so its own
+/// test reading its debug information is no reason to depart). Technique:
+/// every departure of the line's and the toolchain's recipes that removes
+/// the bounds' setting, and every departure of elfutils', with its recipe's
+/// release, against the one release measured. Oracle: measurement 0468 --
+/// elfutils 0.197 does not build under level 3 (its `[0]` trailing arrays
+/// of `Elf_Scn`, `Dwarf_Lines` and `Dwarf_Files` indexed past their size,
+/// its own `-Werror=array-bounds`) and builds under level 2.
 #[test]
 fn elfutils_departs_from_the_profile_only_for_the_release_that_needs_it() {
     let mut recipes = atomos_base_line::recipes().expect("the line's recipes");
@@ -2757,11 +2752,11 @@ fn every_build_but_a_cargo_build_is_given_glibc_s_heap_step_of_64_mib() {
     assert_eq!(kinds.len(), 2, "{kinds:?}");
 }
 
-/// Every recipe of the line can be signed into its line's
-/// release index: its name and its version are the index's words (M24.7;
-/// the review of block baseindex, finding 4). Technique: examples, the
-/// line's own recipes. Oracle: `atomos_release_index::Word`, the index's
-/// one grammar.
+/// Every recipe of the line can be signed into its line's release index:
+/// its name and its version are the index's words (M24.7; the review of
+/// block baseindex, finding 4). Technique: examples, the line's own
+/// recipes. Oracle: `atomos_release_index::Word`, the index's one
+/// grammar.
 #[test]
 fn every_recipe_of_the_line_is_named_in_the_index_s_words() {
     for recipe in atomos_base_line::recipes().expect("the line's recipes") {
@@ -2788,11 +2783,11 @@ fn versions() -> impl Strategy<Value = String> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// A recipe's version reads exactly when the release
-    /// index can write it, so that a version is refused at its recipe's
-    /// line and never first at the release (the review of block baseindex,
-    /// finding 4). Technique: property, a differential of the two
-    /// grammars. Oracle: `atomos_release_index::Word::new`.
+    /// A recipe's version reads exactly when the release index can write
+    /// it, so that a version is refused at its recipe's line and never
+    /// first at the release (the review of block baseindex, finding 4).
+    /// Technique: property, a differential of the two grammars. Oracle:
+    /// `atomos_release_index::Word::new`.
     #[test]
     fn a_recipe_s_version_is_a_word_of_the_index_and_no_other(text in versions()) {
         prop_assert_eq!(

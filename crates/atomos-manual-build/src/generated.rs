@@ -587,13 +587,15 @@ pub(crate) mod tests {
     /// The driver's own generators, as `cargo xtask build generated` names
     /// them to this program: its pages of the host's tools and of the
     /// dependency tables, the figures of the development machine's page,
-    /// and its list of the tests that ask the oracles' pinned environment.
+    /// its list of the tests that ask the oracles' pinned environment, and
+    /// its lists of the tests that owe their trace and the pairs owed.
     static DRIVER: std::sync::LazyLock<Vec<String>> = std::sync::LazyLock::new(|| {
         vec![
             "host-tools".to_owned(),
             "dependencies".to_owned(),
             "development-machine".to_owned(),
             "oracles-asked".to_owned(),
+            "trace-lists".to_owned(),
         ]
     });
 

@@ -712,9 +712,11 @@ mod tests {
         (
             "CONTRIBUTING.md",
             "# Contributing\n\n**Each module writes its golden cases** (C-MODULES-2).\n\n\
+             **The terminal's tables are what their sources make** (C-TERMINAL-1).\n\n\
              ## \u{a7}7a The test strategy\n\n\
              | Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n\
              | `partition` | 5.2.1 | every class |\n\n\
+             | Oracle | What decides |\n| --- | --- |\n| `approved` | a golden |\n\n\
              | Key | Quality | Its requirements state |\n| --- | --- | --- |\n\
              | `functional` | functional suitability: completeness, correctness | behaviour |\n\
              | `performance.time-behaviour`, `performance.capacity` | a | b |\n\
@@ -1128,7 +1130,7 @@ mod tests {
         ),
         (
             "crates/atomos-modules/tests/golden.rs",
-            "/// Each module writes its cases.\n///\n/// Verifies: C-MODULES-2.\n\
+            "/// Each module writes its cases.\n///\n/// Verifies: C-MODULES-2. Oracle: approved.\n\
              #[test]\nfn each_module_writes_its_cases() {\n    let _ = \"time\";\n}\n",
         ),
         ("crates/atomos-modules/tests/golden/time/a.txt", "x\n"),

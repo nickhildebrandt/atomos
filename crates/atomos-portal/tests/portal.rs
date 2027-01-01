@@ -577,7 +577,7 @@ fn a_holder_that_came_behind_a_flood_is_heeded_once_the_portal_asks_again() {
 /// vendor's default for the desktop named (`appmenu:minimize,close`)
 /// reaching no app in either.
 ///
-/// Verifies: R21.7, R23.1 (D-20261223-0742, "the close button always top
+/// Verifies: R21.7, R23.1. (D-20261223-0742, "the close button always top
 /// right"). Technique: partition (Arabic, Hebrew). Oracle: specification.
 #[test]
 fn in_an_arabic_or_hebrew_session_the_close_button_leads_at_the_right() {
@@ -616,7 +616,7 @@ fn in_an_arabic_or_hebrew_session_the_close_button_leads_at_the_right() {
 /// no app, and the person's own write of another layout, told by dconf,
 /// is said to none and read back as the desktop's.
 ///
-/// Verifies: R21.7, R23.1 (D-20261223-0742). Technique: partition (a
+/// Verifies: R21.7, R23.1. (D-20261223-0742). Technique: partition (a
 /// vendor's default for the desktop, the person's value), state
 /// transition (a write told). Oracle: specification.
 #[test]

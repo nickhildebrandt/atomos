@@ -475,7 +475,9 @@ pub(crate) const RULE: Rule = Rule {
     statement: "every literal duration a test writes is a pause or a duration ci/test-durations.tsv \
             lists for its file as the test's subject, never a timeout, and every row of the list \
             a literal its file's tests write",
-    verifies: &[],
+    // A timeout never a literal, the half of rule 35 a reading holds (the
+    // shell's `check_test_durations` held it before this port).
+    verifies: &["C-WAITS-2"],
     // A table matched to the tree (decision 0279's classes), both ways, as
     // C-TEST-44's.
     class: Class::Positive,

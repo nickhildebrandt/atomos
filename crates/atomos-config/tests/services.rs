@@ -1755,13 +1755,17 @@ fn a_pool_that_keeps_a_service_s_data_is_one_the_machine_uses() {
     assert_eq!(refused.problem, "pool \"data\" is never mounted");
 }
 
+/// Verifies: S-REF-6. Technique: boundary (the directory itself, a path
+/// below it, and one beside it whose name only begins alike). Oracle:
+/// specification (S-REF-6: what a service keeps is read by no other
+/// service, and a `reads` inside it is refused at its line, naming whose
+/// it is -- the mode `StateDirectoryMode=0700` gives the directory, which
+/// nobody but its owner enters).
+///
 /// Decision 0094 with the rule of rules.md, "a place one
 /// program fills and another reads is the filler's": what a service keeps
 /// is its own alone to enter (0700), so another service reading inside it
-/// is refused at the line it says so, naming whose it is. Technique:
-/// boundary -- the directory itself, a path below it, and one beside it
-/// whose name only begins alike. Oracle: the mode `StateDirectoryMode=0700`
-/// gives the directory, which nobody but its owner enters.
+/// is refused at the line it says so, naming whose it is.
 #[test]
 fn a_service_reads_nothing_another_service_keeps() {
     let reading = |read: &str| {

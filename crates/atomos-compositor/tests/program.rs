@@ -1448,7 +1448,7 @@ fn flooding_child() -> bool {
     true
 }
 
-/// Verifies: R22.33 (F-14). Technique: scenario -- a process that floods
+/// Verifies: R22.33. (F-14). Technique: scenario -- a process that floods
 /// the compositor beside a client of another process. Oracle:
 /// specification -- the flooding process's connection is read once a
 /// dispatch, served in turns, and ended by its holder's window; the other
@@ -1577,7 +1577,7 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
     );
 }
 
-/// Verifies: 0122, R22.32 (a client the protocol ends is said, and the
+/// Verifies: R22.32. Decision 0122 (a client the protocol ends is said, and the
 /// others go on). Technique: state transition -- served, refused, gone.
 /// Oracle: wayland.xml, whose `wl_surface.error` 0 is `invalid_scale`.
 #[test]

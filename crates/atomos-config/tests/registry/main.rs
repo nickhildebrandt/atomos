@@ -1265,7 +1265,8 @@ fn a_key_that_is_no_word_of_the_rules_is_found() {
     );
 }
 
-/// Verifies: REQ-CI-63. Technique: exhaustive. Oracle: specification.
+/// Verifies: REQ-CI-63, C-EXPECTATIONS-2. Technique: exhaustive. Oracle:
+/// specification.
 ///
 /// CONTRIBUTING §7 -- every field of the schema produces an expectation, which
 /// carries its path as the place a failure points at, or is listed with a

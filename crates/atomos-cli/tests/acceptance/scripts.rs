@@ -2155,7 +2155,7 @@ mod tests {
         assert_eq!(signed_milliseconds(0), "+0.0");
     }
 
-    /// Verifies: R9.7; roadmap M3.82 (a crate's folder read wherever it
+    /// Verifies: R9.7. Roadmap M3.82 (a crate's folder read wherever it
     /// lies). Technique: partition -- a flat crate holding its `po/`, a
     /// crate beneath its component after the move with the component's
     /// `po/` beside it, a crate with neither, and a package with no crate.

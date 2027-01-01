@@ -427,7 +427,7 @@ mod tests {
         error.refusal
     }
 
-    /// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+    /// Verifies: CLI-060. As amended for `cargo xtask` (2026-12-29).
     /// Technique: scenario -- a rehearsal read from its words, then of a
     /// commit, and of a revision that names none. Oracle: specification
     /// (each step answered and none taken, 0; a revision of no commit

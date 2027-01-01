@@ -598,11 +598,18 @@ mod tests {
             prop_assert_eq!(found, vec![(1, before.len() + 2, id)]);
         }
 
-        /// Verifies: REQ-CI-592. Technique: property-based. Oracle:
-        /// invariant: any text is read without a panic, and every id read
-        /// from a book is defined at a line the text has.
+        /// Verifies: REQ-CI-592. Technique: property (any text, a
+        /// definition written after it). Oracle: invariant (any text is
+        /// read without a panic, and every id read from a book is defined
+        /// at a line the text has).
         #[test]
-        fn any_book_is_read_and_its_places_are_its_lines(text in "\\PC{0,200}") {
+        fn any_book_is_read_and_its_places_are_its_lines(
+            before in "\\PC{0,200}",
+            topic in "[A-Z]{1,4}",
+            ordinal in 1_u32..1000,
+            after in "\\PC{0,40}",
+        ) {
+            let text = format!("{before}\n\n(C-{topic}-{ordinal}) {after}");
             for book in BOOKS {
                 let mut tree = Tree::new();
                 tree.insert(book.path, text.as_bytes());

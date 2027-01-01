@@ -2047,7 +2047,7 @@ fn without_schema() {
     );
 }
 
-/// Verifies: R22.13; D-20261224-1434-7; the coordinator's ruling of
+/// Verifies: R22.13, D-20261224-1434-7. The coordinator's ruling of
 /// 2026-12-28, one rule for an app with no state directory. Technique:
 /// fault injection -- a person with no state directory: a home and an
 /// `XDG_STATE_HOME` that are no absolute paths, and a page whose store has
@@ -2197,7 +2197,7 @@ fn served() {
     );
 }
 
-/// Verifies: R22.13; D-20261224-1434-7. Technique: state transition -- a
+/// Verifies: R22.13, D-20261224-1434-7. . Technique: state transition -- a
 /// program killed by SIGKILL once its page's draft is written and its
 /// session names it, then started again. Oracle: specification -- the
 /// draft reads whole after the kill, and the program started again
@@ -2651,7 +2651,7 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
     page
 }
 
-/// Verifies: R22.13; clarity round 2, item 2 (one word for kept work, and
+/// Verifies: R22.13. Clarity round 2, item 2 (one word for kept work, and
 /// its time). Technique: scenario -- a restored draft, and a file's
 /// restored changes. Oracle: specification -- each bar is headed "Draft
 /// Restored" and names when its draft was last changed, the draft's index's

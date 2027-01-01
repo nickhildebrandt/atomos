@@ -693,12 +693,14 @@ fn held_to<'word>(
     );
 }
 
+/// Verifies: CLI-048. Technique: exhaustive (every state of a unit).
+/// Oracle: specification (systemd 257's table of unit active states,
+/// `org.freedesktop.systemd1(5)` "Unit ACTIVE states" in
+/// `man/unit-states.xml`, each description quoted).
+///
 /// A unit's state is said in what it means, systemd's word
 /// beside it -- `stopped with an error: ... (systemd: failed)` (brief
-/// outcomewords, Do 2; clarity round 12, X5). Technique: exhaustive over
-/// the states. Oracle: systemd 257's table of unit active states,
-/// `org.freedesktop.systemd1(5)` "Unit ACTIVE states" (`man/unit-states.xml`),
-/// each description quoted.
+/// outcomewords, Do 2; clarity round 12, X5).
 #[test]
 fn a_unit_s_state_is_said_as_systemd_documents_it() {
     let source: &[(&str, &str, &[&str])] = &[
@@ -763,13 +765,15 @@ fn a_unit_s_state_is_said_as_systemd_documents_it() {
     );
 }
 
+/// Verifies: CLI-048. Technique: exhaustive (every health of a pool).
+/// Oracle: specification (OpenZFS 2.3's `zpoolconcepts(7)`, "Device
+/// Failure and Recovery", each state quoted, and `zpoolprops(7)`'s
+/// `failmode=wait` for a suspended pool, which `zpoolconcepts(7)` does not
+/// list).
+///
 /// A pool's health is said in what it means, ZFS's word
 /// beside it -- `running without its full redundancy: a device of it is
 /// missing or failing ... (ZFS: DEGRADED)` (brief outcomewords, Do 2).
-/// Technique: exhaustive over the states. Oracle: OpenZFS 2.3's
-/// `zpoolconcepts(7)`, "Device Failure and Recovery", each state quoted,
-/// and `zpoolprops(7)`'s `failmode=wait` for a suspended pool, which
-/// `zpoolconcepts(7)` does not list.
 #[test]
 fn a_pool_s_health_is_said_as_zfs_documents_it() {
     let source: &[(&str, &str, &[&str])] = &[
@@ -831,11 +835,13 @@ fn a_pool_s_health_is_said_as_zfs_documents_it() {
     assert_eq!(states.source, "ZFS");
 }
 
+/// Verifies: CLI-048. Technique: exhaustive (every result of a service's
+/// run). Oracle: specification (systemd 257's `systemd.exec(5)`, "Defined
+/// `$SERVICE_RESULT` values", each meaning quoted).
+///
 /// How a service's run ended is said in what it means,
 /// systemd's word beside it -- `its process exited with an error ...
-/// (systemd: exit-code)`. Technique: exhaustive over the results. Oracle:
-/// systemd 257's `systemd.exec(5)`, "Defined `$SERVICE_RESULT` values",
-/// each meaning quoted.
+/// (systemd: exit-code)`.
 #[test]
 fn a_service_s_result_is_said_as_systemd_documents_it() {
     let source: &[(&str, &str, &[&str])] = &[

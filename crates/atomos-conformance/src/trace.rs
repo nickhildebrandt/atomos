@@ -37,22 +37,28 @@
 //! analysis` name `partition` and `boundary` -- written as rule 6's table
 //! writes it, so that `equivalence partitioning` names none: the
 //! traceability check (C-TRACE-3) holds a requirement's techniques to the
-//! table's names, and prose names nothing it can count.
+//! table's names, and prose names nothing it can count. The oracles are
+//! read alike, from the list after `Oracle:` up to its sentence's end or a
+//! `Technique:` key: a test names the one that decides it by rule 7's word
+//! (`specification`, `relation`), which C-TRACE-1 holds it to.
 
 use std::collections::BTreeSet;
 
 use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// What one `Verifies:` line says: its ids, and the techniques of the
-/// `Technique:` list that follows them in its paragraph, before the next
-/// `Verifies:` line -- the first term of each item, in lower case, in the
-/// order written.
+/// `Technique:` list and the oracles of the `Oracle:` list that follow them
+/// in its paragraph, before the next `Verifies:` line -- the first term of
+/// each item, in lower case, in the order written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verification {
     /// The ids the line names.
     pub ids: Vec<String>,
     /// The techniques it names for them.
     pub techniques: Vec<String>,
+    /// The oracles it names for them, in the order written: C-TRACE-1 asks
+    /// for one, by a word of rule 7's table.
+    pub oracles: Vec<String>,
 }
 
 /// What an item's documentation says it verifies, each `Verifies:` line
@@ -134,8 +140,25 @@ pub fn read<'a>(
 /// `doc` attributes in order -- none for one a macro writes, which is not
 /// read at all -- each joined `Verifies:` line said by its attribute's
 /// place among them.
+///
+/// ```
+/// use atomos_conformance::trace::read_texts;
+///
+/// let trace = read_texts([
+///     Some(" A plan is read whole."),
+///     Some(""),
+///     Some(" Verifies: REQ-CI-1. Technique: property. Oracle: relation."),
+/// ]);
+/// assert_eq!(trace.ids, ["REQ-CI-1"]);
+/// assert_eq!(trace.verifications[0].techniques, ["property"]);
+/// assert_eq!(trace.verifications[0].oracles, ["relation"]);
+/// assert!(trace.whole && trace.joined.is_empty());
+///
+/// // A text a macro writes is not read, so the trace is not whole.
+/// assert!(!read_texts([None, Some(" Verifies: REQ-CI-1.")]).whole);
+/// ```
 #[must_use]
-pub(crate) fn read_texts<'t>(texts: impl IntoIterator<Item = Option<&'t str>>) -> Trace<usize> {
+pub fn read_texts<'t>(texts: impl IntoIterator<Item = Option<&'t str>>) -> Trace<usize> {
     let mut trace = Trace {
         ids: Vec::new(),
         verifications: Vec::new(),
@@ -172,11 +195,9 @@ pub(crate) fn read_texts<'t>(texts: impl IntoIterator<Item = Option<&'t str>>) -
 }
 
 /// What each `Verifies:` line of `lines`, each trimmed, says
-/// ([`Trace::verifications`]): its ids, and the techniques of the list after
-/// the `Technique:` key in the text from it to its paragraph's end or the
-/// next `Verifies:` line, up to the end of the list's sentence -- a full
-/// stop outside parentheses -- or an `Oracle:` key, its items separated by
-/// commas outside parentheses, each item's first term.
+/// ([`Trace::verifications`]): its ids, and the terms of the lists after
+/// the `Technique:` and the `Oracle:` keys in the text from it to its
+/// paragraph's end or the next `Verifies:` line ([`terms`]).
 fn verifications(lines: &[String]) -> Vec<Verification> {
     let mut said = Vec::new();
     for (at, line) in lines.iter().enumerate() {
@@ -192,32 +213,42 @@ fn verifications(lines: &[String]) -> Vec<Verification> {
             .map(String::as_str)
             .collect::<Vec<_>>()
             .join(" ");
-        let techniques = text
-            .split_once("Technique:")
-            .map_or_else(Vec::new, |(_, listed)| {
-                let listed = listed
-                    .split_once("Oracle:")
-                    .map_or(listed, |(listed, _)| listed);
-                items(sentence(listed))
-                    .into_iter()
-                    .filter_map(|item| {
-                        let term: String = item
-                            .chars()
-                            .take_while(|character| {
-                                character.is_ascii_alphanumeric() || *character == '-'
-                            })
-                            .collect::<String>()
-                            .to_ascii_lowercase();
-                        (!term.is_empty()).then_some(term)
-                    })
-                    .collect()
-            });
         said.push(Verification {
             ids: ids.into_iter().map(str::to_owned).collect(),
-            techniques,
+            techniques: terms(&text, TECHNIQUE, ORACLE),
+            oracles: terms(&text, ORACLE, TECHNIQUE),
         });
     }
     said
+}
+
+/// The key of the list of a trace's techniques.
+const TECHNIQUE: &str = "Technique:";
+
+/// The key of the list of a trace's oracles.
+const ORACLE: &str = "Oracle:";
+
+/// The first term of each item of the list after `key` in `text`, in lower
+/// case: up to the end of the list's sentence -- a full stop outside
+/// parentheses -- or the `other` key, its items separated by commas outside
+/// parentheses; none where `text` holds no `key`.
+fn terms(text: &str, key: &str, other: &str) -> Vec<String> {
+    text.split_once(key).map_or_else(Vec::new, |(_, listed)| {
+        let listed = listed
+            .split_once(other)
+            .map_or(listed, |(listed, _)| listed);
+        items(sentence(listed))
+            .into_iter()
+            .filter_map(|item| {
+                let term: String = item
+                    .chars()
+                    .take_while(|character| character.is_ascii_alphanumeric() || *character == '-')
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                (!term.is_empty()).then_some(term)
+            })
+            .collect()
+    })
 }
 
 /// `text` up to the end of its first sentence: a full stop outside
@@ -709,8 +740,8 @@ mod tests {
         let trace = read(&written.attrs);
         assert_eq!(
             format!("{trace:?}"),
-            "Trace { ids: [\"A-1\"], verifications: [Verification { ids: [\"A-1\"], techniques: [] }], \
-             joined: 0, whole: false }"
+            "Trace { ids: [\"A-1\"], verifications: [Verification { ids: [\"A-1\"], techniques: [], \
+             oracles: [] }], joined: 0, whole: false }"
         );
         assert_eq!((trace.ids, trace.whole), (vec!["A-1".to_owned()], false));
     }
@@ -767,6 +798,51 @@ mod tests {
         assert_eq!(
             techniques_of(" Verifies: A-1. Technique: partition (e.g. a, b), boundary.\n"),
             ["partition", "boundary"]
+        );
+    }
+
+    /// Verifies: REQ-CI-473. Technique: partition (an oracle by its word
+    /// alone, in capitals, with a parenthesis; a list ended by a full stop
+    /// or by `Technique:`; two oracles; none; a word of no oracle; another
+    /// paragraph's).
+    /// Oracle: specification (CONTRIBUTING §7a rules 4 and 7: a trace names
+    /// the oracle that decides its test, read as its techniques are).
+    #[test]
+    fn the_oracles_are_the_first_terms_of_the_items_after_their_key() {
+        let oracles_of = |doc: &str| {
+            read(&function(doc).attrs)
+                .verifications
+                .into_iter()
+                .flat_map(|verification| verification.oracles)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            oracles_of(" Verifies: A-1. Technique: partition. Oracle: specification.\n"),
+            ["specification"]
+        );
+        assert_eq!(
+            oracles_of(
+                " Verifies: A-1. Oracle: Relation (a round trip, both ways) Technique: property\n"
+            ),
+            ["relation"]
+        );
+        assert_eq!(
+            oracles_of(
+                " Verifies: A-1. Technique: partition.\n Oracle: specification, reference.\n"
+            ),
+            ["specification", "reference"]
+        );
+        assert_eq!(
+            oracles_of(" Verifies: A-1. Technique: partition. Oracle: the requirement's row.\n"),
+            ["the"]
+        );
+        assert_eq!(
+            oracles_of(" Verifies: A-1. Technique: partition.\n"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            oracles_of(" Verifies: A-1.\n\n Oracle: invariant.\n"),
+            Vec::<String>::new()
         );
     }
 

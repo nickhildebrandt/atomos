@@ -28,9 +28,10 @@
 //! ([`crate::lists`]); what this reader adds is the table's own grammar of
 //! a row's cells, each condition a refusal that names its line.
 
-use crate::{Class, Tree};
 use atomos_tsv::declaration::{Column, Kind, declared};
 use atomos_tsv::list::{Row, rows};
+
+use crate::{Class, Tree};
 
 /// The table of the shell's checks, from the repository's root.
 pub const TABLE: &str = "ci/rules/legacy-checks.tsv";
@@ -313,15 +314,14 @@ mod tests {
         format!("{HEADER}{rows}")
     }
 
-    /// Each line that does not read, as `<line>: <why>`.
+    /// Each line that does not read, as `<line>: <why>`; a table that
+    /// reads fails, its checks said.
     fn refused(text: &str) -> Vec<String> {
-        match read(text) {
-            Ok(checks) => panic!("{text:?} read as {checks:?}"),
-            Err(wrong) => wrong
-                .into_iter()
-                .map(|(line, why)| format!("{line}: {why}"))
-                .collect(),
-        }
+        read(text)
+            .expect_err("a table with a line that does not read")
+            .into_iter()
+            .map(|(line, why)| format!("{line}: {why}"))
+            .collect()
     }
 
     /// Example: each form of a row that reads -- a function and a program,

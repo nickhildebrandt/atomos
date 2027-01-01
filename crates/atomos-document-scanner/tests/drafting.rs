@@ -128,7 +128,7 @@ fn the_draft_is_the_persons_alone() {
     assert_eq!(mode(&document(&store).join("2")), 0o600);
 }
 
-/// Verifies: R22.13 (a page the index names is never replaced in place).
+/// Verifies: R22.13. (a page the index names is never replaced in place).
 /// Technique: state transition -- a page turned, a page deleted, a page
 /// added. Oracle: invariant -- a page kept is the very file it was, the
 /// record a new part each time, and the page no page is any more gone.

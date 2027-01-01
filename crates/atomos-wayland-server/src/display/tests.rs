@@ -1931,7 +1931,7 @@ fn a_dispatch_says_what_it_read_and_of_whom() {
     );
 }
 
-/// Verifies: R22.33 (F-14: no client holds the compositor's thread past
+/// Verifies: R22.33. (F-14: no client holds the compositor's thread past
 /// one read's requests). Technique: boundary -- a socket holding more than
 /// one read's bytes of the shortest request the server answers itself, and
 /// another client ready beside it. Oracle: specification -- libwayland

@@ -787,7 +787,7 @@ fn a_message_is_expected_from_the_language_the_c_library_finds_it_in_first() {
     }
 }
 
-/// Verifies: STD-SEC-32 (CONTRIBUTING §12b).
+/// Verifies: STD-SEC-32. (CONTRIBUTING §12b).
 ///
 /// The unit that
 /// makes the places of a person's home, as the person (D-20261226-1659),

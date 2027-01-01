@@ -87,7 +87,7 @@ fn a_place_is_built_for_a_line_only_below_a_place_in_memory() {
     assert_eq!(VOLATILE, ["/run", "/tmp", "/dev", "/proc", "/sys"]);
 }
 
-/// Verifies: REQ-PERM-278. Technique: partition -- each directory
+/// Verifies: REQ-PERM-278, C-ACCOUNTS-3. Technique: partition -- each directory
 /// `systemd-tmpfiles` reads, refused to every way of the system-file
 /// writer; the one writer lays its file there.
 #[test]

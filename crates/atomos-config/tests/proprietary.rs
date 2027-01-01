@@ -35,9 +35,11 @@ const BECAUSE: &str = "every image carries the proprietary parts its hardware ne
 
 /// The project's former consent is no key any more and is
 /// refused at its line, naming the decision, whatever is written under it;
-/// in a machine's file it was never a key. Technique: equivalence classes of
-/// the value written. Oracle: the removal's reason (decision 0082: nothing
-/// is translated before 1.0).
+/// in a machine's file it was never a key.
+///
+/// Verifies: C-MINIMAL-4. Technique: partition (the value written). Oracle:
+/// specification (the removal's reason, decision 0082: nothing is
+/// translated before 1.0).
 #[test]
 fn a_project_that_writes_proprietary_is_refused_at_its_line_naming_the_decision() {
     for written in ["true", "false", "yes"] {

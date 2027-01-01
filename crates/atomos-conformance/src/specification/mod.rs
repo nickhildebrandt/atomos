@@ -229,11 +229,14 @@ pub(crate) struct Vocabulary {
     pub(crate) characteristics: Vec<String>,
     /// Rule 6's techniques.
     pub(crate) techniques: BTreeSet<String>,
+    /// Rule 7's oracles, of which a test names the one that decides it.
+    pub(crate) oracles: BTreeSet<String>,
 }
 
 impl Vocabulary {
     /// The vocabulary CONTRIBUTING's text holds: the table whose header
-    /// begins `Key | Quality` and the one whose header begins `Technique`.
+    /// begins `Key | Quality`, the one whose header begins `Technique` and
+    /// the one whose header begins `Oracle`.
     pub(crate) fn read(contributing: &str) -> Self {
         let mut vocabulary = Self::default();
         for table in tables(contributing) {
@@ -242,12 +245,15 @@ impl Vocabulary {
                 for row in &table.rows {
                     vocabulary.qualities_of(row);
                 }
-            } else if header.first() == Some(&"Technique") {
-                // A row's first cell names the technique; a row always has one.
+            } else if let Some(names) = match header.first() {
+                Some(&"Technique") => Some(&mut vocabulary.techniques),
+                Some(&"Oracle") => Some(&mut vocabulary.oracles),
+                _ => None,
+            } {
+                // A row's first cell names the technique or the oracle; a
+                // row always has one.
                 for cell in table.rows.iter().filter_map(|row| row.cells.first()) {
-                    vocabulary
-                        .techniques
-                        .extend(backticked(cell.text).map(ToOwned::to_owned));
+                    names.extend(backticked(cell.text).map(ToOwned::to_owned));
                 }
             }
         }
@@ -642,11 +648,15 @@ impl<'t> Index<'t> {
 }
 
 /// An area of the README: its code, the page under the book's directory
-/// that holds its requirements where one does, and the row that says so.
+/// that holds its requirements where one does, the file its requirements
+/// are written in -- that page, or the desktop rulebook --, the crates and
+/// paths its row names, and the row that says so.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Area {
     pub(crate) code: String,
     pub(crate) page: Option<String>,
+    pub(crate) book: Option<String>,
+    pub(crate) crates: Vec<String>,
     pub(crate) line: usize,
 }
 
@@ -654,9 +664,15 @@ pub(crate) struct Area {
 /// requirement ids (decision 0259 section 1).
 const RULEBOOK_IDS: &str = "`R<section>.<rule>`";
 
+/// The file an area's row links its requirements to, from the root, with
+/// whether it is the desktop rulebook.
+type Book = (String, bool);
+
 /// What is wrong with the ids, the page and the crates of the area `code`
 /// in a row of the table of areas, the tree's crates by their folders'
-/// names `folders`: each finding's column and message.
+/// names `folders`: each finding's column and message; and the file the
+/// row links its requirements to, where it links one the tree holds, with
+/// whether it is the rulebook's.
 fn area_row(
     tree: &Tree,
     folders: &BTreeSet<&str>,
@@ -664,7 +680,7 @@ fn area_row(
     ids: Cell<'_>,
     page: Cell<'_>,
     crates: Cell<'_>,
-) -> (Option<String>, Vec<(usize, String)>) {
+) -> (Option<Book>, Vec<(usize, String)>) {
     let mut wrong = Vec::new();
     let rulebook = ids.text == RULEBOOK_IDS;
     if !rulebook && ids.text != format!("`REQ-{code}-<n>`") {
@@ -708,7 +724,7 @@ fn area_row(
             ));
         }
     }
-    (page_path.filter(|_| !rulebook), wrong)
+    (page_path.map(|path| (path, rulebook)), wrong)
 }
 
 /// The areas the README registers, by code; and what is wrong with its
@@ -760,13 +776,18 @@ pub(crate) fn areas(tree: &Tree, rule: &'static str) -> (BTreeMap<String, Area>,
             ));
             continue;
         }
-        let (page, wrong) = area_row(tree, &folders, code.text, ids, page, crates);
+        let (book, wrong) = area_row(tree, &folders, code.text, ids, page, crates);
         for (column, message) in wrong {
             findings.push(found(row.line, column, message));
         }
         let area = Area {
             code: code.text.to_owned(),
-            page,
+            page: book
+                .as_ref()
+                .filter(|(_, rulebook)| !rulebook)
+                .map(|(path, _)| path.clone()),
+            book: book.map(|(path, _)| path),
+            crates: backticked(crates.text).map(ToOwned::to_owned).collect(),
             line: row.line,
         };
         if let Some(earlier) = areas.insert(code.text.to_owned(), area) {

@@ -34,7 +34,7 @@ fn read(line: &str) -> Result<Result<Asked, Misused>, atomos_arguments::Error> {
     }
 }
 
-/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Verifies: CLI-060. As amended for `cargo xtask` (2026-12-29).
 /// Technique: an install with and without what it supersedes, and with
 /// no home. Oracle: specification (each act said, none done: no file
 /// written or removed, no command run; what the act would fail of
@@ -86,7 +86,7 @@ fn a_rehearsed_install_says_each_act_and_does_none() {
     ));
 }
 
-/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Verifies: CLI-060. As amended for `cargo xtask` (2026-12-29).
 /// Technique: decision table over the jobs' kinds of work and the
 /// places known, and the command line with each spelling of the flag.
 /// Oracle: specification (each act said, none done; a job of another
