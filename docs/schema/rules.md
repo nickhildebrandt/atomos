@@ -799,8 +799,10 @@ now on is built to the rules above.
   carry its wiring and disks but no `hostname`, which is refused there at
   its line.
 - **S-INSTANCE-5 (rule 5). A class's data is each device's**: no hub pulls
-  a class, whose devices have no fixed address to be reached at (Q-454); a
-  device's own backup is M10's, still to be built.
+  a class, whose devices have no fixed address to be reached at (Q-454), and
+  nothing else copies a device's pools, so a device lost takes their data
+  with it -- [`data-without-backup`](../warnings/data-without-backup.md)
+  says so.
 
 ## Reachability
 

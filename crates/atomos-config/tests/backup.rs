@@ -310,35 +310,81 @@ fn the_settings_of_a_backup_no_pool_holds_are_refused() {
 }
 
 #[test]
-fn a_class_s_data_no_hub_pulls_is_said_with_where_it_goes_instead() {
+fn a_class_s_data_no_hub_pulls_is_said_as_what_a_device_lost_takes() {
     // The hub pulls `files`, and never `desks`, a class: its devices have no
-    // fixed address it reaches them at -- so a class's pool is said with a
-    // remedy of its own, not with the hub that would never pull it.
-    let desks = file("dhcp", "passphrase", false, "").replace("    address: dhcp\n", "");
-    let machines = site_assembled(
-        &site_project(""),
-        &[
-            ("keeper", &keeper()),
-            ("files", &files()),
-            ("desks", &desks),
-        ],
-    )
-    .expect("the project assembles");
-    let lost = |name: &str| {
-        atomos_config::caveats::derive(machine_named(&machines, name))
-            .into_iter()
-            .find(|warning| warning.id() == "data-without-backup")
-            .map(|warning| warning.text)
+    // fixed address it reaches them at, and nothing else copies their pools
+    // -- so a class's finding says what a device lost takes, the homes its
+    // pools hold by their paths, and names no act (D-20261229-1348-3).
+    let said = |people: &str, datasets: &str| {
+        let desks = format!(
+            "{people}{}",
+            file("dhcp", "passphrase", false, datasets).replace("    address: dhcp\n", "")
+        );
+        let machines = site_assembled(
+            &site_project(""),
+            &[
+                ("keeper", &keeper()),
+                ("files", &files()),
+                ("desks", &desks),
+            ],
+        )
+        .expect("the project assembles");
+        let lost = |name: &str| {
+            atomos_config::caveats::derive(machine_named(&machines, name))
+                .into_iter()
+                .find(|warning| warning.id() == "data-without-backup")
+                .map(|warning| {
+                    (
+                        warning.text.clone(),
+                        warning.facts.clone(),
+                        warning.digest(),
+                    )
+                })
+        };
+        assert_eq!(lost("files"), None, "pulled by its hub");
+        lost("desks").expect("raised for the class")
     };
-    assert_eq!(lost("files"), None, "pulled by its hub");
-    let class = lost("desks").expect("raised for the class");
+    let class = |among: &str| {
+        format!(
+            "it keeps the pool data, and nothing backs it up: a disk lost, a theft, a mistake or \
+             ransomware takes what is on it for good -- this is a class, whose devices no hub \
+             pulls, as they have no fixed address a hub reaches them at: nothing holds a copy of \
+             a device's pools, and a device lost takes what they hold{among}"
+        )
+    };
+    let person =
+        |name: &str| format!("  - name: {name}\n    shell: /bin/bash\n    service: false\n");
+    let (homeless, facts, digest) = said("", "");
+    assert_eq!(homeless, class(""));
+    // The class's clause is the one `atomos restore` says too.
     assert!(
-        class.starts_with("it keeps the pool data, and nothing backs it up")
-            && class.contains("this is a class, whose devices no hub pulls")
-            && class.contains("keep what matters on a single machine of the site its hub pulls")
-            && !class.contains("makes that machine the site's hub"),
-        "{class}"
+        homeless.contains(&format!(
+            "this is a class, {}:",
+            atomos_config::risk::CLASS_UNPULLED
+        )),
+        "{homeless}"
     );
+    // The homes its pools hold, by their paths: a dataset at a home, and
+    // one above the homes, which holds each; a service account has none.
+    let (a_home, a_home_facts, a_home_digest) = said(
+        &format!("users:\n{}", person("team")),
+        "      - name: team\n        path: /home/team\n",
+    );
+    assert_eq!(a_home, class(", the home /home/team too"));
+    let (homes, homes_facts, homes_digest) = said(
+        &format!(
+            "users:\n{}{}  - name: svc\n    service: true\n",
+            person("ada"),
+            person("team")
+        ),
+        "      - name: home\n        path: /home\n",
+    );
+    assert_eq!(homes, class(", the homes /home/ada, /home/team too"));
+    // Its facts, and so its digest and every acknowledgement of it, are the
+    // pools alone.
+    assert_eq!(facts.as_deref(), Some("pools: data; backed up: no"));
+    assert_eq!((a_home_facts, homes_facts), (facts.clone(), facts));
+    assert_eq!((a_home_digest, homes_digest), (digest.clone(), digest));
 }
 
 #[test]
