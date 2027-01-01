@@ -171,11 +171,16 @@ pub enum Claim {
     RestoreRate,
     /// An NVIDIA card no driver takes sleeps, cut from its power.
     UndrivenGraphics,
+    /// An app of the kit draws on the GPU into buffers it shares with the
+    /// compositor as DMA-BUFs, and with Mesa's software rasteriser forced
+    /// reads as having run no work on a GPU's render engine
+    /// ([`crate::claims::dmabuf`]).
+    Dmabuf,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 45] = [
+    pub const ALL: [Self; 46] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -221,6 +226,7 @@ impl Claim {
         Self::SealOpening,
         Self::RestoreRate,
         Self::UndrivenGraphics,
+        Self::Dmabuf,
     ];
 
     /// The word the claim is asked by.
@@ -272,6 +278,7 @@ impl Claim {
             Self::SealOpening => crate::claims::opening::CLAIM,
             Self::RestoreRate => crate::claims::restore::CLAIM,
             Self::UndrivenGraphics => "undriven-graphics",
+            Self::Dmabuf => crate::claims::dmabuf::CLAIM,
         }
     }
 }
@@ -366,6 +373,7 @@ impl Claim {
             Self::SealOpening => &["restarts"],
             Self::RestoreRate => &["read-per-gibibyte"],
             Self::UndrivenGraphics => &["awake-functions"],
+            Self::Dmabuf => &["shared-buffers"],
         }
     }
 }
