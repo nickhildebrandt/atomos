@@ -2,12 +2,12 @@
 
 //! What the writer writes: every kind of value serde hands a serializer,
 //! written compactly and indented, directly and by way of a `Value`, as
-//! exactly the text JSON's grammar (RFC 8259) and `serde_json` 1.0.157 give
+//! exactly the text JSON's grammar (RFC 8259) and `serde_json` 1.0.158 give
 //! it; a map's keys written as strings or refused; floats written as the
 //! shortest text that reads back as the same float; and a `Value` shown by
 //! `Display` as the writer writes it.
 //!
-//! Ported from `serde_json` 1.0.157's `tests/test.rs`, each upstream test one
+//! Ported from `serde_json` 1.0.158's `tests/test.rs`, each upstream test one
 //! test here named for what it holds; `ATTRIBUTION.md` lists which. Tests
 //! upstream wrote with `serde_bytes` write their bytes through serde's own
 //! `serialize_bytes` instead. Technique: example-based tests at each kind's
@@ -113,7 +113,7 @@ fn a_string_is_written_between_quotation_marks() {
 #[test]
 fn every_ascii_character_is_written_as_serde_json_writes_it() {
     // Technique: exhaustive over ASCII. Oracle: the unchanged
-    // `serde_json` 1.0.157.
+    // `serde_json` 1.0.158.
     let all: String = (0_u8..0x80).map(char::from).collect();
     let mut strings: Vec<String> = (0_u8..0x80)
         .map(|byte| format!("a{}b", char::from(byte)))
@@ -965,5 +965,166 @@ fn a_float_that_is_not_finite_is_written_as_null() {
     assert_eq!(
         to_string(&floats).unwrap(),
         serde_json::to_string(&floats).unwrap()
+    );
+}
+
+/// `levels` arrays nested around null, made by code, as no reader makes
+/// one past its bound.
+fn nested(levels: usize) -> Value {
+    (0..levels).fold(Value::Null, |inner, _| Value::Array(vec![inner]))
+}
+
+/// Bytes within as many arrays as it says, each opened by the serializer.
+struct BytesWithin(usize);
+
+impl Serialize for BytesWithin {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let Some(within) = self.0.checked_sub(1) else {
+            return serializer.serialize_bytes(&[1, 2]);
+        };
+        let mut sequence = serializer.serialize_seq(Some(1))?;
+        sequence.serialize_element(&BytesWithin(within))?;
+        sequence.end()
+    }
+}
+
+/// A variant of each kind that opens levels in its text: a newtype's one
+/// object, a tuple's object and array, a struct's two objects.
+#[derive(Serialize)]
+enum Opening {
+    /// `{"Newtype":...}`.
+    Newtype(Value),
+    /// `{"Tuple":[...]}`.
+    Tuple(Value, u8),
+    /// `{"Struct":{"inner":...}}`.
+    Struct {
+        /// What it holds.
+        inner: Value,
+    },
+}
+
+/// Requirement: archreview-r150 R150-9 (b), R96-9 and M3.104 -- every
+/// writer refuses what the reader refuses, and writes what it reads back:
+/// arrays and objects nested 127 deep are written, compact and indented,
+/// into text and into a value, and read back equal; 128 deep are refused
+/// with the reader's own words, each level a variant or bytes opens
+/// counted as the reader counts its brackets; a value nested 100,000 deep
+/// by code is refused, never exhausting the stack. Technique: boundary
+/// values, 127 and 128 levels, by each writer and each opening; the far
+/// side, 100,000. Oracle: the reader's bound, which refuses the 128th
+/// bracket, and the text read back.
+#[test]
+fn every_writer_writes_127_levels_and_refuses_the_128th() {
+    let deepest = nested(127);
+    let refused = "recursion limit exceeded";
+    for text in [
+        to_string(&deepest).unwrap(),
+        to_string_pretty(&deepest).unwrap(),
+        String::from_utf8(to_vec(&deepest).unwrap()).unwrap(),
+        deepest.to_string(),
+    ] {
+        assert_eq!(atomos_json::from_str::<Value>(&text).unwrap(), deepest);
+    }
+    assert_eq!(to_value(&deepest).unwrap(), deepest);
+    let deeper = nested(128);
+    let said = |error: atomos_json::Error| error.to_string();
+    assert_eq!(to_string(&deeper).map_err(said), Err(refused.to_owned()));
+    assert_eq!(
+        to_string_pretty(&deeper).map_err(said),
+        Err(refused.to_owned())
+    );
+    assert_eq!(to_value(&deeper).map_err(said), Err(refused.to_owned()));
+    let mut written = Vec::new();
+    assert_eq!(
+        atomos_json::to_writer(&mut written, &deeper).map_err(said),
+        Err(refused.to_owned())
+    );
+    assert!(fmt::write(&mut String::new(), format_args!("{deeper}")).is_err());
+    // Each variant opens its levels around what it holds: at the bound, as
+    // deep as the reader reads, and one past it, refused.
+    for (opening, levels) in [
+        (Opening::Newtype(nested(126)), 127),
+        (Opening::Tuple(nested(125), 0), 127),
+        (Opening::Struct { inner: nested(125) }, 127),
+        (Opening::Newtype(nested(127)), 128),
+        (Opening::Tuple(nested(126), 0), 128),
+        (Opening::Struct { inner: nested(126) }, 128),
+    ] {
+        let text = to_string(&opening).map_err(said);
+        let value = to_value(&opening).map_err(said);
+        if levels == 127 {
+            let text = text.unwrap();
+            let read = atomos_json::from_str::<Value>(&text).unwrap();
+            assert_eq!(value.unwrap(), read);
+        } else {
+            assert_eq!(text, Err(refused.to_owned()));
+            assert_eq!(value, Err(refused.to_owned()));
+        }
+    }
+    // Bytes are an array: a level, beneath 126 others and beneath 127.
+    let within = to_string(&BytesWithin(126)).unwrap();
+    assert_eq!(
+        atomos_json::from_str::<Value>(&within).unwrap(),
+        to_value(BytesWithin(126)).unwrap()
+    );
+    assert_eq!(
+        to_string(&BytesWithin(127)).map_err(said),
+        Err(refused.to_owned())
+    );
+    assert_eq!(
+        to_value(BytesWithin(127)).map_err(said),
+        Err(refused.to_owned())
+    );
+    // Far past the bound, by code: refused, the stack unexhausted; the
+    // value wiped level by level, as its drop would recurse.
+    let far = nested(100_000);
+    assert_eq!(to_string(&far).map_err(said), Err(refused.to_owned()));
+    assert_eq!(to_value(&far).map_err(said), Err(refused.to_owned()));
+    assert!(atomos_json::canonical::to_string(&far).is_err());
+    atomos_json::wiped(far);
+}
+
+/// Requirement: `serde_json` pull request 1408 (1.0.158, its
+/// `test_some_map_key`) and M3.104 -- a map whose keys are `Some` is made
+/// into the value whose text the writer writes, has the canonical text of
+/// that value and is read back from it; a key that is `None`, or `Some`
+/// of no key, is refused. Technique: partition of an optional key,
+/// present and absent, nested once. Oracle: the text the writer of text
+/// writes, which the two others now agree with (archreview-r173 strand
+/// Q2, run 2: `{Some("k"):1}` written `{"k":1}` and refused by the
+/// value's and the canonical writer).
+#[test]
+fn a_map_keyed_by_some_is_written_by_every_writer_alike() {
+    let present = BTreeMap::from([(Some("k"), 1)]);
+    assert_eq!(to_string(&present).unwrap(), r#"{"k":1}"#);
+    assert_eq!(to_value(&present).unwrap(), json!({"k": 1}));
+    assert_eq!(
+        atomos_json::canonical::to_string(&present).unwrap(),
+        r#"{"k":1}"#
+    );
+    let twice = BTreeMap::from([(Some(Some(1)), 2)]);
+    assert_eq!(to_string(&twice).unwrap(), r#"{"1":2}"#);
+    assert_eq!(to_value(&twice).unwrap(), json!({"1": 2}));
+    assert_eq!(
+        atomos_json::canonical::to_string(&twice).unwrap(),
+        r#"{"1":2}"#
+    );
+    let absent = BTreeMap::from([(None::<&str>, 3)]);
+    let said = |error: atomos_json::Error| error.to_string();
+    assert_eq!(
+        to_string(&absent).map_err(said),
+        Err("key must be a string".to_owned())
+    );
+    assert_eq!(
+        to_value(&absent).map_err(said),
+        Err("key must be a string".to_owned())
+    );
+    assert!(atomos_json::canonical::to_string(&absent).is_err());
+    let read: BTreeMap<Option<String>, i32> = atomos_json::from_str(r#"{"k":1}"#).unwrap();
+    assert_eq!(read, BTreeMap::from([(Some("k".to_owned()), 1)]));
+    let pair = BTreeMap::from([(Some((1, 2)), 1)]);
+    assert_eq!(
+        to_value(&pair).map_err(said),
+        Err("key must be a string".to_owned())
     );
 }
