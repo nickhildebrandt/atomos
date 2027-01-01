@@ -577,8 +577,11 @@ fn timed(line: &str) -> bool {
 }
 
 /// Where a disk laid out by [`installed_for`] has its ESP: from the first
-/// mebibyte, 260 MiB, FAT32.
-const LAID_ESP: (u64, u64) = (1 << 20, 260 << 20);
+/// mebibyte, 272 MiB, FAT32 -- past FAT32's least of 65,525 clusters
+/// beside the machine record's two rooms of 4 MiB (`Format::ESP`'s
+/// `Room::MachineRecord`), as the installer's own test ESP is
+/// (d52abfd55f7).
+const LAID_ESP: (u64, u64) = (1 << 20, 272 << 20);
 
 /// A disk of twenty-four gibibytes at `file`, sparse, holding the atomos
 /// installation of `machine` as an installation leaves it for Setup to
