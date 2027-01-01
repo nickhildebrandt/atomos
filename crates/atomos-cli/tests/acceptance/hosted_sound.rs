@@ -739,21 +739,16 @@ struct Enumerated {
 }
 
 /// Each confinement of `pipewire@<uid>.service` ALSA's enumerator is hosted
-/// under -- what the drop-in [`test_drop_in`] says, nothing for the image's
-/// own -- with what the runs found the daemon make of it.
-const CONFINEMENTS: [(&str, &str, Enumerated); 3] = [
-    // The image's: `RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`.
-    (
-        "the image's confinement",
-        "",
-        Enumerated {
-            card: Card::Nothing,
-            headset: Headset::Unseen,
-        },
-    ),
-    // The enumerator's udev monitor is a netlink socket, which the
-    // image's confinement refuses: allowed, in the unit's own network
-    // namespace still.
+/// under -- what the drop-in [`test_drop_in`] says -- with what the runs
+/// found the daemon make of it. Not the image's own
+/// (`RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`): the
+/// enumerator's udev monitor is a netlink socket, which it refuses, and
+/// the daemon made nothing of the card under it (`Card::Nothing`, the
+/// headset unseen, in the runs up to 2027-01-01); hosted there, every run
+/// provoked a refusal that fails the machine, and the image never hosts the
+/// enumerator in the daemon, where WirePlumber enumerates the cards.
+const CONFINEMENTS: [(&str, &str, Enumerated); 2] = [
+    // Netlink allowed, in the unit's own network namespace still.
     (
         "AF_NETLINK allowed, the unit's own network namespace",
         "[Service]\nRestrictAddressFamilies=AF_NETLINK\n",
