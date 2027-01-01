@@ -56,7 +56,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::Read as _;
+use std::io::{Read as _, Seek as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::process::CommandExt as _;
 use std::path::{Path, PathBuf};
@@ -464,6 +464,44 @@ impl Program {
             .output(Bound::Within(within), self.stop.as_deref())
     }
 
+    /// Run to its end as [`Program::output`] runs it, its standard output
+    /// kept and its standard error the caller's: a program whose answer the
+    /// caller reads and whose progress a person sees as it is said -- a
+    /// build whose messages name what it built
+    /// ([`crate::bless::built`]). Its output is kept in a nameless file of
+    /// the run's temporary directory, gone once read; what it said is its
+    /// output alone.
+    ///
+    /// # Errors
+    ///
+    /// As [`Program::output`]; and where the file its output is kept in
+    /// could not be made, or not read.
+    pub fn output_saying_errors(&self, within: Duration) -> Result<Said, Error> {
+        let mut kept = tempfile::tempfile().map_err(unstarted(self.said()))?;
+        let written = kept.try_clone().map_err(unstarted(self.said()))?;
+        let mut started = self
+            .supervised()
+            .start(
+                Streams::Apart {
+                    output: Destination::Into(written),
+                    errors: Destination::Callers,
+                },
+                |_| {},
+            )
+            .map_err(unstarted(self.said()))?;
+        let mut clock = Bound::Within(within).clock();
+        let exit = started.finished(&mut *clock, self.stop.as_deref())?;
+        let mut output = Vec::new();
+        kept.seek(std::io::SeekFrom::Start(0))
+            .and_then(|_| kept.read_to_end(&mut output))
+            .map_err(unwaited(self.said()))?;
+        Ok(Said {
+            exit,
+            output,
+            errors: Vec::new(),
+        })
+    }
+
     /// Run to its end in the driver's own group, its standard streams the
     /// driver's: a task the driver hands the terminal to, which `Ctrl-C`
     /// reaches as it reaches the driver.
@@ -706,6 +744,25 @@ mod tests {
         assert_eq!(said.errors, b"oops\n");
         assert_eq!(said.exit.status(), 3);
         assert!(!said.exit.success());
+    }
+
+    /// Verifies: REQ-CI-6272. Technique: partition -- a program that says
+    /// on both streams. Oracle: observation -- the kernel's link of its
+    /// standard error is the caller's own file, the one the test's process
+    /// writes its errors to; its output kept, nothing of its errors.
+    #[test]
+    fn a_program_saying_its_errors_to_the_caller_has_its_output_kept() {
+        let said = Program::new("/bin/sh")
+            .args(["-c", "readlink /proc/self/fd/2; exit 4"])
+            .output_saying_errors(Timeout::Start.duration())
+            .expect("ran");
+        assert_eq!(said.exit, Exit::Code(4));
+        let ours = std::fs::read_link("/proc/self/fd/2").expect("the test's own errors");
+        assert_eq!(
+            String::from_utf8_lossy(&said.output).trim_end(),
+            ours.display().to_string()
+        );
+        assert_eq!(said.errors, Vec::<u8>::new());
     }
 
     /// Verifies: REQ-DEP-10. Technique: equivalence partitioning over what
