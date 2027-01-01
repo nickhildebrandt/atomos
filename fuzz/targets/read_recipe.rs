@@ -10,9 +10,12 @@
 //!   without a panic, and the same each time;
 //! - a recipe read has a plan and a key, worked out without a panic and the
 //!   same each time: the plan is a function of the recipe and its line;
-//! - given an artefact for each input it declares, it is keyed, and its
-//!   build is laid with exactly those inputs, a `link` input where nothing
-//!   runs; an artefact it does not declare is refused;
+//! - given an artefact for each recipe it is built with among the line's --
+//!   its `link` inputs and theirs, its closure, and its `run` inputs -- it
+//!   is keyed, and its build is laid with exactly those, the closure in its
+//!   one root and each `run` input at a place of its own; an input of no
+//!   recipe of the line is refused as its closure is, and an artefact of
+//!   none of them is refused;
 //! - a kernel is keyed only given the certificate its modules are signed
 //!   for, and no other recipe's key reads one;
 //! - its compile line, where it has one, begins with the line's baseline,
@@ -33,10 +36,12 @@ use std::collections::BTreeMap;
 use atomos_recipe::BASE;
 use atomos_recipe::components::ComponentList;
 use atomos_recipe::input::Use;
-use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
+use atomos_recipe::key::{
+    Compilers, Digests, Environment, Given, Issued, ModuleCertificate, closure,
+};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::system::Build;
-use atomos_recipe::{finished, read_with};
+use atomos_recipe::{Recipe, finished, read_with};
 
 /// The text read as a finished release.
 fn exercise_finished(text: &str) {
@@ -67,8 +72,8 @@ fn exercise_finished(text: &str) {
     }
 }
 
-/// One run, `lists` the line's component lists.
-fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
+/// One run, `lists` the line's component lists and `line` its recipes.
+fn exercise(data: &[u8], (lists, line): &(Vec<(&str, ComponentList)>, Vec<Recipe>)) {
     let text = String::from_utf8_lossy(data);
     exercise_finished(&text);
     let lists: Vec<(&str, &ComponentList)> =
@@ -94,15 +99,33 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
         gcc: [4; 32],
         rust: Some([5; 32]),
     };
-    let inputs: BTreeMap<String, Digests> = recipe
-        .inputs
-        .iter()
-        .map(|input| {
+    let reached = match closure(&recipe, line) {
+        Ok(reached) => reached,
+        Err(unknown) => {
+            let given = Given {
+                protocol: &[0; 32],
+                environment: &environment,
+                root: None,
+                compilers: &compilers,
+                recipes: line,
+                inputs: &BTreeMap::new(),
+                module_certificate: None,
+            };
+            assert_eq!(
+                recipe.keyed(&BASE, &given).err(),
+                Some(unknown),
+                "refused as its closure is"
+            );
+            return;
+        }
+    };
+    let inputs: BTreeMap<String, Digests> = (reached.iter())
+        .map(|(name, _)| {
             let digests = Digests {
                 output: [6; 32],
                 interface: [7; 32],
             };
-            (input.recipe.to_string(), digests)
+            (name.to_string(), digests)
         })
         .collect();
     let certificate = ModuleCertificate {
@@ -114,6 +137,7 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
         environment: &environment,
         root: Some(&[11; 32]),
         compilers: &compilers,
+        recipes: line,
         inputs,
         module_certificate,
     };
@@ -135,11 +159,22 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
     } else {
         assert_eq!(Ok(&keyed), uncertified.as_ref(), "a certificate read");
     }
-    assert_eq!(keyed.places().len(), recipe.inputs.iter().count());
-    for (place, input) in keyed.places().iter().zip(&recipe.inputs) {
-        assert_eq!(place.recipe, input.recipe);
-        assert_eq!(place.executable, input.used == Use::Run);
-    }
+    // Each `link` way's recipe of the one root, each `run` input at its
+    // place, in the order of their names.
+    let of = |wanted: Use| -> Vec<&str> {
+        (reached.iter())
+            .filter(|(_, used)| *used == wanted)
+            .map(|(name, _)| name.as_str())
+            .collect()
+    };
+    let members: Vec<&str> = (keyed.closure().iter())
+        .map(|member| member.recipe.as_str())
+        .collect();
+    assert_eq!(members, of(Use::Link));
+    let places: Vec<&str> = (keyed.places().iter())
+        .map(|place| place.recipe.as_str())
+        .collect();
+    assert_eq!(places, of(Use::Run));
     let mut more = inputs.clone();
     more.insert(
         "undeclared-by-any".to_owned(),
@@ -148,7 +183,10 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
             interface: [9; 32],
         },
     );
-    if recipe.inputs.of("undeclared-by-any").is_none() {
+    if !reached
+        .iter()
+        .any(|(name, _)| name.as_str() == "undeclared-by-any")
+    {
         assert!(
             recipe
                 .keyed(&BASE, &given(&more, Some(&certificate)))
@@ -200,20 +238,25 @@ fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
     }
 }
 
-/// The line's component lists every input is read with, or the end of the
-/// run.
+/// The line's component lists every input is read with and its recipes,
+/// of which a recipe's closure is laid, or the end of the run.
 #[expect(
     clippy::disallowed_macros,
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
-fn lists() -> Vec<(&'static str, ComponentList)> {
-    atomos_base_line::component_lists().unwrap_or_else(|error| {
+fn line() -> (Vec<(&'static str, ComponentList)>, Vec<Recipe>) {
+    let lists = atomos_base_line::component_lists().unwrap_or_else(|error| {
         eprintln!("read_recipe: the line's component lists are refused: {error}");
         std::process::exit(3);
-    })
+    });
+    let recipes = atomos_base_line::recipes().unwrap_or_else(|error| {
+        eprintln!("read_recipe: the line's recipes are refused: {error}");
+        std::process::exit(3);
+    });
+    (lists, recipes)
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    atomos_fuzz::run_with(lists, |lists, data| exercise(data, lists));
+    atomos_fuzz::run_with(line, |line, data| exercise(data, line));
 }

@@ -198,33 +198,35 @@ error: build script logged errors
 
 ## A component of the base line's recipes
 
-FFmpeg 9.1 and the libraries it links are to be built by the base line's
+FFmpeg 9.1 and the libraries it links are built by the base line's
 own recipes, not by a module's step (roadmap M24.8, amended 2026-12-30;
 the coordinator's order to the block mediacodec): the recipe `ffmpeg` --
 the royalty-free build, libavcodec, libavformat, libavutil, libswresample
 and libavfilter -- and every recipe it reads: dav1d, opus, libvorbis with
 libogg, LAME, libvpx, SVT-AV1, libva with libdrm, and zlib-rs
 ([decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
-points 4 and 5). The component is defined, and not yet listed among the
-sysroot's components nor pinned (roadmap M22.768): an input's pkg-config
-file names `/usr`, the place it was built for, not the place the line
-lays the input at, so libva's build finds no header of libdrm's; and
-FFmpeg's configure asks pkg-config for libvorbis, whose file requires
-libogg, which is laid for no build of FFmpeg's. It waits until a build's
-inputs and their inputs are laid in one root at the paths they were
-built for (brief 00-oneinputroot). FFmpeg's release tarball is held by
-atomos's own SHA-256 meanwhile: its signing key is RSA of 2048 bits,
-which the line's verifier does not count.
+points 4 and 5). It is listed among the sysroot's components and pinned
+as `ffmpeg.pin`, FFmpeg's libraries and those of every recipe it reads,
+303 paths (roadmap M22.768): each recipe is built with its `link`
+inputs and theirs laid in one root at the paths they were built for, and
+each `run` input -- the line's ninja -- at a place of its own ([the
+recipes](recipes.md#its-inputs); brief 00-oneinputroot), so libdrm's
+pkg-config file, which names `/usr`, leads libva's build to libdrm's
+headers, and FFmpeg's configure finds libvorbis, whose file requires
+libogg, an input of libvorbis's. FFmpeg's release tarball is held by
+atomos's own SHA-256: its signing key is RSA of 2048 bits, which the
+line's verifier does not count.
 
 Such a component names the recipes it is made of (`Making::Line` in
 `atomos-manual-build`): `ffmpeg`, and every recipe that recipe reads,
-found from the recipes' `inputs`. Each is built by its
-own plan, after every recipe it reads, with those laid at
-`/inputs/<recipe>` as the line lays them, its key computed as the line
-computes it, and its result held to what the recipe declares before the
+found from the recipes' `inputs`. Each is built by its own plan, after
+every recipe it reads, with those laid in its root as the line lays them,
+its key computed as the line computes it, and its result held to what the
+recipe declares, and what it links to its declared inputs, before the
 store keeps it (`atomos_engine::line::part`). The sysroot's tree is every
-recipe's destination together; a file two recipes lay is refused. The
-pin's key is a digest of every recipe's key, in order.
+recipe's destination together, as one root lays them; a file two recipes
+lay otherwise is refused. The pin's key is a digest of every recipe's
+key, in order.
 
 The line's own command cannot run yet: its official LLVM 23.1.8, its
 Rust and its toolchain are the grounds' assembly (roadmap M24.4). So the

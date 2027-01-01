@@ -23,19 +23,26 @@
 #
 # --disable-hardening: the line's profile decides hardening, not each
 # release. LAME's default appends its own set after the environment's
-# CFLAGS (configure.ac:1118-1135, 1163-1164), among it `-U_FORTIFY_SOURCE
-# -D_FORTIFY_SOURCE=2`, which would lower the profile's -D_FORTIFY_SOURCE=3
-# (atomos_recipe::profile::PROFILE, crates/atomos-recipe/src/profile.rs) to
-# level 2; the rest of its set the profile already gives. The profile's
-# level 3 is kept. LAME records the switch in no conditional, definition or
-# check of its own: it changes only CFLAGS and LDFLAGS
-# (configure.ac:1163-1164). CFLAGS in the plan is longer than the 256
-# characters a record holds (341 by the evidence's config.log and the
-# release flags the plan puts first), so the switch is held to LDFLAGS:
-# the plan's own link flags and
-# nothing after them, where hardening would have appended
-# `-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack` (configure.ac:1137-1139).
-# That value is the profile's link line, and moves with it.
+# CFLAGS (configure.ac:1118-1135, 1163-1164), among it
+# `-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2`, which would lower the
+# profile's -D_FORTIFY_SOURCE=3 (atomos_recipe::profile::PROFILE,
+# crates/atomos-recipe/src/profile.rs) to level 2; the rest of its set
+# the profile already gives. The profile's level 3 is kept. LAME records
+# the switch in no conditional, definition or check of its own: it
+# changes only CFLAGS and LDFLAGS (configure.ac:1163-1164). CFLAGS in
+# the plan is longer than the 256 characters a record holds (341 by the
+# evidence's config.log and the release flags the plan puts first), so
+# the switch is held to LDFLAGS: the plan's own link flags and nothing
+# after them, where hardening would have appended `-Wl,-z,relro
+# -Wl,-z,now -Wl,-z,noexecstack` (configure.ac:1137-1139). That value is
+# the plan's link line -- the profile's, the link's defaults among it
+# (`--hash-style=gnu`, `-z pack-relative-relocs`), then the line's
+# libraries where the linker looks for what a library needs
+# (`-Wl,-rpath-link=/usr/lib`, atomos_recipe::plan::RPATH_LINK) -- and
+# moves with it. It is the line of a part, built against its environment,
+# as FFmpeg's sysroot component builds LAME: built against the
+# toolchain's root, the line holds the root's words too, and the record
+# is measured again when an image's LAME is first built (01-buildpath3).
 #
 # Unsigned: LAME publishes no signature and no checksum list; its 4.1
 # directory on SourceForge holds the tarball alone. Its moment is
@@ -79,7 +86,7 @@ build:
         verified_in: ["configure.ac:1038-1042", "configure.ac:1118-1167"]
         reason: {row: M24.23}
         output: LDFLAGS
-        records: "-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections"
+        records: "-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -Wl,--hash-style=gnu -Wl,-z,pack-relative-relocs -Wl,-rpath-link=/usr/lib"
       # libtool keeps whether it builds a static archive in its own script
       # and in the result configure logs for its check, which the switch is
       # held to: no archive is built, none installed.
@@ -122,12 +129,11 @@ outputs:
       mode: "0644"
   left_out:
     # libtool's archives (dependency_libs) name the libraries each was
-    # linked with by their installed path, /usr/lib/<name>.la, which a
-    # recipe built against it does not have where its inputs are laid at
-    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
-    # run of 2026-12-28). pkg-config and the linker need none of them, and
-    # no install switch leaves them out (the coordinator's ruling of
-    # 2026-12-28 on giacfamily's review).
+    # linked with by their installed path, /usr/lib/<name>.la. pkg-config
+    # and the linker need none of them, and no install switch leaves them
+    # out (the coordinator's ruling of 2026-12-28 on giacfamily's review);
+    # libtool stopped at them while each input was laid at a place of its
+    # own (MPFI against MPFR, the plans run of 2026-12-28).
     - path: /usr/lib/libmp3lame.la
       reason: {decision: D-20261223-0556-4}
 

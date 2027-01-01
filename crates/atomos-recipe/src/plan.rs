@@ -110,6 +110,7 @@ use std::fmt::{self, Write as _};
 
 use super::checks::Log;
 use super::effective::{Format, Requested};
+use super::input::Use;
 use super::key::INPUTS;
 use super::options;
 use super::outputs::{Kind, Outputs};
@@ -856,6 +857,18 @@ impl Placement<'_> {
         }
     }
 
+    /// Where the closure of a build so placed lies below: the toolchain's
+    /// root, [`ROOT`], where it is compiled against it -- its inputs and
+    /// theirs laid over it, where its compilers look -- and nothing, the
+    /// build's own root, where it is compiled against its environment.
+    #[must_use]
+    pub fn closure_root(&self) -> &'static str {
+        match self.against {
+            Against::Root => ROOT,
+            Against::Environment => "",
+        }
+    }
+
     /// Whether what it builds goes into [`DESTINATION`]: what a recipe's
     /// outputs declare.
     fn shipped(&self) -> bool {
@@ -907,18 +920,23 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         record: Record::of(&recipe.build),
     };
     let mut environment = seen_first(recipe, placement);
-    // Each input at a place of its own ([`super::key::INPUTS`]), found
-    // where every kind of build looks for what it builds against:
-    // pkg-config's path, CMake's prefixes, and the compile and link lines.
-    let places: Vec<String> = recipe
-        .inputs
-        .iter()
+    // Each `run` input at a place of its own ([`super::key::INPUTS`]),
+    // named by its path where every kind of build looks for what it builds
+    // against: pkg-config's path, CMake's prefixes, and the compile and
+    // link lines.
+    let places: Vec<String> = (recipe.inputs.iter())
+        .filter(|input| input.used == Use::Run)
         .map(|input| format!("{INPUTS}/{}", input.recipe))
         .collect();
     if placement.profile && language == Language::C && !recipe.build.own_compiler() {
         environment.extend(compile_line(recipe, line, &applied, &places, placement));
     }
-    environment.extend(searched(line, &places));
+    // Its `link` inputs and theirs lie at the paths they were built for,
+    // the line's own, over the root it is compiled against
+    // ([`super::key::closure`]): found where every kind of build looks for
+    // what it builds against, and pkg-config and CMake look nowhere else.
+    let linked = (recipe.inputs.iter()).any(|input| input.used == Use::Link);
+    environment.extend(searched(line, placement, linked, &places));
     let mut steps: Vec<Step> = recipe
         .build
         .beside()
@@ -1077,31 +1095,50 @@ fn kernel_environment(recipe: &Recipe, line: &Line) -> [(String, String); 4] {
     .map(|(name, value)| (name.to_owned(), value))
 }
 
-/// Where pkg-config and `CMake` search for what a build is built against:
-/// at `places`, the inputs' places, and nowhere else. pkg-config looks in
-/// the inputs' directories alone -- not in the environment's, which
-/// `PKG_CONFIG_PATH` would only add to -- so that a library a recipe
-/// forgets to declare is not found in the environment and linked in its
-/// place: none where it declares none.
-fn searched(line: &Line, places: &[String]) -> Vec<(String, String)> {
-    let libdirs: Vec<String> = places
-        .iter()
-        .flat_map(|place| {
+/// Where pkg-config and `CMake` search for what a build placed so is built
+/// against: where it has `linked` inputs, the line's own directories, where
+/// they and theirs lie as they were built ([`super::key::closure`]) --
+/// pkg-config's `lib/pkgconfig` and `share/pkgconfig` of the line's
+/// layout, and `CMake`'s prefix, the line's -- below the toolchain's root
+/// where it is compiled against it ([`Placement::closure_root`]), where
+/// pkg-config prefixes every path a package names by the root
+/// (`PKG_CONFIG_SYSROOT_DIR`; a `CMake` package finds its own prefix from
+/// where its file lies); and the same directories of each `run` input's place,
+/// `places`; and nowhere else. pkg-config looks in those alone, not in the
+/// environment's directories, which `PKG_CONFIG_PATH` would only add to;
+/// the build's root holds nothing of the environment's in them
+/// (`atomos_engine::line`), so that a library a recipe forgets to declare
+/// is not found in the environment and linked in its place: none where it
+/// declares none.
+fn searched(
+    line: &Line,
+    placement: &Placement<'_>,
+    linked: bool,
+    places: &[String],
+) -> Vec<(String, String)> {
+    let (layout, root) = (&line.layout, placement.closure_root());
+    let roots: Vec<String> = (linked.then(|| root.to_owned()).into_iter())
+        .chain(places.iter().cloned())
+        .collect();
+    let libdirs: Vec<String> = (roots.iter())
+        .flat_map(|at| {
             [
-                format!("{place}{}/pkgconfig", line.layout.libraries),
-                format!("{place}{}/share/pkgconfig", line.layout.prefix),
+                format!("{at}{}/pkgconfig", layout.libraries),
+                format!("{at}{}/share/pkgconfig", layout.prefix),
             ]
         })
         .collect();
-    let mut environment = vec![("PKG_CONFIG_LIBDIR".to_owned(), libdirs.join(":"))];
-    if !places.is_empty() {
-        let prefixes: Vec<String> = places
-            .iter()
-            .map(|place| format!("{place}{}", line.layout.prefix))
-            .collect();
-        environment.push(("CMAKE_PREFIX_PATH".to_owned(), prefixes.join(":")));
+    let mut searched = vec![("PKG_CONFIG_LIBDIR".to_owned(), libdirs.join(":"))];
+    if linked && !root.is_empty() {
+        searched.push(("PKG_CONFIG_SYSROOT_DIR".to_owned(), root.to_owned()));
     }
-    environment
+    if !roots.is_empty() {
+        let prefixes: Vec<String> = (roots.iter())
+            .map(|at| format!("{at}{}", layout.prefix))
+            .collect();
+        searched.push(("CMAKE_PREFIX_PATH".to_owned(), prefixes.join(":")));
+    }
+    searched
 }
 
 /// Where the toolchain's destination -- the line's C library, its
@@ -1178,20 +1215,35 @@ pub struct Rooted {
     pub cxx: Vec<String>,
 }
 
+/// The flag that has GNU ld look for a library a linked library needs in
+/// the directory it names before its own list (`ld.so.conf`'s directories,
+/// the environment's multiarch one among them), followed by the line's
+/// libraries: so that a build links against the closure's library of that
+/// name, not the environment's -- measured on libselinux, whose
+/// `libselinux.so` needs `libpcre2-8.so.0`, in the sweep of oneinputroot's
+/// fix round 1 (the interdiff review's decision 2 (a)). A build laid in the
+/// line's layout itself alone takes it ([`Placement::IMAGE`]'s), not a
+/// toolchain pass (the interdiff review 2, finding 1).
+pub const RPATH_LINK: &str = "-Wl,-rpath-link=";
+
 /// The line's compile line for a C recipe, `applied` its profile as the
 /// recipe takes it: the compile and link variables -- each followed by the
 /// toolchain's root's words where the placement is against it
-/// ([`against_the_root`]), the link line by the root's where the placement
-/// names one -- and `CMake`'s assembler's.
+/// ([`against_the_root`]), the link line then by the line's libraries as
+/// where the linker looks for what a library it links needs
+/// ([`RPATH_LINK`]) where the build is laid in the line's layout itself,
+/// and by the root's where the placement names one; each `run` input's
+/// place, `places`, named on both -- and `CMake`'s assembler's.
 ///
-/// Each input's libraries are named to the linker twice: by `-L`, where it
-/// looks for a library the link names, and by `-rpath-link`, where it looks
-/// for one such a library needs in turn (its `DT_NEEDED`), which it never
-/// seeks in a `-L` directory (GNU ld's manual, `-rpath-link`): readline's
-/// `libreadline.so` needs ncurses's `libtinfow.so.6`, and util-linux's
-/// configure, linking `-lreadline` alone, finds no readline without it. A
-/// run-link path is no run path: nothing of it is written into what is
-/// linked.
+/// What a library the build links needs in turn (its `DT_NEEDED`) GNU ld
+/// never seeks in a `-L` directory but along `-rpath-link` (GNU ld's
+/// manual, `-rpath-link`): readline's `libreadline.so` needs ncurses's
+/// `libtinfow.so.6`, and util-linux's configure, linking `-lreadline`
+/// alone, finds no readline without it. The `link` inputs and theirs lie in
+/// the line's libraries, named by [`RPATH_LINK`] once; each `run` input's
+/// place is named twice, by `-L`, where the linker looks for a library the
+/// link names, and by `-rpath-link`. A run-link path is no run path:
+/// nothing of it is written into what is linked.
 fn compile_line(
     recipe: &Recipe,
     line: &Line,
@@ -1200,15 +1252,16 @@ fn compile_line(
     placement: &Placement<'_>,
 ) -> Vec<(String, String)> {
     // The toolchain's root's words, where the build is compiled against
-    // it, come first: each after the line's own and before the inputs'.
+    // it, come first: each after the line's own and before the `run`
+    // inputs' places.
     let against = placement.rooted(recipe, line);
     let mut included = String::new();
-    let mut linked = spoken(&against.link);
+    let mut searched_at = String::new();
     for place in places {
         // Writing into a String does not fail.
         let _ = write!(included, " -I{place}{}/include", line.layout.prefix);
         let libraries = format!("{place}{}", line.layout.libraries);
-        let _ = write!(linked, " -L{libraries} -Wl,-rpath-link,{libraries}");
+        let _ = write!(searched_at, " -L{libraries} -Wl,-rpath-link,{libraries}");
     }
     let level = format!(
         "-march={} {}{}",
@@ -1217,7 +1270,27 @@ fn compile_line(
         spoken(&against.compile)
     );
     let compile = format!("{level}{included}");
-    // The root's link line after the profile's.
+    // The profile's link line, the toolchain's root's, the `run` inputs'
+    // places, the line's libraries, then the placement's root's.
+    let mut linked = format!(
+        "{}{}{searched_at}",
+        joined(applied, Phase::Link),
+        spoken(&against.link)
+    );
+    // The line's libraries, where the build is laid in the line's layout
+    // itself, below the toolchain's root where it is compiled against it,
+    // as its closure lies there. A toolchain pass links against a root of
+    // its own (a sysroot, whose libraries GNU ld does not prefix an
+    // `-rpath-link` with) or for other machines, and takes none.
+    if placement.prefix.is_empty() && placement.machines.is_none() && placement.root.is_none() {
+        // Writing into a String does not fail.
+        let _ = write!(
+            linked,
+            " {RPATH_LINK}{}{}",
+            placement.closure_root(),
+            line.layout.libraries
+        );
+    }
     for word in placement.root.iter().flat_map(|root| root.link) {
         let _ = write!(linked, " {word}");
     }
@@ -1229,13 +1302,8 @@ fn compile_line(
         ("CFLAGS".to_owned(), compile.clone()),
         ("CXXFLAGS".to_owned(), cxx),
         // Where the profile links by no flag, the line starts at the
-        // root's or the inputs' first word.
-        (
-            "LDFLAGS".to_owned(),
-            format!("{}{linked}", joined(applied, Phase::Link))
-                .trim_start()
-                .to_owned(),
-        ),
+        // root's first word.
+        ("LDFLAGS".to_owned(), linked.trim_start().to_owned()),
     ];
     // `CMake`'s assembler reads its own variable, and no other.
     if let Build::Cmake(_) = &recipe.build {
@@ -1595,9 +1663,12 @@ fn cmake(given: &Given<'_>, directory: Option<&ReleasePath>) -> Vec<Step> {
         format!("-DCMAKE_INSTALL_SYSCONFDIR={}", layout.configuration),
         format!("-DCMAKE_INSTALL_LOCALSTATEDIR={}", layout.state),
         CMAKE_RELEASE.to_owned(),
-        // Its packages and libraries found under the inputs' prefixes
-        // alone (`CMAKE_PREFIX_PATH`), never under the environment's
-        // `/usr`, as pkg-config's are.
+        // Its packages and libraries found under the line's prefix alone,
+        // below the root its `link` inputs and theirs lie over, and each
+        // `run` input's place (`CMAKE_PREFIX_PATH`), never under CMake's
+        // own system prefixes; the line's door refuses an environment
+        // holding a package there (`atomos_engine::line`), and what a find
+        // module reaches of its headers waits for M24.72.
         "-DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF".to_owned(),
     ];
     first.extend(rooted);
@@ -2238,7 +2309,7 @@ fn installed(recipe: &Recipe) -> Vec<Step> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Placement, Step, placed, plan, quoted};
+    use super::{Placement, ROOT, RPATH_LINK, Step, placed, plan, quoted};
     use crate::effective::Format;
     use crate::profile::PROFILE;
     use crate::{LAYOUT, Line};
@@ -2331,11 +2402,14 @@ tag_tree:
   absent: "a test's: its source is a name, no release's tree"
 "#;
 
-    /// Requirement: an input's libraries are named to the linker by `-L`
-    /// and by `-rpath-link`, so that GNU ld finds a library a linked input
-    /// needs in turn (its `DT_NEEDED`), which it never seeks along `-L`
-    /// (brief readlinemagic: libreadline needs ncurses's libtinfow).
-    /// Technique: example. Oracle: GNU ld's manual, `-rpath-link`.
+    /// Requirement: what a linked library needs in turn (its `DT_NEEDED`),
+    /// which GNU ld never seeks along `-L`, is found: a `link` input and
+    /// theirs in the line's libraries below the root the build is compiled
+    /// against, named once by `-rpath-link`; a `run` input's library at its
+    /// place, named by `-L` and by `-rpath-link` (brief readlinemagic:
+    /// libreadline needs ncurses's libtinfow; the coordinator's ruling of
+    /// 2027-01-01 on oneinputroot's lay, (a)). Technique: partition -- the
+    /// input linked, the input run. Oracle: GNU ld's manual, `-rpath-link`.
     #[test]
     fn an_input_s_libraries_are_given_to_the_linker_for_what_they_need_too() {
         let line = Line {
@@ -2344,15 +2418,26 @@ tag_tree:
             layout: LAYOUT,
             resources: "/usr/lib/clang/23",
         };
-        let recipe = crate::read("linked", LINKED).expect("a recipe");
-        let planned = plan(&recipe, &line);
-        let linked = (planned.environment.iter())
-            .find(|(name, _)| name == "LDFLAGS")
-            .map(|(_, value)| value.as_str());
+        let linked_of = |text: &str| -> String {
+            let recipe = crate::read("linked", text).expect("a recipe");
+            (plan(&recipe, &line).environment.into_iter())
+                .find(|(name, _)| name == "LDFLAGS")
+                .map_or_else(String::new, |(_, value)| value)
+        };
+        let linked = linked_of(LINKED);
         assert!(
-            linked.is_some_and(|value| value
-                .ends_with(" -L/inputs/termlib/usr/lib -Wl,-rpath-link,/inputs/termlib/usr/lib")),
-            "{linked:?}"
+            linked.ends_with(&format!(" {RPATH_LINK}{ROOT}/usr/lib")),
+            "{linked}"
+        );
+        assert!(!linked.contains("/inputs/"), "{linked}");
+        let run = linked_of(&LINKED.replace("  - link: termlib", "  - run: termlib"));
+        assert!(
+            run.contains(" -L/inputs/termlib/usr/lib -Wl,-rpath-link,/inputs/termlib/usr/lib "),
+            "{run}"
+        );
+        assert!(
+            run.ends_with(&format!(" {RPATH_LINK}{ROOT}/usr/lib")),
+            "{run}"
         );
     }
 

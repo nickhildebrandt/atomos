@@ -480,7 +480,7 @@ fn a_laid_sysroot_is_left_as_it_is_and_a_stale_one_needs_a_store_to_be_laid() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(ran.status.code(), Some(1));
     assert!(
-        said(&ran).contains("laying openzfs: ")
+        said(&ran).contains("laying ffmpeg: ")
             && said(&ran).contains("neither XDG_CACHE_HOME nor HOME says where"),
         "{}",
         said(&ran)
