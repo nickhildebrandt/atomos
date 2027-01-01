@@ -1134,7 +1134,7 @@ pub(crate) mod tests {
         assert!(
             opening(&machine, super::By::Dock, (Keys::default(), shown))
                 .is_err_and(|(verdict, why)| verdict == Verdict::Invalid
-                    && why.starts_with("the person's manager at"))
+                    && why.starts_with("the service manager at"))
         );
         let dock = "the dock on 1280 by 800 logical pixels (Virtual-1: a monitor made up, \
                     1280x800 at 60.000 Hz, scale 1)";

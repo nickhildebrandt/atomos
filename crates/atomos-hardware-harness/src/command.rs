@@ -186,6 +186,9 @@ pub enum Claim {
     /// What the desktop spends while a person scrolls a folder in Files
     /// with a touchpad's two fingers ([`crate::claims::scrolling`]).
     Scrolling,
+    /// A second start of the overview compiles none of the shaders its
+    /// first compiled ([`crate::claims::overview_shaders`]).
+    OverviewShaders,
 }
 
 impl Claim {
@@ -240,6 +243,7 @@ impl Claim {
         Self::Dmabuf,
         Self::Typing,
         Self::Scrolling,
+        Self::OverviewShaders,
     ];
 
     /// The word the claim is asked by.
@@ -295,6 +299,7 @@ impl Claim {
             Self::Dmabuf => crate::claims::dmabuf::CLAIM,
             Self::Typing => crate::claims::typing::CLAIM,
             Self::Scrolling => crate::claims::scrolling::CLAIM,
+            Self::OverviewShaders => crate::claims::overview_shaders::CLAIM,
         }
     }
 }
@@ -324,6 +329,7 @@ impl Claim {
                 | Self::AppStarts
                 | Self::AppStartsUncached
                 | Self::AppSearches
+                | Self::OverviewShaders
         )
     }
 
@@ -393,6 +399,7 @@ impl Claim {
             Self::RestoreRate => &["read-per-gibibyte"],
             Self::UndrivenGraphics => &["awake-functions"],
             Self::Dmabuf => &["shared-buffers"],
+            Self::OverviewShaders => &["second-start-added"],
         }
     }
 }
@@ -786,7 +793,7 @@ mod tests {
     fn the_claims_that_act_in_a_session_are_guarded() {
         // The claims by their words; `data/guards` holds them for the
         // controller too (`guard`'s test).
-        const ACTING: &str = "gpu pointer-latency touchpad-latency overview window-switcher workspace-switch workspace-swipe app-motion click-after-drag lid app-memory app-starts app-starts-uncached app-searches";
+        const ACTING: &str = "gpu pointer-latency touchpad-latency overview window-switcher workspace-switch workspace-swipe app-motion click-after-drag lid app-memory app-starts app-starts-uncached app-searches overview-shaders";
         const RESTARTING: &str =
             "app-motion click-after-drag app-memory app-starts app-starts-uncached app-searches";
         let acting: Vec<&str> = Claim::ALL

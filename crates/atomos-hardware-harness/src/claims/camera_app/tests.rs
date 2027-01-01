@@ -1900,7 +1900,7 @@ fn asked_of_a_machine_the_claim_needs_a_person_s_session_and_manager() {
     assert!(says(&record, "atomos-camera is no app of the kit's table"));
     let record = asked(Use::Record, &machine, &Settings::default(), &kit);
     assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
-    assert!(says(&record, "the person's manager at unix:path="));
+    assert!(says(&record, "the service manager at unix:path="));
     let served = crate::manager::tests::played(&machine, crate::manager::tests::Played::Running);
     let record = asked(
         Use::Path,

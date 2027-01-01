@@ -2362,7 +2362,7 @@ pub(crate) mod tests {
         assert_eq!(
             ended(
                 &|played, _| played.failing = (false, false, true),
-                "; ended: the person's manager answered Get with no main process's spawn"
+                "; ended: the service manager answered Get with no main process's spawn"
             ),
             Verdict::Invalid
         );
@@ -2393,7 +2393,7 @@ pub(crate) mod tests {
         assert_eq!(
             ended(
                 &|played, _| played.disturbed = Disturbed::Unanswered,
-                "the person's manager answered Get with no unit's state"
+                "the service manager answered Get with no unit's state"
             ),
             Verdict::Invalid
         );
@@ -2919,7 +2919,7 @@ pub(crate) mod tests {
         assert_eq!(record.verdict, Verdict::Invalid);
         assert!(
             record.evidence[1].starts_with(
-                "MESA_SHADER_CACHE_DISABLE was not unset in the person's manager: the person's \
+                "MESA_SHADER_CACHE_DISABLE was not unset in the person's manager: the service \
                  manager did not answer UnsetEnvironment"
             ),
             "{record:?}"
@@ -2927,7 +2927,7 @@ pub(crate) mod tests {
         let (record, _) = ask(manager::tests::Played::Denying, uncached);
         assert_eq!(record.verdict, Verdict::Invalid);
         assert!(
-            record.evidence[0].starts_with("the person's manager did not answer SetEnvironment"),
+            record.evidence[0].starts_with("the service manager did not answer SetEnvironment"),
             "{record:?}"
         );
     }

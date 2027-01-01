@@ -668,7 +668,7 @@ mod tests {
         let (record, _) = searched_with(&|person, _| person.provider = Provider::Unanswered, 1);
         assert!(
             record.evidence[0].ends_with(&format!(
-                "started during the search: {PROVIDER} (the person's manager answered Get with \
+                "started during the search: {PROVIDER} (the service manager answered Get with \
                  no main process's spawn)"
             )),
             "{record:?}"
@@ -704,7 +704,7 @@ mod tests {
         let (record, _) = searched_with(&|person, _| person.spawned_us = None, 1);
         assert!(
             record.evidence[0].ends_with(
-                "not counted: the person's manager answered Get with no main process's spawn"
+                "not counted: the service manager answered Get with no main process's spawn"
             ),
             "{record:?}"
         );
@@ -822,7 +822,7 @@ mod tests {
         );
         assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
         assert!(
-            record.evidence[0].starts_with("the person's manager at"),
+            record.evidence[0].starts_with("the service manager at"),
             "{record:?}"
         );
         lay(

@@ -285,9 +285,9 @@ pub struct Accounts {
     pub group: Vec<String>,
     /// Every user of the moment a service unit runs as (`DynamicUser=yes`):
     /// its `User=`, or the unit's name without instance and type -- `runner`
-    /// for `runner@.service` -- which systemd names the user by and takes an
-    /// account of that name for where one exists (systemd.exec(5)), in name
-    /// order.
+    /// for `runner@.service` -- which systemd names the user by, in name
+    /// order; none where the image defines an account of that name, which
+    /// systemd takes as it is (systemd.exec(5)).
     pub dynamic: Vec<String>,
 }
 
@@ -309,19 +309,7 @@ impl Accounts {
         let dynamic: std::collections::BTreeSet<String> = crate::units::services(image)
             .iter()
             .filter(|unit| unit.of_the_moment())
-            .map(|unit| match unit.service.last("User") {
-                Some(user) if !user.is_empty() => user.to_owned(),
-                // The unit's prefix, as systemd names the user: a template's
-                // and its instances' the name before the `@`.
-                _ => std::path::Path::new(&unit.path)
-                    .file_stem()
-                    .map_or_default(|stem| {
-                        let stem = stem.to_string_lossy();
-                        stem.split_once('@')
-                            .map_or(&*stem, |(prefix, _)| prefix)
-                            .to_owned()
-                    }),
-            })
+            .map(crate::units::Loaded::named)
             .collect();
         Self {
             passwd: names(atomos_accounts::Database::Passwd),
@@ -1954,8 +1942,10 @@ pub(crate) mod tests {
         let group = "root:x:0:\naudio:x:29:\nmessagebus:x:101:\n";
         // Users of the moment: by the unit's name, a template's without its
         // `@`, by its `User=`, one a drop-in makes so; a unit that runs as an
-        // account of the image, and one whose drop-in takes the user of the
-        // moment back, are none.
+        // account of the image, one whose drop-in takes the user of the
+        // moment back, and one that asks for a user of the moment by a name
+        // the image defines -- its `User=` or its own --, which systemd runs
+        // as that account (systemd.exec(5)), are none.
         let unit = |lines: &str| Entry::file(format!("[Service]\n{lines}"), 0o644);
         let image = Rootfs::seeded(
             [
@@ -1984,6 +1974,14 @@ pub(crate) mod tests {
                 (
                     "usr/lib/systemd/system/messagebus.service".to_owned(),
                     unit("User=messagebus\n"),
+                ),
+                (
+                    "usr/lib/systemd/system/person.service".to_owned(),
+                    unit("DynamicUser=yes\nUser=messagebus\n"),
+                ),
+                (
+                    "usr/lib/systemd/system/Debian-exim.service".to_owned(),
+                    unit("DynamicUser=yes\n"),
                 ),
                 (
                     "usr/lib/systemd/system/settled.service".to_owned(),

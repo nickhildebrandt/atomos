@@ -111,6 +111,10 @@ pub(crate) struct Loaded {
     /// Each assignment of its type's own sections, in order: a service's
     /// `[Service]`, a socket's `[Socket]`.
     pub(crate) service: Section,
+    /// Whether the image's `/etc/passwd` defines the account systemd names
+    /// it by ([`Loaded::named`]), which systemd then runs it as where
+    /// `DynamicUser=` asks for a user of the moment (systemd.exec(5)).
+    pub(crate) defined: bool,
 }
 
 /// The assignments of one section of a unit, in order.
@@ -219,19 +223,44 @@ impl Section {
 }
 
 impl Loaded {
-    /// Whether it runs as a user of the moment.
+    /// Whether it runs as a user of the moment: it says `DynamicUser=yes`,
+    /// and the account systemd names it by is none the image defines -- a
+    /// statically allocated account of that name systemd takes as it is,
+    /// and allocates no uid (systemd.exec(5), `DynamicUser=`).
     pub(crate) fn of_the_moment(&self) -> bool {
-        self.service.last("DynamicUser").is_some_and(yes)
+        self.service.last("DynamicUser").is_some_and(yes) && !self.defined
     }
 
-    /// Whether it runs as root: no user named, or root by name or number,
-    /// and no user of the moment.
+    /// The account systemd names it by: its `User=`, or the unit's name
+    /// without instance and type -- `runner` for `runner@.service` --
+    /// which systemd names a user of the moment by (systemd.exec(5)).
+    pub(crate) fn named(&self) -> String {
+        match self.service.last("User") {
+            Some(user) if !user.is_empty() => user.to_owned(),
+            // The unit's prefix: a template's and its instances' the name
+            // before the `@`.
+            _ => std::path::Path::new(&self.path)
+                .file_stem()
+                .map_or_else(String::new, |stem| {
+                    let stem = stem.to_string_lossy();
+                    stem.split_once('@')
+                        .map_or(&*stem, |(prefix, _)| prefix)
+                        .to_owned()
+                }),
+        }
+    }
+
+    /// Whether it runs as root: no user named, or root by name or number;
+    /// where it says `DynamicUser=yes`, only where the account systemd
+    /// names it by is root's, which the image defines -- else a user of the
+    /// moment, or the account of that name ([`Loaded::of_the_moment`]).
     pub(crate) fn as_root(&self) -> bool {
-        !self.of_the_moment()
-            && self
-                .service
-                .last("User")
-                .is_none_or(|user| user.is_empty() || user == "root" || user == "0")
+        if self.service.last("DynamicUser").is_some_and(yes) {
+            return !self.of_the_moment() && self.named() == "root";
+        }
+        self.service
+            .last("User")
+            .is_none_or(|user| user.is_empty() || user == "root" || user == "0")
     }
 
     /// Whether it may open a socket of the family `family`, as systemd
@@ -998,6 +1027,16 @@ fn loaded_of(image: &Rootfs, manager: Manager, kind: &str, own: &str) -> Vec<Loa
         Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
         _ => None,
     };
+    // The accounts the image defines, by the one reader of their database
+    // (decision 0290).
+    let passwd = atomos_accounts::Database::Passwd;
+    let defined: BTreeSet<String> =
+        text(passwd.path().trim_start_matches('/')).map_or_default(|table| {
+            passwd
+                .identities(&table)
+                .map(|identity| identity.name.to_owned())
+                .collect()
+        });
     // Whatever is at a name in the directory that takes precedence decides
     // it: a link there is an alias, read under the name it points at, or a
     // unit masked, read by nobody.
@@ -1054,11 +1093,14 @@ fn loaded_of(image: &Rootfs, manager: Manager, kind: &str, own: &str) -> Vec<Loa
                         .collect(),
                 )
             };
-            Loaded {
+            let mut loaded = Loaded {
                 path: format!("/{path}"),
                 unit: of("Unit"),
                 service: of(own),
-            }
+                defined: false,
+            };
+            loaded.defined = defined.contains(&loaded.named());
+            loaded
         })
         .collect()
 }
@@ -1236,6 +1278,7 @@ pub(crate) mod tests {
                     })
                     .collect(),
             ),
+            defined: false,
         }
     }
 

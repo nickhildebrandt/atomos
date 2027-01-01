@@ -793,7 +793,10 @@ update among them.
 the uid of a unit that runs as one (`DynamicUser=yes`) to the next such unit,
 so a service unit that runs as one and may write beside its own directories
 (`ReadWritePaths=`, `BindPaths=`) or open `/dev/zfs` is refused unless it says
-why it makes nothing that outlasts it (`X-AtomosLeavesNothing=`).
+why it makes nothing that outlasts it (`X-AtomosLeavesNothing=`). A unit that
+says `DynamicUser=yes` under a name -- its `User=`, or its own -- whose
+account the image's `/etc/passwd` defines runs as that account, which systemd
+takes as it is (systemd.exec(5)), and is none.
 
 **No root that asks the keyring over a socket.** The keyring gives a unit's
 credential to a process of root's in that unit, so a unit given a credential

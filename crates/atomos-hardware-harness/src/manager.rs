@@ -4,7 +4,10 @@
 //! private socket (roadmap M0.142, measurement 0396): whether a unit is
 //! active, the moment it spawned its main process, a unit stopped once its
 //! job is done, and a unit started anew once its job is done (the claim
-//! `app-motion`, [`crate::apps`]).
+//! `app-motion`, [`crate::apps`]). And the system's
+//! manager on its own private socket, `/run/systemd/private`, the same way
+//! ([`Manager::system`]): the overview's unit started anew (the claim
+//! `overview-shaders`, [`crate::claims::overview_shaders`]).
 //!
 //! **The private socket, `/run/user/<uid>/systemd/private`**, which the
 //! person's manager listens on as the system's manager does on
@@ -83,11 +86,15 @@ pub fn private(uid: u32) -> String {
     format!("/run/user/{uid}/systemd/private")
 }
 
+/// The private socket of the system's manager, which takes a connection of
+/// root's alone (`bus_check_peercred`, systemd 257).
+pub const SYSTEM: &str = "/run/systemd/private";
+
 /// Why the manager could not be asked, or did not do what it was asked.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Its socket was not reached, or did not authenticate.
-    #[error("the person's manager at {address} was not reached")]
+    #[error("the service manager at {address} was not reached")]
     Unreached {
         /// The address.
         address: String,
@@ -96,7 +103,7 @@ pub enum Error {
         source: Bus,
     },
     /// A call failed: refused, unanswered, or the connection lost.
-    #[error("the person's manager did not answer {method}")]
+    #[error("the service manager did not answer {method}")]
     Unanswered {
         /// The method.
         method: &'static str,
@@ -105,7 +112,7 @@ pub enum Error {
         source: Bus,
     },
     /// An answer was of another shape than its method's.
-    #[error("the person's manager answered {method} with no {what}")]
+    #[error("the service manager answered {method} with no {what}")]
     Shape {
         /// The method.
         method: &'static str,
@@ -197,7 +204,23 @@ impl Manager {
     ///
     /// [`Error::Unreached`], [`Error::Unanswered`] for `Subscribe`.
     pub fn of(machine: &Machine, uid: u32) -> Result<Self, Error> {
-        let address = format!("unix:path={}", machine.path(&private(uid)).display());
+        Self::at(machine, &private(uid))
+    }
+
+    /// The system's manager on `machine`, connected and subscribed to its
+    /// jobs' ends.
+    ///
+    /// # Errors
+    ///
+    /// As [`Manager::of`].
+    pub fn system(machine: &Machine) -> Result<Self, Error> {
+        Self::at(machine, SYSTEM)
+    }
+
+    /// The manager on `machine`'s private socket `socket`, connected and
+    /// subscribed to its jobs' ends.
+    fn at(machine: &Machine, socket: &str) -> Result<Self, Error> {
+        let address = format!("unix:path={}", machine.path(socket).display());
         let connection = PeerConnection::open(&address, ANSWER)
             .map_err(|source| Error::Unreached { address, source })?;
         let mut manager = Self {
@@ -452,7 +475,9 @@ pub(crate) mod tests {
     use atomos_dbus::signature::Type;
     use atomos_dbus::value::{Array, Value};
 
-    use super::{ANSWER, INTERFACE, Manager, NO_SUCH_UNIT, PATH, Spawns, Units, private, removed};
+    use super::{
+        ANSWER, INTERFACE, Manager, NO_SUCH_UNIT, PATH, SYSTEM, Spawns, Units, private, removed,
+    };
     use crate::machine::Machine;
 
     /// How the played manager answers what it is asked of a unit.
@@ -496,16 +521,26 @@ pub(crate) mod tests {
     }
 
     /// [`played`], of the person `uid`.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
-    )]
     pub(crate) fn played_for(
         machine: &Machine,
         uid: u32,
         played: Played,
     ) -> JoinHandle<Vec<String>> {
-        let socket = machine.path(&private(uid));
+        played_at(machine, &private(uid), played)
+    }
+
+    /// A manager played on `machine`'s socket `at`, as [`played`] plays
+    /// the person's.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    pub(crate) fn played_at(
+        machine: &Machine,
+        at: &str,
+        played: Played,
+    ) -> JoinHandle<Vec<String>> {
+        let socket = machine.path(at);
         std::fs::create_dir_all(socket.parent().expect("a parent")).expect("laid out");
         let listener = UnixListener::bind(&socket).expect("bound");
         std::thread::spawn(move || {
@@ -694,7 +729,7 @@ pub(crate) mod tests {
                 .stop("app-x.service")
                 .expect_err("garbled")
                 .to_string(),
-            "the person's manager answered StopUnit with no object path"
+            "the service manager answered StopUnit with no object path"
         );
         drop(manager);
         members(served);
@@ -707,7 +742,7 @@ pub(crate) mod tests {
                 .running("app-x.service")
                 .expect_err("garbled")
                 .to_string(),
-            "the person's manager answered Get with no variant"
+            "the service manager answered Get with no variant"
         );
         drop(manager);
         members(served);
@@ -734,10 +769,29 @@ pub(crate) mod tests {
                 .stop("app-x.service")
                 .expect_err("closed")
                 .to_string(),
-            "the person's manager did not answer StopUnit"
+            "the service manager did not answer StopUnit"
         );
         drop(manager);
         members(served);
+    }
+
+    /// Verifies: the system's manager is asked on its own private socket,
+    /// as the person's is on hers, and a unit of it is started anew to its
+    /// job's end. Technique: example (the system's socket played, none at
+    /// the person's). Oracle: systemd's D-Bus interface,
+    /// org.freedesktop.systemd1(5), and systemd.exec(5)'s
+    /// `/run/systemd/private`.
+    #[test]
+    fn the_system_s_manager_starts_a_unit_anew_on_its_own_socket() {
+        let (_directory, machine) = shallow();
+        let served = played_at(&machine, SYSTEM, Played::Running);
+        let mut manager = Manager::system(&machine).expect("connected");
+        manager
+            .restart("atomos-shell-overview.service")
+            .expect("started anew");
+        drop(manager);
+        assert_eq!(members(served), ["Subscribe", "RestartUnit"]);
+        assert!(!machine.path(&private(1000)).exists());
     }
 
     /// Verifies: a spawn the manager does not say is said, never taken for
@@ -749,15 +803,15 @@ pub(crate) mod tests {
         for (played, said) in [
             (
                 Played::Unloaded,
-                "the person's manager answered GetUnit with no unit after its start",
+                "the service manager answered GetUnit with no unit after its start",
             ),
             (
                 Played::NoProcess,
-                "the person's manager answered Get with no main process's spawn",
+                "the service manager answered Get with no main process's spawn",
             ),
             (
                 Played::Garbled,
-                "the person's manager answered Get with no variant",
+                "the service manager answered Get with no variant",
             ),
         ] {
             let (_directory, machine) = shallow();
@@ -790,7 +844,7 @@ pub(crate) mod tests {
                 .running("app-x.service")
                 .expect_err("denied")
                 .to_string(),
-            "the person's manager did not answer GetUnit"
+            "the service manager did not answer GetUnit"
         );
         drop(manager);
         assert_eq!(members(served), ["Subscribe", "GetUnit"]);
@@ -800,7 +854,7 @@ pub(crate) mod tests {
         let error = Manager::of(&machine, 1000).expect_err("refused");
         assert_eq!(
             error.to_string(),
-            "the person's manager did not answer Subscribe"
+            "the service manager did not answer Subscribe"
         );
         members(served);
 
@@ -809,7 +863,7 @@ pub(crate) mod tests {
         assert!(
             error
                 .to_string()
-                .starts_with("the person's manager at unix:path="),
+                .starts_with("the service manager at unix:path="),
             "{}",
             atomos_error::said(&error)
         );
@@ -845,7 +899,7 @@ pub(crate) mod tests {
                 .unset_environment("A")
                 .expect_err("kept")
                 .to_string(),
-            "the person's manager did not answer UnsetEnvironment"
+            "the service manager did not answer UnsetEnvironment"
         );
         drop(manager);
         members(served);
@@ -854,7 +908,7 @@ pub(crate) mod tests {
         let mut manager = Manager::of(&machine, 1000).expect("connected");
         assert_eq!(
             manager.environment().expect_err("no list").to_string(),
-            "the person's manager answered Get with no environment"
+            "the service manager answered Get with no environment"
         );
         drop(manager);
         members(served);

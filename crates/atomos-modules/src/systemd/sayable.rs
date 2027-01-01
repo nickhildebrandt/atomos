@@ -728,6 +728,9 @@ fn unsayable_run(service: &Service) -> Option<String> {
                 .to_owned(),
         );
     }
+    if let Some(problem) = unsayable_withheld(service) {
+        return Some(problem);
+    }
     if let Some(name) =
         service.program.imported_credentials.iter().find(|name| {
             name.is_empty() || !name.bytes().all(|b| b.is_ascii_graphic() && b != b'/')
@@ -736,6 +739,36 @@ fn unsayable_run(service: &Service) -> Option<String> {
         return Some(format!("{name:?} is not a credential's name"));
     }
     None
+}
+
+/// Why what `service` keeps cannot be withheld from the rest of its account
+/// ([`atomos_program_manifest::Alone::withheld`]), if it cannot: only a
+/// named account's is -- a user of the moment's is withheld as it is, and
+/// root's from nobody --, and only a directory its own alone that systemd
+/// makes private: its state directory, or its runtime directory kept past
+/// its run, which systemd otherwise leaves at `/run/<name>`, the account's
+/// to enter.
+fn unsayable_withheld(service: &Service) -> Option<String> {
+    let directories = &service.program.directories;
+    if !directories.alone.withheld {
+        return None;
+    }
+    if !matches!(service.program.user, User::Fixed(_)) {
+        return Some(
+            "what it keeps is withheld from the rest of its account, which only a named \
+             account's is: a user of the moment's is so as it is, and root's from nobody"
+                .to_owned(),
+        );
+    }
+    let state = !directories.state.is_empty() && directories.alone.state;
+    let runtime = !directories.runtime.is_empty()
+        && directories.alone.runtime
+        && directories.runtime_preserved != super::Preserved::No;
+    (!state && !runtime).then(|| {
+        "what it keeps is withheld from the rest of its account, and it keeps nothing its own \
+         alone past its run"
+            .to_owned()
+    })
 }
 
 /// What of a reach held to the local networks ([`Network::Local`]) a unit
@@ -1431,7 +1464,10 @@ pub(super) fn sayable_value(value: &str) -> bool {
 /// ([`atomos_program_manifest::PersonsOwn`]) cannot be
 /// said: one that runs as another than a named account -- the person --,
 /// that has no runtime directory of its own or more than one to see the
-/// person's own below, one whose runtime directory's name holds a byte a
+/// person's own below -- more than one only where it withholds what it
+/// keeps ([`atomos_program_manifest::Alone::withheld`]), each beside the
+/// first a place of its own it keeps, the first still the one it sees the
+/// person's own below --, one whose runtime directory's name holds a byte a
 /// D-Bus address must escape -- the person's bus is told by its path below
 /// it, unescaped, and the specification leaves unescaped only
 /// `[-0-9A-Za-z_/.*]` ("Server Addresses"): an instance's `@` and a `\`
@@ -1445,7 +1481,10 @@ fn unsayable_persons_own(service: &Service) -> Option<String> {
             service.program.name
         ));
     }
-    if service.program.directories.runtime.len() != 1 {
+    let directories = &service.program.directories;
+    if directories.runtime.is_empty()
+        || (directories.runtime.len() > 1 && !directories.alone.withheld)
+    {
         return Some(format!(
             "{} sees a person's own below its runtime directory, and has {} of them: it has one",
             service.program.name,
