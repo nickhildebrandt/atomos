@@ -478,11 +478,12 @@ fn reboot() -> Service {
     service
 }
 
-/// The unit that reads the boot's identifier and the TPM's clock before
-/// each writer's pass, for the velocity brake (decision 0097), and keeps the
-/// ledger's anchor in the TPM (`atomos_tpm_model::NvIndex::LedgerAnchor`):
-/// a oneshot that does not stay active, so that each writer started starts
-/// it again, and requires it.
+/// The unit that reads the boot's identifier and the TPM's clock before each
+/// writer's pass, for the velocity brake (decision 0097), and keeps the
+/// ledger's anchor in the TPM
+/// (`atomos_cryptography::tpm_policy::nv::NvIndex::LedgerAnchor`): a oneshot
+/// that does not stay active, so that each writer started starts it again, and
+/// requires it.
 ///
 /// Its first command reads the clocks and never fails: a TPM that does not
 /// answer leaves the boot's identifier alone, which the writer reads as a

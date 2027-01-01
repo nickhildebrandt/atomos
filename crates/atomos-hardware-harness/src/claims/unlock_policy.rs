@@ -47,9 +47,10 @@
 //! made under another PCR 7 -- the one an image of another Secure Boot
 //! state meets. Each is held to the command and the error number that
 //! refuse it. After every
-//! step the TPM's policy digest is held to the one `atomos_image::pcr`'s
-//! arithmetic -- what a build computes offline -- works out, and the TPM's
-//! Names to the ones worked out from the keys' public areas.
+//! step the TPM's policy digest is held to the one reckoner of policy
+//! digests (`atomos_cryptography::tpm_policy`) -- what a build computes
+//! offline -- works out, and the TPM's Names to the ones worked out from
+//! the keys' public areas.
 //!
 //! **What it leaves**: nothing. Every object is in the null hierarchy or a
 //! public key, flushed once used; nothing is written to the TPM's
@@ -61,7 +62,7 @@ use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
 
-use atomos_image::pcr::{Pcr, approval, policy_authorised, policy_pcrs, selection};
+use atomos_cryptography::tpm_policy::{self, Pcr};
 
 use crate::command::Settings;
 use crate::machine::Machine;
@@ -454,9 +455,9 @@ impl Approvals {
     /// `admitted`.
     fn of(values: &BTreeMap<Pcr, [u8; 32]>, admitted: &[u8]) -> Self {
         Self {
-            current: policy_pcrs(&[0; 32], &chosen(values, &SIGNED, None)),
-            stale: policy_pcrs(&[0; 32], &chosen(values, &SIGNED, Some(Pcr::KERNEL_BOOT))),
-            delegation: policy_authorised(admitted, b""),
+            current: tpm_policy::pcr(&[0; 32], &chosen(values, &SIGNED, None)),
+            stale: tpm_policy::pcr(&[0; 32], &chosen(values, &SIGNED, Some(Pcr::KERNEL_BOOT))),
+            delegation: tpm_policy::authorise(admitted, b""),
             by_value: chosen(values, &BY_VALUE, None),
             another_secure_boot_state: chosen(values, &BY_VALUE, Some(Pcr::SECURE_BOOT)),
         }
@@ -489,7 +490,7 @@ fn made<D: Read + Write + ?Sized>(
     lab.holding(object.handle);
     let mut signatures = BTreeMap::new();
     for (approved, reference) in asked_of(signer) {
-        let digest = approval(&approvals.digest(approved), reference);
+        let digest = tpm_policy::approval(&approvals.digest(approved), reference);
         signatures.insert(
             (approved, reference),
             sign(lab.device, object.handle, &digest)?,
@@ -545,7 +546,7 @@ fn tried<D: Read + Write + ?Sized>(
     let item = lab.holding(loaded.handle);
     let started_session = policy_session(lab.device, &sealing.nonce)?;
     let session = lab.holding(started_session);
-    policy_pcr(lab.device, session, &selection(SIGNED))?;
+    policy_pcr(lab.device, session, &tpm_policy::selection(SIGNED))?;
     let mut differing = Vec::new();
     let outcome = if policy_digest(lab.device, session)? == approvals.current {
         let mut refused = None;
@@ -558,7 +559,7 @@ fn tried<D: Read + Write + ?Sized>(
             let ticket = verify_signature(
                 lab.device,
                 checker.handle,
-                &approval(&digest, step.signed),
+                &tpm_policy::approval(&digest, step.signed),
                 key.signature(step.approved, step.signed),
             );
             lab.flush(checker.handle)?;
@@ -580,7 +581,7 @@ fn tried<D: Read + Write + ?Sized>(
                 }
                 Err(error) => return Err(error),
             }
-            authorised = policy_authorised(&key.name, step.offered);
+            authorised = tpm_policy::authorise(&key.name, step.offered);
             if policy_digest(lab.device, session)? != authorised {
                 differing.push(index);
             }
@@ -611,8 +612,8 @@ fn opened<D: Read + Write + ?Sized>(
     approvals: &Approvals,
     sealing: &Sealing,
 ) -> Result<Outcome, Error> {
-    policy_pcr(lab.device, session, &selection(BY_VALUE))?;
-    if policy_digest(lab.device, session)? != policy_pcrs(authorised, &approvals.by_value) {
+    policy_pcr(lab.device, session, &tpm_policy::selection(BY_VALUE))?;
+    if policy_digest(lab.device, session)? != tpm_policy::pcr(authorised, &approvals.by_value) {
         return Ok(Outcome::Unbound);
     }
     match unseal(lab.device, item, session) {
@@ -704,10 +705,10 @@ fn found<D: Read + Write + ?Sized>(
     }
     let storage = create_primary(lab.device, NULL_HIERARCHY, &commands::storage_key())?;
     lab.holding(storage.handle);
-    let per_signer = policy_authorised(&keys.admitted.name, b"");
-    let delegated = policy_authorised(&keys.administrators.name, REFERENCE);
+    let per_signer = tpm_policy::authorise(&keys.admitted.name, b"");
+    let delegated = tpm_policy::authorise(&keys.administrators.name, REFERENCE);
     let mut made = |authorised: &[u8; 32], by_value: &BTreeMap<Pcr, [u8; 32]>| {
-        let policy = policy_pcrs(authorised, by_value);
+        let policy = tpm_policy::pcr(authorised, by_value);
         create(
             lab.device,
             storage.handle,
@@ -961,7 +962,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::Duration;
 
-    use atomos_image::pcr::Pcr;
+    use atomos_cryptography::tpm_policy::Pcr;
 
     use super::{
         Attempt, BOUND, CLAIM, Found, Outcome, Sealing, Signer, Tried, asked, attempts, judged,

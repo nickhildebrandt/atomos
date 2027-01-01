@@ -63,8 +63,11 @@ atomos-secret = { workspace = true }
 # The place a refusal of a JOSE object's JSON names, in the one place type
 # every reader of a text format names (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
-# JOSE's members, read and written through serde's derived types, the one
-# interface of serialisation the workspace shares (decision 0007).
+# JOSE's members, and `.pcrsig`'s one type (`tpm_policy::pcrsig`), which
+# the image's build writes and the machine reads, its members named and
+# ordered as systemd-measure writes them: read and written through serde's
+# derived types, the one interface of serialisation the workspace shares
+# (decision 0007).
 serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 # The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked

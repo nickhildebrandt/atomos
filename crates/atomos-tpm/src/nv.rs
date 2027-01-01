@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! atomos's NV indices in the TPM ([`atomos_tpm_model::NvIndex`], decision
-//! 0094's table as one type), each held to its Name before anything is
-//! asked of it: the handle, the attributes it is defined with and its write
-//! policy. What the TPM holds at an index's handle is atomos's index only
-//! where its Name is the one atomos defines; anything else there --
-//! defined by another program, of other attributes, under another policy --
-//! is said for what it is and never read, written, counted or taken away
-//! (decision 0094; D-20261223-0423-2: detect and warn, never repair).
+//! atomos's NV indices in the TPM
+//! ([`atomos_cryptography::tpm_policy::nv::NvIndex`], decision 0094's table
+//! as one type), each held to its Name before anything is asked of it: the
+//! handle, the attributes it is defined with and its write policy. What the
+//! TPM holds at an index's handle is atomos's index only where its Name is
+//! the one atomos defines; anything else there -- defined by another
+//! program, of other attributes, under another policy -- is said for what
+//! it is and never read, written, counted or taken away (decision 0094;
+//! D-20261223-0423-2: detect and warn, never repair).
 //!
 //! **Defined once, by atomos Setup** ([`define`]): under the owner
 //! hierarchy, by the authorization Setup holds as it installs the machine.
@@ -18,9 +19,12 @@
 //! (`atomos_cryptography::tpm`): an index taken away and defined anew
 //! between its reading and the act is refused by the TPM itself.
 
+use std::collections::BTreeMap;
+
 use atomos_cryptography::tpm::{self as binding, NvWriter, Step, Tpm};
-use atomos_tpm_model::attribute::WRITTEN;
-use atomos_tpm_model::{Counter, NvIndex, Record};
+use atomos_cryptography::tpm_policy::nv::attribute::WRITTEN;
+use atomos_cryptography::tpm_policy::nv::{Counter, NvIndex, Record};
+use atomos_cryptography::tpm_policy::{self, Pcr};
 
 use crate::Error;
 use crate::parent::StorageParent;
@@ -28,7 +32,7 @@ use crate::parent::StorageParent;
 // Every index atomos defines is read as a count ([`held`], through
 // `Tpm::nv_count`): the model's size is the binding's, or this does not
 // build.
-const _: () = assert!(atomos_tpm_model::SIZE == binding::COUNT_SIZE);
+const _: () = assert!(atomos_cryptography::tpm_policy::nv::SIZE == binding::COUNT_SIZE);
 
 /// What the TPM holds at an index of atomos's, held to its Name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -75,12 +79,12 @@ pub fn held(
     index: NvIndex,
     policy: &[u8],
 ) -> Result<Held, Error> {
-    let Some(found) = tpm.nv_found(index.handle())? else {
+    let Some(found) = tpm.nv_found(index)? else {
         return Ok(Held::Absent);
     };
     let written = index.name(policy, true);
     if found.name == written {
-        let count = tpm.nv_count(parent.handle(), index.handle(), &written)?;
+        let count = tpm.nv_count(parent.handle(), index, &written)?;
         return Ok(Held::Written(count));
     }
     if found.name == index.name(policy, false) {
@@ -134,7 +138,7 @@ pub(crate) fn attributes(public: &[u8]) -> Option<u32> {
 pub fn increment(tpm: &mut Tpm, parent: &StorageParent, counter: Counter) -> Result<(), Error> {
     let index = counter.index();
     let name = present(tpm, index, &[])?;
-    tpm.nv_increment(parent.handle(), index.handle(), &name)?;
+    tpm.nv_increment(parent.handle(), index, &name)?;
     Ok(())
 }
 
@@ -155,13 +159,7 @@ pub fn write(
 ) -> Result<(), Error> {
     let index = record.index();
     let name = present(tpm, index, policy)?;
-    tpm.nv_write(
-        parent.handle(),
-        index.handle(),
-        &name,
-        &count.to_be_bytes(),
-        writer,
-    )?;
+    tpm.nv_write(parent.handle(), index, &name, &count.to_be_bytes(), writer)?;
     Ok(())
 }
 
@@ -183,7 +181,7 @@ pub fn define(
     index: NvIndex,
     policy: &[u8],
 ) -> Result<(), Error> {
-    if let Some(found) = tpm.nv_found(index.handle())? {
+    if let Some(found) = tpm.nv_found(index)? {
         return if found.name == index.name(policy, true) || found.name == index.name(policy, false)
         {
             Ok(())
@@ -194,14 +192,14 @@ pub fn define(
             })
         };
     }
-    tpm.nv_define(parent.handle(), &index.public(policy, false).marshalled())?;
+    tpm.nv_define(parent.handle(), index, policy)?;
     Ok(())
 }
 
 /// The Name of `index`, defined with `policy`, as the TPM holds it now:
 /// written or never written.
 fn present(tpm: &mut Tpm, index: NvIndex, policy: &[u8]) -> Result<Vec<u8>, Error> {
-    let found = tpm.nv_found(index.handle())?.ok_or(Error::Missing(index))?;
+    let found = tpm.nv_found(index)?.ok_or(Error::Missing(index))?;
     if found.name == index.name(policy, true) || found.name == index.name(policy, false) {
         Ok(found.name)
     } else {
@@ -223,7 +221,7 @@ fn present(tpm: &mut Tpm, index: NvIndex, policy: &[u8]) -> Result<Vec<u8>, Erro
 /// write the record lower.
 #[must_use]
 pub fn proven_policy(pcr_7: &[u8; 32]) -> [u8; 32] {
-    crate::policy::policy_pcr(&[0; 32], &[7], &[*pcr_7])
+    tpm_policy::pcr(&[0; 32], &BTreeMap::from([(Pcr::SECURE_BOOT, *pcr_7)]))
 }
 
 /// The steps the record of the last version proven is written by
@@ -318,7 +316,7 @@ pub fn raised(
             Held::Written(_) => {
                 return Ok(tpm.nv_counted(
                     parent.handle(),
-                    index.handle(),
+                    index,
                     &index.name(&[], true),
                     target,
                 )?);
@@ -532,7 +530,7 @@ fn provisioned(
 
 #[cfg(test)]
 mod tests {
-    use atomos_tpm_model::NvIndex;
+    use atomos_cryptography::tpm_policy::nv::NvIndex;
 
     use super::shaped;
 

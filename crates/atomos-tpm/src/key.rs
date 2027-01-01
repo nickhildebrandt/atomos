@@ -36,6 +36,7 @@ use atomos_cryptography::public_key::{self, Curve};
 use atomos_cryptography::tpm::{
     self as binding, KeyPair, Kind, ObjectPublic, Template, Tpm, attribute,
 };
+use atomos_cryptography::tpm_policy::SHA256;
 
 use crate::Error;
 use crate::parent::StorageParent;
@@ -53,10 +54,6 @@ pub const ATTRIBUTES: u32 = attribute::FIXED_TPM
 /// key is about 150 bytes and a `TPM2B_PRIVATE` about 130; no TPM's
 /// structures are larger than a few hundred bytes.
 pub const LARGEST_HALF: usize = 2048;
-
-/// SHA-256 by the TCG's identifier (`TPM_ALG_SHA256`, TPM 2.0 Part 2
-/// §6.3): the digest an anchor key's scheme names on P-256.
-const SHA256: u16 = 0x000b;
 
 /// SHA-384 by the TCG's identifier (`TPM_ALG_SHA384`): the digest an anchor
 /// key's scheme names on P-384.

@@ -10,7 +10,7 @@ use atomos_cryptography::tpm::{self, Device, Tpm};
 use atomos_testkit::tpm::{Emulator, PolicyKey as PolicyKeyFile};
 use atomos_tpm::Error;
 use atomos_tpm::parent::{self, StorageParent};
-use atomos_tpm::policy::{PolicyKey, policy_pcr};
+use atomos_tpm::policy::{PolicyKey, policed};
 
 /// An image's PCR-policy key, made for the run.
 pub(crate) struct ImageKey(pub(crate) PolicyKeyFile);
@@ -30,7 +30,7 @@ impl ImageKey {
     /// and `systemd-measure` sign -- written as `.pcrsig` is.
     pub(crate) fn signed(&self, value: &[u8; 32], reference: &[u8], directory: &Path) -> Vec<u8> {
         self.0.signed_under(
-            &policy_pcr(&[0u8; 32], &[11], &[*value]),
+            &policed(value),
             reference,
             &self.key().fingerprint(),
             directory,

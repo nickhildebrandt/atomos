@@ -316,7 +316,7 @@ impl PolicyKeys {
     /// [`Error::Mismatched`] for an image whose `.pcrpkey` names another key,
     /// or none; [`Error::Unlaid`] for one whose initramfs does not end with
     /// the `ready` phase's key; [`Error::Measured`] for one that cannot be
-    /// measured.
+    /// measured, or a `.pcrsig` the JSON writer refuses.
     pub fn signed(&self, image: &[u8]) -> Result<Vec<u8>, Error> {
         let named = match uki::carried(image, Section::PcrPublicKey) {
             Ok(named) => named,
@@ -330,7 +330,7 @@ impl PolicyKeys {
             return Err(Error::Unlaid);
         }
         let measured = pcr::measured(image, pcr::SYSTEM_PROFILE)?;
-        Ok(pcr::written(&self.approvals(&measured)?))
+        Ok(pcr::written(&self.approvals(&measured)?)?)
     }
 
     /// Each key's approval of PCR 11 in its own phase -- the first key's,
