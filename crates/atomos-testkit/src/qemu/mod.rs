@@ -767,7 +767,7 @@ impl Machine {
     /// Where it was not started to be asked again ([`asked`]), or the
     /// daemon said nothing of it within `patience`; and at once where it
     /// said the claim broken with no outcome, or one that is none of the
-    /// daemon's words ([`broken_as_said`]).
+    /// daemon's words (`broken_as_said`).
     pub fn broke(&mut self, id: &str, patience: Duration) -> Transcript {
         let said = self.told(
             &format!("break {id}"),

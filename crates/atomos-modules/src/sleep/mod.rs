@@ -121,7 +121,7 @@ const HELD: &str = "held";
 /// coordinator's rule that a new unit brings its own profile): it reads
 /// its list and the files it names -- the image's programs, libraries and
 /// units under `/usr`, and the sleep's settings, units and hooks under
-/// `/etc/systemd` ([`RESIDENT_READS`]) -- and nothing else.
+/// `/etc/systemd` (`RESIDENT_READS`) -- and nothing else.
 #[must_use]
 pub fn resident() -> Service {
     let mut service = Service::declared(ProgramManifest {
