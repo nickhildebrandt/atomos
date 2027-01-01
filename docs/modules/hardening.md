@@ -889,7 +889,7 @@ A profile is named as its unit is, for the unit to attach
 program: `atomos-time` runs under five units with five manifests,
 `atomos-update` under some fifteen, and `/usr/bin/sh` under many, and an
 attachment by path would carry one unit's profile into every other, and
-onto a person who runs the program by hand. Attached so, no system service
+onto a person who runs the program by hand. Attached so, no enforced service
 ever runs unconfined: a unit whose profile is not loaded does not start --
 systemd refuses the exec of an `AppArmorProfile=` without `-`. That this
 never leaves a machine unreachable holds by three things before the first
@@ -905,38 +905,61 @@ profiles, a claim with its breaker holding that order (STD-SEC-77);
 Debian's `apparmor.service`, which loads every file of the directory, is
 not unpacked.
 
-The unit builder lays every system service's profile beside its unit, under
-`/etc/apparmor.d`, named as the unit is; the files Debian's packages ship
-there stay out of every image, by the package manager's filters (`apt`).
-Only a service with a manifest gets a profile: the daemons the image runs
-from their packages' own units -- ssh, dbus, journald, logind, udevd,
-hostnamed, NetworkManager, wpa_supplicant, zed, smartd -- get theirs with
-their manifests (roadmap M4.290). AppArmor 4.1's parser takes every
-profile of four examples' images, in 30 to 75 ms of one processor per image
+The unit builder lays the profile of every system service whose profile
+is enforced, and of no other, beside its unit, under `/etc/apparmor.d`,
+named as the unit is: a profile no loader loads confines nothing (the
+coordinator's ruling of 2026-12-31 02:11 on simpler-r31-3; roadmap M4.334);
+the files Debian's packages ship there stay out of every image, by the
+package manager's filters (`apt`).
+No other service gets a profile, and no new one is built
+(D-20270101-0213): every other unit, the daemons the image runs from their
+packages' own units -- ssh, dbus, journald, logind, udevd, hostnamed,
+NetworkManager, wpa_supplicant, zed, smartd -- among them, runs under its
+row of `ci/hardening-unprofiled.tsv` until SELinux confines it. AppArmor
+4.1's parser takes every profile of four examples' images, in 30 to 75 ms of one processor per image
 on a build machine ([measurement 0510](../measurements/0510-compiling-the-system-services-apparmor-profiles.md));
 inside a test guest at boot, compiled and loaded as root, a desktop's 21
 take 164 to 516 ms and a router's 42 from 426 ms to 2.1 s ([measurement
 0526](../measurements/0526-loading-the-system-services-apparmor-profiles-at-boot.md)).
 
-What the service does that its manifest does not say -- the libraries'
-own files, the time zone, the name service -- its trace says: taken in the
-QEMU tier, the pinned parser inside the test guest and the profiles loaded
-in complain mode by the test daemon, checked in as data from which the
-compiler reads it, a new access failing the QEMU tier's test, and Debian's own
-profiles read as its oracle. No parser runs on a host, neither in a test
-nor in the build (CONTRIBUTING section 15). No profile is enforced on any
-image before its trace is whole and the workflows of its service pass
-under it. These, the units' attachment and the claims' turn from debt to
-held are the rest of roadmap M4.9. Debian's profiles that only name a
-program (`flags=(unconfined)`) are not shipped; the container host's unit
-(§15.17) has no profile, as every wall of its baseline is lifted by the
-owner's grant and each container carries containerd's own.
+What the service does that its manifest does not say -- the libraries' own
+files, the time zone, the name service -- the record of observed reach
+says (`crates/atomos-modules/data/observed-reach.tsv`,
+`atomos_modules::systemd::reach`): taken in the QEMU tier, the pinned
+parser inside the test guest and the enforced profiles loaded in complain
+mode by the test daemon without the rules the record gives them, so that
+the trace sees every row again, checked in as data from which the
+compiler reads it; a run that blesses writes the machine's rows exactly as
+seen, and the QEMU tier's test fails on a new access, on a row its trace
+no longer sees and on a program it saw nothing of. What no test guest can
+show -- a path that needs a fault, hardware or a state the guests do not
+have -- stands beside it kept by hand, each row with why
+(`crates/atomos-modules/data/observed-reach-kept.tsv`), until a trace sees
+it. A row says the program of its kind -- a template's instance as
+`<name>@` with `%i`, a pool's upkeep unit as `atomos-<word>-%Z` with `%Z`
+--, the access, what it reached, the trace that saw it and the machine it
+ran on; no row that grants names the guest's own PCI slots, which a
+manifest says by their kind. The readers of the record and of the reach
+kept by hand are fuzzed (`read_observed_reach`: a row read writes a line
+that reads back as that row alone). SELinux's generator reads the same
+record, so that no program's reach is traced twice. No parser runs on a
+host, neither in a test nor in the build (CONTRIBUTING section 15). No
+profile is enforced on any image before its trace is whole and the
+workflows of its service pass under it. These, the units' attachment and
+the claims' turn from debt to held are the rest of roadmap M4.9. Debian's
+profiles that only name a program (`flags=(unconfined)`) are not shipped;
+the container host's unit (§15.17) has no profile, as every wall of its
+baseline is lifted by the owner's grant and each container carries
+containerd's own.
 
 ### Enforced profiles
 
 A manifest says its profile is enforced (`ProgramManifest::apparmor`,
-`Enforcement::Enforced`; the default, `Laid`, lays the profile and attaches
-nothing). The first is the ARC's sizing, `atomos-zfs-arc`, on every machine
+`Enforcement::Enforced`; the default, `Unprofiled`, lays no profile and
+attaches none), which only a unit `ENFORCED` names may say: a unit by its
+name, or each pool's unit of a kind of its upkeep
+(`atomos_config::expectations::Enforced::EachPool`), never by a pool's
+name. The first is the ARC's sizing, `atomos-zfs-arc`, on every machine
 with a pool: its trace is whole -- the share it reads -- and it writes the
 one parameter its unit lets it (the coordinator's ruling of 2026-12-29 on
 block apparmorenforced). The device vault's two units follow, wherever a
@@ -1034,12 +1057,18 @@ never unconfined -- while every other enforced unit starts under its own.
 A version on trial whose unit fails so falls back to the version before.
 Each unit wants the loader rather than requiring it: a restart of the
 loader, which a claim's mending asks, restarts none of them, the device
-vault's two, started once a boot, among them. An enforced unit started
-on demand alone -- the restart's wait, which nothing starts until a
-version is written -- pulls the loader in by its own start, which
-loads its profile once, just before its first run: no boot runs the
-parser for it, and without its profile loaded its start fails, closed
-(the coordinator's ruling of 2027-01-01). Its claims start the loader
+vault's two, started once a boot, among them. A pool's upkeep units its
+timers start -- its scrub, its trim, the check of its devices and the
+watch of its room -- are enforced too, and their profiles loaded at every
+start, not at their first run: the ARC's sizing unit, enforced wherever a
+pool is and started at boot, starts the one loader before any timer fires
+(roadmap M4.334, M19.76). Their claims are mended by the loader alone,
+never by a start of the unit, which waits for its timer. An enforced unit
+started on demand alone -- the restart's wait, which nothing starts until
+a version is written -- pulls the loader in by its own start, which loads
+its profile once, just before its first run: no boot runs the parser for
+it, and without its profile loaded its start fails, closed (the
+coordinator's ruling of 2027-01-01). Its claims start the loader
 themselves, never the unit ([below](#tests)).
 
 The build refuses an enforced manifest whose program has no profile of its

@@ -351,7 +351,7 @@ fn manifest(journal: &str, (selection, name, said): (Selection, &str, &str)) -> 
         // trace (the coordinator, 2026-12-29 19:0x: no debt row for it).
         // The journal's shipper keeps its row of the debt until M4.9.
         apparmor: match selection {
-            Selection::Journal => Enforcement::Laid,
+            Selection::Journal => Enforcement::Unprofiled,
             Selection::Security => Enforcement::Enforced,
         },
         ..ProgramManifest::new(name.trim_end_matches(".service"), said)

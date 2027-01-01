@@ -17527,7 +17527,7 @@ its policy**, written from one description -- never a second policy by hand:
 
 | Class | What it is | Its walls |
 | --- | --- | --- |
-| S | a system service | its unit, and an AppArmor profile compiled from the same manifest |
+| S | a system service | its unit, and, where atomos enforces its profile, an AppArmor profile compiled from the same manifest; any other service its unit's walls alone until SELinux enforces (D-20270101-0213; `ci/hardening-unprofiled.tsv`, each row with its SELinux carrier) |
 | T | a trusted service of a person's session, the login stack's holder of its console among them | its unit, and a profile from the same compiler with what its session holds |
 | A | an app or a helper | the atomos sandbox (M22.3); AppArmor adds one coarse backstop at exec and no file list |
 | U | the person | nobody's walls but the person's own account |
@@ -17549,7 +17549,7 @@ bus's policy (`dbus,`), whether another process may read it to the reader's
 own profile (`ptrace (readby)`). Its writes are its unit's writes exactly,
 held a second time across every exec. A profile
 is **named after its unit and attached by it** (`AppArmorProfile=`, without
-`-`, so that no service of class S runs unconfined -- the coordinator's ruling
+`-`, so that no enforced service runs unconfined -- the coordinator's ruling
 of 2026-12-29), never by a program's path: one program is run by several
 units with different manifests, and a shared one such as `/usr/bin/sh` would
 carry one unit's profile into every other. Its trace is taken in a test

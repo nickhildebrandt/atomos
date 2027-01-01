@@ -50,6 +50,7 @@ use crate::schema::desktop::{CONSOLES_HALTED_UNIT, SCAND_UNIT};
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::hardware::SUPPLICANT_UNIT;
 use crate::schema::networks::{BACKEND_UNIT, Served};
+use crate::schema::storage::Upkeep;
 use command_line::command_line;
 use consoles::consoles;
 use enforced::enforced_profiles;
@@ -63,7 +64,7 @@ pub use consoles::{
     LOGIN_PROMPTS, MESSAGE_DROP_IN, RESCUE_RUNS, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS,
     SessionKind, console_session,
 };
-pub use enforced::PARSER_RUN_BY_THE_LOADER_ALONE;
+pub use enforced::{ENFORCED, Enforced, PARSER_RUN_BY_THE_LOADER_ALONE, is_enforced};
 pub use media::{
     GRAPHICS_DEVICE_RULES, POLKIT_PACKAGE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
     UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, graphics_device_rules,
@@ -263,72 +264,19 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 /// it (`hardening:exposure/every_unit_held`, `hardening:confined/<unit>`).
 pub const CEILING: &str = "X-AtomosExposure";
 
-/// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
-/// decision 0323 as amended 2026-12-29) -- the ARC's sizing and the host
-/// ID's writer, the device vault's two units (D-20261225-0413-3), the
-/// observer of overlaps, the barrier before the pools (decision 0065 as
-/// amended 2026-12-29), the shipper of the security events (decision 0356),
-/// units that came after the rule that a new unit brings its own profile
-/// (D-20261230-0038-3), the status agent every machine runs (decision 0302;
-/// the coordinator's ruling of 2026-12-30: no debt row, a profile of its
-/// own), the atomos Network Manager, which holds
-/// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
-/// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
-/// debt row), the watch of a cluster member's pods' tasks (decision
-/// 0152 as amended 2026-12-28; the coordinator's note of 2026-12-30
-/// 05:32), the updater's wait for the moment a machine starts again
-/// (M9.63), which reads logind on the system bus, wherever an
-/// administrator signs versions (the coordinator's ruling of 2027-01-01
-/// that it gets its own profile and no debt row), the holder of the way
-/// to sleep and back, a new unit too (decision 0400), the unit of the
-/// founding's answers on a cluster's member, which came after the same
-/// rule, the unit that puts a desktop's consoles back on its screen as a
-/// failure halts it (decision 0269 point 3), with which a shutdown waits
-/// for the loader (decision 0152 point 2 as amended 2026-12-30), and the
-/// resolver's front of DNS over TLS, which reads what strangers send on
-/// port 853, where the machine serves it (Q-634; its profile built before
-/// D-20270101-0213, which keeps it): each runs under its profile,
-/// loaded into the kernel before it starts by the one loader of every
-/// enforced profile of the machine ([`profiles_loader_unit`]) and attached
-/// by `AppArmorProfile=` without `-`, so that it never runs unconfined. A
-/// name that joins the list is measured first by the paired boots of the
-/// pooled fixture with the whole list (D-20261230-1133; measurement 0558,
-/// whose reproduction is `atomos-cli`'s QEMU test
-/// `what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs`)
-/// -- each
-/// from its manifest's `Enforcement`, which the unit builder writes, and
-/// which atomos-modules' tests hold to this list on every example. No row
-/// of [`UNPROFILED`] names one: its processes are profiled, and
-/// `hardening:apparmor/every_process_profiled` finds them enforced.
-pub const ENFORCED: &[&str] = &[
-    crate::schema::storage::ARC_UNIT,
-    crate::schema::storage::HOSTID_UNIT,
-    crate::schema::vault::RECORD_UNIT,
-    crate::schema::vault::KEPT_UNIT,
-    crate::schema::networks::OVERLAP_UNIT,
-    crate::schema::vault::BARRIER_UNIT,
-    crate::machine::NETWORK_MANAGER_UNIT,
-    crate::project::POD_TASKS_UNIT,
-    crate::schema::update::RESTARTER,
-    super::SLEEP_RESIDENT_UNIT,
-    crate::project::FOUNDING_UNIT,
-    CONSOLES_HALTED_UNIT,
-    crate::schema::telemetry::SECURITY_UNIT,
-    crate::schema::dns::SERVED_UNIT,
-    crate::schema::telemetry::STATUS_UNIT,
-];
-
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
-/// `confined_daemons` lists them: of the parts of that list an enforced
-/// unit comes from -- the device vault's, the holder of the way to sleep,
-/// the status agent every machine runs, the shipper of the security
-/// events, the observer of overlaps, the watch of the pods' tasks, what
-/// owns the links, the consoles' unit of a halting desktop, the resolver's
-/// front over TLS, the units that give the kernel a parameter and the
-/// restart's wait -- and not the whole list, which every machine's claims
-/// and its hardening module's packages ask this of. On a cluster's member,
-/// also the unit of the founding's answers, started by a connection k3s's
-/// unit makes, which no daemon's claim asks.
+/// `confined_daemons` lists them, and then each pool's upkeep: of the parts
+/// of that list an enforced unit comes from -- the device vault's, the
+/// holder of the way to sleep, the status agent every machine runs, the
+/// shipper of the security events, the observer of overlaps, the watch of
+/// the pods' tasks, what owns the links, the consoles' unit of a halting
+/// desktop, the resolver's front over TLS, the units that give the kernel a
+/// parameter and the restart's wait -- and not the whole list, which every
+/// machine's claims and its hardening module's packages ask this of; and of
+/// the pools' units of their upkeep ([`Upkeep`]), which no claim of a
+/// ceiling of its own holds. On a cluster's member, also the unit of the
+/// founding's answers, started by a connection k3s's unit makes, which no
+/// daemon's claim asks.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
@@ -342,11 +290,33 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(resolver_front(config));
     units.extend(kernel_parameters(config));
     units.extend(restart_wait(config));
+    units.extend(pool_upkeep(config));
     let mut enforced = enforced_among(&units);
     if config.cluster.is_some() {
         enforced.push(crate::project::FOUNDING_UNIT.to_owned());
     }
     enforced
+}
+
+/// The units of each pool's upkeep ([`Upkeep`]), as the storage module
+/// lays them: the reserve of the first pool, where the machine says what
+/// its file cache may take, and of every pool its four looked after by
+/// their timers.
+fn pool_upkeep(config: &Config) -> Vec<String> {
+    let reserve = config
+        .pools
+        .first()
+        .filter(|_| config.file_cache_percent().is_some())
+        .map(|first| Upkeep::Reserve.unit(&first.name.value));
+    reserve
+        .into_iter()
+        .chain(
+            config
+                .pools
+                .iter()
+                .flat_map(|pool| Upkeep::LOOKED_AFTER.map(|kind| kind.unit(&pool.name.value))),
+        )
+        .collect()
 }
 
 /// Whether `AppArmor`'s parser is in the image of `config`'s machine: where
@@ -365,7 +335,7 @@ pub fn parser_on(config: &Config) -> bool {
 fn enforced_among(daemons: &[String]) -> Vec<String> {
     daemons
         .iter()
-        .filter(|unit| ENFORCED.contains(&unit.as_str()))
+        .filter(|unit| is_enforced(unit))
         .cloned()
         .collect()
 }
@@ -1046,7 +1016,7 @@ const NO_SNAKEOIL: &str = "ssl=\"${1%/}/etc/ssl\"; \
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Debt {
     /// The unit; one unit for each name the machine's configuration gives
-    /// the named hole it holds, `atomos-scrub-<pool>.service`; or a
+    /// the named hole it holds, `atomos-pool-import-<pool>.service`; or a
     /// template's instances, `atomos-kea@*.service` -- each a `case`
     /// pattern once [`unprofiled_on`] filled its hole.
     pub unit: &'static str,
@@ -1315,13 +1285,12 @@ pub(super) const TENTHS_OF: &str =
 const ATOMOS_UNITS: &str = "/etc/systemd/system";
 
 /// Why a unit of [`UNPROFILED`] runs without a profile, and what ends it.
-const NO_PROFILE_YET: &str = "atomos lays an AppArmor profile for each system service with a \
-                              manifest and loads one only for the units it enforces, by its one \
-                              loader; no new one is built (D-20270101-0213): SELinux confines the \
-                              unit by the domain its description gives, once \
-                              07-selinuxmanifest1 lays the policy and 09-selinuxenforce \
-                              enforces it; and Debian's profiles name programs an atomos server \
-                              image does not run";
+const NO_PROFILE_YET: &str = "atomos lays an AppArmor profile only for the units it enforces and \
+                              loads it by its one loader; no new one is built (D-20270101-0213): \
+                              SELinux confines the unit by the domain its description gives, once \
+                              07-selinuxmanifest1 lays the policy and 09-selinuxenforce enforces \
+                              it; and Debian's profiles name programs an atomos server image does \
+                              not run";
 
 /// The roadmap row whose profiles end every row of [`UNPROFILED`].
 const PROFILES_ROW: &str = "M4.9";
@@ -1431,11 +1400,6 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-pool-import-<pool>.service"),
     unprofiled("atomos-pool-key-<pool>.service"),
     unprofiled("atomos-pool-lost-<pool>.service"),
-    unprofiled("atomos-pool-reserve-<pool>.service"),
-    unprofiled("atomos-pool-room-<pool>.service"),
-    unprofiled("atomos-scrub-<pool>.service"),
-    unprofiled("atomos-trim-<pool>.service"),
-    unprofiled("atomos-device-errors-<pool>.service"),
     unprofiled("atomos-early-key.service"),
     // journald written to the pool again once the journal's mount is back
     // (ESC-57): built after D-20270101-0213, so with no profile of its own
@@ -1602,10 +1566,20 @@ fn filled(unit: &str, names: &[Vec<String>; 3]) -> Vec<String> {
 /// Verifies: STD-SEC-38 (the server half). Class P: what confines each
 /// process, read from the kernel.
 fn every_process_profiled(config: &Config) -> Expectation {
-    // One arm for each debt row's unit.
+    // One arm for each enforced unit first, so that no debt row's pattern
+    // lets one through: its unconfined process is named nowhere. Then one
+    // arm for each debt row's unit.
+    let enforced = enforced_on(config)
+        .into_iter()
+        .fold(String::new(), |mut arms, unit| {
+            arms.push_str("\x20   ");
+            arms.push_str(&unit);
+            arms.push_str(") ;;\n");
+            arms
+        });
     let debt = unprofiled_on(config)
         .into_iter()
-        .fold(String::new(), |mut arms, (unit, _)| {
+        .fold(enforced, |mut arms, (unit, _)| {
             arms.push_str("\x20   ");
             arms.push_str(&unit);
             arms.push_str(") debt=\"$debt $unit:$program\"; continue ;;\n");

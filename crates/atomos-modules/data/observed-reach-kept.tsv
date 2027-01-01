@@ -1,0 +1,12 @@
+# The reach kept by hand: what a system service whose AppArmor profile is
+# enforced needs beyond its manifest that no test guest's trace sees -- a
+# path that needs a fault, hardware or a state the test guests do not
+# have --, each row with why (roadmap M4.9; the coordinator, 2027-01-01,
+# finding tracereds-1). The unit builder compiles each enforced profile
+# with its program's rows of `read`, `execute` and `connect` here as it
+# does with those of the record of observed reach
+# (crates/atomos-modules/data/observed-reach.tsv), which its QEMU test
+# writes with exactly what a guest's trace saw. A row its trace sees is
+# the record's, and the test fails until it goes from here; a row the
+# record holds stands here never. A row: the program, the access, what it
+# reached, and why, a tab apart (`atomos_modules::systemd::reach::KEPT_FORM`).

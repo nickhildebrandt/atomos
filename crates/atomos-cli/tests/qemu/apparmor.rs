@@ -1,33 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The system services' `AppArmor` profiles in a test guest, and the trace
-//! they are completed by (roadmap M4.9, the coordinator's ruling of
-//! 2026-12-29 on the review of block apparmor1): `AppArmor`'s parser, pinned
-//! (ci/oracles/packages, decision 0077), laid into the test image with the
-//! ABI the profiles name, runs inside the guest alone -- never on a host,
-//! neither in a test nor in the build (CONTRIBUTING.md section 15). The test
-//! daemon compiles every profile the image carries and loads it in complain
-//! mode before `sysinit.target` (`atomos-testd load-profiles`), timing both,
-//! and each system service's unit is attached to its profile by a drop-in
-//! the test lays (`AppArmorProfile=`, without `-`). What a service then
-//! does beyond its profile the kernel allows and records
-//! (`apparmor="ALLOWED"`): its trace, held to the one checked in
-//! (crates/atomos-modules/data/apparmor-trace.tsv), from which the unit
-//! builder compiles each profile -- a new access fails this test, and
-//! `ATOMOS_BLESS=1` writes it in. Debian's own profiles of the same
-//! daemons, pinned with the parser, are the oracle of what the trace grants
-//! them: every path it adds to their profiles is one Debian's allows too, or
-//! one of atomos's own that Debian's cannot know.
+//! The enforced system services' `AppArmor` profiles in a test guest, and
+//! the record of observed reach they are completed by (roadmap M4.9, the
+//! coordinator's ruling of 2026-12-29 on the review of block apparmor1; the
+//! block enforcedonly): `AppArmor`'s parser, pinned (ci/oracles/packages,
+//! decision 0077), laid into the test image with the ABI the profiles name,
+//! runs inside the guest alone -- never on a host, neither in a test nor in
+//! the build (CONTRIBUTING.md section 15). The image lays the profiles of
+//! the services it enforces and of no other; the test daemon compiles every
+//! one and loads it in complain mode before `sysinit.target`
+//! (`atomos-testd load-profiles`), timing both, and each of those services'
+//! units is attached to its profile by a drop-in the test lays
+//! (`AppArmorProfile=`, without `-`). Each profile is laid over the image's
+//! without the rules the record and the reach kept by hand give it
+//! (`untraced`), so that the trace sees again every access they grant.
+//! What a service then does beyond its manifest the kernel allows and
+//! records (`apparmor="ALLOWED"`): its rows, held to the record checked in
+//! (crates/atomos-modules/data/observed-reach.tsv,
+//! `atomos_modules::systemd::reach`) and the reach kept by hand beside it,
+//! from which the unit builder compiles each enforced profile -- a new row
+//! fails this test, a row of the guest's the trace no longer sees fails it
+//! by name, and `ATOMOS_BLESS=1` writes the guest's rows as seen, neither
+//! more nor fewer (the coordinator, 2027-01-01, finding tracereds-1). This
+//! test measures, in complain mode and for these profiles alone; the
+//! profiles as shipped, the record's rules in them and enforced, are proven
+//! on the real image by the QEMU tests `enforced::`.
 //!
-//! A red says what it means (`Unkept`, the coordinator, 2026-12-30): a
-//! new row of a service whose profile is enforced first and apart, a fault
-//! of the product -- every machine refuses it what it did here --; then the
-//! new rows of every other service, whose profiles no machine enforces yet:
-//! the list wants reading, each row judged whether its service should do
-//! that at all before it is written in. Each new row is said with the
-//! kernel's record it was read from. A record whose name or other field
-//! would hold a tab or a line's end in the trace is refused, quoted: such a
-//! row would read as another, one that grants (coretech-r93 A93-1).
+//! A red says what it means (`fault`, the coordinator, 2026-12-30): every
+//! service traced is enforced, so a new row is a fault of the product --
+//! every machine refuses it what it did here. Each new row is said with the
+//! kernel's record it was read from. A record whose name or
+//! other field would hold a tab or a line's end in the record is refused,
+//! quoted: such a row would read as another, one that grants (coretech-r93
+//! A93-1); so is a grant beneath the guest's own PCI slots, which its
+//! service's manifest says by its kind.
 
 #![expect(
     clippy::print_stderr,
@@ -35,11 +41,11 @@
 )]
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::schema::telemetry::SECURITY_UNIT;
-use atomos_modules::systemd::TRACE_FORM;
+use atomos_modules::systemd::reach::{self, Access, Row, Trace, Tracing};
 use atomos_qemu::machine::Display;
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::TEST_SLICE;
@@ -48,9 +54,7 @@ use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::received::Received;
 
 use crate::acceptance::building::{laying, output};
-use crate::acceptance::desktop::{
-    self, DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started,
-};
+use crate::acceptance::desktop;
 use crate::acceptance::pooled::{ORDINARY, as_root, pooled_built_laying_as, pooled_started_as};
 use crate::acceptance::shipped::{
     another_project_s_root, certified_by_the_world, securing_built, shipping_started, taken_until,
@@ -76,64 +80,26 @@ const LOADER: &str = "atomos-test-apparmor.service";
 /// allows, by the hundred at a start, and a record printed while a
 /// process's line is half written on the console continues it, never a
 /// line the judge can take for the kernel's.
-const BY_THE_JOURNAL: &str = "a boot with every system service's profile in complain mode, \
+const BY_THE_JOURNAL: &str = "a boot with every enforced service's profile in complain mode, \
                               whose records the console cannot keep each on a line of its own";
 
 /// Where the units are.
 const UNITS: &str = "/etc/systemd/system";
 
-/// The trace checked in, from this crate's directory.
-const TRACE: &str = "../atomos-modules/data/apparmor-trace.tsv";
+/// The record of observed reach checked in, from this crate's directory.
+const RECORD: &str = "../atomos-modules/data/observed-reach.tsv";
 
-/// What the trace says of itself before its rows.
-const HEADER: &str = "# @generated by the QEMU tests of crates/atomos-cli/tests/qemu/apparmor.rs,
-# which ATOMOS_BLESS=1 makes write it: what each system service did at boot
-# -- one that runs only as the machine halts, as it halted -- beyond what
-# its AppArmor profile allowed, as the kernel recorded it
-# (`apparmor=\"ALLOWED\"`) in a test guest whose profiles the pinned
-# parser, Debian's 4.1.0-1 -- the oracles' or the image's own -- loaded in
-# complain mode (roadmap M4.9, the coordinator's ruling of 2026-12-29).
-# The unit builder compiles each service's profile with its
-# rows of `read`, `execute` and `connect` (atomos_program_manifest's
-# `Observed`); a row of any other access is one the service's manifest
-# does not say yet, which no trace grants. A template's instance is said
-# of its template (`<name>@`), the instance's name in a path as `%i`. A
-# person's user ID and a login session's ID in a path are said as `%U` and
-# `%L`, which the unit builder compiles to patterns, so that no profile
-# names the test guest's person or session (archreview-r144-9 (b)). A
-# root of the trust store read -- a file beneath /usr/share/ca-certificates
-# or /usr/local/share/ca-certificates, where the hashed links of
-# /etc/ssl/certs lead -- is said as its directory's `%R`, which the unit
-# builder compiles to all beneath it: the root a service opens is the one
-# its server's chain ends in, or the first its store's check finds, and
-# no profile names one. A new row of a service whose profile is enforced
-# is a fault of the product, said first and apart; one of any other
-# service is to be judged before it is written in. Not edited by hand. A
-# row: the profile, a tab, the access, a tab, what it reached.
-";
-
-/// The daemons Debian's archive brings a profile of its own for, by
-/// atomos's profile -- a template's, ending in `@`, for each of its
-/// instances -- and Debian's file under `/etc/apparmor.d`: the oracle of
-/// what the trace grants them.
-const DEBIAN_S: [(&str, &str); 2] = [
-    ("unbound", "usr.sbin.unbound"),
-    ("atomos-kea@", "usr.sbin.kea-dhcp4"),
-];
-
-/// What a profile of [`DEBIAN_S`] reaches that Debian's own cannot know,
-/// by atomos's profile and the path, each with why: atomos's own places.
-const ATOMOS_S_OWN: [(&str, &str, &str); 0] = [];
-
-/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: reference.
+/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: the record of
+/// observed reach checked in.
 ///
-/// A router -- the pooled machine providing a network, its resolver, DHCP
-/// and time servers among its services -- started with every system
-/// service's profile loaded in complain mode by the pinned parser inside
-/// it: every profile the image carries compiled and loaded, what each run
-/// took said; every service's access beyond its profile one the trace
-/// checked in holds; and every path the trace adds to the profile of a
-/// daemon Debian profiles too one Debian's profile allows.
+/// A router -- the pooled machine providing a network, its pool's upkeep
+/// among its services, each started by its claim -- started with every
+/// enforced service's profile loaded in complain mode by the pinned parser
+/// inside it, each without the rules its record gives it: every profile
+/// the image carries compiled and loaded, what each run took said; every
+/// enforced service's access beyond its manifest one the record checked in
+/// or the reach kept by hand holds, and every row the record holds of the
+/// router one its trace saw again.
 #[test]
 fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
     // A router whose project's plane runs on it: its memory raised to the
@@ -143,7 +109,6 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
         ORDINARY.memory.max(crate::plane_at_most()),
         Display::OF_A_MACHINE,
     ));
-    let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let own = pooled_built_laying_as(&at, &[], &PROVIDING);
     let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
@@ -151,7 +116,7 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
     laying(
         &at,
         &at.join("pooled.atomos.yaml"),
-        &laid_for_the_trace(&profiles),
+        &laid_for_the_trace(&at, &profiles),
     );
     let (mut machine, _) = pooled_started_as(&at, &at, &own, (None, &[]));
     machine.judged_by_its_journal(BY_THE_JOURNAL);
@@ -162,53 +127,29 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    held_to_the_trace(&at, &debian_s, &profiles, &said);
+    held_to_the_trace(&at, ROUTER, &profiles, &said);
 }
 
-/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: reference.
-///
-/// A desktop -- the bounded machine with a person's desktop session --
-/// started as the router is: every profile its image carries compiled and
-/// loaded in complain mode inside it, what each run took said, and every
-/// system service's access beyond its profile one the trace checked in
-/// holds.
-#[test]
-fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
-    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
-    let debian_s = atomos_testkit::oracle::path(PROFILES);
-    let at = workspace();
-    let key = a_desktop_built(&at);
-    let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
-    assert!(!profiles.is_empty(), "the image lays no profile");
-    laying(
-        &at,
-        &at.join("bounded.atomos.yaml"),
-        &laid_for_the_trace(&profiles),
-    );
-    let DesktopMachine {
-        mut machine, told, ..
-    } = a_desktop_started(&at, &at, &key, PROCESSORS).session();
-    machine.judged_by_its_journal(BY_THE_JOURNAL);
-    let said = plain(told.said());
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
-    held_to_the_trace(&at, &debian_s, &profiles, &said);
-}
+/// The router's name in the record's rows.
+const ROUTER: &str = "router";
 
-/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: reference.
+/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: the record of
+/// observed reach checked in.
 ///
 /// A desktop whose early key fails and halts it (decision 0269 point 3) --
 /// on its encrypted pool, handed a passphrase that does not open its vault:
 /// the unit that puts its consoles back on the screen as it halts, which
-/// runs only then, its profile loaded by the one loader in complain mode as
-/// the halt starts it, and the consoles on the screen before the halt; its
-/// every access beyond its profile, as the console's records show them, one
-/// the trace checked in holds -- no row of a daemon Debian profiles too
-/// among them, whose rows the router's and the desktop's traces hold to
-/// Debian's profiles. Its machine halts in its start, before its
-/// journal leaves it, and the one profile in complain mode prints few
-/// records, each on a line of its own.
+/// runs only then, its profile laid without the rules its record gives it
+/// and loaded by the one loader in complain mode as the halt starts it, and
+/// the consoles on the screen before the halt; its every access beyond its
+/// manifest, as the console's records show them, one the record checked in
+/// or the reach kept by hand holds, and every row the record holds of the
+/// halting desktop one its trace saw again. Its machine halts in its start,
+/// before its journal leaves it, and the one profile in complain mode
+/// prints few records, each on a line of its own. A desktop's trace is this
+/// one: the bounded desktop's image lays this profile alone, whose unit
+/// runs only as the machine halts, so that its start traces nothing (the
+/// block enforcedonly).
 #[test]
 fn a_halting_desktop_s_consoles_keep_to_the_trace() {
     use crate::acceptance::halted::{a_desktop_on_an_encrypted_pool, halted_by_its_early_key};
@@ -224,25 +165,48 @@ fn a_halting_desktop_s_consoles_keep_to_the_trace() {
         profiles.iter().any(|laid| laid == profile),
         "the image lays no profile {profile}: {profiles:?}"
     );
+    let path = format!("{PROFILES}/{profile}");
+    let text = String::from_utf8(in_the_system(&at, &path)).expect("a profile's text");
     let halted = halted_by_its_early_key(
         &at,
         &configuration,
-        (&[complained_by_its_own_loader(unit)], &|_| ()),
+        (
+            &[
+                Laid::file(&path, 0o644, untraced(&text).into_bytes()).expect("a place"),
+                complained_by_its_own_loader(unit),
+            ],
+            &|_| (),
+        ),
         "traced",
     );
     halted.the_consoles_shown_before_the_halt();
     let console = atomos_test_world::refusal::Console::read(&halted.said);
-    assert!(
-        console.unreadable.is_empty() && console.losses.is_empty(),
-        "the console's records do not read whole: {:?} {:?}",
-        console.unreadable,
-        console.losses
-    );
+    let mut unproven: Vec<String> = console
+        .unreadable
+        .iter()
+        .map(|unreadable| format!("{unreadable:?}"))
+        .chain(console.losses.iter().cloned())
+        .collect();
+    if console.records.is_empty() {
+        unproven.push("no audit record of the kernel's was read".to_owned());
+    }
+    // Where it halted, the consoles shown before the halt are its unit's
+    // work: it ran.
+    let ran = BTreeSet::from([reach::said_of_its_kind(profile, "").0]);
     held_with(
-        &trace_rows_of(&console.records, &BTreeSet::from([profile])),
-        None,
+        HALTING_DESKTOP,
+        &record_rows_of(
+            &console.records,
+            &BTreeSet::from([profile]),
+            HALTING_DESKTOP,
+        ),
+        &ran,
+        (!unproven.is_empty()).then(|| unproven.join("; ")),
     );
 }
+
+/// The halting desktop's name in the record's rows.
+const HALTING_DESKTOP: &str = "halting-desktop";
 
 /// The drop-in over the image's one loader of the enforced profiles that
 /// has it load `unit`'s profile again, in complain mode, for the trace,
@@ -266,19 +230,21 @@ fn complained_by_its_own_loader(unit: &str) -> Laid {
     .expect("a place")
 }
 
-/// Verifies: STD-SEC-38, M4.9, M7.55. Technique: scenario. Oracle:
-/// reference.
+/// Verifies: STD-SEC-38, M4.9, M7.55. Technique: scenario. Oracle: the
+/// record of observed reach checked in.
 ///
 /// A machine that ships its journal and its security events -- the
 /// shipping machine, its project naming a security receiver beside its
 /// journal's: the test's own two, on the host, each reached by its name,
 /// which the shipper asks the machine's resolver for -- started as the
-/// router is: every profile its image carries compiled and loaded in
-/// complain mode inside it, the security shipper's enforced one among
+/// router is: every enforced service's profile its image carries compiled
+/// and loaded in complain mode inside it, the security shipper's among
 /// them; root logged in, a session logind says and the security shipper
-/// sends, until the SIEM takes it; and every system service's access
-/// beyond its profile one the trace checked in holds -- the shippers'
-/// lookups of their receivers' names among them.
+/// sends, until the SIEM takes it; and every enforced service's access
+/// beyond its manifest one the record checked in or the reach kept by hand
+/// holds -- the security shipper's lookup of its receiver's name among
+/// them --, and every row the record holds of the shipping machine one its
+/// trace saw again.
 #[test]
 fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_trace() {
     // The shipping machine in its 2 GiB (`shipping_started`).
@@ -287,7 +253,6 @@ fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_
         atomos_qemu::machine::mebibytes(2048),
         Display::OF_A_MACHINE,
     ));
-    let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let (world, world_key) = certified_by_the_world();
     let elsewhere = another_project_s_root();
@@ -315,7 +280,7 @@ fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_
         profiles.iter().any(|profile| profile == security),
         "the image lays no profile of {SECURITY_UNIT}: {profiles:?}"
     );
-    let (mut machine, port) = shipping_started(&at, &built, &laid_for_the_trace(&profiles));
+    let (mut machine, port) = shipping_started(&at, &built, &laid_for_the_trace(&at, &profiles));
     machine.judged_by_its_journal(BY_THE_JOURNAL);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
     // Root's login: a session logind says, which the security shipper
@@ -332,12 +297,12 @@ fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    held_to_the_trace(&at, &debian_s, &profiles, &said);
+    held_to_the_trace(&at, SHIPPING, &profiles, &said);
 }
 
 /// The pooled machine with its one pool named `system`, not `data`: each
 /// unit of a pool is named for its pool (`atomos-pool-reserve-system`),
-/// and the trace holds a unit's rows by its name.
+/// and the record holds a unit's rows by its name.
 const A_POOL_NAMED_SYSTEM: crate::common::fixtures::Form = crate::common::fixtures::Form {
     name: "the pooled machine, its pool named system",
     fixture: "pooled",
@@ -370,19 +335,20 @@ fn its_pool_named_system(machine: &str) -> String {
         })
 }
 
-/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: reference.
+/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: the record of
+/// observed reach checked in.
 ///
 /// The pooled machine whose one pool is named `system` -- its pool's units
 /// named for it, `atomos-pool-reserve-system` among them -- started as the
-/// router is: every profile its image carries compiled and loaded in
-/// complain mode inside it, and every system service's access beyond its
-/// profile one the trace checked in holds, so that a unit of a pool does
-/// what the same unit of a pool of another name does, by its own trace.
-/// Escape: ESC-108.
+/// router is: every enforced service's profile its image carries compiled
+/// and loaded in complain mode inside it, and every enforced service's
+/// access beyond its manifest one the record checked in or the reach kept
+/// by hand holds, and every row the record holds of this machine one its
+/// trace saw again, so that a unit of a pool does what the same unit of a
+/// pool of another name does, by its own rows. Escape: ESC-108.
 #[test]
 fn a_machine_whose_pool_is_named_system_keeps_its_pool_s_units_to_the_trace() {
     let _machines = qemu::declared(Machines::of(1, ORDINARY.memory, Display::OF_A_MACHINE));
-    let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let own = pooled_built_laying_as(&at, &[], &A_POOL_NAMED_SYSTEM);
     let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
@@ -395,7 +361,7 @@ fn a_machine_whose_pool_is_named_system_keeps_its_pool_s_units_to_the_trace() {
     laying(
         &at,
         &at.join("pooled.atomos.yaml"),
-        &laid_for_the_trace(&profiles),
+        &laid_for_the_trace(&at, &profiles),
     );
     let (mut machine, _) = pooled_started_as(&at, &at, &own, (None, &[]));
     machine.judged_by_its_journal(BY_THE_JOURNAL);
@@ -403,22 +369,32 @@ fn a_machine_whose_pool_is_named_system_keeps_its_pool_s_units_to_the_trace() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    held_to_the_trace(&at, &debian_s, &profiles, &said);
+    held_to_the_trace(&at, POOL_NAMED_SYSTEM, &profiles, &said);
 }
 
-/// What the machine started in `at` said -- `said`, to its claims' summary
-/// -- and wrote into its journal, held to the trace: every profile of
-/// `profiles` loaded, what compiling and loading them took said; every
-/// access of its services beyond their profiles a row of the trace
-/// checked in, a new one said and failing the test (`ATOMOS_BLESS=1`
-/// writes it in); and every path the trace adds to a profile of
-/// [`DEBIAN_S`] one Debian's own allows, its profiles in `debian_s`, the
-/// pinned environment's `/etc/apparmor.d`.
+/// The pooled machine whose pool is named `system`, by its name in the
+/// record's rows.
+const POOL_NAMED_SYSTEM: &str = "pool-named-system";
+
+/// The shipping machine's name in the record's rows.
+const SHIPPING: &str = "shipping";
+
+/// What the machine started in `at` -- `machine`, by its name in the record
+/// -- said, `said`, to its claims' summary, and wrote into its journal,
+/// held to the record of observed reach: every profile of `profiles`
+/// loaded, what compiling and loading them took said; and the machine's
+/// rows of the record exactly what its services did beyond their
+/// manifests (`reach::traced`) -- a new row, a row no longer seen, and a
+/// row kept by hand that was seen each said and failing the test
+/// (`ATOMOS_BLESS=1` writes the machine's rows as seen), and a program of
+/// the record's of which nothing was seen failing it whether or not it
+/// blesses; a row put in by hand that nobody asks said by name, the
+/// breaker, in the same run.
 #[expect(
     clippy::disallowed_macros,
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
-fn held_to_the_trace(at: &Path, debian_s: &Path, profiles: &[String], said: &str) {
+fn held_to_the_trace(at: &Path, machine: &str, profiles: &[String], said: &str) {
     let journal = std::fs::read(at.join(atomos_testkit::qemu::JOURNAL)).expect("the journal");
     let journal = atomos_journal_export::forwarded(&journal);
     // What the daemon said as it loaded the profiles, from the journal: on
@@ -444,143 +420,193 @@ fn held_to_the_trace(at: &Path, debian_s: &Path, profiles: &[String], said: &str
         .collect();
     let laid: BTreeSet<&str> = profiles.iter().map(String::as_str).collect();
     assert_eq!(named, laid, "{loaded}");
-    held_with(&rows_the_journal_says(&journal, &laid), Some(debian_s));
+    held_with(
+        machine,
+        &rows_the_journal_says(&journal, &laid, machine),
+        &ran_to_their_end(&journal, &laid),
+        recording_unproven(&journal),
+    );
 }
 
-/// The trace checked in held to `traced`, rows a machine's records say:
-/// each new one said and failing the test (`ATOMOS_BLESS=1` writes it in),
-/// and, where Debian's profiles are given -- `debian_s`, the pinned
-/// environment's --, every path the trace adds to a profile of
-/// [`DEBIAN_S`] one Debian's own allows.
+/// The record of observed reach held to what a trace on the machine the
+/// record names `machine` saw, `seen` -- each row with the kernel's record
+/// that said it --, the programs whose units ran to their end `ran`, each
+/// said of its kind, and why the kernel's recording of its start cannot be
+/// taken as whole, `unproven`, if it cannot: the machine's rows of the
+/// record exactly what its services did beyond their manifests
+/// (`reach::traced`) -- a new row, a row no longer seen, and a row kept by
+/// hand that was seen each said and failing the test (`ATOMOS_BLESS=1`
+/// writes the machine's rows as seen), and a program of the record's of
+/// which nothing was seen failing it whether or not it blesses; a row put
+/// in by hand that nobody asks said by name, the breaker, in the same run.
 #[expect(
     clippy::disallowed_macros,
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
-fn held_with(traced: &BTreeMap<String, String>, debian_s: Option<&Path>) {
-    let checked_in = Path::new(env!("CARGO_MANIFEST_DIR")).join(TRACE);
-    let kept = std::fs::read_to_string(&checked_in).expect("the trace checked in");
-    // Read by the one form it is written by, its writer's and the unit
+fn held_with(
+    machine: &str,
+    seen: &BTreeMap<Row, String>,
+    ran: &BTreeSet<String>,
+    unproven: Option<String>,
+) {
+    let checked_in = Path::new(env!("CARGO_MANIFEST_DIR")).join(RECORD);
+    let held = std::fs::read_to_string(&checked_in).expect("the record checked in");
+    // Read and written by the one form, its writer's and the unit
     // builder's (coretech-r93 A93-1).
-    let kept: BTreeSet<String> = TRACE_FORM
-        .rows(&kept)
-        .map(|row| {
-            let row = row.unwrap_or_else(|refused| {
-                panic!("{}: {}", checked_in.display(), atomos_error::said(&refused))
-            });
-            let [profile, access, reached] = row.values;
-            trace_row(profile, access, reached)
-                .unwrap_or_else(|why| panic!("{}: {why}", checked_in.display()))
+    let rows: Vec<Row> = seen.keys().cloned().collect();
+    // A program that ran to its end and was seen to ask nothing beyond its
+    // manifest has its rows written away -- only where the recording is
+    // shown whole; where it is not, no run, blessing or not, writes any
+    // row away. That no access was recorded at all leaves the recording
+    // unshown only where the record holds rows of the machine to write
+    // away.
+    let holds_the_machine_s = reach::read(&held)
+        .unwrap_or_else(|unread| {
+            panic!("{}: {}", checked_in.display(), atomos_error::said(&unread))
         })
-        .collect();
-    let mut new = Vec::new();
-    for (row, record) in traced.iter().filter(|(row, _)| !kept.contains(*row)) {
-        eprintln!("apparmor: a new row of the trace: {row}\n  the kernel's record: {record}");
-        new.push(row.as_str());
-    }
-    let unkept = Unkept::parted(new, atomos_config::expectations::ENFORCED);
-    let rows: Vec<String> = kept
         .iter()
-        .chain(traced.keys())
-        .cloned()
-        .collect::<BTreeSet<String>>()
-        .into_iter()
-        .collect();
-    if let Some(debian_s) = debian_s {
-        for (profile, debian) in DEBIAN_S {
-            held_to_debian_s(debian_s, &rows, profile, debian);
-        }
+        .any(|row| row.machine == machine);
+    let unproven = match (unproven, rows.is_empty() && holds_the_machine_s) {
+        (unproven, false) => unproven,
+        (None, true) => Some(NOTHING_RECORDED.to_owned()),
+        (Some(why), true) => Some(format!("{why}; {NOTHING_RECORDED}")),
+    };
+    if let Some(why) = unproven {
+        panic!(
+            "the kernel's recording of the {machine}'s start is not shown whole, so no row of the \
+             record can be judged unasked: {why}"
+        );
     }
-    let text = rows.iter().fold(HEADER.to_owned(), |mut text, row| {
-        text.push_str(row);
-        text.push('\n');
-        text
-    });
-    // An enforced profile's new row is said before anything else: in the
-    // test's log, and first in what differs. A run that blesses writes
-    // every row the kernel recorded, as the one compare-or-bless does.
-    if let Some(fault) = unkept.fault() {
-        eprintln!("apparmor: {fault}");
+    let made = |record: &str| {
+        reach::traced(record, reach::KEPT, machine, &rows, ran).unwrap_or_else(|unadded| {
+            panic!("{}: {}", checked_in.display(), atomos_error::said(&unadded))
+        })
+    };
+    let tracing = made(&held);
+    let lines = |rows: &[Row]| -> Vec<String> {
+        rows.iter()
+            .map(|row| {
+                row.line()
+                    .unwrap_or_else(|unfit| panic!("{}", atomos_error::said(&unfit)))
+            })
+            .collect()
+    };
+    for row in &tracing.new {
+        let record = seen.get(row).map_or("", String::as_str);
+        eprintln!(
+            "apparmor: a new row of the record: {}\n  the kernel's record: {record}",
+            lines(std::slice::from_ref(row)).concat()
+        );
     }
-    atomos_testkit::golden::held_by(&checked_in, &text, |golden| {
-        unkept.said().map(|said| {
+    let red = red(&tracing, &lines);
+    // The fault is said before anything else: in the test's log, and first
+    // in what differs. A run that blesses writes the machine's rows as the
+    // kernel recorded them, as the one compare-or-bless does.
+    if let Some(red) = &red {
+        eprintln!("apparmor: {red}");
+    }
+    atomos_testkit::golden::held_by(&checked_in, &tracing.text, |golden| {
+        red.as_ref().map(|red| {
             atomos_testkit::golden::Judged::Differs(format!(
-                "{said}\n{}",
-                atomos_testkit::golden::difference(&checked_in, golden, text.as_bytes())
+                "{red}\n{}",
+                atomos_testkit::golden::difference(&checked_in, golden, tracing.text.as_bytes())
             ))
         })
     });
+    // A program the trace saw nothing of fails whether or not the run
+    // blesses, its rows kept as they were: a run that did not see it run
+    // says nothing of what it asks.
+    assert!(
+        tracing.silent.is_empty(),
+        "the trace saw nothing of {} on the {machine}, of which the record holds rows: a program \
+         that did not run, or whose records were lost -- never a reason to write its rows away",
+        tracing.silent.join(", ")
+    );
+    // A row kept by hand that the trace saw is the record's now, written
+    // in by a run that blesses: it fails until it goes from the reach kept
+    // by hand, so that the list only shrinks by itself.
+    assert!(
+        tracing.kept_seen.is_empty(),
+        "the trace saw {} row(s) kept by hand (crates/atomos-modules/data/observed-reach-kept.tsv), \
+         which the record holds now: take each out of the reach kept by hand:\n{:#?}",
+        tracing.kept_seen.len(),
+        tracing.kept_seen
+    );
+    // The breaker, in the same run (the coordinator, 2027-01-01): the
+    // record written with a row of a program the trace saw, or saw run to
+    // its end, which nobody asks, put in by hand, is said untraced by that
+    // row's name.
+    let asked = rows
+        .first()
+        .map(|row| row.program.as_str())
+        .or_else(|| ran.first().map(String::as_str))
+        .expect("the trace saw its programs, or saw them run");
+    let planted = Row {
+        program: asked.to_owned(),
+        access: Access::Execute,
+        reached: "/usr/bin/atomos-planted-by-hand".to_owned(),
+        trace: Trace::ComplainMode,
+        machine: machine.to_owned(),
+    };
+    let with_it = reach::written(
+        &reach::read(&tracing.text)
+            .expect("the record it writes reads")
+            .into_iter()
+            .chain([planted.clone()])
+            .collect::<Vec<_>>(),
+    )
+    .expect("rows it holds");
+    assert_eq!(made(&with_it).untraced, [planted], "the breaker");
 }
 
-/// The rows a run found that the trace checked in does not hold, parted by
-/// what their red means (the coordinator, 2026-12-30).
-#[derive(Debug, PartialEq, Eq, Default)]
-struct Unkept {
-    /// Of a service whose profile is enforced: what that profile refuses on
-    /// every machine but this test's, which loads it in complain mode -- a
-    /// fault of the product.
-    enforced: Vec<String>,
-    /// Of every other service, whose profile no machine enforces yet: rows
-    /// the list wants read.
-    unread: Vec<String>,
+/// What a red of the record says (the coordinator, 2026-12-30 and
+/// 2027-01-01): a fault of the product first and apart ([`fault`]), then
+/// the guest's rows the trace no longer sees ([`untraced_said`]); none where
+/// there is neither. `lines` says each row as the record's line.
+fn red(tracing: &Tracing, lines: &dyn Fn(&[Row]) -> Vec<String>) -> Option<String> {
+    match (
+        fault(&lines(&tracing.new)),
+        untraced_said(&lines(&tracing.untraced)),
+    ) {
+        (Some(fault), Some(untraced)) => Some(format!("{fault}\n{untraced}")),
+        (fault, untraced) => fault.or(untraced),
+    }
 }
 
-impl Unkept {
-    /// `rows` -- each the profile, a tab, the access, a tab, what it
-    /// reached -- parted by whether the unit of each one's profile is one of
-    /// `enforced`, the units whose profiles are enforced
-    /// (`atomos_config::expectations::ENFORCED`): a template's profile,
-    /// `<name>@`, as its unit `<name>@.service`.
-    fn parted<'a>(rows: impl IntoIterator<Item = &'a str>, enforced: &[&str]) -> Self {
-        let mut unkept = Self::default();
-        for row in rows {
-            let profile = row.split('\t').next().unwrap_or_default();
-            let unit = format!("{profile}.service");
-            if enforced.contains(&unit.as_str()) {
-                unkept.enforced.push(row.to_owned());
-            } else {
-                unkept.unread.push(row.to_owned());
-            }
-        }
-        unkept
-    }
+/// What the rows of the record the trace no longer sees on its guest --
+/// `untraced`, each the record's line -- mean (the coordinator,
+/// 2027-01-01): each goes, or stands only with its reason, kept by hand;
+/// none where there is none.
+fn untraced_said(untraced: &[String]) -> Option<String> {
+    (!untraced.is_empty()).then(|| {
+        format!(
+            "the record holds {} row(s) of this guest that no service asked of its trace: each \
+             goes -- ATOMOS_BLESS=1 writes the record without it, and a row of an enforced \
+             program goes only with its program's enforced:: test green after --, or, where its \
+             service needs it at a fault, on hardware or in a state this guest does not have, \
+             into crates/atomos-modules/data/observed-reach-kept.tsv with why:\n{}",
+            untraced.len(),
+            rows_indented(untraced)
+        )
+    })
+}
 
-    /// What the rows of enforced profiles mean, said first and apart: none
-    /// where there is none.
-    fn fault(&self) -> Option<String> {
-        (!self.enforced.is_empty()).then(|| {
-            format!(
-                "a fault of the product: {} access(es) of a service whose AppArmor profile is \
-                 enforced, beyond that profile -- every machine refuses the service this, which \
-                 the test's complain mode let pass. Mend the service, or, only where it should \
-                 do this, write the row in with ATOMOS_BLESS=1, a wider enforced profile:\n{}",
-                self.enforced.len(),
-                rows_indented(&self.enforced)
-            )
-        })
-    }
-
-    /// What the rows of every other profile mean: none where there is none.
-    fn reading(&self) -> Option<String> {
-        (!self.unread.is_empty()).then(|| {
-            format!(
-                "the trace wants reading: {} new row(s) of a service whose profile no machine \
-                 enforces yet -- no fault of a running machine's. Judge each, whether its \
-                 service should do that at all: ATOMOS_BLESS=1 writes in those it should, and one \
-                 it should not is the service's to mend:\n{}",
-                self.unread.len(),
-                rows_indented(&self.unread)
-            )
-        })
-    }
-
-    /// What a red says of the rows: the fault first and apart, then the
-    /// rows to read; none where there is neither.
-    fn said(&self) -> Option<String> {
-        match (self.fault(), self.reading()) {
-            (Some(fault), Some(reading)) => Some(format!("{fault}\n{reading}")),
-            (fault, reading) => fault.or(reading),
-        }
-    }
+/// What the rows a run found that the record checked in does not hold --
+/// `new`, each the record's line -- mean (the coordinator, 2026-12-30): the
+/// image lays and the trace loads only enforced profiles, so each is what an
+/// enforced profile refuses on every machine but this test's, which loads it
+/// in complain mode -- a fault of the product; none where there is none.
+fn fault(new: &[String]) -> Option<String> {
+    (!new.is_empty()).then(|| {
+        format!(
+            "a fault of the product: {} access(es) of a service whose AppArmor profile is \
+             enforced, beyond that profile -- every machine refuses the service this, which the \
+             test's complain mode let pass. Mend the service, or, only where it should do this, \
+             write the row in with ATOMOS_BLESS=1, a wider enforced profile:\n{}",
+            new.len(),
+            rows_indented(new)
+        )
+    })
 }
 
 /// `rows`, a line each, indented.
@@ -616,6 +642,50 @@ fn listed_in_the_system(at: &Path, directory: &str) -> Vec<String> {
         .collect()
 }
 
+/// The file at `path` of the system the build in `at` wrote, read out of
+/// its squashfs by squashfs-tools.
+fn in_the_system(at: &Path, path: &str) -> Vec<u8> {
+    let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
+        .args(["-cat"])
+        .arg(output(at, "root.raw"))
+        .arg(path.trim_start_matches('/'))
+        .output()
+        .expect("unsquashfs runs");
+    assert!(
+        out.status.success(),
+        "{path}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out.stdout
+}
+
+/// `profile`, a profile's text as the unit builder writes it, without the
+/// rules its record of observed reach and the reach kept by hand give it:
+/// the line that says why it has them
+/// (`atomos_program_manifest::OBSERVED_BECAUSE`) and every rule beneath it,
+/// to the next group's line or the profile's end -- so that a trace sees
+/// again every access they grant, and a row no service asks any more is
+/// seen to be none (the coordinator, 2027-01-01, finding tracereds-1).
+fn untraced(profile: &str) -> String {
+    let because = format!("  # {}", atomos_program_manifest::OBSERVED_BECAUSE);
+    let mut text = String::new();
+    let mut beneath = false;
+    for line in profile.split_inclusive('\n') {
+        let said = line.trim_end_matches('\n');
+        if said == because {
+            beneath = true;
+            continue;
+        }
+        if beneath && (said.starts_with("  # ") || said == "}") {
+            beneath = false;
+        }
+        if !beneath {
+            text.push_str(line);
+        }
+    }
+    text
+}
+
 /// What the test lays over the image's root for the trace: the pinned
 /// parser and the ABI its profiles name, out of the pinned environment
 /// (`atomos_testkit::oracle::path`); the unit that has the daemon load
@@ -623,10 +693,12 @@ fn listed_in_the_system(at: &Path, directory: &str) -> Vec<String> {
 /// alone -- a unit of the test's own, in the test's slice, which the claims
 /// of every unit's ceiling pass over, declaring why it runs in the
 /// machine's PID namespace, which the claim of root's PID namespace reads;
-/// for each of `profiles`, a drop-in that attaches the unit of its name to
-/// it, after the load; and where the image enforces any of them, one that
-/// orders the image's one loader before the test's.
-fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
+/// for each of `profiles`, its profile as the build in `at` wrote it
+/// without the rules its record gives it ([`untraced`]), and a drop-in that
+/// attaches the unit of its name to it, after the load; and one that orders
+/// the image's one loader, which loads every one of them enforced, before
+/// the test's.
+fn laid_for_the_trace(at: &Path, profiles: &[String]) -> Vec<Laid> {
     let read = |path: &str| {
         let laid = atomos_testkit::oracle::path(path);
         std::fs::read(&laid).unwrap_or_else(|why| panic!("{}: {why}", laid.display()))
@@ -661,6 +733,9 @@ fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
         .expect("a place"),
     ];
     for profile in profiles {
+        let path = format!("{PROFILES}/{profile}");
+        let text = String::from_utf8(in_the_system(at, &path)).expect("a profile's text");
+        laid.push(Laid::file(&path, 0o644, untraced(&text).into_bytes()).expect("a place"));
         laid.push(
             Laid::file(
                 &format!("{UNITS}/{profile}.service.d/50-atomos-test-apparmor.conf"),
@@ -678,35 +753,30 @@ fn laid_for_the_trace(profiles: &[String]) -> Vec<Laid> {
             .expect("a place"),
         );
     }
-    // The profiles the image enforces are loaded by its one loader first,
-    // and then again by the test's in complain mode: what their services
-    // do beyond them is traced, not refused.
-    if profiles.iter().any(|profile| {
-        atomos_config::expectations::ENFORCED.contains(&format!("{profile}.service").as_str())
-    }) {
-        let loader = atomos_config::expectations::profiles_loader_unit();
-        laid.push(
-            Laid::file(
-                &format!("{UNITS}/{loader}.d/50-atomos-test-apparmor.conf"),
-                0o644,
-                format!("[Unit]\nBefore={LOADER}\n").into_bytes(),
-            )
-            .expect("a place"),
-        );
-    }
+    // The profiles the image lays, every one enforced, are loaded by its
+    // one loader first, and then again by the test's in complain mode:
+    // what their services do beyond them is traced, not refused.
+    let loader = atomos_config::expectations::profiles_loader_unit();
+    laid.push(
+        Laid::file(
+            &format!("{UNITS}/{loader}.d/50-atomos-test-apparmor.conf"),
+            0o644,
+            format!("[Unit]\nBefore={LOADER}\n").into_bytes(),
+        )
+        .expect("a place"),
+    );
     laid
 }
 
-/// The trace's rows the kernel's records of `journal` -- the machine's
-/// entries, as journald exports them -- say: every access a profile of `profiles`
-/// in complain mode allowed beyond itself, each record once however many
-/// of the journal's transports carried it; each row with the first record
-/// that said it.
-fn rows_the_journal_says(
+/// The kernel's audit records of `journal` -- the machine's entries, as
+/// journald exports them --, each once however many of the journal's
+/// transports carried it; and the kernel's lines that say it lost records
+/// (`atomos_test_world::refusal::lost`).
+fn the_kernel_s_records(
     journal: &[atomos_journal_export::Exported],
-    profiles: &BTreeSet<&str>,
-) -> BTreeMap<String, String> {
+) -> (BTreeSet<Record>, Vec<String>) {
     let mut records = BTreeSet::new();
+    let mut losses = Vec::new();
     for entry in journal {
         let field = |name: &str| entry.text(name);
         let Some(message) = field("MESSAGE") else {
@@ -719,24 +789,94 @@ fn rows_the_journal_says(
                 field("_SOURCE_REALTIME_TIMESTAMP").unwrap_or_default(),
                 message,
             )),
-            Some("kernel") => Record::printed(message),
+            Some("kernel") => {
+                if atomos_test_world::refusal::lost(message) {
+                    losses.push(message.to_owned());
+                }
+                Record::printed(message)
+            }
             _ => None,
         };
         if let Some(record) = record {
             records.insert(record.unwrap_or_else(|why| panic!("{message}: {why}")));
         }
     }
-    trace_rows_of(&records, profiles)
+    (records, losses)
 }
 
-/// The trace's rows `records` -- the kernel's audit records, as a journal
-/// or a console showed them -- say: every access a profile of `profiles`
-/// in complain mode allowed beyond itself, each row with the first record
-/// that said it.
-fn trace_rows_of(
+/// Why the kernel's recording of the boot `journal` holds cannot be taken
+/// as whole, if it cannot: no record of its audit read, a serial missing
+/// between the first and the highest, or a line of the kernel's that says
+/// it lost records -- so that the recording itself is not shown to work;
+/// [`held_with`] adds no access of any profile recorded
+/// ([`NOTHING_RECORDED`]). A run whose recording is not whole writes no
+/// row away (the coordinator, 2027-01-01).
+fn recording_unproven(journal: &[atomos_journal_export::Exported]) -> Option<String> {
+    let (records, losses) = the_kernel_s_records(journal);
+    let serials: BTreeSet<u64> = records.iter().map(|record| record.stamp.serial).collect();
+    let missing = atomos_test_world::refusal::missing(&serials);
+    let mut why = Vec::new();
+    if serials.is_empty() {
+        why.push("no audit record of the kernel's was read".to_owned());
+    }
+    if !missing.is_empty() {
+        why.push(format!(
+            "the kernel's audit records {missing:?} are in no entry"
+        ));
+    }
+    why.extend(losses);
+    (!why.is_empty()).then(|| why.join("; "))
+}
+
+/// Why a recording in which no access beyond a profile was recorded at all
+/// is not shown to work, where the record holds rows of its machine.
+const NOTHING_RECORDED: &str = "no access beyond a profile was recorded at all";
+
+/// The programs of `profiles`, each said of its kind
+/// (`reach::said_of_its_kind`), whose units `journal` says systemd started
+/// and saw to their end: its start job done (`JOB_TYPE=start`,
+/// `JOB_RESULT=done`), the unit named as the profile is.
+fn ran_to_their_end(
+    journal: &[atomos_journal_export::Exported],
+    profiles: &BTreeSet<&str>,
+) -> BTreeSet<String> {
+    profiles
+        .iter()
+        .filter(|profile| {
+            let unit = format!("{profile}.service");
+            journal.iter().any(|entry| {
+                entry.text("UNIT") == Some(unit.as_str())
+                    && entry.text("JOB_TYPE") == Some("start")
+                    && entry.text("JOB_RESULT") == Some("done")
+            })
+        })
+        .map(|profile| reach::said_of_its_kind(profile, "").0)
+        .collect()
+}
+
+/// The record's rows the kernel's records of `journal` -- the entries of
+/// the machine the record names `machine`, as journald exports them -- say
+/// ([`record_rows_of`]), each record once however many of the journal's
+/// transports carried it.
+fn rows_the_journal_says(
+    journal: &[atomos_journal_export::Exported],
+    profiles: &BTreeSet<&str>,
+    machine: &str,
+) -> BTreeMap<Row, String> {
+    record_rows_of(&the_kernel_s_records(journal).0, profiles, machine)
+}
+
+/// The record's rows `records` -- the kernel's audit records of the
+/// machine the record names `machine`, as a journal or a console showed
+/// them -- say: every access a profile of `profiles` in complain mode
+/// allowed beyond itself, said of its program's kind
+/// (`reach::said_of_its_kind`); each row with the first record that said
+/// it.
+fn record_rows_of(
     records: &BTreeSet<Record>,
     profiles: &BTreeSet<&str>,
-) -> BTreeMap<String, String> {
+    machine: &str,
+) -> BTreeMap<Row, String> {
     let mut rows = BTreeMap::new();
     for record in records.iter().filter(|record| record.of_apparmor_s_type()) {
         let fields =
@@ -750,44 +890,23 @@ fn trace_rows_of(
         if !profiles.contains(profile.as_str()) || reached.contains("atomos-test") {
             continue;
         }
-        let (profile, reached) = instanced(&profile, &reached);
         let reached = unpersonal(&reached);
-        let reached = if access == "read" {
+        let reached = if access == Access::Read {
             rooted(&reached)
         } else {
             reached
         };
-        let row = trace_row(&profile, access, &reached)
-            .unwrap_or_else(|why| panic!("{why}; the kernel's record: {}", record.body));
+        let row = Row::seen(&profile, access, &reached, Trace::ComplainMode, machine);
+        if let Err(unfit) = row.line() {
+            panic!(
+                "{}; the kernel's record: {}",
+                atomos_error::said(&unfit),
+                record.body
+            );
+        }
         rows.entry(row).or_insert_with(|| record.body.clone());
     }
     rows
-}
-
-/// The trace's row of `profile`, `access` and `reached`, three fields a tab
-/// apart on a line of its own; refused where a field is empty or holds a
-/// control character -- a tab or a line's end the kernel's record decoded
-/// out of a name would make another row, one that grants (coretech-r93
-/// A93-1) --, its fields quoted, so that the trace holds no row other than
-/// the one recorded and atomos-modules' reader refuses none.
-fn trace_row(profile: &str, access: &str, reached: &str) -> Result<String, String> {
-    let no_row = |what: &str| {
-        format!(
-            "a row of the trace that is no row: of the profile {profile:?}, {access:?} of \
-             {reached:?} -- {what}, which the trace cannot hold"
-        )
-    };
-    if [profile, access, reached]
-        .iter()
-        .any(|field| field.chars().any(char::is_control))
-    {
-        return Err(no_row(
-            "a field with a control character, a tab or a line's end among them",
-        ));
-    }
-    TRACE_FORM
-        .write([profile, access, reached])
-        .map_err(|unwritable| no_row(&atomos_error::said(&unwritable)))
 }
 
 /// The directories of the trust store's roots, where the hashed links of
@@ -818,34 +937,10 @@ fn rooted(path: &str) -> String {
         .unwrap_or_else(|| path.to_owned())
 }
 
-/// A row of a template's instance said of its template: the profile
-/// `<name>@<instance>` as `<name>@`, and each step of what it reached that
-/// is the instance's name -- alone, or before an extension -- as `%i`,
-/// systemd's specifier of the instance, which the unit builder puts back
-/// for each instance of the template it compiles.
-fn instanced(profile: &str, reached: &str) -> (String, String) {
-    let Some((template, instance)) = profile
-        .split_once('@')
-        .filter(|(_, instance)| !instance.is_empty())
-    else {
-        return (profile.to_owned(), reached.to_owned());
-    };
-    let reached = reached
-        .split('/')
-        .map(|step| match step.split_once('.') {
-            _ if step == instance => "%i".to_owned(),
-            Some((stem, rest)) if stem == instance => format!("%i.{rest}"),
-            _ => step.to_owned(),
-        })
-        .collect::<Vec<_>>()
-        .join("/");
-    (format!("{template}@"), reached)
-}
-
-/// The row of the trace a record's `fields` say: the profile -- a child's
-/// learning profile counted as its own (`<profile>//null-...`) --, the
-/// access, and what it reached.
-fn row(fields: &Fields) -> (String, &'static str, String) {
+/// The row a record's `fields` say: the profile -- a child's learning
+/// profile counted as its own (`<profile>//null-...`) --, the access, and
+/// what it reached.
+fn row(fields: &Fields) -> (String, Access, String) {
     let field = |name: &str| fields.first_named(name).unwrap_or_default();
     let profile = field("profile")
         .split("//")
@@ -856,27 +951,31 @@ fn row(fields: &Fields) -> (String, &'static str, String) {
     let mask = field("requested_mask");
     let name = fields.first_named("name");
     let (access, reached) = match (operation, name) {
-        ("capable", _) => ("capability", field("capname").to_owned()),
-        ("signal", _) => ("signal", format!("{} {}", field("signal"), field("peer"))),
-        ("ptrace", _) => ("ptrace", format!("{mask} {}", field("peer"))),
-        ("mount" | "umount" | "remount" | "pivotroot", _) => {
-            ("mount", format!("{operation} {}", name.unwrap_or_default()))
-        }
+        ("capable", _) => (Access::Capability, field("capname").to_owned()),
+        ("signal", _) => (
+            Access::Signal,
+            format!("{} {}", field("signal"), field("peer")),
+        ),
+        ("ptrace", _) => (Access::Ptrace, format!("{mask} {}", field("peer"))),
+        ("mount" | "umount" | "remount" | "pivotroot", _) => (
+            Access::Mount,
+            format!("{operation} {}", name.unwrap_or_default()),
+        ),
         _ if fields.first_named("family").is_some() => (
-            "network",
+            Access::Network,
             format!("{} {} {operation}", field("family"), field("sock_type")),
         ),
         // A path the kernel could not name -- one outside the process's
         // view, `info` says why -- is no path a profile can say.
-        (_, Some("")) => ("other", format!("{operation} {}", field("info"))),
-        ("exec", Some(name)) => ("execute", name.to_owned()),
-        ("connect", Some(name)) => ("connect", name.to_owned()),
-        // A read alone: a mapping (`m`) is none a trace grants.
+        (_, Some("")) => (Access::Other, format!("{operation} {}", field("info"))),
+        ("exec", Some(name)) => (Access::Execute, name.to_owned()),
+        ("connect", Some(name)) => (Access::Connect, name.to_owned()),
+        // A read alone: a mapping (`m`) is none a row grants.
         (_, Some(name)) if !mask.is_empty() && mask.chars().all(|c| c == 'r') => {
-            ("read", name.to_owned())
+            (Access::Read, name.to_owned())
         }
-        (_, Some(name)) => ("file", format!("{} {mask}", unnumbered(name))),
-        (_, None) => ("other", operation.to_owned()),
+        (_, Some(name)) => (Access::File, format!("{} {mask}", unnumbered(name))),
+        (_, None) => (Access::Other, operation.to_owned()),
     };
     (profile, access, reached)
 }
@@ -955,422 +1054,85 @@ fn unnumbered(path: &str) -> String {
         .join("/")
 }
 
-/// Every row of `rows` of atomos's `profile` -- or, a template's, of its
-/// instances -- the trace grants -- a read, an execution, a connection --
-/// one Debian's profile `debian` in `debian_s` allows too,
-/// or one of [`ATOMOS_S_OWN`].
-fn held_to_debian_s(debian_s: &Path, rows: &[String], profile: &str, debian: &str) {
-    let allows = Policy::read(debian_s, debian);
-    let mut beyond = Vec::new();
-    for row in rows {
-        let [of, access, reached] = TRACE_FORM.row(row).unwrap_or_else(|misfit| {
-            panic!(
-                "a row of the trace that {}: {row:?}",
-                atomos_error::said(&misfit)
-            )
-        });
-        let wanted = match access {
-            "read" => ['r', 'm'].as_slice(),
-            "execute" => ['x'].as_slice(),
-            "connect" => ['w'].as_slice(),
-            _ => continue,
-        };
-        let own = ATOMOS_S_OWN
-            .iter()
-            .any(|(whose, path, _)| *whose == profile && *path == reached);
-        let its = of == profile || (profile.ends_with('@') && of.starts_with(profile));
-        if its && !own && !allows.allows(reached, wanted) {
-            beyond.push(row.clone());
-        }
-    }
-    assert!(
-        beyond.is_empty(),
-        "the trace grants {profile} what Debian's {debian} does not allow, and no reason of \
-         atomos's own says why: {beyond:#?}"
-    );
-}
-
-/// A profile of Debian's, read as `apparmor.d(5)` writes one: its file
-/// rules, each a pattern and its permissions, with every variable the
-/// files it includes define expanded -- the rules it denies left out.
-struct Policy {
-    /// Each rule's patterns, braces expanded, and its permissions.
-    rules: Vec<(Vec<String>, String)>,
-}
-
-impl Policy {
-    /// The profile in the file `name` of `debian_s`, the pinned
-    /// environment's `/etc/apparmor.d`, with every file it includes.
-    fn read(debian_s: &Path, name: &str) -> Self {
-        let mut variables: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        let mut written = Vec::new();
-        read_into(debian_s, &debian_s.join(name), &mut variables, &mut written);
-        assert!(!written.is_empty(), "{name} has no file rule");
-        let rules = written
-            .into_iter()
-            .map(|(pattern, permissions)| {
-                // A variable's value ends in `/` where the pattern puts one
-                // after it (`@{PROC}/`): steps are one slash apart.
-                let patterns = substituted(&pattern, &variables, 0)
-                    .iter()
-                    .flat_map(|pattern| braces(pattern))
-                    .map(|pattern| {
-                        let mut steps = pattern;
-                        while steps.contains("//") {
-                            steps = steps.replace("//", "/");
-                        }
-                        steps
-                    })
-                    .collect();
-                (patterns, permissions)
-            })
-            .collect();
-        Self { rules }
-    }
-
-    /// Whether a rule allows `path` any of `wanted`.
-    fn allows(&self, path: &str, wanted: &[char]) -> bool {
-        let path: Vec<char> = path.chars().collect();
-        self.rules.iter().any(|(patterns, permissions)| {
-            permissions.chars().any(|c| wanted.contains(&c))
-                && patterns.iter().any(|pattern| {
-                    let pattern: Vec<char> = pattern.chars().collect();
-                    globbed(&pattern, &path)
-                })
-        })
-    }
-}
-
-/// The variables and file rules of the policy file `file`, and of every
-/// file it includes from `directory`, read into `variables` and `rules`.
-fn read_into(
-    directory: &Path,
-    file: &Path,
-    variables: &mut BTreeMap<String, Vec<String>>,
-    rules: &mut Vec<(String, String)>,
-) {
-    let text =
-        std::fs::read_to_string(file).unwrap_or_else(|why| panic!("{}: {why}", file.display()));
-    for line in text.lines() {
-        let line = line.trim();
-        if let Some((included, optional)) = included(line) {
-            let at = directory.join(included);
-            if at.is_dir() {
-                let mut files: Vec<PathBuf> = std::fs::read_dir(&at)
-                    .unwrap_or_else(|why| panic!("{}: {why}", at.display()))
-                    .map(|entry| entry.expect("an entry").path())
-                    .filter(|path| path.is_file())
-                    .collect();
-                files.sort();
-                for file in files {
-                    read_into(directory, &file, variables, rules);
-                }
-            } else if at.is_file() {
-                read_into(directory, &at, variables, rules);
-            } else {
-                // A site's own additions (`local/`), which the package's
-                // script makes empty at its installation (dh_apparmor), not
-                // a file the package carries.
-                assert!(
-                    optional || included.starts_with("local/"),
-                    "{} includes {included}, which is not there",
-                    file.display()
-                );
-            }
-            continue;
-        }
-        let line = line
-            .split_once('#')
-            .map_or(line, |(before, _)| before)
-            .trim();
-        if let Some((name, adds, values)) = defined(line) {
-            let known = variables.entry(name.to_owned()).or_default();
-            if !adds {
-                known.clear();
-            }
-            known.extend(
-                values
-                    .split_whitespace()
-                    .map(|value| value.trim_matches('"').to_owned()),
-            );
-            continue;
-        }
-        let Some(rule) = line.strip_suffix(',') else {
-            continue;
-        };
-        let rule = rule.split_once("->").map_or(rule, |(before, _)| before);
-        let mut words: Vec<&str> = rule.split_whitespace().collect();
-        while words
-            .first()
-            .is_some_and(|word| matches!(*word, "owner" | "audit" | "allow" | "file"))
-        {
-            words.remove(0);
-        }
-        if words.first() == Some(&"deny") || words.len() != 2 {
-            continue;
-        }
-        let path =
-            |word: &str| word.starts_with('/') || word.starts_with("@{") || word.starts_with('"');
-        let (pattern, permissions) = if path(words[0]) {
-            (words[0], words[1])
-        } else if path(words[1]) {
-            (words[1], words[0])
-        } else {
-            continue;
-        };
-        rules.push((pattern.trim_matches('"').to_owned(), permissions.to_owned()));
-    }
-}
-
-/// The variable a line defines (`@{NAME}=values`), whether it adds to it
-/// (`+=`), and its values; none where the line is no definition -- a rule
-/// whose path begins with a variable among them.
-fn defined(line: &str) -> Option<(&str, bool, &str)> {
-    let (name, rest) = line.strip_prefix("@{")?.split_once('}')?;
-    let rest = rest.trim_start();
-    rest.strip_prefix("+=")
-        .map(|values| (name, true, values))
-        .or_else(|| rest.strip_prefix('=').map(|values| (name, false, values)))
-}
-
-/// The file an `include` line names, and whether it may be missing
-/// (`include if exists`).
-fn included(line: &str) -> Option<(&str, bool)> {
-    let rest = line
-        .strip_prefix("#include")
-        .or_else(|| line.strip_prefix("include"))?
-        .trim_start();
-    let (rest, optional) = rest
-        .strip_prefix("if exists")
-        .map_or((rest, false), |rest| (rest.trim_start(), true));
-    let name = rest.strip_prefix('<')?.strip_suffix('>')?;
-    Some((name, optional))
-}
-
-/// `pattern` with each variable it names replaced by each of its values,
-/// the values' own variables too: every pattern that makes.
-fn substituted(
-    pattern: &str,
-    variables: &BTreeMap<String, Vec<String>>,
-    depth: usize,
-) -> Vec<String> {
-    assert!(
-        depth < 8,
-        "variables that name one another without end: {pattern}"
-    );
-    let Some((before, rest)) = pattern.split_once("@{") else {
-        return vec![pattern.to_owned()];
-    };
-    let (name, after) = rest.split_once('}').expect("a variable's name closed");
-    let values = variables
-        .get(name)
-        .unwrap_or_else(|| panic!("@{{{name}}} is defined nowhere the profile includes"));
-    values
-        .iter()
-        .flat_map(|value| substituted(&format!("{before}{value}{after}"), variables, depth + 1))
-        .collect()
-}
-
-/// `pattern` with its alternations (`{a,b}`) expanded, innermost last:
-/// every pattern without one it stands for.
-fn braces(pattern: &str) -> Vec<String> {
-    let chars: Vec<char> = pattern.chars().collect();
-    let Some(open) = chars.iter().position(|&c| c == '{') else {
-        return vec![pattern.to_owned()];
-    };
-    let mut depth = 0;
-    let mut parts = Vec::new();
-    let mut start = open + 1;
-    let mut close = None;
-    for (at, &c) in chars.iter().enumerate().skip(open) {
-        match c {
-            '{' => depth += 1,
-            '}' => {
-                depth -= 1;
-                if depth == 0 {
-                    parts.push(chars[start..at].iter().collect::<String>());
-                    close = Some(at);
-                    break;
-                }
-            }
-            ',' if depth == 1 => {
-                parts.push(chars[start..at].iter().collect::<String>());
-                start = at + 1;
-            }
-            _ => {}
-        }
-    }
-    let close = close.unwrap_or_else(|| panic!("an alternation never closed: {pattern}"));
-    let before: String = chars[..open].iter().collect();
-    let after: String = chars[close + 1..].iter().collect();
-    parts
-        .iter()
-        .flat_map(|part| braces(&format!("{before}{part}{after}")))
-        .collect()
-}
-
-/// Whether `pattern`, without alternations, matches all of `path` as
-/// `AppArmor` globs: `**` anything, `*` anything within a step, `?` one
-/// character of a step, `[...]` one of a class, `\` the next character as
-/// itself.
-fn globbed(pattern: &[char], path: &[char]) -> bool {
-    match pattern {
-        [] => path.is_empty(),
-        ['*', '*', rest @ ..] => (0..=path.len()).any(|at| globbed(rest, &path[at..])),
-        ['*', rest @ ..] => {
-            let step = path.iter().position(|&c| c == '/').unwrap_or(path.len());
-            (0..=step).any(|at| globbed(rest, &path[at..]))
-        }
-        ['?', rest @ ..] => path.first().is_some_and(|&c| c != '/') && globbed(rest, &path[1..]),
-        ['[', rest @ ..] => {
-            let Some(close) = rest.iter().skip(1).position(|&c| c == ']').map(|at| at + 1) else {
-                return false;
-            };
-            let (negated, class) = match &rest[..close] {
-                ['^', class @ ..] => (true, class),
-                class => (false, class),
-            };
-            path.first().is_some_and(|&c| {
-                c != '/' && in_class(class, c) != negated && globbed(&rest[close + 1..], &path[1..])
-            })
-        }
-        // An escaped character, or any other, stands for itself.
-        ['\\', c, rest @ ..] | [c, rest @ ..] => {
-            path.first() == Some(c) && globbed(rest, &path[1..])
-        }
-    }
-}
-
-/// Whether `c` is of `class`, a bracket's characters and ranges.
-fn in_class(class: &[char], c: char) -> bool {
-    let mut at = 0;
-    while at < class.len() {
-        if at + 2 < class.len() && class[at + 1] == '-' {
-            if (class[at]..=class[at + 2]).contains(&c) {
-                return true;
-            }
-            at += 3;
-        } else {
-            if class[at] == c {
-                return true;
-            }
-            at += 1;
-        }
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
-    //! What a red of the trace says, and how a root of the trust store is
-    //! said in it, judged without a machine.
+    //! What a red of the record says, how a root of the trust store is said
+    //! in it, and how a profile is laid without the rules its record gives
+    //! it, judged without a machine.
 
-    use super::{Unkept, rooted, trace_row};
-
-    /// The units of an enforced profile the cases are parted by: a unit's
-    /// and a template's.
-    const ENFORCED: [&str; 2] = ["atomos-zfs-arc.service", "atomos-held@.service"];
+    use super::{fault, rooted, untraced, untraced_said};
 
     /// Verifies: STD-SEC-38, M4.9. Technique: partition over the rows a
-    /// run found -- of an enforced unit's profile, of an enforced
-    /// template's, of any other's -- and over none. Oracle: specification
-    /// (the coordinator, 2026-12-30: an enforced unit reaching past its
-    /// profile is a fault of the product, said first and apart; a new row
-    /// of any other says the list wants reading).
+    /// run found: none, one, more. Oracle: specification (the coordinator,
+    /// 2026-12-30: an enforced unit reaching past its profile is a fault of
+    /// the product, each row said).
     #[test]
-    fn a_new_row_of_an_enforced_profile_is_a_fault_said_apart_and_any_other_a_row_to_read() {
-        let unkept = Unkept::parted(
-            [
-                "atomos-keyring\tread\t/efi/EFI/ATOMOS/vault/master",
-                "atomos-zfs-arc\tread\t/etc/hostid",
-                "atomos-held@\tread\t/run/held/%i",
-                "atomos-zfs-arc-other\tread\t/etc/hostid",
-            ],
-            &ENFORCED,
-        );
-        assert_eq!(
-            unkept,
-            Unkept {
-                enforced: vec![
-                    "atomos-zfs-arc\tread\t/etc/hostid".to_owned(),
-                    "atomos-held@\tread\t/run/held/%i".to_owned(),
-                ],
-                unread: vec![
-                    "atomos-keyring\tread\t/efi/EFI/ATOMOS/vault/master".to_owned(),
-                    "atomos-zfs-arc-other\tread\t/etc/hostid".to_owned(),
-                ],
-            }
-        );
-        let fault = unkept.fault().expect("a fault");
+    fn a_new_row_is_an_enforced_profile_s_fault_each_said() {
+        assert_eq!(fault(&[]), None);
+        let one = fault(&["atomos-zfs-arc\tread\t/etc/hostid\tapparmor\trouter".to_owned()])
+            .expect("a fault");
         assert!(
-            fault.starts_with("a fault of the product: 2 access(es)"),
-            "{fault}"
+            one.starts_with("a fault of the product: 1 access(es)"),
+            "{one}"
+        );
+        let rows = [
+            "atomos-zfs-arc\tread\t/etc/hostid\tapparmor\trouter".to_owned(),
+            "atomos-scrub-%Z\tread\t/proc/spl/kstat/zfs/%Z/state\tapparmor\trouter".to_owned(),
+        ];
+        let two = fault(&rows).expect("a fault");
+        assert!(
+            two.starts_with("a fault of the product: 2 access(es)"),
+            "{two}"
         );
         assert!(
-            fault.ends_with(
-                "\n  atomos-zfs-arc\tread\t/etc/hostid\n  atomos-held@\tread\t/run/held/%i\n"
+            two.ends_with(
+                "\n  atomos-zfs-arc\tread\t/etc/hostid\tapparmor\trouter\n  \
+                 atomos-scrub-%Z\tread\t/proc/spl/kstat/zfs/%Z/state\tapparmor\trouter\n"
             ),
-            "{fault}"
+            "{two}"
         );
-        assert!(!fault.contains("atomos-keyring"), "{fault}");
-        let reading = unkept.reading().expect("rows to read");
-        assert!(
-            reading.starts_with("the trace wants reading: 2 new row(s)"),
-            "{reading}"
-        );
-        assert!(!reading.contains("atomos-zfs-arc\t"), "{reading}");
-        assert_eq!(unkept.said(), Some(format!("{fault}\n{reading}")));
-
-        let unread = Unkept::parted(["atomos-time\tread\t/etc/ssl/certs/"], &ENFORCED);
-        assert_eq!(unread.fault(), None);
-        assert_eq!(unread.said(), unread.reading());
-        assert!(unread.said().is_some());
-        let enforced = Unkept::parted(["atomos-zfs-arc\tread\t/etc/hostid"], &ENFORCED);
-        assert_eq!(enforced.said(), enforced.fault());
-        assert!(enforced.said().is_some());
-        let none = Unkept::parted([], &ENFORCED);
-        assert_eq!(none.said(), None);
     }
 
-    /// Verifies: STD-SEC-38, M4.9 (coretech-r93 A93-1). Technique:
-    /// partition over the fields of a row: none to refuse, a tab, a line's
-    /// end, another control character, an empty field, white space alone,
-    /// a first field that would make the line prose. Oracle: specification
-    /// (the trace's one form, `atomos_modules::systemd::TRACE_FORM`: three
-    /// fields a tab apart, a row a line).
-    ///
-    /// A name the kernel's record decoded with a tab or a line's end in it
-    /// is refused, quoted, never written as a second row.
+    /// Verifies: STD-SEC-38, M4.9 (the coordinator, 2027-01-01, finding
+    /// tracereds-1). Technique: partition over the rows a run no longer
+    /// saw: none, one. Oracle: specification.
     #[test]
-    fn a_row_whose_name_holds_a_tab_or_a_line_s_end_is_refused_never_written() {
-        assert_eq!(
-            trace_row("atomos-time", "read", "/etc/ssl/openssl.cnf"),
-            Ok("atomos-time\tread\t/etc/ssl/openssl.cnf".to_owned())
+    fn a_row_the_trace_no_longer_sees_is_said_by_name() {
+        assert_eq!(untraced_said(&[]), None);
+        let row = "atomos-zfs-arc\texecute\t/usr/bin/planted\tapparmor\trouter".to_owned();
+        let said = untraced_said(std::slice::from_ref(&row)).expect("a row said");
+        assert!(
+            said.starts_with("the record holds 1 row(s) of this guest that no service asked"),
+            "{said}"
         );
-        for (profile, access, reached) in [
-            ("atomos-time", "read", "/tmp/x\tread\t/etc/shadow"),
-            (
-                "atomos-time",
-                "read",
-                "/tmp/x\natomos-time\tread\t/etc/shadow",
-            ),
-            ("atomos-time", "file", "/tmp/x\r w"),
-            ("atomos-time\nother", "read", "/etc/passwd"),
-            ("atomos-time", "read", ""),
-            ("atomos-time", "read", " "),
-            ("#atomos-time", "read", "/etc/passwd"),
-        ] {
-            let why = trace_row(profile, access, reached).expect_err(reached);
-            assert!(why.contains(&format!("{reached:?}")), "{why}");
-            assert!(why.contains(&format!("{profile:?}")), "{why}");
-        }
-        // What it writes, the unit builder's form reads back as it was.
-        let written =
-            trace_row("atomos-ingress@", "read", "/sys/class/net/%i/ifindex").expect("a row");
+        assert!(said.ends_with(&format!("\n  {row}\n")), "{said}");
+    }
+
+    /// Verifies: STD-SEC-38, M4.9 (the coordinator, 2027-01-01, finding
+    /// tracereds-1). Technique: partition over where the rules of the
+    /// record lie in a profile: among others, last, nowhere. Oracle:
+    /// specification (`atomos_program_manifest::Profile::text`: each group
+    /// of rules under its reason).
+    ///
+    /// A profile is laid without the rules its record gives it and with
+    /// every other rule and line as it was.
+    #[test]
+    fn a_profile_is_laid_without_the_rules_its_record_gives_it_alone() {
+        let because = atomos_program_manifest::OBSERVED_BECAUSE;
+        let head = "# The profile of the thing service.\nabi <abi/4.0>,\n\nprofile \"thing\" {\n";
+        let manifest = "  # Its manifest's reads.\n  /etc/thing r,\n";
+        let traced = format!("  # {because}\n  /etc/hostid r,\n  /usr/sbin/zpool ix,\n");
+        let after = "  # Its capabilities.\n  capability chown,\n";
         assert_eq!(
-            super::TRACE_FORM.row(&written),
-            Ok(["atomos-ingress@", "read", "/sys/class/net/%i/ifindex"])
+            untraced(&format!("{head}{manifest}{traced}{after}}}\n")),
+            format!("{head}{manifest}{after}}}\n")
         );
+        assert_eq!(
+            untraced(&format!("{head}{manifest}{traced}}}\n")),
+            format!("{head}{manifest}}}\n")
+        );
+        let none = format!("{head}{manifest}{after}}}\n");
+        assert_eq!(untraced(&none), none);
     }
 
     /// Verifies: STD-SEC-38, M4.9. Technique: partition over where a path
