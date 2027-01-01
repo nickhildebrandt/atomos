@@ -323,6 +323,20 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
         "no browser's exceptions: {}",
         said("kiosk:hardened")
     );
+    // And what holds the directive, as systemd shows it (archreview-r163
+    // R163-3): System V's calls out of the filter, the places unexecutable.
+    for closure in [
+        "systemctl show -P SystemCallFilter 'atomos-kiosk.service'",
+        "grep -qxE 'shmat|shmget'",
+        "in '/ /dev /tmp /var/tmp '*)",
+        "in '/usr '*)",
+    ] {
+        assert!(
+            said("kiosk:hardened").contains(closure),
+            "{closure}: {}",
+            said("kiosk:hardened")
+        );
+    }
 }
 
 #[test]

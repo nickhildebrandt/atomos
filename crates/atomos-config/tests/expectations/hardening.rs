@@ -697,7 +697,8 @@ fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_lay
                 "@system-service memfd_secret",
                 "@sandbox",
                 "~@privileged",
-                "~@resources"
+                "~@resources",
+                "~shmat shmget"
             ]
         );
         for wall in [

@@ -62,7 +62,7 @@ use atomos_arguments::APP_SERVICE_NAME;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_program_manifest::{OPENS_BENEATH, PERSON_UMASK, SessionEnvironment};
+use atomos_program_manifest::{OPENS_BENEATH, PERSON_UMASK, SessionEnvironment, WRITE_XOR_EXECUTE};
 use atomos_programs::Program;
 use atomos_unit_file::written;
 
@@ -245,6 +245,22 @@ pub const HOST_SPAWN_CONFINEMENT: &[(&str, &str)] = &[
     ("RestrictNamespaces", "yes"),
     ("UMask", PERSON_UMASK),
     ("KeyringMode", "private"),
+];
+
+/// Why a host-spawn service's own places stay executable, said in its
+/// unit beneath the calls that hold the rest: `NoExecPaths=` takes a mount
+/// namespace, which in a person's service manager is a user namespace of
+/// its own too, where root's processes read as the overflow user's
+/// ([`HOST_SPAWN_CONFINEMENT`]). The way stays open for it: a file it
+/// writes where it may, mapped executable, runs (archreview-r163 R163-3),
+/// as a memory file's does in every unit
+/// ([`atomos_program_manifest::WRITE_XOR_EXECUTE`]).
+const PLACES_LEFT_EXECUTABLE: &[&str] = &[
+    "NoExecPaths= is not said: it would put the unit in a user namespace of its own, where",
+    "root's processes read as the overflow user's. Its /tmp, /var/tmp and /dev/shm are the",
+    "login's, pam_namespace's, not executable; a file it writes in the person's home, mapped",
+    "executable, runs, as a memory file's does in every unit, until SELinux refuses it --",
+    "file execute on the spawn's writable types, 07-selinuxmanifest1 (archreview-r163 R163-3).",
 ];
 
 /// Why an app's files are bounded: a comment line each, above its
@@ -517,6 +533,17 @@ impl Unit {
                 baseline_of(&mut service, program);
                 for (directive, value) in HOST_SPAWN_CONFINEMENT {
                     service.directive(*directive, *value);
+                }
+                // What holds its `MemoryDenyWriteExecute=yes` of what
+                // every system unit holds it by (`WRITE_XOR_EXECUTE`): the
+                // refused calls, after every call it is allowed.
+                for (directive, value) in WRITE_XOR_EXECUTE {
+                    if *directive == "SystemCallFilter" {
+                        service.directive(*directive, *value);
+                    }
+                }
+                for line in PLACES_LEFT_EXECUTABLE {
+                    service.comment(*line);
                 }
                 host_spawn_files(&mut service);
             }
@@ -892,24 +919,7 @@ mod tests {
         assert_eq!(spawn.file(), "spawn.service");
         assert_eq!(
             spawn.render("ada", &told()).expect("it says itself"),
-            format!(
-                "[Unit]\nDescription=Shells, 100%%\nConditionUser=ada\n\n\
-             [Service]\nType=dbus\nBusName=de.ts13.Spawn\n\
-             ExecStart=/usr/lib/atomos/atomos-console-host\n\
-             {TOLD}NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
-             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
-             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
-             RestrictAddressFamilies=AF_UNIX\nMemoryDenyWriteExecute=yes\n\
-             SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=~@privileged @resources\n\
-             SystemCallErrorNumber=EPERM\nRestrictNamespaces=yes\nUMask=0077\n\
-             KeyringMode=private\n\
-             # The shells it starts inherit these, as an app's own programs.\n\
-             # What an app may open, and so what it can leave in flight over Unix\n\
-             # sockets, which the kernel counts for all of the person's programs: below\n\
-             # what the session's own programs may, so that they go on passing\n\
-             # descriptors whatever an app holds (rulebook R22.64).\n\
-             LimitNOFILE=1024:16384\n"
-            )
+            spawn_written()
         );
         // Started by its name alone: nothing links it to a target.
         assert_eq!(
@@ -959,6 +969,51 @@ mod tests {
             written_by(&session),
             [Place::path("/usr/lib/systemd/user/desk.target")]
         );
+    }
+
+    /// Verifies: REQ-SEC-37. Technique: example. Oracle: the unit written
+    /// ([`spawn_written`]) -- the walls `hardening:write_xor_execute/spawn` asks
+    /// its ways under (`atomos_config::expectations::A_PERSON_S_HOST_SPAWN`)
+    /// are the host spawn's, each a line of its unit.
+    #[test]
+    fn the_claim_s_walls_of_the_host_spawn_are_its_unit_s() {
+        let spawn = spawn_written();
+        for line in atomos_config::expectations::A_PERSON_S_HOST_SPAWN {
+            assert!(spawn.lines().any(|written| written == *line), "{line}");
+        }
+    }
+
+    /// The host spawn's unit, as [`each_unit_of_a_person_s_is_written_as_what_it_is_for`]
+    /// asks it written.
+    fn spawn_written() -> String {
+        format!(
+            "[Unit]\nDescription=Shells, 100%%\nConditionUser=ada\n\n\
+             [Service]\nType=dbus\nBusName=de.ts13.Spawn\n\
+             ExecStart=/usr/lib/atomos/atomos-console-host\n\
+             {TOLD}NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
+             RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
+             UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
+             RestrictAddressFamilies=AF_UNIX\nMemoryDenyWriteExecute=yes\n\
+             SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=~@privileged @resources\n\
+             SystemCallErrorNumber=EPERM\nRestrictNamespaces=yes\nUMask=0077\n\
+             KeyringMode=private\nSystemCallFilter=~shmat shmget\n\
+             # NoExecPaths= is not said: it would put the unit in a user namespace of its \
+             own, where\n\
+             # root's processes read as the overflow user's. Its /tmp, /var/tmp and /dev/shm \
+             are the\n\
+             # login's, pam_namespace's, not executable; a file it writes in the person's \
+             home, mapped\n\
+             # executable, runs, as a memory file's does in every unit, until SELinux refuses \
+             it --\n\
+             # file execute on the spawn's writable types, 07-selinuxmanifest1 \
+             (archreview-r163 R163-3).\n\
+             # The shells it starts inherit these, as an app's own programs.\n\
+             # What an app may open, and so what it can leave in flight over Unix\n\
+             # sockets, which the kernel counts for all of the person's programs: below\n\
+             # what the session's own programs may, so that they go on passing\n\
+             # descriptors whatever an app holds (rulebook R22.64).\n\
+             LimitNOFILE=1024:16384\n"
+        )
     }
 
     /// The line a unit of a program that opens beneath a directory says in

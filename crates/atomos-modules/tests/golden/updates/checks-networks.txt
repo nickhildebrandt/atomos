@@ -982,7 +982,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1001,8 +1001,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-brake
 X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-brake-keep.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-brake-keep service.
@@ -1025,7 +1029,7 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=-/run/atomos-brake
 ReadWritePaths=/efi
 TimeoutStartSec=10min
@@ -1039,7 +1043,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1058,8 +1062,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=/efi
 X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-brake-keep.timer  file, 0644, 0:0
 # Written by atomos: when atomos-update-brake-keep runs.
@@ -1116,7 +1124,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1134,8 +1142,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-update-restart
 X-AtomosExposure=1.1
 
 [Install]
@@ -1185,7 +1197,7 @@ PrivatePIDs=yes
 SupplementaryGroups=tss
 RuntimeDirectory=atomos-update-floor
 RuntimeDirectoryPreserve=yes
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=/run/systemd/notify
 TimeoutStartSec=300s
 
@@ -1199,7 +1211,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1218,8 +1230,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-update-floor
 X-AtomosExposure=1.3
 
 [Install]
@@ -1266,7 +1282,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1284,8 +1300,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-update-hardware
 X-AtomosExposure=1.6
 
 [Install]
@@ -1326,7 +1346,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1344,6 +1364,9 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=0.8
@@ -1403,7 +1426,7 @@ Group=root
 PrivatePIDs=yes
 RuntimeDirectory=atomos-update-restart
 RuntimeDirectoryPreserve=yes
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-hardware
 BindReadOnlyPaths=/run/atomos-brake
@@ -1423,7 +1446,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1442,8 +1465,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-update-restart /efi
 X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-push-b.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-push-b service.
@@ -1491,7 +1518,7 @@ Group=root
 PrivatePIDs=yes
 RuntimeDirectory=atomos-update-restart
 RuntimeDirectoryPreserve=yes
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-hardware
 BindReadOnlyPaths=/run/atomos-brake
@@ -1511,7 +1538,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1530,8 +1557,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-update-restart /efi
 X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-update-raise.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-raise service.
@@ -1578,7 +1609,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1597,8 +1628,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-update-floor
 X-AtomosExposure=1.5
 
 [Install]
@@ -1635,7 +1670,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1653,6 +1688,9 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.1
@@ -1687,7 +1725,7 @@ PrivatePIDs=yes
 LoadCredential=receiver.key:/run/atomos-keyring/give
 RuntimeDirectory=atomos-update-receiving
 RuntimeDirectoryPreserve=yes
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=/run/atomos-update
 MemoryMax=64M
 TasksMax=4
@@ -1702,7 +1740,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1720,8 +1758,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-update-receiving
 X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-update-receive@lan.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-update-receive service.
@@ -1782,7 +1824,7 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
-TemporaryFileSystem=/run
+TemporaryFileSystem=/run:noexec
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-restart
 BindReadOnlyPaths=-/run/atomos-update-waiting
@@ -1798,7 +1840,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1816,6 +1858,9 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.1
@@ -1858,7 +1903,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -1876,8 +1921,12 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=%t/atomos-update-waiting
 X-AtomosExposure=0.8
 == /etc/systemd/system/atomos-update-trial-restart.path  file, 0644, 0:0
 # Written by atomos: what reaches atomos-update-trial-restart.target.

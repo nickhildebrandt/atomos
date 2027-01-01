@@ -140,6 +140,16 @@
 //!     Unchanging { file, length: NonZeroUsize::MIN }
 //! }
 //! ```
+//!
+//! **Memory asked for executable, and reached by nothing** ([`Kind::Asked`] of
+//! a file, runnable; [`Segment`] attached as [`Attach::Executable`]): a file's
+//! first bytes, and a System V shared memory segment written through another
+//! attach, each mapped executable where the kernel grants it -- the act of
+//! write-xor-execute, whose question is whether the kernel grants it to a
+//! unit's process (atomos-testd's `write-xor-execute`, REQ-SEC-37). Such a
+//! mapping is split into nothing and its bytes are never run here: the kernel's
+//! grant of an executable mapping is the answer, and running them would take
+//! code no module of atomos's may hold.
 
 use std::io::Read as _;
 use std::num::NonZeroUsize;
@@ -149,7 +159,9 @@ use std::path::Path;
 
 use crate::Errno;
 
-pub use crate::raw::mapping::{Area, AreaKind, Bytes, Longs, Mapping, Part, ReadOnly, Words, map};
+pub use crate::raw::mapping::{
+    Area, AreaKind, Bytes, Longs, Mapping, Part, ReadOnly, Segment, Words, map,
+};
 
 /// How [`map`] maps memory, with what each way takes: each a use of the
 /// one call, one entry here and one arm of the call, with its own safety
@@ -207,9 +219,10 @@ pub enum Kind<'a> {
     /// start or, where there is none, of new memory (`MAP_ANONYMOUS`),
     /// readable and either writable or runnable -- never both
     /// (`PROT_READ | PROT_WRITE`, `PROT_READ | PROT_EXEC`): what the
-    /// breakers of a confined program's seccomp filter, and the image's
-    /// claim that asks its kernel for the refusal, map (decision 0139 as
-    /// amended 2026-12-30). Nothing of it is read, written or run -- a
+    /// breakers of a confined program's seccomp filter, the image's claim
+    /// that asks its kernel for the refusal, and the act of
+    /// write-xor-execute (REQ-SEC-37) map (decision 0139 as amended
+    /// 2026-12-30). Nothing of it is read, written or run -- a
     /// mapping the process could run is a question to the kernel, never a
     /// use of it -- and no protection of it is changed after.
     Asked {
@@ -219,6 +232,20 @@ pub enum Kind<'a> {
         /// writable.
         runnable: bool,
     },
+}
+
+/// How a System V segment is attached ([`Segment::attach`]), each a use of
+/// `shmat(2)` with its own flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Attach {
+    /// Readable and writable (no flag): reached through the areas
+    /// [`Mapping::split`] makes of it, as the shared kind's memory is, since
+    /// another process may attach it too.
+    Writable,
+    /// Read-only and executable (`SHM_RDONLY | SHM_EXEC`): what the act of
+    /// write-xor-execute asks the kernel to grant of a segment written
+    /// through another attach. Reached by nothing, as the asked kind is.
+    Executable,
 }
 
 /// A descriptor of a file whose first `length` bytes nothing changes while
@@ -571,7 +598,8 @@ mod tests {
     use proptest::proptest;
 
     use super::{
-        Area, AreaKind, Bytes, Error, Kind, Longs, Part, ReadOnlyFile, Status, Words, map,
+        Area, AreaKind, Attach, Bytes, Error, Kind, Longs, Part, ReadOnlyFile, Segment, Status,
+        Words, map,
     };
     use crate::Errno;
 
@@ -1476,5 +1504,43 @@ mod tests {
             prop_assert_eq!(super::recorded(record.as_bytes()), Some(device));
             prop_assert_eq!(super::recorded(record.trim_end().as_bytes()), None);
         }
+    }
+
+    /// The code the act of write-xor-execute writes, `mov eax, 42; ret`.
+    const CODE: &[u8; 6] = b"\xb8\x2a\x00\x00\x00\xc3";
+
+    /// Verifies: SC-19. Technique: partition -- a segment whose mode grants
+    /// executing it, one whose mode does not, and one of no length. Oracle:
+    /// shmget(2), shmat(2) -- what one attach writes, another reads; an
+    /// executable attach needs the segment's execute permission, `EACCES`
+    /// without it, and reaches nothing; a segment of no length is `EINVAL`.
+    #[test]
+    fn a_segment_written_through_one_attach_is_attached_executable_through_another() {
+        let bytes = |mapping: super::Mapping| match mapping
+            .split(&[part(0, 4096, AreaKind::Bytes)])
+            .map(<[Area; 1]>::try_from)
+        {
+            Ok(Ok([Area::Bytes(bytes)])) => bytes,
+            _ => panic!("one area of bytes"),
+        };
+        let segment = Segment::private(4096, 0o700).expect("made");
+        let written = bytes(segment.attach(Attach::Writable).expect("attached"));
+        written.write(0, CODE).expect("written");
+        let read = bytes(segment.attach(Attach::Writable).expect("attached"));
+        let mut code = [0; 6];
+        read.read(0, &mut code).expect("read");
+        assert_eq!(&code, CODE);
+        drop((written, read));
+        let executable = segment
+            .attach(Attach::Executable)
+            .expect("attached executable");
+        assert_eq!(executable.mapped(), 4096);
+        assert_eq!(
+            executable.split(&[part(0, 8, AreaKind::Bytes)]).err(),
+            Some(Errno::INVAL)
+        );
+        let closed = Segment::private(4096, 0o600).expect("made");
+        assert_eq!(closed.attach(Attach::Executable).err(), Some(Errno::ACCESS));
+        assert_eq!(Segment::private(0, 0o700).err(), Some(Errno::INVAL));
     }
 }

@@ -306,7 +306,7 @@ pub(crate) fn scored(image: &Rootfs, units: &[String]) -> BTreeMap<String, Score
             continue;
         };
         // Each program it runs, there to be found.
-        for line in text.lines().filter(|line| line.starts_with("Exec")) {
+        for line in text.lines().filter(|line| super::units::is_command(line)) {
             let Some(program) = line
                 .split_once('=')
                 .and_then(|(_, command)| command.split_whitespace().next())

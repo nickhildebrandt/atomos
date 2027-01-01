@@ -28,8 +28,8 @@
 //! | Devices, network, capabilities, clock, system calls, code | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`BluetoothAccess`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`], [`Executes`] |
 //! | Resources | [`Limits`] |
 //! | What it changes by itself | [`ProgramManifest::acts`], [`ProgramManifest::changes`] |
-//! | The baseline | [`BASELINE`], [`OPENS_BENEATH`], [`Realtime`], [`REALTIME_LIMITED_BECAUSE`] |
-//! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`], held by it as [`Enforcement`] says |
+//! | The baseline | [`BASELINE`], [`WRITE_XOR_EXECUTE`], [`OPENS_BENEATH`], [`Realtime`], [`REALTIME_LIMITED_BECAUSE`] |
+//! | The compiler | [`Walls`], [`written_places_unexecuted`], and the `AppArmor` half of it, [`Profile`] by [`Class`], held by it as [`Enforcement`] says |
 //! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
 
 #![forbid(unsafe_code)]
@@ -57,8 +57,10 @@ pub use apparmor::{
     ABI, Access, Class, Disconnected, Enforcement, Grant, Handed, Observed, Profile, Rule,
     SocketType, TRACED_STEPS, Unsayable,
 };
-pub use baseline::{BASELINE, OPENS_BENEATH, REALTIME_LIMITED_BECAUSE, Realtime};
-pub use compile::Walls;
+pub use baseline::{
+    BASELINE, OPENS_BENEATH, REALTIME_LIMITED_BECAUSE, Realtime, WRITE_XOR_EXECUTE,
+};
+pub use compile::{Walls, written_places_unexecuted};
 pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
     BETWEEN_TRIES, Backoff, Command, Failing, Input, Kind, Output, Patience, Recovery, Restart,
