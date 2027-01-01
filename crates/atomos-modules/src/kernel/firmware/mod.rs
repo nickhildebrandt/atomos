@@ -35,7 +35,10 @@
 //!   licence, file by file) -- and on a real machine the microcode of both
 //!   vendors -- Intel's from Intel's release, AMD's from
 //!   linux-firmware's `amd-ucode/` -- which the delivery loads early from
-//!   the initramfs (`atomos_engine::deliver`).
+//!   the initramfs (`atomos_engine::deliver`). Intel's is held to the
+//!   table of the oldest acceptable microcode of the kernel the line
+//!   builds ([`minimum`]): an image whose microcode that kernel would call
+//!   old is refused.
 //!
 //! SOF, the audio DSP's firmware, comes from its own release with the
 //! audio family, Intel's signed firmware alone (the `sof-bin` finished
@@ -75,6 +78,8 @@ use atomos_recipe::source::{self, Pin};
 
 use super::{ID, unsupported};
 use crate::apt::MODULE_TREE;
+
+mod minimum;
 
 /// The step's inputs: the families, what the consent admits, whether the
 /// microcode is taken, and the releases' pins.
@@ -120,9 +125,12 @@ const SUMMARY_WITH_MICROCODE: &str =
 /// install's two minutes, fetching the three releases' 717 MB at the
 /// 10 MB/s of a slow line, about 72 s, and unpacking them into the store,
 /// 14 s for every file on a build VM in the release profile (measurement
-/// 0365), with linux-firmware's signature checked over its tar; a slow
-/// machine's fivefold, rounded up. A build that finds the manifest kept
-/// fetches and unpacks nothing, and takes only its own files.
+/// 0365), with linux-firmware's signature checked over its tar; fetching
+/// the kernel's release, about 160 MB, 16 s more, and reading its table
+/// of the oldest acceptable microcode out of it with the microcode held
+/// to it, under 2 s; a slow machine's fivefold, rounded up. A build that
+/// finds the manifest and the table kept fetches and unpacks nothing, and
+/// takes only its own files.
 const LIMIT: Limit = Limit::minutes(20);
 
 /// The largest file of a release's tar the step holds: linux-firmware's
@@ -796,8 +804,9 @@ enum Taken {
 /// What `wanted` takes of the releases, laid into a tree of their own from
 /// their `manifest`: the files, links and licence texts each release's
 /// selection names, each file taken from the store by its hash, with each
-/// release's licence table and the record -- or none where the store has
-/// lost a file the manifest notes.
+/// release's licence table and the record, Intel's microcode held to the
+/// kernel's table of the oldest acceptable microcode ([`minimum`]) -- or
+/// none where the store has lost a file the manifest notes.
 fn taken(
     facility: &dyn Facility,
     (manifest, releases): (&Rootfs, &[Finished]),
@@ -820,6 +829,9 @@ fn taken(
         let Some(rows) = rows else {
             return Ok(None);
         };
+        if release.name.as_str() == INTEL_MICROCODE {
+            minimum::held(facility, &laying.tree, (release, &rows))?;
+        }
         let table = table(release, wanted.admitted, &rows)?;
         laying.put(&release.table_laid(), table.as_bytes(), 0o644)?;
     }

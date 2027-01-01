@@ -45,6 +45,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`firmware-laid`](#firmware-laid) | `atomos` | The firmware the kernel's modules ask for was laid |
 | [`firmware-release-laid`](#firmware-release-laid) | `atomos` | A firmware release's files were laid |
 | [`firmware-release-left-out`](#firmware-release-left-out) | `atomos` | A firmware release was left out by the consent |
+| [`microcode-held`](#microcode-held) | `atomos` | The microcode is as new as the kernel accepts |
 | [`firmware-file-not-held`](#firmware-file-not-held) | `atomos` | A firmware file the licence table names is not in the image |
 | [`recipe-references-not-kept`](#recipe-references-not-kept) | `atomos` | What a recipe was made of was not kept |
 | [`archive-manager-operation-failed`](#archive-manager-operation-failed) | `atomos-archive-manager` | An operation of the Archive Manager failed |
@@ -1625,6 +1626,18 @@ A firmware release the image's hardware asks for has a licence that is known not
 ### What to do
 
 Nothing, where the machine does without it; otherwise take what is proprietary.
+
+## microcode-held
+
+**The microcode is as new as the kernel accepts.** · Said by `atomos` · Kind: [information](../../findings.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=22078d1df517480db3a060078edb9408`
+
+### What it says
+
+The kernel's step held Intel's microcode it lays to the table of the oldest microcode the line's kernel accepts, by which the kernel says `old_microcode` of a processor: every processor and platform the table names or an update serves is brought to its revision. The line names both releases, how many were judged, and how many of processors that cannot have the line's processor level, which no atomos image runs on, were not.
+
+### What to do
+
+Nothing.
 
 ## firmware-file-not-held
 

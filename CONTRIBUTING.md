@@ -3206,7 +3206,7 @@ can test.
 | `atomos-app-id` | An app's ID (decision 0239): the one type every service tells an app by -- its desktop file ID, its name on the bus, its unit's and its profile's -- and the names of its unit by systemd's convention, written and read back; a leaf on nothing of this project |
 | `atomos-app-profile` | The one app profile (Q-591): an app's ID and its rights on the bus, in its confinement and on the network, three typed sections each one block fills and every right with its reason, one format laid read-only at its app's place and the one reader of it, which the build, the sandbox, the bus's launcher and the firewall share |
 | `atomos-drafts` | The one store of unsaved work for every app of the atomos Desktop, without a toolkit: each draft a directory of parts written once and never replaced, named by an index that is replaced last, each file on the disk before it is named, kept until its app ends it, and read whole by the app or by another program of the person's |
-| `atomos-kernel-firmware` | The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits |
+| `atomos-kernel-firmware` | The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits; Intel's microcode updates read as the kernel's loader reads them, and judged against the kernel's table of the oldest acceptable microcode |
 | `atomos-mime` | The shared MIME database: its cache read and written |
 | `atomos-quantity-notation` | atomos's one writer of a quantity for a person, the desktop's and the command line's, on no GTK and no GLib: memory in binary units, what is stored or sent in decimal ones, a line's rate in bits, a share, a temperature in the locale's measurement system, a frequency, a power, a resolution, a paper's size by its PWG 5101.1 name and a count, each in the base it is sold and specified in, in the locale's numbers and the crate's own message domain, and the one reader of a size a person writes: a whole number and its unit's symbol written out (CONTRIBUTING §5d, roadmap M22.628) |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
@@ -5411,16 +5411,21 @@ inherited from the workspace, each by the crate it is:
   through the same readers; each reads its format as the program that
   reads it does, and refuses where that program refuses or reads
   otherwise than the file is written.
-- `atomos-kernel-firmware` depends on `atomos-kernel-modules` alone, for
-  a module's name as kmod compares one. It reads linux-firmware's `WHENCE`
+- `atomos-kernel-firmware` depends on `atomos-kernel-modules` alone, for a
+  module's name as kmod compares one. It reads linux-firmware's `WHENCE`
   -- another project's format, so a crate of its own (§5a) -- and resolves
   through it the firmware a set of modules names and what the release
-  keeps for each by its `Driver:` stanzas; the
-  `kernel` module of `atomos-modules` asks it which files an image's
-  drivers name, by the names `atomos-kernel-modules` reads out of their
-  `.modinfo`, and lays exactly those (roadmap M24.15). The two readers
-  stay apart: one reads the kernel's files, the other the firmware
-  release's, and the module that lays an image joins them.
+  keeps for each by its `Driver:` stanzas; the `kernel` module of
+  `atomos-modules` asks it which files an image's drivers name, by the
+  names `atomos-kernel-modules` reads out of their `.modinfo`, and lays
+  exactly those (roadmap M24.15). The two readers stay apart: one reads
+  the kernel's files, the other the firmware release's, and the module
+  that lays an image joins them. So do its readers of Intel's microcode
+  updates (`microcode`) and of the kernel's table of the oldest acceptable
+  microcode (`minimum`), two more formats of what the kernel loads, which
+  the same step joins: it holds the microcode it lays to the table of the
+  kernel the line builds, so that no image carries microcode its own
+  kernel calls old (decision 0416 as amended 2027-01-01).
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
