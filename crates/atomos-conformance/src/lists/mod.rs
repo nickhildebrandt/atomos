@@ -201,6 +201,18 @@ const UNRENAMED: &[&str] = &[doubles::LIST, UNPROFILED];
 /// carrier (D-20270101-0213).
 const UNPROFILED: &str = "ci/hardening-unprofiled.tsv";
 
+/// The owner's answer a question granting a unit to [`UNPROFILED`] cites.
+const UNPROFILED_ANSWER: &str = "D-20261231-1857-3";
+
+/// The `SELinux` carriers one of which such a question cites: the two parts
+/// that confine the unit once `SELinux` enforces, or the ruling that names
+/// them (D-20270101-0213, decision 0451 (d)).
+const UNPROFILED_CARRIERS: &[&str] = &[
+    "07-selinuxmanifest1",
+    "09-selinuxenforce",
+    "D-20270101-0213",
+];
+
 /// The names the keyed column `key` of a row holds, `keyed` its keyed
 /// columns as written: comma-separated, each trimmed; none where the row
 /// has no such column.
@@ -1208,11 +1220,20 @@ impl<'a> Grants<'a> {
         }
     }
 
-    /// Whether `grant` is settled on the base and names the list.
+    /// Whether `grant` is settled on the base and names the list -- for
+    /// the units without a profile of their own ([`UNPROFILED`]), also
+    /// cites the owner's answer and one of its `SELinux` carriers, as the
+    /// list's refusal says.
     fn settled(&self, grant: &str) -> bool {
-        self.questions
-            .get(grant)
-            .is_some_and(|question| !question.open && question.text.contains(self.name))
+        self.questions.get(grant).is_some_and(|question| {
+            !question.open
+                && question.text.contains(self.name)
+                && (self.name != UNPROFILED
+                    || (question.text.contains(UNPROFILED_ANSWER)
+                        && UNPROFILED_CARRIERS
+                            .iter()
+                            .any(|carrier| question.text.contains(carrier))))
+        })
     }
 
     /// Whether `row` cites a grant the base's list cites on no row and no
