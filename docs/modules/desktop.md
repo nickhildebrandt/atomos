@@ -435,7 +435,18 @@ opens, and **the browser** it opens in, offline.
   end to the portal's front end alone. With it comes OpenSSL, which it
   links. Its clients are the apps, over the bus or the portal, and no
   command-line client is laid: no `secret-tool`, and with it no
-  libsecret, which nothing else in the image links.
+  libsecret, which no program of the image links or needs, Chromium
+  included: it speaks the Secret Service on the bus itself. It opens its
+  session with the algorithm `plain`, which the Secret Service refuses on
+  the bus (decision 0242, point 3), and so encrypts its cookies under its
+  own `basic` store, whose key is a constant of Chromium's (Debian's
+  Chromium 156, measured with and without libsecret on 2026-12-31). That
+  its saved logins lie under the same constant is inferred from
+  Chromium's one key, not measured. Its Safe Storage key from the
+  person's store waits for roadmap M22.275, whose route through the
+  Secret Service the bus refuses as decided; the lasting answer for the
+  person's passwords is atomos's own browser, which fills them from the
+  password manager.
 - **Realtime scheduling** ([decision 0253](../decisions/0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md),
   rulebook R22.47): a thread that must keep a deadline -- the sound
   server's data threads, and the compositor's KMS thread once it has one
