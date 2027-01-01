@@ -52,6 +52,14 @@ impl StreamRecv {
         }
     }
 
+    /// The half, open or free, to read.
+    #[cfg(any(test, feature = "harness"))]
+    fn half(&self) -> &Recv {
+        match self {
+            Self::Free(recv) | Self::Open(recv) => recv,
+        }
+    }
+
     /// The half, open or free.
     #[expect(
         clippy::unnecessary_box_returns,
@@ -1017,6 +1025,39 @@ impl StreamsState {
     pub(super) fn stream_recv_freed(&mut self, id: StreamId, recv: StreamRecv) {
         self.free_recv.push(recv.free(self.stream_receive_window));
         self.stream_freed(id, StreamHalf::Recv);
+    }
+
+    /// What the assemblers of its receiving halves hold, against the most
+    /// each may hold for the stream window, and how many of them hold more
+    /// than their own; and how many halves it keeps --
+    /// open, ready for a stream the peer may open, or kept for reuse --
+    /// against one for each stream the peer may have open at once and each
+    /// bidirectional stream it opened itself.
+    #[cfg(any(test, feature = "harness"))]
+    pub(crate) fn held(&self) -> crate::harness::Held {
+        let halves = self
+            .recv
+            .sorted()
+            .into_iter()
+            .filter_map(|(_, recv)| recv.as_ref())
+            .chain(&self.free_recv);
+        let mut held = crate::harness::Held::default();
+        for recv in halves.map(StreamRecv::half) {
+            let bytes = recv.assembler.held();
+            let bound = recv.assembler.bound(self.stream_receive_window);
+            held.bytes += bytes;
+            held.bytes_bound += bound;
+            held.over += usize::from(bytes > bound);
+            held.halves += 1;
+        }
+        held.halves_bound = usize::try_from(
+            self.max_concurrent_remote_count
+                .iter()
+                .sum::<u64>()
+                .saturating_add(self.next[Dir::Bi as usize]),
+        )
+        .unwrap_or(usize::MAX);
+        held
     }
 
     /// The peer's initial limit of the data of stream `id`.

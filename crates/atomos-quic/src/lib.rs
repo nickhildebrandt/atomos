@@ -90,6 +90,8 @@ mod connection;
 pub mod crypto;
 mod endpoint;
 mod frame;
+#[cfg(any(test, feature = "harness"))]
+pub mod harness;
 pub mod link;
 mod packet;
 pub mod payload;

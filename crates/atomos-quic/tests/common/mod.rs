@@ -294,7 +294,10 @@ impl World {
     }
 
     /// Runs the world until `done` holds or `limit` of its time has passed;
-    /// answers whether `done` held.
+    /// answers whether `done` held. What `done` did to a connection -- data
+    /// written, a stream read and its credit given back -- is sent at once,
+    /// as an application's connection driver sends it when woken: left to
+    /// the next timer, a window's credit waited for the idle timeout.
     pub(crate) fn run(&mut self, limit: Duration, mut done: impl FnMut(&mut Self) -> bool) -> bool {
         let end = self.now + limit;
         loop {
@@ -302,6 +305,7 @@ impl World {
             if done(self) {
                 return true;
             }
+            self.drive();
             let Some(next) = self.next() else {
                 return false;
             };

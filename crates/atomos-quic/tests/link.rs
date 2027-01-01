@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use atomos_quic::prefilter::{Budgets, Dropped};
 use atomos_quic::{Dir, Event, StreamEvent};
+use atomos_testkit::timeout::Timeout;
 
 use common::{Faults, World, rate, wide};
 
@@ -57,12 +58,11 @@ fn a_mebibyte_crosses_loss_reordering_and_duplication_whole_and_in_order() {
         if !(world.connected(0) && world.connected(1)) {
             return false;
         }
-        let connection = world.ends[1]
-            .connections
-            .get_mut(&starting)
-            .expect("the starting connection lives");
+        let Some(connection) = world.ends[1].connections.get_mut(&starting) else {
+            panic!("the starting connection ended: {:?}", world.ends[1].events);
+        };
         let id = *stream
-            .get_or_insert_with(|| connection.streams().open(Dir::Uni).expect("a stream opens"));
+            .get_or_insert_with(|| connection.streams().open(Dir::Bi).expect("a stream opens"));
         if written < sent.len() {
             written += connection
                 .send_stream(id)
@@ -73,7 +73,7 @@ fn a_mebibyte_crosses_loss_reordering_and_duplication_whole_and_in_order() {
             }
         }
         for connection in world.ends[0].connections.values_mut() {
-            while let Some(id) = connection.streams().accept(Dir::Uni) {
+            while let Some(id) = connection.streams().accept(Dir::Bi) {
                 stream.replace(id);
             }
             let Some(id) = stream else { continue };
@@ -104,7 +104,7 @@ fn a_mebibyte_crosses_loss_reordering_and_duplication_whole_and_in_order() {
         .chain(&world.ends[1].events)
         .any(|(_, event)| matches!(event, Event::ConnectionLost { .. }));
     assert!(!lost, "no connection was lost");
-    let _ = StreamEvent::Opened { dir: Dir::Uni };
+    let _ = StreamEvent::Opened { dir: Dir::Bi };
 }
 
 /// Verifies: REQ-QUIC-11. Technique: scenario. Oracle: specification.
@@ -254,5 +254,78 @@ fn a_keyholders_attempts_beyond_its_sources_burst_are_dropped_before_any_retry()
         world.ends[0].dropped,
         vec![Dropped::Source; 7],
         "the rest over the source's budget"
+    );
+}
+
+/// The kernel's high-water mark of this process's resident memory
+/// (`VmHWM`, proc(5)), in kB.
+fn peak() -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").expect("its status");
+    status
+        .lines()
+        .find_map(|line| line.strip_prefix("VmHWM:"))
+        .and_then(|value| value.split_whitespace().next())
+        .and_then(|kilobytes| kilobytes.parse().ok())
+        .expect("its peak")
+}
+
+/// Verifies: REQ-QUIC-19. Technique: scenario. Oracle: observation.
+///
+/// Measurement 0594: one keyholder's connection that opens every stream
+/// the answering end grants, of either kind, writes into each until flow
+/// control blocks it, and never lets one be read -- the form the figure
+/// before was taken in, both ends in this process, each the link's own
+/// transport -- and the process's peak resident memory before and after,
+/// said with how far the keyholder got. Run it alone (`--exact`), in a
+/// process of its own, so that no other test raises the peak.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the link's transport profile or the assembler's bound changes"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
+fn a_keyholder_that_opens_every_stream_it_may_and_never_lets_one_be_read() {
+    let before = peak();
+    let mut world = World::new(7, 7, wide(), Faults::default(), 3);
+    let starting = world.connect();
+    let chunk = vec![0x5a_u8; 64 * 1024];
+    let mut streams = Vec::new();
+    let mut opened = false;
+    let mut written = 0_u64;
+    let mut last = world.now;
+    let began = world.now;
+    world.run(Timeout::Scenario.duration(), |world| {
+        if !(world.connected(0) && world.connected(1)) {
+            return false;
+        }
+        let Some(connection) = world.ends[1].connections.get_mut(&starting) else {
+            return true;
+        };
+        if !opened {
+            for dir in [Dir::Uni, Dir::Bi] {
+                while let Some(stream) = connection.streams().open(dir) {
+                    streams.push(stream);
+                }
+            }
+            opened = true;
+        }
+        for stream in &streams {
+            while let Ok(taken) = connection.send_stream(*stream).write(&chunk) {
+                if taken == 0 {
+                    break;
+                }
+                written += u64::try_from(taken).expect("a count of bytes");
+                last = world.now;
+            }
+        }
+        world.now.duration_since(last) > Duration::from_secs(10)
+    });
+    let after = peak();
+    eprintln!(
+        "measurement 0594: {} streams opened, {written} bytes written, {:.1} s of the world's time; \
+         VmHWM {before} kB before, {after} kB after, {} kB more",
+        streams.len(),
+        world.now.duration_since(began).as_secs_f64(),
+        after.saturating_sub(before)
     );
 }

@@ -79,6 +79,13 @@ impl Code {
             None
         }
     }
+
+    /// Whether it is one of the codes RFC 9000 section 20.1 lists, a
+    /// handshake's alert among them (`CRYPTO_ERROR`).
+    #[cfg(any(test, feature = "harness"))]
+    pub(crate) fn listed(self) -> bool {
+        self.word().is_some() || self.alert().is_some()
+    }
 }
 
 impl coding::Codec for Code {

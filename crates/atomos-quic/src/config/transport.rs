@@ -4,7 +4,9 @@
 //! path MTU discovery off on the link, and the settings nothing sets removed.
 //!
 //! The transport's settings for each connection: flow control windows,
-//! timeouts, congestion control and path MTU discovery.
+//! timeouts, congestion control, path MTU discovery and the latency spin
+//! bit, which an administrator switches off for every connection of an end
+//! by [`TransportConfig::allow_spin`] (RFC 9000 section 17.4).
 
 use std::{fmt, sync::Arc};
 
@@ -210,6 +212,21 @@ impl TransportConfig {
     /// peers to be effective.
     pub fn keep_alive_interval(&mut self, value: Option<Duration>) -> &mut Self {
         self.keep_alive_interval = value;
+        self
+    }
+
+    /// Whether this end's connections may spin the latency spin bit of
+    /// their short headers (RFC 9000 section 17.4), which lets an observer
+    /// on the path time their round trips; `true` by default.
+    ///
+    /// Where it is `true`, a connection still keeps the bit off on one
+    /// connection in eight, drawn at its start, as the section asks of
+    /// one in sixteen at least. Where it is `false`, the administrator's
+    /// switch the section names, every short header this end sends
+    /// carries a bit drawn at random, which follows no round trip. The
+    /// link's profile sets it `false` (`link::profile`).
+    pub fn allow_spin(&mut self, value: bool) -> &mut Self {
+        self.allow_spin = value;
         self
     }
 
