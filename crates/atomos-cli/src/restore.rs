@@ -24,6 +24,7 @@ use anyhow::{Context as _, Error};
 use atomos_backup_moment::{FIRST_YEAR, Moment};
 use atomos_config::schema::Config;
 use atomos_config::schema::backup::{ORDER_FILE, Order, REPLACED};
+use atomos_config::schema::storage::Holds;
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -89,10 +90,7 @@ pub(crate) fn ordered(
     };
     let config = project.alone(name, output)?.machine.config;
     let Some(hub) = config.backup.as_ref().and_then(|backup| backup.to.as_ref()) else {
-        anyhow::bail!(
-            "{name} is backed up by no hub, so there is nothing to restore it from: a pool that \
-             `holds: [backups]` at its site makes one (Q-454)"
-        );
+        return Err(unbacked(&config, name));
     };
     let (pools, at) = chosen(&config, asked, name)?;
     let keys = asked.keys.map_or_else(|| place.keys(), Path::to_path_buf);
@@ -160,6 +158,39 @@ pub(crate) fn ordered(
     }
     told(asked, name, &pools, &file, output);
     Ok(file)
+}
+
+/// Why `name`, whose `config` no hub backs up, has nothing to restore from:
+/// a machine without a pool has nothing a restore is of; a class's devices
+/// no hub pulls, having no fixed address (Q-454), and a hub never pulls
+/// itself -- for each, what holds and no act, as nothing copies their pools
+/// (D-20261229-1348-3) -- and a single machine gets a hub from a pool that
+/// holds its site's backups.
+fn unbacked(config: &Config, name: &str) -> Error {
+    if config.pools.is_empty() {
+        anyhow::anyhow!("{name} has no pool, so there is nothing of it to restore")
+    } else if config.device_of().is_some() {
+        let unpulled = atomos_config::risk::CLASS_UNPULLED;
+        anyhow::anyhow!(
+            "{name} is a class, {unpulled}: nothing holds a copy of a device's pools, so there is \
+             nothing to restore them from (Q-454)"
+        )
+    } else if config
+        .pools
+        .iter()
+        .any(|pool| pool.holding(Holds::Backups).is_some())
+    {
+        anyhow::anyhow!(
+            "{name} is its site's hub, whose pool holds the site's backups, and no hub pulls \
+             it: nothing holds a copy of its own pools, so there is nothing to restore them from \
+             (Q-454)"
+        )
+    } else {
+        anyhow::anyhow!(
+            "{name} is backed up by no hub, so there is nothing to restore it from: a pool that \
+             `holds: [backups]` at its site makes one (Q-454)"
+        )
+    }
 }
 
 /// The pools `asked` names of `name`'s `config`, or, where it names none,
@@ -300,45 +331,76 @@ mod tests {
 
     use super::{Asked, ordered};
 
-    /// A project of a hub, `keeper`, and a machine it pulls, `files`, whose
-    /// pool is `data` -- in a directory of the test's own; that directory,
-    /// and the machine's file.
-    fn backed_up() -> (tempfile::TempDir, PathBuf) {
-        backed_up_with(
-            "    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n",
-        )
-    }
+    /// An encrypted pool's dataset, after its pool.
+    const KEPT: &str =
+        "    encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n";
 
-    /// [`backed_up`], the lines below `files`'s pool `data` said as
-    /// `pools`.
-    fn backed_up_with(pools: &str) -> (tempfile::TempDir, PathBuf) {
+    /// A project `office` of the machines `machines` -- each its name,
+    /// whether it is a class, and its file's text -- with their choices
+    /// written, in a directory of the test's own.
+    fn written(machines: &[(&str, bool, String)]) -> tempfile::TempDir {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-cli-restore-")
             .tempdir()
             .expect("a directory of the test's own");
         let at = temporary.path();
+        let entries = machines
+            .iter()
+            .map(|(machine, class, _)| {
+                let instances = if *class { "many" } else { "one" };
+                format!("  - name: {machine}\n    instances: {instances}\n")
+            })
+            .collect::<Vec<_>>()
+            .concat();
         std::fs::write(
             at.join("atomos.project.yaml"),
-            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
-             - name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  - name: \
-             keeper\n    instances: one\n  - name: files\n    instances: one\n",
+            format!(
+                "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
+                 - name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n{entries}"
+            ),
         )
         .expect("a project");
-        for (machine, address, pool) in [
-            ("keeper", "10.9.0.2", "    holds: [backups]\n"),
-            ("files", "10.9.0.20", pools),
-        ] {
-            std::fs::write(
-                at.join(format!("{machine}.atomos.yaml")),
-                format!(
-                    "networks:\n  - network: lab\n    address: {address}\nvault:\n  unlock: \
-                     passphrase\npools:\n  - name: data\n    disks: 2\n{pool}"
-                ),
-            )
-            .expect("a machine");
+        for (machine, _, file) in machines {
+            std::fs::write(at.join(format!("{machine}.atomos.yaml")), file).expect("a machine");
         }
-        let machine = at.join("files.atomos.yaml");
-        atomos_config::recommended::write(&machine).expect("its choices written");
+        atomos_config::recommended::write(at).expect("their choices written");
+        temporary
+    }
+
+    /// A machine's file on `lab` -- at `address`, none for a class -- with
+    /// a pool `data` of two disks and `pool` after it.
+    fn pooled(address: &str, pool: &str) -> String {
+        let address = if address.is_empty() {
+            String::new()
+        } else {
+            format!("    address: {address}\n")
+        };
+        format!(
+            "networks:\n  - network: lab\n{address}vault:\n  unlock: passphrase\npools:\n  - \
+             name: data\n    disks: 2\n{pool}"
+        )
+    }
+
+    /// A project of a hub, `keeper`, a machine it pulls, `files`, and a
+    /// class, `desks`, which no hub pulls, each with a pool `data`; its
+    /// directory, and the file of `files`.
+    fn backed_up() -> (tempfile::TempDir, PathBuf) {
+        backed_up_with(KEPT)
+    }
+
+    /// [`backed_up`], the lines below `files`'s pool `data` said as
+    /// `pools`.
+    fn backed_up_with(pools: &str) -> (tempfile::TempDir, PathBuf) {
+        let temporary = written(&[
+            (
+                "keeper",
+                false,
+                pooled("10.9.0.2", "    holds: [backups]\n"),
+            ),
+            ("files", false, pooled("10.9.0.20", pools)),
+            ("desks", true, pooled("", KEPT)),
+        ]);
+        let machine = temporary.path().join("files.atomos.yaml");
         (temporary, machine)
     }
 
@@ -531,16 +593,6 @@ mod tests {
             "{refused}"
         );
         assert!(!keys.exists(), "nothing written");
-        // The hub: nothing backs it up.
-        let hub = machine.with_file_name("keeper.atomos.yaml");
-        let refused = format!(
-            "{:#}",
-            run(&hub, &keys, (&[], None, false), 1).expect_err("a hub")
-        );
-        assert!(
-            refused.contains("keeper is backed up by no hub"),
-            "{refused}"
-        );
         // A file there that holds no order: said, and left alone.
         std::fs::create_dir_all(&keys).expect("a keys directory");
         std::fs::write(keys.join("restore.order"), "restore everything\n").expect("written");
@@ -582,6 +634,75 @@ mod tests {
             assert!(refused.starts_with("writing "), "{refused}");
             assert!(!keys.join("restore.order").exists(), "nothing written");
         }
+    }
+
+    #[test]
+    fn a_hub_and_a_class_no_hub_pulls_are_refused_with_what_holds_of_them() {
+        let (directory, machine) = backed_up();
+        let keys = directory.path().join("keys");
+        // The hub and a class: no hub pulls either, and nothing holds a copy
+        // of their pools -- each said as what holds, with no act.
+        for (name, said) in [
+            (
+                "keeper",
+                "keeper is its site's hub, whose pool holds the site's backups, and no hub pulls \
+                 it: nothing holds a copy of its own pools, so there is nothing to restore them \
+                 from (Q-454)",
+            ),
+            (
+                "desks",
+                "desks is a class, whose devices no hub pulls, as they have no fixed address a \
+                 hub reaches them at: nothing holds a copy of a device's pools, so there is \
+                 nothing to restore them from (Q-454)",
+            ),
+        ] {
+            let unbacked = machine.with_file_name(format!("{name}.atomos.yaml"));
+            let refused = format!(
+                "{:#}",
+                run(&unbacked, &keys, (&[], None, false), 1).expect_err(name)
+            );
+            assert_eq!(refused, said);
+            // The class's clause is the one `data-without-backup` says too.
+            if name == "desks" {
+                assert!(
+                    refused.contains(&format!(
+                        "desks is a class, {}:",
+                        atomos_config::risk::CLASS_UNPULLED
+                    )),
+                    "{refused}"
+                );
+            }
+        }
+        assert!(!keys.exists(), "nothing written");
+    }
+
+    #[test]
+    fn a_single_machine_no_hub_pulls_is_told_what_makes_one_and_one_without_a_pool_nothing() {
+        let directory = written(&[
+            (
+                "gw",
+                false,
+                "networks:\n  - network: lab\n    address: 10.9.0.1\n".to_owned(),
+            ),
+            ("files", false, pooled("10.9.0.20", KEPT)),
+        ]);
+        let keys = directory.path().join("keys");
+        for (name, said) in [
+            (
+                "files",
+                "files is backed up by no hub, so there is nothing to restore it from: a pool \
+                 that `holds: [backups]` at its site makes one (Q-454)",
+            ),
+            ("gw", "gw has no pool, so there is nothing of it to restore"),
+        ] {
+            let machine = directory.path().join(format!("{name}.atomos.yaml"));
+            let refused = format!(
+                "{:#}",
+                run(&machine, &keys, (&[], None, false), 1).expect_err(name)
+            );
+            assert_eq!(refused, said);
+        }
+        assert!(!keys.exists(), "nothing written");
     }
 
     #[test]
