@@ -253,6 +253,7 @@ atomos-pool-import-data	read	/usr/share/zfs/compatibility.d/openzfs-2.4
 atomos-pool-lost-data	read	/run/atomos-pools/held/
 atomos-pool-reserve-data	execute	/usr/sbin/zfs
 atomos-pool-reserve-data	execute	/usr/sbin/zpool
+atomos-pool-reserve-data	read	/etc/machine-id
 atomos-pool-reserve-data	read	/sys/module/zfs/features.pool/
 atomos-pool-reserve-data	read	/sys/module/zfs/properties.dataset/
 atomos-pool-reserve-data	read	/sys/module/zfs/properties.pool/
