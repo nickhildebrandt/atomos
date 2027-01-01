@@ -166,14 +166,15 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: decision 0054, Q-509 and the review of poolhardening
-    /// (findings 4 and 7: the pool's properties read back through ZFS's
-    /// library, its headroom held to the share of its own members' medium,
-    /// not to any share a medium keeps). Technique: decision table over
-    /// each property as given and departed -- the failure mode, a root
-    /// property, the ACL type by its older name, the headroom a hundredth
-    /// off on each side and one byte past it, a headroom not read.
-    /// Oracle: specification (zfsprops(7), zpoolprops(7), Q-509).
+    /// Verifies: REQ-STORAGE-119, decision 0054, Q-509 and the review of
+    /// poolhardening (findings 4 and 7: the pool's properties read back
+    /// through ZFS's library, its headroom held to the share of its own
+    /// members' medium, not to any share a medium keeps). Technique:
+    /// decision table over each property as given and departed -- the
+    /// failure mode, a root property, the ACL type by its older name, the
+    /// headroom a hundredth off on each side and one byte past it, a
+    /// headroom not read. Oracle: specification (zfsprops(7),
+    /// zpoolprops(7), Q-509).
     #[test]
     fn a_pool_is_as_given_only_where_each_property_and_its_own_headroom_are() {
         let root = root();

@@ -103,13 +103,13 @@ mod tests {
     use super::{Room, Share, made, share};
     use crate::tests::{Faked, MIB};
 
-    /// Verifies: Q-509 (the headroom by its members' media) and the review
-    /// of poolhardening (a member absent at the first import gives its pool
-    /// no smaller share). Technique: decision table over the members'
-    /// media -- flash, a rotational disk among flash, a member absent, a
-    /// disk sysfs does not show -- and a share written. Oracle:
-    /// specification (the most any member's medium asks; the most there is
-    /// where one is not known; a written share as written).
+    /// Verifies: REQ-STORAGE-119, Q-509 (the headroom by its members'
+    /// media) and the review of poolhardening (a member absent at the first
+    /// import gives its pool no smaller share). Technique: decision table
+    /// over the members' media -- flash, a rotational disk among flash, a
+    /// member absent, a disk sysfs does not show -- and a share written.
+    /// Oracle: specification (the most any member's medium asks; the most
+    /// there is where one is not known; a written share as written).
     #[test]
     fn a_pool_keeps_free_the_most_its_members_ask_and_the_most_there_is_for_one_not_known() {
         let faked = Faked::new();
@@ -142,9 +142,9 @@ mod tests {
         assert_eq!(share(&machine, (&members, 1), Share::Written(3)), 3);
     }
 
-    /// Verifies: Q-509 (the headroom's reservation a share of all the room
-    /// its pool's datasets have). Technique: boundary values. Oracle:
-    /// arithmetic.
+    /// Verifies: REQ-STORAGE-119, Q-509 (the headroom's reservation a share
+    /// of all the room its pool's datasets have). Technique: boundary
+    /// values. Oracle: arithmetic.
     #[test]
     fn the_headroom_is_made_with_its_share_of_the_whole_room() {
         let room = Room {
