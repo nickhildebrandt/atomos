@@ -11,8 +11,6 @@
 //! network handed out is a machine that talks to a resolver nobody chose, and
 //! nothing about it looks wrong.
 
-use std::fmt::Write as _;
-
 // The ports a resolver is asked on: in the clear (RFC 1035 section 4.2),
 // and over TLS (RFC 7858).
 use atomos_dns::{PORT, TLS_PORT};
@@ -1060,27 +1058,24 @@ fn of_the_project_alone(config: &Config) -> Vec<Expectation> {
             },
         });
         out.push(Expectation {
-            breaker: dropped_on_the_way_out(&format!("ip daddr {address} tcp dport {TLS_PORT}")),
+            breaker: unanswered(dropped_on_the_way_out(&format!(
+                "ip daddr {address} tcp dport {TLS_PORT}"
+            ))),
             id: format!("dns:reaches/{address}"),
             level: Level::Four,
             origin: origin.clone(),
             // Its own name, which it answers whether or not it has a way
             // out of its own to ask the world's by (Q-268), answered with
-            // its address on a line of its own: `dig`'s own words where
-            // nothing answers name the address too (`communications error
-            // to <address>#853`), which a needle would take for the answer
-            // (the machine test `served_over_tls`, 2026-12-28).
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "dig +time=3 +tries=1 +short +tls +tls-ca +tls-hostname=\"$0\" \
-                         @'{address}' \"$0\" A | grep -qxF '{address}'"
-                    ),
-                    resolver.name.clone(),
-                ],
-            },
+            // its address, asked of it over TLS by the test daemon itself,
+            // its certificate proving the name against the machine's store.
+            check: Check::ResolvedHere(Lookup {
+                name: resolver.name.clone(),
+                of: Resolver::OverTls {
+                    address: address.clone(),
+                    name: resolver.name.clone(),
+                },
+                among: vec![address.clone()],
+            }),
         });
     }
     out.extend(resolved_by_the_project(config, origin.clone()));
@@ -1103,34 +1098,70 @@ fn of_the_project_alone(config: &Config) -> Vec<Expectation> {
 /// answered: the first project resolver's own name, which it answers
 /// whether or not it has a way out (Q-268), with the address of one of the
 /// project's resolvers, each of which answers it in its network's view.
-/// The whole chain at once, which `dns:reaches/<address>` -- `dig` over TLS
-/// straight to the resolver -- passes by. Broken by the machine's resolver
+/// The whole chain at once, which `dns:reaches/<address>` -- asked over TLS
+/// straight of the resolver -- passes by. Broken by the machine's resolver
 /// stopped.
 fn resolved_by_the_project(config: &Config, origin: Origin) -> Option<Expectation> {
     let resolvers = config.project_resolvers();
     let first = resolvers.first()?;
-    let addresses = resolvers
-        .iter()
-        .fold(String::new(), |mut addresses, resolver| {
-            let _ = write!(addresses, " -e '{}'", resolver.address);
-            addresses
-        });
     Some(Expectation {
-        breaker: super::stopped(RESOLVER_UNIT, Outcome::Otherwise),
+        // The resolver stopped: the loopback's port answers the question
+        // with the kernel's refusal.
+        breaker: super::stopped(RESOLVER_UNIT, Outcome::Refused),
         id: "dns:resolves_by_the_project".to_owned(),
         level: Level::Four,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                // Every line of the answer an address, which a failure
-                // prints none of; one of them a project resolver's.
-                format!("dig +short +time=3 +tries=1 \"$0\" A | grep -qxF{addresses}"),
-                first.name.clone(),
-            ],
-        },
+        check: Check::ResolvedHere(Lookup {
+            name: first.name.clone(),
+            of: Resolver::Told,
+            among: resolvers
+                .iter()
+                .map(|resolver| resolver.address.clone())
+                .collect(),
+        }),
     })
+}
+
+/// `breaker`, its claim meeting no answer at all: a connection the drop
+/// holds unmade until the asker's patience ends ([`Outcome::Silent`]).
+fn unanswered(breaker: Breaker) -> Breaker {
+    match breaker {
+        Breaker::Commands { breaks, mends, .. } => Breaker::Commands {
+            breaks,
+            mends,
+            outcome: Outcome::Silent,
+        },
+        other => other,
+    }
+}
+
+/// Whom a name is asked of, as a program of this machine asks it
+/// ([`Check::ResolvedHere`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Resolver {
+    /// The resolver `/etc/resolv.conf` names first, over UDP on port 53,
+    /// as the C library asks it.
+    Told,
+    /// A resolver over TLS on port 853 (RFC 7858), its certificate
+    /// verified against the machine's store.
+    OverTls {
+        /// Its address.
+        address: String,
+        /// The name its certificate is to prove.
+        name: String,
+    },
+}
+
+/// A name, whom it is asked of, and the addresses one of which its answer
+/// is to hold: what [`Check::ResolvedHere`] asks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lookup {
+    /// The name, asked for its IPv4 addresses (`A`).
+    pub name: String,
+    /// Whom it is asked of.
+    pub of: Resolver,
+    /// The addresses, one of which the answer is to hold.
+    pub among: Vec<String>,
 }
 
 /// How **this machine** resolves a name, as its one derived answer says
