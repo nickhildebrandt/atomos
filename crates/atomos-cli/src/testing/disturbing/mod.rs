@@ -34,7 +34,10 @@ use super::qemu::{self, Asked, Running};
 use super::{DISTURBED, report};
 use crate::command_line::arguments::LeftOut;
 
+pub(crate) use self::settling::{FirstRound, SETTLING, settled};
+
 mod no_way_out;
+mod settling;
 
 /// One thing done to a machine, in the order they are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -158,8 +161,10 @@ impl Disturbance {
             .partition(|disturbance| !measuring || !disturbance.restarts())
     }
 
-    /// Whether it starts the machine again.
-    const fn restarts(self) -> bool {
+    /// Whether it starts the machine again: the one answer to it, which a
+    /// coverage run leaves such a disturbance out by, and after which the
+    /// first round is the machine's first of a boot ([`FirstRound::after`]).
+    pub(crate) const fn restarts(self) -> bool {
         matches!(self, Self::Reset | Self::Reboot | Self::Alone)
     }
 
@@ -528,79 +533,6 @@ impl Held {
     }
 }
 
-/// How long a machine is given to settle after a test's act: every derived
-/// claim that held before it asked again, round after round, until each
-/// holds again (decision 0277 §3, F2 (b)).
-pub(crate) const SETTLING: Duration = Duration::from_mins(5);
-
-/// The first round of a settling after a test's act.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FirstRound {
-    /// A round after a disturbance: waited for [`RECOVERING`], and within
-    /// the settling's time.
-    Again,
-    /// The machines' first round of the boot -- a world held to the main
-    /// world's record asked none as it started --: waited for a first
-    /// round's time ([`super::PROBING`]), as the main world's is, and the
-    /// settling's time begins where it ends (decision 0277 §3, by the
-    /// coordinator's ruling of 2026-12-26).
-    OfTheBoot,
-}
-
-/// Every claim of `held` asked of both machines again -- the image's and
-/// the prober, where there is one, across the networks `dialled` -- round
-/// after round, until each holds again or `within` is over: each round as
-/// long as the machines take to answer it, the daemons' own settling within
-/// it, the first as `first` says and every later one waited for
-/// [`RECOVERING`]. Those that did not hold in the last round, each with
-/// where it was written; none where the machine settled.
-///
-/// # Errors
-///
-/// A machine that does not answer a round in time.
-pub(crate) fn settled(
-    machines: (&mut dyn Asked, Option<&mut dyn Asked>),
-    dialled: &[(&str, &Concentrator)],
-    held: &Held,
-    timing: (FirstRound, Duration),
-) -> Result<Vec<(String, String)>, Error> {
-    let origin = std::time::Instant::now();
-    settled_by(machines, dialled, held, timing, &mut || origin.elapsed())
-}
-
-/// [`settled`], its time read by `now`: how long since an origin of its
-/// own.
-fn settled_by(
-    (image, mut prober): (&mut dyn Asked, Option<&mut dyn Asked>),
-    dialled: &[(&str, &Concentrator)],
-    held: &Held,
-    (first, within): (FirstRound, Duration),
-    now: &mut dyn FnMut() -> Duration,
-) -> Result<Vec<(String, String)>, Error> {
-    let mut started = now();
-    let mut round = Some(first);
-    loop {
-        let boot = round.take() == Some(FirstRound::OfTheBoot);
-        let patience = if boot { super::PROBING } else { RECOVERING };
-        let again = asked_beside(
-            &mut *image,
-            prober
-                .as_mut()
-                .map(|prober| &mut **prober as &mut dyn Asked),
-            (dialled, &held.tests),
-            ("again", patience),
-        )?;
-        let at = now();
-        if boot {
-            started = at;
-        }
-        let lost = lost(held, &again);
-        if lost.is_empty() || at.saturating_sub(started) >= within {
-            return Ok(lost);
-        }
-    }
-}
-
 /// The claims either machine said held in `said`, each with where it was
 /// written.
 fn held_in(said: &str) -> BTreeMap<String, String> {
@@ -689,8 +621,13 @@ impl super::steps::Pair for Machines<'_> {
     /// Whether every claim held again in the round after it -- what held
     /// while a link was degraded aside: a test's step asks only that the
     /// machine came back.
-    fn disturbed(&mut self, what: Disturbance, held: &Held) -> Result<bool, Error> {
-        once(what, self, held).map(|done| done.lost.is_empty())
+    fn disturbed(
+        &mut self,
+        what: Disturbance,
+        held: &Held,
+        next: FirstRound,
+    ) -> Result<bool, Error> {
+        once(what, self, held, next).map(|done| done.lost.is_empty())
     }
 }
 
@@ -712,7 +649,9 @@ pub(crate) fn disturbed(
     route.plan();
     let mut out = Vec::with_capacity(chosen.len());
     for (what, step) in chosen.iter().zip(steps) {
-        out.push(route.run(step, || once(*what, machines, held))?);
+        // The main world asked its round as it started: each next one is
+        // a round after a disturbance.
+        out.push(route.run(step, || once(*what, machines, held, FirstRound::Again))?);
     }
     Ok(out)
 }
@@ -801,8 +740,16 @@ fn whole_again(image: &mut dyn Asked) -> Result<(), Error> {
 }
 
 /// One disturbance, and the rounds after it -- what both machines said in
-/// them, a degraded link's rounds first, which the run's record reads.
-fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
+/// them, a degraded link's rounds first, which the run's record reads --,
+/// of machines whose next round was `next` before it: the first of them
+/// waited for as [`FirstRound::after`] says, every later one for
+/// [`RECOVERING`].
+fn once(
+    what: Disturbance,
+    machines: &mut Machines<'_>,
+    held: &Held,
+    next: FirstRound,
+) -> Result<Disturbed, Error> {
     let image = &mut *machines.image;
     let from = image.said()?.len();
     // Where each session is now, which one dialled again after the
@@ -824,7 +771,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
                 (image, probing(&mut machines.prober)),
                 dialled,
                 (links, claims),
-                held,
+                (held, FirstRound::after(what, next)),
             )
             .map(|came| came.of(what));
         }
@@ -833,7 +780,11 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         // are answered as before.
         Disturbance::Routes => {
             let dialled = machines.dialled;
-            return routed((image, probing(&mut machines.prober)), dialled, held);
+            return routed(
+                (image, probing(&mut machines.prober)),
+                dialled,
+                (held, FirstRound::after(what, next)),
+            );
         }
         // Its start with every other member gone: rounds of its own, while
         // they are and once they are back.
@@ -887,19 +838,13 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         machines.dialled,
         &before,
     )?;
-    // Its round: asked for after the cables, and the first round of a boot
-    // after a reset or a reboot -- each ending in its summary.
-    let said = image.until("every claim answered again", RECOVERING, &|said| {
-        said.get(from..)
-            .is_some_and(|since| report::summed_up(since, "TESTD "))
-    })?;
+    let round = round_after(FirstRound::after(what, next), &mut *image, from)?;
     if what != Disturbance::Cables {
         image.reboots_in_place(false)?;
     }
     member_back(what, machines.members.first(), image)?;
-    let round = said.get(from..).unwrap_or_default();
     let again = asked_again(
-        round,
+        &round,
         (image, probing(&mut machines.prober)),
         (machines.dialled, machines.claims),
     )?;
@@ -913,15 +858,32 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     })
 }
 
+/// The image's round after a disturbance, from `from` of all it said, to
+/// its summary -- asked for after the cables, the first round of a boot
+/// after a reset or a reboot -- waited for as its round, `first`, is; the
+/// prober's round after it is waited for as its round of the boot
+/// ([`asked_across`]).
+///
+/// # Errors
+///
+/// Where it did not end its round in that time.
+fn round_after(first: FirstRound, image: &mut dyn Asked, from: usize) -> Result<String, Error> {
+    let said = image.until("every claim answered again", first.patience(), &|said| {
+        said.get(from..)
+            .is_some_and(|since| report::summed_up(since, "TESTD "))
+    })?;
+    Ok(said.get(from..).unwrap_or_default().to_owned())
+}
+
 /// How long the image's daemon is given to say k3s started once a member
 /// of its cluster is back and the start's round is answered ([`alone`]):
 /// as long as it waits for it ([`atomos_test_world::answer::VOTER_WAITED`],
 /// as a claim that takes the voter waits for the quorum), and half a
 /// minute for its line -- k3s's start from etcd's data took 8 to 54 s in
-/// the cluster's QEMU runs of block k3sordered. The round, up to
-/// [`RECOVERING`], runs beside k3s's start: k3s is held to have started by
-/// its end or within this after it, and the summary says how long after
-/// the member was back it had, at most.
+/// the cluster's QEMU runs of block k3sordered. The round, the machine's
+/// first of the boot ([`FirstRound::OfTheBoot`]), runs beside k3s's start:
+/// k3s is held to have started by its end or within this after it, and the
+/// summary says how long after the member was back it had, at most.
 const JOINED: Duration = WHOLE_AGAIN;
 
 /// The image started again with every other member of its cluster booted
@@ -1036,9 +998,10 @@ fn alone_and_joined<M: Pausing>(
         .ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
     first.paused(false)?;
     let back = now();
+    let patience = FirstRound::after(Disturbance::Alone, FirstRound::Again).patience();
     let said = image.until(
         "every claim answered at its start alone",
-        RECOVERING,
+        patience,
         &|said| {
             said.get(from..)
                 .is_some_and(|since| report::summed_up(since, "TESTD "))
@@ -1309,13 +1272,14 @@ impl Degraded {
 /// Every segment the image is on degraded by `impairment`, every claim of
 /// both `machines` -- the image's and the prober, where there is one --
 /// asked meanwhile, the links cleared whether the round ended or not, and
-/// every claim asked again.
+/// every claim asked again: the round meanwhile waited for as `first` is,
+/// the machines' next round when the links were degraded.
 fn degraded(
     impairment: Impairment,
     machines: (&mut dyn Asked, Option<&mut dyn Asked>),
     dialled: &[(&str, &Concentrator)],
     (links, claims): (&Conditions, &str),
-    held: &Held,
+    (held, first): (&Held, FirstRound),
 ) -> Result<Degraded, Error> {
     let (image, mut prober) = machines;
     links.impose(impairment);
@@ -1325,7 +1289,7 @@ fn degraded(
             .as_mut()
             .map(|prober| &mut **prober as &mut dyn Asked),
         (dialled, &held.tests),
-        ("meanwhile", RECOVERING),
+        ("meanwhile", first.patience()),
     );
     let counted = links.clear();
     let mut said = meanwhile?;
@@ -1566,15 +1530,16 @@ const UNDER: [&str; 3] = [
 /// ended or not, and every claim asked again; once that renewed the plain
 /// lease, develop's form laid under it, every link's route to hold. A
 /// claim that held before and not under a lease is lost meanwhile; the
-/// summary says how many under each.
+/// summary says how many under each. The round under the first lease is
+/// waited for as `first` is, the machines' next round when it was answered.
 fn routed(
     (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
     dialled: &[(&str, &Concentrator)],
-    held: &Held,
+    (held, first): (&Held, FirstRound),
 ) -> Result<Disturbed, Error> {
     let prober =
         prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
-    let asked = under_each_lease((&mut *image, &mut *prober), dialled, held).and_then(
+    let asked = under_each_lease((&mut *image, &mut *prober), dialled, (held, first)).and_then(
         |(rounds, mut said)| {
             let aside = no_way_out::aside((&mut *image, &mut *prober), held)?;
             said.push_str(&aside.said);
@@ -1645,24 +1610,28 @@ type UnderEach = (Vec<(&'static str, Vec<(String, String)>)>, String);
 /// each tunnel whose route held taken down by that claim's breaker, the
 /// claim that shows what it carries refused on every other way out asked
 /// meanwhile, the tunnel brought up by the mender and every claim asked
-/// again. What of `held` was lost under each, and what both said.
+/// again. What of `held` was lost under each, and what both said: the
+/// round under the first waited for as `first` is, every later one for
+/// [`RECOVERING`].
 fn under_each_lease(
     (image, prober): (&mut dyn Asked, &mut dyn Asked),
     dialled: &[(&str, &Concentrator)],
-    held: &Held,
+    (held, first): (&Held, FirstRound),
 ) -> Result<UnderEach, Error> {
     let mut rounds = Vec::with_capacity(UNDER.len());
     let mut said = String::new();
     let tabled = tabled(&held.every);
     let [.., classful] = CARRIERS;
+    let mut round_is = first;
     for (carrier, name) in CARRIERS.into_iter().zip(UNDER) {
         leased(&mut *prober, carrier)?;
         let round = asked_beside(
             &mut *image,
             Some(&mut *prober as &mut dyn Asked),
             (dialled, &held.tests),
-            (&format!("under {name}"), RECOVERING),
+            (&format!("under {name}"), round_is.patience()),
         )?;
+        round_is = FirstRound::Again;
         let mut lost_here = lost(held, &round);
         said.push_str(&round);
         if !tabled.is_empty() {
@@ -2133,10 +2102,8 @@ fn told_early(
     let Some(prober) = prober else {
         return Ok(());
     };
-    let redials = matches!(
-        what,
-        Disturbance::Provider | Disturbance::Reset | Disturbance::Reboot | Disturbance::Alone
-    );
+    // A session dials again where its provider hung up, and at every start.
+    let redials = what == Disturbance::Provider || what.restarts();
     let up_again = |_: &str| {
         dialled
             .iter()

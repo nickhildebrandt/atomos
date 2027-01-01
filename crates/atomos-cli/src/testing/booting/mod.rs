@@ -1231,12 +1231,12 @@ impl super::steps::Boots for Boot<'_> {
                     links,
                     claims: &carried.claims,
                 };
-                taken(&mut super::steps::Booted {
-                    machines: &mut machines,
+                taken(&mut super::steps::Booted::new(
+                    &mut machines,
                     held,
-                    world: carried.world_beside(self.neighbours)?,
+                    carried.world_beside(self.neighbours)?,
                     unasked,
-                })
+                ))
             },
         )
     }
