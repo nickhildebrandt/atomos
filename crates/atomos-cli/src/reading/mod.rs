@@ -62,6 +62,11 @@ pub(crate) struct Reading {
     check: usize,
     inputs: usize,
     secrets: usize,
+    /// Whether the step that checks the build's inputs says too what a
+    /// build on this computer would lack of what it provides
+    /// ([`crate::build::provided`]): `validate`'s reading, which says it,
+    /// where a build has said it before it reads.
+    provided: bool,
 }
 
 impl Reading {
@@ -72,6 +77,17 @@ impl Reading {
             check: route.add("Check schema and coherence"),
             inputs: route.add("Check build inputs on this machine"),
             secrets: route.add("Check secret references against the vault"),
+            provided: false,
+        }
+    }
+
+    /// [`Reading::on`], its step that checks the build's inputs looking too
+    /// for what a build on this computer reads that it provides, where a
+    /// build looks for it by default ([`Read::lacking`]).
+    pub(crate) fn providing(route: &Route) -> Self {
+        Self {
+            provided: true,
+            ..Self::on(route)
         }
     }
 }
@@ -106,6 +122,11 @@ pub(crate) struct Read {
     /// Each refusal of another machine's file of the project that told it
     /// nothing, said as a warning ([`Read::noted`]).
     pub(crate) refused: Vec<Elsewhere>,
+    /// What a build of it on this computer would lack of what this computer
+    /// provides, where the reading looked ([`Reading::providing`]): a
+    /// statement of what a build here still needs, never a refusal of the
+    /// configuration, which is valid whichever computer holds its keys.
+    pub(crate) lacking: Vec<crate::build::provided::Lacking>,
 }
 
 /// What the secrets a configuration names come to.
@@ -223,6 +244,28 @@ impl Place {
         keys.filter(|keys| keys.join(crate::derived::CA_ROOT_FILE).is_file())
             .cloned()
             .unwrap_or_else(|| self.shared_keys())
+    }
+
+    /// The machine's configuration as its project assembles it, before
+    /// anything binds it -- each file read once for the command
+    /// ([`Resolution`]) -- and none for a file of its own, or where its
+    /// project's files do not assemble it: its reading says why.
+    pub(crate) fn assembled(&self) -> Option<atomos_config::schema::Config> {
+        let Self::Machine {
+            project,
+            name,
+            whole,
+            ..
+        } = self
+        else {
+            return None;
+        };
+        let asked = if *whole {
+            project.machine_of_every(name)
+        } else {
+            project.machine(name)
+        };
+        asked.ok().map(|asked| asked.machine.config.into_config())
     }
 
     /// Where what is the whole instance's rather than one machine's is kept
@@ -1647,10 +1690,7 @@ pub(crate) fn checked_with(
         };
         Ok::<_, anyhow::Error>((config, referred, variables, refused))
     })?;
-    route.run(reading.inputs, || {
-        inputs::check(&config, path, place.project())
-            .or_else(|error| went_on(place.waited(error.into())))
-    })?;
+    let lacking = route.run(reading.inputs, || inputs_checked(place, &config, reading))?;
     let (secrets, unused) = route.run(reading.secrets, || {
         let project = match &read {
             Gathered::Machine(resolution, ..) => Some(resolution.project()),
@@ -1688,8 +1728,45 @@ pub(crate) fn checked_with(
             lagging: Vec::new(),
             recorded,
             refused,
+            lacking,
         },
     ))
+}
+
+/// The inputs of `config`, the machine at `place`, checked on this computer:
+/// every path it names, refused where it is not there; and, where `reading`
+/// looks for them ([`Reading::providing`]), what a build of it here would
+/// lack of what this computer provides ([`crate::build::provided`]),
+/// looked for where a build looks by default -- its programs beside this
+/// one, the machine's keys in its own of the project's keys -- for what
+/// ships.
+///
+/// # Errors
+///
+/// A path it names that is not there, where that refusal does not wait
+/// for the build ([`went_on`]), and as
+/// [`crate::build::provided::Provided::lacking`].
+fn inputs_checked(
+    place: &Place,
+    config: &atomos_config::schema::Config,
+    reading: &Reading,
+) -> Result<Vec<crate::build::provided::Lacking>, Error> {
+    inputs::check(config, place.file(), place.project())
+        .or_else(|error| went_on(place.waited(error.into())))?;
+    if !reading.provided {
+        return Ok(Vec::new());
+    }
+    let registry = atomos_modules::registry().context("building the module registry")?;
+    crate::build::provided::Provided::of(
+        place,
+        config,
+        &registry,
+        (
+            &crate::program::Where::default(),
+            crate::program::Wanted::WhatShips,
+        ),
+    )
+    .lacking()
 }
 
 /// What is asked of a configuration once it reads, whichever way it was

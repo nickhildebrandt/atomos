@@ -340,20 +340,13 @@ fn an_authority_or_a_file_that_is_not_the_one_the_vault_holds_is_refused_saying_
     // Another key in its place: the image would trust one authority and
     // carry another's certificate. Refused, nothing issued.
     std::fs::write(&public, format!("{NEXT_KEY}\n")).expect("another key");
-    let programs = common::stand_ins_but(&at, &["atomos-init"]);
-    let (ok, said) = run(
-        &at,
-        &[
-            "--yes",
-            "build",
-            "gw.atomos.yaml",
-            "--programs",
-            &programs,
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
+    let mut arguments = vec![
+        "--yes".to_owned(),
+        "build".to_owned(),
+        "gw.atomos.yaml".to_owned(),
+    ];
+    arguments.extend(common::stopping(&at, "gw.atomos.yaml"));
+    let (ok, said) = run(&at, &arguments, &[PHRASE]);
     assert!(
         !ok && said.contains("ssh-host-authority.pub is not the public half of the authority"),
         "{said}"
@@ -499,24 +492,16 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
 }
 
 /// `atomos --yes build gw.atomos.yaml` in `at` with the administrator's key
-/// at `key`: what it said -- stopped, at the latest, by the init that is not
-/// there.
+/// at `key`: what it said -- stopped, at the latest, where
+/// [`common::stopping`] stops it.
 fn built_with_the_key(at: &Path, key: &Path) -> String {
-    let programs = common::stand_ins_but(at, &["atomos-init"]);
-    let (ok, said) = run_as(
-        at,
-        key,
-        &[
-            "--yes",
-            "build",
-            "gw.atomos.yaml",
-            "--programs",
-            &programs,
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
+    let mut arguments = vec![
+        "--yes".to_owned(),
+        "build".to_owned(),
+        "gw.atomos.yaml".to_owned(),
+    ];
+    arguments.extend(common::stopping(at, "gw.atomos.yaml"));
+    let (ok, said) = run_as(at, key, &arguments, &[PHRASE]);
     assert!(!ok, "{said}");
     said
 }

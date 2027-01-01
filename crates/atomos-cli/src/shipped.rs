@@ -68,18 +68,14 @@ impl<'a> Directory<'a> {
         let directory = self.path()?;
         let Program { name, package, .. } = program;
         let path = directory.join(name);
+        let made = [(*name, Made::Built { package })];
         let binary = match std::fs::read(&path) {
             Ok(binary) => binary,
             Err(error)
                 if error.kind() == std::io::ErrorKind::NotFound
                     && path.symlink_metadata().is_err() =>
             {
-                anyhow::bail!(
-                    "{name} is not in {}, where this atomos takes its programs from \
-                     (--programs, or beside it): {}",
-                    directory.display(),
-                    advice(&directory, name, Made::Built { package })
-                );
+                anyhow::bail!("{}", not_in(&directory, name, &made));
             }
             Err(error) => {
                 return Err(error).with_context(|| format!("cannot read {}", path.display()));
@@ -90,10 +86,66 @@ impl<'a> Directory<'a> {
                 "{} is not usable: {}. It runs on the machine the image is for -- {}",
                 path.display(),
                 atomos_error::said(&error),
-                advice(&directory, name, Made::Built { package })
+                advice(&directory, &made)
             );
         }
         Ok(binary)
+    }
+
+    /// Whether `name` is in the directory: anything there by that name,
+    /// where [`Directory::program`] says none is -- a link that leads
+    /// nowhere is there, and its reader says why it cannot be read. What a
+    /// machine carries is looked for before a build begins
+    /// ([`crate::build::provided`]), and read where the build needs it,
+    /// which says whatever keeps it from being read.
+    ///
+    /// # Errors
+    ///
+    /// Where this program cannot be found, to look beside it, or the
+    /// directory cannot be looked in.
+    pub(crate) fn holds(self, name: &str) -> Result<bool, Error> {
+        let path = self.path()?.join(name);
+        match path.symlink_metadata() {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error).with_context(|| format!("cannot read {}", path.display())),
+        }
+    }
+
+    /// What is said of `programs`, which the directory does not hold
+    /// ([`Directory::holds`]): their names, the directory, and what puts
+    /// them there -- as [`Directory::program`] says one of them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Directory::holds`].
+    pub(crate) fn lacking(self, programs: &[&Program]) -> Result<String, Error> {
+        let directory = self.path()?;
+        let names: Vec<&str> = programs.iter().map(|program| program.name).collect();
+        let made: Vec<(&str, Made<'_>)> = programs
+            .iter()
+            .map(|program| {
+                (
+                    program.name,
+                    Made::Built {
+                        package: program.package,
+                    },
+                )
+            })
+            .collect();
+        Ok(not_in(&directory, &names.join(", "), &made))
+    }
+
+    /// What is said of the atomos Manual ([`MANUAL`]) or the atomos Desktop
+    /// ([`DESKTOP`]), `tree`, which the directory does not hold: its name,
+    /// `called`, the directory, and what lays it there.
+    ///
+    /// # Errors
+    ///
+    /// As [`Directory::holds`].
+    pub(crate) fn lacking_tree(self, tree: &str, called: &str) -> Result<String, Error> {
+        let directory = self.path()?;
+        Ok(not_in(&directory, called, &[(tree, Made::ByTheBuild)]))
     }
 
     /// What each of `programs` is built from, by its name: the list the
@@ -127,7 +179,7 @@ impl<'a> Directory<'a> {
                 "cannot read the atomos Manual at {}, where this atomos takes its programs from \
                  (--programs, or beside it): {}",
                 path.display(),
-                advice(&directory, MANUAL, Made::ByTheBuild)
+                advice(&directory, &[(MANUAL, Made::ByTheBuild)])
             )
         })
     }
@@ -145,7 +197,7 @@ impl<'a> Directory<'a> {
                 "cannot read the atomos Desktop at {}, where this atomos takes its programs from \
                  (--programs, or beside it): {}",
                 path.display(),
-                advice(&directory, DESKTOP, Made::ByTheBuild)
+                advice(&directory, &[(DESKTOP, Made::ByTheBuild)])
             )
         })
     }
@@ -182,29 +234,60 @@ enum Made<'a> {
     ByTheBuild,
 }
 
-/// What a working copy does to put `file` into `directory`, said where it is
-/// not there or no program: what cargo builds lands in the target's profile
-/// directory, so a directory named `debug` is built into without
-/// `--release`, one named `release` with it, and for any other the build is
-/// said with where its file belongs -- never advice that builds into a
-/// directory atomos does not read, and the same refusal again.
-fn advice(directory: &Path, file: &str, made: Made<'_>) -> String {
+/// What is said of the files `made`, which `directory` does not hold,
+/// called `subject`: that they are not there, where atomos looks for them,
+/// and what puts them there ([`advice`]).
+fn not_in(directory: &Path, subject: &str, made: &[(&str, Made<'_>)]) -> String {
+    format!(
+        "{subject} {} not in {}, where this atomos takes its programs from (--programs, or \
+         beside it): {}",
+        if made.len() == 1 { "is" } else { "are" },
+        directory.display(),
+        advice(directory, made)
+    )
+}
+
+/// What a working copy does to put the files `made` into `directory`, said
+/// where they are not there or no program: what cargo builds lands in the
+/// target's profile directory, so a directory named `debug` is built into
+/// without `--release`, each program by its package, one named `release`
+/// with it, and for any other the build is said with where each file
+/// belongs -- never advice that builds into a directory atomos does not
+/// read, and the same refusal again.
+fn advice(directory: &Path, made: &[(&str, Made<'_>)]) -> String {
     let profile = directory.file_name().and_then(std::ffi::OsStr::to_str);
-    let into = directory.display();
-    match (made, profile) {
-        (Made::Built { package }, Some("debug")) => {
+    let them = if made.len() == 1 { "it" } else { "them" };
+    // Each program's package, where every file is a program: cargo builds
+    // nothing else of them into `debug`.
+    let packages: Option<Vec<String>> = made
+        .iter()
+        .map(|(_, made)| match made {
+            Made::Built { package } => Some(format!("-p {package}")),
+            Made::ByTheBuild => None,
+        })
+        .collect();
+    match (packages, profile) {
+        (Some(packages), Some("debug")) => format!(
+            "a working copy builds {them} into its target/debug with `cargo build {}`",
+            packages.join(" ")
+        ),
+        (_, Some("release")) => format!(
+            "a working copy builds {them} into its target/release with `{}`",
+            atomos_programs::BUILT_BY
+        ),
+        _ => {
+            let files: Vec<String> = made
+                .iter()
+                .map(|(file, _)| format!("target/release/{file}"))
+                .collect();
             format!(
-                "a working copy builds it into its target/debug with `cargo build -p {package}`"
+                "a working copy builds {them} with `{}`, and {} {} into {}",
+                atomos_programs::BUILT_BY,
+                files.join(", "),
+                if made.len() == 1 { "belongs" } else { "belong" },
+                directory.display()
             )
         }
-        (Made::Built { .. } | Made::ByTheBuild, Some("release")) => format!(
-            "a working copy builds it into its target/release with `{}`",
-            atomos_programs::BUILT_BY
-        ),
-        (Made::Built { .. } | Made::ByTheBuild, _) => format!(
-            "a working copy builds it with `{}`, and target/release/{file} belongs into {into}",
-            atomos_programs::BUILT_BY
-        ),
     }
 }
 
@@ -287,7 +370,7 @@ mod tests {
             package: "atomos-time",
         };
         assert_eq!(
-            advice(Path::new("/w/target/debug"), "atomos-time", program),
+            advice(Path::new("/w/target/debug"), &[("atomos-time", program)]),
             "a working copy builds it into its target/debug with `cargo build -p atomos-time`"
         );
         // A release's program, the Desktop's tree and the Manual are
@@ -302,11 +385,11 @@ mod tests {
             (MANUAL, Made::ByTheBuild),
         ] {
             assert_eq!(
-                advice(Path::new("/w/target/release"), file, made),
+                advice(Path::new("/w/target/release"), &[(file, made)]),
                 format!("a working copy builds it into its target/release with `{built}`")
             );
             assert_eq!(
-                advice(Path::new("/srv/programs"), file, made),
+                advice(Path::new("/srv/programs"), &[(file, made)]),
                 format!(
                     "a working copy builds it with `{built}`, and target/release/{file} \
                      belongs into /srv/programs"
@@ -314,11 +397,98 @@ mod tests {
             );
         }
         assert_eq!(
-            advice(Path::new("/w/target/debug"), MANUAL, Made::ByTheBuild),
+            advice(Path::new("/w/target/debug"), &[(MANUAL, Made::ByTheBuild)]),
             format!(
                 "a working copy builds it with `{built}`, and target/release/{MANUAL} belongs \
                  into /w/target/debug"
             )
+        );
+        // Several at once: each program's package into `debug`, and each
+        // file where it belongs anywhere else.
+        let init = Made::Built {
+            package: "atomos-init",
+        };
+        let several = [("atomos-init", init), ("atomos-time", program)];
+        assert_eq!(
+            advice(Path::new("/w/target/debug"), &several),
+            "a working copy builds them into its target/debug with `cargo build -p atomos-init \
+             -p atomos-time`"
+        );
+        assert_eq!(
+            advice(Path::new("/w/target/release"), &several),
+            format!("a working copy builds them into its target/release with `{built}`")
+        );
+        assert_eq!(
+            advice(Path::new("/srv/programs"), &several),
+            format!(
+                "a working copy builds them with `{built}`, and target/release/atomos-init, \
+                 target/release/atomos-time belong into /srv/programs"
+            )
+        );
+    }
+
+    /// Verifies: REQ-BUILD-801. Technique: partition -- a file there, a
+    /// link there that leads to one, one that leads nowhere, one not there,
+    /// a directory that is a file; one missing, several; the Manual.
+    /// Oracle: the directory as laid, and the sentences of
+    /// [`Directory::program`], the reader.
+    #[test]
+    fn what_the_directory_lacks_is_said_by_name_with_what_puts_it_there() {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = laid(at.path(), &[&INIT]);
+        let programs = Directory::named(&directory);
+        assert!(programs.holds(INIT.name).expect("looked for"));
+        assert!(!programs.holds(TIME.name).expect("looked for"));
+        assert_eq!(
+            programs.lacking(&[&TIME]).expect("said"),
+            format!("{:#}", programs.program(&TIME).expect_err("not there"))
+        );
+        assert_eq!(
+            programs.lacking(&[&TIME, &TESTD]).expect("said"),
+            format!(
+                "atomos-time, atomos-testd are not in {0}, where this atomos takes its \
+                 programs from (--programs, or beside it): a working copy builds them with \
+                 `{1}`, and target/release/atomos-time, target/release/atomos-testd belong \
+                 into {0}",
+                directory.display(),
+                atomos_programs::BUILT_BY
+            )
+        );
+        assert_eq!(
+            programs
+                .lacking_tree(MANUAL, "the atomos Manual")
+                .expect("said"),
+            format!(
+                "the atomos Manual is not in {0}, where this atomos takes its programs from \
+                 (--programs, or beside it): a working copy builds it with `{1}`, and \
+                 target/release/{MANUAL} belongs into {0}",
+                directory.display(),
+                atomos_programs::BUILT_BY
+            )
+        );
+        // A link that leads nowhere is there, for its reader to say it
+        // cannot be read.
+        let gone = atomos_testkit::programs::laid(
+            &at.path().join("gone"),
+            [(INIT.name, at.path().join("nothing").as_path())],
+        );
+        assert!(
+            Directory::named(&gone)
+                .holds(INIT.name)
+                .expect("looked for")
+        );
+        // A directory that is a file cannot be looked in.
+        let file = at.path().join("a-file");
+        std::fs::write(&file, "").expect("a file");
+        let said = format!(
+            "{:#}",
+            Directory::named(&file)
+                .holds(INIT.name)
+                .expect_err("no directory")
+        );
+        assert!(
+            said.starts_with(&format!("cannot read {}: ", file.join(INIT.name).display())),
+            "{said}"
         );
     }
 

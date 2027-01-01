@@ -336,7 +336,7 @@ fn run(block: &Block) -> Vec<String> {
         // What the reader types where a command asks: the passphrase of
         // their administrator key, which init made under it, and the words
         // of a recovery key the command makes, back from their paper.
-        let mut command = reader(common::released::alone(), &project, &home)
+        let mut command = reader(common::released::installed(), &project, &home)
             .args(arguments)
             .stdin(format!("{PASSPHRASE}\n"))
             .timeout(Timeout::Start);
@@ -861,7 +861,7 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
         "--title",
         "My first atomos image",
     ];
-    let ran = reader(common::released::alone(), &project, directory.path())
+    let ran = reader(common::released::installed(), &project, directory.path())
         .args(arguments)
         .stdin(format!("{PASSPHRASE}\n{PASSPHRASE}\n"))
         .answering(

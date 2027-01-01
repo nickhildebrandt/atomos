@@ -42,20 +42,17 @@ Correct what the error names, then check the configuration with
 atomos puts programs of its own into every image, `atomos-init` among
 them, and takes them from the directory it is installed in, where its
 package puts them beside it. An `atomos` that is not installed from a
-release's package has none beside it, and its build stops once the
-configuration is checked, before it fetches anything, naming the first
-program it did not find. Here, with `--programs` naming a directory that
-does not hold them:
+release's package has none beside it, and its build stops before its
+first step, before it asks for anything or writes anything, naming every
+program it does not find for every machine it builds. Here, with
+`--programs` naming a directory that does not hold them:
 
 ```console
 $ atomos build --programs elsewhere
 ? failed
 note: an atomos image carries the proprietary parts its hardware needs -- processor microcode, firmware, codecs under patent pools -- and building one agrees to their terms: manual/src/concepts/what-is-not-free.md
- ✓ [1] Read configuration and resolve variables [..] s
- ✓ [2] Check schema and coherence [..] s
- ✓ [3] Check build inputs on this machine [..] s
- ✓ [4] Check secret references against the vault [..] s
-error: atomos-node-health is not in elsewhere, where this atomos takes its programs from (--programs, or beside it): a working copy builds it with `cargo xtask build programs`, and target/release/atomos-node-health belongs into elsewhere
+error: what the build needs is not all there, and nothing is built, brought up to date or collected until it is:
+    first-image: atomos-init, atomos-node-health, atomos-setup, atomos-power, atomos-node, atomos-time, atomos-update, atomos-trial-generator are not in elsewhere, where this atomos takes its programs from (--programs, or beside it): a working copy builds them with `cargo xtask build programs`, and target/release/atomos-init, target/release/atomos-node-health, target/release/atomos-setup, target/release/atomos-power, target/release/atomos-node, target/release/atomos-time, target/release/atomos-update, target/release/atomos-trial-generator belong into elsewhere
 ```
 
 The advice after the colon is for a working copy of atomos's source. For

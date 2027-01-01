@@ -701,11 +701,6 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
     );
 }
 
-/// `from` moved to `to`, where nothing is.
-fn moved(from: &Path, to: &Path) {
-    replacement::moved(Name::path(from), Name::path(to), Existing::Refused).expect("moved");
-}
-
 #[test]
 fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     let (at, name, statement) = three_granted("uncounted");
@@ -764,9 +759,9 @@ fn an_approval_is_refused_for_what_it_cannot_count_or_read() {
     );
     // Nothing published before, to count against.
     let before = to.join(&name).join("published").join("manifest.before");
-    moved(&before, &at.join("kept"));
+    common::moved(&before, &at.join("kept"));
     refused(&["--machine", &name], "nothing was published to");
-    moved(&at.join("kept"), &before);
+    common::moved(&at.join("kept"), &before);
     // A project file that does not read: no machine to look in for a
     // statement.
     let project = at.join("atomos.project.yaml");

@@ -449,7 +449,7 @@ fn image(
         return Ok(Image::default());
     };
     let route = output.route(format!("Plan {machine} from {}", place.file().display()));
-    let planned = crate::validate::read_and_planned(place, (keys, None), &route, proofs)?;
+    let planned = crate::validate::read_and_planned(place, (keys, None), (&route, false), proofs)?;
     let mut image = Image::of(
         &planned.display,
         (&planned.read.config, &planned.read.variables),

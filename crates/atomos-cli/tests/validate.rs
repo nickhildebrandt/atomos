@@ -83,15 +83,31 @@ mod formed;
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
 fn atomos() -> Run {
-    common::atomos()
-        .env(
-            "ATOMOS_ADMIN_KEY",
-            concat!(
-                env!("CARGO_TARGET_TMPDIR"),
-                "/validate-administrator/id_atomos"
-            ),
-        )
-        .timeout(Timeout::Start)
+    validating(common::atomos())
+}
+
+/// [`atomos`] as a release installs it ([`common::released::installed`]):
+/// what a golden copy of what `validate` says holds, as a person who
+/// installed atomos reads it -- no program of atomos's own lacking beside
+/// it, whose directory is another in every checkout.
+fn as_installed() -> Run {
+    validating(
+        Run::new(common::released::installed())
+            .env(atomos_testkit::run::STATE_HOME, common::state()),
+    )
+}
+
+/// `run`, its administrator key the validating tests' own, and its
+/// deadline one to start in.
+fn validating(run: Run) -> Run {
+    run.env(
+        "ATOMOS_ADMIN_KEY",
+        concat!(
+            env!("CARGO_TARGET_TMPDIR"),
+            "/validate-administrator/id_atomos"
+        ),
+    )
+    .timeout(Timeout::Start)
 }
 
 /// A project of one machine, `name`, in `at`: its file says `text`, and the
@@ -859,31 +875,26 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
     ] {
         std::fs::write(at.join(file), settings).expect("the settings");
         let given = ["--settings".to_owned(), "gw.settings.yaml".to_owned()];
-        // Every program its modules may run, and the init not there: a
-        // build that passed the binding stops at it, before it fetches.
-        let programs = common::stand_ins_but(at, &["atomos-init"]);
+        // Every program it reads and the keys it signs with, its init a
+        // link that leads nowhere: a build that passed the binding stops
+        // there, before it fetches.
         let (built, by_the_build, whole) = said(
-            [
-                "--yes",
-                "build",
-                "gw.atomos.yaml",
-                "--programs",
-                &programs,
-                "--cache",
-                "cache",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .chain(given.clone())
-            .collect(),
+            ["--yes", "build", "gw.atomos.yaml"]
+                .into_iter()
+                .map(str::to_owned)
+                .chain(common::stopping(at, "gw.atomos.yaml"))
+                .chain(given.clone())
+                .collect(),
         );
         assert!(!built, "{case}: {whole}");
         assert!(!at.join("cache").exists(), "{case}: fetched: {whole}");
         assert!(!by_the_build.is_empty(), "{case}: no refusal: {whole}");
-        // Refused by the binding, not where a build stops later on without
-        // its init.
+        // Refused by the binding, not where a build stops later on, at its
+        // init.
         assert!(
-            !by_the_build.iter().any(|line| line.contains("not-there")),
+            !by_the_build
+                .iter()
+                .any(|line| line.contains(common::STOPPED)),
             "{case}: the build went past the binding: {whole}"
         );
         assert!(

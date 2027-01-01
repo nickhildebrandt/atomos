@@ -2424,6 +2424,12 @@ fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_
     .expect("written");
     let assigned = crate::assignment::alone(&place, Some(&settings)).expect("it names gw");
     let into = project.at.join("built");
+    // The machine's PCR policy keys, which a build looks for before it
+    // binds anything (REQ-BUILD-801): stand-ins, as it stops before it
+    // reads one.
+    for file in crate::material::PCR_POLICY_KEYS {
+        crate::material::keep_file(&keys, file, "a stand-in", 0o600).expect("laid");
+    }
     // The programs its modules run -- the keyring of a vault that opens
     // at boot among them -- read before anything else: one stand-in for
     // each, as the build stops first -- a static program for x86-64
