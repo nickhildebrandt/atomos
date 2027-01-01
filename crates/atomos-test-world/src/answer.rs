@@ -53,6 +53,11 @@ pub const PREFIX: &str = "TESTD ";
 /// The word the prober says after [`PREFIX`], before its verdict.
 pub const PROBED: &str = "probed ";
 
+/// What a test daemon's summary of a round begins with, wherever a line
+/// puts it (`docs/boot/testd.md`, "What it says"): a daemon that said it
+/// answered its round.
+pub const SUMMARY: &str = "TESTD summary ";
+
 /// The word `atomos test` says after [`PREFIX`], before the verdict of a
 /// claim it answers itself.
 pub const RUN: &str = "run ";

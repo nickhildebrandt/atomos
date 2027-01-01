@@ -12,14 +12,36 @@
 //! - [`KEPT_TRANSCRIPTS`]: what each machine's test daemon said, its
 //!   transcript, a file a machine;
 //! - [`KEPT_JOURNALS`]: the journals of a failed test's machines;
-//! - [`LEFT_OUT`]: what the record does not keep, a line each, and why.
+//! - [`STARTS`]: where each start of its machines begins -- which machine,
+//!   which of its starts, how it began, when by the host's clock, and the
+//!   console and transcript it is in -- a [`Start`] a line;
+//! - [`CLAIMS`]: every answer its machines' daemons and probers said, each
+//!   placed into the start it was said in, a [`Claim`] a line;
+//! - [`LEFT_OUT`]: what the record does not keep, a line each, and why;
+//! - [`KEPT_VERSION`]: the record's [`VERSION`], what its layout and the
+//!   form of each of its files are.
 //!
 //! atomos-testkit's harness writes it, where the CI's driver names the
 //! directory of its run's records in [`RECORDS`], and the driver's time
 //! judge and effect stage read it: one definition for the writer and the
-//! readers, so that neither holds a copy of the other's names.
+//! readers, so that neither holds a copy of the other's names. Its starts
+//! and claims are written by their types' one writer and read by [`Kept`],
+//! the one reader, which hands each start its claims.
+//!
+//! A machine's consoles are shared by its starts -- a reset or a restart
+//! of its own goes on in the console it was in -- and its daemon's
+//! transcript by all of them, appended to from each: a line of either is
+//! placed into a boot only by where its start began. The harness alone
+//! knows that, as it starts the machine, and says it in [`STARTS`]; a
+//! reader never counts a kernel's restarts to guess it.
+
+mod kept;
+mod started;
 
 use std::path::{Path, PathBuf};
+
+pub use kept::{Claim, Kept, Place, Unread};
+pub use started::{Began, Start, Unwritten};
 
 /// What the CI's driver names the directory of its run's records in,
 /// where a test's evidence is kept as the run's: the one place the driver,
@@ -52,6 +74,25 @@ pub const KEPT_JOURNALS: &str = "journals";
 
 /// What the evidence does not keep, and why.
 pub const LEFT_OUT: &str = "left-out";
+
+/// Where each start of its machines begins, in its evidence: a [`Start`]
+/// a line.
+pub const STARTS: &str = "starts";
+
+/// Every answer its machines' daemons and probers said, in its evidence: a
+/// [`Claim`] a line.
+pub const CLAIMS: &str = "claims";
+
+/// The record's version, in its evidence: [`VERSION`] and a line feed.
+pub const KEPT_VERSION: &str = "version";
+
+/// The version of the record's layout and of its files' forms, moved with
+/// every change of either: 2 since each start of a machine is said in
+/// [`STARTS`] and each claim placed into its start. A reader reads its own
+/// version alone, and refuses every other (decision 0082): the first form,
+/// which said no version and kept a machine's claims unplaced, is read by
+/// none.
+pub const VERSION: u32 = 2;
 
 /// How the line a kept console holds where the evidence cut it begins:
 /// what stands before it is the console's head, what after it its tail.
@@ -121,6 +162,31 @@ impl Evidence {
     pub fn left_out(&self) -> PathBuf {
         self.directory.join(LEFT_OUT)
     }
+
+    /// Where each start of its machines begins.
+    #[must_use]
+    pub fn starts(&self) -> PathBuf {
+        self.directory.join(STARTS)
+    }
+
+    /// Its machines' claims, each placed into its start.
+    #[must_use]
+    pub fn claims(&self) -> PathBuf {
+        self.directory.join(CLAIMS)
+    }
+
+    /// Its version.
+    #[must_use]
+    pub fn version(&self) -> PathBuf {
+        self.directory.join(KEPT_VERSION)
+    }
+}
+
+/// What a record's [`KEPT_VERSION`] holds: its [`VERSION`] and a line
+/// feed.
+#[must_use]
+pub fn version_kept() -> String {
+    format!("{VERSION}\n")
 }
 
 /// What a span of a QEMU test's time was spent on: the phase its event
@@ -208,6 +274,10 @@ mod tests {
         );
         assert_eq!(evidence.journals(), Path::new("/r/qemu/a_test/journals"));
         assert_eq!(evidence.left_out(), Path::new("/r/qemu/a_test/left-out"));
+        assert_eq!(evidence.starts(), Path::new("/r/qemu/a_test/starts"));
+        assert_eq!(evidence.claims(), Path::new("/r/qemu/a_test/claims"));
+        assert_eq!(evidence.version(), Path::new("/r/qemu/a_test/version"));
+        assert_eq!(super::version_kept(), "2\n");
     }
 
     #[test]
