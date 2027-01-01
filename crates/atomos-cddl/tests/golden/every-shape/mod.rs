@@ -12,8 +12,8 @@ mod codec;
 /// the first message each side sends, and the only one it reads before
 /// it has compared it with its own.
 pub const SCHEMA_DIGEST: [u8; 16] = [
-    0x0a, 0xcb, 0x96, 0x80, 0x7e, 0xdd, 0x93, 0xcc,
-    0xf6, 0xc9, 0xc9, 0x13, 0xb1, 0x87, 0xa2, 0xd5,
+    0x7b, 0x2a, 0xbd, 0x65, 0x81, 0x31, 0x93, 0x0a,
+    0x72, 0xbc, 0x4e, 0x5e, 0x90, 0xa8, 0x24, 0xa4,
 ];
 
 /// The most bytes one message takes, encoded: one record of the seam's
@@ -21,7 +21,7 @@ pub const SCHEMA_DIGEST: [u8; 16] = [
 pub const MOST_MESSAGE: usize = 65_536;
 
 /// What one side says.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Message {
     /// [`Ping`].
     Ping(Ping),
@@ -32,7 +32,11 @@ pub enum Message {
     /// [`Whole`].
     Whole(Whole),
     /// [`Login`].
-    Login(Login),
+    Login(Box<Login>),
+    /// [`Keep`].
+    Keep(Keep),
+    /// [`Printed`].
+    Printed(Printed),
 }
 
 /// A ping, its kind 0.
@@ -58,9 +62,9 @@ pub struct Every {
     /// Its `flag`.
     pub flag: bool,
     /// Its `name`.
-    pub name: String,
+    pub name: crate::wire::Personal<String>,
     /// Its `blob`.
-    pub blob: Vec<u8>,
+    pub blob: crate::wire::Personal<Vec<u8>>,
     /// Its `file`.
     pub file: crate::wire::SealedFile,
     /// Its `files`.
@@ -70,9 +74,9 @@ pub struct Every {
     /// Its `connection`.
     pub connection: crate::wire::Socket,
     /// Its `names`.
-    pub names: Vec<String>,
+    pub names: Vec<crate::wire::Personal<String>>,
     /// Its `maybe-name`.
-    pub maybe_name: Option<String>,
+    pub maybe_name: Option<crate::wire::Personal<String>>,
     /// Its `colour`.
     pub colour: Colour,
     /// Its `maybe-colour`.
@@ -141,34 +145,57 @@ pub enum Colour {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Big {
     /// Its `a`.
-    pub a: String,
+    pub a: crate::wire::Personal<String>,
     /// Its `b`.
-    pub b: String,
+    pub b: crate::wire::Personal<String>,
     /// Its `c`.
-    pub c: String,
+    pub c: crate::wire::Personal<String>,
     /// Its `d`.
-    pub d: String,
+    pub d: crate::wire::Personal<String>,
     /// Its `fifth`.
-    pub fifth: String,
+    pub fifth: crate::wire::Personal<String>,
 }
 
-/// A secret beside a name: its Debug withholds it.
-#[derive(Clone, PartialEq, Eq)]
+/// A secret beside a person's name: alone, as an optional and in a list.
+#[derive(Debug)]
 pub struct Login {
     /// Its `user`.
-    pub user: String,
+    pub user: crate::wire::Personal<String>,
     /// Its `password`.
-    pub password: String,
+    /// A secret: wipe it when it goes; never print or log it.
+    pub password: atomos_secret::SecretString,
+    /// Its `maybe-password`.
+    /// A secret: wipe it when it goes; never print or log it.
+    pub maybe_password: Option<atomos_secret::SecretString>,
+    /// Its `passwords`.
+    /// A secret: wipe it when it goes; never print or log it.
+    pub passwords: Vec<atomos_secret::SecretString>,
 }
 
-impl std::fmt::Debug for Login {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Login")
-            .field("user", &self.user)
-            .field("password", &"<withheld>")
-            .finish()
-    }
+/// A login kept, whose secret is held through its member's record.
+#[derive(Debug)]
+pub struct Keep {
+    /// Its `login`.
+    pub login: Stored,
+}
+
+/// A stored secret.
+#[derive(Debug)]
+pub struct Stored {
+    /// The password kept, documented: the note follows its words.
+    /// A secret: wipe it when it goes; never print or log it.
+    pub password: atomos_secret::SecretString,
+}
+
+/// What is printed whole, as the options name its rules public.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Printed {
+    /// Its `version`.
+    pub version: String,
+    /// Its `digest`.
+    pub digest: Vec<u8>,
+    /// Its `versions`.
+    pub versions: Vec<String>,
 }
 
 #[cfg(test)]

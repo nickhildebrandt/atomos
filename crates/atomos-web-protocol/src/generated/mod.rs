@@ -12,8 +12,8 @@ mod codec;
 /// the first message each side sends, and the only one it reads before
 /// it has compared it with its own.
 pub const SCHEMA_DIGEST: [u8; 16] = [
-    0x0d, 0x0d, 0x16, 0xd6, 0xea, 0x90, 0xf6, 0xe9,
-    0xfe, 0xa0, 0x77, 0x3d, 0x9a, 0x9a, 0xe7, 0xc9,
+    0xcf, 0x0d, 0x11, 0xec, 0x03, 0x09, 0x90, 0x8d,
+    0xb3, 0x05, 0xe8, 0x6b, 0x15, 0x4d, 0x32, 0x35,
 ];
 
 /// The most bytes one message takes, encoded: one record of the seam's
@@ -21,7 +21,7 @@ pub const SCHEMA_DIGEST: [u8; 16] = [
 pub const MOST_MESSAGE: usize = 65_536;
 
 /// What the surface says to the engine host.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum Command {
     /// [`HelloEngine`].
     HelloEngine(HelloEngine),
@@ -254,7 +254,7 @@ pub struct PrivateProfile;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppProfile {
     /// Its `app`.
-    pub app: String,
+    pub app: crate::wire::Personal<String>,
 }
 
 /// Open a profile: a browser context of the engine.
@@ -299,7 +299,7 @@ pub struct BlankStart;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadStart {
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
 }
 
 /// A history restored (content's `NavigationController::Restore`): a
@@ -387,7 +387,7 @@ pub struct Load {
     /// Its `tab`.
     pub tab: u32,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `transition`.
     pub transition: Transition,
 }
@@ -437,7 +437,7 @@ pub struct Prerender {
     /// Its `tab`.
     pub tab: u32,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
 }
 
 /// Open a connection to an origin before it is asked for.
@@ -446,7 +446,7 @@ pub struct Preconnect {
     /// Its `profile`.
     pub profile: u16,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
 }
 
 /// Ask whether text typed into the address field is a URL or a search
@@ -457,7 +457,7 @@ pub struct ClassifyInput {
     /// Its `request`.
     pub request: u64,
     /// Its `text`.
-    pub text: String,
+    pub text: crate::wire::Personal<String>,
 }
 
 /// Ask for a URL's display form, its IDN spoofing checked
@@ -467,7 +467,7 @@ pub struct FormatUrl {
     /// Its `request`.
     pub request: u64,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
 }
 
 /// Find text in the page; `find-result` answers, once or more.
@@ -478,7 +478,7 @@ pub struct Find {
     /// Its `request`.
     pub request: u64,
     /// Its `text`.
-    pub text: String,
+    pub text: crate::wire::Personal<String>,
     /// Its `forward`.
     pub forward: bool,
     /// Its `match-case`.
@@ -645,30 +645,21 @@ pub struct DialogAnswer {
     /// Its `accepted`.
     pub accepted: bool,
     /// Its `text`.
-    pub text: Option<String>,
+    pub text: Option<crate::wire::Personal<String>>,
 }
 
 /// A user name and its password.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Credentials {
     /// Its `user`.
-    pub user: String,
+    pub user: crate::wire::Personal<String>,
     /// Its `password`.
-    pub password: String,
-}
-
-impl std::fmt::Debug for Credentials {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Credentials")
-            .field("user", &self.user)
-            .field("password", &"<withheld>")
-            .finish()
-    }
+    /// A secret: wipe it when it goes; never print or log it.
+    pub password: atomos_secret::SecretString,
 }
 
 /// Answer an `http-auth`: the credentials, or none to cancel.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct AuthAnswer {
     /// Its `request`.
     pub request: u64,
@@ -692,7 +683,7 @@ pub struct FileChoice {
     /// Its `request`.
     pub request: u64,
     /// Its `files`.
-    pub files: Vec<String>,
+    pub files: Vec<crate::wire::Personal<String>>,
 }
 
 /// Answer a `download-started`: where the download goes, or none to
@@ -702,11 +693,11 @@ pub struct DownloadTarget {
     /// Its `request`.
     pub request: u64,
     /// Its `path`.
-    pub path: Option<String>,
+    pub path: Option<crate::wire::Personal<String>>,
 }
 
 /// The person's answer to an authenticator's prompt.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum WebauthnReply {
     /// [`WebauthnPin`].
     WebauthnPin(WebauthnPin),
@@ -716,21 +707,12 @@ pub enum WebauthnReply {
     WebauthnCancel(WebauthnCancel),
 }
 
-/// A PIN, as CTAP 2.1 bounds one: 4 to 63 bytes. A secret: its name says
-/// so, and the generator holds every text of the record to saying it.
-#[derive(Clone, PartialEq, Eq)]
+/// The authenticator's PIN.
+#[derive(Debug)]
 pub struct WebauthnPin {
-    /// Its `secret`.
-    pub secret: String,
-}
-
-impl std::fmt::Debug for WebauthnPin {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("WebauthnPin")
-            .field("secret", &"<withheld>")
-            .finish()
-    }
+    /// Its `pin`.
+    /// A secret: wipe it when it goes; never print or log it.
+    pub pin: atomos_secret::SecretString,
 }
 
 /// An account of the ones offered, by its place in their list.
@@ -745,7 +727,7 @@ pub struct WebauthnAccount {
 pub struct WebauthnCancel;
 
 /// Answer a `webauthn-request`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct WebauthnAnswer {
     /// Its `request`.
     pub request: u64,
@@ -848,7 +830,7 @@ pub struct SiteSettings {
     /// Its `profile`.
     pub profile: u16,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `permissions`.
     pub permissions: Vec<PermissionSetting>,
 }
@@ -867,7 +849,7 @@ pub struct FilterSiteSwitch {
     /// Its `profile`.
     pub profile: u16,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `filtering`.
     pub filtering: bool,
 }
@@ -885,7 +867,7 @@ pub struct HttpsException {
     /// Its `profile`.
     pub profile: u16,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `excepted`.
     pub excepted: bool,
 }
@@ -896,9 +878,9 @@ pub struct HttpsException {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetworkSettings {
     /// Its `proxy`.
-    pub proxy: Option<String>,
+    pub proxy: Option<crate::wire::Personal<String>>,
     /// Its `resolver`.
-    pub resolver: Option<String>,
+    pub resolver: Option<crate::wire::Personal<String>>,
     /// Its `anchors`.
     pub anchors: Option<crate::wire::SealedFile>,
 }
@@ -912,30 +894,19 @@ pub struct PkiMetadata {
 }
 
 /// A form field's value to fill: the field as the agent's report numbered
-/// it, and its value, a secret where the field is a password -- the
-/// password manager's: its name says so, and the generator holds every
-/// text of the record to saying it.
-#[derive(Clone, PartialEq, Eq)]
+/// it, and its value.
+#[derive(Debug)]
 pub struct FieldValue {
     /// Its `field`.
     pub field: u32,
-    /// Its `secret`.
-    pub secret: String,
-}
-
-impl std::fmt::Debug for FieldValue {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("FieldValue")
-            .field("field", &self.field)
-            .field("secret", &"<withheld>")
-            .finish()
-    }
+    /// Its `value`.
+    /// A secret: wipe it when it goes; never print or log it.
+    pub value: atomos_secret::SecretString,
 }
 
 /// Fill fields of a frame, only while its committed origin is `origin`;
 /// `filled` answers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Fill {
     /// Its `request`.
     pub request: u64,
@@ -944,7 +915,7 @@ pub struct Fill {
     /// Its `frame`.
     pub frame: u64,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `fields`.
     pub fields: Vec<FieldValue>,
 }
@@ -976,7 +947,7 @@ pub struct NavigationStarted {
     /// Its `navigation`.
     pub navigation: u64,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `renderer-initiated`.
     pub renderer_initiated: bool,
 }
@@ -989,7 +960,7 @@ pub struct NavigationRedirected {
     /// Its `navigation`.
     pub navigation: u64,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
 }
 
 /// How safe a committed page's connection is.
@@ -1016,9 +987,9 @@ pub struct NavigationCommitted {
     /// Its `navigation`.
     pub navigation: u64,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `entry`.
     pub entry: u8,
     /// Its `entries`.
@@ -1039,7 +1010,7 @@ pub struct NavigationFailed {
     /// Its `navigation`.
     pub navigation: u64,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `net-error`.
     pub net_error: i64,
 }
@@ -1050,7 +1021,7 @@ pub struct TitleChanged {
     /// Its `tab`.
     pub tab: u32,
     /// Its `title`.
-    pub title: String,
+    pub title: crate::wire::Personal<String>,
 }
 
 /// The page's icon changed: its picture (PNG) in a sealed memory file, or
@@ -1094,11 +1065,11 @@ pub struct AudibleChanged {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MediaMetadata {
     /// Its `title`.
-    pub title: String,
+    pub title: crate::wire::Personal<String>,
     /// Its `artist`.
-    pub artist: String,
+    pub artist: crate::wire::Personal<String>,
     /// Its `album`.
-    pub album: String,
+    pub album: crate::wire::Personal<String>,
 }
 
 /// Whether a media session plays.
@@ -1178,7 +1149,7 @@ pub struct PopupBlocked {
     /// Its `tab`.
     pub tab: u32,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
 }
 
 /// Why a site is dangerous.
@@ -1200,7 +1171,7 @@ pub struct DangerousPage {
     /// Its `tab`.
     pub tab: u32,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `threat`.
     pub threat: Threat,
 }
@@ -1211,7 +1182,7 @@ pub struct HttpsFallback {
     /// Its `tab`.
     pub tab: u32,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
 }
 
 /// A site asks for a permission; `permission-answer` answers.
@@ -1224,7 +1195,7 @@ pub struct PermissionRequest {
     /// Its `tab`.
     pub tab: u32,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `permission`.
     pub permission: PermissionKind,
 }
@@ -1252,13 +1223,13 @@ pub struct JavascriptDialog {
     /// Its `tab`.
     pub tab: u32,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `dialog`.
     pub dialog: DialogKind,
     /// Its `message`.
-    pub message: String,
+    pub message: crate::wire::Personal<String>,
     /// Its `default-text`.
-    pub default_text: String,
+    pub default_text: crate::wire::Personal<String>,
 }
 
 /// A site or a proxy asks for credentials; `auth-answer` answers.
@@ -1271,9 +1242,9 @@ pub struct HttpAuth {
     /// Its `tab`.
     pub tab: u32,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `realm`.
-    pub realm: String,
+    pub realm: crate::wire::Personal<String>,
     /// Its `proxy`.
     pub proxy: bool,
 }
@@ -1289,7 +1260,7 @@ pub struct CertificateProblem {
     /// Its `tab`.
     pub tab: u32,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `net-error`.
     pub net_error: i64,
     /// Its `certificates`.
@@ -1319,9 +1290,9 @@ pub struct FileChooser {
     /// Its `mode`.
     pub mode: ChooserMode,
     /// Its `accept`.
-    pub accept: Vec<String>,
+    pub accept: Vec<crate::wire::Personal<String>>,
     /// Its `default-name`.
-    pub default_name: String,
+    pub default_name: crate::wire::Personal<String>,
 }
 
 /// What the context menu was opened on.
@@ -1353,13 +1324,13 @@ pub struct ContextMenu {
     /// Its `y`.
     pub y: i64,
     /// Its `link`.
-    pub link: Option<String>,
+    pub link: Option<crate::wire::Personal<String>>,
     /// Its `source`.
-    pub source: Option<String>,
+    pub source: Option<crate::wire::Personal<String>>,
     /// Its `media`.
     pub media: ContextMedia,
     /// Its `selection`.
-    pub selection: String,
+    pub selection: crate::wire::Personal<String>,
     /// Its `editable`.
     pub editable: bool,
     /// Its `edit-flags`.
@@ -1392,11 +1363,11 @@ pub struct DownloadStarted {
     /// Its `tab`.
     pub tab: Option<u32>,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `suggested-name`.
-    pub suggested_name: String,
+    pub suggested_name: crate::wire::Personal<String>,
     /// Its `media-type`.
-    pub media_type: String,
+    pub media_type: crate::wire::Personal<String>,
     /// Its `total`.
     pub total: Option<u64>,
     /// Its `danger`.
@@ -1457,7 +1428,7 @@ pub struct NewWindowRequest {
     /// Its `opener`.
     pub opener: u32,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `disposition`.
     pub disposition: Disposition,
     /// Its `user-gesture`.
@@ -1472,17 +1443,17 @@ pub struct NotificationShow {
     /// Its `profile`.
     pub profile: u16,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `title`.
-    pub title: String,
+    pub title: crate::wire::Personal<String>,
     /// Its `body`.
-    pub body: String,
+    pub body: crate::wire::Personal<String>,
     /// Its `icon`.
     pub icon: Option<crate::wire::SealedFile>,
     /// Its `silent`.
     pub silent: bool,
     /// Its `actions`.
-    pub actions: Vec<String>,
+    pub actions: Vec<crate::wire::Personal<String>>,
 }
 
 /// Close a notification.
@@ -1514,7 +1485,7 @@ pub struct PinPrompt {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountPrompt {
     /// Its `accounts`.
-    pub accounts: Vec<String>,
+    pub accounts: Vec<crate::wire::Personal<String>>,
 }
 
 /// A touch of the authenticator.
@@ -1531,7 +1502,7 @@ pub struct WebauthnRequest {
     /// Its `tab`.
     pub tab: u32,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `prompt`.
     pub prompt: WebauthnPrompt,
 }
@@ -1543,7 +1514,7 @@ pub struct ExternalProtocol {
     /// Its `tab`.
     pub tab: u32,
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `user-gesture`.
     pub user_gesture: bool,
 }
@@ -1558,9 +1529,9 @@ pub struct PageAgent {
     /// Its `frame`.
     pub frame: u64,
     /// Its `origin`.
-    pub origin: String,
+    pub origin: crate::wire::Personal<String>,
     /// Its `top-origin`.
-    pub top_origin: String,
+    pub top_origin: crate::wire::Personal<String>,
     /// Its `report`.
     pub report: crate::wire::SealedFile,
 }
@@ -1571,7 +1542,7 @@ pub struct InputClassified {
     /// Its `request`.
     pub request: u64,
     /// Its `destination`.
-    pub destination: Option<String>,
+    pub destination: Option<crate::wire::Personal<String>>,
 }
 
 /// Answers `format-url`: the URL's display form.
@@ -1580,7 +1551,7 @@ pub struct UrlFormatted {
     /// Its `request`.
     pub request: u64,
     /// Its `display`.
-    pub display: String,
+    pub display: crate::wire::Personal<String>,
 }
 
 /// Answers `find`: the matches so far, the active one, and whether the
@@ -1665,11 +1636,11 @@ pub struct Filled {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryEntry {
     /// Its `url`.
-    pub url: String,
+    pub url: crate::wire::Personal<String>,
     /// Its `title`.
-    pub title: String,
+    pub title: crate::wire::Personal<String>,
     /// Its `page-state`.
-    pub page_state: Vec<u8>,
+    pub page_state: crate::wire::Personal<Vec<u8>>,
 }
 
 /// A tab's history, to restore: content keeps at most 50 entries

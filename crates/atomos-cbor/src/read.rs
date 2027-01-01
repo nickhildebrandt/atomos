@@ -91,11 +91,29 @@ impl Forms {
 /// order, but for a map's key equivalent to another, which is found once
 /// the map has been read.
 pub fn read(input: &[u8], admission: &Admission<'_>) -> Result<Decoded, Error> {
+    read_discarding(input, admission, &mut |_| {})
+}
+
+/// As [`read`], but each value read and then let go of where the input is
+/// refused -- the items of an array or the pairs of a map read before the
+/// fault, the whole item before trailing bytes -- is handed to `discard`
+/// before it is dropped: a caller whose input may hold a secret wipes its
+/// texts and bytes there, which no copy of the reader's outlives.
+///
+/// # Errors
+///
+/// As [`read`]'s.
+pub fn read_discarding(
+    input: &[u8],
+    admission: &Admission<'_>,
+    discard: &mut dyn FnMut(&mut Value),
+) -> Result<Decoded, Error> {
     if input.len() > admission.length {
         return Err(Error::new(admission.length, Fault::TooLong));
     }
-    let (decoded, end) = read_first(input, admission)?;
+    let (mut decoded, end) = first(input, admission, discard)?;
     if end < input.len() {
+        discard(&mut decoded.value);
         return Err(Error::new(end, Fault::TrailingBytes));
     }
     Ok(decoded)
@@ -109,6 +127,16 @@ pub fn read(input: &[u8], admission: &Admission<'_>) -> Result<Decoded, Error> {
 /// reader's; an item that would end past `admission.length` is
 /// [`Fault::TooLong`] where the input holds those bytes.
 pub fn read_first(input: &[u8], admission: &Admission<'_>) -> Result<(Decoded, usize), Error> {
+    first(input, admission, &mut |_| {})
+}
+
+/// The first item `input` holds and the offset after it, each value let go
+/// of on a refusal handed to `discard`.
+fn first(
+    input: &[u8],
+    admission: &Admission<'_>,
+    discard: &mut dyn FnMut(&mut Value),
+) -> Result<(Decoded, usize), Error> {
     let bounded = input.get(..admission.length).unwrap_or(input);
     let mut reader = Reader {
         input: bounded,
@@ -116,6 +144,7 @@ pub fn read_first(input: &[u8], admission: &Admission<'_>) -> Result<(Decoded, u
         at: 0,
         admission,
         forms: Forms::default(),
+        discard,
     };
     let value = reader.item(0)?;
     Ok((
@@ -125,6 +154,11 @@ pub fn read_first(input: &[u8], admission: &Admission<'_>) -> Result<(Decoded, u
         },
         reader.at,
     ))
+}
+
+/// The keys and values of a map's pairs as read, in their order.
+fn pair_values(pairs: Vec<(usize, Value, Value)>) -> impl Iterator<Item = Value> {
+    pairs.into_iter().flat_map(|(_, key, value)| [key, value])
 }
 
 /// An item's head (RFC 8949 section 3): where it begins, its major type,
@@ -168,9 +202,21 @@ struct Reader<'a, 'b> {
     admission: &'b Admission<'b>,
     /// The departures from each form found so far.
     forms: Forms,
+    /// What each value read is handed to before it is dropped on a
+    /// refusal.
+    discard: &'b mut dyn FnMut(&mut Value),
 }
 
 impl<'a> Reader<'a, '_> {
+    /// `error`, once each of `values` -- read, and let go of by the
+    /// refusal -- has been handed to the caller's discarding.
+    fn discarded(&mut self, values: impl IntoIterator<Item = Value>, error: Error) -> Error {
+        for mut value in values {
+            (self.discard)(&mut value);
+        }
+        error
+    }
+
     /// The error of an item that needs bytes past the end: too long where
     /// the input held them past the admitted length, else cut short.
     const fn past_end(&self) -> Error {
@@ -309,7 +355,10 @@ impl<'a> Reader<'a, '_> {
         // over. The items grow as they are read.
         let mut items = Vec::new();
         for _ in 0..head.argument {
-            items.push(self.item(level)?);
+            match self.item(level) {
+                Ok(item) => items.push(item),
+                Err(error) => return Err(self.discarded(items, error)),
+            }
         }
         Ok(Value::Array(items))
     }
@@ -321,17 +370,30 @@ impl<'a> Reader<'a, '_> {
         let mut before: Option<(usize, usize)> = None;
         for _ in 0..head.argument {
             let start = self.at;
-            let key = self.item(level)?;
-            if let Some(earlier) = before {
-                self.order(earlier, (start, self.at))?;
-            }
+            let key = match self.item(level) {
+                Ok(key) => key,
+                Err(error) => return Err(self.discarded(pair_values(pairs), error)),
+            };
+            let ordered = match before {
+                Some(earlier) => self.order(earlier, (start, self.at)),
+                None => Ok(()),
+            };
             before = Some((start, self.at));
-            let value = self.item(level)?;
-            pairs.push((start, key, value));
+            let value = ordered.and_then(|()| self.item(level));
+            match value {
+                Ok(value) => pairs.push((start, key, value)),
+                Err(error) => {
+                    let taken = pair_values(pairs).chain([key]);
+                    return Err(self.discarded(taken, error));
+                }
+            }
         }
         Map::from_pairs_read(pairs)
             .map(Value::Map)
-            .map_err(|at| Error::new(at, Fault::DuplicateKey))
+            .map_err(|(at, pairs)| {
+                let error = Error::new(at, Fault::DuplicateKey);
+                self.discarded(pair_values(pairs), error)
+            })
     }
 
     /// Holds the key encoded at `key` to come after the one encoded at

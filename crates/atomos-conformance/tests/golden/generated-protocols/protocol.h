@@ -22,8 +22,8 @@ namespace atomos::web::protocol {
 // the first message each side sends, and the only one it reads before
 // it has compared it with its own.
 inline constexpr std::array<uint8_t, 16> kSchemaDigest = {
-    0x95, 0xc3, 0x15, 0x7f, 0x87, 0x79, 0xbd, 0xe8,
-    0xb4, 0x51, 0x19, 0x59, 0xf8, 0x7c, 0xdd, 0x4e};
+    0xce, 0x1d, 0xa3, 0x8b, 0xf6, 0x02, 0x39, 0x7b,
+    0x19, 0xb7, 0x54, 0xba, 0xb4, 0xcb, 0x2a, 0x06};
 
 // The most bytes one message takes, encoded: one record of the seam's
 // socket.
@@ -72,20 +72,25 @@ struct Event {
   friend bool operator==(const Event&, const Event&) = default;
 };
 
-// A PIN.
-struct WebauthnPin {
-  // Its secret.
-  std::string secret;
+// A login.
+struct Login {
+  // Its password.
+  // A secret: wipe it when it goes; never print or log it.
+  std::string password;
+  // Its pin.
+  // A secret: wipe it when it goes; never print or log it.
+  std::string pin;
 
-  friend bool operator==(const WebauthnPin&, const WebauthnPin&) = default;
+  friend bool operator==(const Login&, const Login&) = default;
 };
 
 // A field's value.
 struct FieldValue {
   // Its field.
   uint8_t field = 0;
-  // Its secret.
-  std::string secret;
+  // Its value.
+  // A secret: wipe it when it goes; never print or log it.
+  std::string value;
 
   friend bool operator==(const FieldValue&, const FieldValue&) = default;
 };
@@ -110,10 +115,8 @@ bool Decode(base::span<const uint8_t> bytes,
             uint32_t& descriptors);
 std::optional<std::vector<uint8_t>> Encode(const Event& item);
 bool Decode(base::span<const uint8_t> bytes, Event& out, uint32_t& descriptors);
-std::optional<std::vector<uint8_t>> Encode(const WebauthnPin& item);
-bool Decode(base::span<const uint8_t> bytes,
-            WebauthnPin& out,
-            uint32_t& descriptors);
+std::optional<std::vector<uint8_t>> Encode(const Login& item);
+bool Decode(base::span<const uint8_t> bytes, Login& out, uint32_t& descriptors);
 std::optional<std::vector<uint8_t>> Encode(const FieldValue& item);
 bool Decode(base::span<const uint8_t> bytes,
             FieldValue& out,

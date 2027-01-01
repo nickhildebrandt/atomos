@@ -4,7 +4,7 @@
 ; message: the input of atomos-cddl's golden files.
 
 ; What one side says.
-message = ping / every / big / whole / login
+message = ping / every / big / whole / login / keep / printed
 
 ; A ping, its kind 0.
 ping = [0,
@@ -67,8 +67,30 @@ colour = &(
 big = [4, a: tstr .size (0..10), b: tstr .size (0..10), c: tstr .size (0..10),
   d: tstr .size (0..10), fifth: tstr .size (0..10)]
 
-; A secret beside a name: its Debug withholds it.
-login = [5, user: tstr .size (0..8), password: tstr .size (0..8)]
+; A password: a secret, as the options name its rule.
+password = tstr .size (1..8)
+
+; A secret beside a person's name: alone, as an optional and in a list.
+login = [5, user: tstr .size (0..8), password: password,
+  maybe-password: password / null, passwords: [0*2 password]]
+
+; A login kept, whose secret is held through its member's record.
+keep = [6, login: stored]
+
+; A stored secret.
+stored = [
+  ; The password kept, documented: the note follows its words.
+  password: password,
+]
+
+; What is printed whole, as the options name its rules public.
+printed = [7, version: version, digest: digest, versions: [0*2 version]]
+
+; A version.
+version = tstr .size (1..9)
+
+; A digest.
+digest = bstr .size 2
 
 ; An index into the descriptors beside a message: a sealed memory file.
 sealed-file = uint .le 252
