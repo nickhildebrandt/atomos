@@ -82,7 +82,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::flat::{self, Delimiter, Span, Stream};
-use crate::manifests::{BUILT_WITH, package_name, packages, toml_of};
+use crate::manifests::{
+    BUILT_WITH, package_name, packages, root_manifest, toml_of, workspace_dependencies,
+};
 use crate::syntax::{holds, is_rust, lexed};
 use crate::test_code::CRATES;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -1675,12 +1677,6 @@ fn admitted(
         })
 }
 
-/// The table of dependencies a workspace's manifest `workspace` gives
-/// its members to inherit: its `[workspace.dependencies]`.
-fn inherited(workspace: Option<&toml::Table>) -> Option<&toml::Table> {
-    workspace?.get("workspace")?.get("dependencies")?.as_table()
-}
-
 /// Why a secret passes through the crate whose manifest is `manifest`,
 /// under the workspace's `[workspace.dependencies]`, `inherited`, by its
 /// manifest: it is a holder, or its own code is built with one.
@@ -1713,17 +1709,10 @@ fn modules(tree: &Tree, sources: &str) -> BTreeSet<String> {
 /// derivation finds none.
 fn check_causes(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
-    let workspace = match tree
-        .file(WORKSPACE)
-        .map(|_| toml_of(tree, WORKSPACE, SECRET_ID))
-    {
-        Some(Ok(table)) => Some(table),
-        Some(Err(finding)) => {
-            findings.push(finding);
-            None
-        }
-        None => None,
-    };
+    let workspace = root_manifest(tree, SECRET_ID).unwrap_or_else(|finding| {
+        findings.push(finding);
+        None
+    });
     let mut secret = 0;
     for (path, _) in tree.under(PLACES) {
         let Some(directory) = crate::domains::in_crate(path)
@@ -1749,7 +1738,8 @@ fn check_causes(tree: &Tree) -> Vec<Finding> {
         // systemd's credentials where its text names them; a file that does
         // not lex is the reports' rule's finding, and read whole where a
         // secret passes through.
-        let Some(why) = holds_secrets(&manifest, inherited(workspace.as_ref())).or_else(|| {
+        let inherited = workspace.as_ref().and_then(workspace_dependencies);
+        let Some(why) = holds_secrets(&manifest, inherited).or_else(|| {
             files
                 .iter()
                 .any(|&(file, bytes)| {
@@ -1810,9 +1800,9 @@ mod tests {
 
     use super::{
         Form, ID, SECRET_CRATE, SECRET_ID, Shape, Source, check, check_causes, holds_secrets,
-        inherited,
     };
     use crate::Tree;
+    use crate::manifests::workspace_dependencies;
     use crate::syntax::lexed;
 
     /// The file `text`, read as the rules read one.
@@ -2229,7 +2219,7 @@ mod tests {
     fn derived(manifest: &str, sources: &[&str], workspace: &str) -> Option<String> {
         let manifest: toml::Table = manifest.parse().expect("the manifest reads");
         let workspace: toml::Table = workspace.parse().expect("the workspace reads");
-        holds_secrets(&manifest, inherited(Some(&workspace))).or_else(|| {
+        holds_secrets(&manifest, workspace_dependencies(&workspace)).or_else(|| {
             sources
                 .iter()
                 .any(|text| source(text).reads_credentials())

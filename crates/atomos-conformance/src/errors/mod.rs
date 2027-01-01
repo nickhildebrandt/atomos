@@ -43,7 +43,7 @@
 //! [`is_test`]: crate::syntax
 
 mod bindings;
-mod causes;
+pub(crate) mod causes;
 mod chains;
 mod impls;
 mod names;
