@@ -12,10 +12,16 @@ use atomos_cryptography::tls::Uninterrupted;
 
 use crate::protocol::{Answer, LARGEST, Operation, Request, Unread};
 
-/// How long the signer has to answer: a key made by a TPM, its slowest
-/// operation, takes about a second on a discrete TPM 2.0 and less on a
-/// firmware one; ten leaves room for a TPM busy with another's command.
-pub const PATIENCE: Duration = Duration::from_secs(10);
+/// How long the signer has to answer, from the connection on: its start by
+/// systemd for the socket, and the TPM's work, which its own attempts bound
+/// -- a policy session a measurement broke started again up to 30 times.
+/// At a slow start each such session took 0.28 s and the signer's start
+/// 2.3 s (QEMU `signer::` on `ce31ffc8c9a`, 2027-01-01: ten sessions in
+/// 2.85 s), so that 30 take some 8.5 s past a start; thirty seconds leave
+/// room for that, and for one caller ahead, whose own waits the signer
+/// bounds by its patience. A caller that gave up sooner would lose what
+/// the TPM did for it.
+pub const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Why no answer was read.
 #[derive(Debug, thiserror::Error)]
@@ -23,6 +29,10 @@ pub enum Error {
     /// The signer's socket could not be reached, or the connection failed.
     #[error("the signer could not be asked")]
     Unasked(#[from] std::io::Error),
+    /// The signer ended the connection without an answer: no record came,
+    /// which is no record cut short. The signer's journal says why.
+    #[error("the signer ended the connection without an answer; its journal says why")]
+    Unanswered,
     /// The request or the answer is no record of the protocol.
     #[error(transparent)]
     Unread(#[from] Unread),
@@ -33,8 +43,9 @@ pub enum Error {
 /// # Errors
 ///
 /// [`Error::Unasked`] where nothing answers there or the connection fails,
-/// or the answer takes longer than [`PATIENCE`]; [`Error::Unread`] where
-/// the answer is no record of the protocol.
+/// or the answer takes longer than [`PATIENCE`]; [`Error::Unanswered`]
+/// where the signer ended the connection with no answer;
+/// [`Error::Unread`] where the answer is no record of the protocol.
 pub fn ask(socket: &Path, request: &Request) -> Result<Answer, Error> {
     use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
     let record = request.encoded()?;
@@ -52,8 +63,9 @@ pub fn ask(socket: &Path, request: &Request) -> Result<Answer, Error> {
 /// `record` sent on `connection`, and the answer to `operation` read --
 /// read also where the record could not be sent: the signer refuses a
 /// caller admitted to nothing before it reads, and may have shut its
-/// reading by then. Where it could not be sent and no answer came, what
-/// the kernel said of the sending.
+/// reading by then. Where no answer came -- the connection's end, which
+/// no record of the protocol is, as each holds its version -- what the
+/// kernel said of the sending, or that the signer gave none.
 fn answer_to(
     connection: &mut (impl std::io::Read + std::io::Write),
     record: &[u8],
@@ -62,6 +74,7 @@ fn answer_to(
     let sent = connection.write_all(record);
     match (sent, record_of(connection)) {
         (Err(unsent), Ok(answer)) if answer.is_empty() => Err(unsent.into()),
+        (Ok(()), Ok(answer)) if answer.is_empty() => Err(Error::Unanswered),
         (_, answer) => Ok(Answer::read(&answer?, operation)?),
     }
 }
@@ -171,5 +184,42 @@ mod tests {
             matches!(&unasked, Err(Error::Unasked(error)) if error.kind() == std::io::ErrorKind::BrokenPipe),
             "{unasked:?}"
         );
+    }
+
+    /// Verifies: REQ-TPM-37, REQ-TPM-7. Technique: fault-injection. Oracle:
+    /// specification. A signer that took the request and ended the
+    /// connection with no answer -- one whose answer was lost -- is said as
+    /// such, pointing at its journal, and an answer cut short after its
+    /// version as a record that ends before its fields do: the two apart.
+    #[test]
+    fn a_connection_ended_without_an_answer_is_told_apart_from_an_answer_cut_short() {
+        let request = Request::CreateJournalAnchor.encoded().expect("encoded");
+        let whole = Answer::Signed(vec![7; 8]).encoded().expect("encoded");
+        for (given, said) in [
+            (
+                None,
+                "the signer ended the connection without an answer; its journal says why",
+            ),
+            (
+                Some(whole[..3].to_vec()),
+                "a record that ends before its fields do",
+            ),
+        ] {
+            let (caller, signer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+            let within = atomos_testkit::timeout::Timeout::Answer.duration();
+            let signing = std::thread::spawn(move || {
+                let mut signer = atomos_cryptography::tls::Uninterrupted::new(signer, within);
+                let asked = record_of(&mut signer).expect("asked");
+                if let Some(given) = given {
+                    signer.write_all(&given).expect("answered");
+                }
+                asked
+            });
+            let mut caller = atomos_cryptography::tls::Uninterrupted::new(caller, within);
+            let answered = answer_to(&mut caller, &request, Operation::CreateJournalAnchor);
+            assert_eq!(signing.join().expect("served"), request);
+            let told = answered.expect_err("no answer");
+            assert_eq!(told.to_string(), said, "{told:?}");
+        }
     }
 }

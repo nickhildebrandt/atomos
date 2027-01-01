@@ -20,7 +20,10 @@ use std::path::Path;
 
 use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::tpm::{self, Device, Tpm};
-use atomos_testkit::tpm::{Emulator as SoftwareTpm, Interposed, PARENTS, verified_by_openssl};
+use atomos_testkit::tpm::{
+    Emulator as SoftwareTpm, Interposed, PARENTS, TPM_CC_SIGN, TPM_RC_PCR_CHANGED,
+    verified_by_openssl,
+};
 use atomos_tpm::Error;
 use atomos_tpm::checkpoint;
 use atomos_tpm::key::{self, ATTRIBUTES, KeyBlob};
@@ -595,14 +598,11 @@ fn an_anchor_key_checked_under_another_image_s_key_is_not_this_moment_s() {
 
 /// The TPM's command codes and response codes the stand-in below answers
 /// with (TPM 2.0 Part 2, §6.5 and §6.6).
-const TPM_CC_SIGN: u32 = 0x0000_015d;
 const TPM_CC_READ_PUBLIC: u32 = 0x0000_0173;
 const TPM_CC_POLICY_PCR: u32 = 0x0000_017f;
 const TPM_CC_TEST_PARMS: u32 = 0x0000_018a;
 /// `TPM_RC_FAILURE`: the TPM is in failure mode.
 const TPM_RC_FAILURE: u32 = 0x0000_0101;
-/// `TPM_RC_PCR_CHANGED`: a PCR was measured while the session was open.
-const TPM_RC_PCR_CHANGED: u32 = 0x0000_0128;
 /// `TPM_RC_CURVE` of the command's first parameter: a curve the TPM does
 /// not offer.
 const TPM_RC_CURVE_OF_THE_PARAMETERS: u32 = 0x0000_01e6;
