@@ -21,8 +21,10 @@
 //! level B, the appearance kept, is what a scan is. The file claims no
 //! conformance until veraPDF has passed it in the lab (D-20261227-2102).
 //!
-//! JPEG is encoded by the program ([`JpegEncoder`]): the model has no JPEG
-//! encoder of its own.
+//! JPEG is encoded by the program ([`JpegEncoder`]), which says the colour
+//! of the samples it wrote: the model has no JPEG encoder of its own, and
+//! reads no JPEG back. A page's pixels are decoded by the decoder the
+//! program hands over ([`Decoder`], the decode helper in the program).
 
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -34,7 +36,7 @@ use atomos_pdf_write::image::{self, Image, ImageDocument, Information, Turn, Unw
 use atomos_pdf_write::reopen::InProcess;
 
 use crate::page::Page;
-use crate::pixels::{self, Colour, Pixels, Rotation, Undecodable};
+use crate::pixels::{self, Colour, Decoder, Pixels, Rotation, Undecodable};
 
 /// The formats the document is saved in (upstream's save filters, less
 /// WebP).
@@ -102,15 +104,42 @@ impl Kind {
     }
 }
 
+/// A JPEG encoded: its bytes, and the colour of the samples it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Encoded {
+    /// The JPEG.
+    pub bytes: Vec<u8>,
+    /// Its samples: grey, or colour.
+    pub colour: Colour,
+}
+
+/// What a document's pages are decoded and encoded by, both the
+/// program's: the decode helper, and its JPEG encoder.
+#[derive(Clone, Copy)]
+pub struct Codecs<'a> {
+    /// What decodes a page's bytes.
+    pub decoder: &'a dyn Decoder,
+    /// What encodes pixels as JPEG.
+    pub encoder: &'a dyn JpegEncoder,
+}
+
+/// The codecs as a debugging line names them: both are the program's,
+/// and neither says more of itself.
+impl std::fmt::Debug for Codecs<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Codecs").finish_non_exhaustive()
+    }
+}
+
 /// What encodes pixels as JPEG: the program's.
 pub trait JpegEncoder {
     /// `pixels` as a JPEG at `quality` (1 to 100), saying `resolution`
-    /// dots per inch.
+    /// dots per inch, with the colour of the samples it wrote.
     ///
     /// # Errors
     ///
     /// Where the encoder fails.
-    fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> Result<Vec<u8>, io::Error>;
+    fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> Result<Encoded, io::Error>;
 }
 
 /// The program the PDF names as its creator.
@@ -161,6 +190,9 @@ pub enum Error {
     Page {
         /// The page, from one.
         page: usize,
+        /// Its resolution in dots per inch, by which a page too large is
+        /// told a resolution it is taken at (`advice::of_page`).
+        resolution: u32,
         /// Why.
         #[source]
         source: Undecodable,
@@ -206,7 +238,7 @@ pub fn indexed(path: &Path, index: usize, count: usize) -> PathBuf {
 }
 
 /// `page`, page `number` from one, as an image file of `format` written to
-/// `out`.
+/// `out`, its pixels decoded and encoded by `codecs`.
 ///
 /// # Errors
 ///
@@ -216,7 +248,7 @@ pub fn image(
     number: usize,
     format: pixels::Format,
     saving: &Saving,
-    encoder: &dyn JpegEncoder,
+    codecs: Codecs<'_>,
     out: &mut dyn Write,
 ) -> Result<(), Error> {
     let scan = page.scan();
@@ -227,12 +259,18 @@ pub fn image(
     {
         return out.write_all(scan.bytes()).map_err(Error::Write);
     }
-    let composed = page.composed().map_err(|source| Error::Page {
-        page: number,
-        source,
-    })?;
+    let composed = page
+        .composed(codecs.decoder)
+        .map_err(|source| Error::Page {
+            page: number,
+            resolution: scan.resolution(),
+            source,
+        })?;
     let bytes = match format {
-        pixels::Format::Jpeg => encoder.encode(&composed, saving.quality, scan.resolution()),
+        pixels::Format::Jpeg => codecs
+            .encoder
+            .encode(&composed, saving.quality, scan.resolution())
+            .map(|encoded| encoded.bytes),
         pixels::Format::Png => png(&composed, scan.resolution()),
     }
     .map_err(encoding(number))?;
@@ -290,17 +328,23 @@ fn turn(rotation: Rotation) -> Turn {
 }
 
 /// Page `number`'s page of the PDF: the scanner's JPEG where the page is
-/// not cropped, turned as the page is; otherwise its pixels as shown,
-/// deflated or encoded as JPEG, whichever is smaller.
+/// not cropped and its colours are as stored -- its samples then the ones
+/// the colour space named stands for --, turned as the page is; otherwise
+/// its pixels as shown, deflated or encoded as JPEG, whichever is smaller:
+/// a page colour-managed into sRGB is written from the helper's pixels, in
+/// the colour space they are in.
 fn pdf_page(
     page: &Page,
     number: usize,
     quality: u8,
-    encoder: &dyn JpegEncoder,
+    codecs: Codecs<'_>,
 ) -> Result<image::Page, Error> {
     let scan = page.scan();
     let resolution = scan.resolution();
-    if page.crop().is_none() && pixels::Format::of(scan.media()) == Some(pixels::Format::Jpeg) {
+    if page.crop().is_none()
+        && scan.colours() == pixels::Colours::Stored
+        && pixels::Format::of(scan.media()) == Some(pixels::Format::Jpeg)
+    {
         let header = scan.header();
         return Ok(image::Page {
             image: Image::jpeg(
@@ -313,12 +357,16 @@ fn pdf_page(
             turn: turn(page.rotation()),
         });
     }
-    let composed = page.composed().map_err(|source| Error::Page {
-        page: number,
-        source,
-    })?;
+    let composed = page
+        .composed(codecs.decoder)
+        .map_err(|source| Error::Page {
+            page: number,
+            resolution: scan.resolution(),
+            source,
+        })?;
     let encoding = encoding(number);
-    let jpeg = encoder
+    let jpeg = codecs
+        .encoder
         .encode(&composed, quality, resolution)
         .map_err(encoding)?;
     // The composed pixels are whole pixels of their colour: only zlib can
@@ -332,14 +380,10 @@ fn pdf_page(
         None,
     );
     let deflated = samples.map_err(|source| encoding(io::Error::other(source)))?;
-    let image = if deflated.encoded_bytes() <= jpeg.len() {
+    let image = if deflated.encoded_bytes() <= jpeg.bytes.len() {
         deflated
     } else {
-        let header = pixels::header("image/jpeg", &jpeg).map_err(|source| Error::Page {
-            page: number,
-            source,
-        })?;
-        Image::jpeg(Arc::from(jpeg), width, height, colour(header.colour))
+        Image::jpeg(Arc::from(jpeg.bytes), width, height, colour(jpeg.colour))
     };
     Ok(image::Page {
         image,
@@ -348,7 +392,8 @@ fn pdf_page(
     })
 }
 
-/// `pages` as one PDF written to `out`.
+/// `pages` as one PDF written to `out`, their pixels decoded and encoded by
+/// `codecs`.
 ///
 /// # Errors
 ///
@@ -356,7 +401,7 @@ fn pdf_page(
 pub fn pdf(
     pages: &[Page],
     saving: &Saving,
-    encoder: &dyn JpegEncoder,
+    codecs: Codecs<'_>,
     out: &mut dyn Write,
 ) -> Result<(), Error> {
     if pages.is_empty() {
@@ -365,7 +410,7 @@ pub fn pdf(
     let pages = pages
         .iter()
         .enumerate()
-        .map(|(index, page)| pdf_page(page, index + 1, saving.quality, encoder))
+        .map(|(index, page)| pdf_page(page, index + 1, saving.quality, codecs))
         .collect::<Result<Vec<_>, _>>()?;
     let document = ImageDocument {
         pages,
@@ -375,7 +420,7 @@ pub fn pdf(
             created: saving.created,
         },
     };
-    // The file was made here, from pages this program decoded: read again
+    // The file was made here, from pages this program composed: read again
     // in this process, held to no budget but the reader's limits.
     let reopen = InProcess {
         budget: Limits::UNLIMITED,

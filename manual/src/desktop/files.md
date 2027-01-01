@@ -153,12 +153,15 @@ A picture is data from anyone: a web page, a message or a USB stick may
 bring one made to attack the program that reads it, through a bug in the
 code that decodes its format. Files therefore guards it twice. The
 decoders are written in Rust, which keeps a malformed picture from writing
-outside the memory it was given: `png` and `zune-jpeg`, the ones GNOME's
-glycin uses, so a broken picture is refused rather than corrupting
-anything. And Files never decodes a picture itself. For each thumbnail it
-starts a small helper program,
-`atomos-files-thumbnailer`, hands it the picture already opened and one
-channel to answer on, and waits for the answer at most five seconds.
+outside the memory it was given, so a broken picture is refused rather
+than corrupting anything. And Files never decodes a picture itself. For
+each thumbnail it starts the decode helper, `atomos-picture-loader`, the
+same program that decodes a picture for the Image Viewer, hands it the
+picture already opened and one channel to answer on, and waits for the
+answer at most five seconds. The helper decodes the picture, reduces it
+to the thumbnail's size and hands the pixels back; Files turns them as
+the photo's orientation says, as the Image Viewer does, and ends the
+helper. Each picture has a helper of its own.
 
 {{#diagram files-makes-a-thumbnail}}
 
@@ -181,7 +184,9 @@ in five layers:
   it was built. Any other call ends it at once.
 
 Whatever a picture does to the decoder, it does it in a program that can
-reach nothing; Files sees no thumbnail, never a crash of its own.
+reach nothing; Files sees no thumbnail, never a crash of its own. A
+picture the helper refuses -- one too large, or damaged -- keeps its
+icon.
 
 Two caveats remain. Files makes thumbnails for PNG and JPEG pictures
 alone, so far.

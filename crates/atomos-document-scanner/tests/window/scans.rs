@@ -20,8 +20,8 @@ use atomos_journal::Priority;
 use atomos_json::{Map, Value, json};
 
 use super::service::{
-    PAPER_DPI, PAPER_HEIGHT, PAPER_WIDTH, PHOTO_JPEG, ScanService, Script, Shade, Step,
-    capabilities, damaged_png, grey_png, paper, source,
+    PAPER_DPI, PAPER_HEIGHT, PAPER_WIDTH, ScanService, Script, Shade, Step, capabilities,
+    damaged_png, grey_png, paper, photo_jpeg, source,
 };
 use super::startup::two_scanners;
 use super::{
@@ -134,8 +134,13 @@ fn single() {
     window.destroy();
 }
 
-/// Text is scanned in grey at the text resolution nearest the one chosen,
-/// on the paper chosen: A4, a region of the glass in 1/300 inch.
+/// Verifies: REQ-SEC-183: text is scanned in grey at the text resolution
+/// nearest the one chosen, on the paper chosen -- A4, a region of the
+/// glass in 1/300 inch -- and its page, decoded in a process of its own
+/// through the decode helper's protocol, is grey and shown. Technique: a
+/// scenario against the tests' service, the helper's stand-in decoding.
+/// Oracle: the service's calls and the page's colour as the frame
+/// answered names it.
 fn text_on_paper() {
     let mut script = Script::one_scanner();
     script.answer_capabilities(
@@ -174,7 +179,12 @@ fn text_on_paper() {
     let colours: Vec<Option<Colour>> = window
         .pages()
         .iter()
-        .map(|page| page.scan().decoded().ok().map(|pixels| pixels.colour))
+        .map(|page| {
+            page.scan()
+                .decoded(&crate::decode_helper())
+                .ok()
+                .map(|pixels| pixels.colour)
+        })
         .collect();
     assert_eq!(colours, [Some(Colour::Grey)]);
     until("the grey page is shown", || pictures(&window).len() == 1);
@@ -231,7 +241,7 @@ fn jpeg_taken() {
     let service = ScanService::serving(Script::one_scanner());
     service.script(|script| {
         script.scans.push_back(vec![
-            Step::Page("image/jpeg", PHOTO_JPEG.to_vec()),
+            Step::Page("image/jpeg", photo_jpeg()),
             Step::Finished(true),
         ]);
     });

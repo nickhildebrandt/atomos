@@ -7,10 +7,6 @@
 //! with a panic; and a page as the draft says it, turned and cropped
 //! again.
 
-#[expect(
-    dead_code,
-    reason = "the pages the other test targets make, which this one does not need"
-)]
 mod common {
     pub(crate) mod pages;
     pub(crate) mod papers;

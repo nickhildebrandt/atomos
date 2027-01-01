@@ -116,6 +116,14 @@ pub struct Window {
     pub(super) draft_timer: RefCell<Option<glib::SourceId>>,
     /// Whether the draft is being read back now.
     pub(super) restoring: Cell<bool>,
+    /// Whether a keep of the draft is asked and not yet answered.
+    pub(super) draft_keeping: Cell<bool>,
+    /// Whether the document changed while a keep was asked: kept once it
+    /// is answered.
+    pub(super) draft_again: Cell<bool>,
+    /// Whether the person was told that the draft of an earlier start is
+    /// kept for later: once a window.
+    pub(super) draft_held_said: Cell<bool>,
     /// Whether the list of scanners is being replaced, in which the
     /// scanners' choice asks nothing of the scanner shown.
     pub(super) listing: Cell<bool>,
@@ -158,6 +166,9 @@ impl Default for Window {
             saved_to: RefCell::default(),
             draft_timer: RefCell::default(),
             restoring: Cell::default(),
+            draft_keeping: Cell::default(),
+            draft_again: Cell::default(),
+            draft_held_said: Cell::default(),
             listing: Cell::default(),
         }
     }

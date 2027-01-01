@@ -89,9 +89,9 @@ upstream writes it, and the modules it became.
   `drives`.
 - `src/nautilus-thumbnails.c` (SPDX-FileCopyrightText: 2000, 2001 Eazel,
   Inc.; 2002, 2003 Red Hat, Inc.) -> `thumbnail` (the size by the
-  monitors' scale, `get_thumbnail_scale`); the helper's client is
-  atomos's own, and so is the protocol, a crate of its own,
-  `atomos-files-thumbnailer-interface` (decision 0139).
+  monitors' scale, `get_thumbnail_scale`); the thumbnail asked of the
+  decode helper, and its turn by the picture's orientation, are atomos's
+  own (decisions 0139, 0233 and 0247).
 - The messages of the files above -> `messages` and the modules' own
   message constants, each upstream's msgid and msgctxt byte for byte.
 

@@ -77,6 +77,9 @@
 //!   no motion GTK makes up after a layout reaches a window's widgets, so
 //!   that a value changing under a resting pointer shows no scrollbar;
 //! - [`toast`]: a toast in the window's own overlay;
+//! - [`texture`]: the memory format of a texture of an app's own pixels --
+//!   a decoded picture's, grey or colour, eight bits or sixteen --, GDK's
+//!   name for each layout written once;
 //! - [`worker`]: work on a worker thread that tells the main thread as it
 //!   goes, which holds no GObject of the app's, strong or weak;
 //! - [`journal`]: a line for the journal, as every atomos program says one;
@@ -132,6 +135,7 @@ pub mod settings;
 pub mod shortcuts;
 pub mod sidebar;
 pub mod tabs;
+pub mod texture;
 pub mod toast;
 pub mod translation;
 pub mod utility_pane;

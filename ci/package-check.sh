@@ -299,8 +299,8 @@ done
 # The desktop's programs, where an image takes them from: the effect
 # stage's, each in the directory the set's list names for it --
 # an internal program a unit starts in usr/lib/atomos, the helpers apps
-# start (Files's thumbnailer, the Archive Manager's archive reader, the
-# decode helper) in usr/libexec/atomos, an app in usr/bin -- and nowhere
+# start (the Archive Manager's archive reader, the decode helper) in
+# usr/libexec/atomos, an app in usr/bin -- and nowhere
 # else.
 desktop="$WORK/unpacked/usr/lib/atomos/desktop"
 for program in "${DESKTOP[@]}"; do

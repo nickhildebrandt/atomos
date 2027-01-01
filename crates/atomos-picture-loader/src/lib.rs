@@ -64,12 +64,12 @@ use atomos_metadata::container::{Format as Container, Part};
 use atomos_metadata::{Orientation, Record};
 use atomos_picture::protocol::{
     self, Format, Header, MAXIMUM_IMAGE_BYTES, MOST_PIXELS, Malformed, MemoryFormat, Refusal,
-    Request, Requests, Size,
+    Request, Requests,
 };
 use atomos_resample::Layout;
 use atomos_syscall_process::bounded;
 
-use crate::decode::Raster;
+use crate::decode::{Holding, Raster};
 
 /// The helper, as what it says of its work names it.
 const NAME: &str = "the decode helper";
@@ -84,14 +84,13 @@ pub const LARGEST_FRAME: u64 = MOST_PIXELS * 8;
 /// memory file the size of the largest frame -- the frame's memory is the
 /// one file it writes, and the kernel counts a memory file's size against
 /// this limit as any file's; eight descriptors: the three it is handed
-/// and the memory each request brings, none handed over; and thirty
-/// seconds of processor time, which a picture at the limit of pixels
-/// decodes and converts within on the development host.
+/// and the memory each request brings, none handed over; and the
+/// processor time the protocol names, `protocol::PROCESSOR_SECONDS`.
 pub const LIMITS: Limits = Limits {
     address_space: 2 * LARGEST_FRAME + (1 << 30),
     file_size: LARGEST_FRAME,
     descriptors: 8,
-    processor_seconds: 30,
+    processor_seconds: protocol::PROCESSOR_SECONDS,
 };
 
 /// The helper's list of system calls, compiled in: the trace of its
@@ -233,13 +232,13 @@ impl Shown {
 /// # Errors
 ///
 /// [`Refusal::Unsupported`] for a file that is no JPEG and no PNG; the
-/// decoder's, the resize's and the colour management's refusals.
+/// decoder's -- [`Refusal::TooManyPixels`] for a picture past the bytes
+/// the request lets its decode hold among them --, the resize's and the
+/// colour management's refusals.
 pub fn answer(bytes: &[u8], request: Request) -> Result<Answer, Refusal> {
     let format = Format::of_signature(bytes).ok_or(Refusal::Unsupported)?;
-    let within = match request.size() {
-        Size::Fitted { width, height } => Some((width, height)),
-        Size::Whole => None,
-    };
+    let holding = Holding::of(request);
+    let within = holding.within;
     // The metadata is read on a thread beside the decode, which takes a
     // scale that holds the frame either way round and so need not wait for
     // the orientation. A file whose metadata does not read is a picture
@@ -248,7 +247,7 @@ pub fn answer(bytes: &[u8], request: Request) -> Result<Answer, Refusal> {
     let mut shown = Shown::default();
     let decoded = std::thread::scope(|scope| {
         scope.spawn(|| shown = Shown::read(bytes));
-        decode::decode(format, bytes, within)
+        decode::decode_held(format, bytes, &holding)
     })?;
     let turned = |(width, height): (u32, u32)| {
         if shown.orientation.transposes() {

@@ -323,6 +323,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Leht on säilitamiseks liiga suur. Skanni see uuesti madalama eraldusvõimega, mille saad valida eelistustes."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Leht on säilitamiseks liiga suur. Skanni see uuesti eraldusvõimega %i dpi või madalamaga, mille saad valida eelistustes."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Faili ei õnnestunud kirjutada. Vali mõni teine kaust või vabasta ruumi ja salvesta uuesti."
 
@@ -333,6 +338,22 @@ msgstr "Lehte ei õnnestunud valitud vormingus kodeerida. Vali mõni teine vormi
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Enne dokumendi salvestamist skanni mõni leht."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Varasemaid lehti pole veel näidatud"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Eelmisel korral skannitud lehti ei saanud veel näidata. Need jäävad alles ja neid näidatakse niipea, kui neid saab lugeda; seni salvesta dokument, et praegu skannitud lehed säiliksid."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Varasemaid lehti ei saanud lugeda"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Eelmisel korral skannitud lehti enam alles ei hoita. Nende asemel hoitakse alles pärast seda skannitud lehed."
 
 # Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
 msgid "Keyboard Shortcuts"

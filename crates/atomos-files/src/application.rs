@@ -45,17 +45,18 @@ pub const SEARCH: &str = "search";
 /// [`launcher::open_uri`].
 pub const OPEN_FILE: &str = "open-file";
 
-/// Where the thumbnailer is installed (decision 0139: a helper is a
-/// program of the image's own, started by its absolute path): its role's
-/// place, a helper's (`atomos_programs`).
-pub const THUMBNAILER: &str = atomos_programs::FILES_THUMBNAILER.path;
+/// Where the decode helper is installed, which makes the thumbnails
+/// (decisions 0139 and 0247: a helper is a program of the image's own,
+/// started by its absolute path): its role's place, a helper's
+/// (`atomos_programs`).
+pub const DECODE_HELPER: &str = atomos_programs::PICTURE_LOADER.path;
 
-/// The files of the machine Files reads beyond a person's: the
-/// thumbnailer it starts and the mount table its drives come from.
+/// The files of the machine Files reads beyond a person's: the decode
+/// helper it starts and the mount table its drives come from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Machine {
-    /// The thumbnailer's program.
-    pub thumbnailer: PathBuf,
+    /// The decode helper's program, which makes the thumbnails.
+    pub decode_helper: PathBuf,
     /// The kernel's mount table.
     pub mount_table: PathBuf,
     /// Where the apps whose entries declare actions on files are installed:
@@ -68,12 +69,12 @@ pub struct Machine {
 }
 
 impl Machine {
-    /// The running system's: the installed thumbnailer, the kernel's
+    /// The running system's: the installed decode helper, the kernel's
     /// table.
     #[must_use]
     pub fn installed() -> Self {
         Self {
-            thumbnailer: PathBuf::from(THUMBNAILER),
+            decode_helper: PathBuf::from(DECODE_HELPER),
             mount_table: PathBuf::from(atomos_files_model::drives::MOUNT_TABLE),
             installed: PathBuf::from(atomos_shell_interface::declaration::INSTALLED),
             backup: PathBuf::from(atomos_backup_moment::keeping::DIRECTORY),

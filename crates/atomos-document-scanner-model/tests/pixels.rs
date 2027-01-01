@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A scanned page's pixels: PNG in each of its colour types and depths and
-//! JPEG in grey and colour decoded to eight-bit grey or RGB, a page beyond
-//! the bound refused by its header before its pixels, a page its decoder
-//! refuses said to be corrupt -- and the page turned, cropped and reduced,
-//! each held to what it must keep.
+//! A scanned page's pixels: the decode helper's frame in each of its
+//! memory formats kept as eight-bit grey or RGB, a page in a format the app
+//! does not take refused before a helper starts, the helper's refusal kept
+//! and said -- and the page turned, cropped and reduced, each held to what
+//! it must keep. The helper's decoding of real pages is held by its own
+//! tests (`atomos-picture-loader`'s `tests/scanned.rs`).
 
 #[expect(
     dead_code,
@@ -14,14 +15,19 @@ mod common {
     pub(crate) mod pages;
 }
 
-use atomos_archive_encoder::{Encoder, Encoding};
-use atomos_archive_methods::Zlib;
-use atomos_document_scanner_model::pixels::{
-    self, Colour, Format, Header, MAXIMUM_PIXELS, Pixels, Rectangle, Rotation, Undecodable,
-};
-use proptest::prelude::{Strategy, any, prop, prop_assert, prop_assert_eq, proptest};
+use std::io;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
-use common::pages::{GREY_JPEG, RGB_JPEG, pattern, png, png_of};
+use atomos_document_scanner_model::pixels::{
+    self, Colour, Decoder, Format, Header, Helper, Pixels, Rectangle, Rotation, Undecodable,
+};
+use atomos_picture::client;
+use atomos_picture::protocol::{self, MemoryFormat, Refusal, Sides, Space};
+use proptest::prelude::{Strategy, any, prop, prop_assert, prop_assert_eq, prop_assume, proptest};
+
+use common::pages::pattern;
 
 /// A grey page of `samples`, `width` wide.
 fn grey(width: u32, samples: &[u8]) -> Pixels {
@@ -34,40 +40,56 @@ fn grey(width: u32, samples: &[u8]) -> Pixels {
     }
 }
 
-/// A chunk of a PNG -- its length, its type, its data and their CRC-32 --
-/// framed by the one writer of a PNG's framing (decision 0251).
-fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
-    atomos_png::framed(kind, data).expect("a chunk of four letters and a short length")
+/// The header of a PNG frame of `width` by `height` in `memory`, as the
+/// helper answers a whole page in sRGB.
+fn frame_header(width: u32, height: u32, memory: MemoryFormat) -> protocol::Header {
+    let pixel = u32::try_from(memory.pixel_bytes()).expect("a pixel's bytes");
+    protocol::Header {
+        format: protocol::Format::Png,
+        stored_width: width,
+        stored_height: height,
+        width,
+        height,
+        stride: width * pixel,
+        memory,
+        space: Space::Srgb,
+        more_images: false,
+        dropped: None,
+    }
 }
 
-/// A PNG that says it is `width` by `height` grey pixels, its data a
-/// stream of nothing.
-fn png_saying(width: u32, height: u32) -> Vec<u8> {
-    let mut header = width.to_be_bytes().to_vec();
-    header.extend_from_slice(&height.to_be_bytes());
-    header.extend_from_slice(&[8, 0, 0, 0, 0]);
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.extend(chunk(*b"IHDR", &header));
-    bytes.extend(chunk(
-        *b"IDAT",
-        &[0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01],
-    ));
-    bytes.extend(chunk(*b"IEND", &[]));
-    bytes
+/// The frame of `pixels` in `memory`, as the helper lays it out: each
+/// sample of the page widened to sixteen bits little-endian where `memory`
+/// holds sixteen, its low byte `low`; grey spread to red, green and blue
+/// where `memory` holds colour; an alpha of `alpha` after each pixel where
+/// `memory` holds one.
+fn frame_of(pixels: &Pixels, memory: MemoryFormat, low: u8, alpha: u8) -> Vec<u8> {
+    let colour = if memory.grey() { 1 } else { 3 };
+    let wide = usize::from(memory.sixteen_bits()) + 1;
+    let alphas = memory.pixel_bytes() / wide - colour;
+    let mut frame = Vec::new();
+    for each in pixels.samples.chunks_exact(pixels.colour.samples()) {
+        let samples: Vec<u8> = if colour == 1 {
+            each.to_vec()
+        } else {
+            each.iter().copied().cycle().take(3).collect()
+        };
+        for sample in samples.iter().chain(std::iter::repeat_n(&alpha, alphas)) {
+            if wide == 2 {
+                frame.push(low);
+            }
+            frame.push(*sample);
+        }
+    }
+    frame
 }
 
-/// `jpeg` saying it is `width` by `height` in its start of frame.
-fn jpeg_saying(jpeg: &[u8], width: u16, height: u16) -> Vec<u8> {
-    let frame = jpeg
-        .windows(2)
-        .position(|marker| marker == [0xff, 0xc0])
-        .expect("a baseline start of frame");
-    let mut bytes = jpeg.to_vec();
-    bytes[frame + 5..frame + 7].copy_from_slice(&height.to_be_bytes());
-    bytes[frame + 7..frame + 9].copy_from_slice(&width.to_be_bytes());
-    bytes
-}
-
+/// Verifies: a page's format is named by its media type, by its word, and
+/// by the decode helper's name of the same format, and a colour by its
+/// samples a pixel (decision 0246). Technique: equivalence classes, every
+/// format and colour and a media type outside the two the app takes.
+/// Oracle: the media types of RFC 2046's registry and the protocol's own
+/// formats.
 #[test]
 fn the_formats_are_named_by_their_media_types() {
     assert_eq!(Format::of("image/png"), Some(Format::Png));
@@ -75,257 +97,100 @@ fn the_formats_are_named_by_their_media_types() {
     assert_eq!(Format::of("image/tiff"), None);
     assert_eq!(Format::Png.word(), "PNG");
     assert_eq!(Format::Jpeg.word(), "JPEG");
+    assert_eq!(Format::Png.picture(), protocol::Format::Png);
+    assert_eq!(Format::Jpeg.picture(), protocol::Format::Jpeg);
     assert_eq!(Colour::Grey.samples(), 1);
     assert_eq!(Colour::Rgb.samples(), 3);
 }
 
+/// Verifies: the decode helper's frame in each of its eight memory
+/// formats is kept as eight-bit grey or RGB, its alpha dropped and a
+/// sixteen-bit sample's most significant byte kept, its header the
+/// frame's size and samples, and its rows the frame's height (decision
+/// 0246 as amended 2026-12-30). Technique: equivalence classes, every
+/// memory format, with opaque and clear alphas and low bytes unlike the
+/// high. Oracle: the samples written by hand from the protocol's layout
+/// of each format, its sixteen-bit samples little-endian.
 #[test]
-fn a_png_of_every_colour_type_is_decoded_to_eight_bit_grey_or_rgb() {
-    let size = (2, 1);
-    let eight = png::BitDepth::Eight;
-    let cases: [(Vec<u8>, Colour, Vec<u8>); 7] = [
+fn a_frame_of_every_memory_format_is_kept_in_eight_bit_grey_or_rgb() {
+    // Two pixels: sixteen-bit samples little-endian, their high byte kept;
+    // an alpha, opaque or clear, dropped.
+    let cases: [(MemoryFormat, &[u8], Colour, &[u8]); 8] = [
+        (MemoryFormat::G8, &[10, 20], Colour::Grey, &[10, 20]),
         (
-            png_of(size, (png::ColorType::Grayscale, eight), None, &[10, 20]),
+            MemoryFormat::G8a8,
+            &[10, 255, 20, 0],
             Colour::Grey,
-            vec![10, 20],
+            &[10, 20],
         ),
         (
-            png_of(
-                size,
-                (png::ColorType::GrayscaleAlpha, eight),
-                None,
-                &[10, 255, 20, 0],
-            ),
-            Colour::Grey,
-            vec![10, 20],
-        ),
-        (
-            png_of(
-                size,
-                (png::ColorType::Rgb, eight),
-                None,
-                &[1, 2, 3, 4, 5, 6],
-            ),
+            MemoryFormat::R8g8b8,
+            &[1, 2, 3, 4, 5, 6],
             Colour::Rgb,
-            vec![1, 2, 3, 4, 5, 6],
+            &[1, 2, 3, 4, 5, 6],
         ),
         (
-            png_of(
-                size,
-                (png::ColorType::Rgba, eight),
-                None,
-                &[1, 2, 3, 255, 4, 5, 6, 0],
-            ),
+            MemoryFormat::R8g8b8a8,
+            &[1, 2, 3, 255, 4, 5, 6, 0],
             Colour::Rgb,
-            vec![1, 2, 3, 4, 5, 6],
+            &[1, 2, 3, 4, 5, 6],
         ),
         (
-            png_of(
-                size,
-                (png::ColorType::Indexed, eight),
-                Some(&[9, 8, 7, 6, 5, 4]),
-                &[1, 0],
-            ),
+            MemoryFormat::G16,
+            &[0x34, 0x12, 0xcd, 0xab],
+            Colour::Grey,
+            &[0x12, 0xab],
+        ),
+        (
+            MemoryFormat::G16a16,
+            &[0x34, 0x12, 0xff, 0xff, 0xcd, 0xab, 0, 0],
+            Colour::Grey,
+            &[0x12, 0xab],
+        ),
+        (
+            MemoryFormat::R16g16b16,
+            &[0, 1, 0, 2, 0, 3, 0xff, 4, 0xff, 5, 0xff, 6],
             Colour::Rgb,
-            vec![6, 5, 4, 9, 8, 7],
+            &[1, 2, 3, 4, 5, 6],
         ),
-        // Sixteen bits cut to their high eight.
         (
-            png_of(
-                size,
-                (png::ColorType::Grayscale, png::BitDepth::Sixteen),
-                None,
-                &[0x12, 0x34, 0xab, 0xcd],
-            ),
-            Colour::Grey,
-            vec![0x12, 0xab],
-        ),
-        // A bit a pixel expanded to a byte, the row's padding dropped.
-        (
-            png_of(
-                (3, 2),
-                (png::ColorType::Grayscale, png::BitDepth::One),
-                None,
-                &[0b1010_0000, 0b0100_0000],
-            ),
-            Colour::Grey,
-            vec![255, 0, 255, 0, 255, 0],
+            MemoryFormat::R16g16b16a16,
+            &[0, 1, 0, 2, 0, 3, 9, 9, 0xff, 4, 0xff, 5, 0xff, 6, 0, 0],
+            Colour::Rgb,
+            &[1, 2, 3, 4, 5, 6],
         ),
     ];
-    for (bytes, colour, samples) in cases {
-        let header = pixels::header("image/png", &bytes)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(header.colour, colour);
-        let decoded = pixels::decode("image/png", &bytes)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for (memory, frame, colour, samples) in cases {
+        let kept = Pixels::of_frame(&frame_header(2, 1, memory), frame);
         assert_eq!(
-            (decoded.width, decoded.height),
-            (header.width, header.height)
-        );
-        assert_eq!(decoded.colour, colour);
-        assert_eq!(decoded.samples, samples);
-    }
-}
-
-#[test]
-fn a_jpeg_in_grey_and_in_colour_is_decoded_as_it_was_drawn() {
-    let header = pixels::header("image/jpeg", GREY_JPEG)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        header,
-        Header {
-            width: 16,
-            height: 8,
-            colour: Colour::Grey
-        }
-    );
-    let decoded = pixels::decode("image/jpeg", GREY_JPEG)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(decoded.samples.len(), 16 * 8);
-    // The gradient make-fixtures.sh draws, within JPEG's loss.
-    for y in 0..8_u32 {
-        for x in 0..16_u32 {
-            let drawn = i32::try_from(x * 16 + y * 2).expect("a sample");
-            let index = usize::try_from(y * 16 + x).expect("an index");
-            let read = i32::from(decoded.samples[index]);
-            assert!((read - drawn).abs() <= 8, "({x}, {y}): {read} for {drawn}");
-        }
-    }
-    let decoded = pixels::decode("image/jpeg", RGB_JPEG)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!((decoded.width, decoded.height), (16, 8));
-    assert_eq!(decoded.colour, Colour::Rgb);
-    assert_eq!(decoded.samples.len(), 16 * 8 * 3);
-    let blue: Vec<u8> = decoded
-        .samples
-        .as_chunks::<3>()
-        .0
-        .iter()
-        .map(|pixel| pixel[2])
-        .collect();
-    // Its chroma halved across, as cjpeg keeps it.
-    assert!(
-        blue.iter().all(|sample| sample.abs_diff(128) <= 20),
-        "{blue:?}"
-    );
-    let mean = blue.iter().map(|sample| u32::from(*sample)).sum::<u32>() / 128;
-    assert!(mean.abs_diff(128) <= 4, "{mean}");
-}
-
-#[test]
-fn a_page_in_a_format_the_app_does_not_decode_is_refused_by_its_media_type() {
-    let refused = Some(Undecodable::Format {
-        media: "image/tiff".to_owned(),
-    });
-    assert_eq!(pixels::header("image/tiff", b"II*\0").err(), refused);
-    assert_eq!(pixels::decode("image/tiff", b"II*\0").err(), refused);
-}
-
-#[test]
-fn a_page_beyond_the_bound_is_refused_by_its_header() {
-    let too_large = Undecodable::TooLarge {
-        width: 20_000,
-        height: 20_000,
-    };
-    const { assert!(20_000 * 20_000 > MAXIMUM_PIXELS) };
-    let png = png_saying(20_000, 20_000);
-    assert_eq!(pixels::header("image/png", &png), Err(too_large.clone()));
-    assert_eq!(pixels::decode("image/png", &png), Err(too_large.clone()));
-    let jpeg = jpeg_saying(GREY_JPEG, 20_000, 20_000);
-    assert_eq!(pixels::header("image/jpeg", &jpeg), Err(too_large.clone()));
-    assert_eq!(pixels::decode("image/jpeg", &jpeg), Err(too_large));
-    // At the bound, a page is taken.
-    let at = png_saying(16_384, 16_384);
-    assert_eq!(
-        pixels::header("image/png", &at).map(|header| (header.width, header.height)),
-        Ok((16_384, 16_384))
-    );
-}
-
-#[test]
-fn a_page_its_decoder_refuses_is_corrupt() {
-    for (media, bytes, format) in [
-        ("image/png", b"not a png".to_vec(), Format::Png),
-        ("image/jpeg", b"not a jpeg".to_vec(), Format::Jpeg),
-        // A JPEG of no lines, which no later marker gives it.
-        ("image/jpeg", jpeg_saying(GREY_JPEG, 16, 0), Format::Jpeg),
-    ] {
-        assert_eq!(
-            pixels::header(media, &bytes),
-            Err(Undecodable::Corrupt(format))
+            kept,
+            Pixels {
+                width: 2,
+                height: 1,
+                colour,
+                samples: samples.to_vec()
+            },
+            "{memory:?}"
         );
         assert_eq!(
-            pixels::decode(media, &bytes),
-            Err(Undecodable::Corrupt(format))
+            kept.header(),
+            Header {
+                width: 2,
+                height: 1,
+                colour
+            }
         );
     }
-    // Headers whole, pixels cut short: the header reads, the page does not.
-    let png = png_saying(4, 4);
-    assert!(pixels::header("image/png", &png).is_ok());
-    assert_eq!(
-        pixels::decode("image/png", &png),
-        Err(Undecodable::Corrupt(Format::Png))
-    );
-    let scan = GREY_JPEG
-        .windows(2)
-        .position(|marker| marker == [0xff, 0xda])
-        .expect("a start of scan");
-    let cut = &GREY_JPEG[..scan + 12];
-    assert!(pixels::header("image/jpeg", cut).is_ok());
-    assert_eq!(
-        pixels::decode("image/jpeg", cut),
-        Err(Undecodable::Corrupt(Format::Jpeg))
-    );
+    // Rows past the frame's height are left out.
+    let kept = Pixels::of_frame(&frame_header(2, 1, MemoryFormat::G8), &[1, 2, 3, 4]);
+    assert_eq!(kept.samples, [1, 2]);
 }
 
-/// An indexed PNG of 4 by 4 pixels, every one the palette's first entry,
-/// whose palette chunk holds `palette`, framed whole.
-fn indexed_with(palette: &[u8]) -> Vec<u8> {
-    let mut header = 4_u32.to_be_bytes().to_vec();
-    header.extend_from_slice(&4_u32.to_be_bytes());
-    header.extend_from_slice(&[8, 3, 0, 0, 0]);
-    let mut stream = Encoder::new(Encoding::Zlib(Zlib(6)), Vec::new()).expect("an encoder");
-    // Four rows, each unfiltered and four indices of nought.
-    std::io::Write::write_all(&mut stream, &[0; 20]).expect("a stream in memory");
-    let stream = stream.finish().expect("a stream in memory");
-    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
-    bytes.extend(chunk(*b"IHDR", &header));
-    bytes.extend(chunk(*b"PLTE", palette));
-    bytes.extend(chunk(*b"IDAT", &stream));
-    bytes.extend(chunk(*b"IEND", &[]));
-    bytes
-}
-
-#[test]
-fn a_palette_of_broken_or_too_many_entries_is_refused_as_corrupt() {
-    // Boundary values of PNG's palette (W3C PNG third edition, 11.2.3): a
-    // length a multiple of three of 1 to 256 entries is a palette, and
-    // decodes; 11 bytes, 4 bytes and 257 entries are none, and are refused,
-    // never a panic -- the first two by the model's guard, on which png
-    // 0.18.1 panics (the decode helper's fuzzing found it), the third by
-    // png's own bound on the chunk's length.
-    for entries in [1, 256] {
-        let page = indexed_with(&vec![200; entries * 3]);
-        let decoded = pixels::decode("image/png", &page).expect("a palette decodes");
-        assert_eq!(decoded.samples, vec![200; 4 * 4 * 3]);
-    }
-    for palette in [vec![255_u8; 11], vec![255_u8; 4], vec![255_u8; 257 * 3]] {
-        let page = indexed_with(&palette);
-        assert_eq!(
-            pixels::header("image/png", &page),
-            Err(Undecodable::Corrupt(Format::Png)),
-            "a palette of {} bytes",
-            palette.len()
-        );
-        assert_eq!(
-            pixels::decode("image/png", &page),
-            Err(Undecodable::Corrupt(Format::Png)),
-            "a palette of {} bytes",
-            palette.len()
-        );
-    }
-}
-
+/// Verifies: each way a page fails to decode is said as a sentence naming
+/// the page's format and, for a refusal, the helper's reason, and a
+/// failed helper says its cause under it (decision 0246, section 5d rule
+/// 39). Technique: equivalence classes, one of each kind of
+/// `Undecodable`. Oracle: the sentences written out in full.
 #[test]
 fn an_undecodable_page_says_why() {
     assert_eq!(
@@ -336,16 +201,124 @@ fn an_undecodable_page_says_why() {
         "a page in image/tiff cannot be shown"
     );
     assert_eq!(
-        Undecodable::TooLarge {
-            width: 1,
-            height: 2
+        Undecodable::Refused {
+            format: Format::Png,
+            refusal: Refusal::SideTooLong(Sides {
+                width: 70_000,
+                height: 10
+            })
         }
         .to_string(),
-        "a page of 1 by 2 pixels is larger than the app takes"
+        "a page's PNG could not be decoded: the picture declares a side longer than the helper decodes"
     );
     assert_eq!(
-        Undecodable::Corrupt(Format::Jpeg).to_string(),
-        "a page's JPEG could not be decoded"
+        Undecodable::Refused {
+            format: Format::Jpeg,
+            refusal: Refusal::Corrupt
+        }
+        .to_string(),
+        "a page's JPEG could not be decoded: the decoder refused the picture"
+    );
+    assert_eq!(
+        Undecodable::Mislabelled {
+            format: Format::Jpeg
+        }
+        .to_string(),
+        "a page named JPEG holds a picture of another format"
+    );
+    let failed = Undecodable::Helper {
+        format: Format::Png,
+        source: Arc::new(client::Error::Memory(io::Error::other(
+            "the memory is gone",
+        ))),
+    };
+    assert_eq!(failed.to_string(), "a page's PNG could not be decoded");
+    assert_eq!(
+        atomos_error::said(&failed),
+        "a page's PNG could not be decoded: the frame's memory could not be made or checked: the memory is gone"
+    );
+}
+
+/// Verifies: the client's refusal is kept with its reason and sides, and
+/// every other failure of the client is kept as the helper's, with the
+/// client's error as its source, and said to be the helper's failure
+/// rather than a judgement of the page (decision 0246 as amended
+/// 2026-12-30). Technique: equivalence classes, refusals of each bound and
+/// a corrupt page, and a frame's memory that could not be made. Oracle: the refusal and
+/// the error handed in.
+#[test]
+fn a_refusal_of_the_helper_is_kept_and_any_other_failure_is_the_helper_s() {
+    for refusal in [
+        Refusal::Corrupt,
+        Refusal::TooLarge,
+        Refusal::TooManyPixels(None),
+        Refusal::SideTooLong(Sides {
+            width: 70_000,
+            height: 10,
+        }),
+    ] {
+        let said = Undecodable::of_client(Format::Jpeg, client::Error::Refused { refusal });
+        assert!(
+            matches!(said, Undecodable::Refused { format: Format::Jpeg, refusal: kept } if kept == refusal),
+            "{said:?}"
+        );
+        assert!(!said.helper_failed());
+    }
+    let said = Undecodable::of_client(
+        Format::Png,
+        client::Error::Memory(io::Error::other("no memory")),
+    );
+    assert!(
+        matches!(&said, Undecodable::Helper { format: Format::Png, source } if matches!(**source, client::Error::Memory(_))),
+        "{said:?}"
+    );
+    assert!(said.helper_failed());
+}
+
+/// Verifies: the program's decoder is the decode helper at the path an
+/// image installs it, given a frame the processor time the helper allows
+/// itself, as the protocol names it once (decisions 0246, 0247 section 9
+/// and 0264). Technique: a single fixed case. Oracle:
+/// `atomos_picture::client::PROGRAM` and `protocol::PROCESSOR_SECONDS`.
+#[test]
+fn the_helper_is_the_one_an_image_installs_given_its_answer_s_time() {
+    let processor = Duration::from_secs(protocol::PROCESSOR_SECONDS);
+    assert_eq!(
+        Helper::installed(),
+        Helper::new(Path::new(client::PROGRAM), processor)
+    );
+    assert_eq!(Helper::ANSWER, processor);
+}
+
+/// Verifies: a page in a media type outside PNG and JPEG is said by its
+/// media type before any helper starts, and a PNG is handed to a helper,
+/// whose failure to start is said as the helper's (decision 0246 as
+/// amended 2026-12-30). Technique: error guessing, a helper at a path
+/// that is empty, asked a TIFF and a PNG. Oracle: the media type asked,
+/// and the helper's failure only where a helper was started.
+#[test]
+fn a_page_in_a_format_the_app_does_not_decode_is_refused_before_a_helper_starts() {
+    // No program at this path: a helper started would fail, a page refused
+    // by its media type never starts one.
+    let missing = Helper::new(
+        Path::new("/nonexistent/atomos-picture-loader"),
+        Helper::ANSWER,
+    );
+    let refused = missing.decoded("image/tiff", b"II*\0");
+    assert!(
+        matches!(&refused, Err(Undecodable::Format { media }) if media == "image/tiff"),
+        "{refused:?}"
+    );
+    let failed = missing.decoded("image/png", b"\x89PNG");
+    assert!(
+        matches!(
+            &failed,
+            Err(Undecodable::Helper {
+                format: Format::Png,
+                ..
+            })
+        ),
+        "{failed:?}"
     );
 }
 
@@ -591,9 +564,58 @@ proptest! {
         }
     }
 
+    /// Verifies: any page laid out as the helper lays out a frame, in any
+    /// memory format that holds its colour, is kept as the page again
+    /// (decision 0246 as amended 2026-12-30). Technique: property-based,
+    /// pages of any size and colour in every memory format, with any low byte
+    /// and any alpha. Oracle: the page itself, as RGB where the frame holds
+    /// colour.
     #[test]
-    fn a_png_written_of_any_pixels_decodes_to_them(page in any_pixels(20)) {
-        let decoded = pixels::decode("image/png", &png(&page));
-        prop_assert_eq!(decoded, Ok(page));
+    fn a_frame_of_any_page_in_any_memory_format_keeps_the_page(
+        page in any_pixels(12),
+        memory in prop::sample::select(MemoryFormat::ALL.to_vec()),
+        low in any::<u8>(),
+        alpha in any::<u8>(),
+    ) {
+        // A colour page in grey memory is none the helper answers.
+        prop_assume!(page.colour == Colour::Grey || !memory.grey());
+        let kept = Pixels::of_frame(
+            &frame_header(page.width, page.height, memory),
+            &frame_of(&page, memory, low, alpha),
+        );
+        if memory.grey() {
+            prop_assert_eq!(kept, page);
+        } else {
+            prop_assert_eq!(kept.colour, Colour::Rgb);
+            prop_assert_eq!(kept.samples, page.rgb());
+        }
     }
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-31 on the interdiff
+/// review's decision 1: the resolution a page refused for its size is told
+/// to be scanned at is lower than it was scanned at and one at which the
+/// page is taken whatever its colour depth and profile -- its pixels at
+/// sixteen bytes each, RGBA at sixteen bits converted beside, within 768
+/// MiB, its longer side within `LONGEST_SIDE` -- and the highest such; at
+/// least one. Technique: boundary value analysis: A4 at 1200 dpi (9,921 by
+/// 14,031), whose bound is its pixels, a strip of 70,000 by 10 at 300 dpi,
+/// whose bound is its side, and the largest picture at 1 dpi. Oracle: the
+/// arithmetic written here: at 721 dpi the page is 5,960 by 8,430 pixels,
+/// 50,242,800 of them, 803,884,800 bytes at sixteen, within 805,306,368,
+/// and the count at 722, 1,161,016,660,983,744 against 1,159,641,169,920,000
+/// (both times 1200 squared), past it; at 280 dpi the strip's side is
+/// 65,333, at 281 65,566.
+#[test]
+fn a_page_too_large_is_told_a_resolution_it_is_taken_at() {
+    let side = |width, height| Sides { width, height };
+    assert_eq!(pixels::fitting(side(9_921, 14_031), 1_200), 721);
+    let held = |at: u64| 9_921 * 14_031 * at * at * 16;
+    let bound = (u64::from(pixels::MOST_MEBIBYTES.get()) << 20) * 1_200 * 1_200;
+    assert!(held(721) <= bound && held(722) > bound);
+    assert_eq!(pixels::fitting(side(70_000, 10), 300), 280);
+    let longer = |at: u32| 70_000 * at;
+    assert!(longer(280) <= 65_535 * 300);
+    assert!(longer(281) > 65_535 * 300);
+    assert_eq!(pixels::fitting(side(65_535, 65_535), 1), 1);
 }

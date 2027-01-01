@@ -1396,7 +1396,7 @@ fn sidebar_places() {
 fn unread_table() {
     let gone = scratch("table-");
     let machine = Machine {
-        thumbnailer: super::thumbnailer_path(),
+        decode_helper: super::decode_helper_path(),
         mount_table: gone.path().join("mountinfo"),
         installed: super::fixture("file-actions"),
         backup: gone.path().join("backup"),
@@ -1459,7 +1459,7 @@ fn unlisted_trash() {
         .put(&file, &jiff::civil::date(2024, 3, 1).at(12, 0, 0, 0))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let machine = Machine {
-        thumbnailer: super::thumbnailer_path(),
+        decode_helper: super::decode_helper_path(),
         mount_table,
         installed: super::fixture("file-actions"),
         backup: table.path().join("backup"),
@@ -2186,7 +2186,7 @@ fn drive_drawn() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let machine = Machine {
-        thumbnailer: super::thumbnailer_path(),
+        decode_helper: super::decode_helper_path(),
         mount_table,
         installed: super::fixture("file-actions"),
         backup: super::fixture("no-backup"),

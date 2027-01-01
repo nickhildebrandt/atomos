@@ -298,6 +298,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Sivu on liian suuri säilytettäväksi. Skannaa se uudelleen pienemmällä tarkkuudella, jonka voit valita asetuksista."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Sivu on liian suuri säilytettäväksi. Skannaa se uudelleen tarkkuudella %i dpi tai pienemmällä, jonka voit valita asetuksista."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Tiedostoa ei voitu kirjoittaa. Valitse toinen kansio tai vapauta tilaa ja tallenna uudelleen."
 
@@ -308,6 +313,22 @@ msgstr "Sivua ei voitu koodata valittuun muotoon. Valitse toinen muoto, kuten PN
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Skannaa sivu ennen asiakirjan tallentamista."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Aiempia sivuja ei vielä näytetä"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Edellisellä kerralla skannattuja sivuja ei vielä voitu näyttää. Ne säilytetään, ja ne näytetään heti, kun ne voidaan lukea; tallenna sillä välin asiakirja, jotta nyt skannatut sivut säilyvät."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Aiempia sivuja ei voitu lukea"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Edellisellä kerralla skannattuja sivuja ei enää säilytetä. Niiden sijaan säilytetään sen jälkeen skannatut sivut."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

@@ -954,10 +954,10 @@ dependencies = [
  "atomos-gettext",
  "atomos-pdf-syntax",
  "atomos-pdf-write",
+ "atomos-picture",
  "atomos-quantity-notation",
  "png",
  "thiserror",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -1292,14 +1292,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-arguments",
  "atomos-backup-moment",
- "atomos-confinement",
  "atomos-dbus",
  "atomos-error",
- "atomos-files-thumbnailer-interface",
  "atomos-gettext",
  "atomos-journal",
  "atomos-matching",
+ "atomos-metadata",
  "atomos-mounts",
+ "atomos-picture",
  "atomos-search-interface",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1307,28 +1307,6 @@ dependencies = [
  "atomos-tree-walk",
  "atomos-uri",
  "jiff",
- "thiserror",
-]
-
-[[package]]
-name = "atomos-files-thumbnailer"
-version = "0.1.0"
-dependencies = [
- "atomos-arguments",
- "atomos-confinement",
- "atomos-files-thumbnailer-interface",
- "atomos-metadata",
- "atomos-output",
- "atomos-syscall-process",
- "atomos-version",
- "png",
- "zune-jpeg",
-]
-
-[[package]]
-name = "atomos-files-thumbnailer-interface"
-version = "0.1.0"
-dependencies = [
  "thiserror",
 ]
 
@@ -1531,8 +1509,6 @@ dependencies = [
  "atomos-fat",
  "atomos-feeds",
  "atomos-files-model",
- "atomos-files-thumbnailer",
- "atomos-files-thumbnailer-interface",
  "atomos-find",
  "atomos-firewall",
  "atomos-firewall-interface",

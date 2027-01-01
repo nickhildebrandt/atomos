@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The messages of atomos-document-scanner, the Document Scanner of the
-//! atomos Desktop: what the scan service refused, the document saved, and
-//! the draft it keeps of a document not saved. What it says as every app
-//! does -- its translations -- is said by [`super::desktop`]'s messages.
+//! atomos Desktop: what the scan service refused, the document saved, the
+//! draft it keeps of a document not saved, and a page it could not show.
+//! What it says as every app does -- its translations -- is said by
+//! [`super::desktop`]'s messages.
 
 use super::declaration::messages;
 
@@ -101,7 +102,9 @@ messages! {
                       from ~/.local/state/atomos/document-scanner/drafts. It \
                       could not be read, for the reason the entry says: the \
                       window starts empty, and the draft is left alone until \
-                      the next change replaces it.",
+                      the next change replaces it -- or, where the decode \
+                      helper failed rather than refused a page, for the whole \
+                      run, so that the next start reads it again.",
         remedy: "Where the entry names a cause of the disk, see to it, and \
                  start the Document Scanner again before scanning anew. A \
                  draft of another form is a defect of atomos: report it.",
@@ -119,6 +122,26 @@ messages! {
                       with what the entry says: the work it was doing did \
                       not finish, and the window says so to the person.",
         remedy: "A panic is a defect of atomos: report it with the entry.",
+        finding: None,
+    };
+
+    /// A page's picture could not be made again: the decode helper failed.
+    DOCUMENT_SCANNER_PAGE_NOT_SHOWN = {
+        id: "document-scanner-page-not-shown",
+        message_id: 0x444c_56b6_37cd_47f0_b4ba_878f_3935_aa97,
+        kind: Operational,
+        category: Reliability,
+        title: "A scanned page's picture could not be made",
+        explanation: "The Document Scanner has the decode helper, \
+                      atomos-picture-loader, decode a page again to show it \
+                      after a change. The helper failed, for the reason the \
+                      entry says: it ran past its time or could not start. \
+                      The page stays in the document and is saved as the \
+                      scanner sent it; it is shown as blank paper until it \
+                      is decoded again.",
+        remedy: "Where the machine was busy, turn the page or change it \
+                 again to show it. Where the helper could not start, read \
+                 the entries before this one.",
         finding: None,
     };
 }

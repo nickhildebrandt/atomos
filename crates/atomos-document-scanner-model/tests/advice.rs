@@ -17,6 +17,7 @@ use atomos_document_scanner_model::scanner::{Condition, Input, Key, Refusal};
 use atomos_document_scanner_model::text::{self, Text};
 use atomos_gettext::Message;
 use atomos_pdf_write::image::Unwritten;
+use atomos_picture::protocol::{self, Sides};
 
 /// The heading and advice of `advice`, as messages.
 fn said(advice: &Advice) -> (Message, Message) {
@@ -177,35 +178,135 @@ fn a_choice_the_scanner_lacks_says_what_to_choose() {
     }
 }
 
+/// Verifies: a page in a format outside PNG and JPEG is said by its media
+/// type; a page past one of the decode helper's bounds as too large to
+/// keep, with a lower resolution to choose, named where the refusal names
+/// the page's sides -- one at which the page is taken, whatever its colour
+/// depth (the coordinator's ruling of 2026-12-31 on the interdiff review's
+/// decision 1) --; any other refusal, a page of
+/// another format than it says and a failed helper as a damaged page to
+/// scan again (decision 0246 as amended 2026-12-30). Technique:
+/// equivalence classes, every kind of `Undecodable` and every refusal of
+/// the protocol, a page of 70,000 by 10 scanned at 300 dpi. Oracle: the
+/// catalogue's messages, and the advice filled as a translation is: 280
+/// dpi, at which its longer side is 65,333 pixels, within 65,535.
 #[test]
 fn a_page_the_app_cannot_take_says_why_and_names_its_media_type() {
-    let format = advice::of_page(&Undecodable::Format {
-        media: "image/tiff".to_owned(),
-    });
+    let format = advice::of_page(
+        &Undecodable::Format {
+            media: "image/tiff".to_owned(),
+        },
+        300,
+    );
     assert_eq!(said(&format), (advice::FAILED_TO_SCAN, advice::PAGE_FORMAT));
     assert_eq!(
         format.advice.to_string(),
         "The scanner sent the page as image/tiff, which Document Scanner cannot show yet. Use another scanner."
     );
     assert_eq!(format.advice.arguments, ["image/tiff"]);
+    // Past one of the helper's bounds: a side, the pixels in all, or the
+    // file's length.
+    let sides = Sides {
+        width: 70_000,
+        height: 10,
+    };
+    for refusal in [
+        protocol::Refusal::SideTooLong(sides),
+        protocol::Refusal::TooManyPixels(Some(sides)),
+    ] {
+        let told = advice::of_page(
+            &Undecodable::Refused {
+                format: Format::Png,
+                refusal,
+            },
+            300,
+        );
+        assert_eq!(
+            said(&told),
+            (advice::FAILED_TO_SCAN, advice::PAGE_TOO_LARGE_AT),
+            "{refusal:?}"
+        );
+        assert_eq!(
+            told.advice.to_string(),
+            "The page is too large to keep. Scan it again at 280 dpi or lower, chosen in Preferences.",
+            "{refusal:?}"
+        );
+    }
+    // Past a bound with no sides to go by: a lower resolution, unnamed.
+    for refusal in [
+        protocol::Refusal::TooManyPixels(None),
+        protocol::Refusal::TooLarge,
+    ] {
+        assert_eq!(
+            said(&advice::of_page(
+                &Undecodable::Refused {
+                    format: Format::Png,
+                    refusal
+                },
+                300
+            )),
+            (advice::FAILED_TO_SCAN, advice::PAGE_TOO_LARGE),
+            "{refusal:?}"
+        );
+    }
+    // Anything else the helper refused, a page that is not what it says,
+    // and a helper that failed: a page to scan again.
+    for refusal in [
+        protocol::Refusal::Unreadable,
+        protocol::Refusal::Unsupported,
+        protocol::Refusal::Corrupt,
+        protocol::Refusal::Colour,
+        protocol::Refusal::Memory,
+    ] {
+        assert_eq!(
+            said(&advice::of_page(
+                &Undecodable::Refused {
+                    format: Format::Jpeg,
+                    refusal
+                },
+                300
+            )),
+            (advice::FAILED_TO_SCAN, advice::PAGE_CORRUPT),
+            "{refusal:?}"
+        );
+    }
     assert_eq!(
-        said(&advice::of_page(&Undecodable::TooLarge {
-            width: 1,
-            height: 1
-        })),
-        (advice::FAILED_TO_SCAN, advice::PAGE_TOO_LARGE)
+        said(&advice::of_page(
+            &Undecodable::Mislabelled {
+                format: Format::Jpeg
+            },
+            300
+        )),
+        (advice::FAILED_TO_SCAN, advice::PAGE_CORRUPT)
     );
     assert_eq!(
-        said(&advice::of_page(&Undecodable::Corrupt(Format::Png))),
+        said(&advice::of_page(
+            &Undecodable::Helper {
+                format: Format::Png,
+                source: std::sync::Arc::new(atomos_picture::client::Error::Memory(
+                    std::io::Error::other("the memory is gone")
+                )),
+            },
+            300
+        )),
         (advice::FAILED_TO_SCAN, advice::PAGE_CORRUPT)
     );
 }
 
+/// Verifies: a save that failed says what to do and names the page -- a
+/// page the helper refused as a damaged page, an encoding and a write as
+/// theirs (decision 0246). Technique: equivalence classes, one of each
+/// kind of `export::Error`. Oracle: the catalogue's messages, filled as a
+/// translation is.
 #[test]
 fn a_save_that_failed_says_what_to_do_and_names_the_page() {
     let corrupt = export::Error::Page {
         page: 2,
-        source: Undecodable::Corrupt(Format::Jpeg),
+        resolution: 300,
+        source: Undecodable::Refused {
+            format: Format::Jpeg,
+            refusal: protocol::Refusal::Corrupt,
+        },
     };
     assert_eq!(
         said(&advice::of_saving(&corrupt)),
@@ -254,12 +355,16 @@ fn every_message_is_listed_once_and_a_translator_is_told_of_its_placeholders() {
         .map(|message| message.english(None))
         .collect();
     assert_eq!(identifiers.len(), messages.len(), "each once");
-    assert_eq!(messages.len(), 38);
+    assert_eq!(messages.len(), 43);
     for message in [
         advice::FAILED_TO_SCAN,
         advice::NO_SUCH_SCANNER,
         advice::CONDITION_DOWN,
         advice::NOTHING_TO_SAVE,
+        advice::DRAFT_HELD,
+        advice::DRAFT_HELD_KEPT,
+        advice::DRAFT_UNREAD,
+        advice::DRAFT_UNREAD_KEPT,
     ] {
         assert!(messages.contains(&message), "{}", message.english(None));
     }

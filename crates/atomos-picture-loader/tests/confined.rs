@@ -76,6 +76,7 @@ use atomos_testkit::run::{Bound, Overrun};
 use atomos_testkit::timeout::Timeout;
 use moxcms::ColorProfile;
 
+use common::directories::directory;
 use common::{difference, frames, images};
 
 /// The first argument that makes this binary the probe.
@@ -661,11 +662,6 @@ fn in_flight(count: usize) -> (UnixDatagram, UnixDatagram, Vec<std::fs::File>) {
 /// sends of a descriptor.
 fn descriptors_allowed() -> usize {
     usize::try_from(LIMITS.descriptors).expect("a count")
-}
-
-/// A test's directory.
-fn directory() -> tempfile::TempDir {
-    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
 }
 
 /// `bytes` written into `directory` as `name`, and opened.

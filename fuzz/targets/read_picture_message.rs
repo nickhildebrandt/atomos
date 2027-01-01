@@ -12,8 +12,13 @@
 //! - a frame's header read holds to the protocol's bounds: each stored side
 //!   1 to `LONGEST_SIDE`, the two at most `MOST_PIXELS`, the frame 1 to the
 //!   stored size, a stride of exactly a row;
+//! - a refusal at a bound read carries the sides its kind declares (decision
+//!   0247 as amended 2026-12-30): a side too long, both sides 1 or more and
+//!   the longer past `LONGEST_SIDE`; too many pixels, none or both sides 1
+//!   to `LONGEST_SIDE`; every other refusal, none;
 //! - the bytes read as a request are one written back as they were read,
-//!   its box in bounds;
+//!   its box in bounds, the most its decode may hold none or a whole count
+//!   of mebibytes, one to 65,535 (attack-r30-1);
 //! - each comes as the one channel hands it over (decision 0350,
 //!   `atomos_fuzz::channel`): an answer with nothing beside it, read by
 //!   the frame as the raw reader (`protocol::read`) reads it, a request
@@ -27,8 +32,8 @@ use std::os::fd::AsFd as _;
 use atomos_confinement::channel::{Fault, Messages as _};
 use atomos_fuzz::channel::framed;
 use atomos_picture::protocol::{
-    self, Answers, LONGEST_MESSAGE, LONGEST_SIDE, MOST_PIXELS, Message, REQUEST_LENGTH, Requests,
-    Size,
+    self, Answers, LONGEST_MESSAGE, LONGEST_SIDE, MOST_PIXELS, Message, REQUEST_LENGTH, Refusal,
+    Requests, Size,
 };
 use atomos_syscall::fs::{FileType, MemfdFlags, memfd_create};
 
@@ -47,6 +52,21 @@ fn exercise(data: &[u8]) {
             assert_eq!(message.bytes(), data, "a message is written as it was read");
             assert!(data.len() <= LONGEST_MESSAGE, "no message past the longest");
             assert_eq!(Answers::descriptors(message), [], "an answer carries none");
+            if let Message::Refused(refusal) = message {
+                let held = match refusal {
+                    Refusal::SideTooLong(sides) => {
+                        sides.width >= 1
+                            && sides.height >= 1
+                            && sides.width.max(sides.height) > LONGEST_SIDE
+                    }
+                    Refusal::TooManyPixels(Some(sides)) => {
+                        (1..=LONGEST_SIDE).contains(&sides.width)
+                            && (1..=LONGEST_SIDE).contains(&sides.height)
+                    }
+                    _ => refusal.sides().is_none(),
+                };
+                assert!(held, "a refusal carries the sides its kind declares");
+            }
             if let Message::Frame(header) = message {
                 assert!(
                     (1..=LONGEST_SIDE).contains(&header.stored_width)
@@ -93,6 +113,12 @@ fn exercise(data: &[u8]) {
                 Requests::descriptors(request),
                 [FileType::RegularFile],
                 "a request carries its memory"
+            );
+            assert!(
+                request.most_bytes().is_none_or(
+                    |most| most % (1 << 20) == 0 && (1..=65_535).contains(&(most >> 20))
+                ),
+                "a bound of whole mebibytes"
             );
             if let Size::Fitted { width, height } = request.size() {
                 assert!(
