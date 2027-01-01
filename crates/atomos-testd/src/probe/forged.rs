@@ -486,7 +486,7 @@ impl Prober {
     /// Where the prober stands on `network`, its own address there, the
     /// machine's at the port `written`, and this daemon, which runs there --
     /// or why it cannot ask from there.
-    pub(super) fn facing(
+    fn facing(
         &self,
         network: &str,
         written: &str,

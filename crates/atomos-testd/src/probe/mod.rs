@@ -40,7 +40,6 @@ mod names;
 pub(crate) mod pages;
 mod ports;
 pub(crate) mod ppp;
-pub(crate) mod proven;
 mod provider;
 pub(crate) mod reflect;
 mod speaking;
@@ -1020,18 +1019,6 @@ impl Prober {
             }
             ("answered-afar", [network, port]) => {
                 self.answered_afar(network, port, (&run, source_port(SystemTime::now())))
-            }
-            // What anybody may send in the prober's own name, past a
-            // sender's ceiling, while its honest client connects -- or the
-            // device it stands as makes its handshake anew.
-            ("proven", [network, port]) => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "test subject: the lead of a device's handshake into what is \
-                              sent in its name, handed in so that its tests run without one"
-                )]
-                let pause = &std::thread::sleep;
-                self.proven(network, port, (&run, (&tunnels::handshaken, &pause)))
             }
             // A client kept apart reaching the machine, as Windows and macOS
             // take a neighbour's answer (Q-492).

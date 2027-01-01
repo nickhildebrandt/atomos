@@ -93,8 +93,6 @@ static ROOT: Command = Command {
         &HOLD_UNDUMPABLE,
         &FILL_MEMORY,
         &FLOOD_SYNS,
-        &SYNS_IN_ITS_NAME,
-        &INITIATIONS_IN_ITS_NAME,
         &MARK_UNSYNCHRONISED,
         &STEER_AHEAD,
         &ASK_PAGE,
@@ -1058,37 +1056,6 @@ pub static FLOOD_SYNS: Command = Command {
     ..Command::named("flood-syns", "Flood forged SYNs")
 };
 
-/// `syns-in-its-name OWN ADDRESS PORT`.
-pub static SYNS_IN_ITS_NAME: Command = Command {
-    description: "Sends SYNs from OWN, this namespace's own address, to ADDRESS and PORT, each \
-                  from a port of its own and none completed, while a client connects beside \
-                  them, and says whether the client was answered, how many were sent and in \
-                  how many microseconds.",
-    operands: &[
-        Operand::new(address("OWN"), Arity::One, "the address they are sent from"),
-        Operand::new(address("ADDRESS"), Arity::One, "the address sent to"),
-        Operand::new(port("PORT"), Arity::One, "its port"),
-    ],
-    exits: &EXITS,
-    ..Command::named("syns-in-its-name", "Send SYNs in its own name")
-};
-
-/// `initiations-in-its-name ADDRESS PORT`.
-pub static INITIATIONS_IN_ITS_NAME: Command = Command {
-    description: "Sends WireGuard handshake initiations no key made to ADDRESS and PORT from a \
-                  port of this namespace's own address, and says how many were sent and in how \
-                  many microseconds.",
-    operands: &[
-        Operand::new(address("ADDRESS"), Arity::One, "the address sent to"),
-        Operand::new(port("PORT"), Arity::One, "its port"),
-    ],
-    exits: &EXITS,
-    ..Command::named(
-        "initiations-in-its-name",
-        "Send handshake initiations in its own name",
-    )
-};
-
 /// `mark-unsynchronised`.
 pub static MARK_UNSYNCHRONISED: Command = Command {
     description: "Marks the kernel's clock unsynchronised where it stands, never stepped: what \
@@ -1703,14 +1670,6 @@ mod tests {
         (
             &["flood-syns", "10.0.0.9", "10.0.0.1", "443"],
             &["flood-syns"],
-        ),
-        (
-            &["syns-in-its-name", "10.0.0.9", "10.0.0.1", "22"],
-            &["syns-in-its-name"],
-        ),
-        (
-            &["initiations-in-its-name", "10.0.0.1", "51820"],
-            &["initiations-in-its-name"],
         ),
         (&["mark-unsynchronised"], &["mark-unsynchronised"]),
         (&["steer-ahead", "94608000"], &["steer-ahead"]),
