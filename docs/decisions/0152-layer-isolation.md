@@ -107,8 +107,14 @@ serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
 the keyring (its failure starts the fallback rather than stopping the
 machine) · **Amended by:** the owner's decision D-20261226-1715 (2026-12-26
 17:15: no text login on any console, so §7 orders the keyring before no
-login prompt) · **Paragraphs:** §7, §12 · roadmap M4.85, M4.86, M4.87, M4.88,
-M4.89, M7.34, M5.120 · [layers](../modules/layers.md),
+login prompt);
+[0464](0464-when-memory-runs-out-the-system-and-running-work-are-kept.md)
+(2026-12-31: §4's band-wide `MemoryHigh=` goes, the services above their
+declared need held instead, item 7; §5's session parts at `-999` and the
+kernel's order by state inside a band, item 6; both laid with the memory
+steward's hold, never before it) · **Paragraphs:** §7, §12 · roadmap
+M4.85, M4.86, M4.87, M4.88, M4.89, M7.34, M5.120 ·
+[layers](../modules/layers.md),
 [the catalogue](../boot/exhaustion-attacks.md),
 [measurement 0140](../measurements/0140-what-protects-the-base.md)
 
@@ -316,6 +322,16 @@ third of its pace beside a busy workload at equal shares and all of it at
    the running kubelet. The bound half the room above
    the throttle, as first set, let a workload holding the kernel's memory in
    sockets run the whole machine out of memory in two runs of three.
+
+   *Amended 2026-12-31* by [decision
+   0464](0464-when-memory-runs-out-the-system-and-running-work-are-kept.md)
+   item 7: the band-wide `MemoryHigh=`, which holds every service at once,
+   goes; the services above their declared need are held instead, the
+   largest overshoot first, laid with the memory steward's hold and never
+   before it. `TasksMax=` keeps its present figure: as many processes as
+   half of what the bound less a twentieth of the memory holds, at 280 KiB
+   a process, so that the fork bomb's bound (measurement 0432, above) does
+   not move with the throttle.
 5. **Derived per machine, at every start, with no field** -- and **one rule
    for every slice's memory** *(amended 2026-12-23)*: each slice is given a
    share of the memory the machine has, worked out on the machine as it
@@ -490,6 +506,13 @@ third of its pace beside a busy workload at equal shares and all of it at
    nothing, and the claim would kill what the machine runs; a larger
    process at 1000 -- a best-effort pod -- would still be, which M4.253
    meets.
+
+   *Amended 2026-12-31* by [decision
+   0464](0464-when-memory-runs-out-the-system-and-running-work-are-kept.md)
+   item 6, amending the ruling of 2026-12-24 above: a desktop session's
+   compositor and the session's other parts move from 0 to the system's
+   -999, laid with the memory steward's hold and never before it; inside a
+   band at its bound the weights follow the programs' state.
 
    | Machine (example) | Memory | Its own within `MemTotal` | The bound before | Now |
    | --- | --- | --- | --- | --- |
