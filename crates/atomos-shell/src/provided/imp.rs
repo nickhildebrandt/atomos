@@ -10,7 +10,6 @@ use atomos_shell_model::search::Search;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 
-use super::BootClock;
 use crate::provided_item::ProvidedItem;
 use crate::providers::Declared;
 use crate::search_section::SearchSection;
@@ -57,8 +56,6 @@ pub struct Provided {
     pub(super) wake: RefCell<Option<glib::SourceId>>,
     /// The clock the clocks of the date menu are shown by.
     pub(super) clock: RefCell<Option<WallClock>>,
-    /// What `CLOCK_BOOTTIME` says now.
-    pub(super) boot_clock: Cell<BootClock>,
     /// The search: its query shown, each provider's last answer and the
     /// providers of the sections shown, in their order.
     pub(super) search: RefCell<Search>,
@@ -81,7 +78,6 @@ impl Default for Provided {
             following: RefCell::default(),
             wake: RefCell::default(),
             clock: RefCell::default(),
-            boot_clock: Cell::new(super::boot_time),
             search: RefCell::default(),
         }
     }

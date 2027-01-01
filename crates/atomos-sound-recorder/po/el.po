@@ -104,7 +104,7 @@ msgstr "Μετονομασία"
 msgid "Delete"
 msgstr "Διαγραφή"
 
-msgid "Seek 10s Backward"
+msgid "Seek 10 s Backward"
 msgstr "Αναζήτηση 10δ προς τα πίσω"
 
 msgid "Play"
@@ -113,7 +113,7 @@ msgstr "Αναπαραγωγή"
 msgid "Pause"
 msgstr "Παύση"
 
-msgid "Seek 10s Forward"
+msgid "Seek 10 s Forward"
 msgstr "Αναζήτηση 10δ προς τα εμπρός"
 
 msgid "Export"
@@ -157,42 +157,6 @@ msgstr "Δεν βρέθηκαν αποτελέσματα"
 # Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
 msgid "Try a different search"
 msgstr "Δοκιμάστε μια διαφορετική αναζήτηση"
-
-msgid "Yesterday"
-msgstr "Χθες"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Πριν %d ημέρα"
-msgstr[1] "Πριν %d ημέρες"
-
-msgid "Last week"
-msgstr "Την τελευταία εβδομάδα"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Πριν %d εβδομάδα"
-msgstr[1] "Πριν %d εβδομάδες"
-
-msgid "Last month"
-msgstr "Τον τελευταίο μήνα"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Πριν %d μήνα"
-msgstr[1] "Πριν %d μήνες"
-
-msgid "Last year"
-msgstr "Τον τελευταίο χρόνο"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Πριν %d χρόνο"
-msgstr[1] "Πριν %d χρόνια"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

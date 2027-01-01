@@ -92,6 +92,9 @@ atomos-system-settings-model = { workspace = true }
 # (D-20261224-1329-4: the clock's state learnt through the time service's
 # interface, never a file).
 atomos-time-interface = { workspace = true }
+# The desktop's one writer of a date with its time, the Date & Time page's
+# "now" (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # A Varlink message read and written (decision 0136): the power service's,
 # the Network Manager's and the time service's interfaces, spoken over
 # GIO's sockets on the main loop (the rulebook, R12.1).
@@ -101,6 +104,9 @@ gio = { workspace = true }
 gio-unix = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
+# The Date & Time page's "now", in the zone the system names (decision
+# 0107).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

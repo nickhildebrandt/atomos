@@ -21,7 +21,6 @@ use atomos_system_monitor_model::priority;
 use atomos_system_monitor_model::processes::{Column, Process as Value};
 use atomos_system_monitor_model::sample::Details;
 use atomos_system_monitor_model::signal::Target;
-use atomos_system_monitor_model::text;
 
 use crate::messages;
 use crate::process;
@@ -98,7 +97,7 @@ impl ProcessProperties {
         imp.started_label.set_label(&process::written(
             value,
             Column::Started,
-            glib::DateTime::now_local().ok().as_ref(),
+            Some(&jiff::ZonedDateTime::now()),
         ));
         imp.priority_label.set_label(&format!(
             "{} ({})",
@@ -111,7 +110,7 @@ impl ProcessProperties {
             .set_label(&messages::share(value.cpu, &notation));
         imp.memory_label.set_label(&size(value.memory));
         imp.cpu_time_label
-            .set_label(&messages::text(&text::duration(value.cpu_time)));
+            .set_label(&messages::cpu_time(value.cpu_time));
         imp.virtual_memory_label
             .set_label(&size(value.virtual_memory));
         imp.resident_memory_label

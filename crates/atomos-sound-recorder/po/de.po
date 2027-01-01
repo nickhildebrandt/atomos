@@ -102,8 +102,8 @@ msgstr "Umbenennen"
 msgid "Delete"
 msgstr "Löschen"
 
-msgid "Seek 10s Backward"
-msgstr "10 s zurückspulen"
+msgid "Seek 10 s Backward"
+msgstr "10 s zurückspulen"
 
 msgid "Play"
 msgstr "Wiedergabe"
@@ -111,8 +111,8 @@ msgstr "Wiedergabe"
 msgid "Pause"
 msgstr "Pause"
 
-msgid "Seek 10s Forward"
-msgstr "10 s vorspulen"
+msgid "Seek 10 s Forward"
+msgstr "10 s vorspulen"
 
 msgid "Export"
 msgstr "Exportieren"
@@ -155,42 +155,6 @@ msgstr "Keine Ergebnisse gefunden"
 # Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Try a different search"
 msgstr "Versuchen Sie eine andere Suchanfrage"
-
-msgid "Yesterday"
-msgstr "Gestern"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Vor %d Tag"
-msgstr[1] "Vor %d Tagen"
-
-msgid "Last week"
-msgstr "Letzte Woche"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Vor %d Woche"
-msgstr[1] "Vor %d Wochen"
-
-msgid "Last month"
-msgstr "Letzter Monat"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Vor %d Monat"
-msgstr[1] "Vor %d Monaten"
-
-msgid "Last year"
-msgstr "Letztes Jahr"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Vor %d Jahr"
-msgstr[1] "Vor %d Jahren"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

@@ -102,21 +102,25 @@ struct Reader {
 impl Reader {
     /// A text as the reader reads it.
     fn reads(&self, text: &Text) -> String {
-        text.translated(&|domain: Domain, message: &Message, count: Option<u64>| {
-            let english = || message.english(count).to_owned();
-            let Some((weather, quantities)) = &self.catalogues else {
-                return english();
-            };
-            let catalogue = match domain {
-                Domain::Weather => weather,
-                Domain::Quantities => quantities,
-                Domain::Libgweather | Domain::Places => return english(),
-            };
-            match count {
-                Some(count) => catalogue.counted(message, count),
-                None => catalogue.text(message),
-            }
-        })
+        let words = atomos_time_notation::Words::of(&atomos_gettext::English);
+        text.translated(
+            &|domain: Domain, message: &Message, count: Option<u64>| {
+                let english = || message.english(count).to_owned();
+                let Some((weather, quantities)) = &self.catalogues else {
+                    return english();
+                };
+                let catalogue = match domain {
+                    Domain::Weather => weather,
+                    Domain::Quantities => quantities,
+                    Domain::Libgweather | Domain::Places | Domain::Notation => return english(),
+                };
+                match count {
+                    Some(count) => catalogue.counted(message, count),
+                    None => catalogue.text(message),
+                }
+            },
+            &words,
+        )
     }
 }
 
