@@ -11,11 +11,9 @@ use std::path::Path;
 
 use atomos_vault::administrator::{PrivateKey, PublicKey};
 
+use crate::common::founding::plane_on_its_machine;
 use crate::common::{Workspace, answered_at_a_terminal, every_file};
-use crate::{
-    PHRASE, admitted_in, founded, opens, plane_on_its_machine, printed_words, project_with, run,
-    stored,
-};
+use crate::{PHRASE, admitted_in, founded, opens, printed_words, project_with, run, stored};
 
 /// The question a key said by name and fingerprint is vouched for with on
 /// the terminal.
@@ -104,7 +102,8 @@ const WITHOUT_A_PLANE: &str = "name: office\nsites:\n  - name: berlin\n    \
 /// admission founded beside its file, a key swapped on its way is refused
 /// by the fingerprint its holder read, showing both, before the grant is
 /// judged or logged: the register, the project's file, its vault and
-/// ada's key are as they were, byte for byte.
+/// ada's key are as they were, byte for byte. The grant is the recovery
+/// key's, as a second person there is (D-20261229-2152-16, -17).
 #[test]
 fn a_key_swapped_on_its_way_is_refused_and_the_register_kept_as_it_was() {
     let at = Workspace::new("admin-given-key-register");
@@ -128,6 +127,13 @@ fn a_key_swapped_on_its_way_is_refused_and_the_register_kept_as_it_was() {
     assert!(ok, "{said}");
     let register = at.join("atomos.project.register");
     assert!(register.is_dir(), "a register founded");
+    let paper = at.join("paper.txt").display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["key", "create", "recovery", "--recovery-key-file", &paper],
+        &[PHRASE],
+    );
+    assert!(ok, "{said}");
     let (_, bert) = someone_s_key();
     let (_, mallory) = someone_s_key();
     let (bert_s, mallory_s) = (bert.fingerprint(), mallory.fingerprint());
@@ -139,7 +145,17 @@ fn a_key_swapped_on_its_way_is_refused_and_the_register_kept_as_it_was() {
         "the register among the files held"
     );
 
-    let (ok, said) = bert_added(&at, &mallory, &["--fingerprint", &bert_s]);
+    let (ok, said) = bert_added(
+        &at,
+        &mallory,
+        &[
+            "--recovery",
+            "--recovery-key-file",
+            &paper,
+            "--fingerprint",
+            &bert_s,
+        ],
+    );
     assert!(
         !ok && said.contains(&mallory_s)
             && said.contains(&bert_s)

@@ -720,7 +720,10 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
                    --at-once`, then `atomos build` of every machine, then `atomos ssh trust` on \
                    each remaining administrator's computer";
 
-    // An owner removed: what they could read, the authority at once.
+    // An owner removed: what they could read, the authority at once. A
+    // second owner is a plane's, as a project without one has one
+    // administrator (D-20261229-2152-16).
+    common::founding::plane_written(&at, "gw");
     let anna = at.join("anna/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
     let fingerprint = common::opened(&anna)
