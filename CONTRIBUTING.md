@@ -2850,7 +2850,7 @@ can test.
 | `atomos-database-terms` | What a workload's database and its migrations are called, said once for the configuration, the modules' migration declarations and atomos-db: a workload's role names, each hyphen an underscore, within PostgreSQL's identifiers; a migration's phase, a contract naming the expand it completes; and the one rule that a contract completes an expand that runs before it |
 | `atomos-db` | What every atomos service shares of its PostgreSQL database (roadmap M5.29): its migrations as data, each marked expand or contract and held to their order, the statements that prepare a database and its roles, every SQLSTATE's answer and retry as one table, the checked jsonb document, and the ledger's tables |
 | `atomos-reactor` | The one engine that moves bytes for atomos's servers and proxies, the many-thread drive of the one serving core: a thread per processor, each with its own event loop, listening on a TCP group of its own or on a TCP or Unix socket given to it (systemd's through `take_inherited`), one form of handler for both told its peer, every connection's buffers and deadlines bounded, a failed step severing its connection with its cause, TLS without blocking, and datagrams steered to the thread that holds their connection |
-| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, the order of the catalogues the C library looks a locale's message up in, a language's plural rule evaluated, and the one lookup of a message a shared library is handed; and the desktop's one list of languages, with the one reader of a `LINGUAS` list |
+| `atomos-gettext` | GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, a program's messages looked up in Rust in its domain's MO files mapped in place, plural rules checked and evaluated as small programs, and the one reader of a locale's name with the order of the catalogues the C library looks a locale's message up in; the desktop's one translatable text, its values typed and named, and the one lookup of a message a shared library is handed; and the desktop's one list of languages, with the one reader of a `LINGUAS` list |
 | `atomos-activation` | An app reached by D-Bus activation, as the Desktop Entry Specification has it: the bus name and object path a desktop file ID makes, and a launcher's `Activate`, `Open` and `ActivateAction` with the activation token, on GIO alone (decision 0239) |
 | `atomos-desktop-kit` | What every app of the atomos Desktop is built on: the application's skeleton, its primary menu, help, about dialog, keyboard shortcuts, command search, layout widths, translations, settings and the marking of copied secrets, on GTK 4 and libadwaita |
 | `atomos-motion` | The desktop's one motion (decision 0257): the one duration, the pulse and the two curves -- what fades and what moves -- and the table of motions apps' layers run, the caret's blink among them: a leaf on nothing, which the kit gives libadwaita's animations and the compositor computes its frames by |
@@ -4659,8 +4659,10 @@ inherited from the workspace, each by the crate it is:
   configuration's check against base-passwd, a service and the test
   daemon on a machine, and a desktop model without a screen read the
   same lines by one code.
-- `atomos-desktop-entry` depends on nothing of this project ([decision
-  0342](docs/decisions/0342-one-reader-of-desktop-entries.md)): it reads
+- `atomos-desktop-entry` depends on `atomos-gettext` alone of this
+  project ([decision
+  0342](docs/decisions/0342-one-reader-of-desktop-entries.md)), whose one
+  reader of a locale's name it matches a localised key by: it reads
   a key file, a desktop entry and an `Exec` line as text, opens no file
   and starts no program, so that the build reading an image's tree and
   auditing it, the manual's build, the test daemon on a machine, the
@@ -6362,9 +6364,11 @@ inherited from the workspace, each by the crate it is:
   54): it is the C library's two calls that bind a domain and its one
   reading of the locale's conventions, behind a safe interface, and
   nothing else (§3).
-  `atomos-gettext` depends on nothing of this project: the catalogues are a
-  file format both a test and, once the desktop module installs an app, the
-  build write.
+  `atomos-gettext` depends on `atomos-syscall-process` alone of this
+  project: the catalogues are a file format both a test and, once the
+  desktop module installs an app, the build write, and a program looks
+  its messages up in them in place, through the one mapping of a file of
+  the verified layer (decision 0393).
   `atomos-quantity-notation` depends on `atomos-gettext` alone of this
   project, for the one message type, the one filler and the one lookup
   trait its messages are said by: it writes a quantity for a person, the
