@@ -22,6 +22,7 @@ use atomos_attestation::public::Public;
 use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::signature::Namespace;
 use atomos_cryptography::tpm::{self as binding, Tpm};
+use atomos_cryptography::tpm_policy::Pcr;
 use atomos_ledger::key::{self as ledger, Distrusted, Signer as _};
 use atomos_testkit::tpm::{
     Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_READ_PUBLIC,
@@ -573,7 +574,7 @@ fn an_owner_s_index_answered_as_its_maker_s_on_the_bus_is_not_read_under_the_nam
     // (1) Every answer for the index rewritten: it is judged the maker's,
     // and the TPM refuses each read under that Name.
     interposed.rewriting(move |command, answer| platform_s(kept, command, answer));
-    let found = tpm.nv_found(kept).expect("answered").expect("an index");
+    let found = tpm.nv_makers(kept).expect("answered").expect("an index");
     let refused = endorsement::read(&mut tpm, &parent).expect_err("the read refused");
     let Error::Tpm(binding::Error::Refused { command, answer }) = &refused else {
         panic!("refused by the TPM: {refused:?}");
@@ -1175,13 +1176,19 @@ fn approvals(
     image: &PolicyKeyFile,
     directory: &Path,
 ) -> (Approval, Approval) {
-    let boot_values = machine.tpm.pcrs(&usage::BOOT_PCRS).expect("read");
+    let boot_values = machine
+        .tpm
+        .pcrs(&usage::BOOT_PCRS.map(Pcr::index))
+        .expect("read");
     let approved = usage::boot_policy(&[boot_values[0], boot_values[1], boot_values[2]]);
     let boot_approval = Approval {
         approved,
         signature: boot.signature_under(&approved, BOOT_REFERENCE, directory),
     };
-    let image_values = machine.tpm.pcrs(&usage::IMAGE_PCRS).expect("read");
+    let image_values = machine
+        .tpm
+        .pcrs(&usage::IMAGE_PCRS.map(Pcr::index))
+        .expect("read");
     let approved = usage::image_policy(&read_key(boot), &[image_values[0], image_values[1]]);
     let image_approval = Approval {
         approved,

@@ -35,7 +35,7 @@ pub(super) fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
 /// the stand-in for Setup lays nothing at the first start, and nothing at
 /// run time defines the record.
 pub(super) fn minimum_kept(at: &Path, version: &str) {
-    use atomos_tpm_model::{NvIndex, SIZE};
+    use atomos_cryptography::tpm_policy::nv::{NvIndex, SIZE};
     let day = atomos_update::floor::day_of(version).expect("a day");
     let target = atomos_image::floor::count(day.number());
     let words: Vec<[String; 7]> = [
@@ -79,7 +79,7 @@ pub(super) fn minimum_kept(at: &Path, version: &str) {
 /// The count the minimum's counter of the TPM of the machine in `at`
 /// ([`seeded`]) holds, read on the host by its own empty authorization.
 fn minimum_in(at: &Path) -> u64 {
-    use atomos_tpm_model::{NvIndex, SIZE};
+    use atomos_cryptography::tpm_policy::nv::{NvIndex, SIZE};
     let read = at.join("minimum-read");
     let minimum = format!("{:#x}", NvIndex::Minimum.handle());
     let into = read.display().to_string();
@@ -103,7 +103,10 @@ fn minimum_in(at: &Path) -> u64 {
 pub(super) fn minimum_counted_to(at: &Path, version: &str) {
     let day = atomos_update::floor::day_of(version).expect("a day");
     let target = atomos_image::floor::count(day.number());
-    let minimum = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.handle());
+    let minimum = format!(
+        "{:#x}",
+        atomos_cryptography::tpm_policy::nv::NvIndex::Minimum.handle()
+    );
     let increment = ["-C", minimum.as_str(), minimum.as_str()];
     let seed: Vec<(&str, &[&str])> = (minimum_in(at)..target)
         .map(|_| ("tpm2_nvincrement", &increment[..]))
@@ -116,7 +119,10 @@ pub(super) fn minimum_counted_to(at: &Path, version: &str) {
 /// taken away, as a system that holds the owner's empty authorization
 /// takes it.
 pub(super) fn minimum_taken_away(at: &Path) {
-    let index = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.handle());
+    let index = format!(
+        "{:#x}",
+        atomos_cryptography::tpm_policy::nv::NvIndex::Minimum.handle()
+    );
     seeded(at, &[("tpm2_nvundefine", &[index.as_str(), "-C", "o"])]);
 }
 
@@ -124,7 +130,10 @@ pub(super) fn minimum_taken_away(at: &Path) {
 /// ([`seeded`]) taken away, as a system that holds the owner's empty
 /// authorization takes it.
 pub(super) fn record_taken_away(at: &Path) {
-    let index = format!("{:#x}", atomos_tpm_model::NvIndex::Proven.handle());
+    let index = format!(
+        "{:#x}",
+        atomos_cryptography::tpm_policy::nv::NvIndex::Proven.handle()
+    );
     seeded(at, &[("tpm2_nvundefine", &[index.as_str(), "-C", "o"])]);
     assert_eq!(record_in(at), None, "the record taken away");
 }
@@ -135,7 +144,7 @@ pub(super) fn record_taken_away(at: &Path) {
 /// -- another Secure Boot state than the machine's, as another system the
 /// firmware starts writes one (decision 0094).
 pub(super) fn record_written_elsewhere(at: &Path, version: &str) {
-    use atomos_tpm_model::{NvIndex, SIZE};
+    use atomos_cryptography::tpm_policy::nv::{NvIndex, SIZE};
     let left = at.join("seeded");
     std::fs::create_dir_all(&left).expect("a directory");
     let day = atomos_update::floor::day_of(version).expect("a day");
@@ -171,13 +180,16 @@ pub(super) fn why_no_record(at: &Path) -> String {
 pub(super) fn record_in(at: &Path) -> Option<Vec<u8>> {
     let read = at.join("record-read");
     let _ = std::fs::remove_file(&read);
-    let index = format!("{:#x}", atomos_tpm_model::NvIndex::Proven.handle());
+    let index = format!(
+        "{:#x}",
+        atomos_cryptography::tpm_policy::nv::NvIndex::Proven.handle()
+    );
     // What tpm2_nvread says where it reads nothing is kept beside, for a
     // test that expected a record to say why there was none
     // ([`why_no_record`]).
     let command = format!(
         "/usr/bin/tpm2_nvread -C {index} -s {} -o {} {index} 2>{} || :",
-        atomos_tpm_model::SIZE,
+        atomos_cryptography::tpm_policy::nv::SIZE,
         read.display(),
         at.join(NO_RECORD).display()
     );

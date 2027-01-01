@@ -6,15 +6,16 @@
 //! reach no TPM -- the facts the build writes into the units and
 //! `atomos-update` reads and writes.
 //!
-//! **One NV counter**, `atomos_tpm_model::NvIndex::Minimum`, in the owner's
+//! **One NV counter**,
+//! `atomos_cryptography::tpm_policy::nv::NvIndex::Minimum`, in the owner's
 //! range of NV indices. A counter is the one object of a TPM whose value
 //! nothing lowers: `TPM2_NV_Increment` adds one, nothing else writes it, and
 //! an index taken away and defined again starts above the highest count any
 //! counter of the TPM ever had -- neither `TPM2_Clear` nor a hierarchy's
 //! holder lowers the minimum. atomos Setup defines it and counts it to the
 //! installed version's day as it installs the machine
-//! (`atomos_tpm::nv::lay`); `atomos-update` reads it, held to its
-//! Name, and raises it, and nothing at run time defines it.
+//! (`atomos_tpm::nv::lay`); `atomos-update` reads it, held to its Name, and
+//! raises it, and nothing at run time defines it.
 //!
 //! **A day is counted, from [`EPOCH_DAY`]**: a count of 1 is that day, 2
 //! the day after. A version is its build's moment to the minute (Q-325); a

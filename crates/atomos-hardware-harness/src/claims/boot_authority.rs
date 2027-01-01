@@ -55,7 +55,7 @@ use atomos_attestation::event_log::replay::{Disagreement, Verified};
 use atomos_attestation::event_log::variable::{self, Variable};
 use atomos_attestation::event_log::{self, Event, KERNEL_LOG, Kind};
 use atomos_cryptography::digest::{Standard, content, standard};
-use atomos_image::pcr::SHA256_BANK;
+use atomos_cryptography::tpm_policy::SHA256;
 use atomos_image::signature_list::{self, IMAGE_SECURITY_DATABASE};
 use atomos_uefi_variables::{EFIVARS, Value, Variables};
 
@@ -381,8 +381,8 @@ fn authorities(
     {
         authorities.events += 1;
         let variable = variable_measured_by(event, evidence)?;
-        let entry_alone = event.digest(SHA256_BANK)
-            != Some(&standard(Standard::TcgPcClientEvent, &event.data)[..]);
+        let entry_alone =
+            event.digest(SHA256) != Some(&standard(Standard::TcgPcClientEvent, &event.data)[..]);
         let said = if entry_alone {
             authorities.of_their_entry_alone += 1;
             format!(
@@ -458,8 +458,9 @@ mod tests {
         KERNEL_LOG, Kind, Log, MEASUREMENT_ERROR, Specification, read,
     };
     use atomos_cryptography::digest::{Sha2, Standard, content, standard, tcg_event};
+    use atomos_cryptography::tpm_policy::SHA256;
     use atomos_image::gpt::Guid;
-    use atomos_image::pcr::{SHA256_BANK, extend};
+    use atomos_image::pcr::extend;
     use atomos_image::signature_list::{
         self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, Signature, X509,
     };
@@ -547,13 +548,13 @@ mod tests {
     /// SHA-256 of its data, as a firmware measures a variable (PFP section
     /// 10.4.4), written by atomos's one writer of it.
     fn log(events: &[Logged]) -> Vec<u8> {
-        let mut log = Log::new(specification(&[(SHA256_BANK, 32)])).expect("one bank");
+        let mut log = Log::new(specification(&[(SHA256, 32)])).expect("one bank");
         for (pcr, kind, data) in events {
             log.push(Event {
                 pcr: *pcr,
                 kind: *kind,
                 digests: vec![Digest {
-                    algorithm: SHA256_BANK,
+                    algorithm: SHA256,
                     value: standard(Standard::TcgPcClientEvent, data).to_vec(),
                 }],
                 data: data.clone(),
@@ -880,7 +881,7 @@ mod tests {
         );
         // Two banks, and PCR 7's separator measured in the SHA-1 bank alone.
         let mut unreplayed =
-            Log::new(specification(&[(SHA1_BANK, 20), (SHA256_BANK, 32)])).expect("two banks");
+            Log::new(specification(&[(SHA1_BANK, 20), (SHA256, 32)])).expect("two banks");
         unreplayed
             .push(Event {
                 pcr: 7,
@@ -952,7 +953,7 @@ mod tests {
                 pcr: 7,
                 kind: Kind::VariableAuthority,
                 digests: vec![Digest {
-                    algorithm: SHA256_BANK,
+                    algorithm: SHA256,
                     value: standard(Standard::TcgPcClientEvent, &leaf).to_vec(),
                 }],
                 data: entry,
@@ -982,7 +983,7 @@ mod tests {
                 pcr: 7,
                 kind: Kind::VariableAuthority,
                 digests: vec![Digest {
-                    algorithm: SHA256_BANK,
+                    algorithm: SHA256,
                     value: standard(Standard::TcgPcClientEvent, entry).to_vec(),
                 }],
                 data: variable(vendor, name, entry),
@@ -1161,7 +1162,7 @@ mod tests {
     /// event's SHA-256 digest the one `digest` gives it and PCR 7 what a TPM
     /// that extended those digests holds.
     fn judged_measuring(events: &[Logged], digest: impl Fn(&Logged) -> [u8; 32]) -> Record {
-        let mut log = Log::new(specification(&[(SHA256_BANK, 32)])).expect("one bank");
+        let mut log = Log::new(specification(&[(SHA256, 32)])).expect("one bank");
         let mut pcr = [0; 32];
         for logged in events {
             let (number, kind, data) = logged;
@@ -1169,7 +1170,7 @@ mod tests {
                 pcr: *number,
                 kind: *kind,
                 digests: vec![Digest {
-                    algorithm: SHA256_BANK,
+                    algorithm: SHA256,
                     value: digest(logged).to_vec(),
                 }],
                 data: data.clone(),
@@ -1344,7 +1345,7 @@ mod tests {
             kind: Kind::VariableAuthority,
             digests: vec![
                 Digest {
-                    algorithm: SHA256_BANK,
+                    algorithm: SHA256,
                     value: standard(Standard::TcgPcClientEvent, &data).to_vec(),
                 },
                 Digest {
@@ -1393,7 +1394,7 @@ mod tests {
         let wrong = rewritten(&start, error_form.clone());
         error_form[separator].digests = vec![
             Digest {
-                algorithm: SHA256_BANK,
+                algorithm: SHA256,
                 value: standard(Standard::TcgPcClientEvent, &MEASUREMENT_ERROR).to_vec(),
             },
             Digest {
@@ -1476,7 +1477,7 @@ mod tests {
             Event {
                 pcr: 7,
                 kind,
-                digests: [(SHA256_BANK, Sha2::Sha256), (SHA384_BANK, Sha2::Sha384)]
+                digests: [(SHA256, Sha2::Sha256), (SHA384_BANK, Sha2::Sha384)]
                     .into_iter()
                     .map(|(algorithm, bank)| Digest {
                         algorithm,

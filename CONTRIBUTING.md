@@ -2635,7 +2635,6 @@ can test.
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged, and admitted by one typed rule each service gives as data -- the one way every service names and judges who connected -- and the users a process runs as, read from its status; the account that holds the other end of a TCP connection of this machine's, by the kernel's sockets' diagnostics; and what the unit a program runs in held at most, which it says as it ends |
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; the endorsement key and its certificate, the attestation key, credential activation, Certify and Quote, and the device's usage keys under their two approvals; over `atomos-cryptography`'s module `tpm`, the one binding |
-| `atomos-tpm-model` | atomos's NV indices in a machine's TPM 2.0 as data, linking no TPM library (roadmap M18.4, decision 0094): one type of them, each index's handle, the attributes it is defined with, its size and the Name the TPM gives it, which every program that defines, reads, writes or claims one holds it to |
 | `atomos-machine-record` | The ESP's machine record (decision 0304 §3, roadmap M7.61): two copies on every ESP outside its FAT tree, in the reserved sectors and beyond the volume, each a generation of typed, bounded entries -- the machine's files and the intent of the ESP's content -- under a checksum, the vault's tag and an anchor in the TPM; which copy counts before the vault opens and after it; one reader and writer, linking no cryptography, so that PID 1 reads it |
 | `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
 | `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
@@ -3117,8 +3116,8 @@ inherited from the workspace, each by the crate it is:
   the machine from its constants. A leaf on nothing, so that PID 1 links
   it as the build does; the rule is written there once, never in either.
 - `atomos-attestation` depends on `atomos-image` -- the one extend of a
-  PCR, the SHA-256 bank's identifier and the reader of the Secure Boot
-  databases' signature lists -- on `atomos-cryptography`, and on
+  PCR and the reader of the Secure Boot databases' signature lists -- on
+  `atomos-cryptography`, whose `tpm_policy` names the SHA-256 bank, and on
   `atomos-hexadecimal`, in which a PCR's value is said, and on nothing
   else of the workspace: a pure computation, which the updater on
   the target, the command line and a verifier ask alike. `atomos-image`
@@ -3883,15 +3882,20 @@ inherited from the workspace, each by the crate it is:
   `atomos-error` for a refusal said with its causes and `atomos-secret`
   for the secret it opens, wiped. It does no cryptography itself and hands
   no type of the binding's on. `atomos-keyring` depends on it, to open the
-  vault's seal itself. And on `atomos-tpm-model`, atomos's NV indices as
-  one type, which it holds each index to before it acts on it (decision
-  0094 as amended 2026-12-26); `atomos-update` depends on both, to read,
-  count and write the minimum, the record beside it and the brake ledger's
-  anchor.
-- `atomos-tpm-model` depends on `atomos-cryptography` for the SHA-256 of
-  an index's Name, and links no TPM library: `atomos-config` depends on it
-  for the handles its claims read, as `atomos-tpm` does for what it acts
-  on -- one definition, never a constant per crate.
+  vault's seal itself. atomos's NV indices are one type in
+  `atomos-cryptography`'s pure module `tpm_policy`, outside the feature
+  `tpm`, which `atomos-tpm` holds each index to before it acts on it
+  (decision 0094 as amended 2026-12-26 and 2026-12-31); `atomos-update`
+  depends on both, to read, count and write the minimum, the record beside
+  it and the brake ledger's anchor.
+- `atomos-cryptography`'s `tpm_policy` links no TPM library: the NV
+  indices, the one reckoner of policy digests and `.pcrsig`'s one type.
+  `atomos-config` takes it for the handles its claims read, as
+  `atomos-tpm` and the binding do for what they act on -- one definition,
+  never a constant per crate. `atomos-image` takes it for the policy a
+  `.pcrsig` signs, worked out by the same reckoner as the moment's policy
+  `atomos-tpm` seals to and the approval the binding hands the TPM, so
+  that none of them is reckoned apart.
 - `atomos-test-setup` depends on `atomos-tpm`, whose one seal function
   it runs, on `atomos-cryptography` for the TPM's device, on
   `atomos-test-world` for the line the test waits for, on `atomos-secret`

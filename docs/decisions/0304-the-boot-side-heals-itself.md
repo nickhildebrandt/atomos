@@ -279,8 +279,8 @@ copy's tag and the anchor protocol's verdict; none is computed in it.
   `0x01A7000B` (0094, amended the same day), defined by Setup with the
   others. The handles other blocks claim before they land --
   `0x01A70005` retired, sealermoment's, sealroot's two and its gate,
-  tpmservicecore's -- are `atomos_tpm_model::Reserved`, the one list of
-  them, which no index takes. What binds is the count of the writes that
+  tpmservicecore's -- are `atomos_cryptography::tpm_policy::nv::Reserved`,
+  the one list of them, which no index takes. What binds is the count of the writes that
   reached the counter: copies of writes that share a count -- the TPM not
   answering, or a write cut before its raise and the one after it -- can
   stand for one another, the window one write wide.

@@ -700,10 +700,10 @@ definition, no PCR extended, no authorization but the empty one; every
 object `noDA`. The records carry digests, never a key, a certificate's
 bytes or a serial.
 
-**One reader, one computation, one way to the TPM** (amended
-2026-12-24, block firmwareclaims; the coordinator's ruling of 2026-12-24
-23:56). `boot-authority` reads the event log by atomos's one reader of it
-and holds it to the kernel's PCR 7 by the one computation of PCR 7
+**One reader, one computation, one way to the TPM** (amended 2026-12-24,
+block firmwareclaims; the coordinator's ruling of 2026-12-24 23:56).
+`boot-authority` reads the event log by atomos's one reader of it and
+holds it to the kernel's PCR 7 by the one computation of PCR 7
 (`atomos_attestation::event_log`, archreview-r28 R28-3): the log replays
 to the value the TPM holds, and every event of PCR 7 whose digest the
 profile says is of its data -- a variable's, an action's, a separator's,
@@ -715,16 +715,19 @@ holds it, not from `db` if not, never a loader's -- and counted as the
 measure `authorities-of-their-entry-alone` (the coordinator's ruling of
 2026-12-25), so that a firmware of that form still answers L2.
 `unlock-policy` holds the TPM to the one arithmetic of a TPM's policies a
-build signs by (`atomos_image::pcr`), which refuses a PCR no PC has
-rather than leave it out. Both are crates of the build's domain, reached
-from the test domain by two edges named in atomos-conformance's domain
-table. The harness's one SHA-256 -- the claims', the Names', and the
-firmware capture's, which was the kernel's -- is OpenSSL's, which the
-program links since the `kdf` capture (above). Every command the harness
-asks a TPM -- the claims' and the capture's endorsement keys and fixed
-properties -- goes through one layer (`atomos_hardware_harness::tpm`: one
-channel for the device and a software TPM's socket, one framing, one
-reading of a response); the capture keeps the capture alone.
+build signs by (`atomos_cryptography::tpm_policy` since 2026-12-31,
+before it `atomos_image::pcr`), which refuses a PCR no PC has rather than
+leave it out; atomos-cryptography is a crate every domain reaches. The
+reader of signature lists is atomos-image's, a crate of the build's
+domain, reached from the test domain by an edge named in
+atomos-conformance's domain table. The harness's one SHA-256 -- the
+claims', the Names', and the firmware capture's, which was the kernel's
+-- is OpenSSL's, which the program links since the `kdf` capture (above).
+Every command the harness asks a TPM -- the claims' and the capture's
+endorsement keys and fixed properties -- goes through one layer
+(`atomos_hardware_harness::tpm`: one channel for the device and a
+software TPM's socket, one framing, one reading of a response); the
+capture keeps the capture alone.
 
 **Proven before the laptop is asked**: against a TPM simulated in the
 harness's tests (the policy rules, every breaker, every misbehaviour), by

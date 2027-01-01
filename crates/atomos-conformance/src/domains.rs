@@ -330,7 +330,7 @@ pub const NAMED_EDGES: &[NamedEdge] = &[
     NamedEdge {
         from: "atomos-hardware-harness",
         to: "atomos-image",
-        why: "the harness's claims of the firmware and the TPM read db by the one reader of signature lists and work out decision 0065's policies by the one arithmetic a build signs by, so that the TPM is held to what a build computes (roadmap M9.81)",
+        why: "the harness's claims of the firmware read db by the one reader of signature lists, and its rollback claim the entries and the `default` of loader.conf by the one reader of boot entries, so that a machine is held to what a build writes (roadmap M9.81, M8.32)",
     },
     NamedEdge {
         from: "atomos-hardware-harness",

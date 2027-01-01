@@ -45,7 +45,8 @@ atomos-composition = { workspace = true }
 # The digest an account's id is derived from (Q-125), and the one list of
 # groups every TLS client of atomos's offers, which the scripts a machine
 # asks the others with are held to (decision 0066): the policy's (decision
-# 0074).
+# 0074); and atomos's NV indices in the TPM, which the claims read by their
+# handles (`tpm_policy::nv`, decision 0094).
 atomos-cryptography = { workspace = true }
 # A workload's role names, derived as atomos-db and the modules name them
 # (DAS-100): the one derivation.
@@ -248,9 +249,6 @@ atomos-text-location = { workspace = true }
 # the project's coherence name: the program's own place, one name, from the
 # interface crate both depend on (decision 0367, §5d rule 4).
 atomos-time-interface = { workspace = true }
-# atomos's NV indices in the TPM, which the claims read by their handles
-# (decision 0094).
-atomos-tpm-model = { workspace = true }
 # The networks file a test image carries, written and read by the one
 # reader of tab-separated values, its columns declared once beside its
 # writer (roadmap M0.296).

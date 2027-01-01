@@ -23,7 +23,7 @@ use atomos_signer::client::ask;
 use atomos_signer::message;
 use atomos_signer::protocol::{Answer, BootStart, CheckpointHead, Curve, Operation, Pcrs, Request};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
-use atomos_tpm::policy::{PolicyKey, policy_pcr};
+use atomos_tpm::policy::{PolicyKey, policed};
 
 /// The unit the test's process stands in for, admitted to every operation:
 /// Setup's installation unit, the one an operation that makes a key is
@@ -63,11 +63,7 @@ impl Fixture {
             .expect("opened")
             .pcrs(&[11])
             .expect("read")[0];
-        let signature = image.signed(
-            &policy_pcr(&[0u8; 32], &[11], &[pcr_11]),
-            &key.fingerprint(),
-            directory.path(),
-        );
+        let signature = image.signed(&policed(&pcr_11), &key.fingerprint(), directory.path());
         std::fs::create_dir_all(at("root/run/systemd")).expect("a directory");
         std::fs::copy(
             image.public(),

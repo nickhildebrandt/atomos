@@ -210,7 +210,7 @@ pub const RANDOM: usize = 32;
 /// PCR `pcr` as the binding selects it.
 pub(super) fn slot(pcr: u8) -> Result<PcrSlot, Error> {
     1u32.checked_shl(u32::from(pcr))
-        .filter(|_| pcr < 24)
+        .filter(|_| pcr < crate::tpm_policy::PCRS)
         .and_then(|bit| PcrSlot::try_from(bit).ok())
         .ok_or_else(|| Error::Unfit(format!("PCR {pcr} is beyond the 24 a TPM has")))
 }
