@@ -720,8 +720,8 @@ Operands:
                               'after-landing-bisect', 'sanitizers',
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
-                              'upstream-watch', 'release-build', or
-                              'release-signature'
+                              'upstream-watch', 'jobs-read', 'release-build',
+                              or 'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -1222,8 +1222,8 @@ Operands:
                               'after-landing-bisect', 'sanitizers',
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
-                              'upstream-watch', 'release-build', or
-                              'release-signature'
+                              'upstream-watch', 'jobs-read', 'release-build',
+                              or 'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -1494,8 +1494,6 @@ their own job.
 Commands:
   prune                       Strike the survivors of code that is gone from
                               their table
-  verify                      Name each router job whose last good run is older
-                              than a day
 
 ==> cargo xtask campaign prune <==
 Usage: cargo xtask campaign prune [OPTION]...
@@ -1519,34 +1517,6 @@ Exit status:
 Examples:
   $ cargo xtask campaign prune
       the survivors' table without the rows of code that is gone
-
-==> cargo xtask campaign verify <==
-Usage: cargo xtask campaign verify [OPTION]...
-Name each router job whose last good run is older than a day
-
-Reads ci/continuous-jobs.tsv as the commit of the repository holds it, and says
-each of the router's jobs, fuzzing and mutation, with the age of its last good
-run; a job whose last good run ended more than a day ago, or that has none, is
-warned of by name (rule C-CONTINUOUS-1). It fails no gate: no change of a block
-mends a job's age.
-
-      --repository=DIRECTORY  the repository at DIRECTORY, not the one the
-                              working directory is in
-      --revision=COMMIT       the commit whose table of jobs is read, as Git
-                              names it
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Exit status:
- 0  if what was asked was done and holds
- 1  if it failed, or what was asked does not hold
- 3  if the command line is wrong; nothing was done
- 4  if it is not whole: a check did not run, or something was found that a person must look at
-
-Examples:
-  $ cargo xtask campaign verify --repository . --revision develop
-      each router job's last good run, as develop records it
 
 ==> cargo xtask compliance <==
 Usage: cargo xtask compliance [OPTION]... COMMAND [ARGUMENT]...
@@ -2727,8 +2697,8 @@ Operands:
                               'after-landing-bisect', 'sanitizers',
                               'budgets-judged', 'steps-compared',
                               'advisory-snapshot', 'toolchain-snapshot',
-                              'upstream-watch', 'release-build', or
-                              'release-signature'
+                              'upstream-watch', 'jobs-read', 'release-build',
+                              or 'release-signature'
 
 Exit status:
  0  if what was asked was done and holds
@@ -2750,11 +2720,16 @@ Copies this task program and the toolchain snapshot's verifier, built here, to
 ~/.local/libexec/atomos, so that no checkout need stay in place, writes each
 gate machine's job of times as a systemd user service and timer, and enables
 the timers; the schedule's code the program was built from is recorded beside
-it. With --into and --home, both absolute, what the install writes is laid
-beneath --into as beneath a home, its units naming the copy in --home, where it
-is to be moved, and no timer is started (docs/ci.md, "A gate host's accounts").
-With -n each file it would write or remove and each command it would run is
-said, and nothing is done.
+it. Beside the service of every job whose liveness the upstream watch judges,
+of this machine's place or another's, it writes the drop-in that records each
+run's start and end (__schedule began, __schedule ended). With --drop-ins it
+copies the program and writes the drop-ins of the jobs of no gate machine
+alone, beside services another wrote, and starts no timer: the router's VM,
+which holds no gate machine's job. With --into and --home, both absolute, what
+the install writes is laid beneath --into as beneath a home, its units naming
+the copy in --home, where it is to be moved, and no timer is started
+(docs/ci.md, "A gate host's accounts"). With -n each file it would write or
+remove and each command it would run is said, and nothing is done.
 
   -n, --dry-run               check everything, change nothing, and say what
                               would be done
@@ -2762,6 +2737,9 @@ said, and nothing is done.
                               help says where it is not named)
       --home=DIRECTORY        the home of the account the laid copy is moved
                               into and run from, which its units name
+      --drop-ins              write the drop-ins alone that record each judged
+                              job's runs beside services another wrote, the
+                              program copied and no timer started
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -2775,6 +2753,9 @@ Examples:
   $ cargo xtask schedule install --into /tmp/laid --home /var/lib/atomos/advisories
       what the install writes, laid in /tmp/laid for the account whose home is
       /var/lib/atomos/advisories, and nothing started
+  $ cargo xtask schedule install --drop-ins
+      the drop-ins that record each run of the jobs of no gate machine, beside
+      their services, and no timer
 
 ==> cargo xtask site <==
 Usage: cargo xtask site [OPTION]... COMMAND [ARGUMENT]...
@@ -4178,6 +4159,86 @@ Exit status:
  0  if what was asked was done and holds
  1  if it failed, or what was asked does not hold
  3  if the command line is wrong; nothing was done
+
+==> cargo xtask __schedule <==
+Usage: cargo xtask __schedule [OPTION]... COMMAND [ARGUMENT]...
+Record a scheduled job's runs, as systemd starts and stops them
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  began                       Record the start of a job's run, as systemd
+                              starts it
+  ended                       Record the end of a job's run, as systemd stops
+                              it
+
+==> cargo xtask __schedule began <==
+Usage: cargo xtask __schedule began [OPTION]... JOB
+Record the start of a job's run, as systemd starts it
+
+Records the start of the job's run in ~/.local/state/atomos-jobs: the run's
+invocation and the journal's cursor before anything of the run, after which its
+end reads the run's own lines. Run by systemd as the service's ExecCondition=,
+where alone it runs; it says nothing where it records, so that no line of its
+own stands among the run's. Exit 1 where it is not run there or the record
+cannot be written.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  JOB                         the job, by its name; JOB is 'fuzzing',
+                              'mutation', 'after-landing',
+                              'after-landing-bisect', 'sanitizers',
+                              'budgets-judged', 'steps-compared',
+                              'advisory-snapshot', 'toolchain-snapshot',
+                              'upstream-watch', 'jobs-read', 'release-build',
+                              or 'release-signature'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask __schedule began mutation
+      the start of the mutation job's run recorded, as its service starts it
+
+==> cargo xtask __schedule ended <==
+Usage: cargo xtask __schedule ended [OPTION]... JOB
+Record the end of a job's run, as systemd stops it
+
+Records the end of the job's run in ~/.local/state/atomos-jobs, as systemd says
+it to the service's ExecStopPost=, where alone it runs -- after a clean end, a
+failure and a stop at the machine's shutdown alike: its result, how its main
+process ended, and where it did not end well the last line the run said after
+its start's cursor, never another run's. Exit 1 where it is not run there or
+the record cannot be written.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  JOB                         the job, by its name; JOB is 'fuzzing',
+                              'mutation', 'after-landing',
+                              'after-landing-bisect', 'sanitizers',
+                              'budgets-judged', 'steps-compared',
+                              'advisory-snapshot', 'toolchain-snapshot',
+                              'upstream-watch', 'jobs-read', 'release-build',
+                              or 'release-signature'
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask __schedule ended mutation
+      the end of the mutation job's run recorded, as its service stops
 
 ==> cargo xtask __shares <==
 Usage: cargo xtask __shares [OPTION]... SHARES RUN

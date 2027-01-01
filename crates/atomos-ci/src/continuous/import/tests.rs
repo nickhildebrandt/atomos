@@ -10,15 +10,14 @@ use std::path::{Path, PathBuf};
 use proptest::prelude::*;
 
 use super::{
-    Error, Held, Judge, Landed, Plan, Repository, Selection, Verdict, apply, holdable, line,
-    packages, plan, stale, strike, write_survivors,
+    Error, Held, Judge, Plan, Repository, Selection, Verdict, apply, holdable, packages, plan,
+    strike, write_survivors,
 };
-use crate::continuous::campaigns::{Campaign, Ended};
+use crate::continuous::campaigns::Ended;
 use crate::continuous::results::{self, SanitizerRun, Snapshot, Unjudged};
 use crate::continuous::sanitizer_record::Recorded;
 use crate::continuous::tables::Second;
 use crate::continuous::tables::crashes::{self, Crash};
-use crate::continuous::tables::jobs::{self, Job};
 use crate::continuous::tables::sanitizers::{Code, Find};
 use crate::continuous::tables::survivors::{self, Survivor};
 use crate::sanitizers::selection::Sanitizer;
@@ -136,112 +135,6 @@ fn repository() -> Repository {
             crash("edit", "lost"),
         ],
         ..Repository::default()
-    }
-}
-
-/// Verifies: REQ-CI-6119. Technique: state transition over the line --
-/// the campaigns' revision the newest, then replaced more than a day
-/// before most of them ended, then on no commit of the line. Oracle:
-/// specification -- a campaign of programs the line replaced more than
-/// a day before it ended is no good run, said with both commits.
-#[test]
-fn a_campaign_of_programs_a_day_older_than_the_line_is_no_good_run() {
-    let campaign = |ended: &str, target: &str| Campaign {
-        ended_at: second(ended),
-        revision: "73472ece".to_owned(),
-        target: target.to_owned(),
-        ended: Ended::Completed,
-    };
-    let snapshot = Snapshot {
-        campaigns: vec![
-            // A revision on no commit of the line, in the good run's day.
-            Campaign {
-                revision: "0ddba11e".to_owned(),
-                ..campaign("2026-12-20T09:00:00Z", "read_gone")
-            },
-            campaign("2026-12-20T10:00:00Z", "read_old"),
-            campaign("2026-12-21T10:00:00Z", "edit"),
-            campaign("2026-12-22T09:00:00Z", "read_tar"),
-        ],
-        ..Snapshot::default()
-    };
-    let line = vec![Landed {
-        commit: format!("73472ece{}", "0".repeat(32)),
-        at: second("2026-12-19T10:00:00Z").instant(),
-    }];
-    // The line moved on 2026-12-20 at 08:00: the campaigns that ended
-    // more than a day after fuzzed old programs, and are no good run.
-    let moved = Repository {
-        line: [
-            vec![Landed {
-                commit: format!("8e9f6834{}", "1".repeat(32)),
-                at: second("2026-12-20T08:00:00Z").instant(),
-            }],
-            line,
-        ]
-        .concat(),
-        ..Repository::default()
-    };
-    let plan = planned(&snapshot, &moved);
-    let good = plan.jobs[0].good.as_ref().expect("the campaign of the day");
-    assert_eq!(good.ended, second("2026-12-20T10:00:00Z"));
-    assert_eq!(good.done, "1 target(s) campaigned in the day before");
-    // A day to the second is a day; a second more is more.
-    for (ended, old) in [
-        ("2026-12-21T08:00:00Z", false),
-        ("2026-12-21T08:00:01Z", true),
-    ] {
-        assert_eq!(
-            stale(&moved.line, &campaign(ended, "edit")).is_some(),
-            old,
-            "{ended}"
-        );
-    }
-    assert_eq!(
-        plan.jobs[0].why,
-        "read_tar: ran its campaign, and is no good run: it fuzzed 73472ece, which 8e9f6834 \
-         replaced at 2026-12-20T08:00:00Z, more than a day before it ended: its programs \
-         were old"
-    );
-    // A line that holds no commit of theirs: none is good.
-    let other = Repository {
-        line: moved.line[..1].to_vec(),
-        ..Repository::default()
-    };
-    let plan = planned(&snapshot, &other);
-    assert_eq!(plan.jobs[0].good, None);
-    assert_eq!(
-        plan.jobs[0].why,
-        "read_tar: ran its campaign, and is no good run: it fuzzed 73472ece, which is no \
-         commit of develop's line"
-    );
-}
-
-/// Verifies: REQ-CI-6119. Technique: syntax -- Git's line of names and
-/// times, and lines out of its form. Oracle: specification --
-/// `git log --format='%H %ct'`.
-#[test]
-fn the_line_reads_as_git_writes_it() {
-    let name = "0123456789abcdef0123456789abcdef01234567";
-    assert_eq!(
-        line(&format!("{name} 1766923200\n")),
-        Ok(vec![Landed {
-            commit: name.to_owned(),
-            at: second("2025-12-28T12:00:00Z").instant(),
-        }])
-    );
-    assert_eq!(line(""), Ok(Vec::new()));
-    for wrong in [
-        name,
-        "HEAD 1766923200",
-        &format!("{name} soon"),
-        &format!("{name} 99999999999999999"),
-    ] {
-        assert_eq!(
-            line(wrong).map_err(|why| why.to_string()),
-            Err(format!("{wrong:?} is no commit's name and time")),
-            "{wrong}"
-        );
     }
 }
 
@@ -942,20 +835,12 @@ fn a_mutation_s_instances_are_counted_by_each_part_that_tested_them() {
     assert_eq!(plan.survivors[0].at, [(12, 1)]);
 }
 
-/// Requirement (archreview r6, R6-1: a job's state said positively):
-/// state transitions of each job -- no run at all, a good run then
-/// failing ones, a good run newest -- each said with why.
+/// Partition of the runs whose mutants name files: one that tested,
+/// one whose baseline failed, one that has not ended. Oracle: the
+/// import's definition -- the files read are those of the runs that
+/// tested.
 #[test]
-fn each_job_s_last_good_run_and_newest_are_said() {
-    let empty = planned(&Snapshot::default(), &Repository::default());
-    assert_eq!(empty.jobs[0].job, Job::Fuzzing);
-    assert_eq!(empty.jobs[0].good, None);
-    assert_eq!(
-        empty.jobs[0].why,
-        "the results hold no campaign (fuzzing.tsv)"
-    );
-    assert_eq!(empty.jobs[1].why, "the results hold no mutation run");
-
+fn the_files_named_are_those_of_the_runs_that_tested() {
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path();
     run(
@@ -975,110 +860,8 @@ fn each_job_s_last_good_run_and_newest_are_said() {
         "",
     );
     std::fs::create_dir_all(root.join("mutants/02-73472ece-20261222T1021")).expect("made");
-    let campaign = |ended: &str, target: &str, end: Ended| Campaign {
-        ended_at: second(ended),
-        revision: "73472ece".to_owned(),
-        target: target.to_owned(),
-        ended: end,
-    };
-    let mut snapshot = results::read(root).expect("read");
-    // The files of the run that tested, not of those that did not.
-    assert_eq!(super::named(&snapshot), ["a.rs"].into());
-    snapshot.campaigns = vec![
-        campaign("2026-12-20T10:00:00Z", "read_old", Ended::Completed),
-        campaign("2026-12-21T10:00:00Z", "edit", Ended::Completed),
-        campaign("2026-12-22T09:00:00Z", "read_tar", Ended::Completed),
-        campaign("2026-12-22T09:00:00Z", "read_tar", Ended::Completed),
-        campaign("2026-12-22T11:00:00Z", "lex_sql", Ended::Failed),
-    ];
-    // The line holds the revision the campaigns ran as its newest.
-    let line = vec![Landed {
-        commit: format!("73472ece{}", "0".repeat(32)),
-        at: second("2026-12-19T10:00:00Z").instant(),
-    }];
-    let repository = Repository {
-        line,
-        ..Repository::default()
-    };
-    let plan = planned(&snapshot, &repository);
-    let fuzzing = &plan.jobs[0];
-    let good = fuzzing.good.as_ref().expect("a good campaign");
-    assert_eq!(good.ended, second("2026-12-22T09:00:00Z"));
-    assert_eq!(good.done, "2 target(s) campaigned in the day before");
-    assert_eq!(fuzzing.newest, Some(second("2026-12-22T11:00:00Z")));
-    assert_eq!(fuzzing.why, "lex_sql: its campaign did not run its time");
-    let mutation = &plan.jobs[1];
-    let good = mutation.good.as_ref().expect("a good run");
-    // cargo-mutants' end to the nanosecond, as the second it fell in.
-    assert_eq!(good.ended, second("2026-12-09T07:00:00Z"));
-    assert_eq!(good.revision, "d3e45266");
-    assert_eq!(good.done, "shard 0: 2 mutant(s) tested, 1 survived");
-    assert_eq!(mutation.newest, Some(second("2026-12-22T10:21:00Z")));
-    assert_eq!(
-        mutation.why,
-        "shard 2: it has not ended, running or stopped before its end: it left no outcomes.json"
-    );
-
-    snapshot.runs.truncate(2);
-    snapshot.campaigns.truncate(3);
-    let plan = planned(&snapshot, &repository);
-    assert_eq!(plan.jobs[0].why, "read_tar: ran its campaign");
-    assert!(
-        plan.jobs[1]
-            .why
-            .starts_with("shard 1: its baseline failed (Failure)")
-    );
-    assert_eq!(
-        plan.jobs[1].newest,
-        Some(second("2026-12-22T09:30:00Z")),
-        "its outcomes' end"
-    );
-    snapshot.runs.truncate(1);
-    let plan = planned(&snapshot, &Repository::default());
-    assert_eq!(
-        plan.jobs[1].why,
-        "shard 0: its baseline passed, and it tested"
-    );
-}
-
-/// Verifies: REQ-CI-329. Technique: state transitions of a job's runs
-/// -- a run whose baseline passed and that tested no mutant after a
-/// good one. Oracle: the owner, 2026-12-23: a run that tests nothing
-/// fails loudly -- it is no good run, and its job's last good run stays
-/// the one before.
-#[test]
-fn a_run_that_tested_no_mutant_is_no_good_run() {
-    let directory = tempfile::tempdir().expect("a directory");
-    let root = directory.path();
-    run(
-        root,
-        "atomos-dhcp.0of1-d3e45266-20261223T0700",
-        "Success",
-        "2026-12-23T07:10:00Z",
-        "",
-        "crates/atomos-dhcp/src/a.rs:2:1: y\n",
-    );
-    run(
-        root,
-        "atomos-dhcp.0of1-73472ece-20261223T0800",
-        "Success",
-        "2026-12-23T08:10:00Z",
-        "",
-        "",
-    );
     let snapshot = results::read(root).expect("read");
-    let mutation = &planned(&snapshot, &Repository::default()).jobs[1];
-    let good = mutation.good.as_ref().expect("the first run");
-    assert_eq!(good.ended, second("2026-12-23T07:10:00Z"));
-    assert_eq!(
-        good.done,
-        "atomos-dhcp part 0/1: 1 mutant(s) tested, 0 survived"
-    );
-    assert_eq!(mutation.newest, Some(second("2026-12-23T08:10:00Z")));
-    assert_eq!(
-        mutation.why,
-        "atomos-dhcp part 0/1: its baseline passed, and it tested no mutant"
-    );
+    assert_eq!(super::named(&snapshot), ["a.rs"].into());
 }
 
 /// Verifies: REQ-CI-328. Technique: state transitions of a crate's
@@ -1296,7 +1079,6 @@ fn the_same_results_imported_twice_change_nothing_the_second_time() {
     assert_eq!(second.added, []);
     assert_eq!(second.survivors, first.survivors);
     assert_eq!(second.crashes, first.crashes);
-    assert_eq!(second.jobs, first.jobs);
 }
 
 /// Verifies: REQ-CI-792. Technique: equivalence partitioning of a row
@@ -1463,9 +1245,6 @@ fn a_plan_applied_reads_back_from_the_checkout() {
     assert_eq!(again.crashes, plan.crashes);
     assert_eq!(again.survivors, plan.survivors);
     assert_eq!(again.sanitizer_finds, plan.sanitizer_finds);
-    let jobs = jobs::read(&std::fs::read_to_string(root.join(jobs::PATH)).expect("written"))
-        .expect("read");
-    assert_eq!(jobs, plan.jobs);
 }
 
 /// Verifies: REQ-CI-329. Technique: equivalence partitioning of what
@@ -1721,57 +1500,6 @@ fn a_sanitizer_s_newest_judged_run_says_its_rows_and_a_new_one_of_rust_is_a_find
     assert_eq!(none.sanitizer_finds, plan.sanitizer_finds);
 }
 
-/// Verifies: REQ-CI-792. Technique: equivalence partitioning of the
-/// sanitizers' job's state by its newest run -- one that failed, one
-/// that judged its reports, none. Oracle: `ci/continuous-jobs.tsv`'s
-/// rules: the last good run the newest that judged its reports, and why
-/// the newest is or is not good.
-#[test]
-fn the_sanitizers_job_s_state_is_its_newest_run_and_its_newest_judged() {
-    let (snapshot, repository) = sanitizers_runs();
-    let plan = planned(&snapshot, &repository);
-    let state = &plan.jobs[2];
-    assert_eq!(state.job, Job::Sanitizers);
-    assert_eq!(state.newest, Some(second("2026-12-25T04:00:00Z")));
-    assert_eq!(
-        state.why,
-        "address-stopped: it did not run every unit; thread-unjudged: it left no finds.tsv"
-    );
-    // Both judged: the older of the two is the job's last good run.
-    let good = state.good.as_ref().expect("a good run");
-    assert_eq!(
-        (good.ended, good.revision.as_str(), good.done.as_str()),
-        (
-            second("2026-12-24T02:00:00Z"),
-            "46b25c9926",
-            "address-new: 3 report(s) judged; thread-old: 3 report(s) judged"
-        )
-    );
-    let none = planned(&Snapshot::default(), &repository);
-    assert_eq!(none.jobs[2].good, None);
-    assert_eq!(
-        none.jobs[2].why,
-        "the results hold no sanitizer's run (sanitizers.tsv)"
-    );
-    // One sanitizer judged, the other never run: no good run, as the
-    // job is good only as far as both are.
-    let judged = Snapshot {
-        sanitizer_runs: vec![sanitizer_run(
-            Sanitizer::Thread,
-            "thread-judged",
-            "2026-12-25T05:00:00Z",
-            Ok(Vec::new()),
-        )],
-        ..Snapshot::default()
-    };
-    let state = planned(&judged, &Repository::default()).jobs.remove(2);
-    assert_eq!(state.good, None);
-    assert_eq!(
-        state.why,
-        "no address run; thread-judged: ran every unit and judged its reports"
-    );
-}
-
 /// Partition of what keeps a checkout from being read or a plan from
 /// being applied: no targets, a table out of form or unreadable, no
 /// corpora, a file where a directory belongs.
@@ -1834,17 +1562,15 @@ fn what_cannot_be_read_or_written_is_said() {
     );
     // A row no line of its table may hold is refused, never written.
     let unwritable = Plan {
-        jobs: vec![jobs::State {
-            job: Job::Fuzzing,
-            good: None,
-            newest: None,
-            why: "a\tb".to_owned(),
+        crashes: vec![Crash {
+            says: String::new(),
+            ..crash("edit", "x")
         }],
         ..Plan::default()
     };
     assert!(
-        said(apply(root, &unwritable).expect_err("a tab in a column"))
-            .contains("ci/continuous-jobs.tsv could not be written: a row is no line of it")
+        said(apply(root, &unwritable).expect_err("an empty column"))
+            .contains("ci/fuzz-crashes.tsv could not be written: a row is no line of it")
     );
 }
 
@@ -1860,20 +1586,14 @@ fn a_crash_at_any_step_of_an_import_leaves_each_file_as_before_or_whole() {
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path();
     std::fs::create_dir_all(root.join("ci")).expect("made");
-    let planned = |why: &str, seed: &[u8]| Plan {
-        jobs: vec![jobs::State {
-            job: Job::Fuzzing,
-            good: None,
-            newest: None,
-            why: why.to_owned(),
-        }],
+    let planned = |input: &str, seed: &[u8]| Plan {
+        crashes: vec![crash("edit", input)],
         added: vec![("fuzz/corpus/edit/a".to_owned(), seed.to_vec())],
         ..Plan::default()
     };
     let files = [
         survivors::PATH,
         crashes::PATH,
-        jobs::PATH,
         crate::continuous::tables::sanitizers::PATH,
         "fuzz/corpus/edit/a",
     ];

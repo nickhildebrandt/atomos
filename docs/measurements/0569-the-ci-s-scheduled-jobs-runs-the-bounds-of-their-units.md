@@ -15,6 +15,11 @@ and 9,216 MiB. systemd 257's user manager ends a oneshot past its
 `TimeoutStartSec=` with the result `timeout` and one past its `MemoryMax=`
 with `oom-kill`; `network-online.target` is not found in that manager.
 
+**Amended 2027-01-01:** the reading of a machine's jobs, `jobs-read`, runs
+43 to 72 ms and peaks at 5.5 to 6.2 MiB; its units' bounds, from a run
+rounded up to a whole second and a peak of 7 MiB, are 10 s and 14 MiB
+([below](#amendment-of-2027-01-01-the-reading-of-a-machines-jobs)).
+
 ## Input
 
 - The gate machines' timers as `cargo xtask schedule install` laid them,
@@ -171,3 +176,30 @@ in the person's manager: `LoadState=not-found`.
 - The template's `Wants=network-online.target` and
   `After=network-online.target` did nothing in a person's manager, which
   has no such unit; the units no longer name it.
+
+## Amendment of 2027-01-01: the reading of a machine's jobs
+
+The schedule gains a job on the gate machines, `jobs-read` (roadmap
+M0.762), which asks systemd's user manager for every job's service and
+timer in one `systemctl --user show`, reads each job's recorded ends and
+writes the machine's reading whole; it starts no other program and reads
+no journal. Its units are bounded as the others are.
+
+- **Input.** The task program as a gate machine's install copies it,
+  built by `cargo build --locked --profile tooling -p atomos-xtask` on
+  atomos-build3 (64 processors, Debian 13, systemd 257) from the block's
+  tree, run six times one after another in the lane's account, whose
+  manager holds none of the jobs' units, with a home of its own and no
+  recorded end: each of the 13 jobs read as not found.
+- **Command line.** `systemd-run --user --wait --collect -p
+  MemoryAccounting=yes -p Nice=19 -E HOME=<scratch> <program> schedule run
+  jobs-read`, systemd's `Service runtime:` and `Memory peak:` at its end.
+- **Results.** Runtime 44, 43, 43, 43, 43 and 72 ms; processor 23 to
+  25 ms; peak 6.2, 5.6, 5.5, 5.5, 5.5 and 5.9 MiB. Every run ended with
+  status 0.
+- **Reading.** A manager that holds the units answers the same one
+  question with more properties filled in, and the ends add a file per
+  job of a line or two: neither moves the run from tens of milliseconds.
+  The measured time is rounded up to a whole second, the unit's deadline
+  ten times that, 10 s, far below its six-hour period; the peak to 7 MiB,
+  its ceiling twice that, 14 MiB.

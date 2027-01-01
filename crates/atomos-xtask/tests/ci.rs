@@ -2566,8 +2566,6 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
         "-m",
         "a fixture",
     ]);
-    // The import judges by develop's line, as a checkout of develop has it.
-    fixture.git(&["update-ref", "refs/heads/develop", "HEAD"]);
     let results = fixture.directory.path().join("results");
     std::fs::create_dir_all(results.join("crashes/edit")).expect("made");
     std::fs::write(results.join("crashes/edit/c1"), "crash one").expect("written");
@@ -2615,14 +2613,6 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     let crashes =
         std::fs::read_to_string(fixture.root().join("ci/fuzz-crashes.tsv")).expect("written");
     assert!(crashes.contains("\tcrashes/edit/c1\t"), "{crashes}");
-    let jobs =
-        std::fs::read_to_string(fixture.root().join("ci/continuous-jobs.tsv")).expect("written");
-    assert!(
-        jobs.contains(&format!(
-            "\t{head}\t1 target(s) campaigned in the day before\t"
-        )) && jobs.contains("\tedit: ran its campaign\n"),
-        "a good run of the newest programs: {jobs}"
-    );
     let said = fixture.xtask(&["__continuous", "import", results], &[("CARGO", cargo)]);
     assert_eq!(said.code, Some(0), "{said:?}");
 
@@ -2700,132 +2690,4 @@ fn the_survivors_of_code_that_is_gone_are_struck_without_the_results() {
     std::fs::write(&survivors, "crates/a/src/lib.rs\tdelete ! in f\n").expect("written");
     let said = fixture.xtask(&["campaign", "prune"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
-}
-
-/// Verifies: REQ-CI-652, C-CONTINUOUS-1. Technique: scenario through the program, end to
-/// end -- `cargo xtask campaign verify` at a commit whose table holds a
-/// fresh good run of fuzzing and of the sanitizers and mutation's last
-/// good run of eleven days before; then at a revision of no commit.
-/// Oracle: rule C-CONTINUOUS-1 and the module's account of the statuses --
-/// the old job warned of by name, status 4; 1.
-#[test]
-fn the_long_running_jobs_are_watched_at_a_commit() {
-    let fixture = Fixture::new(TOOLS);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .expect("after 1970")
-        .as_secs();
-    // A time `seconds` before now as the table writes it, said by date(1).
-    let written = |seconds: u64| {
-        let said = Run::new("date")
-            .args([
-                "-u".to_owned(),
-                "-d".to_owned(),
-                format!("@{}", now - seconds),
-                "+%Y-%m-%dT%H:%M:%SZ".to_owned(),
-            ])
-            .output()
-            .expect("date ran");
-        assert!(said.status.success(), "{said:?}");
-        String::from_utf8_lossy(&said.stdout).trim().to_owned()
-    };
-    fixture.write(
-        "ci/continuous-jobs.tsv",
-        &format!(
-            "{}fuzzing\t{}\t0123abcd\tedit: ran its campaign\t{}\tedit: ran its campaign\n\
-             mutation\t{}\t669a2bc2\tshard 27\t{}\tshard 0: its baseline failed (Failure)\n\
-             sanitizers\t{}\t0123abcd\tno find\t{}\tno find\n",
-            atomos_ci::continuous::tables::jobs::HEADER,
-            written(60),
-            written(60),
-            written(11 * 86_400),
-            written(3_600),
-            written(60),
-            written(60),
-        ),
-    );
-    fixture.git(&["add", "."]);
-    fixture.git(&[
-        "-c",
-        "user.name=atomos",
-        "-c",
-        "user.email=",
-        "commit",
-        "-q",
-        "-m",
-        "the jobs' table",
-    ]);
-    let root = fixture.root();
-    let root = root.to_str().expect("a path in UTF-8");
-    let said = fixture.xtask(
-        &[
-            "campaign",
-            "verify",
-            "--repository",
-            root,
-            "--revision",
-            "HEAD",
-        ],
-        &[],
-    );
-    assert_eq!(said.code, Some(4), "{said:?}");
-    let lines: Vec<&str> = said.output.lines().collect();
-    assert_eq!(lines.len(), 3, "{said:?}");
-    assert!(
-        lines[0].starts_with("fuzzing: its last good run ended "),
-        "{said:?}"
-    );
-    assert!(
-        lines[1].starts_with(
-            "warning: mutation: no good run for 11 d 0 h, past the bound of 24 hours; "
-        ) && lines[1].ends_with(" (C-CONTINUOUS-1)"),
-        "{said:?}"
-    );
-    assert!(
-        lines[2].starts_with("sanitizers: its last good run ended "),
-        "{said:?}"
-    );
-    let said = fixture.xtask(
-        &[
-            "campaign",
-            "verify",
-            "--repository",
-            root,
-            "--revision",
-            "no-such-revision",
-        ],
-        &[],
-    );
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(
-        said.errors
-            .contains("no-such-revision names no commit of the repository"),
-        "{said:?}"
-    );
-}
-
-/// Verifies: REQ-CI-652. Technique: partition of the command lines out of
-/// `campaign verify`'s form -- no repository, no revision, a flag of none.
-/// Oracle: the program's table: the usage status, 3.
-#[test]
-fn a_campaign_verify_out_of_its_form_ends_in_the_usage_status() {
-    let fixture = Fixture::new(TOOLS);
-    let root = fixture.root();
-    let root = root.to_str().expect("a path in UTF-8");
-    for arguments in [
-        &["campaign", "verify"][..],
-        &["campaign", "verify", "--repository", root],
-        &[
-            "campaign",
-            "verify",
-            "--repository",
-            root,
-            "--revision",
-            "HEAD",
-            "--all",
-        ],
-    ] {
-        let said = fixture.xtask(arguments, &[]);
-        assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
-    }
 }

@@ -66,6 +66,7 @@ pub mod dependencies;
 pub mod feeds;
 pub mod items;
 pub mod lag;
+pub mod liveness;
 pub mod published;
 pub mod security;
 pub mod survey;
@@ -177,6 +178,14 @@ pub enum Error {
         #[source]
         error: published::Unpublished,
     },
+    /// The checkout's schedule code, which every machine's reading of its
+    /// jobs is held to, could not be read.
+    #[error("the checkout's schedule code could not be read")]
+    Code(#[source] atomos_ci::liveness::reading::Unasked),
+    /// The checkout's line, which a fuzzing campaign's programs are held
+    /// to, could not be read.
+    #[error("the checkout's line of develop could not be read")]
+    Line(#[source] atomos_ci::liveness::results::Unlined),
 }
 
 /// What a run said: the changes of the items, a line each, and what it
@@ -494,9 +503,10 @@ fn unread_previous(previous: &BTreeMap<Key, Item>, read: &World) -> BTreeSet<(St
 }
 
 /// The watch run over the checkout at `root`, reading through
-/// `upstreams` at `now`, its items and the days its sources were read kept
-/// in `state`, and its tables published there, each standing for two of
-/// the job's `period`s: what it said.
+/// `upstreams` at `now` and judging the scheduled jobs' liveness by `jobs`
+/// ([`liveness`]), its items and the days its sources were read kept in
+/// `state`, and its tables published there, each standing for two of the
+/// job's `period`s: what it said.
 ///
 /// # Errors
 ///
@@ -508,6 +518,7 @@ pub fn watch(
     upstreams: &dyn Upstreams,
     now: Timestamp,
     period: SignedDuration,
+    jobs: &liveness::Jobs,
 ) -> Result<Report, Error> {
     let today = jiff::tz::Offset::UTC.to_datetime(now).date();
     let watched = watched(root)?;
@@ -519,13 +530,16 @@ pub fn watch(
         dependencies::pinned(&locks).map_err(|(lock, error)| Error::Lock { lock, error })?;
     let mut read_world = reading(root, upstreams, &watched, &pinned, today);
     let items_path = state.join(ITEMS);
-    let previous = match read_if_there(state, ITEMS)? {
-        Some(text) => items::read(&text).map_err(|error| Error::Kept {
-            path: items_path.clone(),
-            error,
-        })?,
-        None => BTreeMap::new(),
-    };
+    let (lively_before, previous): (BTreeMap<Key, Item>, BTreeMap<Key, Item>) =
+        match read_if_there(state, ITEMS)? {
+            Some(text) => items::read(&text).map_err(|error| Error::Kept {
+                path: items_path.clone(),
+                error,
+            })?,
+            None => BTreeMap::new(),
+        }
+        .into_iter()
+        .partition(|(key, _)| liveness::is_of(key));
     // Reached where each lock or crate the item names has: a lock by its
     // pins, a crate by what it follows now, by its kind's rule -- however
     // the crates that follow the upstream are grouped now; a crate that
@@ -550,7 +564,25 @@ pub fn watch(
     };
     let unread = unread_previous(&previous, &read_world);
     let current = std::mem::take(&mut read_world.current);
-    let (kept, said) = items::merge(&previous, current, &unread, reached, today);
+    let (mut kept, mut said) = items::merge(&previous, current, &unread, reached, today);
+    let judged_before = liveness::before(state);
+    let (lively, lively_said) = lively(root, &judged_before, jobs, &lively_before, today)?;
+    kept.extend(lively);
+    kept.sort_by(|one, other| (one.deadline, &one.key).cmp(&(other.deadline, &other.key)));
+    said.extend(lively_said);
+    for one in &jobs.taken {
+        let machine = if one.watching {
+            liveness::WATCHING
+        } else {
+            &one.reading.machine
+        };
+        read_world.read_sources.insert(liveness::source(machine));
+    }
+    for (machine, why) in &jobs.unread {
+        read_world
+            .unread_sources
+            .insert(liveness::source(machine), why.clone());
+    }
     let read_path = state.join(READ);
     let last = match read_if_there(state, READ)? {
         Some(text) => items::read_readings(&text).map_err(|error| Error::Kept {
@@ -569,6 +601,7 @@ pub fn watch(
     // items: its owner's alone. What it publishes is anyone's to read.
     write(&items_path, &items::written(&kept), PRIVATE)?;
     write(&read_path, &items::written_readings(&days), PRIVATE)?;
+    keep_judged(state, jobs, &judged_before)?;
     let public = published::Items::of(&kept);
     let asked = (&read_world.read_sources, readings.as_slice(), today);
     let stamp = published::Stamp::new(now, period);
@@ -580,6 +613,104 @@ pub fn watch(
         published: public.len(),
         lag: read_world.lags,
     })
+}
+
+/// The jobs' liveness by `jobs` ([`liveness`]) merged on `today` with
+/// its items `before`, apart from the upstreams': an item of a job is
+/// reached once nothing is found of it, and a machine not judged -- its
+/// reading stale, unread or gone -- keeps its items, as the idle class's
+/// item of no machine does while any reading is unread or stale; the code
+/// compared is the checkout's at `root`, the readings judged before
+/// `judged_before`. The items kept and what is said.
+///
+/// # Errors
+///
+/// [`Error::Code`]: the checkout's schedule code could not be read;
+/// [`Error::Line`]: a campaign is to be held to the checkout's line, which
+/// could not be read.
+fn lively(
+    root: &Path,
+    judged_before: &BTreeMap<String, atomos_ci::liveness::reading::Reading>,
+    jobs: &liveness::Jobs,
+    before: &BTreeMap<Key, Item>,
+    today: Date,
+) -> Result<(Vec<Item>, Vec<Said>), Error> {
+    use atomos_ci::liveness::{reading, results};
+    let code = if jobs.taken.is_empty() {
+        String::new()
+    } else {
+        reading::code_of(root).map_err(Error::Code)?
+    };
+    // `develop`'s line, where a campaign is held to it.
+    let line = if jobs
+        .taken
+        .iter()
+        .flat_map(|one| &one.reading.jobs)
+        .any(|seen| seen.job == atomos_ci::schedule::FUZZING.name && seen.produced.good.is_some())
+    {
+        results::line_of(root).map_err(Error::Line)?
+    } else {
+        Vec::new()
+    };
+    let judged = liveness::judged(&jobs.taken, judged_before, &code, &line, jobs.now);
+    // Some machine's jobs not judged: no job is said on no machine.
+    let partial = !jobs.unread.is_empty() || !judged.kept.is_empty();
+    let judged_here = |machine: &str| {
+        if machine == liveness::EVERY_MACHINE {
+            !partial
+        } else {
+            !judged.kept.contains(machine)
+                && jobs.taken.iter().any(|one| one.reading.machine == machine)
+        }
+    };
+    let found: Vec<Found> = judged
+        .found
+        .into_iter()
+        .filter(|found| found.key.directory != liveness::EVERY_MACHINE || !partial)
+        // A machine whose pulled reading cannot be read keeps its items as
+        // they were, their text too.
+        .filter(|found| !jobs.unread.contains_key(&found.key.directory))
+        .collect();
+    let unjudged: BTreeSet<(String, String)> = before
+        .keys()
+        .filter(|key| !judged_here(&key.directory))
+        .map(Key::crate_of)
+        .collect();
+    Ok(items::merge(before, found, &unjudged, |_| true, today))
+}
+
+/// Each reading of `jobs` the watch has not judged before -- by
+/// `judged_before` -- kept in its `state` as the one judged last: its
+/// restarts are held to it next. A reading judged again is not kept again,
+/// so that a reading's restarts are held to the reading before it, as they
+/// were.
+///
+/// # Errors
+///
+/// [`Error::Written`]: the place of the readings judged, or one of them,
+/// could not be written.
+fn keep_judged(
+    state: &Path,
+    jobs: &liveness::Jobs,
+    judged_before: &BTreeMap<String, atomos_ci::liveness::reading::Reading>,
+) -> Result<(), Error> {
+    let judged_path = state.join(liveness::JUDGED);
+    std::fs::create_dir_all(&judged_path).map_err(|source| Error::Written {
+        path: judged_path.clone(),
+        source,
+    })?;
+    for one in jobs.taken.iter().filter(|one| {
+        judged_before
+            .get(&one.reading.machine)
+            .is_none_or(|before| before.read != one.reading.read)
+    }) {
+        write(
+            &judged_path.join(format!("{}.tsv", one.reading.machine)),
+            &atomos_ci::liveness::reading::written(&one.reading),
+            PRIVATE,
+        )?;
+    }
+    Ok(())
 }
 
 /// The tables of `items`, the public open items, of `lags`, and of the
@@ -656,7 +787,8 @@ pub fn read_item(state: &Path, key: &Key, today: Date) -> Result<items::Item, Er
 
 /// The watch run as the scheduled job runs it, every `period`: over the
 /// checkout at `root`, its state beneath `home`, reading the network at
-/// `now`.
+/// `now`, and the readings of the jobs ([`liveness::gathered`]): its own
+/// `machine`'s taken as it runs, every other's pulled beside its state.
 ///
 /// # Errors
 ///
@@ -664,13 +796,23 @@ pub fn read_item(state: &Path, key: &Key, today: Date) -> Result<items::Item, Er
 pub fn run(
     root: &Path,
     home: &Path,
+    machine: &dyn atomos_ci::liveness::reading::Machine,
     now: Timestamp,
     period: SignedDuration,
 ) -> Result<Report, Error> {
+    use atomos_ci::liveness::{ends, reading};
     let state = home.join(STATE);
     let network =
         upstreams::Network::new(upstreams::CRATES_INDEX, upstreams::CRATES_DOWNLOADS, &state)?;
-    let report = watch(root, &state, &network, now, period)?;
+    let own = reading::take(
+        machine,
+        &home.join(ends::STATE),
+        &home.join(atomos_ci::continuous::results::HOME),
+        &reading::own_code(),
+        now,
+    );
+    let jobs = liveness::gathered(&state, own, now);
+    let report = watch(root, &state, &network, now, period, &jobs)?;
     // What a run that read every source did not ask is needed no more; a
     // run that could not read one keeps what that source asked before.
     let ended = network.ended(report.whole());
@@ -705,19 +847,24 @@ enum Failed {
 
 /// The program `atomos-watch`, which `cargo xtask schedule run
 /// upstream-watch` starts in the checkout at `root` with the person's home
-/// as its one argument: the watch run as [`run`] runs it, `now`, its
-/// tables stamped stale two of the job's periods later, each change of an
-/// item and each source not read said, a line each, and how many are open
-/// and published. Fails where the watch could not run or a source was not
+/// as its one argument: the watch run as [`run`] runs it, `now`, the jobs
+/// of its own `machine` read as it runs, its tables stamped stale two of
+/// the job's periods later, each change of an item and each source not
+/// read said, a line each, and how many are open and published. Fails where the watch could not run or a source was not
 /// read (decision 0147: never a silent pass), and with the driver's status
 /// of a misused command line ([`atomos_ci::task::USAGE`]) where it is not
 /// one path. `read-item`, the home, a crate's directory or lock, an
 /// upstream and a release -- what `cargo xtask component confirm` starts
 /// it with -- says that item read on the day of `now` instead
-/// ([`read_item`]), and
-/// fails where the watch keeps no such item.
-pub fn main(arguments: &[String], root: &Path, now: Timestamp, output: &Output) -> ExitCode {
-    match program(arguments, root, now, output) {
+/// ([`read_item`]), and fails where the watch keeps no such item.
+pub fn main(
+    arguments: &[String],
+    root: &Path,
+    machine: &dyn atomos_ci::liveness::reading::Machine,
+    now: Timestamp,
+    output: &Output,
+) -> ExitCode {
+    match program(arguments, root, machine, now, output) {
         Ok(()) => ExitCode::SUCCESS,
         Err(failed) => {
             output.error(&atomos_error::said(&failed));
@@ -738,6 +885,7 @@ pub fn main(arguments: &[String], root: &Path, now: Timestamp, output: &Output) 
 fn program(
     arguments: &[String],
     root: &Path,
+    machine: &dyn atomos_ci::liveness::reading::Machine,
     now: Timestamp,
     output: &Output,
 ) -> Result<(), Failed> {
@@ -759,7 +907,7 @@ fn program(
         return Err(Failed::Misused);
     };
     let period = SignedDuration::from_hours(i64::from(atomos_ci::schedule::WATCH_HOURS));
-    let report = run(root, Path::new(home), now, period).map_err(Failed::Unwatched)?;
+    let report = run(root, Path::new(home), machine, now, period).map_err(Failed::Unwatched)?;
     told(&report, output)
 }
 
@@ -797,7 +945,7 @@ mod tests {
     //! record that cannot be read. The oracle is decision 0125 §6's words.
 
     use std::fmt::Write as _;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
     use atomos_conformance::technology_register::REGISTER;
@@ -807,6 +955,7 @@ mod tests {
 
     use super::feeds::{Commit, Entry, Tag};
     use super::items::Urgency;
+    use super::liveness::Jobs;
     use super::upstreams::{Files, Unread, Upstreams};
     use super::{Error, ITEMS, READ, run, watch, watched};
 
@@ -820,6 +969,60 @@ mod tests {
         jiff::tz::Offset::UTC
             .to_timestamp(day.at(12, 0, 0, 0))
             .expect("a moment")
+    }
+
+    /// No reading of any machine's jobs: the upstreams alone watched.
+    fn no_jobs() -> Jobs {
+        Jobs::none(now(TODAY))
+    }
+
+    /// A machine whose name and systemd stand nowhere beneath `directory`:
+    /// its jobs cannot be read.
+    fn nowhere(directory: &Path) -> atomos_ci::liveness::reading::Systemd {
+        atomos_ci::liveness::reading::Systemd {
+            hostname: directory.join("no-hostname"),
+            systemctl: directory.join("no-systemctl"),
+            journalctl: directory.join("no-journalctl"),
+        }
+    }
+
+    /// The router's VM as a test has it: named `router`, its systemd
+    /// knowing none of the jobs' units, its journal saying nothing.
+    struct Bare;
+
+    impl atomos_ci::liveness::reading::Machine for Bare {
+        fn name(&self) -> Result<String, atomos_ci::liveness::reading::Unasked> {
+            Ok("router".to_owned())
+        }
+
+        fn units(
+            &self,
+            _units: &[String],
+        ) -> Result<String, atomos_ci::liveness::reading::Unasked> {
+            Ok(String::new())
+        }
+
+        fn cursor(&self) -> Result<String, atomos_ci::liveness::reading::Unasked> {
+            Ok("s=1".to_owned())
+        }
+
+        fn said(
+            &self,
+            _unit: &str,
+            _cursor: &str,
+        ) -> Result<Vec<String>, atomos_ci::liveness::reading::Unasked> {
+            Ok(Vec::new())
+        }
+    }
+
+    /// The schedule's code as this program was built from it, written in
+    /// the checkout at `root`, which a reading of the jobs is held to.
+    fn schedule_code(root: &Path) {
+        for (path, bytes) in atomos_ci::schedule::CODE {
+            let file = root.join(path);
+            std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+            std::fs::write(file, bytes).expect("written");
+        }
     }
 
     /// A network that lists crate `lib` at 1.0.0 and 1.1.0 -- the second
@@ -1093,7 +1296,7 @@ mod tests {
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
         checkout(&root);
-        let first = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let first = watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran");
         let opened: Vec<String> = first
             .said
             .iter()
@@ -1127,12 +1330,12 @@ mod tests {
             kept.contains(&format!("{TODAY}\t\"crates.io dep\"\n")),
             "{kept}"
         );
-        let second = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let second = watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran");
         assert_eq!(second.said, []);
         // One of the two crates follows 1.1.0: the other's lag is carried
         // into its own item, the day first found and the deadline kept.
         follow(&root, "crates/atomos-a");
-        let regrouped = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let regrouped = watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran");
         let said: Vec<(&str, &str)> = regrouped
             .said
             .iter()
@@ -1148,7 +1351,7 @@ mod tests {
         );
         follow(&root, "crates/atomos-b");
         written(&root, &[("Cargo.lock", &lock(&[("dep", "0.2.0")]))]);
-        let third = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let third = watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran");
         let closed: Vec<&str> = third.said.iter().map(|said| said.change.word()).collect();
         assert_eq!(closed, ["CLOSED", "CLOSED"]);
         assert_eq!(third.open, 0);
@@ -1171,7 +1374,7 @@ mod tests {
             "2099-01-29\t\"git https://git.example/protocols\"\n",
         )
         .expect("written");
-        let report = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let report = watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran");
         assert!(report.lines().iter().any(|line| line.starts_with(
             "STALE\tgit https://git.example/protocols: last read 2099-01-29, past its lifetime"
         )));
@@ -1212,7 +1415,7 @@ mod tests {
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
         checkout(&root);
-        watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran");
         written(
             &root,
             &[
@@ -1223,7 +1426,7 @@ mod tests {
                 ("fuzz/Cargo.lock", &lock(&[("unasked", "1.0.0")])),
             ],
         );
-        let report = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let report = watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran");
         let said: Vec<(&str, &str, Urgency, Date)> = report
             .said
             .iter()
@@ -1264,7 +1467,7 @@ mod tests {
             &root,
             &[("Cargo.lock", &lock(&[("listed-nowhere", "1.0.0")]))],
         );
-        watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran");
         let key = super::Key::new(
             "Cargo.lock",
             "listed-nowhere",
@@ -1280,7 +1483,7 @@ mod tests {
             "{items}"
         );
         let later = TODAY.checked_add(jiff::Span::new().days(5)).expect("a day");
-        let report = watch(&root, &state, &Stand, now(later), PERIOD).expect("ran");
+        let report = watch(&root, &state, &Stand, now(later), PERIOD, &no_jobs()).expect("ran");
         assert!(
             report
                 .said
@@ -1324,7 +1527,7 @@ mod tests {
             std::fs::create_dir_all(&state).expect("made");
             checkout(&root);
             change(&root, &state);
-            watch(&root, &state, &Stand, now(TODAY), PERIOD).expect_err("no verdict")
+            watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect_err("no verdict")
         };
         assert!(matches!(
             failed(&|root, _| std::fs::remove_file(root.join("fuzz/Cargo.lock")).expect("removed")),
@@ -1410,7 +1613,7 @@ mod tests {
         written(&root, &[(REGISTER, &register("2098-12-15"))]);
         let said = |state: &Path, day: Date| {
             std::fs::create_dir_all(state).expect("made");
-            watch(&root, state, &Stand, now(day), PERIOD)
+            watch(&root, state, &Stand, now(day), PERIOD, &no_jobs())
                 .expect("ran")
                 .said
                 .into_iter()
@@ -1549,7 +1752,8 @@ mod tests {
         let downloads = format!("{address}/crates/");
         let ran = || {
             let network = Network::new(&address, &downloads, &state).expect("ready");
-            let report = watch(&root, &state, &network, now(TODAY), PERIOD).expect("ran");
+            let report =
+                watch(&root, &state, &network, now(TODAY), PERIOD, &no_jobs()).expect("ran");
             assert!(report.whole(), "{:?}", report.lines());
             network.ended(true).expect("ended");
             let items = std::fs::read_to_string(state.join(ITEMS)).expect("read");
@@ -1638,13 +1842,28 @@ mod tests {
         );
         written(&root, &MODULE);
         let home = directory.path().join("home");
-        let report = run(&root, &home, now(TODAY), PERIOD).expect("ran");
-        assert!(report.whole());
+        // The watch's own machine's jobs not read -- its name not had --:
+        // said, and failed; nothing judged of any job.
+        let nowhere = nowhere(directory.path());
+        let report = run(&root, &home, &nowhere, now(TODAY), PERIOD).expect("ran");
+        assert!(!report.whole());
+        assert_eq!(report.lines().len(), 1);
+        assert!(
+            report.lines()[0].starts_with("UNREAD\tjobs of the-watch-s-machine: never read; "),
+            "{:?}",
+            report.lines()
+        );
         assert_eq!(report.said, []);
         assert!(home.join(super::STATE).join(super::REPOSITORIES).is_dir());
         written(directory.path(), &[("plain", "")]);
         assert!(matches!(
-            run(&root, &directory.path().join("plain"), now(TODAY), PERIOD),
+            run(
+                &root,
+                &directory.path().join("plain"),
+                &nowhere,
+                now(TODAY),
+                PERIOD
+            ),
             Err(Error::Unprepared(_))
         ));
     }
@@ -1662,19 +1881,37 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path().join("checkout");
         a_checkout_of_dated_facts_alone(&root);
+        schedule_code(&root);
         let home = directory.path().join("home");
         let named = vec![home.to_str().expect("a path in UTF-8").to_owned()];
         assert_eq!(
-            super::main(&[], &root, now(TODAY), &output),
+            super::main(&[], &root, &Bare, now(TODAY), &output),
             ExitCode::from(atomos_ci::task::USAGE)
         );
         assert_eq!(
-            super::main(&named, &root, now(TODAY), &output),
+            super::main(&named, &root, &Bare, now(TODAY), &output),
             ExitCode::SUCCESS
         );
         assert!(home.join(super::STATE).join(ITEMS).exists());
         assert_eq!(
-            super::main(&named, &directory.path().join("none"), now(TODAY), &output),
+            super::main(
+                &named,
+                &directory.path().join("none"),
+                &Bare,
+                now(TODAY),
+                &output
+            ),
+            ExitCode::FAILURE
+        );
+        // The watch's own machine's jobs unread: a source not read.
+        assert_eq!(
+            super::main(
+                &named,
+                &root,
+                &nowhere(directory.path()),
+                now(TODAY),
+                &output
+            ),
             ExitCode::FAILURE
         );
         let unread = super::Report {
@@ -1716,13 +1953,14 @@ mod tests {
         let item = named(&["Cargo.lock", "syn", "2.0.1"]);
         let (output, kept) = Output::kept(false);
         assert_eq!(
-            super::main(&item, directory.path(), now(TODAY), &output),
+            super::main(&item, directory.path(), &Bare, now(TODAY), &output),
             ExitCode::FAILURE
         );
         assert_eq!(
             super::main(
                 &named(&["Cargo.lock", "syn"]),
                 directory.path(),
+                &Bare,
                 now(TODAY),
                 &output
             ),
@@ -1745,7 +1983,7 @@ mod tests {
         .expect("written");
         let (output, kept) = Output::kept(false);
         assert_eq!(
-            super::main(&item, directory.path(), now(TODAY), &output),
+            super::main(&item, directory.path(), &Bare, now(TODAY), &output),
             ExitCode::SUCCESS
         );
         drop(output);
@@ -1762,5 +2000,326 @@ mod tests {
             ),
             "{kept}"
         );
+    }
+
+    /// The watch's own machine's reading as the test laid it in `own`, as
+    /// the watch takes it as it runs: none where the test laid none.
+    fn own_reading(
+        own: &Path,
+    ) -> Result<atomos_ci::liveness::reading::Reading, atomos_ci::liveness::reading::Untaken> {
+        use atomos_ci::liveness::reading::{READING, Unasked, Untaken, read};
+        let file = own.join(READING);
+        std::fs::read_to_string(&file)
+            .map(|text| read(&text).expect("a reading"))
+            .map_err(|error| {
+                Untaken::Unasked(Unasked {
+                    asked: file.display().to_string(),
+                    why: atomos_error::said(&error),
+                })
+            })
+    }
+
+    /// Beneath `directory`, a checkout that holds the schedule's code as
+    /// this program was built from it and watches nothing but its dated
+    /// facts, none near its lead, the watch's
+    /// state, and the state the watch's machine keeps its reading in: their
+    /// paths.
+    fn scheduled(directory: &Path) -> (PathBuf, PathBuf, PathBuf) {
+        let root = directory.join("checkout");
+        let state = directory.join("state");
+        let own = directory.join("own");
+        std::fs::create_dir_all(&own).expect("made");
+        std::fs::create_dir_all(&state).expect("made");
+        a_checkout_of_dated_facts_alone(&root);
+        schedule_code(&root);
+        (root, state, own)
+    }
+
+    /// Verifies: REQ-CI-6242. Technique: state-transition -- a job's item
+    /// open on the watch's machine; its reading gone: the item kept, not
+    /// closed, and the reading said unread.
+    #[test]
+    fn a_machine_whose_reading_is_gone_keeps_its_items() {
+        use atomos_ci::liveness::reading::written as reading_written;
+
+        use super::liveness;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (root, state, own) = scheduled(directory.path());
+        let now = now(TODAY);
+        let reading = own.join(atomos_ci::liveness::reading::READING);
+        std::fs::write(&reading, reading_written(&router_reading(now, false, None)))
+            .expect("written");
+        let first = watch(
+            &root,
+            &state,
+            &Stand,
+            now,
+            PERIOD,
+            &liveness::gathered(&state, own_reading(&own), now),
+        )
+        .expect("ran");
+        assert!(
+            first
+                .said
+                .iter()
+                .any(|said| said.item.key.upstream == "sanitizers"),
+            "{:?}",
+            first.said
+        );
+        std::fs::remove_file(&reading).expect("removed");
+        let gone = watch(
+            &root,
+            &state,
+            &Stand,
+            now,
+            PERIOD,
+            &liveness::gathered(&state, own_reading(&own), now),
+        )
+        .expect("ran");
+        assert_eq!(gone.said, []);
+        assert_eq!(gone.open, first.open);
+        assert!(!gone.whole());
+        // Another machine's reading pulled: read under its own name.
+        let pulled = atomos_ci::liveness::reading::Reading {
+            machine: "atomos-build4".to_owned(),
+            ..router_reading(now, true, None)
+        };
+        written(
+            &state,
+            &[("readings/atomos-build4.tsv", &reading_written(&pulled))],
+        );
+        let both = watch(
+            &root,
+            &state,
+            &Stand,
+            now,
+            PERIOD,
+            &liveness::gathered(&state, own_reading(&own), now),
+        )
+        .expect("ran");
+        assert!(
+            !both
+                .lines()
+                .iter()
+                .any(|line| line.contains("jobs of atomos-build4")),
+            "{:?}",
+            both.lines()
+        );
+        // No room for the readings judged: the run fails, saying where.
+        std::fs::remove_dir_all(state.join(liveness::JUDGED)).expect("removed");
+        std::fs::write(state.join(liveness::JUDGED), "").expect("written");
+        assert!(matches!(
+            watch(
+                &root,
+                &state,
+                &Stand,
+                now,
+                PERIOD,
+                &liveness::gathered(&state, own_reading(&own), now)
+            ),
+            Err(Error::Written { .. })
+        ));
+    }
+
+    /// The checkout at `root` made a repository of one commit, as `develop`
+    /// is: the commit's name, abbreviated to eight digits.
+    fn committed(root: &Path) -> String {
+        atomos_testkit::repository::made(root, &[]);
+        let committed = atomos_testkit::run::Run::new("git")
+            .args([
+                "-c",
+                "user.name=breaker",
+                "-c",
+                "user.email=",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "--allow-empty",
+                "--message",
+                "develop",
+            ])
+            .current_dir(root)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .env_remove("GIT_WORK_TREE")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("git runs");
+        assert!(committed.status.success(), "{committed:?}");
+        atomos_ci::liveness::results::line_of(root).expect("the line")[0]
+            .commit
+            .get(..8)
+            .expect("a name")
+            .to_owned()
+    }
+
+    /// The router's reading of its jobs at `now`: every job of the router's
+    /// VM installed and good, the sanitizers' never run unless
+    /// `sanitizers_good`; the fuzzing job's campaigns of no good result,
+    /// but one over `fuzzed` where it is named.
+    fn router_reading(
+        now: jiff::Timestamp,
+        sanitizers_good: bool,
+        fuzzed: Option<&str>,
+    ) -> atomos_ci::liveness::reading::Reading {
+        use atomos_ci::liveness::reading::{Seen, Unit};
+        use atomos_ci::liveness::results::Produced;
+        let good_end = atomos_ci::liveness::ends::End {
+            at: now,
+            result: "success".to_owned(),
+            exit: "exited".to_owned(),
+            status: "0".to_owned(),
+            invocation: None,
+            said: atomos_ci::liveness::ends::Said::Nothing,
+        };
+        let installed = Unit {
+            load: "loaded".to_owned(),
+            enabled: "enabled".to_owned(),
+            active: "active".to_owned(),
+            result: "success".to_owned(),
+            restarts: 0,
+        };
+        let seen = |job: &atomos_ci::schedule::Job| {
+            let good = job.name != "sanitizers" || sanitizers_good;
+            let here = job.place == atomos_ci::schedule::Place::RouterVm;
+            let unit = |unit: Unit| if here { unit } else { Unit::absent() };
+            Seen {
+                job: job.name.to_owned(),
+                service: unit(installed.clone()),
+                timer: unit(Unit {
+                    result: "-".to_owned(),
+                    ..installed.clone()
+                }),
+                good: (here && good).then_some(now),
+                ended: (here && good).then(|| good_end.clone()),
+                produced: Produced {
+                    newest: None,
+                    good: if job.name == "fuzzing" {
+                        fuzzed.map(|revision| (now, revision.to_owned()))
+                    } else {
+                        (here && good).then(|| (now, "0123abcd".to_owned()))
+                    },
+                },
+            }
+        };
+        atomos_ci::liveness::reading::Reading {
+            machine: "router".to_owned(),
+            read: now,
+            code: atomos_ci::liveness::reading::own_code(),
+            jobs: atomos_ci::schedule::JOBS
+                .iter()
+                .copied()
+                .map(seen)
+                .collect(),
+        }
+    }
+
+    /// Verifies: REQ-CI-6242. Technique: scenario through the watch -- a
+    /// checkout that holds the schedule's code as this program was built
+    /// from it, and the watch's machine's reading of its jobs, every job of
+    /// its place installed but one, which never ran: one liveness item
+    /// opened and said, the reading kept as judged; the next run says
+    /// nothing new; the job good, the item closes. A pulled reading of a
+    /// machine out of its form is said unread, and fails the run.
+    #[test]
+    fn the_watch_judges_the_jobs_liveness_and_says_each_item_once() {
+        use atomos_ci::liveness::reading::written as reading_written;
+
+        use super::liveness;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (root, state, own) = scheduled(directory.path());
+        let now = now(TODAY);
+        std::fs::write(
+            own.join("reading.tsv"),
+            reading_written(&router_reading(now, false, None)),
+        )
+        .expect("written");
+        let jobs = liveness::gathered(&state, own_reading(&own), now);
+        assert_eq!(jobs.unread, std::collections::BTreeMap::new());
+        // The watch run again over the reading the watch's machine keeps.
+        let rewatched = || {
+            watch(
+                &root,
+                &state,
+                &Stand,
+                now,
+                PERIOD,
+                &liveness::gathered(&state, own_reading(&own), now),
+            )
+        };
+        let first = watch(&root, &state, &Stand, now, PERIOD, &jobs).expect("ran");
+        let said: Vec<(&str, &str, &str)> = first
+            .said
+            .iter()
+            .map(|said| {
+                (
+                    said.change.word(),
+                    said.item.key.directory.as_str(),
+                    said.item.key.upstream.as_str(),
+                )
+            })
+            .collect();
+        // The router holds no build machine's job: the release VM's and the
+        // guard's are not read, and the idle class has no machine read.
+        assert!(
+            said.contains(&("OPENED", "router", "sanitizers")),
+            "{said:?}"
+        );
+        assert!(
+            said.contains(&("OPENED", "atomos-build4", "budgets-judged")),
+            "{said:?}"
+        );
+        assert!(
+            said.contains(&("OPENED", "every-machine-read", "mutation")),
+            "{said:?}"
+        );
+        assert!(
+            first
+                .said
+                .iter()
+                .any(|said| said.item.what.starts_with("it has no run on record; ")),
+            "{:?}",
+            first.said
+        );
+        assert!(first.whole(), "{:?}", first.lines());
+        assert!(state.join("judged/router.tsv").is_file());
+        let again = watch(&root, &state, &Stand, now, PERIOD, &jobs).expect("ran");
+        assert_eq!(again.said, []);
+        // A campaign good by its record is held to the checkout's line:
+        // none to read, the run fails; read, it is develop's newest.
+        std::fs::write(
+            own.join("reading.tsv"),
+            reading_written(&router_reading(now, true, Some("0123abcd"))),
+        )
+        .expect("written");
+        assert!(matches!(rewatched(), Err(Error::Line(_))));
+        let newest = committed(&root);
+        std::fs::write(
+            own.join("reading.tsv"),
+            reading_written(&router_reading(now, true, Some(&newest))),
+        )
+        .expect("written");
+        let good = rewatched().expect("ran");
+        assert_eq!(
+            good.said
+                .iter()
+                .map(|said| (said.change.word(), said.item.key.upstream.as_str()))
+                .collect::<Vec<_>>(),
+            [("CLOSED", "fuzzing"), ("CLOSED", "sanitizers")]
+        );
+        // A pulled reading out of its form: said, its machine unjudged.
+        written(&state, &[("readings/atomos-build4.tsv", "x\n")]);
+        let unread = rewatched().expect("ran");
+        assert!(!unread.whole());
+        assert!(
+            unread
+                .lines()
+                .iter()
+                .any(|line| line.starts_with("UNREAD\tjobs of atomos-build4: never read; ")),
+            "{:?}",
+            unread.lines()
+        );
+        assert_eq!(unread.said, []);
     }
 }

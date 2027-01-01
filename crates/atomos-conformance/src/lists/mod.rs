@@ -379,7 +379,7 @@ const OPEN: &[&str] = &[
 /// row needs no reason, the program is its reason, and admits no breach of
 /// its own; its figures only fall per crate all the same (the coordinator,
 /// 2026-12-22, archreview-r12 §4). 02-serverfinds' import of the router's
-/// runs writes four, the sanitizers' reports among them since M0.135,
+/// runs writes three, the sanitizers' reports among them since M0.135,
 /// `cargo xtask build part-times` the effect stage's times (roadmap M0.306);
 /// the crates' mutation scores are written by the same import (M0.220),
 /// `cargo xtask build generated oracles-asked` the tests that ask the
@@ -387,7 +387,6 @@ const OPEN: &[&str] = &[
 /// (roadmap M0.691), and `cargo xtask build generated pins` the tree's
 /// pins, which C-PINS-1 holds to their sources (roadmap M0.792).
 const WRITTEN: &[(&str, &str)] = &[
-    ("ci/continuous-jobs.tsv", "cargo xtask __continuous import"),
     ("ci/effect-times.tsv", "cargo xtask build part-times"),
     ("ci/fuzz-crashes.tsv", "cargo xtask __continuous import"),
     ("ci/mutants-survived.tsv", "cargo xtask __continuous import"),

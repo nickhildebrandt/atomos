@@ -19,7 +19,8 @@
 //!   ([`super::sanitizer_record`]);
 //! - `sanitizers/<run>/`: a sanitizer's run, its units' reports in
 //!   directories of their own and, once it judged them, its `finds.tsv`
-//!   ([`super::tables::sanitizers`]), the one file of it the import reads.
+//!   ([`super::tables::sanitizers`]), the one file of it the import reads,
+//!   and its `verdict.txt` ([`crate::sanitizers::VERDICT`]), how it ended.
 //!
 //! What is not of this layout -- a file beside the targets' directories, a
 //! directory whose name is no run's or no target's -- is passed over and
@@ -427,6 +428,61 @@ fn finds(root: &Path, record: &Recorded) -> Result<Result<Vec<Find>, Unjudged>, 
     Ok(sanitizers::read(&text(&file)?).map_err(Unjudged::Misread))
 }
 
+/// The results directory of the continuous jobs on the machine that runs
+/// them, beneath the home of the person they run as: the record of each
+/// run outlives the checkout it ran in, which its unit may make again
+/// (the note assurance-r15-3: a record kept beneath the work tree went
+/// with it).
+pub const HOME: &str = "continuous/results";
+
+/// The jobs' records alone, each in the record's order.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Records {
+    /// The campaigns, `fuzzing.tsv`'s.
+    pub campaigns: Vec<Campaign>,
+    /// The parts of crates' mutants run, `mutation.tsv`'s.
+    pub parts: Vec<Ran>,
+    /// The sanitizers' runs, `sanitizers.tsv`'s.
+    pub sanitizers: Vec<Recorded>,
+}
+
+/// The jobs' records the results directory `root` holds -- the campaigns',
+/// the parts of crates' mutants and the sanitizers' runs --, each none
+/// where it is not there: what the liveness of the jobs reads of them on
+/// the machine that runs them ([`crate::liveness::results`]).
+///
+/// # Errors
+///
+/// A record that is a link or no plain file, could not be read, or is out
+/// of its form.
+pub fn records(root: &Path) -> Result<Records, Error> {
+    let mut records = Records::default();
+    let record = root.join(campaigns::RECORD);
+    if kind(&record)?.is_some_and(|kind| kind.is_file()) {
+        records.campaigns =
+            campaigns::read(&text(&record)?).map_err(|source| Error::Campaigns {
+                path: record.clone(),
+                source,
+            })?;
+    }
+    let record = root.join(mutate::RECORD);
+    if kind(&record)?.is_some_and(|kind| kind.is_file()) {
+        records.parts = mutate::read(&text(&record)?).map_err(|source| Error::Parts {
+            path: record.clone(),
+            source,
+        })?;
+    }
+    let record = root.join(crate::sanitizers::RECORD);
+    if kind(&record)?.is_some_and(|kind| kind.is_file()) {
+        records.sanitizers =
+            sanitizer_record::read(&text(&record)?).map_err(|source| Error::Recorded {
+                path: record.clone(),
+                source,
+            })?;
+    }
+    Ok(records)
+}
+
 /// What the results directory `root` holds.
 ///
 /// # Errors
@@ -440,24 +496,18 @@ pub fn read(root: &Path) -> Result<Snapshot, Error> {
         path: root.to_owned(),
         source,
     })?;
-    let mut snapshot = Snapshot::default();
+    let Records {
+        campaigns,
+        parts,
+        sanitizers: recorded,
+    } = records(root)?;
+    let mut snapshot = Snapshot {
+        campaigns,
+        parts,
+        ..Snapshot::default()
+    };
     snapshot.corpus = inputs(root, "corpus", &mut snapshot.passed_over)?;
     snapshot.crashes = inputs(root, "crashes", &mut snapshot.passed_over)?;
-    let record = root.join("fuzzing.tsv");
-    if kind(&record)?.is_some_and(|kind| kind.is_file()) {
-        snapshot.campaigns =
-            campaigns::read(&text(&record)?).map_err(|source| Error::Campaigns {
-                path: record.clone(),
-                source,
-            })?;
-    }
-    let record = root.join(mutate::RECORD);
-    if kind(&record)?.is_some_and(|kind| kind.is_file()) {
-        snapshot.parts = mutate::read(&text(&record)?).map_err(|source| Error::Parts {
-            path: record.clone(),
-            source,
-        })?;
-    }
     for (name, directory, kind) in entries(&root.join("mutants"))? {
         match runs::read(&name) {
             Ok(name) if kind.is_dir() => snapshot.runs.push(Run {
@@ -475,19 +525,11 @@ pub fn read(root: &Path) -> Result<Snapshot, Error> {
         }
     }
     snapshot.runs.sort_by_key(|run| run.name.began);
-    let record = root.join(crate::sanitizers::RECORD);
-    if kind(&record)?.is_some_and(|kind| kind.is_file()) {
-        let records =
-            sanitizer_record::read(&text(&record)?).map_err(|source| Error::Recorded {
-                path: record.clone(),
-                source,
-            })?;
-        for record in records {
-            snapshot.sanitizer_runs.push(SanitizerRun {
-                finds: finds(root, &record)?,
-                record,
-            });
-        }
+    for record in recorded {
+        snapshot.sanitizer_runs.push(SanitizerRun {
+            finds: finds(root, &record)?,
+            record,
+        });
     }
     Ok(snapshot)
 }

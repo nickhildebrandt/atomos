@@ -171,6 +171,7 @@ pub mod judging;
 pub mod kept_cases;
 pub mod landing;
 pub mod listing;
+pub mod liveness;
 pub mod machine;
 pub mod machine_tests;
 pub mod model;
