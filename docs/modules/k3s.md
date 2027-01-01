@@ -70,6 +70,151 @@ What the build writes for a member:
   1 GiB reserved ([storage](storage.md)); `/etc/rancher/node`, where k3s
   keeps its node's password, a link into it.
 
+### The sites' agreement group
+
+**Not laid yet.** One switch (`atomos_config::project::sitesgroup::LAID`)
+is off until the sites' authorities issue the members' peer and client
+certificates and the lists of the withdrawn ones (48-sitescertificates):
+the seats are worked out and told each machine, and the build lays
+nothing of them -- an image carries nothing that cannot start. What
+follows is what a seat lays once the switch is on.
+
+The module's second step lays a seat of the sites' agreement group on a
+machine that holds one, a member of a k3s or not -- its own step of the
+cluster's module, as a new module does not begin its life in the legacy
+form `ci/legacy-modules.tsv` only takes away (its own module once modules
+declare their work, roadmap M3.297): one etcd group per project that has
+a management plane, one voting member per site, never part of a k3s
+(roadmap M5.30, [decision 0081](../decisions/0081-the-site-switch-by-majority.md)
+as amended 2026-12-31; D-20261229-2152-7). It holds a closed list -- the
+admission register's acts, its voter set, the store writers' records and
+the claim records -- and nothing of a person's. A project without a plane
+has no group.
+
+Where the seats are is said once, as the project is assembled
+(`atomos_config::project::sitesgroup`):
+
+- a site's **member** on its router -- of a router pair, the first
+  member -- else on the machine that holds the project's plane, else on
+  the site's cluster's server the plane's order ranks first, else on the
+  first of the site's machines by that order;
+- a site's **learner** beside it wherever the site has a second router or
+  server: the pair's partner, else the first other by the same order. A
+  learner never votes; it becomes its site's member only by voter-set
+  changes, in the order the loss allows (below);
+- an **atomos guest** -- its endorsement key new at every start -- never
+  the member: the next machine that is none is (of a pair whose first
+  member is a guest, its partner), and the guest may be the learner, which
+  no voter-set change may make the member. No configuration marks a guest
+  yet: the mark is M11.18's, which carries it into the seat's settings so
+  that a takeover refuses a guest learner.
+
+A seat's machine has a pool, to keep the seat's state in, and a static
+address, by which the other sites name it. Once the switch is on,
+`atomos validate` refuses, by the site's name, a site whose seat would be
+lost: none of its machines that could hold a seat (any but one of many
+instances or one with a desktop session) with a pool, or a machine seated,
+its member's or its learner's, reached at no static address.
+
+```text
+  atomos-sites-anchor.service      atomos-sites-start.service            atomos-sites-member.service
+  the member's account, the TPM -> atomos-node sites-member start  ->   /usr/bin/etcd <its flags>,
+  in its role, no network: the     (from its data / founded / joined    EnvironmentFile= the start's
+  state held to its counter        as a learner by rule 4's one         file, read-only; Type=notify
+  (NvIndex::MemberAnchor)          proposer; timings from the round
+                                   trip), at every start of etcd,
+                                   laid typed in start.env
+```
+
+What the build writes on a machine that holds a seat:
+
+- **etcd**, `/usr/bin/etcd`: the program of etcd's release v3.7.4 -- the
+  release k3s v1.37.4+k3s1 embeds, so one line of etcd's code runs in
+  atomos -- taken from the publisher's `etcd-v3.7.4-linux-amd64.tar.gz`,
+  the archive held to its SHA-256 and size before any of it is read and the
+  program in it to its own. The line's recipe `etcd` builds the same release
+  from its signed tag; the image takes the publisher's program until images
+  are laid from recipes (roadmap M24.19).
+- **The seats**, `/usr/lib/atomos/sites-member/settings`: the machine's
+  name and every seat of the project, with its static addresses from the
+  signed version -- never a name the group's own sites serve.
+- **Its account**, `atomos-sites-member`, whose its data are.
+- **Its state**, `/var/lib/atomos-sites-member`: a place of the state model
+  on the machine's own pool ([decision 0094](../decisions/0094-one-state-model.md)
+  as amended 2026-12-31), etcd's data below it and the anchor's record
+  beside them.
+- **Its units**: the anchor, the start and etcd -- and on a member's
+  seat the promotion, run once etcd is ready (below).
+
+Its ports:
+
+| Port | Protocol | From | What |
+| --- | --- | --- | --- |
+| 2385 | TCP | the other seats alone | etcd's clients: the start's questions, rule 4's status of every member |
+| 2386 | TCP | the other seats alone | etcd's peers |
+
+Over a link between the sites whose other end holds a seat, from that end's
+address on the link; on a network another seat has an address on, from that
+address. Both at TLS 1.3, a certificate of the sites' authorities asked of
+every client and peer, and the peers' and the clients' revocation lists
+read (`--peer-crl-file`, `--client-crl-file`).
+
+The anchor runs as the member's account with the TPM in its role
+(`TpmRole::SitesAnchor`) and no network; etcd runs as the same account with
+the network and no TPM. Neither runs as root.
+
+#### Starting, joining, losing a member
+
+- **The anchor** (`atomos-node sites-member anchor`), once a boot before
+  etcd: the member's state held to its NV counter through the one holder of
+  every anchor (`atomos_tpm::anchor::Anchor::MEMBER`); the count raised only
+  once the record of the step is durable, and a cut with the record present
+  completing the step at the next start (K23). A state older than its
+  counter does not start: the member is readmitted, never let back by a
+  retry.
+- **The start** (`atomos-node sites-member start`): from its data where it
+  has them -- with too few members up it waits for its majority, which it
+  says to the journal and in the record it lays for `atomos status`
+  (`/run/atomos-sites-member/standing`, the start's alone: whether it waits
+  now is its own etcd's answer, which the reader asks), never
+  `--force-new-cluster`;
+  founded as a group of one where the founding call left its record;
+  otherwise joined as a learner through the first other member that
+  answers. Its heartbeat and election timeout from the longest median round
+  trip to the other members, at least etcd's 100/1000 ms, 300/3000 ms where
+  none answers.
+- **The founding call** (`atomos-node sites-member found <machine>
+  <voter>...`, at the register's hand-over): names the machine the group
+  starts on and its voter set, is made on that machine, and is refused
+  where any other seat, a member's or a learner's, answers as a member of a
+  group -- with a leader or waiting for its majority -- or is not asked for
+  another reason than being out of reach: never a second group.
+- **Rule 4**: a voter-set change is proposed only once every member applied
+  what the leader committed before it (etcd-io/raft#558), and only by the
+  proposer that swapped in the group's claim -- a key holding the member
+  list it was claimed over, under a lease of a minute, swapped only by a
+  proposer whose list, read again, is the one it claims over -- so that two
+  members proposing at once make one change, in the one place that
+  proposes them (`atomos_etcd::voters::proposed`). A claim whose change is
+  held, or which etcd refuses, is given back.
+- **The founding's silence**: only a seat where nothing was heard -- no
+  connection taken, or none in time -- counts as out of reach; a TLS
+  refusal is a machine there, and refuses the founding.
+- **The promotion** (`atomos-node sites-member promote`, its own unit on a
+  member's seat, pulled in by each start of etcd and run once it is
+  ready): nothing where its own etcd says it votes -- the founder, alone
+  or not, or a member promoted --; else the member, which joined as a
+  learner, promoted through the first other voter that answers -- its own
+  etcd, a learner, answers no change; started again (status 75) while the
+  group holds the change, etcd refuses it, the learner not caught up yet,
+  or no other voter answers.
+- **A member's seat taken** (`atomos-node sites-member replace <member>
+  <learner> planned|unplanned`): planned, the learner promoted,
+  then the member removed; unplanned with three or more sites, the member
+  removed, then the learner promoted; unplanned with one or two sites, no
+  change -- handed to the founding anew. Taken through the first other
+  voter that answers.
+
 ## Parameters
 
 | Field | Type | Default | Meaning |
@@ -332,6 +477,16 @@ Where the firewall lets a pod's question in is proven by
 The vault's reader of the entry is fuzzed (`read_cluster_authorities`) and
 its certificates held to OpenSSL as an oracle.
 
+The sites' agreement group's:
+
+- The placement's decision table and the seats (`atomos-config`,
+  `project::sitesgroup`).
+- The anchor's protocol, its cut and its breakers (`atomos-node`,
+  `sites::anchor`); the swtpm test of the holder (`atomos-tpm`, `tests/nv.rs`).
+- The start, the timings and the founding made once (`sites::start`); the
+  loss's ways and rule 4's breaker (`sites::loss`, `atomos_etcd::voters`).
+- The firewall's rules for the group (`atomos-modules`, `tests/firewall.rs`).
+
 ## Pitfalls
 
 - **Two servers are refused**, as are more than seven: two lose the
@@ -399,6 +554,16 @@ machines:
   it; a replacement of the machine with its disks carried will do it (M19.38).
 - **A founder that lost its data while every other member is down** founds
   a second cluster: replace a server with the others up.
+
+The sites' agreement group's:
+
+- The anchor binds counts, not content: a copy of the place taken within one
+  boot is not told from it.
+- The sites' authorities' certificates and the revocation lists are laid by
+  the block that issues them; until then etcd does not start.
+- etcd's data lost alone, the anchor's record kept: the start refuses a
+  member the group lists as started, which is readmitted, never taken again
+  on an empty log.
 
 ## Example
 

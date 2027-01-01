@@ -44,6 +44,7 @@
 //! | `ip daddr @blocked.<feed> … drop`, in `blocked`, and `ip saddr @blocked.<feed> drop` in `screened`, on a machine that forwards for others | A new connection to or from an address a threat feed lists -- abuse.ch Feodo Tracker's botnet controllers, Spamhaus's hijacked netblocks -- dropped, counted, and what a client sends logged at most ten a second (decision 0092). The sets are declared empty and filled by `atomos-feeds-sets`, the loader, in one transaction |
 //! | `ip saddr != @countries.<codes> … drop`, in `early`, for a service narrowed to countries | What the internet sends a public service from outside its countries, by DB-IP's database, before the tracker or the SYN proxy hears of it (decision 0092). The set is declared empty and filled from the image's floor of DB-IP's database in the same transaction, by a file the ruleset includes after its table: at every start and every reload, never the whole internet. The loader fills it again from a version believed |
 //! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
+//! | `ip saddr { <the other seats' addresses> } tcp dport { 2385, 2386 } accept`, on a machine whose image lays a seat of the sites' agreement group (`Config::laid_seat`; none until the members' certificates are issued) | The group's client and peer ports, to its other seats alone (`sites_group`, decision 0081 as amended 2026-12-31): from their own addresses, on whatever interface the reverse-path filter takes them from -- a link's other end over the link, a seat behind another site's router through it, a seat of the same site on the network they share. Who may speak there the sites' authorities say, by the certificate etcd asks of every client and peer |
 //! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen` where it is on, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
 //! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and, where IPv6 is on, its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone. Every opening on a network IPv6 is on is the same opening over IPv6, with the same narrowing and its own ceiling |
 //! | `meta skuid "atomos-scand" ip daddr 224.0.0.251 udp dport 5353 update @scans.asked { ip saddr . udp sport }` in `output`, and `udp sport 5353 ip saddr { <the local networks> } ip daddr . udp dport @scans.asked accept` in `input`, each over IPv6 too, on a machine with a desktop session | The answers to the scan service's browse (decision 0224): a responder answers a question from a port of the browse's own by unicast, from its address, to that port (RFC 6762 section 6.7), which the tracker ties to no question sent to a group. Let in for the address and port a question of the service's account went out from -- the account by its name, which nftables reads as a uid from the image's account database as the ruleset loads -- for the browse's window, from port 5353 of the local networks alone. Not by the socket's control group: nftables resolves its path as the ruleset loads, when the service its socket starts has none, and the ruleset would not load |
@@ -1816,6 +1817,39 @@ fn counted(count: usize, what: &str) -> String {
     }
 }
 
+/// The sites' agreement group's client and peer ports (decision 0081 as
+/// amended 2026-12-31), on a machine that holds a seat of it, to the other
+/// seats alone: from each of their addresses, on whatever interface the
+/// reverse-path filter in `early` takes it from -- a link's other end over
+/// the link, which `WireGuard` holds to its key, and a seat behind another
+/// site's router routed through the link, as the link's networks are; a
+/// seat of the same site on the network they share. Nothing else reaches
+/// either port; who may speak there the sites' authorities say, by the
+/// certificate etcd asks of every client and peer.
+fn sites_group(config: &Config) -> String {
+    use atomos_node::sites::{CLIENT_PORT, PEER_PORT};
+    // None where no seat is laid; a group of one -- its founder alone --
+    // opens nothing either.
+    let others: Vec<String> = config.laid_seat().map_or_else(Vec::new, |group| {
+        group
+            .seats
+            .iter()
+            .filter(|seat| seat.machine != group.machine)
+            .flat_map(|seat| seat.addresses.iter().map(ToString::to_string))
+            .collect()
+    });
+    if others.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\t\t# The sites' agreement group, to its other seats alone.\n\
+             \t\tip saddr {{ {} }} tcp dport {{ {CLIENT_PORT}, {PEER_PORT} }} \
+             accept\n",
+            others.join(", ")
+        )
+    }
+}
+
 /// The openings as they appear in the ruleset -- and, over each link between
 /// sites, the one thing its other end may ask this machine itself: whether
 /// the link carries, an echo from its address there to this end's (Q-274).
@@ -1830,6 +1864,7 @@ fn written(config: &Config, openings: &[Opening]) -> String {
             link.name, link.peer.name, link.name, link.peer.address
         );
     }
+    out.push_str(&sites_group(config));
     for network in atomos_config::openings::echoed(config) {
         let _ = writeln!(out, "\n\t\t# An echo, from what {network} is.");
         for device in config.interfaces(network) {

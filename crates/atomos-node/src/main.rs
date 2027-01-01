@@ -12,7 +12,13 @@
 //! `atomos-node cluster-authorities` lays the cluster's authorities down
 //! and `atomos-node cluster-join` says how k3s joins
 //! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
-//! its pods send from ([`atomos_node::pods`]). Its command line is read by
+//! its pods send from ([`atomos_node::pods`]); on a seat of the sites'
+//! agreement group, `atomos-node sites-member anchor` holds the member's
+//! state to its TPM counter, `sites-member start` decides how its etcd
+//! starts and lays that for etcd's unit, `sites-member found` is the
+//! group's founding call, and `sites-member promote` and `sites-member
+//! replace` take a seat by voter-set changes ([`atomos_node::sites`]).
+//! Its command line is read by
 //! its tree ([`atomos_node::command_line`]): it answers `--help` and
 //! `--version`, and refuses any other word with status 2.
 
@@ -62,6 +68,8 @@ fn run(invocation: &Invocation) -> ExitCode {
         Some(Role::ClusterAuthorities) => cluster_authorities(),
         Some(Role::ClusterJoin(told)) => cluster_join(&told),
         Some(Role::ClusterPods(range, wait)) => cluster_pods(range, wait),
+        Some(Role::SitesAnchor) => sites_anchor(),
+        Some(Role::SitesStep(words)) => sites_step(&words),
     }
 }
 
@@ -108,6 +116,29 @@ fn cluster_pods(range: atomos_node::pods::Network, wait: std::time::Duration) ->
         wait,
         &mut atomos_journal::Process,
     ))
+}
+
+/// `atomos-node sites-member anchor`: the member's etcd state held to its
+/// counter in the TPM the kernel's resource manager reaches.
+fn sites_anchor() -> ExitCode {
+    use atomos_node::sites::{DATA, anchor};
+    exit(anchor::anchored(
+        atomos_tpm::anchor::OnDevice {
+            device: atomos_cryptography::tpm::Device::Kernel,
+            anchor: atomos_tpm::anchor::Anchor::MEMBER,
+        },
+        std::path::Path::new(DATA),
+        &mut atomos_journal::Process,
+    ))
+}
+
+/// `atomos-node sites-member start`, `found`, `promote` or `replace`, as
+/// `words` say: the step's status, or the usage status where the words
+/// name none -- which the tree's reading never gives.
+fn sites_step(words: &[String]) -> ExitCode {
+    use atomos_node::sites::{self, Places};
+    sites::step(words, Places::SEAT, &mut atomos_journal::Process)
+        .map_or(ExitCode::from(COMMAND_LINE.usage), ExitCode::from)
 }
 
 /// Success, or failure.

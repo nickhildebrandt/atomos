@@ -57,6 +57,7 @@ pub mod rooms;
 pub mod services;
 pub mod setup;
 pub mod signer;
+pub mod sitesgroup;
 pub mod sleep;
 pub mod ssh;
 pub mod storage;

@@ -203,6 +203,13 @@ pub const JOURNAL_SHIPPER: Own = Own {
     module: "telemetry",
 };
 
+/// The sites' agreement member and its anchor (decision 0081 as amended
+/// 2026-12-31): etcd's data and the anchor's record are its own.
+pub const SITES_MEMBER: Own = Own {
+    name: crate::project::sitesgroup::MEMBER_ACCOUNT,
+    module: "k3s",
+};
+
 /// The time service's synchronising process (decision 0207).
 pub const TIME_SYNCHRONISER: Own = Own {
     name: crate::schema::time::ACCOUNT,
@@ -323,6 +330,7 @@ pub const ATOMOS: &[Own] = &[
     SCANNER,
     SIGNER,
     NETWORK_MANAGER,
+    SITES_MEMBER,
 ];
 
 /// The accounts of [`ATOMOS`] that always have the number their name leads

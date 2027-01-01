@@ -71,6 +71,55 @@ fn the_cluster_s_commands_outside_a_member_do_nothing_and_say_why() {
     );
 }
 
+/// Verifies: REQ-CLUSTER-322. The sites' agreement member's steps on a
+/// machine that holds no seat -- no seats in its image -- found nothing,
+/// start nothing and promote nothing, and say why, and its anchor where no
+/// TPM is reached is refused; a takeover named with a
+/// loss of no such kind is the program's usage. Technique: error guessing
+/// (no settings where the image lays them). Oracle: the units' contract --
+/// a failure, said, where a step cannot be taken.
+#[test]
+fn the_sites_member_s_steps_outside_a_seat_do_nothing_and_say_why() {
+    for arguments in [
+        &["sites-member", "found", "gw-berlin", "gw-berlin"][..],
+        &["sites-member", "start"],
+        &["sites-member", "promote"],
+        &[
+            "sites-member",
+            "replace",
+            "gw-berlin",
+            "srv-berlin",
+            "planned",
+        ],
+    ] {
+        let out = run(arguments);
+        assert_eq!(out.status.code(), Some(1), "{arguments:?}: {out:?}");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            said.starts_with("<3>atomos-node: /usr/lib/atomos/sites-member/settings: "),
+            "{arguments:?}: {said}"
+        );
+    }
+    let out = run(&[
+        "sites-member",
+        "replace",
+        "gw-berlin",
+        "srv-berlin",
+        "sideways",
+    ]);
+    assert_eq!(out.status.code(), Some(2), "{out:?}");
+    // The anchor where no TPM is reached: refused, and said -- beside
+    // what the TPM's own library writes.
+    let out = run(&["sites-member", "anchor"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    assert!(
+        String::from_utf8_lossy(&out.stderr)
+            .lines()
+            .any(|line| line.starts_with("<3>atomos-node: ")),
+        "{out:?}"
+    );
+}
+
 /// Verifies: `observe-isolation` is the observer, which does not start
 /// without its settings and says so on its standard error as a journal
 /// line. Technique: error guessing (no settings where the unit reads them).

@@ -70,6 +70,11 @@
 //! - **The keyring's table** for it: the authorities' unit is given the
 //!   cluster's entry of the project's vault, `k3s_<site>`, and nothing else.
 //!
+//! Its second step, on a machine of any project with a management plane
+//! that holds a seat of the sites' agreement group -- a member of a k3s or
+//! not --, lays that seat: etcd of its own, never part of a k3s
+//! ([`crate::sitesgroup`]).
+//!
 //! [decision 0148]: ../../../docs/decisions/0148-k3s-the-cluster-of-a-site.md
 
 use core::net::IpAddr;
@@ -102,6 +107,8 @@ use atomos_program_manifest::{
     Root, User,
 };
 
+use crate::account;
+use crate::sitesgroup;
 use crate::systemd::{self, Stage};
 use crate::systemfile::{self, SystemFile};
 use crate::unbound::{self, Pods};
@@ -232,8 +239,10 @@ impl Module for K3s {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        // The resolver's interface answers the pods (`unbound::answer_pods`).
-        &[systemfile::ID, systemd::ID, unbound::ID]
+        // The resolver's interface answers the pods (`unbound::answer_pods`);
+        // the sites' agreement member's account is laid by the account
+        // module's code (`crate::sitesgroup`).
+        &[account::ID, systemfile::ID, systemd::ID, unbound::ID]
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -243,8 +252,12 @@ impl Module for K3s {
 
 impl Legacy for K3s {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        // The seat of the sites' agreement group, which is never part of a
+        // k3s and is laid by this module's step of its own
+        // (`crate::sitesgroup`).
+        let mut steps = sitesgroup::steps(config)?;
         let Some(cluster) = &config.cluster else {
-            return Ok(Vec::new());
+            return Ok(steps);
         };
         let name = config.name.value.host_name();
         let others: Vec<&str> = cluster
@@ -303,10 +316,14 @@ impl Legacy for K3s {
         }
         // The units' lines in the preset, added to the preset as the steps
         // before it left it (Q-106).
-        Ok(vec![systemd::presets::deciding(step)])
+        steps.insert(0, systemd::presets::deciding(step));
+        Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if sitesgroup::planned(step) {
+            return sitesgroup::run(step, build);
+        }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {
                 module: ID,

@@ -63,6 +63,7 @@ pub mod sampling;
 pub mod selection;
 pub mod settings;
 pub mod shipping;
+pub mod sites;
 pub mod sources;
 pub mod supervised;
 pub mod watching;
