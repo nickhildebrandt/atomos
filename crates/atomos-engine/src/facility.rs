@@ -378,16 +378,17 @@ pub struct Carried {
 }
 
 /// A recipe's releases as its build unpacks them, and what each release's
-/// file was held to of its tag's tree.
+/// file and each crate was held to of its tag's tree.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Released {
     /// Each file by its name: its own release first, then each release
     /// beside it, then each crate its cargo build compiles.
     pub files: Vec<(String, Vec<u8>)>,
-    /// The record of each release's file held to its tag's tree, by the
-    /// file's name, in the same order ([`crate::tagged::Record`]): the
-    /// account of every file that is not the tag's, or why the recipe names
-    /// no tree. None for a source that is its tag's own archive.
+    /// The record of each release's file and each crate held to its tag's
+    /// tree, by the file's name, in the same order
+    /// ([`crate::tagged::Record`]): the account of every file that is not
+    /// the tag's, or why the recipe names no tree. None for a source that
+    /// is its tag's own archive.
     pub tagged: Vec<(String, crate::tagged::Record)>,
 }
 
@@ -458,16 +459,21 @@ pub fn carried() -> Carried {
 /// before the store keeps it; a branch's commit, pinned by its content and
 /// not by an archive its host makes anew each time, is kept in the source
 /// store by that content ([`Cache::tree_archive`]), held to it on every
-/// read, or fetched by `download` and verified. Each release's file is
-/// then held to its tag's tree, before anything of it is built
+/// read, or fetched by `download` and verified. Each release's file is then
+/// held to its tag's tree, before anything of it is built
 /// ([`crate::tagged`]; `tagged`), and one whose recipe names no tree is
-/// refused ([`atomos_recipe::named_where_a_file`]). A release compressed
-/// by bzip2 -- jemalloc's, libgcrypt's, libva's, PCRE2's -- is read only
-/// where the engine is built with the feature `bzip2`, as its own tests
-/// are: no program builds the line yet, and the one that will (roadmap
-/// M24.4) turns it on, or the four are refused. A crate is held to the
-/// SHA-256 the release's `Cargo.lock` records for it. `carried` has the
-/// keys and tag objects the line carries.
+/// refused ([`atomos_recipe::named_where_a_file`]). A release compressed by
+/// bzip2 -- jemalloc's, libgcrypt's, libva's, PCRE2's -- is read only where
+/// the engine is built with the feature `bzip2`, as its own tests are: no
+/// program builds the line yet, and the one that will (roadmap M24.4) turns
+/// it on, or the four are refused. A crate is held to the SHA-256 the
+/// release's `Cargo.lock` records for it -- from the source store where it
+/// is kept by it, or fetched by `download` -- and then, as a release's file
+/// is, to its repository's tree at its release tag's commit with cargo's
+/// rules for the files `cargo package` writes
+/// ([`crate::tagged::Packaging::Crate`]), before it is handed to the build:
+/// the upload is what its publisher made, and a lock records only that.
+/// `carried` has the keys and tag objects the line carries.
 ///
 /// # Errors
 ///
@@ -538,9 +544,18 @@ pub fn releases(
                     )));
                 }
             };
+            let name =
+                atomos_ecosystem::cargo::file_name(each.name.as_str(), each.version.as_str());
+            let held = exported(
+                (cache, download),
+                (&url, &bytes),
+                &each.tag_tree,
+                crate::tagged::Packaging::Crate,
+            )?;
             released
-                .files
-                .push((format!("{}-{}.crate", each.name, each.version), bytes));
+                .tagged
+                .push((name.clone(), crate::tagged::Record::Held(held)));
+            released.files.push((name, bytes));
         }
     }
     Ok(released)
@@ -649,19 +664,15 @@ fn release(
 }
 
 /// `release`, the file at `url`, already held to its pin and its project's
-/// word, held to `tree`, its tag's tree ([`crate::tagged::held`]): to the
-/// export kept in the source store by its content, where an earlier build
-/// kept it once it held ([`Cache::tree_archive`]), or fetched from the
-/// tree's address by `download` and kept once it is the one pinned -- or,
-/// where that address is the release's own, the release itself. A tree the
-/// recipe says is absent is its record, with why. A release whose project
-/// keeps no repository is held to its second holder ([`held_by_holder`]).
+/// word, held to `tree`, its tag's tree: a pinned tree as [`exported`]
+/// holds it. A tree the recipe says is absent is its record, with why. A
+/// release whose project keeps no repository is held to its second holder
+/// ([`held_by_holder`]).
 ///
 /// # Errors
 ///
-/// A [`Refusal`] naming the release and what does not hold: an export that
-/// cannot be had or is not the one pinned, a file the recipe does not
-/// account for, a trusted file of other bytes.
+/// A [`Refusal`] naming the release and what does not hold: [`exported`]'s,
+/// or [`held_by_holder`]'s.
 fn tagged(
     (cache, download): (&Cache, &Download<'_>),
     (carried, now): (Carried, SystemTime),
@@ -669,18 +680,44 @@ fn tagged(
     tree: &atomos_recipe::tag_tree::TagTree,
 ) -> Result<crate::tagged::Record, Refusal> {
     use atomos_recipe::tag_tree::TagTree;
-    let pinned = match tree {
-        TagTree::Pinned(pinned) => pinned.as_ref(),
-        TagTree::Absent { reason } => return Ok(crate::tagged::Record::Absent(reason.clone())),
-        TagTree::Held(holder) => {
-            return held_by_holder(
-                (cache, download),
-                (carried, now),
-                (url, name, release),
-                holder,
-            );
-        }
-    };
+    match tree {
+        TagTree::Pinned(pinned) => exported(
+            (cache, download),
+            (url, release),
+            pinned,
+            crate::tagged::Packaging::Release,
+        )
+        .map(crate::tagged::Record::Held),
+        TagTree::Absent { reason } => Ok(crate::tagged::Record::Absent(reason.clone())),
+        TagTree::Held(holder) => held_by_holder(
+            (cache, download),
+            (carried, now),
+            (url, name, release),
+            holder,
+        ),
+    }
+}
+
+/// `release`, the file at `url`, held to `pinned`, its tag's tree, as
+/// `packaging` says it was made -- a project's release, or a crate
+/// ([`crate::tagged::held`]): the one place a tag's export is had, to the
+/// export kept in the source store by its content, where an earlier build
+/// kept it once it held ([`Cache::tree_archive`]), or fetched from the
+/// tree's address by `download` and kept once it is the one pinned -- or,
+/// where that address is the release's own, the release itself.
+///
+/// # Errors
+///
+/// A [`Refusal`] naming the release and what does not hold: an export that
+/// cannot be had or is not the one pinned, a file the recipe does not
+/// account for, a trusted file of other bytes, a crate that is not what
+/// `cargo package` makes of the tree.
+fn exported(
+    (cache, download): (&Cache, &Download<'_>),
+    (url, release): (&str, &[u8]),
+    pinned: &atomos_recipe::tag_tree::Pinned,
+    packaging: crate::tagged::Packaging,
+) -> Result<crate::tagged::Held, Refusal> {
     let unheld =
         |error: crate::tagged::Unheld| Refusal(format!("{url}: {}", atomos_error::said(&error)));
     let at = pinned.url.to_string();
@@ -713,9 +750,7 @@ fn tagged(
             export
         }
     };
-    crate::tagged::held(pinned, release, &export)
-        .map(crate::tagged::Record::Held)
-        .map_err(unheld)
+    crate::tagged::held(pinned, release, &export, packaging).map_err(unheld)
 }
 
 /// The largest archive a second holder keeps of a source: Debian's

@@ -65,6 +65,21 @@
 //! A source that is itself the tag's archive -- a signed tag, a branch's
 //! commit -- names no tag tree: its file is the tree.
 //!
+//! A crate a cargo build compiles is the same door: a `.crate` is what its
+//! publisher uploaded to crates.io, not what its repository shows
+//! (event-stream's `flatmap-stream`, 2018, was published code no
+//! repository held), and a lock's checksum names the upload alone. So each
+//! crate's entry names its tree as well ([`crate_tree`]): the project's
+//! release tag of its version, or why no annotated tag names its commit
+//! ([`CrateTag`]), and the tree of the commit its `.cargo_vcs_info.json`
+//! names, pinned as a release's is, its `directory` the package's place in
+//! the repository (`path_in_vcs`) where that is not the top. The one
+//! comparison holds the crate to it with cargo's own rules for the files
+//! `cargo package` writes ([`atomos_cargo::packaged`]); the manifest it
+//! rewrites is trusted by its bytes until a row derives it from the tag's
+//! (M24.116). A crate is unpacked as it is: its tree regenerates and removes
+//! nothing.
+//!
 //! A project that keeps no repository at all has no tag to hold its
 //! release to, and no one place may hand atomos changed bytes unseen (the
 //! coordinator's ruling of 2026-12-31). Its recipe says so -- the page that
@@ -344,6 +359,17 @@ pub enum Unlinked {
     /// The commit names another tree, or none.
     #[error("the commit names no tree {0}: its header says another, or none")]
     CommitTree(String),
+    /// The tag object is another tag's.
+    #[error("the tag object is the tag {found}'s, and the recipe names the tag {named}")]
+    TagNamed {
+        /// The tag its header names.
+        found: String,
+        /// The tag the recipe names.
+        named: String,
+    },
+    /// The tag object names no tag.
+    #[error("the tag object names no tag (it has no tag line), and the recipe names the tag {0}")]
+    TagUnnamed(String),
 }
 
 impl TryFrom<RawTagTree> for TagTree {
@@ -553,6 +579,31 @@ impl Pinned {
         Ok(())
     }
 
+    /// [`Pinned::linked`], and an annotated tag's object is the tag `named`'s
+    /// -- its header `tag` says so -- as a crate's entry names its release tag
+    /// ([`CrateTag::Tag`]). A lightweight tag has no object to say its name,
+    /// which is why a crate's entry pins none ([`crate_tree`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Unlinked`]: the first link that does not hold, said.
+    pub fn linked_as(
+        &self,
+        named: &str,
+        tag: Option<&[u8]>,
+        commit: &[u8],
+    ) -> Result<(), Unlinked> {
+        self.linked(tag, commit)?;
+        match tag.map(|tag| header(tag, "tag")) {
+            Some(None) => Err(Unlinked::TagUnnamed(named.to_owned())),
+            Some(Some(found)) if found != named.as_bytes() => Err(Unlinked::TagNamed {
+                found: String::from_utf8_lossy(found).into_owned(),
+                named: named.to_owned(),
+            }),
+            _ => Ok(()),
+        }
+    }
+
     /// The tree's Software Heritage identifier, `swh:1:dir:<tree>`, of the
     /// tree the tag's commit names: SWHID 1.2 computes a directory's
     /// identifier as git computes a tree's, so the archive holds the tag's
@@ -574,6 +625,183 @@ impl Pinned {
         } else {
             format!("swh:1:rel:{}", self.object)
         }
+    }
+}
+
+/// Whether a crate's commit is its project's release tag's, and which: the
+/// tag a crate a cargo build compiles is held to, or why no annotated tag
+/// names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CrateTag {
+    /// The project's release tag of the crate's version, which names the
+    /// commit the crate was packaged from.
+    Tag(Word),
+    /// No annotated tag names the commit -- no tag at all, or a lightweight
+    /// one alone, whose name no object holds -- for this reason, which says
+    /// which it is: the crate's entry says it, since a forge serves a commit
+    /// that lives only in a fork as readily as one of the project's own.
+    Untagged(String),
+}
+
+/// Why a crate's entry does not name the tree it is held to as a crate's
+/// is named: what `cargo package` makes of a tag's tree, compared file by
+/// file (`atomos_engine::tagged::held`).
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum CrateUnstated {
+    /// No tree.
+    #[error(
+        "{0}: a crate a cargo build compiles names its repository's tree (tag_tree), which the \
+         crate is held to before the build"
+    )]
+    Treeless(String),
+    /// A tree absent, or a second holder's.
+    #[error(
+        "{0}: a crate's tree is pinned -- object, commit, tree, export_tree, url and content -- \
+         never absent and never a second holder's: the repository its .cargo_vcs_info.json names \
+         serves it"
+    )]
+    Unpinned(String),
+    /// Neither a tag nor why there is none, or both.
+    #[error(
+        "{0}: a crate names its release tag (tag), or why no annotated tag names its commit \
+         (untagged): exactly one"
+    )]
+    NotOneTag(String),
+    /// A tag pinned without its object: a lightweight tag.
+    #[error(
+        "{0}: its tag is pinned without a tag's object -- a lightweight tag, whose name no object \
+         holds, so that nothing holds the commit to it: pin an annotated tag's object, or say in \
+         untagged that a lightweight tag alone names the commit, and which"
+    )]
+    Lightweight(String),
+    /// A commit no annotated tag names, pinned with a tag's object.
+    #[error(
+        "{0}: a commit no annotated tag names has no tag's object: its tree names the commit as \
+         its object"
+    )]
+    UntaggedObject(String),
+    /// A crate untagged without its reason.
+    #[error(
+        "{0}: a crate whose commit no annotated tag names says why (untagged): no tag names it, \
+         or a lightweight one alone, and which"
+    )]
+    Unexplained(String),
+    /// A file regenerated or removed: a crate is unpacked as it is.
+    #[error(
+        "{0}: {1}: a crate is unpacked as it is: its tree regenerates and removes nothing, and \
+         accounts for each file it holds otherwise as trusted or an exception"
+    )]
+    Unpacked(String, String),
+    /// A file cargo package writes, accounted for by the entry.
+    #[error(
+        "{0}: {1} is cargo package's own, held to cargo's rules for every crate: a crate's tree \
+         accounts for none of {vcs_info}, {original} and {lock}",
+        vcs_info = atomos_cargo::packaged::VCS_INFO,
+        original = atomos_cargo::packaged::ORIGINAL_MANIFEST,
+        lock = atomos_cargo::packaged::LOCK
+    )]
+    Packaged(String, String),
+    /// A rewritten manifest taken as an exception.
+    #[error(
+        "{0}: its {manifest} is accounted for as an exception: the manifest cargo package rewrote \
+         is the build's own, trusted by its SHA-256 with the row that is to derive it from the \
+         tree's",
+        manifest = atomos_cargo::packaged::MANIFEST
+    )]
+    Manifest(String),
+    /// An export at crates.io: the crate itself, which is no tree.
+    #[error(
+        "{0}: its tree's url is at {1}, a registry's: a crate is held to its repository's export \
+         of the tag, which its forge serves, never to a crate"
+    )]
+    Registry(String, String),
+}
+
+/// A crate's tag and its tree, as its entry `named` writes them -- the
+/// tag, or why there is none, and the tree pinned -- once they are as a
+/// crate's are: a tree pinned, never absent or a holder's, exactly one of
+/// a tag and a reason, a tag pinned by its object, which names it, a
+/// commit no annotated tag names pinned without a tag's object, and the
+/// tree as a crate's may be ([`Pinned::as_a_crate_s`]).
+///
+/// # Errors
+///
+/// [`CrateUnstated`], saying which it is not.
+pub fn crate_tree(
+    named: &str,
+    (tag, untagged): (Option<Word>, Option<String>),
+    tag_tree: Option<TagTree>,
+) -> Result<(CrateTag, Box<Pinned>), CrateUnstated> {
+    let pinned = match tag_tree {
+        None => return Err(CrateUnstated::Treeless(named.to_owned())),
+        Some(TagTree::Pinned(pinned)) => pinned,
+        Some(TagTree::Absent { .. } | TagTree::Held(_)) => {
+            return Err(CrateUnstated::Unpinned(named.to_owned()));
+        }
+    };
+    let tag = match (tag, untagged) {
+        (Some(_), None) if pinned.object == pinned.commit => {
+            return Err(CrateUnstated::Lightweight(named.to_owned()));
+        }
+        (Some(tag), None) => CrateTag::Tag(tag),
+        (None, Some(reason)) if reason.trim().is_empty() => {
+            return Err(CrateUnstated::Unexplained(named.to_owned()));
+        }
+        (None, Some(_)) if pinned.object != pinned.commit => {
+            return Err(CrateUnstated::UntaggedObject(named.to_owned()));
+        }
+        (None, Some(reason)) => CrateTag::Untagged(reason),
+        _ => return Err(CrateUnstated::NotOneTag(named.to_owned())),
+    };
+    pinned.as_a_crate_s(named)?;
+    Ok((tag, pinned))
+}
+
+impl Pinned {
+    /// Whether the tree is as a crate's entry `named` may pin it -- the
+    /// one rule, which the reading of an entry ([`crate_tree`]) and the
+    /// comparison of a crate with its tree (`atomos_engine::tagged`, for an
+    /// entry made otherwise than read) both hold: nothing regenerated or
+    /// removed, as a crate is unpacked as it is; none of the files `cargo
+    /// package` writes accounted for ([`atomos_cargo::packaged::WRITTEN`]),
+    /// as cargo's rules hold those of every crate; the manifest it rewrote
+    /// never an exception; and the export fetched from a forge, never from
+    /// crates.io, where the crate would be held to itself. The host is
+    /// judged as atomos-uri writes it, in lower case and without a trailing
+    /// dot, so that no other spelling of crates.io passes.
+    ///
+    /// # Errors
+    ///
+    /// [`CrateUnstated`], saying the first rule that does not hold.
+    pub fn as_a_crate_s(&self, named: &str) -> Result<(), CrateUnstated> {
+        if let Some(first) = self
+            .regenerated
+            .first()
+            .or_else(|| self.removed.iter().flat_map(|group| &group.files).next())
+        {
+            return Err(CrateUnstated::Unpacked(named.to_owned(), first.to_string()));
+        }
+        if let Some(path) = self
+            .accounted()
+            .into_iter()
+            .find(|path| atomos_cargo::packaged::WRITTEN.contains(path))
+        {
+            return Err(CrateUnstated::Packaged(named.to_owned(), path.to_owned()));
+        }
+        if matches!(
+            self.accounting(atomos_cargo::packaged::MANIFEST),
+            Some(Accounting::Excepted(_))
+        ) {
+            return Err(CrateUnstated::Manifest(named.to_owned()));
+        }
+        if let Some(host) = self
+            .url
+            .host()
+            .filter(|host| host == "crates.io" || host.ends_with(".crates.io"))
+        {
+            return Err(CrateUnstated::Registry(named.to_owned(), host));
+        }
+        Ok(())
     }
 }
 
@@ -604,7 +832,7 @@ fn header<'a>(object: &'a [u8], field: &str) -> Option<&'a [u8]> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Accounting, TagTree, Unlinked, Unstated};
+    use super::{Accounting, CrateUnstated, TagTree, Unlinked, Unstated};
 
     /// The fields of a pinned tree, as a recipe writes them.
     fn pinned(object: &str) -> String {
@@ -870,6 +1098,8 @@ mod tests {
     const TAG: &str = "object d4863e9e95b92c5c1c134e9cc737b06e70668e38\ntype commit\ntag \
                        v1\ntagger A U Thor <> 1700000000 +0000\n\nv1\n";
     const TAG_NAME: &str = "c6da664e6b1606cb836acc65bab342d79ea9659b";
+    /// git's name of [`TAG`] without its `tag` line.
+    const UNNAMED_TAG_NAME: &str = "88cbf95f8f738a519c2c11107241ceee518f0c53";
     /// The empty tree, which the commit names.
     const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
@@ -931,5 +1161,260 @@ mod tests {
             lightweight.linked(None, changed.as_bytes()),
             Err(Unlinked::CommitName { .. })
         ));
+    }
+
+    /// A crate's entry as a cargo build lists it: `tag`, the lines that
+    /// name its tag or why there is none, and its tree `tree`, as
+    /// [`pinned`] writes one, below `tag_tree`, with `accounting` -- the
+    /// YAML of its classes -- or no tree where `tree` is empty.
+    fn crate_entry(tag: &str, tree: &str, accounting: &str) -> String {
+        use std::fmt::Write as _;
+        let mut written = format!(
+            "name: libc\nversion: 0.2.172\nsha256: {}\n{tag}",
+            "f".repeat(64)
+        );
+        if !tree.is_empty() {
+            written.push_str("tag_tree:\n");
+            for line in tree.lines().chain(accounting.lines()) {
+                let _ = writeln!(written, "  {line}");
+            }
+        }
+        written
+    }
+
+    /// A crate's accounting of the manifest `cargo package` rewrote,
+    /// trusted by its bytes.
+    fn trusted_manifest() -> String {
+        format!(
+            "trusted:\n  - why: rewritten by cargo package\n    row: M24.116\n    files:\n      \
+             - {{path: Cargo.toml, sha256: {}}}\n",
+            "e".repeat(64)
+        )
+    }
+
+    /// Verifies: M24.116. Technique: partition. Oracle: specification
+    /// (attack-r52-1: a crate is held to its repository's tree at its
+    /// release tag, or its entry says why no annotated tag names its
+    /// commit).
+    /// A crate's entry names its release tag and its tree pinned -- or why
+    /// no annotated tag names its commit, none at all or a lightweight one
+    /// alone, its tree then naming the commit as its object -- and reads.
+    #[test]
+    fn a_crate_names_its_tag_and_its_tree_pinned_and_reads() {
+        use super::CrateTag;
+        use crate::system::Crate;
+        let read = |text: &str| atomos_yaml::read::<Crate>(text);
+        let trusted = trusted_manifest();
+        let tagged = read(&crate_entry(
+            "tag: \"0.2.172\"\n",
+            &pinned(&"a".repeat(40)),
+            &trusted,
+        ))
+        .expect("a crate with its tag and tree");
+        assert_eq!(
+            tagged.tag,
+            CrateTag::Tag(atomos_yaml::read("\"0.2.172\"").expect("a tag"))
+        );
+        assert_eq!(tagged.tag_tree.commit.to_string(), "b".repeat(40));
+        assert_eq!(
+            tagged.url(),
+            "https://static.crates.io/crates/libc/libc-0.2.172.crate"
+        );
+        let untagged = read(&crate_entry(
+            "untagged: published from a fork's commit, read 2026-12-31\n",
+            &pinned(&"b".repeat(40)),
+            "",
+        ))
+        .expect("a crate whose commit no tag names");
+        assert_eq!(
+            untagged.tag,
+            CrateTag::Untagged("published from a fork's commit, read 2026-12-31".to_owned())
+        );
+        // A commit a lightweight tag alone names: untagged, the reason
+        // naming the tag, as the refusal of the tag pinned so says to do.
+        let lightweight = "the lightweight tag 0.2.172 alone names the commit, read 2026-12-31";
+        let read_so = read(&crate_entry(
+            &format!("untagged: {lightweight}\n"),
+            &pinned(&"b".repeat(40)),
+            &trusted,
+        ))
+        .expect("a crate a lightweight tag alone names");
+        assert_eq!(read_so.tag, CrateTag::Untagged(lightweight.to_owned()));
+        let refused = read(&crate_entry(
+            "tag: \"0.2.172\"\n",
+            &pinned(&"b".repeat(40)),
+            &trusted,
+        ))
+        .expect_err("a lightweight tag pinned");
+        assert!(
+            atomos_error::said(&refused).ends_with(
+                "pin an annotated tag's object, or say in untagged that a lightweight tag alone \
+                 names the commit, and which"
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    /// Verifies: M24.116. Technique: partition, a breaker per rule. Oracle:
+    /// specification (attack-r52-1: a crate is held to its repository's
+    /// tree at its release tag, or its entry does not read).
+    /// An entry without a tree, with a tree absent or a second holder's,
+    /// without a tag or a reason or with both, with a tag's object where no
+    /// tag names the commit, with an empty reason, with a file regenerated
+    /// or removed, accounting for a file cargo package writes, with a
+    /// lightweight tag, with its manifest an exception or its export at
+    /// crates.io, does not read, saying which.
+    #[test]
+    fn a_crate_without_its_tag_and_its_tree_as_a_crate_s_does_not_read() {
+        let read = |text: &str| atomos_yaml::read::<crate::system::Crate>(text);
+        let trusted = trusted_manifest();
+        let named = "libc 0.2.172";
+        for (text, refused) in [
+            (
+                crate_entry("tag: v1\n", "", ""),
+                CrateUnstated::Treeless(named.to_owned()),
+            ),
+            (
+                crate_entry("tag: v1\n", "absent: no forge serves it\n", ""),
+                CrateUnstated::Unpinned(named.to_owned()),
+            ),
+            (
+                crate_entry("tag: v1\n", &held(), ""),
+                CrateUnstated::Unpinned(named.to_owned()),
+            ),
+            (
+                crate_entry("", &pinned(&"a".repeat(40)), ""),
+                CrateUnstated::NotOneTag(named.to_owned()),
+            ),
+            (
+                crate_entry("tag: v1\nuntagged: x\n", &pinned(&"a".repeat(40)), ""),
+                CrateUnstated::NotOneTag(named.to_owned()),
+            ),
+            (
+                crate_entry("untagged: x\n", &pinned(&"a".repeat(40)), ""),
+                CrateUnstated::UntaggedObject(named.to_owned()),
+            ),
+            (
+                crate_entry("untagged: \" \"\n", &pinned(&"b".repeat(40)), ""),
+                CrateUnstated::Unexplained(named.to_owned()),
+            ),
+            (
+                crate_entry(
+                    "tag: v1\n",
+                    &pinned(&"a".repeat(40)),
+                    "regenerated: [configure]\n",
+                ),
+                CrateUnstated::Unpacked(named.to_owned(), "configure".to_owned()),
+            ),
+            (
+                crate_entry(
+                    "tag: v1\n",
+                    &pinned(&"a".repeat(40)),
+                    "removed:\n  - reason: x\n    files: [ci/run.sh]\n",
+                ),
+                CrateUnstated::Unpacked(named.to_owned(), "ci/run.sh".to_owned()),
+            ),
+            (
+                crate_entry(
+                    "tag: v1\n",
+                    &pinned(&"a".repeat(40)),
+                    "exceptions:\n  - reason: x\n    files: [Cargo.lock]\n",
+                ),
+                CrateUnstated::Packaged(named.to_owned(), "Cargo.lock".to_owned()),
+            ),
+            (
+                crate_entry(
+                    "tag: v1\n",
+                    &pinned(&"a".repeat(40)),
+                    &trusted.replace("Cargo.toml", "Cargo.toml.orig"),
+                ),
+                CrateUnstated::Packaged(named.to_owned(), "Cargo.toml.orig".to_owned()),
+            ),
+            (
+                crate_entry("tag: v1\n", &pinned(&"b".repeat(40)), &trusted),
+                CrateUnstated::Lightweight(named.to_owned()),
+            ),
+            (
+                crate_entry(
+                    "tag: v1\n",
+                    &pinned(&"a".repeat(40)),
+                    "exceptions:\n  - reason: x\n    files: [Cargo.toml]\n",
+                ),
+                CrateUnstated::Manifest(named.to_owned()),
+            ),
+            (
+                crate_entry(
+                    "tag: v1\n",
+                    &pinned(&"a".repeat(40)).replace(
+                        "example.org/v1.tar.gz",
+                        "static.crates.io/crates/libc/libc-0.2.172.crate",
+                    ),
+                    &trusted,
+                ),
+                CrateUnstated::Registry(named.to_owned(), "static.crates.io".to_owned()),
+            ),
+        ] {
+            let error = read(&text).expect_err(&text);
+            assert!(
+                atomos_error::said(&error).contains(&refused.to_string()),
+                "{text}: {}",
+                atomos_error::said(&error)
+            );
+        }
+    }
+
+    /// Verifies: M24.116. Technique: partition. Oracle: reference (Git:
+    /// `git hash-object` named the fixtures; libc's tags, read 2026-12-31,
+    /// say their names in their objects' `tag` header).
+    /// A crate's annotated tag is the tag its entry names: its object says
+    /// it, or the pin is refused, saying both names or that it names none;
+    /// a lightweight tag, which has no object, is linked by its commit
+    /// alone.
+    #[test]
+    fn a_crate_s_tag_object_is_the_tag_its_entry_names() {
+        let read = |object: &str| {
+            atomos_yaml::read::<TagTree>(&format!(
+                "object: {object}\ncommit: {COMMIT_NAME}\ntree: {EMPTY_TREE}\nexport_tree: {}\nurl: \
+                 https://example.org/v1.tar.gz\ncontent: {}\n",
+                "e".repeat(40),
+                "d".repeat(64)
+            ))
+            .expect("pinned")
+            .pinned()
+            .cloned()
+            .expect("a pinned tree")
+        };
+        let (tag, commit) = (TAG.as_bytes(), COMMIT.as_bytes());
+        let annotated = read(TAG_NAME);
+        assert_eq!(annotated.linked_as("v1", Some(tag), commit), Ok(()));
+        assert_eq!(
+            annotated.linked_as("v2", Some(tag), commit),
+            Err(Unlinked::TagNamed {
+                found: "v1".to_owned(),
+                named: "v2".to_owned()
+            })
+        );
+        assert_eq!(
+            atomos_error::said(
+                &annotated
+                    .linked_as("v2", Some(tag), commit)
+                    .expect_err("v2")
+            ),
+            "the tag object is the tag v1's, and the recipe names the tag v2"
+        );
+        // A tag object without a tag line, its name git's: no name to hold.
+        let unnamed = TAG.replace("tag v1\n", "");
+        assert_eq!(
+            read(UNNAMED_TAG_NAME).linked_as("v1", Some(unnamed.as_bytes()), commit),
+            Err(Unlinked::TagUnnamed("v1".to_owned()))
+        );
+        // A link that does not hold is said before the name.
+        assert!(matches!(
+            annotated.linked_as("v1", None, commit),
+            Err(Unlinked::Object(..))
+        ));
+        let lightweight = read(COMMIT_NAME);
+        assert_eq!(lightweight.linked_as("v9", None, commit), Ok(()));
     }
 }
