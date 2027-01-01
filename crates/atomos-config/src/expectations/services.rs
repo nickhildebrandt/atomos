@@ -32,7 +32,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(devices(service));
         out.extend(groups(service));
         out.extend(requires(service));
-        out.push(memory(service));
+        out.extend(bounds(service));
         out.extend(reachability(config, service));
     }
     out.extend(device_rules(config));
@@ -287,32 +287,38 @@ fn requires(service: &Service) -> Vec<Expectation> {
 /// memory it says it needs -- or the default where it says none -- and as
 /// many tasks as an eighth of it holds processes of
 /// `atomos_layer_memory::PROCESS_COST` each (`schema::services::bounds`,
-/// decision 0411 item 8).
-fn memory(service: &Service) -> Expectation {
+/// decision 0411 item 8). A claim of each, the property as its unit's
+/// manager says it (`systemctl show`, a command with no shell:
+/// D-20261227-1526-3), asked alone -- systemd says several in an order of
+/// its own, not the one asked in -- and held to its whole line, so that a
+/// throttle of 2684354560 bytes is none of 268435456. Each broken by a
+/// drop-in that lifts its bound.
+fn bounds(service: &Service) -> [Expectation; 2] {
     let unit = service.unit();
     let (high, tasks) = service.bounds();
-    Expectation {
-        breaker: dropped_in(&unit, Section::Service, "MemoryHigh=infinity\n"),
-        id: format!("services:memory/{}", service.name.value),
+    let origin = service.memory_needed.as_ref().map_or_else(
+        || Origin::defaulted("services.memory_needed"),
+        |memory| Origin::placed("services.memory_needed", memory),
+    );
+    let bound = |kind: &str, property: &str, value: String| Expectation {
+        breaker: dropped_in(&unit, Section::Service, &format!("{property}=infinity\n")),
+        id: format!("services:{kind}/{}", service.name.value),
         level: Level::Two,
-        origin: service.memory_needed.as_ref().map_or_else(
-            || Origin::defaulted("services.memory_needed"),
-            |memory| Origin::placed("services.memory_needed", memory),
-        ),
-        // Each property asked alone: systemd says several in an order of
-        // its own, not the one asked in.
-        check: Check::CommandSucceeds {
+        origin: origin.clone(),
+        check: Check::CommandOutputContains {
             argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "[ \"$(systemctl show --property=MemoryHigh --value {unit})\" = {high} ] && [ \
-                     \"$(systemctl show --property=TasksMax --value {unit})\" = {tasks} ]",
-                    unit = quoted(&unit),
-                ),
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                format!("--property={property}"),
+                unit.clone(),
             ],
+            needle: format!("{property}={value}\n"),
         },
-    }
+    };
+    [
+        bound("memory", "MemoryHigh", high.to_string()),
+        bound("tasks", "TasksMax", tasks.to_string()),
+    ]
 }
 
 /// Each path it reads, among what its unit reads: the path systemd waits for,
