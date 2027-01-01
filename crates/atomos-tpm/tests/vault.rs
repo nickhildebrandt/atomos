@@ -447,15 +447,9 @@ fn what_is_not_this_tpm_s_seal_or_cannot_be_sealed_is_refused_by_its_kind() {
         ),
         "{refused:?}"
     );
-    // Trial steps the TPM cannot take.
-    assert!(matches!(
-        tpm.trial(parent.handle(), &[Trial::Pcrs { pcrs: vec![7, 12], values: vec![[0; 32]] }]),
-        Err(tpm::Error::Unfit(said)) if said == "1 values for 2 PCRs"
-    ));
-    assert!(matches!(
-        tpm.trial(parent.handle(), &[Trial::Pcrs { pcrs: vec![24], values: vec![[0; 32]] }]),
-        Err(tpm::Error::Unfit(said)) if said == "PCR 24 is beyond the 24 a TPM has"
-    ));
+    // Trial steps the TPM cannot take. A PCR past the 24 of a PC's TPM, or
+    // a value missing for one, is no `Trial::Pcrs` to give: its PCRs and
+    // values are one map of `tpm_policy::Pcr` (`tpm_policy`'s own tests).
     assert!(matches!(
         tpm.trial(parent.handle(), &[Trial::Authorise { modulus: vec![1; 513], reference: Vec::new() }]),
         Err(tpm::Error::Unfit(said)) if said == "the approved policy's key is no RSA-2048 key"

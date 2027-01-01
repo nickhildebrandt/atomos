@@ -14,6 +14,7 @@
 use std::io::{Read, Write};
 
 use atomos_cryptography::digest::{Standard, standard};
+use atomos_cryptography::tpm_policy::SHA256;
 
 use super::{Answer, Authorization, Command, Error, Reader, asked, flush, sized};
 
@@ -29,9 +30,6 @@ pub const NULL_HIERARCHY: u32 = 0x4000_0007;
 /// `TPM_RH_ENDORSEMENT`, the hierarchy of the keys that identify the TPM
 /// for its life ([`super::identity`]).
 pub const ENDORSEMENT: u32 = 0x4000_000b;
-
-/// `TPM_ALG_SHA256`.
-pub const SHA256: u16 = 0x000b;
 
 /// `TPM_ECC_NIST_P256`.
 pub const NIST_P256: u16 = 0x0003;
@@ -726,7 +724,7 @@ pub fn property(device: &mut (impl Read + Write + ?Sized), property: u32) -> Res
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::digest::{Standard, standard};
-    use atomos_image::pcr::Pcr;
+    use atomos_cryptography::tpm_policy::Pcr;
 
     use super::{
         Created, LOCKOUT_COUNTER, NULL_HIERARCHY, OWNER, create, create_primary, ecc_asked,
@@ -816,12 +814,12 @@ mod tests {
         ));
         flushed(&mut tpm, checker.handle).expect("flushed");
         let (seven, eleven) = (Pcr::SECURE_BOOT, Pcr::KERNEL_BOOT);
-        let selection = atomos_image::pcr::selection([seven, eleven]);
-        let pcrs = atomos_image::pcr::policy_pcrs(
+        let selection = atomos_cryptography::tpm_policy::selection([seven, eleven]);
+        let pcrs = atomos_cryptography::tpm_policy::pcr(
             &[0; 32],
             &std::collections::BTreeMap::from([(seven, [7; 32]), (eleven, [11; 32])]),
         );
-        let authorised = atomos_image::pcr::policy_authorised(&key.name, b"");
+        let authorised = atomos_cryptography::tpm_policy::authorise(&key.name, b"");
         let parent = create_primary(&mut tpm, NULL_HIERARCHY, &storage_key()).expect("a parent");
         let created: Created = create(
             &mut tpm,
@@ -845,7 +843,7 @@ mod tests {
             })
         ));
         let checker = load_external(&mut tpm, &key.public, OWNER).expect("loaded");
-        let approval = atomos_image::pcr::approval(&pcrs, b"");
+        let approval = atomos_cryptography::tpm_policy::approval(&pcrs, b"");
         let signer =
             create_primary(&mut tpm, NULL_HIERARCHY, &signing_key(2048, b"k")).expect("a key");
         let signature = sign(&mut tpm, signer.handle, &approval).expect("signed");

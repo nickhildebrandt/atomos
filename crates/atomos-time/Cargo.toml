@@ -97,7 +97,6 @@ atomos-time-record = { workspace = true }
 # reads and writes the record of the latest time the machine vouches for
 # through them, and nothing else does (decisions 0094 and 0207).
 atomos-tpm = { workspace = true }
-atomos-tpm-model = { workspace = true }
 # What it says to --version, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The file the build writes, read as every file of atomos is (decision

@@ -8,11 +8,11 @@
 //! that does not answer said, nothing written.
 
 use atomos_cryptography::tpm::{Device, Tpm};
+use atomos_cryptography::tpm_policy::nv::NvIndex;
 use atomos_testkit::tpm::Emulator;
 use atomos_time::vouched::{self, Anchor, InTheTpm};
 use atomos_tpm::nv;
 use atomos_tpm::parent;
-use atomos_tpm_model::NvIndex;
 
 /// Verifies: REQ-TIME-266, REQ-TIME-267, REQ-TIME-268. Technique:
 /// state-transition. Oracle: reference (the TPM's own NV commands, as

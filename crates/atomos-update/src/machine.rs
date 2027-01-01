@@ -1313,10 +1313,11 @@ impl Anchor for Machine {
     type Error = Error;
 
     /// The velocity brake's ledger anchor in the TPM
-    /// ([`atomos_tpm_model::NvIndex::LedgerAnchor`]), as the brake's clock
-    /// unit read it into [`atomos_brake::clock::ANCHOR`] before this pass
-    /// ([`crate::kept::left_anchor`]): counted, still at the count it was
-    /// begun at as the record beside it says, or never counted.
+    /// ([`atomos_cryptography::tpm_policy::nv::NvIndex::LedgerAnchor`]), as
+    /// the brake's clock unit read it into [`atomos_brake::clock::ANCHOR`]
+    /// before this pass ([`crate::kept::left_anchor`]): counted, still at
+    /// the count it was begun at as the record beside it says, or never
+    /// counted.
     ///
     /// # Errors
     ///
