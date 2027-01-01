@@ -19,6 +19,17 @@ at every boot from one file, `/etc/systemd/zram-generator.conf`: half the
 memory, zstd, and preferred to any other swap. zstd because it compresses text
 best of what the kernel offers, at a speed nothing on these machines notices.
 
+udev leaves the device alone (`/etc/udev/rules.d/59-atomos-zram.rules`).
+systemd's own rules watch it: as `swapoff` closes it, udev probes it again,
+and the kernel resets no device that is held open, so the setup's stop failed
+where the probe was in its way, and the swap did not start again (ESC-113).
+Without the watch no probe follows. The rule keeps udev from making the links
+by the swap's UUID and label too, which would name a signature the device no
+longer holds once it is made anew; nothing reads them, as the generator names
+`/dev/zram0` itself. zram-generator's maintainers know the failure
+([issue 226](https://github.com/systemd/zram-generator/issues/226)) and have a
+retry proposed, which waits for the probe rather than keeping it away.
+
 **A login holds a fifth of the memory at most, and all of them a quarter**
 ([measurement 0052](../measurements/0052-what-a-login-can-take.md)). Before
 this, an account without a single right took a machine of 1 GiB down by

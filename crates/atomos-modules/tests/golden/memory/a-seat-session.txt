@@ -89,6 +89,12 @@ zram-size = ram / 2
 compression-algorithm = zstd
 # Before any other swap: memory that is compressed is still memory.
 swap-priority = 100
+== /etc/udev/rules.d/59-atomos-zram.rules  file, 0644, 0:0
+# Written by atomos: udev leaves the compressed swap's device alone, so that its stop can reset it.
+# Changes here are replaced on the next build; change the configuration instead.
+# The compressed swap's device is never probed: a probe that holds it open as
+# its swap ends keeps the kernel from resetting it, and its unit fails.
+SUBSYSTEM=="block", KERNEL=="zram*", OPTIONS:="nowatch", ENV{UDEV_DISABLE_PERSISTENT_STORAGE_RULES_FLAG}="1"
 == /usr/share/pam-configs/atomos-logins  file, 0644, 0:0
 Name: A /tmp, a /var/tmp and a /dev/shm of each login's own, in memory and bounded (atomos)
 Default: yes
