@@ -918,14 +918,17 @@ pub(crate) fn kinds(claims: &str) -> BTreeMap<String, String> {
 }
 
 /// The kind of a claim's line from its fields after its id, level and
-/// origin: the claim's inside one, through every `unbuilt` and why and
-/// every `provoking` and its refusal's three fields around it
-/// (docs/boot/testd.md) -- a claim may declare several refusals, each
-/// around the next. None where there are no fields.
+/// origin: the claim's inside one, through every `unbuilt` and why, every
+/// `provoking` and its refusal's three fields, and every `once-started`,
+/// its unit and its seconds around it (docs/boot/testd.md) -- a claim may
+/// declare several refusals, each around the next. None where there are no
+/// fields.
 pub(crate) fn inner_kind<'a>(mut fields: &[&'a str]) -> Option<&'a str> {
     loop {
         fields = match fields {
-            ["unbuilt", _, inner @ ..] | ["provoking", _, _, _, inner @ ..]
+            ["unbuilt", _, inner @ ..]
+            | ["provoking", _, _, _, inner @ ..]
+            | [atomos_test_world::patience::ONCE_STARTED, _, _, inner @ ..]
                 if !inner.is_empty() =>
             {
                 inner

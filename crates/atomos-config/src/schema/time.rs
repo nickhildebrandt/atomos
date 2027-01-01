@@ -92,6 +92,12 @@ pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
 /// the kernel says the clock is set.
 pub const WAITER_UNIT: &str = "atomos-time-wait.service";
 
+/// How long [`WAITER_UNIT`] runs at most, in seconds: its program's three
+/// minutes and the time to start it (decision 0051), the bound the `time`
+/// module lays on the unit, taken from here -- and so the longest the
+/// boot's wait for the clock holds back what is ordered after it.
+pub const WAITER_AT_MOST: u32 = 200;
+
 /// The target reached once the time service marks the clock synchronised
 /// on a start -- from sources that met its quorum, or the hypervisor's
 /// clock -- and never before, however long that takes: what is to happen

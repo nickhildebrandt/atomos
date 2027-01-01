@@ -239,7 +239,8 @@ mod outcomes {
     #[test]
     fn a_claim_s_kind_is_its_own_or_the_one_inside_what_is_not_built() {
         // Technique: partition -- a kind, an unbuilt claim's, a provoking
-        // claim's, one that declares two refusals, each around the next, a
+        // claim's, one that declares two refusals, each around the next,
+        // one asked once two units' starts are over, each around the next, a
         // line too short to name one. Oracle: the claims file's columns
         // (`docs/boot/testd.md`).
         let kinds = kinds(
@@ -249,7 +250,9 @@ mod outcomes {
                                g:h\t2\tx:4\tprovoking\tseccomp\terrno\tsocket\t\
                                command-succeeds\tbash\n\
                                i:j\t3\tx:5\tprovoking\tseccomp\tkill_process\tmmap\t\
-                               provoking\tseccomp\tkill_process\tgettid\tcommand-succeeds\tsh\n",
+                               provoking\tseccomp\tkill_process\tgettid\tcommand-succeeds\tsh\n\
+                               k:l\t4\tx:6\tonce-started\ta.service\t200\tonce-started\t\
+                               b.target\t200\tcommand-succeeds\tsh\n",
         );
         assert_eq!(
             kinds.into_iter().collect::<Vec<_>>(),
@@ -257,7 +260,8 @@ mod outcomes {
                 ("a:b".to_owned(), "file-equals".to_owned()),
                 ("c:d".to_owned(), "unit-active".to_owned()),
                 ("g:h".to_owned(), "command-succeeds".to_owned()),
-                ("i:j".to_owned(), "command-succeeds".to_owned())
+                ("i:j".to_owned(), "command-succeeds".to_owned()),
+                ("k:l".to_owned(), "command-succeeds".to_owned())
             ]
         );
     }

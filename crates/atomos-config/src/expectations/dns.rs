@@ -445,6 +445,34 @@ fn asking(config: &Config) -> Vec<Expectation> {
         // machine's own network and not about the one the build ran on.
         // Over TLS, as the resolver asks it: on port 853, its certificate
         // checked against the machine's trust store for the name it proves.
+        let asked = Check::CommandOutputContains {
+            argv: proven.as_ref().map_or_else(
+                || {
+                    vec![
+                        "dig".to_owned(),
+                        "+time=3".to_owned(),
+                        "+tries=1".to_owned(),
+                        "+short".to_owned(),
+                        format!("@{address}"),
+                        REACHED.to_owned(),
+                    ]
+                },
+                |name| {
+                    vec![
+                        "dig".to_owned(),
+                        "+time=3".to_owned(),
+                        "+tries=1".to_owned(),
+                        "+short".to_owned(),
+                        "+tls".to_owned(),
+                        "+tls-ca".to_owned(),
+                        format!("+tls-hostname={}", name.value),
+                        format!("@{address}"),
+                        REACHED.to_owned(),
+                    ]
+                },
+            ),
+            needle: answered(world::REACHED),
+        };
         out.push(Expectation {
             breaker: dropped_on_the_way_out(&format!(
                 "ip daddr {address} {}",
@@ -457,33 +485,13 @@ fn asking(config: &Config) -> Vec<Expectation> {
             id: format!("dns:reaches/{address}"),
             level: Level::Four,
             origin,
-            check: Check::CommandOutputContains {
-                argv: proven.as_ref().map_or_else(
-                    || {
-                        vec![
-                            "dig".to_owned(),
-                            "+time=3".to_owned(),
-                            "+tries=1".to_owned(),
-                            "+short".to_owned(),
-                            format!("@{address}"),
-                            REACHED.to_owned(),
-                        ]
-                    },
-                    |name| {
-                        vec![
-                            "dig".to_owned(),
-                            "+time=3".to_owned(),
-                            "+tries=1".to_owned(),
-                            "+short".to_owned(),
-                            "+tls".to_owned(),
-                            "+tls-ca".to_owned(),
-                            format!("+tls-hostname={}", name.value),
-                            format!("@{address}"),
-                            REACHED.to_owned(),
-                        ]
-                    },
-                ),
-                needle: answered(world::REACHED),
+            // Over TLS, asked once the boot's wait for the clock is over:
+            // a certificate is checked by the clock, which a machine set by
+            // servers of its network's sets only once that network answers.
+            check: if proven.is_some() {
+                super::time::after_the_clock(config, asked)
+            } else {
+                asked
             },
         });
     }
@@ -505,7 +513,7 @@ fn asking(config: &Config) -> Vec<Expectation> {
     });
 
     out.extend(over_tls(dns));
-    out.extend(of_the_world(dns, block));
+    out.extend(of_the_world(config, dns, block));
     out.extend(threats(config));
     out
 }
@@ -1014,7 +1022,7 @@ fn alone(config: &Config) -> Vec<Expectation> {
 /// What the resolver does with the world, asked of it: a name nobody here
 /// serves answered, an address of a private network not passed on where it
 /// asks only the internet, and the answers' signatures checked.
-fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation> {
+fn of_the_world(config: &Config, dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation> {
     let mut out = Vec::new();
     // What it does not pass on: where every resolver is on the internet, an
     // answer naming an address of a private network is refused (the unbound
@@ -1040,19 +1048,25 @@ fn of_the_world(dns: &crate::schema::dns::Dns, block: Origin) -> Vec<Expectation
             id: "dns:refuses_rebinding".to_owned(),
             level: Level::Four,
             origin: block.clone(),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
-                         printf '%s\\n' \"$said\" >&2; \
-                         printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
-                         ! printf '%s\\n' \"$said\" | grep -qF '{}'",
-                        answered(world::REBINDING)
-                    ),
-                ],
-            },
+            // Asked once the boot's wait for the clock is over: the
+            // resolver forwards over TLS and validates by the clock, as
+            // `dns:reaches/` asks.
+            check: super::time::after_the_clock(
+                config,
+                Check::CommandSucceeds {
+                    argv: vec![
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!(
+                            "said=$(dig +cd +time=3 +tries=1 {REBINDING}); \
+                             printf '%s\\n' \"$said\" >&2; \
+                             printf '%s\\n' \"$said\" | grep -qE 'status: (NOERROR|NXDOMAIN)' && \
+                             ! printf '%s\\n' \"$said\" | grep -qF '{}'",
+                            answered(world::REBINDING)
+                        ),
+                    ],
+                },
+            ),
         });
     }
 

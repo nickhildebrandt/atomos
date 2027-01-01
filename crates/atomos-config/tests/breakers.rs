@@ -57,9 +57,11 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
             }
             let line = wire::write(std::slice::from_ref(&claim));
             let fields: Vec<&str> = line.trim_end().split('\t').collect();
-            // A claim about what is not built is broken as the claim inside it.
+            // A claim about what is not built, or one asked once a unit's
+            // start is over, is broken as the claim inside it.
             let kind = match fields[3] {
                 "unbuilt" => fields[5],
+                "once-started" => fields[6],
                 kind => kind,
             };
             // A file the kernel keeps is not one anything writes: its kind
@@ -100,7 +102,11 @@ fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_n
 fn reachable(check: &Check) -> &'static [Outcome] {
     use Outcome::{Otherwise, Refused, Silent, Stopped};
     match check {
-        Check::Unbuilt { claim, .. } | Check::Provoking { claim, .. } => reachable(claim),
+        // A wait that is not over fails as another answer, as the claim
+        // inside it may.
+        Check::Unbuilt { claim, .. }
+        | Check::Provoking { claim, .. }
+        | Check::OnceStarted { claim, .. } => reachable(claim),
         Check::CommandOutputContains { .. }
         | Check::CommandOutputExcludes { .. }
         | Check::CommandSucceeds { .. }

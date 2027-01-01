@@ -143,6 +143,7 @@ mod settling;
 mod signer;
 mod sockets;
 mod ssh;
+mod started;
 mod systemd;
 mod taken;
 mod threads;
