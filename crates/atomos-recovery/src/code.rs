@@ -139,6 +139,16 @@ impl<K: Kind> Code<K> {
         symbols
     }
 
+    /// The same secret as a code of the kind `L`: what a test of a code of
+    /// one kind put where another's is asked for holds it with.
+    #[cfg(test)]
+    pub(crate) fn as_kind<L: Kind>(&self) -> Code<L> {
+        Code {
+            secret: Key::new(Box::new(*self.secret.expose_secret())),
+            kind: PhantomData,
+        }
+    }
+
     /// Whether `other` is this code, compared in constant time.
     pub(crate) fn is(&self, other: &Self) -> bool {
         atomos_cryptography::secret::equal_held(&self.secret, &other.secret)
