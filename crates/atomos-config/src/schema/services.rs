@@ -688,7 +688,8 @@ impl Described for Service {
                     ),
                     "The endpoint it serves its own metrics at, where it serves any (decision \
                         0278 section 1).",
-                ),
+                )
+                .not_built(&crate::unbuilt::OBSERVATION),
                 Field::of(
                     dashboards,
                     "dashboards",
@@ -696,7 +697,8 @@ impl Described for Service {
                     Absence::Nothing("none: the dashboard atomos makes for it alone"),
                     "The dashboards people wrote for it, each a file of the project's \
                         repository, by its path from this file (decision 0278 section 7).",
-                ),
+                )
+                .not_built(&crate::unbuilt::OBSERVATION),
                 Field::of(
                     devices,
                     "devices",

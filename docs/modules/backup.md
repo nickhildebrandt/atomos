@@ -1400,7 +1400,7 @@ pools:
 acknowledge:
   - warning: backups-held-once
     digest: 72e2bccd49b7cc40990732ba229f4dda80af5dbabd4618ead5654147d4706fc0
-    because: the copy at a second site follows once atomos builds it
+    because: its disks are mirrored, and the site takes the risk of a fire here
 ```
 
 ## See also

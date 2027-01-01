@@ -64,7 +64,7 @@ What the build writes for a member:
   within the bounds alone), and a `PodDisruptionBudget`, its pods spread
   over the members and tolerating a lost member for 30 s as its set asks
   (roadmap M5.12),
-  derived from its lines (roadmap M5.87; [the workloads](../../manual/src/concepts/workloads.md)),
+  derived from its lines (roadmap M5.87),
   the file with no object where the project declares none; laid by
   `atomos-node cluster-join` at every start as
   `server/manifests/atomos-workloads.yaml`, beside the policy.

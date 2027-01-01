@@ -62,7 +62,7 @@ use serde::Deserialize;
 use super::at;
 use super::units::Duration;
 use crate::error::{Error, Location};
-use crate::schema::registry::{Absence, Block, Described, Field, Kind};
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, NotBuilt};
 
 /// The longest a class may keep anything, in days: ten years, past which a
 /// number is a mistake rather than a decision.
@@ -187,11 +187,32 @@ impl Class {
     /// (decision 0160's consequences; roadmap M7.69) -- nor anonymous
     /// aggregates, which the telemetry stores will keep (roadmap M7.6). A
     /// carrier that builds a keeper of one adds its kind here.
+    ///
+    /// A class nothing keeps is a period nothing builds: its field is
+    /// refused wherever it is written ([`Retention`]'s description,
+    /// [`crate::unbuilt::PERSONAL_DETAIL`]).
     #[must_use]
-    pub fn kept(self) -> bool {
-        DataKind::ALL
-            .iter()
-            .any(|kind| kind.class() == self && kind.is_kept())
+    pub const fn kept(self) -> bool {
+        let mut index = 0;
+        while index < DataKind::ALL.len() {
+            let kind = DataKind::ALL[index];
+            if kind.class() as u8 == self as u8 && kind.is_kept() {
+                return true;
+            }
+            index += 1;
+        }
+        false
+    }
+
+    /// Its field of `retention` as `described`, refused wherever it is
+    /// written where nothing the project builds keeps the class
+    /// ([`Class::kept`]), asking for `keeper`.
+    const fn described(self, described: Field, keeper: &'static NotBuilt) -> Field {
+        if self.kept() {
+            described
+        } else {
+            described.not_built(keeper)
+        }
     }
 
     /// Why it is refused where nothing the project builds keeps it: what
@@ -374,7 +395,8 @@ impl Described for Retention {
                    (decision 0160): each class's period, written where it applies.",
             closed: true,
             fields: &[
-                Field::of(
+                Class::PersonalDetail.described(
+                    Field::of(
                     personal_detail,
                     "personal_detail",
                     Kind::Choice,
@@ -382,11 +404,13 @@ impl Described for Retention {
                         "choice-not-written: where the project keeps personal detail apart from \
                          the journal, which nothing it builds does before the resolver's refusal \
                          lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and \
-                         refused before; 7d is recommended",
+                         refused before; 7d is recommended once it applies",
                     ),
                     "How long personal detail is kept: whole days.",
                 )
                 .recommending(crate::choices::recommended_personal_detail),
+                    &crate::unbuilt::PERSONAL_DETAIL,
+                ),
                 Field::of(
                     security_evidence,
                     "security_evidence",
@@ -398,18 +422,21 @@ impl Described for Retention {
                     "How long security evidence is kept: whole days.",
                 )
                 .recommending(crate::choices::recommended_security_evidence),
-                Field::of(
+                Class::AnonymousAggregates.described(
+                    Field::of(
                     anonymous_aggregates,
                     "anonymous_aggregates",
                     Kind::Choice,
                     Absence::Unwritten(
                         "choice-not-written: where the project keeps anonymous aggregates, which \
                          nothing it builds does before the telemetry stores (roadmap M7.6), and \
-                         refused before; 397d is recommended",
+                         refused before; 397d is recommended once it applies",
                     ),
                     "How long anonymous aggregates are kept: whole days.",
                 )
                 .recommending(crate::choices::recommended_anonymous_aggregates),
+                    &crate::unbuilt::ANONYMOUS_AGGREGATES,
+                ),
             ],
         }
     };
@@ -822,4 +849,39 @@ pub fn outlived(consumers: &[Consumer], periods: &Periods) -> Result<(), Error> 
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Class;
+    use crate::schema::registry::{Absence, Field, Kind, NotBuilt, Shape, Value};
+
+    /// Verifies: REQ-CONFIG-732. Technique: partition -- each class, kept
+    /// or not. Oracle: D-20261226-1701 and decision 0160 -- a class's field
+    /// asks for its keeper exactly where nothing the project builds keeps
+    /// the class, and is otherwise as described.
+    #[test]
+    fn a_class_s_field_asks_for_its_keeper_where_nothing_keeps_the_class() {
+        static KEEPER: NotBuilt = NotBuilt {
+            part: "a keeper",
+            meanwhile: "leave it out",
+            row: "M0.1",
+        };
+        let field = Field {
+            key: "period",
+            help: "How long the class is kept.",
+            kind: Kind::Part,
+            absence: Absence::Nothing("none: nothing"),
+            shape: Shape::Value(Value::Text),
+            recommend: None,
+            not_built: None,
+        };
+        let kept: Vec<bool> = Class::ALL.iter().map(|class| class.kept()).collect();
+        assert!(kept.contains(&true) && kept.contains(&false), "{kept:?}");
+        for class in Class::ALL {
+            let described = class.described(field, &KEEPER);
+            assert_eq!(described.not_built.is_some(), !class.kept(), "{class:?}");
+            assert_eq!(described.key, field.key, "{class:?}");
+        }
+    }
 }

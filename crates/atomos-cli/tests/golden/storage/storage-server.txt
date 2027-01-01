@@ -4,13 +4,21 @@ exit: 1
 Validate ./box.atomos.yaml · 6 steps
  ✓ [1/6] Read configuration and resolve variables [..] s
    [2/6] Check schema and coherence                                               failed after [..] s
-error[value-refused]: pools.disks: `disks: 24` surviving 2 is laid out by the standard as RAIDZ2 vdevs of six to ten, in several top-level devices, which nothing creates yet: a pool is created today in one top-level device alone, which the standard is for one to three disks, four surviving two, five to eight, and eleven surviving three -- or any count written to survive none
+warning[data-without-backup] acknowledged: a test of the storage design's examples, whose data nobody restores
+warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald seals nothing, and atomos's own sealer is not built (M4.123) -- until then a journal kept on a pool is not tamper-evident: whoever becomes root on the machine can change or remove an entry without a trace, and no copy of it is kept anywhere else
+error[part-not-built]: pools.disks: not built yet: a pool laid out in several top-level devices, as the standard lays out 24 disks surviving 2: RAIDZ2 vdevs of six to ten
  --> ./box.atomos.yaml:6:12
   |
 6 |     disks: **
   |            ^^
-  = expected: a count of disks the standard lays out in one top-level device
-  = found:    24 disks surviving 2
-  = help: keep the pool to such a count, or its disks to pools of such counts, until the installation's plan lays several top-level devices out (roadmap M19.18)
-error: refused: 1 refusal above
-note: what it means and what to do: https://atomos.ts13.de/manual/reference/warnings/value-refused.html
+  = built by roadmap M19.18
+  = help: keep the pool to a count of disks the standard lays out in one top-level device -- one to three disks, four surviving two, five to eight, and eleven surviving three, or any count written to survive none -- or its disks to pools of such counts
+error[part-not-built]: pools.accelerate: not built yet: a pool's faster disks laid out: a special vdev, a log or a read cache
+ --> ./box.atomos.yaml:7:5
+  |
+7 |     accelerate:
+  |     ^^^^^^^^^^
+  = built by roadmap M19.18
+  = help: take `accelerate` out: nothing lays a faster disk out until the installation's plan reads each disk's medium, and a pool is created on its members alone, as a pool without `accelerate` says
+error: refused: 2 refusals above, each of them to mend
+note: what each means and what to do: https://atomos.ts13.de/manual/reference/warnings/<id>.html, for value-refused, part-not-built

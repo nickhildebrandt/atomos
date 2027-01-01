@@ -197,28 +197,15 @@ machines:
     instances: one
 ";
 
-/// The fields the schema's types read and a file of a kind does not write:
-/// what a project's test names, in a machine's file, whose tests are its
-/// own -- read into the one type a test of either file is; and a key the
-/// language once had whose function left it, in any file, refused as it is
-/// read with the decision that took it ([`removed`]); and a period of a
-/// class of `retention` nothing the project builds keeps yet, refused where
-/// it is written (decision 0160); and a pool's `accelerate` and a dataset's
-/// `holds` and `zfs`, which nothing builds yet either, refused where they
-/// are written until 05-poollayouts and 04-poolproperties build them.
+/// The fields the schema's types read and a file of a kind does not write,
+/// beside those that ask for a part nothing builds ([`not_built`]): what a
+/// project's test names, in a machine's file, whose tests are its own --
+/// read into the one type a test of either file is; a key the language once
+/// had whose function left it, in any file, refused as it is read with the
+/// decision that took it ([`removed`]); and the project's `telemetry`,
+/// which the reference's classes cannot ship by, refused at its line until
+/// each device's TPM makes a key of its own (`atomos_config::unbuilt`).
 const UNWRITTEN: &[Unwritten] = &[
-    Unwritten {
-        kind: File::Project,
-        field: "retention.personal_detail",
-        refused: "retention.personal_detail",
-        text: "retention:\n  personal_detail: 7d\n  security_evidence: 90d\n",
-    },
-    Unwritten {
-        kind: File::Project,
-        field: "retention.anonymous_aggregates",
-        refused: "retention.anonymous_aggregates",
-        text: "retention:\n  security_evidence: 90d\n  anonymous_aggregates: 397d\n",
-    },
     Unwritten {
         kind: File::Image,
         field: "tests.on",
@@ -305,27 +292,6 @@ const UNWRITTEN: &[Unwritten] = &[
     },
     Unwritten {
         kind: File::Image,
-        field: "pools.accelerate",
-        refused: "pools.accelerate",
-        text: "pools:\n  - name: data\n    disks: 2\n    accelerate:\n      metadata: true\n    \
-               datasets:\n      - name: srv\n        path: /srv\n",
-    },
-    Unwritten {
-        kind: File::Image,
-        field: "pools.datasets.holds",
-        refused: "pools.datasets.holds",
-        text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
-               path: /srv\n        holds: database\n",
-    },
-    Unwritten {
-        kind: File::Image,
-        field: "pools.datasets.zfs",
-        refused: "pools.datasets.zfs",
-        text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
-               path: /srv\n        zfs:\n          recordsize: 16KiB\n",
-    },
-    Unwritten {
-        kind: File::Image,
         field: "dyndns.every",
         refused: "syntax",
         text: "dyndns:\n  address_from: https://ip.example.net\n  every: 5min\n",
@@ -390,11 +356,9 @@ const UNWRITTEN: &[Unwritten] = &[
     },
     Unwritten {
         kind: File::Project,
-        field: "workloads.own_access",
-        refused: "syntax",
-        text: "workloads:\n  - name: shop\n    image: registry.example.org/shop@sha256:\
-               9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef\n    \
-               own_access: false\n",
+        field: "telemetry",
+        refused: "telemetry",
+        text: "telemetry:\n  to: https://telemetry.evidence.example.com\n",
     },
 ];
 
@@ -420,11 +384,24 @@ fn within(field: &[String], unwritten: &str) -> bool {
     field.len() >= unwritten.len() && field.iter().zip(&unwritten).all(|(a, b)| a == b)
 }
 
-/// Whether a file of `kind` may not write `field`.
+/// Whether a file of `kind` may not write `field`: one of [`UNWRITTEN`],
+/// or one that asks for a part nothing builds ([`not_built`]).
 fn unwritten(kind: File, field: &[String]) -> bool {
     UNWRITTEN
         .iter()
         .any(|unwritten| unwritten.kind == kind && within(field, unwritten.field))
+        || not_built(kind).iter().any(|refused| within(field, refused))
+}
+
+/// The paths of `kind` whose field asks for a part nothing builds, as the
+/// schema registry marks them: refused wherever they are written
+/// (`atomos_config::unbuilt::written`, whose own test shows each so).
+fn not_built(kind: File) -> Vec<String> {
+    registry()
+        .not_built(kind)
+        .into_iter()
+        .map(|(path, _)| path.path)
+        .collect()
 }
 
 /// How the reader says `text`, a file of `kind`: its refusal, or nothing.

@@ -89,7 +89,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 23] = [
+pub(crate) const FORMS: [Form; 21] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -175,22 +175,6 @@ pub(crate) const FORMS: [Form; 23] = [
         fixture: "member",
         machine: None,
         project: None,
-        acknowledges: &[],
-        given: None,
-    },
-    Form {
-        name: "the member, ten of its buckets taken out",
-        fixture: "member",
-        machine: None,
-        project: Some(member_taking_out_ten),
-        acknowledges: &[],
-        given: None,
-    },
-    Form {
-        name: "the member, eleven of its buckets taken out",
-        fixture: "member",
-        machine: None,
-        project: Some(member_taking_out_eleven),
         acknowledges: &[],
         given: None,
     },
@@ -641,9 +625,8 @@ const ADA: &str = "users:\n  - name: ada\n    shell: /bin/bash\n    service: fal
 /// The flipped machine's pool, whose one dataset is `ada`'s home: what
 /// outlives every version pushed to the machine (Q-125, amended
 /// 2026-12-24; D-20261229-1348: a home lies on a pool). Not encrypted: a
-/// home on an encrypted pool stays root's until roadmap M6.39 gives it to
-/// its person after the key (`unbuilt-encrypted-home`), and the test asks
-/// her file of her.
+/// home on a dataset of an encrypted pool is refused as not built (roadmap
+/// M6.27), and the test asks her file of her.
 const HOME_POOL: &str = "pools:\n  - name: data\n    capacity: 2GiB\n    disks: 1\n    datasets:\n      \
                          - name: ada\n        path: /home/ada\nfile_cache: 50%\n";
 
@@ -869,37 +852,6 @@ pub(crate) fn flipped_sealed(fixture: &str) -> String {
 /// The flipped machine's project, declaring [`WIRED`]'s network.
 pub(crate) fn flipped_project_wired(project: &str) -> String {
     format!("{project}{}", WIRED.0)
-}
-
-/// The bucket numbered `number`, from 1, of the twelve the member's project
-/// keeps its workloads' data in, by its name.
-pub(crate) fn member_s_bucket(number: usize) -> String {
-    format!("bucket-{number:02}")
-}
-
-/// The member's project without ten of its buckets: the hour's limit of
-/// one administrator's deletions (decision 0097).
-fn member_taking_out_ten(project: &str) -> String {
-    member_taking_out(project, 10)
-}
-
-/// The member's project without eleven of its buckets: one past the hour's
-/// limit of one administrator's deletions (decision 0097).
-fn member_taking_out_eleven(project: &str) -> String {
-    member_taking_out(project, 11)
-}
-
-/// The member's project without the first `taken_out` of its twelve
-/// buckets: each a deletion the velocity brake of a member running the
-/// version that keeps them counts (decision 0097). As it is where none are.
-pub(crate) fn member_taking_out(project: &str, taken_out: usize) -> String {
-    (1..=taken_out).fold(project.to_owned(), |project, number| {
-        edited(
-            &project,
-            &format!("  - name: {}\n", member_s_bucket(number)),
-            "",
-        )
-    })
 }
 
 /// The network the backed-up project's `files` is administered on, as its

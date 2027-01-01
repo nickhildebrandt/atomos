@@ -5,10 +5,12 @@
 //! ([`super::projects::on`]).
 
 use atomos_config::error::{Contradiction, Error, Invalid};
+use atomos_config::unbuilt::Refused;
 
 use super::projects::{alone, on};
 
-/// The machine `gw`'s file refused for one field it has.
+/// The machine `gw`'s file refused for one field it has -- besides what
+/// is not built yet, said after it.
 pub(crate) fn expect_invalid(source: &str) -> Invalid {
     invalid(alone(source), source)
 }
@@ -17,6 +19,28 @@ pub(crate) fn expect_invalid(source: &str) -> Invalid {
 /// field of either file.
 pub(crate) fn expect_invalid_on(blocks: &str, source: &str) -> Invalid {
     invalid(on(blocks, source), source)
+}
+
+/// The machine `gw`'s file refused for one field whose part of atomos is
+/// not built yet, and for nothing else.
+pub(crate) fn expect_not_built(source: &str) -> Refused {
+    match alone(source) {
+        Err(Error::Unbuilt(refused)) => *refused,
+        Err(other) => panic!(
+            "expected a field not built, got:\n{}",
+            atomos_error::said(&other)
+        ),
+        Ok(_) => panic!("expected this to be refused as not built:\n{source}"),
+    }
+}
+
+/// Each refusal `error` says, in its order: the one it is, or each of
+/// several said at once.
+pub(crate) fn each_of(error: &Error) -> Vec<&Error> {
+    match error {
+        Error::Refusals(refusals) => refusals.iter().collect(),
+        one => vec![one],
+    }
 }
 
 /// The machine `gw`'s file refused as a whole: for fields that each read,
@@ -30,14 +54,38 @@ pub(crate) fn expect_contradiction_on(blocks: &str, source: &str) -> Contradicti
     contradiction(on(blocks, source), source)
 }
 
+/// The one refusal of `read` but what is not built yet, which is said
+/// after every other refusal of the files (`part-not-built`): a line is
+/// checked on its own terms before it is refused as not built.
+fn before_the_unbuilt(read: Result<atomos_config::schema::Config, Error>, source: &str) -> Error {
+    let Err(error) = read else {
+        panic!("expected this to be refused:\n{source}")
+    };
+    let Error::Refusals(mut each) = error else {
+        return error;
+    };
+    let unbuilt = each
+        .iter()
+        .position(|one| matches!(one, Error::Unbuilt(_)))
+        .unwrap_or(each.len());
+    if unbuilt == 1
+        && each[unbuilt..]
+            .iter()
+            .all(|one| matches!(one, Error::Unbuilt(_)))
+    {
+        each.remove(0)
+    } else {
+        Error::Refusals(each)
+    }
+}
+
 fn invalid(read: Result<atomos_config::schema::Config, Error>, source: &str) -> Invalid {
-    match read {
-        Err(Error::Invalid(invalid)) => *invalid,
-        Err(other) => panic!(
+    match before_the_unbuilt(read, source) {
+        Error::Invalid(invalid) => *invalid,
+        other => panic!(
             "expected a refused field, got:\n{}",
             atomos_error::said(&other)
         ),
-        Ok(_) => panic!("expected this to be refused:\n{source}"),
     }
 }
 
@@ -45,13 +93,12 @@ fn contradiction(
     read: Result<atomos_config::schema::Config, Error>,
     source: &str,
 ) -> Contradiction {
-    match read {
-        Err(Error::Contradiction(contradiction)) => *contradiction,
-        Err(other) => panic!(
+    match before_the_unbuilt(read, source) {
+        Error::Contradiction(contradiction) => *contradiction,
+        other => panic!(
             "expected a contradiction, got:\n{}",
             atomos_error::said(&other)
         ),
-        Ok(_) => panic!("expected this to be rejected as a whole:\n{source}"),
     }
 }
 

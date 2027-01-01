@@ -405,27 +405,42 @@ fn a_retention_block_written_empty_is_refused_at_its_line() {
     }
 }
 
+/// Verifies: REQ-CONFIG-732. Technique: partition by class. Oracle: the
+/// registry's not-built attribute and decision 0160's consequences
+/// (D-20261226-1701): a period nothing keeps by does nothing, and is
+/// refused at its line as not built, with the row that builds its keeper
+/// and what keeps the class until then.
 #[test]
 fn a_period_of_a_class_nothing_keeps_yet_is_refused_at_its_line() {
-    // §11b with D7: a period nothing keeps by does nothing, and is refused,
-    // saying what will keep the class. Technique: partition by class;
-    // oracle: decision 0160's consequences, the built keepers.
-    for (line, says) in [
-        ("  personal_detail: 7d\n", "kept apart"),
-        ("  anonymous_aggregates: 397d\n", "telemetry stores"),
+    for (line, field, row, says) in [
+        (
+            "  personal_detail: 7d\n",
+            "retention.personal_detail",
+            "M7.69",
+            "kept apart",
+        ),
+        (
+            "  anonymous_aggregates: 397d\n",
+            "retention.anonymous_aggregates",
+            "M7.6",
+            "telemetry stores",
+        ),
     ] {
         let blocks = format!("retention:\n  security_evidence: 90d\n{line}");
-        let Err(Error::Invalid(refused)) = on(&blocks, "") else {
+        let Err(Error::Unbuilt(refused)) = on(&blocks, "") else {
             panic!("{line} taken");
         };
-        assert_eq!(refused.location.line, 3, "{refused:?}");
-        assert!(refused.found.contains(says), "{refused:?}");
-        assert!(
-            refused
-                .problem
-                .ends_with(", which nothing the project keeps"),
+        assert_eq!(
+            (
+                refused.field.as_str(),
+                refused.location.line,
+                refused.location.column,
+                refused.row
+            ),
+            (field, 3, 3, row),
             "{refused:?}"
         );
+        assert!(refused.meanwhile.contains(says), "{refused:?}");
     }
 }
 

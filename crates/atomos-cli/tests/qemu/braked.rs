@@ -6,13 +6,15 @@
 //! blocked by the machine's own brake until four eyes release it; a plan
 //! approved by four eyes before letting the same burst pass; and a restart
 //! with the wall clock two days ahead neither resetting nor shortening the
-//! count. And on the one member of a site's cluster (decision 0097 as
-//! amended 2026-12-25, the machine an executor of `deletions`): a version
-//! that takes out eleven of the entries the running version keeps its
-//! workloads' data in blocked and said, nothing written; one that takes
-//! out ten written, counted and started. And the brake's keeper, its own
-//! unit started, closing the open tile and taking away what is past the
-//! period. Each boots a machine of `acceptance::slots`.
+//! count. And on the one member of a site's cluster (decision 0148): a
+//! version pushed written and started, k3s ready again. The entries a
+//! version keeps its workloads' data in, whose deletions the brake counts
+//! (decision 0097 as amended 2026-12-25), are refused as not built until
+//! workloads are (roadmap M5.35); the commit that builds them puts back
+//! the member's buckets and the versions that take ten and eleven of them
+//! out. And the brake's keeper, its own unit started, closing the open
+//! tile and taking away what is past the period. Each boots a machine of
+//! `acceptance::slots`.
 
 use atomos_qemu::machine::Display;
 use atomos_testkit::qemu::{self, Machine, Machines, Said, Transcript, plain, workspace};
@@ -25,7 +27,6 @@ use crate::acceptance::slots::{
 };
 use crate::acceptance::slotted::{FLIPPED, MEMBER};
 use crate::acceptance::vaulted::administrator_key_file;
-use crate::common::fixtures::member_s_bucket;
 
 /// The memory a machine of two administrators -- the acceptance tests' own
 /// and the co-signer -- is given: its project is managed and runs its plane
@@ -106,6 +107,8 @@ fn acts_approved(braking: &Braking) -> [String; 2] {
     ]
 }
 
+/// Verifies: REQ-UPDATE-95. Technique: state-transition. Oracle:
+/// specification.
 #[test]
 fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     // The machine, and again after its restart: the first, powered off, is
@@ -125,7 +128,6 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         granted: 6,
         co_signer: Some(&at),
         brake: "",
-        taken_out: 0,
         laid: &[],
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
@@ -209,7 +211,6 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         granted: 6,
         co_signer: Some(&at),
         brake: "",
-        taken_out: 0,
         laid: &[],
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
@@ -269,7 +270,6 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
         granted: 0,
         co_signer: None,
         brake: "brake:\n  publications: [1/h]\n",
-        taken_out: 0,
         laid: &[],
     };
     let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
@@ -330,17 +330,6 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     assert_eq!(writes_said(&blocked), 0, "written while blocked");
 }
 
-/// The member of [`MEMBER`] on a disk the installer wrote, with the
-/// partition of its pool, and a version of it to push that takes out the
-/// first `taken_out` of the twelve buckets the version installed keeps.
-fn a_member_taking_out(at: &std::path::Path, taken_out: usize) -> Updated {
-    let braking = Braking {
-        taken_out,
-        ..Braking::default()
-    };
-    updated_braked(at, (&MEMBER, Laying::ByTheInstaller), &braking)
-}
-
 /// The claims of a member that hold besides the updater's, as its daemon
 /// reports them in what it `said` of a boot, as its transcript holds it --
 /// the version it runs in its slot, and its
@@ -357,83 +346,25 @@ fn held_as_a_member(said: &impl AsRef<Transcript>, claims: &[&str]) {
     held_with_the_updater(said, &[&member[..], claims].concat());
 }
 
-/// How a member's velocity brake says the deletions of a publish of
-/// tester's that takes out the first `counted` of the member's buckets,
-/// nothing deleted before: each bucket named in the order a version keeps
-/// them, its count against decision 0097's limits of deletions -- ten an
-/// hour and twenty a day of one administrator, twice each of the project.
-/// Written out from the decision, never from the brake.
-fn deletions_said(counted: usize) -> String {
-    let buckets: Vec<String> = (1..=counted)
-        .map(|number| format!("bucket:{}", member_s_bucket(number)))
-        .collect();
-    format!(
-        "{counted} deletions by tester ({}): the actor's {counted} in the last hour of a limit of \
-         10 and {counted} in the last day of 20, the project's {counted} of 20 and {counted} of 40",
-        buckets.join(", ")
-    )
-}
-
-/// Verifies: REQ-UPDATE-237, REQ-UPDATE-95. Technique: boundary-value.
-/// Oracle: specification.
+/// Technique: scenario on a booted machine. Oracle: decision 0148 -- the
+/// member's claims (k3s running and ready, etcd's voters its one member,
+/// k3s's data its own) hold before the push and after the flip, and the
+/// version pushed is written, started and marked good, nothing blocked.
 #[test]
-fn a_member_s_version_that_takes_out_eleven_entries_is_blocked_and_said() {
+fn a_member_s_version_pushed_is_written_and_started_its_cluster_ready_again() {
     let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
-    // Decision 0097 as amended 2026-12-25, stage 3: the one member of a
-    // site's cluster, etcd's data on its pool, runs a version that keeps
-    // twelve buckets. A version that takes out eleven of them -- one past
-    // the hour's limit of ten deletions of one administrator -- is pushed:
-    // the publication says the machine refused it, and the machine that
-    // its brake holds the eleven deletions, each named, and keeps the
-    // version it runs, none of the new one's files asked for.
+    // Decision 0148: the one member of a site's cluster, etcd's data on
+    // the pool whose partition the installer lays. A version pushed is
+    // written into the other slot, started and marked good, k3s ready
+    // again, and the publication waits for it. That etcd's data outlives
+    // the flip is the claim of its own this fixture is made for.
     let at = workspace();
-    let update = a_member_taking_out(&at, 11);
-    let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    held_as_a_member(&said, &[]);
-    let blocked = pushed_and_blocked(&update, (&machine, port), &update.after);
-    assert!(
-        blocked_said(&blocked, &[&update.after, &deletions_said(11)]),
-        "{}:\n{}",
-        deletions_said(11),
-        tail(&blocked)
-    );
-}
-
-/// Verifies: REQ-UPDATE-237, REQ-UPDATE-95. Technique: boundary-value.
-/// Oracle: specification.
-#[test]
-fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started() {
-    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
-    // Decision 0097 as amended 2026-12-25, stage 3: the same member, a
-    // version that takes out ten of its twelve buckets -- the hour's limit
-    // itself. It passes, said as half a limit reached with each deletion
-    // named, is written into the other slot, started and marked good, k3s
-    // ready again, and the publication waits for it. That etcd's data
-    // outlives the flip is the claim of its own this fixture is made for.
-    let at = workspace();
-    let update = a_member_taking_out(&at, 10);
+    let update = updated_braked(&at, (&MEMBER, Laying::ByTheInstaller), &Braking::default());
     let Started { machine, port } = update.started(&at);
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     held_as_a_member(&said, &[]);
     let publishing = update.publishing(port);
     let (said, booted) = started_into_the_update(&machine, &update);
-    assert!(
-        has_entry(
-            &said,
-            "brake-half-limit",
-            &[&update.after, &deletions_said(10)]
-        ),
-        "{}:\n{}",
-        deletions_said(10),
-        tail(&said)
-    );
-    // The breaker of the eleven's claim, on a machine's own words: these
-    // are what a brake that counts ten says -- the words of one that
-    // counts one entry too few of the eleven, the eleventh bucket left
-    // out, and writes it -- and the eleven's claim holds a machine to the
-    // eleven, every bucket named, which they never say.
-    assert!(!said.contains(&deletions_said(11)), "{}", tail(&said));
     assert!(!blocked_said(&said, &[]), "{}", tail(&said));
     held_as_a_member(&booted, &["updates:blessed"]);
     let (published, publication) = publishing.ended(Timeout::Scenario);

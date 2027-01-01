@@ -16677,7 +16677,9 @@ results, docs/ci.md "The router's finds"), or by an exclusion in
 A register of the product's own Rust that admits breaches -- what the
 code does not yet do of the cryptography standard,
 `atomos_cryptography::policy::Status::Planned`, what a configuration
-says that nothing builds, `atomos_config::unbuilt::PARTS`, and the units
+says that nothing builds and that is said rather than refused,
+`atomos_config::unbuilt::PARTS` (a field nothing builds is refused at its
+line, D-20261226-1701, and is no row), and the units
 a server image runs whose processes no AppArmor profile confines yet,
 `atomos_config::expectations::UNPROFILED` -- gives each row its debt, and
 the owner's grant where one widened it, as typed fields of the register's
@@ -18681,8 +18683,8 @@ given at every start, from `Config::dataset_homes`, until roadmap M6.39's
 dataset homes are made the measured way: `/etc/tmpfiles.d/atomos-homes.conf`, the storage
 module's as well, never a right more for a unit of the person's session --
 save a dataset of an encrypted pool, mounted after those rules once the
-pool has its key, whose home stays root's until roadmap M6.39's open item:
-the held finding `unbuilt-encrypted-home`. The claims of each home say a
+pool has its key, whose home would stay root's: refused as not built
+(`part-not-built`) until roadmap M6.27. The claims of each home say a
 departure by name.
 The state places' owners (`atomos-state.conf`) and a dataset's top at a
 home given at every start (the lines of `atomos-homes.conf` without `:`)

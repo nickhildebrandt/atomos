@@ -175,26 +175,24 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  <the digest its refusal says>\n    because: the pool holds the build cache \
                  alone, which every build makes again\n```";
 
-    /// A pool that holds its site's backups, the one copy of them (Q-454):
-    /// a second, at another site, is not built yet (3-2-1).
+    /// A pool that holds its site's backups, the one copy of them (Q-454),
+    /// short of the copy at another site that 3-2-1 asks for.
     BACKUPS_HELD_ONCE = "backups-held-once", Reliability, Held(Medium), Configuration, None,
         "The site's backups are held in one copy, here",
         says: "The machine is its site's hub: a pool of it `holds: [backups]`, and it pulls every \
                single machine of its site that has a pool ([`backup`](../modules/backup.md), \
                [decision 0058](../decisions/0058-the-backup-role.md), Q-454). The backups it holds \
-               are the only copy of them: a second copy, at another site, is not built yet. It is \
-               raised on the hub, once.",
+               are the only copy of them. It is raised on the hub, once.",
         matters: "A backup answers for what takes a machine's data: a lost disk, a theft, a \
                   mistake, ransomware. What takes a whole site -- a fire, a flood, a break-in -- \
                   takes the machines and their backups together, where both are kept there. The \
                   rule of 3-2-1 asks for three copies of the data, on two kinds of media, one of \
                   them at another site; the site's backups held once, at the site, are short of \
                   the last.",
-        remedy: "Acknowledge the warning in the hub's file with the reason, while the second copy \
-                 at another site is not built:\n\n```yaml\nacknowledge:\n  - warning: \
-                 backups-held-once\n    digest: <the digest its refusal says>\n    because: a \
-                 studio of four whose hub mirrors its disks; the copy at a second site follows \
-                 once atomos builds it\n```";
+        remedy: "Acknowledge the warning in the hub's file with the \
+                 reason:\n\n```yaml\nacknowledge:\n  - warning: backups-held-once\n    digest: \
+                 <the digest its refusal says>\n    because: a studio of four whose hub mirrors \
+                 its disks, and which takes the risk of a fire here\n```";
 
     /// A workload that keeps its state on a local volume and runs once
     /// (the owner's runtime-data rule, 2026-12-18; F2, 2026-12-20): no copy

@@ -109,6 +109,7 @@ Every identifier an atomos command or a running machine says a finding by, each 
 | [`conflict-dormant`](conflict-dormant.md) | configuration sense | An addition would take what atomos holds, and nothing starts it | information | -- | -- |
 | [`dataset-uncompressed`](dataset-uncompressed.md) | configuration sense | A dataset is written uncompressed | held until acknowledged | dataset, as ZFS names it -- `data/odd` | low |
 | [`zone-unknown-to-the-bundled-tzdata`](zone-unknown-to-the-bundled-tzdata.md) | configuration sense | A timezone is not one the bundled tzdata has | information | -- | -- |
+| [`part-not-built`](part-not-built.md) | not built yet | A field asks for a part of atomos that is not built yet | refused | -- | -- |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- | -- |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing makes the device's own vault key but atomos Setup, which does not make it yet | held until acknowledged | -- | high |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- | high |
@@ -116,12 +117,7 @@ Every identifier an atomos command or a running machine says a finding by, each 
 | [`diagnostic-detail-raised`](diagnostic-detail-raised.md) | security | The machine says its components' detail at debug | operational | -- | -- |
 | [`diagnostic-detail-past-its-date`](diagnostic-detail-past-its-date.md) | security | The image's raised detail is past the day it expires | operational | -- | -- |
 | [`diagnostic-detail-crowds-the-journal`](diagnostic-detail-crowds-the-journal.md) | security | Raised detail leaves the journal fewer days than the security evidence's | operational | -- | -- |
-| [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- | low |
-| [`unbuilt-password-policy`](unbuilt-password-policy.md) | not built yet | The project's password policy is not held on the machine yet | held until acknowledged | -- | medium |
-| [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | What runs the project's workloads and their entries is not all there yet | held until acknowledged | -- | medium |
-| [`unbuilt-observation`](unbuilt-observation.md) | not built yet | A service's metrics and dashboards are not observed yet | held until acknowledged | -- | low |
 | [`unbuilt-roles`](unbuilt-roles.md) | not built yet | The project's roles give nobody anything yet | held until acknowledged | -- | low |
-| [`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) | not built yet | A person's home on an encrypted pool stays root's | held until acknowledged | -- | medium |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- | -- |
 | [`indexes-unread`](indexes-unread.md) | the run | The archive's package indexes could not be read | operational | -- | -- |
 | [`resolver-silent-from-here`](resolver-silent-from-here.md) | the run | A resolver did not answer the machine the check ran on | information | -- | -- |

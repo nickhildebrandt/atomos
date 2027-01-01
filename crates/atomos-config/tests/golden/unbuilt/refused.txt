@@ -1,0 +1,30 @@
+gw.atomos.yaml:3:5: tests.steps.upgrade: not built yet: a machine or a workload upgraded among a test's steps, atomos Migrations' rehearsal (roadmap M3.158)
+  take `upgrade` out: a test's steps restart a unit or disturb the machine, and nothing upgrades one yet
+gw.atomos.yaml:2:3: services.metrics: not built yet: a service observed: its metrics scraped and its dashboards provisioned on the plane's stores and Grafana (roadmap M5.168)
+  take `metrics` out: nothing scrapes an endpoint or provisions a dashboard yet
+gw.atomos.yaml:2:3: services.dashboards: not built yet: a service observed: its metrics scraped and its dashboards provisioned on the plane's stores and Grafana (roadmap M5.168)
+  take `dashboards` out: nothing scrapes an endpoint or provisions a dashboard yet
+gw.atomos.yaml:2:3: pools.accelerate: not built yet: a pool's faster disks laid out: a special vdev, a log or a read cache (roadmap M19.18)
+  take `accelerate` out: nothing lays a faster disk out until the installation's plan reads each disk's medium, and a pool is created on its members alone, as a pool without `accelerate` says
+gw.atomos.yaml:3:5: pools.datasets.holds: not built yet: a dataset's own properties, set for the workload it holds or as written (roadmap M19.20)
+  take `holds` out: nothing sets a dataset's properties but its pool root's until the profiles per workload are built, and a dataset has its pool root's properties, as a dataset without them says
+gw.atomos.yaml:3:5: pools.datasets.zfs: not built yet: a dataset's own properties, set for the workload it holds or as written (roadmap M19.20)
+  take `zfs` out: nothing sets a dataset's properties but its pool root's until the profiles per workload are built, and a dataset has its pool root's properties, as a dataset without them says
+atomos.project.yaml:3:5: tests.steps.upgrade: not built yet: a machine or a workload upgraded among a test's steps, atomos Migrations' rehearsal (roadmap M3.158)
+  take `upgrade` out: a test's steps restart a unit or disturb the machine, and nothing upgrades one yet
+atomos.project.yaml:1:1: passwords: not built yet: the login daemon, which holds a password policy where a person's password is set or judged (roadmap M6.29)
+  take `passwords` out: no image lays the login daemon or a way to set a person's password yet, and every account's password stays locked until the login's wiring is built
+atomos.project.yaml:2:3: retention.personal_detail: not built yet: a keeper of personal detail apart from the journal (roadmap M7.69)
+  take `personal_detail` out: nothing this project builds keeps personal detail apart from the journal yet: the resolver's refusal lines stay in the journal, kept as security evidence, until they are kept apart (decision 0160; roadmap M7.69), and flows come with roadmap M7.53
+atomos.project.yaml:2:3: retention.anonymous_aggregates: not built yet: a keeper of anonymous aggregates, the telemetry stores (roadmap M7.6)
+  take `anonymous_aggregates` out: nothing this project builds keeps anonymous aggregates yet: the telemetry stores keep them (roadmap M7.6)
+atomos.project.yaml:1:1: workloads: not built yet: a workload's image pulled onto the cluster's machines, which runs it (roadmap M5.35)
+  take `workloads` out: nothing pulls a workload's image onto the cluster's machines yet, so nothing would run it
+atomos.project.yaml:1:1: database_clusters: not built yet: a database cluster's provider, CloudNativePG (roadmap M5.9)
+  take `database_clusters` out: nothing makes a database cluster's objects yet, so nothing would keep its data
+atomos.project.yaml:1:1: key_value_stores: not built yet: a key-value store's provider, Valkey from its maker's image (roadmap M5.101)
+  take `key_value_stores` out: nothing makes a key-value store's objects yet, so nothing would keep its data
+atomos.project.yaml:1:1: buckets: not built yet: a bucket's provider, atomos's own object storage (roadmap M23.7)
+  take `buckets` out: nothing makes a bucket's objects yet, so nothing would keep its data
+atomos.project.yaml:1:1: volumes: not built yet: a volume's claim on the storage class decision 0127 names, from atomos's CSI driver (roadmap M19.29)
+  take `volumes` out: nothing makes a volume's claim yet, so nothing would keep its data

@@ -193,9 +193,7 @@ past is detectable with the verification key kept elsewhere. This is
 - A project never writes a unit: a service runs because a module that needs
   it describes it. [Choose where a program of your own
   runs](../../guides/services/choose-where-a-program-runs.md) is the guide to
-  declaring a service of the project's, and [Workloads and the entries that
-  keep their data](../../concepts/workloads.md) explains the other way a
-  program of a project's runs, from an image in the cluster.
+  declaring a service of the project's.
 
 ## Specifications
 
