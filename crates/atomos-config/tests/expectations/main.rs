@@ -48,6 +48,7 @@ mod time;
 mod users;
 mod vault;
 mod wireguard;
+mod write_xor_execute;
 
 use atomos_config::expectations::Check;
 use indoc::indoc;

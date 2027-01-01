@@ -103,7 +103,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -122,8 +122,12 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallFilter=@clock
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 UMask=0077
 DevicePolicy=closed
+NoExecPaths=-/var/log/journal -/run/log/journal
 X-AtomosExposure=1.2
 == /etc/systemd/system/atomos-time-retain-journal.timer  file, 0644, 0:0
 # Written by atomos: when atomos-time-retain-journal runs.

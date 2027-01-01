@@ -87,7 +87,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -108,6 +108,9 @@ SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 DevicePolicy=closed
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
 CapabilityBoundingSet=
@@ -120,6 +123,7 @@ DeviceAllow=/dev/rfkill rw
 RuntimeDirectory=NetworkManager
 RuntimeDirectoryPreserve=yes
 # Lifted from the baseline: UMask, because the resolver file it writes is one every program on the machine reads.
+NoExecPaths=/etc/NetworkManager /var/lib/NetworkManager %t/NetworkManager
 X-AtomosExposure=3.1
 == /etc/systemd/system/boot-complete.target.requires/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0

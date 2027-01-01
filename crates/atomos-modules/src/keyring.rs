@@ -2586,8 +2586,8 @@ mod tests {
         assert_eq!(
             set(&unit, "TemporaryFileSystem"),
             [
-                "TemporaryFileSystem=/run",
-                "TemporaryFileSystem=/dev/shm:mode=1777"
+                "TemporaryFileSystem=/run:noexec",
+                "TemporaryFileSystem=/dev/shm:mode=1777,noexec"
             ],
             "{unit}"
         );

@@ -732,7 +732,7 @@ fn a_unit_that_starts_the_machine_again_runs_nothing_and_starts_on_its_condition
     }
     let commands: Vec<&str> = unit
         .lines()
-        .filter(|line| line.starts_with("Exec"))
+        .filter(|line| line.starts_with("Exec") && !line.starts_with("ExecPaths="))
         .collect();
     assert_eq!(commands, Vec::<&str>::new(), "{unit}");
 }

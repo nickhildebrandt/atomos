@@ -142,7 +142,7 @@ fn a_router_loads_and_attaches_with_two_capabilities_in_oneshots_and_no_socket()
         );
         assert_eq!(
             values(unit, "SystemCallFilter"),
-            ["@system-service memfd_secret", "bpf"]
+            ["@system-service memfd_secret", "bpf", "~shmat shmget"]
         );
         assert_eq!(values(unit, "NoNewPrivileges"), ["yes"]);
         assert_eq!(values(unit, "ReadWritePaths"), ["/run/atomos-ingress/bpf"]);
@@ -166,7 +166,7 @@ fn a_router_loads_and_attaches_with_two_capabilities_in_oneshots_and_no_socket()
     assert_eq!(values(&clients, "PrivateNetwork"), ["yes"]);
     assert_eq!(
         values(&clients, "SystemCallFilter"),
-        ["@system-service memfd_secret", "bpf"]
+        ["@system-service memfd_secret", "bpf", "~shmat shmget"]
     );
     // Every card leaves a VLAN tag in the frame, where the program reads
     // it: a USB card, which udev's own link file names, and any other.
