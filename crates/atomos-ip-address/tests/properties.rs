@@ -8,7 +8,8 @@
 use std::net::IpAddr;
 
 use atomos_ip_address::{
-    Family, Prefix, Reach, Scope, block, blocks, cover, globally_reachable, number, scope,
+    Family, Forwarding, Prefix, Reach, Scope, block, blocks, cover, forwarded, globally_reachable,
+    number, scope, unforwarded,
 };
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
@@ -157,5 +158,27 @@ proptest! {
             block(address).is_none(),
             of == Scope::Global && family == Family::Ipv4
         );
+    }
+
+    /// Verifies: REQ-FIREWALL-232. Technique: property over any address:
+    /// what no router forwards is exactly the addresses whose most specific
+    /// block the registry marks not forwardable, of the scopes asked for
+    /// (RFC 6890 section 2.2.2, RFC 3927 section 7; norms-r6). Oracle: the
+    /// lookup of the one most specific block and its *Forwardable*, the
+    /// registry's column as `tests/registry.rs` holds the table to it.
+    #[test]
+    fn what_no_router_forwards_holds_exactly_the_withheld_addresses(address in any::<IpAddr>()) {
+        let family = Family::of(address);
+        let withheld =
+            block(address).is_some_and(|block| block.forwarding == Forwarding::Withheld);
+        prop_assert_eq!(forwarded(address), !withheld);
+        let every = unforwarded(family, |_| true);
+        prop_assert_eq!(every.iter().any(|network| network.contains(address)), withheld);
+        // Asked of its own scope alone, the same; asked of every other, never.
+        let of = scope(address);
+        let own = unforwarded(family, |scope| scope == of);
+        prop_assert_eq!(own.iter().any(|network| network.contains(address)), withheld);
+        let others = unforwarded(family, |scope| scope != of);
+        prop_assert!(!others.iter().any(|network| network.contains(address)));
     }
 }
