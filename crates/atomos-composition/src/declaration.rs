@@ -1000,21 +1000,32 @@ pub struct Catalogue {
     declared: Vec<Declared>,
 }
 
-/// Why a text is no catalogue: where -- the line and the column, and the
-/// path to the part of a declaration refused --, and why; never what the
-/// text holds there, which may be a secret written in the wrong place
-/// (C-SECRET-1, D-20261225-0413-6, REQ-RESOURCE-85).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the catalogue cannot be read: {}", term::said(self.at, &self.path, &self.why))]
-pub struct NoCatalogue {
-    /// The line and the column of what is refused, the column in
-    /// characters: a line's first where the line as a whole is.
-    pub at: Location,
-    /// The path to the part refused in the resource or the provenance of a
-    /// declaration, as the term's reader names it; empty for the whole.
-    pub path: String,
-    /// What is wrong there.
-    pub why: String,
+atomos_error::error! {
+    /// Why a text is no catalogue: where -- the line and the column, and the
+    /// path to the part of a declaration refused --, and why; never what the
+    /// text holds there, which may be a secret written in the wrong place
+    /// (C-SECRET-1, D-20261225-0413-6, REQ-RESOURCE-85).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoCatalogue {
+        /// The line and the column of what is refused, the column in
+        /// characters: a line's first where the line as a whole is.
+        pub at: Location,
+        /// The path to the part refused in the resource or the provenance of a
+        /// declaration, as the term's reader names it; empty for the whole.
+        pub path: String,
+        /// What is wrong there.
+        pub why: String,
+    }
+}
+
+impl fmt::Display for NoCatalogue {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            formatter,
+            "the catalogue cannot be read: {}",
+            term::said(self.at, &self.path, &self.why)
+        )
+    }
 }
 
 /// The catalogue's first line: the format's name alone (Q-535).

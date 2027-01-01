@@ -188,35 +188,37 @@ pub const COALESCING: Duration = Duration::from_millis(200);
 /// `DRM_FORMAT_XRGB8888`, the format the renderer's surfaces scan out.
 const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
 
-/// Why the screen could not be set up or drawn.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The device said no.
-    #[error("the DRM device refused to {what}")]
-    Device {
-        /// What it was asked.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// What the device gave to read is no events as the kernel writes them.
-    #[error("the DRM device's events are not as the kernel writes them")]
-    Events(#[source] Malformed),
-    /// No connector has a display that can be shown.
-    #[error("no connected display with a mode, a free CRTC and a primary plane")]
-    NoDisplay,
-    /// An object lacks a property every atomic driver has.
-    #[error("the DRM device's {object} has no property {property}")]
-    NoProperty {
-        /// The object, as the plan names it.
-        object: String,
-        /// The property.
-        property: &'static str,
-    },
-    /// The renderer failed.
-    #[error(transparent)]
-    Graphics(#[from] atomos_graphics::Error),
+atomos_error::error! {
+    /// Why the screen could not be set up or drawn.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The device said no.
+        #[error("the DRM device refused to {what}")]
+        Device {
+            /// What it was asked.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// What the device gave to read is no events as the kernel writes them.
+        #[error("the DRM device's events are not as the kernel writes them")]
+        Events(#[source] Malformed),
+        /// No connector has a display that can be shown.
+        #[error("no connected display with a mode, a free CRTC and a primary plane")]
+        NoDisplay,
+        /// An object lacks a property every atomic driver has.
+        #[error("the DRM device's {object} has no property {property}")]
+        NoProperty {
+            /// The object, as the plan names it.
+            object: String,
+            /// The property.
+            property: &'static str,
+        },
+        /// The renderer failed.
+        #[error(transparent)]
+        Graphics(#[from] atomos_graphics::Error),
+    }
 }
 
 /// The card's calls the screen makes once the device is read: the mode

@@ -38,12 +38,14 @@ pub struct Secret {
 /// The table: each secret by its profile's uuid and its setting.
 pub type Table = BTreeMap<(String, String), Secret>;
 
-/// Why the table is not one the profiles' maker writes.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of {TABLE} is not one the profiles are made with: {why}")]
-pub struct Malformed {
-    line: usize,
-    why: &'static str,
+atomos_error::error! {
+    /// Why the table is not one the profiles' maker writes.
+    #[error("line {line} of {TABLE} is not one the profiles are made with: {why}")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Malformed {
+        line: usize,
+        why: &'static str,
+    }
 }
 
 impl Malformed {

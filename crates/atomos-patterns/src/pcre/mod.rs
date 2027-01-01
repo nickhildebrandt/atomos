@@ -248,14 +248,16 @@ impl std::fmt::Display for Refusal {
     }
 }
 
-/// Why a pattern was refused, and where.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{what} at byte {at}")]
-pub struct Error {
-    /// What was found.
-    pub what: Refusal,
-    /// The byte, counted from 0, where it begins.
-    pub at: usize,
+atomos_error::error! {
+    /// Why a pattern was refused, and where.
+    #[error("{what} at byte {at}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// What was found.
+        pub what: Refusal,
+        /// The byte, counted from 0, where it begins.
+        pub at: usize,
+    }
 }
 
 /// Reads `pattern`, the part between a PCRE pattern's delimiters, with

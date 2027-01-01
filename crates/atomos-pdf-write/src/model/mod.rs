@@ -106,24 +106,26 @@ use crate::incremental::Entry;
 use crate::object::{Dictionary, Indirect, Name, Object, Reference, read_indirect};
 use table::{Basic, Expression, Indirection, Key, Kind, Row, Type};
 
-/// How a written object breaks the model.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "object {object} breaks the Arlington PDF Model{place}: {rule}",
-    place = place(.key.as_deref(), .definition.as_deref())
-)]
-pub struct Broken {
-    /// The object's number.
-    pub object: u32,
-    /// Where in the object: its keys and its elements from the object
-    /// down, as `/Resources/Font` or `/Kids[2]`; none for the object as
-    /// a whole.
-    pub key: Option<std::string::String>,
-    /// The model's type the object is judged as, by the name of its file;
-    /// none where the object is of none.
-    pub definition: Option<&'static str>,
-    /// The rule broken.
-    pub rule: Rule,
+atomos_error::error! {
+    /// How a written object breaks the model.
+    #[error(
+        "object {object} breaks the Arlington PDF Model{place}: {rule}",
+        place = place(key.as_deref(), definition.as_deref())
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Broken {
+        /// The object's number.
+        pub object: u32,
+        /// Where in the object: its keys and its elements from the object
+        /// down, as `/Resources/Font` or `/Kids[2]`; none for the object as
+        /// a whole.
+        pub key: Option<std::string::String>,
+        /// The model's type the object is judged as, by the name of its file;
+        /// none where the object is of none.
+        pub definition: Option<&'static str>,
+        /// The rule broken.
+        pub rule: Rule,
+    }
 }
 
 /// The rules of the model a written object can break.

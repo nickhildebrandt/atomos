@@ -39,33 +39,36 @@ pub struct Agreed {
     pub validity: Validity,
 }
 
-/// Why a key exchange came to nothing.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No TCP connection to the server.
-    #[error("no connection to {address}")]
-    Unconnected {
-        /// The address asked.
-        address: SocketAddr,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// TLS with the server failed: its certificate, its protocol, its
-    /// handshake.
-    #[error(transparent)]
-    Tls(#[from] tls::Error),
-    /// The request could not be sent, or the answer read.
-    #[error("the key exchange's connection failed")]
-    Carried(#[from] std::io::Error),
-    /// The server closed before its answer ended.
-    #[error("the server closed the key exchange before its answer ended")]
-    Closed,
-    /// The answer is none the client takes.
-    #[error(transparent)]
-    Answer(#[from] key_exchange::Error),
-    /// A key drawn from the exporter is none of the algorithm's.
-    #[error(transparent)]
-    Key(#[from] atomos_cryptography::nts::Error),
+atomos_error::error! {
+    /// Why a key exchange came to nothing.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No TCP connection to the server.
+        #[error("no connection to {address}")]
+        Unconnected {
+            /// The address asked.
+            address: SocketAddr,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// TLS with the server failed: its certificate, its protocol, its
+        /// handshake.
+        #[error(transparent)]
+        Tls(#[from] tls::Error),
+        /// The request could not be sent, or the answer read.
+        #[error("the key exchange's connection failed")]
+        Carried(#[from] std::io::Error),
+        /// The server closed before its answer ended.
+        #[error("the server closed the key exchange before its answer ended")]
+        Closed,
+        /// The answer is none the client takes.
+        #[error(transparent)]
+        Answer(#[from] key_exchange::Error),
+        /// A key drawn from the exporter is none of the algorithm's.
+        #[error(transparent)]
+        Key(#[from] atomos_cryptography::nts::Error),
+    }
 }
 
 /// The key exchange with the server `name` at `address`, the whole of it

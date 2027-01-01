@@ -50,63 +50,65 @@ pub const MOST_LENGTH: usize = 0x00FF_FFFF;
 /// A POD's header: its body's size and its type, a 32-bit word each.
 const HEADER: usize = 8;
 
-/// Why bytes are not a POD, or a value cannot be written as one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The input ends before what its sizes say is there.
-    #[error("the POD needs {need} bytes where {have} are left")]
-    Truncated {
-        /// The bytes the layout needs from where it was read.
-        need: usize,
-        /// The bytes there were.
-        have: usize,
-    },
-    /// Bytes follow the POD and its padding.
-    #[error("{count} bytes follow the POD")]
-    Trailing {
-        /// How many.
-        count: usize,
-    },
-    /// A type SPA does not lay out as a POD.
-    #[error("type {0} is no type of SPA's PODs")]
-    UnknownType(u32),
-    /// A type of a fixed size, of another size.
-    #[error("{kind} is {size} bytes long where SPA lays it out in {expected}")]
-    Size {
-        /// The type, its word.
-        kind: &'static str,
-        /// Its size.
-        size: u32,
-        /// The size SPA gives it.
-        expected: u32,
-    },
-    /// A string whose last byte is not its terminating zero.
-    #[error("a string does not end with its terminating zero")]
-    Unterminated,
-    /// A string, or a text made into one, holding a zero before its end.
-    #[error("a string holds a zero before its end")]
-    InteriorZero,
-    /// An array or a choice whose elements are of a type SPA does not pack
-    /// in one: anything but a fixed-size value.
-    #[error("an array or a choice holds elements of type {0}, which SPA does not pack")]
-    Element(u32),
-    /// An array's or a choice's elements do not fill its body exactly.
-    #[error("elements of {size} bytes do not fill an array of {length} bytes")]
-    Ragged {
-        /// The size of one element.
-        size: u32,
-        /// The bytes of the elements.
-        length: usize,
-    },
-    /// A choice of a kind SPA does not define (`enum spa_choice_type`).
-    #[error("a choice of kind {0}, which SPA does not define")]
-    UnknownChoice(u32),
-    /// A container nested deeper than [`MOST_DEPTH`].
-    #[error("the POD nests deeper than {MOST_DEPTH} containers")]
-    TooDeep,
-    /// A value longer, written, than [`MOST_LENGTH`].
-    #[error("the POD is {0} bytes long, more than the {MOST_LENGTH} a message holds")]
-    TooLong(usize),
+atomos_error::error! {
+    /// Why bytes are not a POD, or a value cannot be written as one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The input ends before what its sizes say is there.
+        #[error("the POD needs {need} bytes where {have} are left")]
+        Truncated {
+            /// The bytes the layout needs from where it was read.
+            need: usize,
+            /// The bytes there were.
+            have: usize,
+        },
+        /// Bytes follow the POD and its padding.
+        #[error("{count} bytes follow the POD")]
+        Trailing {
+            /// How many.
+            count: usize,
+        },
+        /// A type SPA does not lay out as a POD.
+        #[error("type {0} is no type of SPA's PODs")]
+        UnknownType(u32),
+        /// A type of a fixed size, of another size.
+        #[error("{kind} is {size} bytes long where SPA lays it out in {expected}")]
+        Size {
+            /// The type, its word.
+            kind: &'static str,
+            /// Its size.
+            size: u32,
+            /// The size SPA gives it.
+            expected: u32,
+        },
+        /// A string whose last byte is not its terminating zero.
+        #[error("a string does not end with its terminating zero")]
+        Unterminated,
+        /// A string, or a text made into one, holding a zero before its end.
+        #[error("a string holds a zero before its end")]
+        InteriorZero,
+        /// An array or a choice whose elements are of a type SPA does not pack
+        /// in one: anything but a fixed-size value.
+        #[error("an array or a choice holds elements of type {0}, which SPA does not pack")]
+        Element(u32),
+        /// An array's or a choice's elements do not fill its body exactly.
+        #[error("elements of {size} bytes do not fill an array of {length} bytes")]
+        Ragged {
+            /// The size of one element.
+            size: u32,
+            /// The bytes of the elements.
+            length: usize,
+        },
+        /// A choice of a kind SPA does not define (`enum spa_choice_type`).
+        #[error("a choice of kind {0}, which SPA does not define")]
+        UnknownChoice(u32),
+        /// A container nested deeper than [`MOST_DEPTH`].
+        #[error("the POD nests deeper than {MOST_DEPTH} containers")]
+        TooDeep,
+        /// A value longer, written, than [`MOST_LENGTH`].
+        #[error("the POD is {0} bytes long, more than the {MOST_LENGTH} a message holds")]
+        TooLong(usize),
+    }
 }
 
 /// SPA's types of POD (`enum spa_type`), each its number on the wire.

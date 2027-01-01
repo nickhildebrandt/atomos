@@ -102,15 +102,17 @@ pub struct Throttle {
     runs: Vec<(String, Run)>,
 }
 
-/// Why the failures could not be kept.
-#[derive(Debug, thiserror::Error)]
-#[error("the failed attempts could not be written to {}", .path.display())]
-pub struct Unkept {
-    /// The file.
-    path: PathBuf,
-    /// What the file system said.
-    #[source]
-    source: std::io::Error,
+atomos_error::error! {
+    /// Why the failures could not be kept.
+    #[error("the failed attempts could not be written to {}", path.display())]
+    #[derive(Debug)]
+    pub struct Unkept {
+        /// The file.
+        path: PathBuf,
+        /// What the file system said.
+        #[source]
+        source: std::io::Error,
+    }
 }
 
 impl Unkept {

@@ -18,6 +18,7 @@ kind = "own"
 # A certificate read, its key's digest, and a signature verified by it; the
 # digests and base64 (decision 0074: the one cryptography crate).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # A signer's fingerprint written as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The one XML reader, the document as written and its exclusive
@@ -26,11 +27,8 @@ atomos-xml = { workspace = true }
 # The calendar an instant is read and written by: the workspace's one
 # library of time (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

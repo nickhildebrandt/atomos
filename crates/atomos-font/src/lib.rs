@@ -224,36 +224,40 @@ impl Metrics<'_> {
     }
 }
 
-/// A character a font maps no glyph to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the font has no glyph for {character:?} (U+{code:04X})", code = u32::from(*character))]
-pub struct Undrawn {
-    /// The character.
-    pub character: char,
+atomos_error::error! {
+    /// A character a font maps no glyph to.
+    #[error("the font has no glyph for {character:?} (U+{code:04X})", code = u32::from(*character))]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Undrawn {
+        /// The character.
+        pub character: char,
+    }
 }
 
-/// Why a font program could not be read for its metrics.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The bytes are no font the reader knows: no table directory of
-    /// TrueType's or OpenType's, or one that points past the bytes.
-    #[error("the bytes are no TrueType or OpenType font: {reason}")]
-    NoFont {
-        /// What the reader found wrong, in its words.
-        reason: String,
-    },
-    /// A table the metrics are read from is missing or cannot be read.
-    #[error("the font's `{table}` table is missing or unreadable")]
-    Table {
-        /// The table's tag.
-        table: &'static str,
-    },
-    /// The em is outside OpenType's bounds, 16 to 16384 units.
-    #[error("the font's em is {units} units, outside OpenType's 16 to 16384")]
-    Em {
-        /// The units per em the font states.
-        units: u16,
-    },
+atomos_error::error! {
+    /// Why a font program could not be read for its metrics.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The bytes are no font the reader knows: no table directory of
+        /// TrueType's or OpenType's, or one that points past the bytes.
+        #[error("the bytes are no TrueType or OpenType font: {reason}")]
+        NoFont {
+            /// What the reader found wrong, in its words.
+            reason: String,
+        },
+        /// A table the metrics are read from is missing or cannot be read.
+        #[error("the font's `{table}` table is missing or unreadable")]
+        Table {
+            /// The table's tag.
+            table: &'static str,
+        },
+        /// The em is outside OpenType's bounds, 16 to 16384 units.
+        #[error("the font's em is {units} units, outside OpenType's 16 to 16384")]
+        Em {
+            /// The units per em the font states.
+            units: u16,
+        },
+    }
 }
 
 /// The metrics of the font `program`, read by decision 0254's reader.

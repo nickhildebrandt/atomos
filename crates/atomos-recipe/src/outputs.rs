@@ -195,46 +195,48 @@ impl Mode {
     }
 }
 
-/// Why an output as written is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misdeclared {
-    /// No mode a recipe installs.
-    #[error(
-        "{0:?} is no mode a recipe installs: four octal digits up to 0777, no set-user-ID, \
-         set-group-ID or sticky bit"
-    )]
-    Mode(String),
-    /// A file with a link's target.
-    #[error("the file {0} has no target: a link has")]
-    FileTarget(String),
-    /// A file without its mode.
-    #[error("the file {0} says no mode")]
-    FileModeless(String),
-    /// A link without its target.
-    #[error("the link {0} says no target")]
-    LinkTargetless(String),
-    /// A link with a file's mode or source.
-    #[error("the link {0} has neither a mode nor a from")]
-    LinkModed(String),
-    /// A directory with a file's or a link's fields.
-    #[error("the directory {0} is installed whole: no mode, from or target")]
-    DirectoryFields(String),
-    /// A link or a directory declared to open no libraries.
-    #[error("{0} is no file: only a file is declared to open no libraries")]
-    Unopenable(String),
-    /// None, or more than one, of the three kinds.
-    #[error("an output is one of file, link or directory -- exactly one")]
-    NotOneKind,
-    /// An owner without its group, or a group without its owner.
-    #[error("{0}: an owner is said with its group, or neither for root's")]
-    HalfOwned(String),
-    /// File capabilities, which no file of an image carries.
-    #[error(
-        "the recipe declares capabilities for {0}, and no file of an image raises a privilege \
-         (decision 0325): give what needs the privilege a service of its own whose manifest \
-         grants the capability it needs"
-    )]
-    Capabilities(String),
+atomos_error::error! {
+    /// Why an output as written is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misdeclared {
+        /// No mode a recipe installs.
+        #[error(
+            "{0:?} is no mode a recipe installs: four octal digits up to 0777, no set-user-ID, \
+             set-group-ID or sticky bit"
+        )]
+        Mode(String),
+        /// A file with a link's target.
+        #[error("the file {0} has no target: a link has")]
+        FileTarget(String),
+        /// A file without its mode.
+        #[error("the file {0} says no mode")]
+        FileModeless(String),
+        /// A link without its target.
+        #[error("the link {0} says no target")]
+        LinkTargetless(String),
+        /// A link with a file's mode or source.
+        #[error("the link {0} has neither a mode nor a from")]
+        LinkModed(String),
+        /// A directory with a file's or a link's fields.
+        #[error("the directory {0} is installed whole: no mode, from or target")]
+        DirectoryFields(String),
+        /// A link or a directory declared to open no libraries.
+        #[error("{0} is no file: only a file is declared to open no libraries")]
+        Unopenable(String),
+        /// None, or more than one, of the three kinds.
+        #[error("an output is one of file, link or directory -- exactly one")]
+        NotOneKind,
+        /// An owner without its group, or a group without its owner.
+        #[error("{0}: an owner is said with its group, or neither for root's")]
+        HalfOwned(String),
+        /// File capabilities, which no file of an image carries.
+        #[error(
+            "the recipe declares capabilities for {0}, and no file of an image raises a privilege \
+             (decision 0325): give what needs the privilege a service of its own whose manifest \
+             grants the capability it needs"
+        )]
+        Capabilities(String),
+    }
 }
 
 impl TryFrom<String> for Mode {

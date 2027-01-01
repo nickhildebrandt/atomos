@@ -93,68 +93,69 @@ const USERS: &str = "users";
 /// The rule of decision 0264 the check holds.
 pub const RULE: &str = "C-COMPOSITION-11";
 
-/// The image's accounts and groups differ from what its composition
-/// derives.
-#[derive(Debug, thiserror::Error)]
-pub enum Undeclared {
-    /// Decision 0026's tables, compiled in, cannot be read: a defect of
-    /// atomos's.
-    #[error("the accounts Debian makes cannot be read from decision 0026's tables")]
-    Tables(#[source] atomos_composition::NoAccounts),
+atomos_error::error! {
+    /// The image's accounts and groups differ from what its composition
+    /// derives.
+    #[derive(Debug)]
+    pub enum Undeclared {
+        /// Decision 0026's tables, compiled in, cannot be read: a defect of
+        /// atomos's.
+        #[error("the accounts Debian makes cannot be read from decision 0026's tables")]
+        Tables(#[source] atomos_composition::NoAccounts),
 
-    /// The image's dpkg database, which says what it installs, does not
-    /// read.
-    #[error(
-        "the finished image's dpkg database, {}, does not read, so what makes its accounts \
-         cannot be said (decision 0264's rule {RULE})",
-        status::PATH
-    )]
-    Database(#[source] status::Error),
+        /// The image's dpkg database, which says what it installs, does not
+        /// read.
+        #[error(
+            "the finished image's dpkg database, {}, does not read, so what makes its accounts \
+             cannot be said (decision 0264's rule {RULE})", status::PATH
+        )]
+        Database(#[source] status::Error),
 
-    /// A line of the image's `/etc/passwd` or `/etc/group` is no entry.
-    #[error(
-        "the finished image's {}: its line {line} is no entry; the C library reads past such a \
-         line, so whatever it names is in the image unseen (decision 0264's rule {RULE})",
-        database.path()
-    )]
-    Malformed {
-        /// The file.
-        database: Database,
-        /// The line's number, counted from one.
-        line: usize,
-        /// Why it is none.
-        #[source]
-        why: atomos_accounts::Error,
-    },
+        /// A line of the image's `/etc/passwd` or `/etc/group` is no entry.
+        #[error(
+            "the finished image's {}: its line {line} is no entry; the C library reads past such a \
+             line, so whatever it names is in the image unseen (decision 0264's rule {RULE})",
+            database.path()
+        )]
+        Malformed {
+            /// The file.
+            database: Database,
+            /// The line's number, counted from one.
+            line: usize,
+            /// Why it is none.
+            #[source]
+            why: atomos_accounts::Error,
+        },
 
-    /// The composition of the image's accounts is refused by one of
-    /// decision 0264's rules.
-    #[error(
-        "the image's accounts and groups make no sound composition, refused by decision 0264's \
-         rule {rule}"
-    )]
-    Composition {
-        /// The rule the composition is refused by.
-        rule: &'static str,
-        /// The refusal.
-        #[source]
-        cause: atomos_composition::Error,
-    },
+        /// The composition of the image's accounts is refused by one of
+        /// decision 0264's rules.
+        #[error(
+            "the image's accounts and groups make no sound composition, refused by decision 0264's \
+             rule {rule}"
+        )]
+        Composition {
+            /// The rule the composition is refused by.
+            rule: &'static str,
+            /// The refusal.
+            #[source]
+            cause: atomos_composition::Error,
+        },
 
-    /// Accounts, groups or memberships the image holds that nothing
-    /// derives, or that something derives and the image lacks.
-    #[error(
-        "the finished image's accounts and groups are not what its composition derives \
-         (decision 0264's rule {RULE}, CONTRIBUTING §6a):\n{}\n{explained}",
-        lines(differences)
-    )]
-    Differs {
-        /// Each difference, a line.
-        differences: Vec<Difference>,
-        /// What an account or a group of this image may be, and what
-        /// would explain a difference: by how its base was laid.
-        explained: &'static str,
-    },
+        /// Accounts, groups or memberships the image holds that nothing
+        /// derives, or that something derives and the image lacks.
+        #[error(
+            "the finished image's accounts and groups are not what its composition derives \
+             (decision 0264's rule {RULE}, CONTRIBUTING §6a):\n{}\n{explained}",
+            lines(differences)
+        )]
+        Differs {
+            /// Each difference, a line.
+            differences: Vec<Difference>,
+            /// What an account or a group of this image may be, and what
+            /// would explain a difference: by how its base was laid.
+            explained: &'static str,
+        },
+    }
 }
 
 /// What an account or a group of an image whose base was laid from

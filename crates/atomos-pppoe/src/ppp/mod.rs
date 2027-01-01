@@ -118,36 +118,40 @@ pub struct Packet<'a> {
     pub information: &'a [u8],
 }
 
-/// A PPP packet that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than its protocol field.
-    #[error("a PPP packet of {length} bytes is shorter than its protocol field")]
-    Short {
-        /// How long it was.
-        length: usize,
-    },
-    /// A protocol number no protocol can have: every one is odd, and the
-    /// lowest bit of its first byte nought (RFC 1661 section 2).
-    #[error("a PPP packet of protocol {found:#06x}, which no protocol can be")]
-    Protocol {
-        /// The number found.
-        found: u16,
-    },
+atomos_error::error! {
+    /// A PPP packet that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than its protocol field.
+        #[error("a PPP packet of {length} bytes is shorter than its protocol field")]
+        Short {
+            /// How long it was.
+            length: usize,
+        },
+        /// A protocol number no protocol can have: every one is odd, and the
+        /// lowest bit of its first byte nought (RFC 1661 section 2).
+        #[error("a PPP packet of protocol {found:#06x}, which no protocol can be")]
+        Protocol {
+            /// The number found.
+            found: u16,
+        },
+    }
 }
 
-/// A slice handed to a writer of the codec whose length is not one the
-/// packet it is to hold can have: a packet is written into a slice of its
-/// own length, which the writer's `length` says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a slice of {length} bytes, where the packet written into it is {least} to {most}")]
-pub struct Unfitting {
-    /// How long the slice was.
-    pub length: usize,
-    /// The fewest bytes the packet can be.
-    pub least: usize,
-    /// The most bytes the packet can be.
-    pub most: usize,
+atomos_error::error! {
+    /// A slice handed to a writer of the codec whose length is not one the
+    /// packet it is to hold can have: a packet is written into a slice of its
+    /// own length, which the writer's `length` says.
+    #[error("a slice of {length} bytes, where the packet written into it is {least} to {most}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unfitting {
+        /// How long the slice was.
+        pub length: usize,
+        /// The fewest bytes the packet can be.
+        pub least: usize,
+        /// The most bytes the packet can be.
+        pub most: usize,
+    }
 }
 
 /// The PPP packet `ppp` is.

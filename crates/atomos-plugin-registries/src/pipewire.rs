@@ -92,92 +92,96 @@ impl Module {
     }
 }
 
-/// Why a text is no configuration PipeWire reads as it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No SPA JSON.
-    #[error(transparent)]
-    Json(#[from] spa_json::Error),
-    /// A section PipeWire reads otherwise.
-    #[error("{section}: {why}")]
-    Section {
-        /// The section.
-        section: String,
-        /// What is wrong in it.
-        why: Refusal,
-    },
+atomos_error::error! {
+    /// Why a text is no configuration PipeWire reads as it is written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No SPA JSON.
+        #[error(transparent)]
+        Json(#[from] spa_json::Error),
+        /// A section PipeWire reads otherwise.
+        #[error("{section}: {why}")]
+        Section {
+            /// The section.
+            section: String,
+            /// What is wrong in it.
+            why: Refusal,
+        },
+    }
 }
 
-/// What is wrong with a section.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// `context.spa-libs` not an object, which ends the context
-    /// (`conf.c:577-581`).
-    #[error("not an object")]
-    NotAnObject,
-    /// `context.modules` not an array, which ends the context
-    /// (`conf.c:759-763`).
-    #[error("not an array")]
-    NotAnArray,
-    /// A section a second time, of which PipeWire reads the last
-    /// (`properties.c:276-280`); or under `override.`, which it reads as
-    /// the section too (`conf.c:1100-1128`).
-    #[error("a second time, or under another name PipeWire reads it by")]
-    Twice,
-    /// An entry not an object, from which PipeWire reads no more modules
-    /// (`conf.c:765`).
-    #[error("entry {0} is not an object")]
-    NotAModule(usize),
-    /// A module without a name, which PipeWire passes by (`conf.c:802`).
-    #[error("entry {0} has no name")]
-    NoName(usize),
-    /// A key PipeWire does not know (`conf.c:794-796`).
-    #[error("entry {entry}: the key {key:?} is none PipeWire knows")]
-    Key {
-        /// The entry, from 0.
-        entry: usize,
-        /// The key.
-        key: String,
-    },
-    /// A flag other than `ifexists` and `nofail`; PipeWire looks for them
-    /// within the text (`conf.c:603-606`).
-    #[error("entry {entry}: the flag {flag:?} is neither ifexists nor nofail")]
-    Flag {
-        /// The entry, from 0.
-        entry: usize,
-        /// The flag.
-        flag: String,
-    },
-    /// A condition that is not an array of objects (`conf.c:786-791`).
-    #[error("entry {0}: a condition not an array of objects")]
-    Condition(usize),
-    /// A pattern (`~`) in a condition, which this reader does not
-    /// evaluate.
-    #[error("entry {0}: a pattern in a condition, which is not read here")]
-    Pattern(usize),
-    /// A name or library with `../`, from which PipeWire strips all before,
-    /// or a leading `/`, which it keeps below its directory.
-    #[error("{0:?} is no name below the directory")]
-    Path(String),
-    /// A pattern or a library longer than PipeWire's buffer, or a library
-    /// that is no text (`conf.c:583-595`).
-    #[error("the library of {0:?} is no text of at most 511 bytes")]
-    NotALibrary(String),
-    /// WirePlumber's `condition`, which it passes by and loads the module
-    /// whatever its condition (`parse-conf-section.c:104-126`).
-    #[error("entry {0}: a condition, which WirePlumber passes by")]
-    Unconditional(usize),
-    /// A module's `name`, `args` or `flags`, a word or a container, that
-    /// runs into the next byte, which PipeWire overwrites with the value's
-    /// end as it reads it (`conf.c:772-785`): a comment's `#`, a bracket
-    /// or a quote it reads otherwise than written.
-    #[error("entry {entry}: its {key} runs into the byte after it, which PipeWire overwrites")]
-    Overwritten {
-        /// The module, from 0.
-        entry: usize,
-        /// The key.
-        key: String,
-    },
+atomos_error::error! {
+    /// What is wrong with a section.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// `context.spa-libs` not an object, which ends the context
+        /// (`conf.c:577-581`).
+        #[error("not an object")]
+        NotAnObject,
+        /// `context.modules` not an array, which ends the context
+        /// (`conf.c:759-763`).
+        #[error("not an array")]
+        NotAnArray,
+        /// A section a second time, of which PipeWire reads the last
+        /// (`properties.c:276-280`); or under `override.`, which it reads as
+        /// the section too (`conf.c:1100-1128`).
+        #[error("a second time, or under another name PipeWire reads it by")]
+        Twice,
+        /// An entry not an object, from which PipeWire reads no more modules
+        /// (`conf.c:765`).
+        #[error("entry {0} is not an object")]
+        NotAModule(usize),
+        /// A module without a name, which PipeWire passes by (`conf.c:802`).
+        #[error("entry {0} has no name")]
+        NoName(usize),
+        /// A key PipeWire does not know (`conf.c:794-796`).
+        #[error("entry {entry}: the key {key:?} is none PipeWire knows")]
+        Key {
+            /// The entry, from 0.
+            entry: usize,
+            /// The key.
+            key: String,
+        },
+        /// A flag other than `ifexists` and `nofail`; PipeWire looks for them
+        /// within the text (`conf.c:603-606`).
+        #[error("entry {entry}: the flag {flag:?} is neither ifexists nor nofail")]
+        Flag {
+            /// The entry, from 0.
+            entry: usize,
+            /// The flag.
+            flag: String,
+        },
+        /// A condition that is not an array of objects (`conf.c:786-791`).
+        #[error("entry {0}: a condition not an array of objects")]
+        Condition(usize),
+        /// A pattern (`~`) in a condition, which this reader does not
+        /// evaluate.
+        #[error("entry {0}: a pattern in a condition, which is not read here")]
+        Pattern(usize),
+        /// A name or library with `../`, from which PipeWire strips all before,
+        /// or a leading `/`, which it keeps below its directory.
+        #[error("{0:?} is no name below the directory")]
+        Path(String),
+        /// A pattern or a library longer than PipeWire's buffer, or a library
+        /// that is no text (`conf.c:583-595`).
+        #[error("the library of {0:?} is no text of at most 511 bytes")]
+        NotALibrary(String),
+        /// WirePlumber's `condition`, which it passes by and loads the module
+        /// whatever its condition (`parse-conf-section.c:104-126`).
+        #[error("entry {0}: a condition, which WirePlumber passes by")]
+        Unconditional(usize),
+        /// A module's `name`, `args` or `flags`, a word or a container, that
+        /// runs into the next byte, which PipeWire overwrites with the value's
+        /// end as it reads it (`conf.c:772-785`): a comment's `#`, a bracket
+        /// or a quote it reads otherwise than written.
+        #[error("entry {entry}: its {key} runs into the byte after it, which PipeWire overwrites")]
+        Overwritten {
+            /// The module, from 0.
+            entry: usize,
+            /// The key.
+            key: String,
+        },
+    }
 }
 
 /// Whether the byte after a value read in place, at `end` of `text`, is one

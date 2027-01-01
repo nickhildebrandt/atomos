@@ -32,47 +32,49 @@ pub const COMMIT_FORMAT: &str = "%x01%H%x09%cs%x09%s";
 /// What begins a commit's line in a listing of [`COMMIT_FORMAT`].
 const COMMIT_MARK: char = '\u{1}';
 
-/// Why a feed could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// It is larger than [`MAX_FEED`].
-    #[error("it is {0} bytes, more than a feed is read from")]
-    Large(usize),
-    /// It is no UTF-8.
-    #[error("it is no UTF-8 text")]
-    Text,
-    /// A line is no index entry: why, by kind and place.
-    #[error("line {line} is no index entry: {why}")]
-    Entry {
-        /// The line, from one.
-        line: usize,
-        /// Why, never by what it held (CONTRIBUTING §6).
-        why: atomos_ci::json::Unparsed,
-    },
-    /// A line of an index entry names another crate.
-    #[error("line {line} is an entry of another crate")]
-    Another {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A day or a moment that is none.
-    #[error("line {line} has no day or moment of RFC 3339 where one is asked")]
-    Day {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A commit's identity that is no 40 hexadecimal digits.
-    #[error("line {line} names no commit of 40 hexadecimal digits")]
-    Commit {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A line out of the listing's form.
-    #[error("line {line} is not of the listing's form")]
-    Form {
-        /// The line, from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a feed could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// It is larger than [`MAX_FEED`].
+        #[error("it is {0} bytes, more than a feed is read from")]
+        Large(usize),
+        /// It is no UTF-8.
+        #[error("it is no UTF-8 text")]
+        Text,
+        /// A line is no index entry: why, by kind and place.
+        #[error("line {line} is no index entry: {why}")]
+        Entry {
+            /// The line, from one.
+            line: usize,
+            /// Why, never by what it held (CONTRIBUTING §6).
+            why: atomos_ci::json::Unparsed,
+        },
+        /// A line of an index entry names another crate.
+        #[error("line {line} is an entry of another crate")]
+        Another {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A day or a moment that is none.
+        #[error("line {line} has no day or moment of RFC 3339 where one is asked")]
+        Day {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A commit's identity that is no 40 hexadecimal digits.
+        #[error("line {line} names no commit of 40 hexadecimal digits")]
+        Commit {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A line out of the listing's form.
+        #[error("line {line} is not of the listing's form")]
+        Form {
+            /// The line, from one.
+            line: usize,
+        },
+    }
 }
 
 /// A release of a crate, as crates.io's index lists it.

@@ -7,16 +7,18 @@
 //! The kind is said by atomos-json's `Error::fault`, the one wording, which
 //! atomos-oci says a registry's document with too.
 
-/// Why a document is no JSON of the form asked, and where.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{why}, at line {line}, column {column}")]
-pub struct Unparsed {
-    /// The kind of fault, in words that name nothing read.
-    pub why: &'static str,
-    /// The line it was found on, from one.
-    pub line: usize,
-    /// The column, from one.
-    pub column: usize,
+atomos_error::error! {
+    /// Why a document is no JSON of the form asked, and where.
+    #[error("{why}, at line {line}, column {column}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unparsed {
+        /// The kind of fault, in words that name nothing read.
+        pub why: &'static str,
+        /// The line it was found on, from one.
+        pub line: usize,
+        /// The column, from one.
+        pub column: usize,
+    }
 }
 
 impl Unparsed {

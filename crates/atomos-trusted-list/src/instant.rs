@@ -25,10 +25,12 @@ const LAST: i64 = 253_402_300_799;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Instant(pub i64);
 
-/// Why text is no instant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("`{0}` is no instant written as YYYY-MM-DDThh:mm:ss with Z or an offset")]
-pub struct Malformed(pub String);
+atomos_error::error! {
+    /// Why text is no instant.
+    #[error("`{0}` is no instant written as YYYY-MM-DDThh:mm:ss with Z or an offset")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed(pub String);
+}
 
 impl Instant {
     /// The instant `text` writes: `YYYY-MM-DDThh:mm:ss`, a fraction of a

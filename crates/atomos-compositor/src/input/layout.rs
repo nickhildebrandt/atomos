@@ -162,32 +162,34 @@ impl fmt::Display for Layout {
     }
 }
 
-/// Why the file was not read as a layout.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line is no assignment.
-    #[error("line {line} is no assignment")]
-    NoAssignment {
-        /// The line, counted from 1.
-        line: usize,
-    },
-    /// A value is quoted unevenly, or holds what a shell would expand.
-    #[error("line {line}'s value is not a word a shell reads as it is")]
-    Unquotable {
-        /// The line, counted from 1.
-        line: usize,
-    },
-    /// A value holds a character no XKB name has.
-    #[error("line {line}'s value holds {character:?}, which no XKB name has")]
-    Character {
-        /// The line, counted from 1.
-        line: usize,
-        /// The character.
-        character: char,
-    },
-    /// No layout is named.
-    #[error("no XKBLAYOUT is set")]
-    NoLayout,
+atomos_error::error! {
+    /// Why the file was not read as a layout.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line is no assignment.
+        #[error("line {line} is no assignment")]
+        NoAssignment {
+            /// The line, counted from 1.
+            line: usize,
+        },
+        /// A value is quoted unevenly, or holds what a shell would expand.
+        #[error("line {line}'s value is not a word a shell reads as it is")]
+        Unquotable {
+            /// The line, counted from 1.
+            line: usize,
+        },
+        /// A value holds a character no XKB name has.
+        #[error("line {line}'s value holds {character:?}, which no XKB name has")]
+        Character {
+            /// The line, counted from 1.
+            line: usize,
+            /// The character.
+            character: char,
+        },
+        /// No layout is named.
+        #[error("no XKBLAYOUT is set")]
+        NoLayout,
+    }
 }
 
 /// The layout `text`, the file's content, names.

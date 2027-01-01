@@ -193,59 +193,61 @@ impl Answer {
     }
 }
 
-/// A request or an answer that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It does not begin with [`MAGIC`].
-    #[error("it does not begin with the thumbnailer's magic")]
-    Magic,
-    /// Its status is no thumbnail and no refusal.
-    #[error("its status {status} is no thumbnail and no refusal")]
-    Status {
-        /// The status byte.
-        status: u8,
-    },
-    /// A size asked for outside 1 to [`MAXIMUM_SIZE`].
-    #[error("the size {size} is outside 1 to 1024 pixels")]
-    Size {
-        /// The size.
-        size: u32,
-    },
-    /// A thumbnail's width or height outside 1 to [`MAXIMUM_SIZE`].
-    #[error("a thumbnail of {width} by {height} pixels is outside 1 to 1024 a side")]
-    Dimensions {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-    },
-    /// A thumbnail larger than the size asked for.
-    #[error("a thumbnail of {width} by {height} pixels is larger than the {size} asked for")]
-    Larger {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-        /// The size asked for.
-        size: u32,
-    },
-    /// A stride shorter than a row of the width or longer than the longest.
-    #[error("a stride of {stride} bytes does not fit a row of {width} pixels")]
-    Stride {
-        /// The stride.
-        stride: u32,
-        /// The width.
-        width: u32,
-    },
-    /// Fewer or more bytes than its header says.
-    #[error("it is {length} bytes long, and its header says {expected}")]
-    Length {
-        /// What its header says, or the least a header needs where there
-        /// is not one yet.
-        expected: usize,
-        /// Its length.
-        length: usize,
-    },
+atomos_error::error! {
+    /// A request or an answer that does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It does not begin with [`MAGIC`].
+        #[error("it does not begin with the thumbnailer's magic")]
+        Magic,
+        /// Its status is no thumbnail and no refusal.
+        #[error("its status {status} is no thumbnail and no refusal")]
+        Status {
+            /// The status byte.
+            status: u8,
+        },
+        /// A size asked for outside 1 to [`MAXIMUM_SIZE`].
+        #[error("the size {size} is outside 1 to 1024 pixels")]
+        Size {
+            /// The size.
+            size: u32,
+        },
+        /// A thumbnail's width or height outside 1 to [`MAXIMUM_SIZE`].
+        #[error("a thumbnail of {width} by {height} pixels is outside 1 to 1024 a side")]
+        Dimensions {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+        },
+        /// A thumbnail larger than the size asked for.
+        #[error("a thumbnail of {width} by {height} pixels is larger than the {size} asked for")]
+        Larger {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+            /// The size asked for.
+            size: u32,
+        },
+        /// A stride shorter than a row of the width or longer than the longest.
+        #[error("a stride of {stride} bytes does not fit a row of {width} pixels")]
+        Stride {
+            /// The stride.
+            stride: u32,
+            /// The width.
+            width: u32,
+        },
+        /// Fewer or more bytes than its header says.
+        #[error("it is {length} bytes long, and its header says {expected}")]
+        Length {
+            /// What its header says, or the least a header needs where there
+            /// is not one yet.
+            expected: usize,
+            /// Its length.
+            length: usize,
+        },
+    }
 }
 
 /// A request: the size asked for, 1 to [`MAXIMUM_SIZE`].

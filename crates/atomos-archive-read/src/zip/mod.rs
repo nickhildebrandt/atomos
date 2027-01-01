@@ -57,127 +57,129 @@ pub use data::Checked;
 /// The flags a local header and its directory record must agree on.
 const AGREED: u16 = ENCRYPTED | DESCRIBED | STRONG | UTF8;
 
-/// Why a ZIP archive could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The archive could not be read.
-    #[error("the ZIP archive could not be read")]
-    Read(#[from] io::Error),
-    /// No end of central directory record whose comment ends the archive.
-    #[error("the ZIP archive has no end of central directory")]
-    End,
-    /// Two end of central directory records whose comments end the
-    /// archive, one in the other's comment.
-    #[error("the ZIP archive has two ends of central directory, one in the other's comment")]
-    Ends,
-    /// A record or a header that is cut short, or out of the archive.
-    #[error("the ZIP archive's {0} is cut short or out of it")]
-    Short(&'static str),
-    /// A record whose signature is not its own.
-    #[error("the ZIP archive's {0} is not where its directory says")]
-    Signature(&'static str),
-    /// A central directory that is not between the entries and the end.
-    #[error("the ZIP archive's central directory {0}")]
-    Directory(&'static str),
-    /// An archive spanned across several disks.
-    #[error("the ZIP archive is spanned across disks")]
-    Spanned,
-    /// A central directory whose local headers are masked.
-    #[error("the ZIP archive's central directory is encrypted")]
-    Masked,
-    /// Metadata larger than the reader holds in memory.
-    #[error("the ZIP archive's central directory is larger than the {limit} bytes it may be")]
-    Metadata {
-        /// The bound.
-        limit: u64,
-    },
-    /// More entries than the reader counts.
-    #[error("the ZIP archive holds more than the {limit} entries it may hold")]
-    Entries {
-        /// The bound.
-        limit: usize,
-    },
-    /// A name longer than the reader takes.
-    #[error("the ZIP archive has a name longer than the {limit} bytes it may have")]
-    Name {
-        /// The bound.
-        limit: usize,
-    },
-    /// An entry larger than the reader hands on.
-    #[error("the ZIP archive's entry `{name}` is larger than the {limit} bytes it may be")]
-    Large {
-        /// The entry.
-        name: String,
-        /// The bound.
-        limit: u64,
-    },
-    /// Entries larger together than the reader hands on.
-    #[error("the ZIP archive's entries are larger together than the {limit} bytes they may be")]
-    Expanded {
-        /// The bound.
-        limit: u64,
-    },
-    /// An entry that says it expands by more than its ratio.
-    #[error("the ZIP archive's entry `{name}` expands by more than {limit} times what it stores")]
-    Ratio {
-        /// The entry.
-        name: String,
-        /// The bound.
-        limit: u64,
-    },
-    /// An entry whose bytes are another's too.
-    #[error("the ZIP archive's entry `{0}` lies over another's bytes")]
-    Overlap(String),
-    /// Two entries of one name: two archives to readers that look an entry
-    /// up by its name, the first to one and the last to another (Android's
-    /// "Master Key", CVE-2013-4787
-    /// (<https://nvd.nist.gov/vuln/detail/CVE-2013-4787>)).
-    #[error("the ZIP archive holds two entries named `{0}`")]
-    Repeated(String),
-    /// A local header that does not say what its directory record says.
-    #[error(
-        "the ZIP archive's entry `{name}` has a local header whose {what} is not its directory's"
-    )]
-    Mismatch {
-        /// The entry.
-        name: String,
-        /// What differs.
-        what: &'static str,
-    },
-    /// An entry whose encryption is no format this reader knows.
-    #[error("the ZIP archive's entry `{name}` is {what}")]
-    Unsupported {
-        /// The entry.
-        name: String,
-        /// What it is.
-        what: &'static str,
-    },
-    /// An encrypted entry's data, asked for.
-    #[error("the ZIP archive's entry `{name}` is encrypted ({encryption}), which is not read here")]
-    Encrypted {
-        /// The entry.
-        name: String,
-        /// How.
-        encryption: Encryption,
-    },
-    /// An entry's data compressed by a method [`Entry::data`] does not
-    /// decode.
-    #[error("the ZIP archive's entry `{name}` is compressed by {method}, which is not read here")]
-    Method {
-        /// The entry.
-        name: String,
-        /// Its method.
-        method: Method,
-    },
-    /// An entry's data that does not decode, or not to what its directory
-    /// says.
-    #[error("the ZIP archive's entry `{name}` {why}")]
-    Contents {
-        /// The entry.
-        name: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a ZIP archive could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The archive could not be read.
+        #[error("the ZIP archive could not be read")]
+        Read(#[from] io::Error),
+        /// No end of central directory record whose comment ends the archive.
+        #[error("the ZIP archive has no end of central directory")]
+        End,
+        /// Two end of central directory records whose comments end the
+        /// archive, one in the other's comment.
+        #[error("the ZIP archive has two ends of central directory, one in the other's comment")]
+        Ends,
+        /// A record or a header that is cut short, or out of the archive.
+        #[error("the ZIP archive's {0} is cut short or out of it")]
+        Short(&'static str),
+        /// A record whose signature is not its own.
+        #[error("the ZIP archive's {0} is not where its directory says")]
+        Signature(&'static str),
+        /// A central directory that is not between the entries and the end.
+        #[error("the ZIP archive's central directory {0}")]
+        Directory(&'static str),
+        /// An archive spanned across several disks.
+        #[error("the ZIP archive is spanned across disks")]
+        Spanned,
+        /// A central directory whose local headers are masked.
+        #[error("the ZIP archive's central directory is encrypted")]
+        Masked,
+        /// Metadata larger than the reader holds in memory.
+        #[error("the ZIP archive's central directory is larger than the {limit} bytes it may be")]
+        Metadata {
+            /// The bound.
+            limit: u64,
+        },
+        /// More entries than the reader counts.
+        #[error("the ZIP archive holds more than the {limit} entries it may hold")]
+        Entries {
+            /// The bound.
+            limit: usize,
+        },
+        /// A name longer than the reader takes.
+        #[error("the ZIP archive has a name longer than the {limit} bytes it may have")]
+        Name {
+            /// The bound.
+            limit: usize,
+        },
+        /// An entry larger than the reader hands on.
+        #[error("the ZIP archive's entry `{name}` is larger than the {limit} bytes it may be")]
+        Large {
+            /// The entry.
+            name: String,
+            /// The bound.
+            limit: u64,
+        },
+        /// Entries larger together than the reader hands on.
+        #[error("the ZIP archive's entries are larger together than the {limit} bytes they may be")]
+        Expanded {
+            /// The bound.
+            limit: u64,
+        },
+        /// An entry that says it expands by more than its ratio.
+        #[error("the ZIP archive's entry `{name}` expands by more than {limit} times what it stores")]
+        Ratio {
+            /// The entry.
+            name: String,
+            /// The bound.
+            limit: u64,
+        },
+        /// An entry whose bytes are another's too.
+        #[error("the ZIP archive's entry `{0}` lies over another's bytes")]
+        Overlap(String),
+        /// Two entries of one name: two archives to readers that look an entry
+        /// up by its name, the first to one and the last to another (Android's
+        /// "Master Key", CVE-2013-4787
+        /// (<https://nvd.nist.gov/vuln/detail/CVE-2013-4787>)).
+        #[error("the ZIP archive holds two entries named `{0}`")]
+        Repeated(String),
+        /// A local header that does not say what its directory record says.
+        #[error(
+            "the ZIP archive's entry `{name}` has a local header whose {what} is not its directory's"
+        )]
+        Mismatch {
+            /// The entry.
+            name: String,
+            /// What differs.
+            what: &'static str,
+        },
+        /// An entry whose encryption is no format this reader knows.
+        #[error("the ZIP archive's entry `{name}` is {what}")]
+        Unsupported {
+            /// The entry.
+            name: String,
+            /// What it is.
+            what: &'static str,
+        },
+        /// An encrypted entry's data, asked for.
+        #[error("the ZIP archive's entry `{name}` is encrypted ({encryption}), which is not read here")]
+        Encrypted {
+            /// The entry.
+            name: String,
+            /// How.
+            encryption: Encryption,
+        },
+        /// An entry's data compressed by a method [`Entry::data`] does not
+        /// decode.
+        #[error("the ZIP archive's entry `{name}` is compressed by {method}, which is not read here")]
+        Method {
+            /// The entry.
+            name: String,
+            /// Its method.
+            method: Method,
+        },
+        /// An entry's data that does not decode, or not to what its directory
+        /// says.
+        #[error("the ZIP archive's entry `{name}` {why}")]
+        Contents {
+            /// The entry.
+            name: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+    }
 }
 
 /// One entry of an archive, as its directory record and its local header

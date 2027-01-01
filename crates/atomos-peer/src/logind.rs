@@ -58,18 +58,20 @@ impl State {
     }
 }
 
-/// Why a file says no state.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No `STATE=` line.
-    #[error("logind's record of the person says no state")]
-    Missing,
-    /// A state logind does not write.
-    #[error("logind's record of the person says the state {word:?}, which is none of logind's")]
-    Unknown {
-        /// The word, its first characters.
-        word: String,
-    },
+atomos_error::error! {
+    /// Why a file says no state.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No `STATE=` line.
+        #[error("logind's record of the person says no state")]
+        Missing,
+        /// A state logind does not write.
+        #[error("logind's record of the person says the state {word:?}, which is none of logind's")]
+        Unknown {
+            /// The word, its first characters.
+            word: String,
+        },
+    }
 }
 
 /// The characters of a word an error repeats at most.

@@ -554,53 +554,55 @@ fn within_the_project(
     .at())
 }
 
-/// Why a path is not inside the directory it is named from ([`inside`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Outside {
-    /// The path itself is absolute: it names the build machine's file.
-    #[error("{} is an absolute path, a file of the build machine", path.display())]
-    Rooted {
-        /// The path.
-        path: PathBuf,
-    },
-    /// A link on the way names an absolute path: where it leads depends on
-    /// the computer the project lies on -- inside its checkout on one,
-    /// elsewhere or nowhere on the next.
-    #[error(
-        "the link {} names {}, an absolute path, which leads wherever the computer it is built \
-         on has that path",
-        link.display(),
-        target.display()
-    )]
-    Absolute {
-        /// The link, as it lies below the directory.
-        link: PathBuf,
-        /// What it names.
-        target: PathBuf,
-    },
-    /// The path, or a link on the way, climbs above the directory.
-    #[error("{} climbs above the directory it is named from", at.display())]
-    Above {
-        /// The link that climbs, as it lies below the directory, or the
-        /// path where it climbs itself.
-        at: PathBuf,
-    },
-    /// More links on the way than the kernel follows before `ELOOP`.
-    #[error("{} is reached through more than {} links", at.display(), LINKS)]
-    Loop {
-        /// Where the last was met.
-        at: PathBuf,
-    },
-    /// A place on the way cannot be read: whether it is a link, and where
-    /// it leads, is not known.
-    #[error("{} cannot be read", at.display())]
-    Unread {
-        /// The place, as it lies below the directory.
-        at: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a path is not inside the directory it is named from ([`inside`]).
+    #[derive(Debug)]
+    pub enum Outside {
+        /// The path itself is absolute: it names the build machine's file.
+        #[error("{} is an absolute path, a file of the build machine", path.display())]
+        Rooted {
+            /// The path.
+            path: PathBuf,
+        },
+        /// A link on the way names an absolute path: where it leads depends on
+        /// the computer the project lies on -- inside its checkout on one,
+        /// elsewhere or nowhere on the next.
+        #[error(
+            "the link {} names {}, an absolute path, which leads wherever the computer it is built \
+             on has that path",
+            link.display(),
+            target.display()
+        )]
+        Absolute {
+            /// The link, as it lies below the directory.
+            link: PathBuf,
+            /// What it names.
+            target: PathBuf,
+        },
+        /// The path, or a link on the way, climbs above the directory.
+        #[error("{} climbs above the directory it is named from", at.display())]
+        Above {
+            /// The link that climbs, as it lies below the directory, or the
+            /// path where it climbs itself.
+            at: PathBuf,
+        },
+        /// More links on the way than the kernel follows before `ELOOP`.
+        #[error("{} is reached through more than {} links", at.display(), LINKS)]
+        Loop {
+            /// Where the last was met.
+            at: PathBuf,
+        },
+        /// A place on the way cannot be read: whether it is a link, and where
+        /// it leads, is not known.
+        #[error("{} cannot be read", at.display())]
+        Unread {
+            /// The place, as it lies below the directory.
+            at: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The links the kernel follows on one path before it says `ELOOP`
@@ -1202,19 +1204,21 @@ pub fn security_document(base: &Path, named: &str) -> PathBuf {
     resolve(base, named)
 }
 
-/// Why [`read_at_most`] read no file.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// It cannot be opened or read.
-    #[error("it cannot be read")]
-    Io(#[source] std::io::Error),
-    /// It is no regular file: a directory, a device, a pipe, which may
-    /// never end.
-    #[error("no regular file")]
-    NotAFile,
-    /// It holds more bytes than are read of it.
-    #[error("more than the {0} bytes it is read to")]
-    Larger(usize),
+atomos_error::error! {
+    /// Why [`read_at_most`] read no file.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// It cannot be opened or read.
+        #[error("it cannot be read")]
+        Io(#[source] std::io::Error),
+        /// It is no regular file: a directory, a device, a pipe, which may
+        /// never end.
+        #[error("no regular file")]
+        NotAFile,
+        /// It holds more bytes than are read of it.
+        #[error("more than the {0} bytes it is read to")]
+        Larger(usize),
+    }
 }
 
 /// The bytes of the regular file at `path`, `most` of them at most: refused

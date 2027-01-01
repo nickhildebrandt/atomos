@@ -147,78 +147,80 @@ pub struct SignIndex {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SignTimestamp;
 
-/// Why the signer declined a request, or a kept state.
-#[derive(Debug, thiserror::Error)]
-pub enum Declined {
-    /// The index would hold no recipe.
-    #[error("an index names a recipe at least, and the request names none")]
-    Empty,
-    /// A recipe released after the moment of signing.
-    #[error(
-        "the recipe {name} was released at {released}, after the signer's clock's {now}: no \
-         index holds a release from its future"
-    )]
-    Future {
-        /// The recipe.
-        name: String,
-        /// When it says it was released.
-        released: u64,
-        /// The signer's clock.
-        now: u64,
-    },
-    /// The index's date would fall behind the last index's.
-    #[error(
-        "the index's date would be {date}, behind the {last} of the line's last index: a base's \
-         SOURCE_DATE_EPOCH never goes back. To return to an older release, pin it in its recipe \
-         and commit that to atomos, so that atomos's own programs, built from that commit, date \
-         the index forward (decision 0300, the amendment of 2026-12-24: a base goes forward only)"
-    )]
-    Earlier {
-        /// Its date.
-        date: u64,
-        /// The last index's.
-        last: u64,
-    },
-    /// The signer signed no index of the line to stamp.
-    #[error("the signer signed no index of the line {line} to stamp")]
-    Unindexed {
-        /// The line.
-        line: String,
-    },
-    /// The newest index has expired.
-    #[error("the line's newest index expired at {expires}, and the signer's clock says {now}")]
-    Expired {
-        /// When it expired.
-        expires: u64,
-        /// The signer's clock.
-        now: u64,
-    },
-    /// A kept note is not one the signer's key verifies.
-    #[error("the {what} is not one the signer's key takes")]
-    Unverified {
-        /// Which note.
-        what: &'static str,
-        /// Why.
-        #[source]
-        cause: Unverified,
-    },
-    /// A kept note is of another line.
-    #[error("a kept note is of the line {kept}, and the state of {line}")]
-    Line {
-        /// The note's line.
-        kept: String,
-        /// The state's.
-        line: String,
-    },
-    /// A timestamp kept beside no index, or naming a newer one.
-    #[error("the kept timestamp names an index newer than the one kept, or none is kept")]
-    Inconsistent,
-    /// The version would pass the largest number.
-    #[error("the last note's version is the largest, and none follows it")]
-    Exhausted,
-    /// The key did not sign.
-    #[error("the release key did not sign")]
-    Unsigned(#[source] Refused),
+atomos_error::error! {
+    /// Why the signer declined a request, or a kept state.
+    #[derive(Debug)]
+    pub enum Declined {
+        /// The index would hold no recipe.
+        #[error("an index names a recipe at least, and the request names none")]
+        Empty,
+        /// A recipe released after the moment of signing.
+        #[error(
+            "the recipe {name} was released at {released}, after the signer's clock's {now}: no \
+             index holds a release from its future"
+        )]
+        Future {
+            /// The recipe.
+            name: String,
+            /// When it says it was released.
+            released: u64,
+            /// The signer's clock.
+            now: u64,
+        },
+        /// The index's date would fall behind the last index's.
+        #[error(
+            "the index's date would be {date}, behind the {last} of the line's last index: a base's \
+             SOURCE_DATE_EPOCH never goes back. To return to an older release, pin it in its recipe \
+             and commit that to atomos, so that atomos's own programs, built from that commit, date \
+             the index forward (decision 0300, the amendment of 2026-12-24: a base goes forward only)"
+        )]
+        Earlier {
+            /// Its date.
+            date: u64,
+            /// The last index's.
+            last: u64,
+        },
+        /// The signer signed no index of the line to stamp.
+        #[error("the signer signed no index of the line {line} to stamp")]
+        Unindexed {
+            /// The line.
+            line: String,
+        },
+        /// The newest index has expired.
+        #[error("the line's newest index expired at {expires}, and the signer's clock says {now}")]
+        Expired {
+            /// When it expired.
+            expires: u64,
+            /// The signer's clock.
+            now: u64,
+        },
+        /// A kept note is not one the signer's key verifies.
+        #[error("the {what} is not one the signer's key takes")]
+        Unverified {
+            /// Which note.
+            what: &'static str,
+            /// Why.
+            #[source]
+            cause: Unverified,
+        },
+        /// A kept note is of another line.
+        #[error("a kept note is of the line {kept}, and the state of {line}")]
+        Line {
+            /// The note's line.
+            kept: String,
+            /// The state's.
+            line: String,
+        },
+        /// A timestamp kept beside no index, or naming a newer one.
+        #[error("the kept timestamp names an index newer than the one kept, or none is kept")]
+        Inconsistent,
+        /// The version would pass the largest number.
+        #[error("the last note's version is the largest, and none follows it")]
+        Exhausted,
+        /// The key did not sign.
+        #[error("the release key did not sign")]
+        Unsigned(#[source] Refused),
+    }
 }
 
 impl SignIndex {

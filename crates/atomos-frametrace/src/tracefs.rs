@@ -125,20 +125,22 @@ impl Former {
     }
 }
 
-/// Why the recorder failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of tracefs could not be written or read.
-    #[error("{} of tracefs could not be {}", path.display(), if *writing { "written" } else { "read" })]
-    Io {
-        /// The file.
-        path: PathBuf,
-        /// Whether it was written.
-        writing: bool,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the recorder failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of tracefs could not be written or read.
+        #[error("{} of tracefs could not be {}", path.display(), if *writing { "written" } else { "read" })]
+        Io {
+            /// The file.
+            path: PathBuf,
+            /// Whether it was written.
+            writing: bool,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 impl Tracefs {

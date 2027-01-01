@@ -1449,12 +1449,14 @@ pub struct Named {
     pub sha256: String,
 }
 
-/// Why a record could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("it is not the record of a build: {why}")]
-pub struct Unread {
-    /// What the reader said.
-    pub why: String,
+atomos_error::error! {
+    /// Why a record could not be read.
+    #[error("it is not the record of a build: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// What the reader said.
+        pub why: String,
+    }
 }
 
 impl Finished {

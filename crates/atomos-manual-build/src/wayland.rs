@@ -77,109 +77,111 @@ const MOST_UNPACKED: u64 = 16 * MOST_ARCHIVE;
 /// The most a tarball's detached signature may be.
 const MOST_SIGNATURE: u64 = 64 << 10;
 
-/// Why the protocols' code was not regenerated or updated.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The pins, the XML, or the generation: boxed, as the reader's
-    /// refusals are large and the other variants small.
-    #[error(transparent)]
-    Pins(Box<pins::Error>),
-    /// A symbolic link where the generated code's directory goes, which
-    /// writing would follow out of the crate.
-    #[error("{path} is a symbolic link, where the generated code's directory goes")]
-    Linked {
-        /// The link.
-        path: PathBuf,
-    },
-    /// A file was not read or written.
-    #[error("{doing} {path}")]
-    File {
-        /// What was done.
-        doing: &'static str,
-        /// The file.
-        path: PathBuf,
-        /// Why it failed.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Something was not fetched.
-    #[error("fetching {url}")]
-    Unfetched {
-        /// What.
-        url: String,
-        /// Why.
-        #[source]
-        source: Unfetched,
-    },
-    /// A project's list of releases is not GitLab's JSON.
-    #[error("the releases of {project}, as GitLab lists them, do not read")]
-    Listing {
-        /// The project.
-        project: String,
-        /// Why.
-        #[source]
-        source: atomos_json::Error,
-    },
-    /// A project lists no release that is no pre-release.
-    #[error("{project} lists no release that is no pre-release")]
-    Unreleased {
-        /// The project.
-        project: String,
-    },
-    /// A key file is not one, or holds other keys than exactly the ones
-    /// the pins name.
-    #[error("{path} is no key file of the keys the pins name")]
-    Keys {
-        /// The key file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_engine::openpgp::Error,
-    },
-    /// A tarball's signature does not hold for a key the pins name.
-    #[error("{archive} is not signed by a key the pins name")]
-    Unsigned {
-        /// The tarball.
-        archive: String,
-        /// Why.
-        #[source]
-        source: atomos_engine::openpgp::Error,
-    },
-    /// A tarball is not an xz-compressed tar.
-    #[error("{archive} does not unpack")]
-    Unpacked {
-        /// The tarball.
-        archive: String,
-        /// Why.
-        #[source]
-        source: atomos_archive_read::tar::Error,
-    },
-    /// A release of a project the update knows no place of publication
-    /// for.
-    #[error("the update knows nowhere {project} publishes its releases")]
-    Unpublished {
-        /// The project.
-        project: String,
-    },
-    /// The pinned release fetched for a protocol newly pinned from it is
-    /// not the tarball the pins name.
-    #[error("{archive} is not the tarball pinned: its SHA-256 is {found}")]
-    NotPinned {
-        /// The tarball.
-        archive: String,
-        /// Its digest.
-        found: String,
-    },
-    /// A tarball lacks a protocol's XML.
-    #[error("{archive} holds no {path}, which the protocol {module} is pinned from")]
-    Absent {
-        /// The tarball.
-        archive: String,
-        /// The path in it.
-        path: String,
-        /// The protocol's module.
-        module: String,
-    },
+atomos_error::error! {
+    /// Why the protocols' code was not regenerated or updated.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// The pins, the XML, or the generation: boxed, as the reader's
+        /// refusals are large and the other variants small.
+        #[error(transparent)]
+        Pins(Box<pins::Error>),
+        /// A symbolic link where the generated code's directory goes, which
+        /// writing would follow out of the crate.
+        #[error("{path} is a symbolic link, where the generated code's directory goes", path = path.display())]
+        Linked {
+            /// The link.
+            path: PathBuf,
+        },
+        /// A file was not read or written.
+        #[error("{doing} {path}", path = path.display())]
+        File {
+            /// What was done.
+            doing: &'static str,
+            /// The file.
+            path: PathBuf,
+            /// Why it failed.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Something was not fetched.
+        #[error("fetching {url}")]
+        Unfetched {
+            /// What.
+            url: String,
+            /// Why.
+            #[source]
+            source: Unfetched,
+        },
+        /// A project's list of releases is not GitLab's JSON.
+        #[error("the releases of {project}, as GitLab lists them, do not read")]
+        Listing {
+            /// The project.
+            project: String,
+            /// Why.
+            #[source]
+            source: atomos_json::Error,
+        },
+        /// A project lists no release that is no pre-release.
+        #[error("{project} lists no release that is no pre-release")]
+        Unreleased {
+            /// The project.
+            project: String,
+        },
+        /// A key file is not one, or holds other keys than exactly the ones
+        /// the pins name.
+        #[error("{path} is no key file of the keys the pins name", path = path.display())]
+        Keys {
+            /// The key file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_engine::openpgp::Error,
+        },
+        /// A tarball's signature does not hold for a key the pins name.
+        #[error("{archive} is not signed by a key the pins name")]
+        Unsigned {
+            /// The tarball.
+            archive: String,
+            /// Why.
+            #[source]
+            source: atomos_engine::openpgp::Error,
+        },
+        /// A tarball is not an xz-compressed tar.
+        #[error("{archive} does not unpack")]
+        Unpacked {
+            /// The tarball.
+            archive: String,
+            /// Why.
+            #[source]
+            source: atomos_archive_read::tar::Error,
+        },
+        /// A release of a project the update knows no place of publication
+        /// for.
+        #[error("the update knows nowhere {project} publishes its releases")]
+        Unpublished {
+            /// The project.
+            project: String,
+        },
+        /// The pinned release fetched for a protocol newly pinned from it is
+        /// not the tarball the pins name.
+        #[error("{archive} is not the tarball pinned: its SHA-256 is {found}")]
+        NotPinned {
+            /// The tarball.
+            archive: String,
+            /// Its digest.
+            found: String,
+        },
+        /// A tarball lacks a protocol's XML.
+        #[error("{archive} holds no {path}, which the protocol {module} is pinned from")]
+        Absent {
+            /// The tarball.
+            archive: String,
+            /// The path in it.
+            path: String,
+            /// The protocol's module.
+            module: String,
+        },
+    }
 }
 
 impl From<pins::Error> for Error {

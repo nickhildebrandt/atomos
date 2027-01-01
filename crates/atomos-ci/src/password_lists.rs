@@ -121,50 +121,52 @@ pub struct Source {
     pub url: String,
 }
 
-/// Why the record names no list to fetch.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unrecorded {
-    /// A source's line has fields other than its name, its SHA-256 and its
-    /// address.
-    #[error(
-        "line {line} of {RECORD} is a {kind} of {fields} fields, not of its kind, its name, its \
-         SHA-256 and its address"
-    )]
-    Fields {
-        /// The line, counted from one.
-        line: usize,
-        /// Its kind.
-        kind: String,
-        /// How many fields it has.
-        fields: usize,
-    },
-    /// A name that is no file's in a directory.
-    #[error("line {line} of {RECORD} names {name:?}, which is no file's name in a directory")]
-    Name {
-        /// The line, counted from one.
-        line: usize,
-        /// The name.
-        name: String,
-    },
-    /// A SHA-256 that is not 64 lower-case hexadecimal digits.
-    #[error("line {line} of {RECORD} pins {digest:?}, which is no SHA-256 in hexadecimal")]
-    Digest {
-        /// The line, counted from one.
-        line: usize,
-        /// What it pins.
-        digest: String,
-    },
-    /// An address that is not HTTPS.
-    #[error("line {line} of {RECORD} fetches from {url:?}, which is no HTTPS address")]
-    Address {
-        /// The line, counted from one.
-        line: usize,
-        /// The address.
-        url: String,
-    },
-    /// No source at all.
-    #[error("{RECORD} names no list the lists are built from")]
-    Empty,
+atomos_error::error! {
+    /// Why the record names no list to fetch.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unrecorded {
+        /// A source's line has fields other than its name, its SHA-256 and its
+        /// address.
+        #[error(
+            "line {line} of {RECORD} is a {kind} of {fields} fields, not of its kind, its name, its \
+             SHA-256 and its address"
+        )]
+        Fields {
+            /// The line, counted from one.
+            line: usize,
+            /// Its kind.
+            kind: String,
+            /// How many fields it has.
+            fields: usize,
+        },
+        /// A name that is no file's in a directory.
+        #[error("line {line} of {RECORD} names {name:?}, which is no file's name in a directory")]
+        Name {
+            /// The line, counted from one.
+            line: usize,
+            /// The name.
+            name: String,
+        },
+        /// A SHA-256 that is not 64 lower-case hexadecimal digits.
+        #[error("line {line} of {RECORD} pins {digest:?}, which is no SHA-256 in hexadecimal")]
+        Digest {
+            /// The line, counted from one.
+            line: usize,
+            /// What it pins.
+            digest: String,
+        },
+        /// An address that is not HTTPS.
+        #[error("line {line} of {RECORD} fetches from {url:?}, which is no HTTPS address")]
+        Address {
+            /// The line, counted from one.
+            line: usize,
+            /// The address.
+            url: String,
+        },
+        /// No source at all.
+        #[error("{RECORD} names no list the lists are built from")]
+        Empty,
+    }
 }
 
 /// The sources and the held-out list `record` pins, in its order: its

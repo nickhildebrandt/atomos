@@ -32,13 +32,13 @@ atomos-cryptography = { workspace = true }
 # reader of ELF tells one (CONTRIBUTING §5), before its debug information
 # is separated.
 atomos-elf = { workspace = true }
+atomos-error = { workspace = true }
 # A plan's steps, and the one reader of each record a step holds: the
 # effective switches, the configuration's log of its checks, a configuring
 # script's options (roadmap M24.66). The recipes' format alone: the line's
 # recipes are atomos-base-line's, which this crate never links, so that a
 # recipe changed moves no other recipe's key (roadmap M24.4, 2026-12-25).
 atomos-recipe = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's releases compressed in every form the line's are published in,
@@ -48,8 +48,6 @@ atomos-archive-encoder = { features = ["bzip2", "deflate", "xz", "zstd"], worksp
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27): a
 # test's release named by its method.
 atomos-archive-methods = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A property test's configuration, its tier's cases and its failures kept
 # beside it (§5d rule 34).
 atomos-testkit = { workspace = true }

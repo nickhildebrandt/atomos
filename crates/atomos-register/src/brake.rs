@@ -163,29 +163,31 @@ impl fmt::Display for Alarm {
 /// alarms.
 pub const INFRASTRUCTURE_LOCKS: u64 = 1;
 
-/// Why the brake refuses an act.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Braked {
-    /// Past a limit, by a signer without `full`, alone.
-    #[error(
-        "the act would take {} past its limit, and its signer holds no `full`: a second \
-         administrator co-signs it, or it is not logged",
-        said(.alarms)
-    )]
-    Limit {
-        /// The counts past their limits.
-        alarms: Vec<Alarm>,
-    },
-    /// Its four eyes rest on people one of whom granted the other a key in
-    /// the last day.
-    #[error(
-        "the act's second pair of eyes is {person}, whom another of its signers granted a key in \
-         the last day, and the door a key made for itself opens no second pair of eyes (Q-480)"
-    )]
-    Granted {
-        /// The signer another signer granted.
-        person: Person,
-    },
+atomos_error::error! {
+    /// Why the brake refuses an act.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Braked {
+        /// Past a limit, by a signer without `full`, alone.
+        #[error(
+            "the act would take {} past its limit, and its signer holds no `full`: a second \
+             administrator co-signs it, or it is not logged",
+            said(alarms)
+        )]
+        Limit {
+            /// The counts past their limits.
+            alarms: Vec<Alarm>,
+        },
+        /// Its four eyes rest on people one of whom granted the other a key in
+        /// the last day.
+        #[error(
+            "the act's second pair of eyes is {person}, whom another of its signers granted a key in \
+             the last day, and the door a key made for itself opens no second pair of eyes (Q-480)"
+        )]
+        Granted {
+            /// The signer another signer granted.
+            person: Person,
+        },
+    }
 }
 
 /// The counts `alarms` say, as a sentence names them.

@@ -372,30 +372,32 @@ pub enum Answer<'a> {
     Failed(Failure),
 }
 
-/// A message that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// No message, or one longer than [`MAXIMUM_MESSAGE`].
-    #[error("a message of {length} bytes is outside 1 to 65536")]
-    Length {
-        /// Its length.
-        length: usize,
-    },
-    /// Its first byte names no message.
-    #[error("the tag {tag:#04x} names no message")]
-    Tag {
-        /// The byte.
-        tag: u8,
-    },
-    /// It ends before its fields do, or goes on after them.
-    #[error("it is not as long as its fields")]
-    Size,
-    /// A field holds a value it cannot hold.
-    #[error("its field {field} holds a value it cannot")]
-    Field {
-        /// The field.
-        field: &'static str,
-    },
+atomos_error::error! {
+    /// A message that does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// No message, or one longer than [`MAXIMUM_MESSAGE`].
+        #[error("a message of {length} bytes is outside 1 to 65536")]
+        Length {
+            /// Its length.
+            length: usize,
+        },
+        /// Its first byte names no message.
+        #[error("the tag {tag:#04x} names no message")]
+        Tag {
+            /// The byte.
+            tag: u8,
+        },
+        /// It ends before its fields do, or goes on after them.
+        #[error("it is not as long as its fields")]
+        Size,
+        /// A field holds a value it cannot hold.
+        #[error("its field {field} holds a value it cannot")]
+        Field {
+            /// The field.
+            field: &'static str,
+        },
+    }
 }
 
 /// The engine's requests, as the reader reads them from its channel: one

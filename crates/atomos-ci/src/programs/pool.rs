@@ -234,36 +234,38 @@ fn tokened(
     Ok(starting.iter().map(|index| chosen[*index]).collect())
 }
 
-/// Why the jobserver could not be drawn on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its end could not be opened.
-    #[error("the run's jobserver's {end} end, {path}, could not be opened")]
-    Opened {
-        /// Which end.
-        end: &'static str,
-        /// The path it was opened by.
-        path: String,
-        /// What the kernel answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// An end is no pipe: the number is another file's in this process --
-    /// the variable was inherited past the runner that held the pipe --
-    /// whose bytes are no tokens and which no token may be written to.
-    #[error("the run's jobserver's {end} end, {path}, is no pipe")]
-    Unpiped {
-        /// Which end.
-        end: &'static str,
-        /// The path it was opened by.
-        path: String,
-    },
-    /// A token could not be read.
-    #[error("a token of the run's jobserver could not be read")]
-    Taken(#[source] std::io::Error),
-    /// A token could not be given back.
-    #[error("a token could not be given back to the run's jobserver")]
-    Given(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the jobserver could not be drawn on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its end could not be opened.
+        #[error("the run's jobserver's {end} end, {path}, could not be opened")]
+        Opened {
+            /// Which end.
+            end: &'static str,
+            /// The path it was opened by.
+            path: String,
+            /// What the kernel answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// An end is no pipe: the number is another file's in this process --
+        /// the variable was inherited past the runner that held the pipe --
+        /// whose bytes are no tokens and which no token may be written to.
+        #[error("the run's jobserver's {end} end, {path}, is no pipe")]
+        Unpiped {
+            /// Which end.
+            end: &'static str,
+            /// The path it was opened by.
+            path: String,
+        },
+        /// A token could not be read.
+        #[error("a token of the run's jobserver could not be read")]
+        Taken(#[source] std::io::Error),
+        /// A token could not be given back.
+        #[error("a token could not be given back to the run's jobserver")]
+        Given(#[source] std::io::Error),
+    }
 }
 
 /// The run's jobserver, as the runner holds its tokens.

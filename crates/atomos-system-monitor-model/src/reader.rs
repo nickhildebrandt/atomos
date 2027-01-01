@@ -95,61 +95,67 @@ pub const MEMORY_MAPS_FILE: usize = 32 * 1024 * 1024;
 /// to list whole.
 pub const DESCRIPTORS: usize = 65_536;
 
-/// Why the machine could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or directory could not be opened or read.
-    #[error("{} cannot be read", path.display())]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// What the kernel answered.
-        source: Errno,
-    },
-    /// A file is not what the kernel writes there.
-    #[error("{} is not as the kernel writes it", path.display())]
-    Malformed {
-        /// The file.
-        path: PathBuf,
-        /// What is wrong with it.
-        source: proc::Error,
-    },
-    /// A directory's entries are not what the kernel writes: records of
-    /// getdents64(2).
-    #[error("the entries of {} are not as the kernel writes them", path.display())]
-    Entries {
-        /// The directory.
-        path: PathBuf,
-        /// What is wrong with them.
-        source: Malformed,
-    },
-    /// One of the machine's files is longer than [`SYSTEM_FILE`].
-    #[error("{} is longer than {limit} bytes", path.display())]
-    TooLarge {
-        /// The file.
-        path: PathBuf,
-        /// The bound.
-        limit: usize,
-    },
-    /// The mount table could not be read.
-    #[error("the mount table cannot be read")]
-    Mounts {
-        /// Why not.
-        source: atomos_mounts::Error,
-    },
-    /// The process has ended, or its ID now names another.
-    #[error("the process {pid} has ended")]
-    Gone {
-        /// Its ID.
-        pid: u32,
-    },
-    /// The kernel does not show this reader what was asked of the process:
-    /// another user's.
-    #[error("the process {pid} is not shown to this reader")]
-    Refused {
-        /// Its ID.
-        pid: u32,
-    },
+atomos_error::error! {
+    /// Why the machine could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or directory could not be opened or read.
+        #[error("{} cannot be read", path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// A file is not what the kernel writes there.
+        #[error("{} is not as the kernel writes it", path.display())]
+        Malformed {
+            /// The file.
+            path: PathBuf,
+            /// What is wrong with it.
+            #[source]
+            source: proc::Error,
+        },
+        /// A directory's entries are not what the kernel writes: records of
+        /// getdents64(2).
+        #[error("the entries of {} are not as the kernel writes them", path.display())]
+        Entries {
+            /// The directory.
+            path: PathBuf,
+            /// What is wrong with them.
+            #[source]
+            source: Malformed,
+        },
+        /// One of the machine's files is longer than [`SYSTEM_FILE`].
+        #[error("{} is longer than {limit} bytes", path.display())]
+        TooLarge {
+            /// The file.
+            path: PathBuf,
+            /// The bound.
+            limit: usize,
+        },
+        /// The mount table could not be read.
+        #[error("the mount table cannot be read")]
+        Mounts {
+            /// Why not.
+            #[source]
+            source: atomos_mounts::Error,
+        },
+        /// The process has ended, or its ID now names another.
+        #[error("the process {pid} has ended")]
+        Gone {
+            /// Its ID.
+            pid: u32,
+        },
+        /// The kernel does not show this reader what was asked of the process:
+        /// another user's.
+        #[error("the process {pid} is not shown to this reader")]
+        Refused {
+            /// Its ID.
+            pid: u32,
+        },
+    }
 }
 
 /// The kernel, read.

@@ -29,26 +29,28 @@ pub struct Authorization {
     pub signature: Signature,
 }
 
-/// How a header is not `SigV4`'s.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Longer than 4096 bytes.
-    #[error("an Authorization header is at most 4096 bytes")]
-    Long,
-    /// Not `AWS4-HMAC-SHA256 Credential=..., SignedHeaders=..., Signature=...`.
-    #[error(
-        "an Authorization header is AWS4-HMAC-SHA256 Credential=..., SignedHeaders=..., Signature=..."
-    )]
-    Shape,
-    /// The credential is not `SigV4`'s.
-    #[error("its credential is not SigV4's")]
-    Credential(#[source] credential::Malformed),
-    /// The signed headers are not `SigV4`'s.
-    #[error("its signed headers are not SigV4's")]
-    SignedHeaders(#[source] Unlisted),
-    /// The signature is not 64 lower-case hexadecimal digits.
-    #[error("its signature is not SigV4's")]
-    Signature(#[source] Unwritten),
+atomos_error::error! {
+    /// How a header is not `SigV4`'s.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Longer than 4096 bytes.
+        #[error("an Authorization header is at most 4096 bytes")]
+        Long,
+        /// Not `AWS4-HMAC-SHA256 Credential=..., SignedHeaders=..., Signature=...`.
+        #[error(
+            "an Authorization header is AWS4-HMAC-SHA256 Credential=..., SignedHeaders=..., Signature=..."
+        )]
+        Shape,
+        /// The credential is not `SigV4`'s.
+        #[error("its credential is not SigV4's")]
+        Credential(#[source] credential::Malformed),
+        /// The signed headers are not `SigV4`'s.
+        #[error("its signed headers are not SigV4's")]
+        SignedHeaders(#[source] Unlisted),
+        /// The signature is not 64 lower-case hexadecimal digits.
+        #[error("its signature is not SigV4's")]
+        Signature(#[source] Unwritten),
+    }
 }
 
 impl Authorization {

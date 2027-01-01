@@ -35,58 +35,60 @@ pub(crate) fn location(commit: &str) -> String {
 /// The pin, in the workspace.
 pub(crate) const PIN_FILE: &str = "crates/atomos-compliance/src/grundschutz/pin.rs";
 
-/// Why the catalogue was not pinned, or its pin does not hold.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// It was not fetched.
-    #[error("fetching {url}")]
-    Unfetched {
-        /// From where.
-        url: String,
-        /// Why.
-        #[source]
-        source: Unfetched,
-    },
-    /// It is no release of the catalogue, or not the pinned one.
-    #[error("the catalogue at {url}")]
-    Refused {
-        /// From where.
-        url: String,
-        /// Why.
-        #[source]
-        source: Refused,
-    },
-    /// The rows do not hold to the release.
-    #[error("the compliance data set's rows and the catalogue at {url}")]
-    Unheld {
-        /// From where.
-        url: String,
-        /// Why.
-        #[source]
-        source: Unheld,
-    },
-    /// The pin was not read or written.
-    #[error("{doing} {path}")]
-    File {
-        /// What was done.
-        doing: &'static str,
-        /// The pin.
-        path: PathBuf,
-        /// Why it failed.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The pin is not what the pinned release writes.
-    #[error(
-        "{path} is not the pin of the pinned release: `cargo xtask compliance update --commit {commit}` \
-         writes it again"
-    )]
-    Differs {
-        /// The pin.
-        path: PathBuf,
-        /// The pinned commit.
-        commit: &'static str,
-    },
+atomos_error::error! {
+    /// Why the catalogue was not pinned, or its pin does not hold.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// It was not fetched.
+        #[error("fetching {url}")]
+        Unfetched {
+            /// From where.
+            url: String,
+            /// Why.
+            #[source]
+            source: Unfetched,
+        },
+        /// It is no release of the catalogue, or not the pinned one.
+        #[error("the catalogue at {url}")]
+        Refused {
+            /// From where.
+            url: String,
+            /// Why.
+            #[source]
+            source: Refused,
+        },
+        /// The rows do not hold to the release.
+        #[error("the compliance data set's rows and the catalogue at {url}")]
+        Unheld {
+            /// From where.
+            url: String,
+            /// Why.
+            #[source]
+            source: Unheld,
+        },
+        /// The pin was not read or written.
+        #[error("{doing} {path}", path = path.display())]
+        File {
+            /// What was done.
+            doing: &'static str,
+            /// The pin.
+            path: PathBuf,
+            /// Why it failed.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The pin is not what the pinned release writes.
+        #[error(
+            "{path} is not the pin of the pinned release: `cargo xtask compliance update --commit {commit}` \
+             writes it again", path = path.display()
+        )]
+        Differs {
+            /// The pin.
+            path: PathBuf,
+            /// The pinned commit.
+            commit: &'static str,
+        },
+    }
 }
 
 /// The catalogue at `commit`, fetched with `download`, pinned once `rows`

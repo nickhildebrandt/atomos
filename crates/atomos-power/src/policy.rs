@@ -49,15 +49,17 @@ pub enum Battery {
     Declined,
 }
 
-/// Why a choice or a hold is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The hardware does not offer the profile.
-    #[error("this machine offers no {0} profile")]
-    NotOffered(Profile),
-    /// `balanced` held: it is what no hold means.
-    #[error("{0} cannot be held, only power-saver and performance")]
-    NotHeld(Profile),
+atomos_error::error! {
+    /// Why a choice or a hold is refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refused {
+        /// The hardware does not offer the profile.
+        #[error("this machine offers no {0} profile")]
+        NotOffered(Profile),
+        /// `balanced` held: it is what no hold means.
+        #[error("{0} cannot be held, only power-saver and performance")]
+        NotHeld(Profile),
+    }
 }
 
 /// What changed when the supply changed.

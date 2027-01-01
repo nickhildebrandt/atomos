@@ -42,17 +42,19 @@ pub enum Region {
     Tail,
 }
 
-/// An ESP too small to hold both copies beside a volume.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "an ESP of {bytes} bytes holds no machine record: its two copies and their volume take more \
-     than {least} bytes"
-)]
-pub struct Small {
-    /// The partition's length.
-    pub bytes: u64,
-    /// The least length that holds both copies apart.
-    pub least: u64,
+atomos_error::error! {
+    /// An ESP too small to hold both copies beside a volume.
+    #[error(
+        "an ESP of {bytes} bytes holds no machine record: its two copies and their volume take more \
+         than {least} bytes"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Small {
+        /// The partition's length.
+        pub bytes: u64,
+        /// The least length that holds both copies apart.
+        pub least: u64,
+    }
 }
 
 impl Region {

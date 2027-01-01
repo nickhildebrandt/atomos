@@ -25,8 +25,8 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_engine::build::Prebuilt;
+use atomos_error::{Context as _, Error};
 use atomos_modulekit::facility::Made;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sandbox::Sandbox;
@@ -110,7 +110,7 @@ fn made(
     let (store, sandbox) = route.step(format!("Open build cache in {}", root.display()), || {
         let store = atomos_engine::store::Cache::at(&root).context("opening the cache")?;
         let store = if fresh { store.fresh() } else { store };
-        Ok::<_, anyhow::Error>((store, opening(&root)?))
+        Ok::<_, atomos_error::Error>((store, opening(&root)?))
     })?;
     let fetcher = crate::fetching::shared()?;
     let prepared = route.step("Derive build plan", || {
@@ -372,7 +372,7 @@ mod tests {
             .expect("registers");
             let opening = |_: &std::path::Path| -> Result<
                 Box<dyn atomos_modulekit::sandbox::Sandbox>,
-                anyhow::Error,
+                atomos_error::Error,
             > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
             let route = atomos_output::Output::new(false).route("Recipes of gw");
             made(&place, (Some(&cache), fresh), (&registry, &opening), &route)
@@ -448,7 +448,7 @@ mod tests {
         .expect("registers");
         let opening = |_: &std::path::Path| -> Result<
             Box<dyn atomos_modulekit::sandbox::Sandbox>,
-            anyhow::Error,
+            atomos_error::Error,
         > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
         let route = atomos_output::Output::new(false).route("Recipes of gw");
         let cache = directory.path().join("cache");

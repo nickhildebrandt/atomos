@@ -54,38 +54,39 @@ use crate::index::{Catalogue, Entry, Relationships};
 /// The architecture an image is built for, besides `all`.
 pub(crate) const ARCHITECTURE: &str = "amd64";
 
-/// Why no set of packages could be worked out.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A package asked for by name that no index names.
-    #[error("{0}: no index this build verified names a package of that name")]
-    Unknown(String),
-    /// A relationship nothing the indexes name satisfies.
-    #[error(
-        "{package} {version} needs `{relation}`, and nothing the indexes this build verified \
-         name satisfies it"
-    )]
-    Unsatisfiable {
-        /// The package that needs it.
-        package: String,
-        /// Its version.
-        version: String,
-        /// The relationship, as the index writes it.
-        relation: String,
-    },
-    /// Packages whose pre-dependencies go round in a circle.
-    #[error(
-        "the pre-dependencies of {} go round in a circle: dpkg cannot configure any of them first",
-        .0.join(", ")
-    )]
-    Circular(Vec<String>),
-    /// Indexes that name no package a root is made of.
-    #[error("the indexes this build verified name no package that is essential or required")]
-    NoRoot,
-    /// A package chosen whose relationships, as the store kept its index,
-    /// do not read ([`crate::index::Entry::relationships`]).
-    #[error(transparent)]
-    Unread(#[from] crate::index::Unread),
+atomos_error::error! {
+    /// Why no set of packages could be worked out.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A package asked for by name that no index names.
+        #[error("{0}: no index this build verified names a package of that name")]
+        Unknown(String),
+        /// A relationship nothing the indexes name satisfies.
+        #[error(
+            "{package} {version} needs `{relation}`, and nothing the indexes this build verified \
+             name satisfies it"
+        )]
+        Unsatisfiable {
+            /// The package that needs it.
+            package: String,
+            /// Its version.
+            version: String,
+            /// The relationship, as the index writes it.
+            relation: String,
+        },
+        /// Packages whose pre-dependencies go round in a circle.
+        #[error(
+            "the pre-dependencies of {} go round in a circle: dpkg cannot configure any of them first", .0.join(", ")
+        )]
+        Circular(Vec<String>),
+        /// Indexes that name no package a root is made of.
+        #[error("the indexes this build verified name no package that is essential or required")]
+        NoRoot,
+        /// A package chosen whose relationships, as the store kept its index,
+        /// do not read ([`crate::index::Entry::relationships`]).
+        #[error(transparent)]
+        Unread(#[from] crate::index::Unread),
+    }
 }
 
 /// How apt ranks a provider by its `Priority`: required first.

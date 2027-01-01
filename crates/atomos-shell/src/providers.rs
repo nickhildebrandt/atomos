@@ -109,32 +109,34 @@ fn in_order(providers: &mut [Declared]) {
     });
 }
 
-/// Why a provider's answer was not taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The call failed: refused, past its deadline, or the provider could
-    /// not be started.
-    #[error("{provider} did not answer {method}")]
-    Call {
-        /// The provider.
-        provider: Provider,
-        /// The method.
-        method: &'static str,
-        /// The bus's reason.
-        #[source]
-        source: glib::Error,
-    },
-    /// The answer did not read.
-    #[error("{provider} answered {method} with what does not read")]
-    Answer {
-        /// The provider.
-        provider: Provider,
-        /// The method.
-        method: &'static str,
-        /// What was wrong with it.
-        #[source]
-        source: Malformed,
-    },
+atomos_error::error! {
+    /// Why a provider's answer was not taken.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The call failed: refused, past its deadline, or the provider could
+        /// not be started.
+        #[error("{provider} did not answer {method}")]
+        Call {
+            /// The provider.
+            provider: Provider,
+            /// The method.
+            method: &'static str,
+            /// The bus's reason.
+            #[source]
+            source: glib::Error,
+        },
+        /// The answer did not read.
+        #[error("{provider} answered {method} with what does not read")]
+        Answer {
+            /// The provider.
+            provider: Provider,
+            /// The method.
+            method: &'static str,
+            /// What was wrong with it.
+            #[source]
+            source: Malformed,
+        },
+    }
 }
 
 /// Calls `method` of `interface` on `provider` with `parameters`, waited

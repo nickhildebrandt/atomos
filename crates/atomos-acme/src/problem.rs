@@ -165,30 +165,32 @@ impl<'de> Deserialize<'de> for Kind {
     }
 }
 
-/// A problem document.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
-#[error("{}: {detail}", .kind.uri())]
-pub struct Problem {
-    /// Its kind; `about:blank` where it names none (RFC 7807 section
-    /// 3.1).
-    #[serde(rename = "type", default = "Kind::blank")]
-    pub kind: Kind,
-    /// What went wrong, for a person.
-    #[serde(default)]
-    pub detail: String,
-    /// The HTTP status it was answered with.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub status: Option<u16>,
-    /// The identifier it is about, in a subproblem.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub identifier: Option<Box<Identifier>>,
-    /// Its parts, in a `compound` problem.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub subproblems: Vec<Problem>,
-    /// The algorithms a server takes, in a `badSignatureAlgorithm` (RFC
-    /// 8555 section 6.2).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub algorithms: Vec<String>,
+atomos_error::error! {
+    /// A problem document.
+    #[error("{}: {detail}", kind.uri())]
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct Problem {
+        /// Its kind; `about:blank` where it names none (RFC 7807 section
+        /// 3.1).
+        #[serde(rename = "type", default = "Kind::blank")]
+        pub kind: Kind,
+        /// What went wrong, for a person.
+        #[serde(default)]
+        pub detail: String,
+        /// The HTTP status it was answered with.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub status: Option<u16>,
+        /// The identifier it is about, in a subproblem.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub identifier: Option<Box<Identifier>>,
+        /// Its parts, in a `compound` problem.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pub subproblems: Vec<Problem>,
+        /// The algorithms a server takes, in a `badSignatureAlgorithm` (RFC
+        /// 8555 section 6.2).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        pub algorithms: Vec<String>,
+    }
 }
 
 impl Problem {

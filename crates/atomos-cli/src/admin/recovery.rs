@@ -31,8 +31,8 @@
 use std::path::Path;
 use std::time::Instant;
 
-use anyhow::{Context as _, Error};
 use atomos_config::schema::administrators::change::{self, Admission, Change};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary};
 use atomos_recovery::{
     Administrator, Cell, Ceremony, Committed, Confirmed, Event, Kind as _, Language, Ledger,
@@ -641,10 +641,11 @@ fn typed_back(
         let typed = asking.asked(TYPED_BACK)?;
         // Nothing typed -- the end of input, or Enter alone -- ends it: the
         // person stopped.
-        anyhow::ensure!(
-            !typed.expose_secret().trim().is_empty(),
-            "nothing was typed back: the key is void -- destroy any paper you wrote it on. {UNMADE}"
-        );
+        if typed.expose_secret().trim().is_empty() {
+            return Err(Error::message(format!(
+                "nothing was typed back: the key is void -- destroy any paper you wrote it on. {UNMADE}"
+            )));
+        }
         match ceremony.confirm(typed.expose_secret(), started.elapsed()) {
             Outcome::Confirmed(confirmed) => return Ok(confirmed),
             Outcome::Again(again, mistake) => {
@@ -657,7 +658,7 @@ fn typed_back(
                 output.summary(&summary);
                 ceremony = again;
             }
-            Outcome::Abandoned(why) => anyhow::bail!("{why} {UNMADE}"),
+            Outcome::Abandoned(why) => return Err(Error::message(format!("{why} {UNMADE}"))),
         }
     }
 }
@@ -685,10 +686,10 @@ pub(crate) fn admitted(
     let display = project.display().to_string();
     let before = read(project)?;
     let Some(recovery) = &before.recovery else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{display} has no recovery key: `atomos key create recovery` makes one, while an \
              administrator is there to"
-        );
+        )));
     };
     let theirs = atomos_config::schema::recovery::read(&display, recovery)?;
     let original = crate::reading::hand_written(project)?;
@@ -827,13 +828,14 @@ pub(crate) fn typed(
 ///
 /// The file is there.
 pub(crate) fn free(file: Option<&Path>) -> Result<(), Error> {
-    if let Some(file) = file {
-        anyhow::ensure!(
-            !file.exists(),
+    if let Some(file) = file
+        && file.exists()
+    {
+        return Err(Error::message(format!(
             "{} is there already: the recovery key is written only to a file that is not, \
-             never over one -- name another",
+         never over one -- name another",
             file.display()
-        );
+        )));
     }
     Ok(())
 }
@@ -848,11 +850,12 @@ pub(crate) fn free(file: Option<&Path>) -> Result<(), Error> {
 pub(crate) fn free_both((file, sheet): Writing<'_>) -> Result<(), Error> {
     free(file)?;
     free(sheet)?;
-    anyhow::ensure!(
-        file.is_none() || file != sheet,
-        "--recovery-key-file and --blank-sheet-output name one file: the words and the \
-         emergency sheet go to two"
-    );
+    if !(file.is_none() || file != sheet) {
+        return Err(Error::message(
+            "--recovery-key-file and --blank-sheet-output name one file: the words and the \
+         emergency sheet go to two",
+        ));
+    }
     Ok(())
 }
 
@@ -869,11 +872,12 @@ fn kept_new(file: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
         contents,
         mode,
     )?;
-    anyhow::ensure!(
-        written,
-        "{} was made meanwhile: run this again, naming another file",
-        file.display()
-    );
+    if !written {
+        return Err(Error::message(format!(
+            "{} was made meanwhile: run this again, naming another file",
+            file.display()
+        )));
+    }
     Ok(())
 }
 
@@ -1133,18 +1137,23 @@ pub(crate) fn confirmed(
     let display = project.display().to_string();
     let before = read(project)?;
     let Some(recovery) = &before.recovery else {
-        anyhow::bail!("{display} has no recovery key, and no use of it to confirm");
+        return Err(Error::message(format!(
+            "{display} has no recovery key, and no use of it to confirm"
+        )));
     };
-    anyhow::ensure!(
-        !because.trim().is_empty() && !because.chars().any(char::is_control),
-        "`--because` says, on one line, why the recovery key was used rightly"
-    );
+    if !(!because.trim().is_empty() && !because.chars().any(char::is_control)) {
+        return Err(Error::message(
+            "`--because` says, on one line, why the recovery key was used rightly",
+        ));
+    }
     let Some(index) = recovery
         .used
         .iter()
         .position(|used| used.admitted.value == name && used.confirmed.is_none())
     else {
-        anyhow::bail!("no use of the recovery key that admitted {name:?} waits to be confirmed");
+        return Err(Error::message(format!(
+            "no use of the recovery key that admitted {name:?} waits to be confirmed"
+        )));
     };
     performance.ready(&vault::opening_asks(project))?;
     let own = match performance {
@@ -1158,22 +1167,23 @@ pub(crate) fn confirmed(
         Some(own) => acting(project, own)?,
         None => super::acting_rehearsed(project)?,
     };
-    anyhow::ensure!(
-        admin.name != name,
-        "the use admitted you: another administrator confirms it -- nobody vouches for their \
-         own admission"
-    );
+    if admin.name == name {
+        return Err(Error::message(
+            "the use admitted you: another administrator confirms it -- nobody vouches for their \
+         own admission",
+        ));
+    }
     if let Some(through) = atomos_config::schema::recovery::dependent(
         recovery,
         &before.administrators,
         name,
         &admin.name,
     ) {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "your admission leads back through {through}: what you vouch for the use rests on it, \
              or on another use nobody confirmed. It can be confirmed once an administrator \
              admitted independently of it signs"
-        );
+        )));
     }
     let (record, _) = atomos_config::schema::recovery::uses(&display, recovery)?.swap_remove(index);
     let used = format!(
@@ -1238,12 +1248,15 @@ mod tests {
         let file = temporary.path().join("recovery.txt");
         taken_back(Ok(()), (Some(&file), HELD_KEY)).expect("nothing failed");
         // Where no file was written, what failed is said as it was.
-        let error = taken_back::<()>(Err(anyhow::anyhow!("the disk is full")), (None, HELD_KEY))
-            .expect_err("failed");
+        let error = taken_back::<()>(
+            Err(atomos_error::Error::message("the disk is full")),
+            (None, HELD_KEY),
+        )
+        .expect_err("failed");
         assert_eq!(atomos_error::said(error.as_ref()), "the disk is full");
         std::fs::write(&file, "a key").expect("written");
         let error = taken_back::<()>(
-            Err(anyhow::anyhow!("the disk is full")),
+            Err(atomos_error::Error::message("the disk is full")),
             (Some(&file), HELD_KEY),
         )
         .expect_err("failed");
@@ -1269,7 +1282,7 @@ mod tests {
         // A directory where the file was is not taken away, and is said.
         std::fs::create_dir(&file).expect("in the way");
         let error = taken_back::<()>(
-            Err(anyhow::anyhow!("the disk is full")),
+            Err(atomos_error::Error::message("the disk is full")),
             (Some(&file), HELD_KEY),
         )
         .expect_err("failed");

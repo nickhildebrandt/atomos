@@ -5,22 +5,24 @@
 //! it as the binding's error, which names the call, the library's code and
 //! the library's text -- never a bare status that a reader must look up.
 
-/// A foreign call that failed: the C function's name, the code the library
-/// answered or set, and the text the library gives for it.
-///
-/// The code is kept as every C integer type converts into it without loss,
-/// `int` and `unsigned long` alike; the text is the library's own words,
-/// read by the binding (`strerror_r(3)`, `ERR_error_string_n(3)`,
-/// `zfs_error_description()`), and none where the library has none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{call} failed with the code {code}{}", said(text))]
-pub struct Failure {
-    /// The C function, by its name in the library's header.
-    call: &'static str,
-    /// The code the library answered or set.
-    code: i128,
-    /// The library's text for the code; empty where it has none.
-    text: String,
+atomos_error::error! {
+    /// A foreign call that failed: the C function's name, the code the library
+    /// answered or set, and the text the library gives for it.
+    ///
+    /// The code is kept as every C integer type converts into it without loss,
+    /// `int` and `unsigned long` alike; the text is the library's own words,
+    /// read by the binding (`strerror_r(3)`, `ERR_error_string_n(3)`,
+    /// `zfs_error_description()`), and none where the library has none.
+    #[error("{call} failed with the code {code}{}", said(text))]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Failure {
+        /// The C function, by its name in the library's header.
+        call: &'static str,
+        /// The code the library answered or set.
+        code: i128,
+        /// The library's text for the code; empty where it has none.
+        text: String,
+    }
 }
 
 impl Failure {

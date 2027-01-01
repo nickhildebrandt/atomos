@@ -38,124 +38,126 @@ const PAIR_HEAD: usize = 16;
 /// `sizeof (nvlist_t)`: what an embedded list takes in memory.
 const LIST_HEAD: usize = 24;
 
-/// Why bytes are not a packed list.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The bytes end at `at`, before what they began.
-    #[error("the packed list ends at byte {at}, in the middle of {what}")]
-    Short {
-        /// Where the bytes end.
-        at: usize,
-        /// What was being read.
-        what: &'static str,
-    },
-    /// The header names another encoding than XDR.
-    #[error("the packed list is in encoding {0}, not XDR (1)")]
-    Encoding(u8),
-    /// The header's byte order and reserved bytes are not what libnvpair
-    /// writes on this machine: little-endian (1), then two noughts.
-    #[error("the packed list's header says {0:?} after its encoding, not [1, 0, 0]")]
-    Header([u8; 3]),
-    /// A list says another version than `NV_VERSION`.
-    #[error("a list at byte {at} is of version {version}, not 0")]
-    Version {
-        /// Where the list begins.
-        at: usize,
-        /// What it says.
-        version: i32,
-    },
-    /// A list's flags say more than the two libnvpair knows.
-    #[error(
-        "a list at byte {at} has the flags {flags:#x}, beyond NV_UNIQUE_NAME and NV_UNIQUE_NAME_TYPE"
-    )]
-    Flags {
-        /// Where the list begins.
-        at: usize,
-        /// What it says.
-        flags: u32,
-    },
-    /// A pair's type is none of `data_type_t`.
-    #[error("the pair {name:?} has the type {number}, which is none of data_type_t")]
-    Kind {
-        /// The pair.
-        name: String,
-        /// Its type's number.
-        number: i32,
-    },
-    /// A pair's number of elements is not one its type takes, or an
-    /// array's count is not its number of elements.
-    #[error("the pair {name:?} of type {kind:?} has {elements} element(s)")]
-    Elements {
-        /// The pair.
-        name: String,
-        /// Its type.
-        kind: Kind,
-        /// What it says.
-        elements: i64,
-    },
-    /// A pair's size in memory is not what its name and value take.
-    #[error(
-        "the pair {name:?} says it takes {said} bytes unpacked; its name and value take {takes}"
-    )]
-    Size {
-        /// The pair.
-        name: String,
-        /// What it says.
-        said: i64,
-        /// What it takes.
-        takes: usize,
-    },
-    /// A pair's size in the stream is not the one libnvpair writes for its
-    /// name and value (`nvs_xdr_nvp_size`), or the list's end says a size:
-    /// libnvpair's decoder passes the word over, and this reader, held to
-    /// what libnvpair writes, does not.
-    #[error("the pair at byte {at} says it takes {said} bytes packed; libnvpair writes {takes}")]
-    Streamed {
-        /// Where the pair begins.
-        at: usize,
-        /// What it says.
-        said: i64,
-        /// What libnvpair writes: nought at the list's end.
-        takes: usize,
-    },
-    /// Padding XDR writes as noughts is not.
-    #[error("the padding at byte {at} is not noughts")]
-    Padding {
-        /// Where the padding begins.
-        at: usize,
-    },
-    /// A name or string is not UTF-8, or holds a NUL.
-    #[error("the text at byte {at} is not UTF-8 without a NUL")]
-    Text {
-        /// Where the text begins.
-        at: usize,
-    },
-    /// A number does not fit the type it is read as: a boolean that is
-    /// neither 0 nor 1, a byte or a short beyond its range.
-    #[error("the value {value} at byte {at} does not fit a {kind:?}")]
-    Range {
-        /// Where the value is.
-        at: usize,
-        /// What it is.
-        value: i64,
-        /// What it is read as.
-        kind: Kind,
-    },
-    /// Lists nest deeper than libnvpair allows.
-    #[error("lists nest deeper than {DEEPEST} at byte {at}")]
-    Deep {
-        /// Where the list that is too deep begins.
-        at: usize,
-    },
-    /// A list whose names are held once holds one twice.
-    #[error("the name {name:?} is held twice in a list whose names are held once")]
-    Twice {
-        /// The name.
-        name: String,
-    },
-    /// Bytes follow the list that are not noughts.
-    #[error("{0} byte(s) follow the packed list, not all of them noughts")]
-    Trailing(usize),
+atomos_error::error! {
+    /// Why bytes are not a packed list.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The bytes end at `at`, before what they began.
+        #[error("the packed list ends at byte {at}, in the middle of {what}")]
+        Short {
+            /// Where the bytes end.
+            at: usize,
+            /// What was being read.
+            what: &'static str,
+        },
+        /// The header names another encoding than XDR.
+        #[error("the packed list is in encoding {0}, not XDR (1)")]
+        Encoding(u8),
+        /// The header's byte order and reserved bytes are not what libnvpair
+        /// writes on this machine: little-endian (1), then two noughts.
+        #[error("the packed list's header says {0:?} after its encoding, not [1, 0, 0]")]
+        Header([u8; 3]),
+        /// A list says another version than `NV_VERSION`.
+        #[error("a list at byte {at} is of version {version}, not 0")]
+        Version {
+            /// Where the list begins.
+            at: usize,
+            /// What it says.
+            version: i32,
+        },
+        /// A list's flags say more than the two libnvpair knows.
+        #[error(
+            "a list at byte {at} has the flags {flags:#x}, beyond NV_UNIQUE_NAME and NV_UNIQUE_NAME_TYPE"
+        )]
+        Flags {
+            /// Where the list begins.
+            at: usize,
+            /// What it says.
+            flags: u32,
+        },
+        /// A pair's type is none of `data_type_t`.
+        #[error("the pair {name:?} has the type {number}, which is none of data_type_t")]
+        Kind {
+            /// The pair.
+            name: String,
+            /// Its type's number.
+            number: i32,
+        },
+        /// A pair's number of elements is not one its type takes, or an
+        /// array's count is not its number of elements.
+        #[error("the pair {name:?} of type {kind:?} has {elements} element(s)")]
+        Elements {
+            /// The pair.
+            name: String,
+            /// Its type.
+            kind: Kind,
+            /// What it says.
+            elements: i64,
+        },
+        /// A pair's size in memory is not what its name and value take.
+        #[error(
+            "the pair {name:?} says it takes {said} bytes unpacked; its name and value take {takes}"
+        )]
+        Size {
+            /// The pair.
+            name: String,
+            /// What it says.
+            said: i64,
+            /// What it takes.
+            takes: usize,
+        },
+        /// A pair's size in the stream is not the one libnvpair writes for its
+        /// name and value (`nvs_xdr_nvp_size`), or the list's end says a size:
+        /// libnvpair's decoder passes the word over, and this reader, held to
+        /// what libnvpair writes, does not.
+        #[error("the pair at byte {at} says it takes {said} bytes packed; libnvpair writes {takes}")]
+        Streamed {
+            /// Where the pair begins.
+            at: usize,
+            /// What it says.
+            said: i64,
+            /// What libnvpair writes: nought at the list's end.
+            takes: usize,
+        },
+        /// Padding XDR writes as noughts is not.
+        #[error("the padding at byte {at} is not noughts")]
+        Padding {
+            /// Where the padding begins.
+            at: usize,
+        },
+        /// A name or string is not UTF-8, or holds a NUL.
+        #[error("the text at byte {at} is not UTF-8 without a NUL")]
+        Text {
+            /// Where the text begins.
+            at: usize,
+        },
+        /// A number does not fit the type it is read as: a boolean that is
+        /// neither 0 nor 1, a byte or a short beyond its range.
+        #[error("the value {value} at byte {at} does not fit a {kind:?}")]
+        Range {
+            /// Where the value is.
+            at: usize,
+            /// What it is.
+            value: i64,
+            /// What it is read as.
+            kind: Kind,
+        },
+        /// Lists nest deeper than libnvpair allows.
+        #[error("lists nest deeper than {DEEPEST} at byte {at}")]
+        Deep {
+            /// Where the list that is too deep begins.
+            at: usize,
+        },
+        /// A list whose names are held once holds one twice.
+        #[error("the name {name:?} is held twice in a list whose names are held once")]
+        Twice {
+            /// The name.
+            name: String,
+        },
+        /// Bytes follow the list that are not noughts.
+        #[error("{0} byte(s) follow the packed list, not all of them noughts")]
+        Trailing(usize),
+    }
 }
 
 /// The list `bytes` hold, packed in XDR as `nvlist_pack(3)` packs it.
@@ -188,18 +190,20 @@ pub fn read(bytes: &[u8]) -> Result<NvList, Malformed> {
     }
 }
 
-/// Why a list cannot be packed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unencodable {
-    /// A name or a string holds a NUL, which C reads as its end.
-    #[error("{0:?} holds a NUL")]
-    Nul(String),
-    /// Lists nest deeper than libnvpair allows.
-    #[error("lists nest deeper than {DEEPEST}")]
-    Deep,
-    /// A pair, or the list, is larger than `INT32_MAX` bytes.
-    #[error("the pair {0:?} is larger than libnvpair packs")]
-    Large(String),
+atomos_error::error! {
+    /// Why a list cannot be packed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unencodable {
+        /// A name or a string holds a NUL, which C reads as its end.
+        #[error("{0:?} holds a NUL")]
+        Nul(String),
+        /// Lists nest deeper than libnvpair allows.
+        #[error("lists nest deeper than {DEEPEST}")]
+        Deep,
+        /// A pair, or the list, is larger than `INT32_MAX` bytes.
+        #[error("the pair {0:?} is larger than libnvpair packs")]
+        Large(String),
+    }
 }
 
 impl NvList {

@@ -9,12 +9,14 @@
 
 use std::ffi::{CStr, CString};
 
-/// A text that holds a NUL, which C would end the string at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the text holds a NUL at byte {offset}, where a C string would end")]
-pub struct InteriorNul {
-    /// The byte the first NUL is at, counted from zero.
-    offset: usize,
+atomos_error::error! {
+    /// A text that holds a NUL, which C would end the string at.
+    #[error("the text holds a NUL at byte {offset}, where a C string would end")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct InteriorNul {
+        /// The byte the first NUL is at, counted from zero.
+        offset: usize,
+    }
 }
 
 impl InteriorNul {
@@ -25,12 +27,14 @@ impl InteriorNul {
     }
 }
 
-/// A C string that is not UTF-8.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the C string is not UTF-8 from byte {offset}")]
-pub struct NotUtf8 {
-    /// The first byte that is no part of a character, counted from zero.
-    offset: usize,
+atomos_error::error! {
+    /// A C string that is not UTF-8.
+    #[error("the C string is not UTF-8 from byte {offset}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NotUtf8 {
+        /// The first byte that is no part of a character, counted from zero.
+        offset: usize,
+    }
 }
 
 impl NotUtf8 {

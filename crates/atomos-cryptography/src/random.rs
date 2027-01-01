@@ -18,12 +18,14 @@
 
 use crate::policy::keys::{Algorithm, KeyKind};
 
-/// The machine produced no randomness.
-#[derive(Debug, thiserror::Error)]
-#[error("this machine would not produce randomness: {why}")]
-pub struct Unavailable {
-    /// What OpenSSL said.
-    pub why: crate::Refused,
+atomos_error::error! {
+    /// The machine produced no randomness.
+    #[error("this machine would not produce randomness: {why}")]
+    #[derive(Debug)]
+    pub struct Unavailable {
+        /// What OpenSSL said.
+        pub why: crate::Refused,
+    }
 }
 
 /// `bytes` filled with randomness for what is to stay secret, in their place:
@@ -37,32 +39,34 @@ pub fn private(bytes: &mut [u8]) -> Result<(), Unavailable> {
     atomos_openssl::rand::rand_priv_bytes(bytes).map_err(|why| Unavailable { why: why.into() })
 }
 
-/// A key not made: its kind's keys are of another algorithm, or the
-/// machine produced no randomness.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// The register makes the kind's keys of another algorithm than the
-    /// generator asked makes.
-    #[error("{kind} is not made as {asked}")]
-    Kind {
-        /// The kind.
-        kind: KeyKind,
-        /// What the generator makes, as a person reads it.
-        asked: &'static str,
-    },
-    /// The register derives the kind's keys from another's, or a program
-    /// that holds them makes them ([`KeyKind::is_made`]).
-    #[error(
-        "{kind} is not made by atomos's generators: the register says it is {}",
-        .kind.row().origin
-    )]
-    Origin {
-        /// The kind.
-        kind: KeyKind,
-    },
-    /// The machine produced no randomness.
-    #[error(transparent)]
-    Unavailable(#[from] Unavailable),
+atomos_error::error! {
+    /// A key not made: its kind's keys are of another algorithm, or the
+    /// machine produced no randomness.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// The register makes the kind's keys of another algorithm than the
+        /// generator asked makes.
+        #[error("{kind} is not made as {asked}")]
+        Kind {
+            /// The kind.
+            kind: KeyKind,
+            /// What the generator makes, as a person reads it.
+            asked: &'static str,
+        },
+        /// The register derives the kind's keys from another's, or a program
+        /// that holds them makes them ([`KeyKind::is_made`]).
+        #[error(
+            "{kind} is not made by atomos's generators: the register says it is {}",
+            kind.row().origin
+        )]
+        Origin {
+            /// The kind.
+            kind: KeyKind,
+        },
+        /// The machine produced no randomness.
+        #[error(transparent)]
+        Unavailable(#[from] Unavailable),
+    }
 }
 
 /// A symmetric key nobody has seen, of the kind of the register `kind` is

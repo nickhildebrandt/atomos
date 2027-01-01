@@ -77,40 +77,44 @@ pub enum Found {
     Unheld,
 }
 
-/// Why an answer is none the service gives.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It is of another signature.
-    #[error("{FIND} answered ({given}), not (basbas)")]
-    Signature {
-        /// The signature it was of.
-        given: String,
-    },
-    /// It holds more names, or longer ones, than an answer holds.
-    #[error("{FIND} answered {what} past its bound of {bound}")]
-    Bound {
-        /// What was too many or too long.
-        what: &'static str,
-        /// The bound.
-        bound: usize,
-    },
-    /// It says the folder is not held, and names found or closed in it.
-    #[error("{FIND} answered names found or closed in a folder it does not hold")]
-    Unheld,
+atomos_error::error! {
+    /// Why an answer is none the service gives.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It is of another signature.
+        #[error("{FIND} answered ({given}), not (basbas)")]
+        Signature {
+            /// The signature it was of.
+            given: String,
+        },
+        /// It holds more names, or longer ones, than an answer holds.
+        #[error("{FIND} answered {what} past its bound of {bound}")]
+        Bound {
+            /// What was too many or too long.
+            what: &'static str,
+            /// The bound.
+            bound: usize,
+        },
+        /// It says the folder is not held, and names found or closed in it.
+        #[error("{FIND} answered names found or closed in a folder it does not hold")]
+        Unheld,
+    }
 }
 
-/// Why the index could not be asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The call could not be made.
-    #[error("the call of {FIND} could not be made")]
-    Unmade(#[from] Unmade),
-    /// The bus, or the service, failed or refused it.
-    #[error("{NAME} was not asked, or refused")]
-    Bus(#[from] connection::Error),
-    /// The answer is none the service gives.
-    #[error("{NAME} answered what is no answer of its")]
-    Malformed(#[from] Malformed),
+atomos_error::error! {
+    /// Why the index could not be asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The call could not be made.
+        #[error("the call of {FIND} could not be made")]
+        Unmade(#[from] Unmade),
+        /// The bus, or the service, failed or refused it.
+        #[error("{NAME} was not asked, or refused")]
+        Bus(#[from] connection::Error),
+        /// The answer is none the service gives.
+        #[error("{NAME} answered what is no answer of its")]
+        Malformed(#[from] Malformed),
+    }
 }
 
 /// The call that asks `find` of the service.

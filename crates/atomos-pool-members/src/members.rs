@@ -74,14 +74,16 @@ pub struct Listed {
     pub transport: Transport,
 }
 
-/// Why the list is no list a pool is created on.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line that is not a member, its partition's GUID and its transport,
-    /// one of a member or a GUID listed already, or a last line without its
-    /// end.
-    #[error("{0:?} is no member, its partition's GUID and what carries its disk, listed once")]
-    Line(String),
+atomos_error::error! {
+    /// Why the list is no list a pool is created on.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line that is not a member, its partition's GUID and its transport,
+        /// one of a member or a GUID listed already, or a last line without its
+        /// end.
+        #[error("{0:?} is no member, its partition's GUID and what carries its disk, listed once")]
+        Line(String),
+    }
 }
 
 /// The members `text` lists, in its order.

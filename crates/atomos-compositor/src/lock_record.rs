@@ -261,38 +261,40 @@ pub fn handed(
     }
 }
 
-/// Why the lock's record could not be kept: the compositor does not run.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkept {
-    /// The first start's record could not be made, or sent to the store of
-    /// a unit that keeps one.
-    #[error(
-        "the lock's record could not be kept at {socket}; the session is not served without it"
-    )]
-    Stored {
-        /// systemd's socket, as `NOTIFY_SOCKET` named it.
-        socket: String,
-        /// What failed.
-        #[source]
-        error: io::Error,
-    },
-    /// The record systemd handed back could not be taken: no change of the
-    /// lock could be written to it.
-    #[error(
-        "the lock's record systemd handed back could not be taken; the session is not served without it"
-    )]
-    Taken(#[source] atomos_journal::notify::NotTaken),
-    /// The record was handed to a compositor the kernel started dumpable:
-    /// another process of the person's could have written it, or kept it
-    /// open for writing, before the compositor made itself undumpable. In
-    /// doubt; and no state it is left in could be trusted from here on.
-    #[error(
-        "the lock's record systemd handed back is in doubt: the compositor was started dumpable, \
-         its program readable by its person's other processes, which could reach the record \
-         before it made itself undumpable (atomos lays the program executable alone, 0711); \
-         the session is not served without it"
-    )]
-    Exposed,
+atomos_error::error! {
+    /// Why the lock's record could not be kept: the compositor does not run.
+    #[derive(Debug)]
+    pub enum Unkept {
+        /// The first start's record could not be made, or sent to the store of
+        /// a unit that keeps one.
+        #[error(
+            "the lock's record could not be kept at {socket}; the session is not served without it"
+        )]
+        Stored {
+            /// systemd's socket, as `NOTIFY_SOCKET` named it.
+            socket: String,
+            /// What failed.
+            #[source]
+            error: io::Error,
+        },
+        /// The record systemd handed back could not be taken: no change of the
+        /// lock could be written to it.
+        #[error(
+            "the lock's record systemd handed back could not be taken; the session is not served without it"
+        )]
+        Taken(#[source] atomos_journal::notify::NotTaken),
+        /// The record was handed to a compositor the kernel started dumpable:
+        /// another process of the person's could have written it, or kept it
+        /// open for writing, before the compositor made itself undumpable. In
+        /// doubt; and no state it is left in could be trusted from here on.
+        #[error(
+            "the lock's record systemd handed back is in doubt: the compositor was started dumpable, \
+             its program readable by its person's other processes, which could reach the record \
+             before it made itself undumpable (atomos lays the program executable alone, 0711); \
+             the session is not served without it"
+        )]
+        Exposed,
+    }
 }
 
 /// The record as the compositor keeps it.

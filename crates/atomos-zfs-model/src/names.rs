@@ -38,60 +38,62 @@ pub const MOST_PROPERTY: usize = 255;
 /// (8192) less its NUL (`zfs_check_userprops()`).
 pub const MOST_VALUE: usize = 8191;
 
-/// Why a name was refused, as `namecheck_err_t` (`zfs_namecheck.h`) names
-/// the reasons.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// Longer than its most (`NAME_ERR_TOOLONG`).
-    #[error("{name:?} is {length} bytes, longer than the {most} ZFS takes")]
-    Long {
-        /// The name.
-        name: String,
-        /// Its length.
-        length: usize,
-        /// Its most.
-        most: usize,
-    },
-    /// A component, or the whole, is empty (`NAME_ERR_EMPTY_COMPONENT`),
-    /// or begins or ends with a slash (`NAME_ERR_LEADING_SLASH`,
-    /// `NAME_ERR_TRAILING_SLASH`).
-    #[error("{name:?} has an empty component")]
-    Empty {
-        /// The name.
-        name: String,
-    },
-    /// A character ZFS does not take in it (`NAME_ERR_INVALCHAR`).
-    #[error("{name:?} holds {character:?}, which ZFS does not take there")]
-    Character {
-        /// The name.
-        name: String,
-        /// The character.
-        character: char,
-    },
-    /// A component that is `.` or `..` (`NAME_ERR_SELF_REF`,
-    /// `NAME_ERR_PARENT_REF`).
-    #[error("{name:?} has a component that is . or ..")]
-    Relative {
-        /// The name.
-        name: String,
-    },
-    /// Nested deeper than ZFS takes.
-    #[error("{name:?} is nested deeper than the {MOST_NESTING} levels ZFS takes")]
-    Deep {
-        /// The name.
-        name: String,
-    },
-    /// Not of its kind: a snapshot's name without one `@`, a bookmark's
-    /// without one `#`, a dataset's with either (`NAME_ERR_NO_AT`,
-    /// `NAME_ERR_NO_POUND`, `NAME_ERR_MULTIPLE_DELIMITERS`), or a user
-    /// property's without a `:`.
-    #[error("{name:?} is no {kind}'s name")]
-    Kind {
-        /// The name.
-        name: String,
-        /// What it was to name.
-        kind: &'static str,
-    },
+atomos_error::error! {
+    /// Why a name was refused, as `namecheck_err_t` (`zfs_namecheck.h`) names
+    /// the reasons.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// Longer than its most (`NAME_ERR_TOOLONG`).
+        #[error("{name:?} is {length} bytes, longer than the {most} ZFS takes")]
+        Long {
+            /// The name.
+            name: String,
+            /// Its length.
+            length: usize,
+            /// Its most.
+            most: usize,
+        },
+        /// A component, or the whole, is empty (`NAME_ERR_EMPTY_COMPONENT`),
+        /// or begins or ends with a slash (`NAME_ERR_LEADING_SLASH`,
+        /// `NAME_ERR_TRAILING_SLASH`).
+        #[error("{name:?} has an empty component")]
+        Empty {
+            /// The name.
+            name: String,
+        },
+        /// A character ZFS does not take in it (`NAME_ERR_INVALCHAR`).
+        #[error("{name:?} holds {character:?}, which ZFS does not take there")]
+        Character {
+            /// The name.
+            name: String,
+            /// The character.
+            character: char,
+        },
+        /// A component that is `.` or `..` (`NAME_ERR_SELF_REF`,
+        /// `NAME_ERR_PARENT_REF`).
+        #[error("{name:?} has a component that is . or ..")]
+        Relative {
+            /// The name.
+            name: String,
+        },
+        /// Nested deeper than ZFS takes.
+        #[error("{name:?} is nested deeper than the {MOST_NESTING} levels ZFS takes")]
+        Deep {
+            /// The name.
+            name: String,
+        },
+        /// Not of its kind: a snapshot's name without one `@`, a bookmark's
+        /// without one `#`, a dataset's with either (`NAME_ERR_NO_AT`,
+        /// `NAME_ERR_NO_POUND`, `NAME_ERR_MULTIPLE_DELIMITERS`), or a user
+        /// property's without a `:`.
+        #[error("{name:?} is no {kind}'s name")]
+        Kind {
+            /// The name.
+            name: String,
+            /// What it was to name.
+            kind: &'static str,
+        },
+    }
 }
 
 /// Whether ZFS takes `character` in a component (`valid_char()`).

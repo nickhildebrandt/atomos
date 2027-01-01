@@ -313,47 +313,49 @@ pub fn layers<C>(nodes: &[Node<C>]) -> Vec<&Layer<C>> {
     out
 }
 
-/// Why a layer stack was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No XML the reader takes.
-    #[error("the layer stack is no XML the reader takes")]
-    Xml(#[from] atomos_xml::Error),
-    /// No `<image>` holding one `<stack>`.
-    #[error("the layer stack's root is no `<image>` holding one `<stack>`")]
-    Root,
-    /// An attribute a layer or a stack must have, missing.
-    #[error("the layer stack's `<{element}>` lacks its `{attribute}`")]
-    Missing {
-        /// The element.
-        element: &'static str,
-        /// The attribute.
-        attribute: &'static str,
-    },
-    /// An attribute's value out of what it may be.
-    #[error("the layer stack's `<{element}>` says {attribute}={value:?}, which {why}")]
-    Value {
-        /// The element.
-        element: &'static str,
-        /// The attribute.
-        attribute: String,
-        /// What it says, cut to a hundred characters.
-        value: String,
-        /// What it may be.
-        why: &'static str,
-    },
-    /// More layers and groups than the limit.
-    #[error("the layer stack holds more than the {limit} layers and groups it may")]
-    Layers {
-        /// The bound.
-        limit: usize,
-    },
-    /// A layer of more parameters than it may carry.
-    #[error("the layer stack's `<layer>` carries more than the {limit} parameters it may")]
-    Parameters {
-        /// The bound.
-        limit: usize,
-    },
+atomos_error::error! {
+    /// Why a layer stack was refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No XML the reader takes.
+        #[error("the layer stack is no XML the reader takes")]
+        Xml(#[from] atomos_xml::Error),
+        /// No `<image>` holding one `<stack>`.
+        #[error("the layer stack's root is no `<image>` holding one `<stack>`")]
+        Root,
+        /// An attribute a layer or a stack must have, missing.
+        #[error("the layer stack's `<{element}>` lacks its `{attribute}`")]
+        Missing {
+            /// The element.
+            element: &'static str,
+            /// The attribute.
+            attribute: &'static str,
+        },
+        /// An attribute's value out of what it may be.
+        #[error("the layer stack's `<{element}>` says {attribute}={value:?}, which {why}")]
+        Value {
+            /// The element.
+            element: &'static str,
+            /// The attribute.
+            attribute: String,
+            /// What it says, cut to a hundred characters.
+            value: String,
+            /// What it may be.
+            why: &'static str,
+        },
+        /// More layers and groups than the limit.
+        #[error("the layer stack holds more than the {limit} layers and groups it may")]
+        Layers {
+            /// The bound.
+            limit: usize,
+        },
+        /// A layer of more parameters than it may carry.
+        #[error("the layer stack's `<layer>` carries more than the {limit} parameters it may")]
+        Parameters {
+            /// The bound.
+            limit: usize,
+        },
+    }
 }
 
 /// The refusal of `value` of `attribute` on `element`, which `why`.

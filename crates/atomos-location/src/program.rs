@@ -134,35 +134,37 @@ impl Places {
     }
 }
 
-/// Why a keyed service has no key to be asked with. Never said with what
-/// the credential holds.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkeyed {
-    /// systemd handed the unit no credentials.
-    #[error(
-        "the service is asked with a key, and systemd handed no credential {}",
-        crate::CREDENTIAL
-    )]
-    Unhanded,
-    /// The credential could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The credential's file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: atomos_secret::credential::Error,
-    },
-    /// The credential is no key a URL's query carries as it is.
-    #[error(
-        "{} is no key a service is asked with: letters, digits, - and _ alone, at most {KEY} \
-         of them",
-        path.display()
-    )]
-    Unusable {
-        /// The credential's file.
-        path: PathBuf,
-    },
+atomos_error::error! {
+    /// Why a keyed service has no key to be asked with. Never said with what
+    /// the credential holds.
+    #[derive(Debug)]
+    pub enum Unkeyed {
+        /// systemd handed the unit no credentials.
+        #[error(
+            "the service is asked with a key, and systemd handed no credential {}",
+            crate::CREDENTIAL
+        )]
+        Unhanded,
+        /// The credential could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The credential's file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: atomos_secret::credential::Error,
+        },
+        /// The credential is no key a URL's query carries as it is.
+        #[error(
+            "{} is no key a service is asked with: letters, digits, - and _ alone, at most {KEY} \
+             of them",
+            path.display()
+        )]
+        Unusable {
+            /// The credential's file.
+            path: PathBuf,
+        },
+    }
 }
 
 /// The key a keyed service is asked with: the credential
@@ -396,25 +398,27 @@ fn info() -> Info {
     Info::of("atomos-location", &[interface::DEFINITION])
 }
 
-/// Why the loop ended before its idle time.
-#[derive(Debug, thiserror::Error)]
-pub enum Stopped {
-    /// The pipe a lookup wakes the loop by could not be made.
-    #[error("the pipe a lookup wakes it by could not be made")]
-    Pipe(#[source] std::io::Error),
-    /// The socket could not be made not to wait.
-    #[error("the socket could not be made not to wait")]
-    Blocking(#[source] std::io::Error),
-    /// The offset could not be moved on to the hour and kept.
-    #[error("the offset could not be moved on")]
-    Moved(#[source] std::io::Error),
-    /// The wait for the socket, the pipe and the connections failed.
-    #[error("the wait for its socket failed")]
-    Wait(#[source] atomos_syscall_process::Errno),
-    /// The loop that accepts the socket's connections could not be made,
-    /// or its look failed.
-    #[error("the accepting of its socket failed")]
-    Accept(#[source] atomos_serving::Error),
+atomos_error::error! {
+    /// Why the loop ended before its idle time.
+    #[derive(Debug)]
+    pub enum Stopped {
+        /// The pipe a lookup wakes the loop by could not be made.
+        #[error("the pipe a lookup wakes it by could not be made")]
+        Pipe(#[source] std::io::Error),
+        /// The socket could not be made not to wait.
+        #[error("the socket could not be made not to wait")]
+        Blocking(#[source] std::io::Error),
+        /// The offset could not be moved on to the hour and kept.
+        #[error("the offset could not be moved on")]
+        Moved(#[source] std::io::Error),
+        /// The wait for the socket, the pipe and the connections failed.
+        #[error("the wait for its socket failed")]
+        Wait(#[source] atomos_syscall_process::Errno),
+        /// The loop that accepts the socket's connections could not be made,
+        /// or its look failed.
+        #[error("the accepting of its socket failed")]
+        Accept(#[source] atomos_serving::Error),
+    }
 }
 
 /// Serve `listener` with `service` until nobody has asked for the idle

@@ -35,9 +35,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use anyhow::{Context as _, Error, anyhow};
 use atomos_config::expectations::wire::Pulling;
 use atomos_config::schema::backup::pulled_claim;
+use atomos_error::{Context as _, Error};
 use atomos_syscall::event::{EventfdFlags, eventfd};
 
 use super::lending::DaemonLine;
@@ -524,11 +524,11 @@ fn together<T>(came: Result<T, Error>, asked: Result<(), Error>) -> Result<T, Er
     match (came, asked) {
         (came, Ok(())) => came,
         (Ok(_), Err(hub)) => Err(hub),
-        (Err(machine), Err(hub)) => Err(anyhow!(
+        (Err(machine), Err(hub)) => Err(Error::message(format!(
             "{}\nand {}",
             atomos_error::said(machine.as_ref()),
             atomos_error::said(hub.as_ref())
-        )),
+        ))),
     }
 }
 
@@ -683,8 +683,8 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
-    use anyhow::Error;
     use atomos_config::expectations::wire::Pulling;
+    use atomos_error::Error;
     use atomos_testkit::timeout::Timeout;
 
     use super::super::lending::tests::{StandIn as StandInQemu, heard, say};
@@ -769,7 +769,9 @@ mod tests {
             loop {
                 self.watched.fetch_add(1, Ordering::SeqCst);
                 if self.halted {
-                    anyhow::bail!("keeper halted before {waiting_for}");
+                    return Err(Error::message(format!(
+                        "keeper halted before {waiting_for}"
+                    )));
                 }
                 self.read();
                 if enough(&self.said) {
@@ -793,7 +795,7 @@ mod tests {
     impl Line for Daemon {
         fn said(&mut self) -> Result<String, Error> {
             if let Some(torn) = self.torn {
-                anyhow::bail!("{torn}");
+                return Err(Error::message(torn.to_string()));
             }
             Ok(self.said.clone())
         }
@@ -801,7 +803,7 @@ mod tests {
         fn tell(&mut self, line: &str) -> Result<(), Error> {
             if self.refuses > 0 {
                 self.refuses -= 1;
-                anyhow::bail!("no line to its daemon yet");
+                return Err(Error::message("no line to its daemon yet"));
             }
             self.asked.fetch_add(1, Ordering::SeqCst);
             assert!(!self.breaks, "the hub's line broke");
@@ -831,7 +833,9 @@ mod tests {
             enough: &mut dyn FnMut(&str) -> bool,
         ) -> Result<String, Error> {
             self.watching(waiting_for, patience, enough)?
-                .ok_or_else(|| anyhow::anyhow!("keeper did not get as far as {waiting_for}"))
+                .ok_or_else(|| {
+                    Error::message(format!("keeper did not get as far as {waiting_for}"))
+                })
         }
     }
 
@@ -1434,8 +1438,8 @@ mod tests {
         // Each said with the causes under it.
         assert_eq!(
             together(
-                Err::<(), _>(anyhow::anyhow!("no answer in 30 s").context("files did not answer")),
-                Err(anyhow::anyhow!("power off").context("the hub keeper"))
+                Err::<(), _>(Error::message("no answer in 30 s").context("files did not answer")),
+                Err(Error::message("power off").context("the hub keeper"))
             )
             .expect_err("both")
             .to_string(),

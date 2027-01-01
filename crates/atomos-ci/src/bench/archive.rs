@@ -60,15 +60,17 @@ const ARCHIVE: &str = "deb.debian.org";
 /// The most a request's head may be: an address and a few headers.
 const HEAD: u64 = 64 * 1024;
 
-/// Why the archive could not be served.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The loopback refused a socket, or its address.
-    #[error("the bench's archive could not listen on the loopback")]
-    Unbound(#[source] std::io::Error),
-    /// Its directory could not be made.
-    #[error("{} could not be made for the bench's archive", .0.display())]
-    Unmade(PathBuf, #[source] std::io::Error),
+atomos_error::error! {
+    /// Why the archive could not be served.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The loopback refused a socket, or its address.
+        #[error("the bench's archive could not listen on the loopback")]
+        Unbound(#[source] std::io::Error),
+        /// Its directory could not be made.
+        #[error("{} could not be made for the bench's archive", .0.display())]
+        Unmade(PathBuf, #[source] std::io::Error),
+    }
 }
 
 /// The archive served on the loopback while it lives; taken down when it

@@ -27,49 +27,51 @@ use atomos_debian::paragraph::Writer;
 use atomos_error::said;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
-/// Why a package could not be written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A path a tar header cannot hold.
-    #[error(
-        "{path}: a path ustar cannot hold, longer than 255 bytes or with no place to divide it"
-    )]
-    LongPath {
-        /// The path.
-        path: String,
-    },
-    /// A link whose target a tar header cannot hold.
-    #[error("{path}: a link to {target}, longer than the 100 bytes ustar holds")]
-    LongTarget {
-        /// The link.
-        path: String,
-        /// What it names.
-        target: String,
-    },
-    /// A hard link, which a package of atomos's carries as the file it names.
-    #[error("{path}: a hard link, which a package atomos builds does not carry")]
-    HardLink {
-        /// The link.
-        path: String,
-    },
-    /// The tar writer refused an entry for another reason than its path's
-    /// or its link's length: a date past what ustar holds.
-    #[error("a tar of the package: {0}")]
-    Archive(String),
-    /// OpenSSL could not make the MD5 `md5sums` lists.
-    #[error("the MD5 of a file, for md5sums: {0}")]
-    Digest(String),
-    /// A field of the control file that would break the file.
-    #[error(
-        "{field}: {value:?} is nothing, or does not read back as itself: a line break in it, or \
-         white space at either end"
-    )]
-    Field {
-        /// The field.
-        field: &'static str,
-        /// What it was given.
-        value: String,
-    },
+atomos_error::error! {
+    /// Why a package could not be written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A path a tar header cannot hold.
+        #[error(
+            "{path}: a path ustar cannot hold, longer than 255 bytes or with no place to divide it"
+        )]
+        LongPath {
+            /// The path.
+            path: String,
+        },
+        /// A link whose target a tar header cannot hold.
+        #[error("{path}: a link to {target}, longer than the 100 bytes ustar holds")]
+        LongTarget {
+            /// The link.
+            path: String,
+            /// What it names.
+            target: String,
+        },
+        /// A hard link, which a package of atomos's carries as the file it names.
+        #[error("{path}: a hard link, which a package atomos builds does not carry")]
+        HardLink {
+            /// The link.
+            path: String,
+        },
+        /// The tar writer refused an entry for another reason than its path's
+        /// or its link's length: a date past what ustar holds.
+        #[error("a tar of the package: {0}")]
+        Archive(String),
+        /// OpenSSL could not make the MD5 `md5sums` lists.
+        #[error("the MD5 of a file, for md5sums: {0}")]
+        Digest(String),
+        /// A field of the control file that would break the file.
+        #[error(
+            "{field}: {value:?} is nothing, or does not read back as itself: a line break in it, or \
+             white space at either end"
+        )]
+        Field {
+            /// The field.
+            field: &'static str,
+            /// What it was given.
+            value: String,
+        },
+    }
 }
 
 /// What a package says of itself: its control file's fields.

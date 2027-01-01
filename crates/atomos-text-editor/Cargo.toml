@@ -94,7 +94,6 @@ jiff = { workspace = true }
 # The documents: GtkSourceView's buffer, view, map, search, loading,
 # saving, printing and style schemes.
 sourceview5 = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one launcher of D-Bus activation, which the tests ask the app by

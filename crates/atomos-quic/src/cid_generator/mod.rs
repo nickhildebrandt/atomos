@@ -30,25 +30,29 @@ const _: () = assert!(mac::LENGTH >= TAG);
 /// The length of every ID the generator issues.
 pub(crate) const LENGTH: usize = NONCE + TAG;
 
-/// The connection ID was not issued by this endpoint.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the connection ID was not issued by this endpoint")]
-pub struct InvalidCid;
+atomos_error::error! {
+    /// The connection ID was not issued by this endpoint.
+    #[error("the connection ID was not issued by this endpoint")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct InvalidCid;
+}
 
-/// No connection ID could be made: the machine produced no randomness,
-/// OpenSSL would not compute the MAC, or the ID drawn is one the endpoint
-/// routes already.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// No randomness.
-    #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
-    /// No MAC.
-    #[error(transparent)]
-    Unsigned(#[from] mac::Refused),
-    /// The ID drawn is one the endpoint routes already.
-    #[error("the connection ID drawn is one the endpoint routes already")]
-    Taken,
+atomos_error::error! {
+    /// No connection ID could be made: the machine produced no randomness,
+    /// OpenSSL would not compute the MAC, or the ID drawn is one the endpoint
+    /// routes already.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// No randomness.
+        #[error(transparent)]
+        Unrandom(#[from] random::Unavailable),
+        /// No MAC.
+        #[error(transparent)]
+        Unsigned(#[from] mac::Refused),
+        /// The ID drawn is one the endpoint routes already.
+        #[error("the connection ID drawn is one the endpoint routes already")]
+        Taken,
+    }
 }
 
 /// The generator of an endpoint's own connection IDs.

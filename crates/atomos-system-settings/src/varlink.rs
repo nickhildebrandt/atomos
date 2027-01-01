@@ -39,31 +39,33 @@ pub const LIMIT: usize = 1024 * 1024;
 /// How much is read at a time.
 const CHUNK: usize = 16 * 1024;
 
-/// Why a call failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket could not be reached, read or written.
-    #[error("the service's socket failed")]
-    Socket(#[source] glib::Error),
-    /// The service ended the connection before its reply ended.
-    #[error("the service ended the connection")]
-    Ended,
-    /// A reply longer than [`LIMIT`], or more sent ahead of being read
-    /// than the framer holds.
-    #[error("the service's replies break their bounds")]
-    Framing(#[from] framer::Error),
-    /// What came is no reply.
-    #[error("the service's reply breaks the protocol")]
-    Protocol(#[from] message::Error),
-    /// The service sent a call where a reply belongs.
-    #[error("the service sent a call where a reply belongs")]
-    NoReply,
-    /// The service answered with an error.
-    #[error("the service answered {0}")]
-    Failed(String),
-    /// The service did not answer within the deadline.
-    #[error("the service did not answer within {0:?}")]
-    Silent(std::time::Duration),
+atomos_error::error! {
+    /// Why a call failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket could not be reached, read or written.
+        #[error("the service's socket failed")]
+        Socket(#[source] glib::Error),
+        /// The service ended the connection before its reply ended.
+        #[error("the service ended the connection")]
+        Ended,
+        /// A reply longer than [`LIMIT`], or more sent ahead of being read
+        /// than the framer holds.
+        #[error("the service's replies break their bounds")]
+        Framing(#[from] framer::Error),
+        /// What came is no reply.
+        #[error("the service's reply breaks the protocol")]
+        Protocol(#[from] message::Error),
+        /// The service sent a call where a reply belongs.
+        #[error("the service sent a call where a reply belongs")]
+        NoReply,
+        /// The service answered with an error.
+        #[error("the service answered {0}")]
+        Failed(String),
+        /// The service did not answer within the deadline.
+        #[error("the service did not answer within {0:?}")]
+        Silent(std::time::Duration),
+    }
 }
 
 impl Error {

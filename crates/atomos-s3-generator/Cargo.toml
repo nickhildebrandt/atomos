@@ -29,6 +29,7 @@ version = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 [dependencies]
 # The model held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 atomos-hexadecimal = { workspace = true }
 atomos-json = { workspace = true }
 # A pinned file's address read by the one reader of URI references (RFC
@@ -47,11 +48,8 @@ quote = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # The generated tokens read as a file, for prettyplease.
 syn = { features = ["full", "parsing"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said with every cause under it, as every test says one.
-atomos-error = { workspace = true }
 # Each golden file held to what the generator writes, or written where the
 # run blesses: the one compare-or-bless (§5d rule 32).
 atomos-testkit = { workspace = true }

@@ -233,83 +233,85 @@ impl Origin {
     }
 }
 
-/// Why a manifest declares no origin that can be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The manifest is no TOML: the first refusal of TOML's grammar, by its
-    /// line, as this crate's reader of a manifest says it. A number out of
-    /// its range is none: the document keeps it as written, and §5's rule
-    /// of manifests refuses it.
-    #[error("is not read as a manifest")]
-    Toml(#[source] crate::Error),
-    /// The manifest has no `[package.metadata.atomos.origin]`.
-    #[error(
-        "declares no [{TABLE}]: every crate says what it is (own, adopted, ported, studied or generated)"
-    )]
-    Absent,
-    /// A key of the declaration is not a table where one is asked, or a
-    /// field is not a string.
-    #[error("{key} is {what}")]
-    Shape {
-        /// The key, as a path from the manifest's top.
-        key: String,
-        /// What it should be.
-        what: &'static str,
-    },
-    /// A key the declaration does not have.
-    #[error("{key} is no key of [{TABLE}]{beneath}: it has {known}")]
-    Unknown {
-        /// The key.
-        key: String,
-        /// Which table of the declaration it is in.
-        beneath: &'static str,
-        /// The keys that table has.
-        known: &'static str,
-    },
-    /// A field the kind asks for is not there.
-    #[error("{key} is missing: {why}")]
-    Missing {
-        /// The key.
-        key: String,
-        /// Why the kind asks for it.
-        why: &'static str,
-    },
-    /// A field the kind does not take.
-    #[error("{key} is no field of {kind} code: {why}")]
-    Unwanted {
-        /// The key.
-        key: String,
-        /// The kind.
-        kind: Kind,
-        /// Why it does not take it.
-        why: &'static str,
-    },
-    /// The kind is none of the five.
-    #[error("kind {0:?} is none of own, adopted, ported, studied and generated")]
-    Kind(String),
-    /// A value is out of its form.
-    #[error("{key} = {value:?} {why}")]
-    Malformed {
-        /// The key.
-        key: String,
-        /// Its value.
-        value: String,
-        /// What its form is.
-        why: &'static str,
-    },
-    /// A crates.io upstream followed at a release before the one taken.
-    #[error("{name} follows {follows}, before the {version} it was taken from")]
-    Behind {
-        /// The upstream.
-        name: String,
-        /// The release taken.
-        version: String,
-        /// The release followed.
-        follows: String,
-    },
-    /// Two upstreams of one name.
-    #[error("{0} is declared twice")]
-    Twice(String),
+atomos_error::error! {
+    /// Why a manifest declares no origin that can be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The manifest is no TOML: the first refusal of TOML's grammar, by its
+        /// line, as this crate's reader of a manifest says it. A number out of
+        /// its range is none: the document keeps it as written, and §5's rule
+        /// of manifests refuses it.
+        #[error("is not read as a manifest")]
+        Toml(#[source] crate::Error),
+        /// The manifest has no `[package.metadata.atomos.origin]`.
+        #[error(
+            "declares no [{TABLE}]: every crate says what it is (own, adopted, ported, studied or generated)"
+        )]
+        Absent,
+        /// A key of the declaration is not a table where one is asked, or a
+        /// field is not a string.
+        #[error("{key} is {what}")]
+        Shape {
+            /// The key, as a path from the manifest's top.
+            key: String,
+            /// What it should be.
+            what: &'static str,
+        },
+        /// A key the declaration does not have.
+        #[error("{key} is no key of [{TABLE}]{beneath}: it has {known}")]
+        Unknown {
+            /// The key.
+            key: String,
+            /// Which table of the declaration it is in.
+            beneath: &'static str,
+            /// The keys that table has.
+            known: &'static str,
+        },
+        /// A field the kind asks for is not there.
+        #[error("{key} is missing: {why}")]
+        Missing {
+            /// The key.
+            key: String,
+            /// Why the kind asks for it.
+            why: &'static str,
+        },
+        /// A field the kind does not take.
+        #[error("{key} is no field of {kind} code: {why}")]
+        Unwanted {
+            /// The key.
+            key: String,
+            /// The kind.
+            kind: Kind,
+            /// Why it does not take it.
+            why: &'static str,
+        },
+        /// The kind is none of the five.
+        #[error("kind {0:?} is none of own, adopted, ported, studied and generated")]
+        Kind(String),
+        /// A value is out of its form.
+        #[error("{key} = {value:?} {why}")]
+        Malformed {
+            /// The key.
+            key: String,
+            /// Its value.
+            value: String,
+            /// What its form is.
+            why: &'static str,
+        },
+        /// A crates.io upstream followed at a release before the one taken.
+        #[error("{name} follows {follows}, before the {version} it was taken from")]
+        Behind {
+            /// The upstream.
+            name: String,
+            /// The release taken.
+            version: String,
+            /// The release followed.
+            follows: String,
+        },
+        /// Two upstreams of one name.
+        #[error("{0} is declared twice")]
+        Twice(String),
+    }
 }
 
 /// The keys of the origin's table.

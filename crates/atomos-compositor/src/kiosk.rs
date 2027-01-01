@@ -67,10 +67,12 @@ pub fn pressed(chord: Chord, symbol: Keysym, held: Held) -> bool {
         && [held.control, held.alt, held.shift, held.logo] == chord.held()
 }
 
-/// Why a time before the screen blanks was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no number of seconds from 1 to {LONGEST_BLANK_AFTER_S}")]
-pub struct NoSeconds(pub String);
+atomos_error::error! {
+    /// Why a time before the screen blanks was refused.
+    #[error("{0:?} is no number of seconds from 1 to {LONGEST_BLANK_AFTER_S}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoSeconds(pub String);
+}
 
 /// The time `written` -- whole seconds, 1 to a day -- in microseconds.
 ///

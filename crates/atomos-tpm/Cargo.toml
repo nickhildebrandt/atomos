@@ -63,7 +63,6 @@ atomos-tpm-model = { workspace = true }
 atomos-vault = { workspace = true }
 # `.pcrsig`, systemd-measure's JSON (decision 0007).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The policy of PCR 11 the build signs, which the moment's first step is

@@ -475,10 +475,12 @@ impl Compression {
     }
 }
 
-/// A compression no dataset has.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no compression: {expected}", expected = Compression::expected())]
-pub struct Uncompressible(pub String);
+atomos_error::error! {
+    /// A compression no dataset has.
+    #[error("{0:?} is no compression: {expected}", .0, expected = Compression::expected())]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Uncompressible(pub String);
+}
 
 impl FromStr for Compression {
     type Err = Uncompressible;

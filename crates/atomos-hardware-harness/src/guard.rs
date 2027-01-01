@@ -53,21 +53,23 @@ pub const QUIET: Duration = Duration::from_mins(30);
 /// The bus a virtual device is on (`BUS_VIRTUAL`), as sysfs says it.
 const VIRTUAL_BUS: &str = "0006";
 
-/// Why the watch said nothing.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A device's node could not be opened.
-    #[error("{node} could not be opened to be watched")]
-    Unopened {
-        /// The node.
-        node: String,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// The wait for the devices failed.
-    #[error("the input devices could not be waited for")]
-    Unwaited(#[source] Errno),
+atomos_error::error! {
+    /// Why the watch said nothing.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A device's node could not be opened.
+        #[error("{node} could not be opened to be watched")]
+        Unopened {
+            /// The node.
+            node: String,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// The wait for the devices failed.
+        #[error("the input devices could not be waited for")]
+        Unwaited(#[source] Errno),
+    }
 }
 
 /// An input device of the machine that is a person's.

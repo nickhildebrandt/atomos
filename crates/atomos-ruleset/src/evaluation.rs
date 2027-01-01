@@ -123,72 +123,74 @@ pub enum Load {
     Within,
 }
 
-/// Why the evaluation cannot model a ruleset: what it would otherwise
-/// pass over.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmodelled {
-    /// A file the ruleset includes that nobody said the content of.
-    #[error(
-        "line {line}: {path}, which the ruleset includes, is a file nobody says the content of"
-    )]
-    Unsaid {
-        /// Its line.
-        line: usize,
-        /// Its path.
-        path: String,
-    },
-    /// An included file of declarations that does not read.
-    #[error("{path}, which the ruleset includes")]
-    Included {
-        /// Its path.
-        path: String,
-        /// Why it does not read.
-        #[source]
-        source: rules::Error,
-    },
-    /// An included file of [`Included::Redefinitions`] that holds more
-    /// than a limit's redefinition to one of its kind.
-    #[error(
-        "{path}, which the ruleset includes, may redefine a limit only to one of its kind, and \
-         holds {what}"
-    )]
-    Redefinition {
-        /// Its path.
-        path: String,
-        /// What it holds besides.
-        what: String,
-    },
-    /// A set, a limit or a variable a rule names that its table does not
-    /// declare.
-    #[error("line {line}: the {what} {name}, which the table does not declare")]
-    Undeclared {
-        /// The rule's line.
-        line: usize,
-        /// `set`, `limit` or `variable`.
-        what: &'static str,
-        /// Its name.
-        name: String,
-    },
-    /// A set said to be bounded at run time that no table declares.
-    #[error("the set {set}, said to be bounded at run time, which no table declares")]
-    Unknown {
-        /// Its name.
-        set: String,
-    },
-    /// A construct the evaluation does not model where it is.
-    #[error("line {line}: {what}, which the evaluation does not model")]
-    Construct {
-        /// The rule's line.
-        line: usize,
-        /// What, and where.
-        what: String,
-    },
-    /// The evaluation's own sets of packets, which do not hold together: a
-    /// class of another evaluation's handed to it, or a set put in a
-    /// dimension not its own. It proves nothing then, and goes on with
-    /// none of them.
-    #[error("the evaluation's own sets of packets do not hold together")]
-    Inconsistent(#[from] Inconsistent),
+atomos_error::error! {
+    /// Why the evaluation cannot model a ruleset: what it would otherwise
+    /// pass over.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unmodelled {
+        /// A file the ruleset includes that nobody said the content of.
+        #[error(
+            "line {line}: {path}, which the ruleset includes, is a file nobody says the content of"
+        )]
+        Unsaid {
+            /// Its line.
+            line: usize,
+            /// Its path.
+            path: String,
+        },
+        /// An included file of declarations that does not read.
+        #[error("{path}, which the ruleset includes")]
+        Included {
+            /// Its path.
+            path: String,
+            /// Why it does not read.
+            #[source]
+            source: rules::Error,
+        },
+        /// An included file of [`Included::Redefinitions`] that holds more
+        /// than a limit's redefinition to one of its kind.
+        #[error(
+            "{path}, which the ruleset includes, may redefine a limit only to one of its kind, and \
+             holds {what}"
+        )]
+        Redefinition {
+            /// Its path.
+            path: String,
+            /// What it holds besides.
+            what: String,
+        },
+        /// A set, a limit or a variable a rule names that its table does not
+        /// declare.
+        #[error("line {line}: the {what} {name}, which the table does not declare")]
+        Undeclared {
+            /// The rule's line.
+            line: usize,
+            /// `set`, `limit` or `variable`.
+            what: &'static str,
+            /// Its name.
+            name: String,
+        },
+        /// A set said to be bounded at run time that no table declares.
+        #[error("the set {set}, said to be bounded at run time, which no table declares")]
+        Unknown {
+            /// Its name.
+            set: String,
+        },
+        /// A construct the evaluation does not model where it is.
+        #[error("line {line}: {what}, which the evaluation does not model")]
+        Construct {
+            /// The rule's line.
+            line: usize,
+            /// What, and where.
+            what: String,
+        },
+        /// The evaluation's own sets of packets, which do not hold together: a
+        /// class of another evaluation's handed to it, or a set put in a
+        /// dimension not its own. It proves nothing then, and goes on with
+        /// none of them.
+        #[error("the evaluation's own sets of packets do not hold together")]
+        Inconsistent(#[from] Inconsistent),
+    }
 }
 
 /// Where a packet's fate was decided.

@@ -90,19 +90,21 @@ impl Settings {
     }
 }
 
-/// What the writers refuse: settings [`read`] or [`needed`] would refuse,
-/// or read as other settings.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A value or a comment no line holds.
-    #[error(transparent)]
-    Line(#[from] atomos_setting_lines::Unwritable),
-    /// Settings the fetcher would refuse as it reads them.
-    #[error("the feeds' settings would be refused as they are read")]
-    Refused(#[source] Error),
-    /// A set of countries out of the order the fetcher reads it in.
-    #[error("a set of countries is written in the order of their codes")]
-    Unordered,
+atomos_error::error! {
+    /// What the writers refuse: settings [`read`] or [`needed`] would refuse,
+    /// or read as other settings.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A value or a comment no line holds.
+        #[error(transparent)]
+        Line(#[from] atomos_setting_lines::Unwritable),
+        /// Settings the fetcher would refuse as it reads them.
+        #[error("the feeds' settings would be refused as they are read")]
+        Refused(#[source] Error),
+        /// A set of countries out of the order the fetcher reads it in.
+        #[error("a set of countries is written in the order of their codes")]
+        Unordered,
+    }
 }
 
 impl Settings {
@@ -155,77 +157,79 @@ impl Needed {
     }
 }
 
-/// Why the settings do not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A file that is no file of settings, or a line of a setting it does
-    /// not have.
-    #[error(transparent)]
-    Lines(#[from] atomos_setting_lines::Error),
-    /// A setting whose value is not one of its own.
-    #[error("line {line} of the feeds' settings, {text:?}, is {why}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What it says.
-        text: String,
-        /// What about it.
-        why: &'static str,
-    },
-    /// A word that names no feed.
-    #[error("line {line} of the feeds' settings")]
-    Feed {
-        /// Its number, from one.
-        line: usize,
-        /// Which word.
-        #[source]
-        source: feed::Unknown,
-    },
-    /// A code that names no country.
-    #[error("line {line} of the feeds' settings")]
-    Country {
-        /// Its number, from one.
-        line: usize,
-        /// Which word.
-        #[source]
-        source: NoCountry,
-    },
-    /// A name that no feed could list.
-    #[error("line {line} of the feeds' settings")]
-    Name {
-        /// Its number, from one.
-        line: usize,
-        /// Why.
-        #[source]
-        source: name::Error,
-    },
-    /// A URL that is no collection's.
-    #[error("line {line} of the feeds' settings")]
-    Collection {
-        /// Its number, from one.
-        line: usize,
-        /// Why.
-        #[source]
-        source: collection::Error,
-    },
-    /// The collection fetched with no URL, or a URL with no collection
-    /// fetched.
-    #[error(
-        "the feeds' settings fetch the collection only with its URL, and name its URL only to fetch it"
-    )]
-    Unlocated,
-    /// No feed at all.
-    #[error("the feeds' settings name no feed")]
-    Empty,
-    /// A feed the firewall is to drop or narrow by that is not fetched, or
-    /// whose list holds no networks.
-    #[error(
-        "the feeds' settings load the firewall with {feed}, which they do not fetch as networks"
-    )]
-    Unfetched {
-        /// The feed's word.
-        feed: &'static str,
-    },
+atomos_error::error! {
+    /// Why the settings do not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A file that is no file of settings, or a line of a setting it does
+        /// not have.
+        #[error(transparent)]
+        Lines(#[from] atomos_setting_lines::Error),
+        /// A setting whose value is not one of its own.
+        #[error("line {line} of the feeds' settings, {text:?}, is {why}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What it says.
+            text: String,
+            /// What about it.
+            why: &'static str,
+        },
+        /// A word that names no feed.
+        #[error("line {line} of the feeds' settings")]
+        Feed {
+            /// Its number, from one.
+            line: usize,
+            /// Which word.
+            #[source]
+            source: feed::Unknown,
+        },
+        /// A code that names no country.
+        #[error("line {line} of the feeds' settings")]
+        Country {
+            /// Its number, from one.
+            line: usize,
+            /// Which word.
+            #[source]
+            source: NoCountry,
+        },
+        /// A name that no feed could list.
+        #[error("line {line} of the feeds' settings")]
+        Name {
+            /// Its number, from one.
+            line: usize,
+            /// Why.
+            #[source]
+            source: name::Error,
+        },
+        /// A URL that is no collection's.
+        #[error("line {line} of the feeds' settings")]
+        Collection {
+            /// Its number, from one.
+            line: usize,
+            /// Why.
+            #[source]
+            source: collection::Error,
+        },
+        /// The collection fetched with no URL, or a URL with no collection
+        /// fetched.
+        #[error(
+            "the feeds' settings fetch the collection only with its URL, and name its URL only to fetch it"
+        )]
+        Unlocated,
+        /// No feed at all.
+        #[error("the feeds' settings name no feed")]
+        Empty,
+        /// A feed the firewall is to drop or narrow by that is not fetched, or
+        /// whose list holds no networks.
+        #[error(
+            "the feeds' settings load the firewall with {feed}, which they do not fetch as networks"
+        )]
+        Unfetched {
+            /// The feed's word.
+            feed: &'static str,
+        },
+    }
 }
 
 /// The countries a `countries` line at `line` says, `value`, in order;

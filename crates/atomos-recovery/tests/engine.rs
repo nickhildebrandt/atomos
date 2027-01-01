@@ -18,10 +18,12 @@ use atomos_secret::Key;
 /// public half, as an Ed25519 key's is made of its seed.
 struct Halved;
 
-/// The construction never refuses.
-#[derive(Debug, thiserror::Error)]
-#[error("never")]
-struct Never;
+atomos_error::error! {
+    /// The construction never refuses.
+    #[error("never")]
+    #[derive(Debug)]
+    struct Never;
+}
 
 impl Construction for Halved {
     const KEY: KeyName = KeyName::SshEd25519;

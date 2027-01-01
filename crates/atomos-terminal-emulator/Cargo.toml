@@ -27,6 +27,9 @@ version = "0.80.1"
 # A termprop of type data is base64 (VTE: g_base64_decode_step), read by
 # atomos's one base64 (map: atomos_cryptography::base64, Q-205).
 atomos-cryptography = { workspace = true }
+# The errors of the property registry, each a variant saying its cause
+# (section 5d rule 22).
+atomos-error = { workspace = true }
 # A UUID written as hexadecimal by the one codec (decision 0053, amended
 # 2026-12-27).
 atomos-hexadecimal = { workspace = true }
@@ -40,9 +43,6 @@ atomos-text = { workspace = true }
 # A termprop of type URI, and the working directory and file (OSC 7, OSC 6),
 # read by the one RFC 3986 reader (VTE: g_uri_parse).
 atomos-uri = { workspace = true }
-# The errors of the property registry, each a variant saying its cause
-# (section 5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The program the oracle tests build, VTE's parser-cat, moved into its

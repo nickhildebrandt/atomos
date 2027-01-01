@@ -484,21 +484,23 @@ impl Service {
     }
 }
 
-/// Why a connection could not be taken, or was ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket could not take a connection.
-    #[error("a connection could not be taken")]
-    Accept(#[source] io::Error),
-    /// The connection failed, or its peer sent what it may not.
-    #[error(transparent)]
-    Connection(#[from] atomos_varlink::connection::Error),
-    /// The kernel could not say who connected.
-    #[error(transparent)]
-    Caller(#[from] atomos_peer::Refusal),
-    /// A reply came where calls are answered.
-    #[error("a reply came where calls are answered")]
-    Reply,
+atomos_error::error! {
+    /// Why a connection could not be taken, or was ended.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket could not take a connection.
+        #[error("a connection could not be taken")]
+        Accept(#[source] io::Error),
+        /// The connection failed, or its peer sent what it may not.
+        #[error(transparent)]
+        Connection(#[from] atomos_varlink::connection::Error),
+        /// The kernel could not say who connected.
+        #[error(transparent)]
+        Caller(#[from] atomos_peer::Refusal),
+        /// A reply came where calls are answered.
+        #[error("a reply came where calls are answered")]
+        Reply,
+    }
 }
 
 /// The next connection waiting on `listener`, and the process the kernel
@@ -519,24 +521,26 @@ fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::Caller, Connect
     Ok(Some((caller, connection)))
 }
 
-/// Why a connection is ended as soon as it is taken.
-#[derive(Debug, thiserror::Error)]
-enum Rejection {
-    /// Its process is another user's.
-    #[error("uid {0} is not the person's: only their own processes may call")]
-    Stranger(u32),
-    /// Its process is an app's other than Settings: an app uses Bluetooth
-    /// only once the person allows it (decision 0274), which no service
-    /// asks yet (roadmap M22.174), so none does.
-    #[error("{0} is an app, and an app uses Bluetooth only once the person allows it")]
-    App(String),
-    /// Its process is in the apps' slice, and in no app's own unit there --
-    /// one bearing an app's name, Settings' among them, too.
-    #[error("its unit is no app's own")]
-    NoApp(#[source] atomos_peer::unit::Error),
-    /// As many connections as are served are held already.
-    #[error("{CONNECTIONS} are held already")]
-    Full,
+atomos_error::error! {
+    /// Why a connection is ended as soon as it is taken.
+    #[derive(Debug)]
+    enum Rejection {
+        /// Its process is another user's.
+        #[error("uid {0} is not the person's: only their own processes may call")]
+        Stranger(u32),
+        /// Its process is an app's other than Settings: an app uses Bluetooth
+        /// only once the person allows it (decision 0274), which no service
+        /// asks yet (roadmap M22.174), so none does.
+        #[error("{0} is an app, and an app uses Bluetooth only once the person allows it")]
+        App(String),
+        /// Its process is in the apps' slice, and in no app's own unit there --
+        /// one bearing an app's name, Settings' among them, too.
+        #[error("its unit is no app's own")]
+        NoApp(#[source] atomos_peer::unit::Error),
+        /// As many connections as are served are held already.
+        #[error("{CONNECTIONS} are held already")]
+        Full,
+    }
 }
 
 /// What `caller` may do: rejected where it is not the person, or where

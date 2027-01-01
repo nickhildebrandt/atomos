@@ -148,41 +148,43 @@ pub const PROCESSES: &str = "/proc";
 pub const MACHINE_PROCESSES: &str = "it reads the unit of every connection's process, any user's, \
      from /proc/<pid>/cgroup";
 
-/// Why the launcher could not serve its bus.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// systemd handed this process no socket, or more than one, as its
-    /// protocol says (`sd_listen_fds(3)`): a bus listens on one.
-    #[error("systemd handed no socket or more than one; a bus listens on exactly one")]
-    NotOne,
-    /// The socket systemd handed could not be taken.
-    #[error("the socket systemd handed could not be taken")]
-    Taken(#[source] atomos_syscall::io::Inheritance),
-    /// The socket systemd handed could not be made not to block.
-    #[error("the socket systemd handed could not be made not to block")]
-    Blocking(#[source] Errno),
-    /// Its loop, or the source of its signals, could not be made.
-    #[error("its loop could not be made")]
-    Loop(#[source] atomos_serving::Error),
-    /// The bus's GUID could not be drawn.
-    #[error("its GUID could not be drawn")]
-    Guid(#[source] Errno),
-    /// The controller's socket pair could not be made.
-    #[error("its controller could not be made")]
-    Pair(#[source] Errno),
-    /// The bus's policy does not compile.
-    #[error("its policy does not compile")]
-    Policy(#[source] policy::Error),
-    /// The broker's program could not be started.
-    #[error("its broker could not be started")]
-    Broker(#[source] atomos_confinement::launch::Error),
-    /// The controller failed: the broker did not authenticate, or took
-    /// no message.
-    #[error("its controller failed")]
-    Controller(#[source] ConnectionError),
-    /// A command could not be written.
-    #[error("a command could not be written")]
-    Command(#[source] crate::controller::Error),
+atomos_error::error! {
+    /// Why the launcher could not serve its bus.
+    #[derive(Debug)]
+    pub enum Error {
+        /// systemd handed this process no socket, or more than one, as its
+        /// protocol says (`sd_listen_fds(3)`): a bus listens on one.
+        #[error("systemd handed no socket or more than one; a bus listens on exactly one")]
+        NotOne,
+        /// The socket systemd handed could not be taken.
+        #[error("the socket systemd handed could not be taken")]
+        Taken(#[source] atomos_syscall::io::Inheritance),
+        /// The socket systemd handed could not be made not to block.
+        #[error("the socket systemd handed could not be made not to block")]
+        Blocking(#[source] Errno),
+        /// Its loop, or the source of its signals, could not be made.
+        #[error("its loop could not be made")]
+        Loop(#[source] atomos_serving::Error),
+        /// The bus's GUID could not be drawn.
+        #[error("its GUID could not be drawn")]
+        Guid(#[source] Errno),
+        /// The controller's socket pair could not be made.
+        #[error("its controller could not be made")]
+        Pair(#[source] Errno),
+        /// The bus's policy does not compile.
+        #[error("its policy does not compile")]
+        Policy(#[source] policy::Error),
+        /// The broker's program could not be started.
+        #[error("its broker could not be started")]
+        Broker(#[source] atomos_confinement::launch::Error),
+        /// The controller failed: the broker did not authenticate, or took
+        /// no message.
+        #[error("its controller failed")]
+        Controller(#[source] ConnectionError),
+        /// A command could not be written.
+        #[error("a command could not be written")]
+        Command(#[source] crate::controller::Error),
+    }
 }
 
 /// How the broker's end is said where it closed its controller and was not
@@ -562,21 +564,23 @@ fn said<E: std::error::Error>(why: E) -> String {
     atomos_error::said(&why)
 }
 
-/// Why the launcher's loop could not watch its broker.
-#[derive(Debug, thiserror::Error)]
-enum Unwatched {
-    /// The broker's `pidfd` could not be held again for the loop.
-    #[error("the broker's pidfd could not be held for the loop")]
-    Pidfd(#[source] std::io::Error),
-    /// The loop would not watch the broker's end.
-    #[error("the loop would not watch the broker's end")]
-    Ended(#[source] atomos_event_loop::Error),
-    /// The controller could not be made a source of the loop.
-    #[error("the controller could not be made a source of the loop")]
-    Source(#[source] atomos_dbus::waiting::Error),
-    /// The loop would not watch the controller.
-    #[error("the loop would not watch the controller")]
-    Controller(#[source] atomos_event_loop::Error),
+atomos_error::error! {
+    /// Why the launcher's loop could not watch its broker.
+    #[derive(Debug)]
+    enum Unwatched {
+        /// The broker's `pidfd` could not be held again for the loop.
+        #[error("the broker's pidfd could not be held for the loop")]
+        Pidfd(#[source] std::io::Error),
+        /// The loop would not watch the broker's end.
+        #[error("the loop would not watch the broker's end")]
+        Ended(#[source] atomos_event_loop::Error),
+        /// The controller could not be made a source of the loop.
+        #[error("the controller could not be made a source of the loop")]
+        Source(#[source] atomos_dbus::waiting::Error),
+        /// The loop would not watch the controller.
+        #[error("the loop would not watch the controller")]
+        Controller(#[source] atomos_event_loop::Error),
+    }
 }
 
 /// The launcher supervising its broker.

@@ -60,58 +60,60 @@ use crate::netlink::devices::DeviceFamilies;
 use crate::netlink::netfilter::Protected;
 use crate::netlink::request::Request;
 
-/// Why the kernel could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket could not be made, written or read.
-    #[error("the netlink socket failed")]
-    Socket(#[source] io::Error),
-    /// The kernel refused a request.
-    #[error("the kernel refused {what}{explanation}")]
-    Refused {
-        /// The request, in words.
-        what: String,
-        /// The errno it answered with.
-        #[source]
-        source: io::Error,
-        /// What the kernel said beside it.
-        explanation: Explanation,
-    },
-    /// An answer that is no netlink message, or one of its family that
-    /// cannot be read. The decoder's error is not kept: its message may
-    /// quote the bytes it was handed (§6).
-    #[error("the kernel's answer cannot be read as netlink messages of its family")]
-    Undecodable,
-    /// A dump the kernel changed while it was read, again and again.
-    #[error(transparent)]
-    Interrupted(#[from] Interrupted),
-    /// A request with a value longer than a netlink attribute can say: a
-    /// name or a list of the caller's.
-    #[error(transparent)]
-    Overlong(#[from] atomos_netlink::attributes::Overlong),
-    /// A `WireGuard` device's dump whose parts make no device within the
-    /// bounds of `atomos_netlink::wireguard`.
-    #[error(transparent)]
-    Incoherent(#[from] atomos_netlink::wireguard::Incoherent),
-    /// A `WireGuard` setting past the bounds of `atomos_netlink::wireguard`,
-    /// or with a name no attribute says.
-    #[error(transparent)]
-    Unwritable(#[from] atomos_netlink::wireguard::Unwritable),
-    /// A multicast group its generic family's controller does not say.
-    #[error("the generic family {family} has no group {group}")]
-    NoGroup {
-        /// The family, by its name.
-        family: String,
-        /// The group, by its name.
-        group: String,
-    },
-    /// udev's socket of the cards' events could not be made or read.
-    #[error("udev's socket of the cards' events failed")]
-    Cards(#[source] io::Error),
-    /// The kernel's radio switches (`/dev/rfkill`) could not be opened,
-    /// read or written.
-    #[error("the kernel's radio switches failed")]
-    Switches(#[source] io::Error),
+atomos_error::error! {
+    /// Why the kernel could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket could not be made, written or read.
+        #[error("the netlink socket failed")]
+        Socket(#[source] io::Error),
+        /// The kernel refused a request.
+        #[error("the kernel refused {what}{explanation}")]
+        Refused {
+            /// The request, in words.
+            what: String,
+            /// The errno it answered with.
+            #[source]
+            source: io::Error,
+            /// What the kernel said beside it.
+            explanation: Explanation,
+        },
+        /// An answer that is no netlink message, or one of its family that
+        /// cannot be read. The decoder's error is not kept: its message may
+        /// quote the bytes it was handed (§6).
+        #[error("the kernel's answer cannot be read as netlink messages of its family")]
+        Undecodable,
+        /// A dump the kernel changed while it was read, again and again.
+        #[error(transparent)]
+        Interrupted(#[from] Interrupted),
+        /// A request with a value longer than a netlink attribute can say: a
+        /// name or a list of the caller's.
+        #[error(transparent)]
+        Overlong(#[from] atomos_netlink::attributes::Overlong),
+        /// A `WireGuard` device's dump whose parts make no device within the
+        /// bounds of `atomos_netlink::wireguard`.
+        #[error(transparent)]
+        Incoherent(#[from] atomos_netlink::wireguard::Incoherent),
+        /// A `WireGuard` setting past the bounds of `atomos_netlink::wireguard`,
+        /// or with a name no attribute says.
+        #[error(transparent)]
+        Unwritable(#[from] atomos_netlink::wireguard::Unwritable),
+        /// A multicast group its generic family's controller does not say.
+        #[error("the generic family {family} has no group {group}")]
+        NoGroup {
+            /// The family, by its name.
+            family: String,
+            /// The group, by its name.
+            group: String,
+        },
+        /// udev's socket of the cards' events could not be made or read.
+        #[error("udev's socket of the cards' events failed")]
+        Cards(#[source] io::Error),
+        /// The kernel's radio switches (`/dev/rfkill`) could not be opened,
+        /// read or written.
+        #[error("the kernel's radio switches failed")]
+        Switches(#[source] io::Error),
+    }
 }
 
 impl Error {

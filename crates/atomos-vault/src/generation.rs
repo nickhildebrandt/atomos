@@ -207,81 +207,85 @@ impl Delivered {
     }
 }
 
-/// Why a step of an entry's generations is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Phase 1 asked while a generation is staged already.
-    #[error("generation {staged} is staged already: it becomes active before another is staged")]
-    StagedAlready {
-        /// The staged generation.
-        staged: Generation,
-    },
-    /// Phase 1 asked while the generation phase 2 superseded is not
-    /// retired yet.
-    #[error(
-        "generation {superseded} is not retired yet: the next publish retires it, and only then \
-         is another staged"
-    )]
-    RetirementPending {
-        /// The superseded generation.
-        superseded: Generation,
-    },
-    /// Phase 2 asked with nothing staged.
-    #[error("no generation is staged: a rotation stages one first, and publishes it")]
-    NothingStaged,
-    /// Phase 2 asked before phase 1 reached every machine that holds the
-    /// entry.
-    #[error(
-        "generation {staged} is staged and not yet published to every machine that holds the \
-         entry: its counterpart would refuse it. Publish first; it becomes active in the build \
-         after"
-    )]
-    Unpublished {
-        /// The staged generation.
-        staged: Generation,
-    },
-    /// Phase 3 asked with nothing superseded.
-    #[error("no generation is superseded: nothing is to be retired")]
-    NothingSuperseded,
-    /// Phase 3 asked before phase 2 reached every machine that holds the
-    /// entry.
-    #[error(
-        "generation {active} became active and is not yet published to every machine that holds \
-         the entry: copies still present {superseded}, which stays accepted until it is"
-    )]
-    Unretirable {
-        /// The active generation.
-        active: Generation,
-        /// The superseded one.
-        superseded: Generation,
-    },
-    /// A rotation by overlap of a value a person put in: a person replaces
-    /// it, atomos never makes it.
-    #[error(
-        "a person put its value in: a person replaces it, and atomos makes no generation of it"
-    )]
-    Unmade,
-    /// A value replaced in place while a rotation by overlap is under way.
-    #[error(
-        "a rotation by overlapping generations is under way: it ends before the value is replaced"
-    )]
-    Rotating,
-    /// No number is left after the last.
-    #[error("no generation is numbered after {last}")]
-    Exhausted {
-        /// The last.
-        last: Generation,
-    },
+atomos_error::error! {
+    /// Why a step of an entry's generations is refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Phase 1 asked while a generation is staged already.
+        #[error("generation {staged} is staged already: it becomes active before another is staged")]
+        StagedAlready {
+            /// The staged generation.
+            staged: Generation,
+        },
+        /// Phase 1 asked while the generation phase 2 superseded is not
+        /// retired yet.
+        #[error(
+            "generation {superseded} is not retired yet: the next publish retires it, and only then \
+             is another staged"
+        )]
+        RetirementPending {
+            /// The superseded generation.
+            superseded: Generation,
+        },
+        /// Phase 2 asked with nothing staged.
+        #[error("no generation is staged: a rotation stages one first, and publishes it")]
+        NothingStaged,
+        /// Phase 2 asked before phase 1 reached every machine that holds the
+        /// entry.
+        #[error(
+            "generation {staged} is staged and not yet published to every machine that holds the \
+             entry: its counterpart would refuse it. Publish first; it becomes active in the build \
+             after"
+        )]
+        Unpublished {
+            /// The staged generation.
+            staged: Generation,
+        },
+        /// Phase 3 asked with nothing superseded.
+        #[error("no generation is superseded: nothing is to be retired")]
+        NothingSuperseded,
+        /// Phase 3 asked before phase 2 reached every machine that holds the
+        /// entry.
+        #[error(
+            "generation {active} became active and is not yet published to every machine that holds \
+             the entry: copies still present {superseded}, which stays accepted until it is"
+        )]
+        Unretirable {
+            /// The active generation.
+            active: Generation,
+            /// The superseded one.
+            superseded: Generation,
+        },
+        /// A rotation by overlap of a value a person put in: a person replaces
+        /// it, atomos never makes it.
+        #[error(
+            "a person put its value in: a person replaces it, and atomos makes no generation of it"
+        )]
+        Unmade,
+        /// A value replaced in place while a rotation by overlap is under way.
+        #[error(
+            "a rotation by overlapping generations is under way: it ends before the value is replaced"
+        )]
+        Rotating,
+        /// No number is left after the last.
+        #[error("no generation is numbered after {last}")]
+        Exhausted {
+            /// The last.
+            last: Generation,
+        },
+    }
 }
 
-/// Why the generations a vault's lines name are no entry's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("its generations {said} are none an entry takes: {why}")]
-pub struct Unshaped {
-    /// The generations as the lines say them.
-    pub said: String,
-    /// What is wrong with them.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why the generations a vault's lines name are no entry's.
+    #[error("its generations {said} are none an entry takes: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unshaped {
+        /// The generations as the lines say them.
+        pub said: String,
+        /// What is wrong with them.
+        pub why: &'static str,
+    }
 }
 
 /// An entry's generations: one of the three shapes a rotation passes

@@ -59,93 +59,95 @@ pub fn host_name(name: &str) -> bool {
         })
 }
 
-/// Why the key exchange's answer is none to take.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Longer than [`LONGEST`], RFC 8915 section 4's least, without its
-    /// end.
-    #[error("an NTS key exchange answer longer than {LONGEST} bytes")]
-    Oversized,
-    /// End of Message or Next Protocol Negotiation without the critical
-    /// bit, which RFC 8915 sections 4.1.1 and 4.1.2 set on each.
-    #[error("an NTS key exchange record of type {record_type} without its critical bit")]
-    Uncritical {
-        /// The record's type.
-        record_type: u16,
-    },
-    /// A record whose body is longer than its two-byte length can say:
-    /// not written, never cut short (RFC 8915 section 4).
-    #[error(
-        "an NTS key exchange record with a body of {length} bytes, more than its length says \
-         ({})",
-        record::LONGEST_BODY
-    )]
-    Unwritable {
-        /// The body's length.
-        length: usize,
-    },
-    /// A record whose body is not the shape its type has.
-    #[error("an NTS key exchange record of type {record_type} with a body of the wrong length")]
-    Body {
-        /// The record's type.
-        record_type: u16,
-    },
-    /// A server named neither by an IP address nor by a [`host_name`],
-    /// relative or absolute -- its one final dot dropped (RFC 8915 section
-    /// 4.1.7): nothing the answer says reaches the journal or the resolver
-    /// unchecked.
-    #[error("an NTS key exchange answer naming a server by neither a host name nor an IP address")]
-    Server,
-    /// A record that may appear once, twice.
-    #[error("an NTS key exchange answer with its {record} twice")]
-    Repeated {
-        /// The record.
-        record: &'static str,
-    },
-    /// No next protocol both sides speak, or one this client did not
-    /// offer.
-    #[error("an NTS key exchange answer agreeing no protocol this client offered: {found:?}")]
-    Protocol {
-        /// The protocols the answer named.
-        found: Vec<u16>,
-    },
-    /// No algorithm both sides speak, or one this client did not offer.
-    #[error("an NTS key exchange answer agreeing no algorithm this client offered: {found:?}")]
-    Algorithm {
-        /// The algorithms the answer named.
-        found: Vec<u16>,
-    },
-    /// The server said an error (RFC 8915 section 4.1.3).
-    #[error("the NTS key exchange server refused with error {code} ({})", meaning(*code))]
-    Refused {
-        /// The error code.
-        code: u16,
-    },
-    /// The server said a warning, which this client knows none of and so
-    /// must take as an error (RFC 8915 section 4.1.4).
-    #[error("the NTS key exchange server warned with code {code}, which no warning is known as")]
-    Warned {
-        /// The warning code.
-        code: u16,
-    },
-    /// A critical record this client does not know (section 4).
-    #[error("an NTS key exchange answer with a critical record of unknown type {record_type}")]
-    Critical {
-        /// Its type.
-        record_type: u16,
-    },
-    /// An answer without its protocol or its algorithm.
-    #[error("an NTS key exchange answer without its {record}")]
-    Missing {
-        /// The record missing.
-        record: &'static str,
-    },
-    /// An answer with no cookie, which leaves nothing to ask the time with.
-    #[error("an NTS key exchange answer with no cookie")]
-    Cookieless,
-    /// Bytes after the end of the message.
-    #[error("bytes after the end of an NTS key exchange answer")]
-    Trailing,
+atomos_error::error! {
+    /// Why the key exchange's answer is none to take.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Longer than [`LONGEST`], RFC 8915 section 4's least, without its
+        /// end.
+        #[error("an NTS key exchange answer longer than {LONGEST} bytes")]
+        Oversized,
+        /// End of Message or Next Protocol Negotiation without the critical
+        /// bit, which RFC 8915 sections 4.1.1 and 4.1.2 set on each.
+        #[error("an NTS key exchange record of type {record_type} without its critical bit")]
+        Uncritical {
+            /// The record's type.
+            record_type: u16,
+        },
+        /// A record whose body is longer than its two-byte length can say:
+        /// not written, never cut short (RFC 8915 section 4).
+        #[error(
+            "an NTS key exchange record with a body of {length} bytes, more than its length says \
+             ({})",
+            record::LONGEST_BODY
+        )]
+        Unwritable {
+            /// The body's length.
+            length: usize,
+        },
+        /// A record whose body is not the shape its type has.
+        #[error("an NTS key exchange record of type {record_type} with a body of the wrong length")]
+        Body {
+            /// The record's type.
+            record_type: u16,
+        },
+        /// A server named neither by an IP address nor by a [`host_name`],
+        /// relative or absolute -- its one final dot dropped (RFC 8915 section
+        /// 4.1.7): nothing the answer says reaches the journal or the resolver
+        /// unchecked.
+        #[error("an NTS key exchange answer naming a server by neither a host name nor an IP address")]
+        Server,
+        /// A record that may appear once, twice.
+        #[error("an NTS key exchange answer with its {record} twice")]
+        Repeated {
+            /// The record.
+            record: &'static str,
+        },
+        /// No next protocol both sides speak, or one this client did not
+        /// offer.
+        #[error("an NTS key exchange answer agreeing no protocol this client offered: {found:?}")]
+        Protocol {
+            /// The protocols the answer named.
+            found: Vec<u16>,
+        },
+        /// No algorithm both sides speak, or one this client did not offer.
+        #[error("an NTS key exchange answer agreeing no algorithm this client offered: {found:?}")]
+        Algorithm {
+            /// The algorithms the answer named.
+            found: Vec<u16>,
+        },
+        /// The server said an error (RFC 8915 section 4.1.3).
+        #[error("the NTS key exchange server refused with error {code} ({})", meaning(*code))]
+        Refused {
+            /// The error code.
+            code: u16,
+        },
+        /// The server said a warning, which this client knows none of and so
+        /// must take as an error (RFC 8915 section 4.1.4).
+        #[error("the NTS key exchange server warned with code {code}, which no warning is known as")]
+        Warned {
+            /// The warning code.
+            code: u16,
+        },
+        /// A critical record this client does not know (section 4).
+        #[error("an NTS key exchange answer with a critical record of unknown type {record_type}")]
+        Critical {
+            /// Its type.
+            record_type: u16,
+        },
+        /// An answer without its protocol or its algorithm.
+        #[error("an NTS key exchange answer without its {record}")]
+        Missing {
+            /// The record missing.
+            record: &'static str,
+        },
+        /// An answer with no cookie, which leaves nothing to ask the time with.
+        #[error("an NTS key exchange answer with no cookie")]
+        Cookieless,
+        /// Bytes after the end of the message.
+        #[error("bytes after the end of an NTS key exchange answer")]
+        Trailing,
+    }
 }
 
 /// What an error code of RFC 8915 section 4.1.3 means.

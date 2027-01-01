@@ -95,7 +95,6 @@ jiff = { workspace = true }
 # MET's answer read through serde's visitor of the fields it reads, so that
 # what the reader passes over is never held.
 serde = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # An answer packed with gzip, as MET packs it, by the one encoder

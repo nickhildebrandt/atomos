@@ -57,7 +57,6 @@ atomos-syscall-process = { workspace = true }
 # A file's path escaped into the URL it is fetched from by the one percent
 # encoder (RFC 3986, decision 0366).
 atomos-uri = { workspace = true }
-thiserror = { workspace = true }
 # NFKC, the one form two texts are compared in.
 unicode-normalization = { workspace = true }
 

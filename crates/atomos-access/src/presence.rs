@@ -152,50 +152,52 @@ impl Fact {
     }
 }
 
-/// Why the person is not present to be asked: the first clause that does
-/// not hold, in the clauses' order.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Absence {
-    /// A fact the caller could not read.
-    #[error("the {} is not known", .0.word())]
-    Unknown(Fact),
-    /// The session is another user's.
-    #[error("the session is another user's")]
-    Stranger,
-    /// The session is no person's own: a greeter's, a manager's, a
-    /// background one.
-    #[error("the session is of class {0:?}, not a person's own")]
-    Class(String),
-    /// The session is an SSH login.
-    #[error("the session is an SSH login")]
-    Ssh,
-    /// logind says the session is remote.
-    #[error("the session is remote")]
-    Remote,
-    /// The session is at no seat.
-    #[error("the session is at no seat")]
-    Unseated,
-    /// The session is not the active one of its seat.
-    #[error("the session is not the active one of its seat")]
-    Inactive,
-    /// The compositor's lock is up.
-    #[error("the screen is locked")]
-    Locked,
-    /// Another session is shown.
-    #[error("another session is shown")]
-    SwitchedAway,
-    /// A remote-input session drives the screen.
-    #[error("a remote-input session drives the screen")]
-    RemoteInput,
-    /// The requester is not in the person's foreground.
-    #[error("the requester is not in the foreground")]
-    Background,
-    /// The question would be put on the requester's own input.
-    #[error("the question would be put on the requester's own input")]
-    OwnInput,
-    /// The protected dialog is not there.
-    #[error("the protected dialog is not there")]
-    NoDialog,
+atomos_error::error! {
+    /// Why the person is not present to be asked: the first clause that does
+    /// not hold, in the clauses' order.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Absence {
+        /// A fact the caller could not read.
+        #[error("the {} is not known", .0.word())]
+        Unknown(Fact),
+        /// The session is another user's.
+        #[error("the session is another user's")]
+        Stranger,
+        /// The session is no person's own: a greeter's, a manager's, a
+        /// background one.
+        #[error("the session is of class {0:?}, not a person's own")]
+        Class(String),
+        /// The session is an SSH login.
+        #[error("the session is an SSH login")]
+        Ssh,
+        /// logind says the session is remote.
+        #[error("the session is remote")]
+        Remote,
+        /// The session is at no seat.
+        #[error("the session is at no seat")]
+        Unseated,
+        /// The session is not the active one of its seat.
+        #[error("the session is not the active one of its seat")]
+        Inactive,
+        /// The compositor's lock is up.
+        #[error("the screen is locked")]
+        Locked,
+        /// Another session is shown.
+        #[error("another session is shown")]
+        SwitchedAway,
+        /// A remote-input session drives the screen.
+        #[error("a remote-input session drives the screen")]
+        RemoteInput,
+        /// The requester is not in the person's foreground.
+        #[error("the requester is not in the foreground")]
+        Background,
+        /// The question would be put on the requester's own input.
+        #[error("the question would be put on the requester's own input")]
+        OwnInput,
+        /// The protected dialog is not there.
+        #[error("the protected dialog is not there")]
+        NoDialog,
+    }
 }
 
 /// The proof that the person was present when [`presence`] was asked: the

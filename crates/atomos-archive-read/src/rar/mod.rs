@@ -114,227 +114,229 @@ where
     archive::read(first, next, limits)
 }
 
-/// Why a RAR archive could not be read, or an entry of it not extracted.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The archive could not be read.
-    #[error("the RAR archive could not be read")]
-    Read(#[source] io::Error),
-    /// The volume of an index could not be opened.
-    #[error("volume {volume} of the RAR archive could not be opened")]
-    Volume {
-        /// Its index, 0 for the first.
-        volume: u32,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// An entry's data could not be written where it was to go.
-    #[error("the RAR archive's entry `{name}` could not be written")]
-    Write {
-        /// The entry.
-        name: String,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// No RAR signature at the start, nor after an executable stub within
-    /// the bytes a self-extractor is searched in.
-    #[error(
-        "no RAR archive: no signature at its start, nor after an executable stub within {searched} bytes"
-    )]
-    Signature {
-        /// How far after a stub it is searched for, however long the
-        /// source; 0 where the source begins with no stub.
-        searched: u64,
-    },
-    /// An archive or a structure that ends before its data does.
-    #[error("the RAR archive ends inside its {0}")]
-    Short(&'static str),
-    /// A header whose CRC is not its bytes'.
-    #[error(
-        "the RAR archive's {header} stores the CRC {stored:#06x}, and its bytes have {computed:#06x}"
-    )]
-    HeaderChecksum {
-        /// Which header.
-        header: &'static str,
-        /// The CRC it stores.
-        stored: u32,
-        /// The CRC of its bytes.
-        computed: u32,
-    },
-    /// A field that holds a value the format does not allow there.
-    #[error("the RAR archive's {structure} gives its {field} as {found}, where {expected}")]
-    Field {
-        /// Which structure.
-        structure: &'static str,
-        /// Which field.
-        field: &'static str,
-        /// What it holds.
-        found: u64,
-        /// What the format allows.
-        expected: &'static str,
-    },
-    /// A structure the format does not allow, said in words: what was met
-    /// where what was expected.
-    #[error("the RAR archive's {structure} {fault}")]
-    Malformed {
-        /// Which structure.
-        structure: &'static str,
-        /// What is wrong with it.
-        fault: &'static str,
-    },
-    /// A feature of the format this reader recognises and does not read.
-    #[error("the RAR archive uses {0}, which is not read here")]
-    Unsupported(Unsupported),
-    /// An archive whose headers are encrypted: not even its names can be
-    /// read without its password.
-    #[error("the RAR archive's headers are encrypted, which is not read here")]
-    EncryptedHeaders,
-    /// An encrypted entry's data, asked for.
-    #[error("the RAR archive's entry `{name}` is encrypted, which is not read here")]
-    Encrypted {
-        /// The entry.
-        name: String,
-    },
-    /// An entry of a RAR 5 solid stream after one that could not be
-    /// decoded: its data lies past that entry's, which the stream must go
-    /// through first.
-    #[error(
-        "the RAR archive's solid stream could not be decoded at its entry `{failed}`, which this one follows"
-    )]
-    Broken {
-        /// The entry the stream could not be decoded at.
-        failed: String,
-    },
-    /// More entries than the reader counts.
-    #[error("the RAR archive holds more than the {limit} entries it may hold")]
-    Entries {
-        /// The bound.
-        limit: usize,
-    },
-    /// A name or a link's target longer than the reader takes.
-    #[error("the RAR archive has a name of {found} bytes, longer than the {limit} it may have")]
-    Name {
-        /// Its length.
-        found: usize,
-        /// The bound.
-        limit: usize,
-    },
-    /// A header larger than the reader holds in memory.
-    #[error("the RAR archive has a header of {found} bytes, larger than the {limit} it may be")]
-    Metadata {
-        /// Its size.
-        found: u64,
-        /// The bound.
-        limit: u64,
-    },
-    /// More volumes than the reader takes.
-    #[error("the RAR archive spans more than the {limit} volumes it may span")]
-    Volumes {
-        /// The bound.
-        limit: usize,
-    },
-    /// An entry larger than the reader hands on.
-    #[error("the RAR archive's entry `{name}` is larger than the {limit} bytes it may be")]
-    Large {
-        /// The entry.
-        name: String,
-        /// The bound.
-        limit: u64,
-    },
-    /// Entries larger together than the reader hands on.
-    #[error("the RAR archive's entries are larger together than the {limit} bytes they may be")]
-    Expanded {
-        /// The bound.
-        limit: u64,
-    },
-    /// An entry, or the solid stream it ends, that expands by more than its
-    /// ratio.
-    #[error("the RAR archive's entry `{name}` expands by more than {limit} times what it stores")]
-    Ratio {
-        /// The entry.
-        name: String,
-        /// The bound.
-        limit: u64,
-    },
-    /// A decoder that would need more memory than it may hold.
-    #[error(
-        "the RAR archive's {what} needs {found} bytes, more than the {limit} a decoder may hold"
-    )]
-    Memory {
-        /// What needs it: a dictionary, a PPMd model, a filter's block.
-        what: &'static str,
-        /// How much.
-        found: u64,
-        /// The bound.
-        limit: u64,
-    },
-    /// The first volume of a set that is not one.
-    #[error("the RAR archive is volume {found} of a set, not its first")]
-    NotFirst {
-        /// The index it says, 0 for the first; 1 where a part of an entry
-        /// begins it.
-        found: u32,
-    },
-    /// A volume the archive continues in that is not there.
-    #[error("the RAR archive continues in volume {volume}, which is not there")]
-    MissingVolume {
-        /// Its index, 0 for the first.
-        volume: u32,
-    },
-    /// A volume that is not the next one of the set.
-    #[error("volume {expected} of the RAR archive says it is volume {found}")]
-    WrongVolume {
-        /// The index it was handed for.
-        expected: u32,
-        /// The index it says.
-        found: u32,
-    },
-    /// No entry of the index asked for.
-    #[error("the RAR archive has no entry {index}")]
-    NoEntry {
-        /// The index.
-        index: usize,
-    },
-    /// An entry that has no data: a directory or a link.
-    #[error("the RAR archive's entry `{name}` is no file")]
-    NotFile {
-        /// The entry.
-        name: String,
-    },
-    /// An entry's data whose CRC-32 is not the one its header stores.
-    #[error(
-        "the RAR archive's entry `{name}` stores the CRC-32 {stored:#010x}, and its data has {computed:#010x}"
-    )]
-    Checksum {
-        /// The entry.
-        name: String,
-        /// What its header stores.
-        stored: u32,
-        /// What its data has.
-        computed: u32,
-    },
-    /// An entry's data that ends before the size its header states, or
-    /// would pass it.
-    #[error("the RAR archive's entry `{name}` states {stated} bytes, and its data {found}")]
-    Size {
-        /// The entry.
-        name: String,
-        /// The size its header states.
-        stated: u64,
-        /// What its data came to, or would.
-        found: u64,
-    },
-    /// An entry's data that could not be decoded.
-    #[error("the RAR archive's entry `{name}` could not be decoded")]
-    Entry {
-        /// The entry.
-        name: String,
-        /// Why.
-        #[source]
-        source: Box<Error>,
-    },
+atomos_error::error! {
+    /// Why a RAR archive could not be read, or an entry of it not extracted.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The archive could not be read.
+        #[error("the RAR archive could not be read")]
+        Read(#[source] io::Error),
+        /// The volume of an index could not be opened.
+        #[error("volume {volume} of the RAR archive could not be opened")]
+        Volume {
+            /// Its index, 0 for the first.
+            volume: u32,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// An entry's data could not be written where it was to go.
+        #[error("the RAR archive's entry `{name}` could not be written")]
+        Write {
+            /// The entry.
+            name: String,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// No RAR signature at the start, nor after an executable stub within
+        /// the bytes a self-extractor is searched in.
+        #[error(
+            "no RAR archive: no signature at its start, nor after an executable stub within {searched} bytes"
+        )]
+        Signature {
+            /// How far after a stub it is searched for, however long the
+            /// source; 0 where the source begins with no stub.
+            searched: u64,
+        },
+        /// An archive or a structure that ends before its data does.
+        #[error("the RAR archive ends inside its {0}")]
+        Short(&'static str),
+        /// A header whose CRC is not its bytes'.
+        #[error(
+            "the RAR archive's {header} stores the CRC {stored:#06x}, and its bytes have {computed:#06x}"
+        )]
+        HeaderChecksum {
+            /// Which header.
+            header: &'static str,
+            /// The CRC it stores.
+            stored: u32,
+            /// The CRC of its bytes.
+            computed: u32,
+        },
+        /// A field that holds a value the format does not allow there.
+        #[error("the RAR archive's {structure} gives its {field} as {found}, where {expected}")]
+        Field {
+            /// Which structure.
+            structure: &'static str,
+            /// Which field.
+            field: &'static str,
+            /// What it holds.
+            found: u64,
+            /// What the format allows.
+            expected: &'static str,
+        },
+        /// A structure the format does not allow, said in words: what was met
+        /// where what was expected.
+        #[error("the RAR archive's {structure} {fault}")]
+        Malformed {
+            /// Which structure.
+            structure: &'static str,
+            /// What is wrong with it.
+            fault: &'static str,
+        },
+        /// A feature of the format this reader recognises and does not read.
+        #[error("the RAR archive uses {0}, which is not read here")]
+        Unsupported(Unsupported),
+        /// An archive whose headers are encrypted: not even its names can be
+        /// read without its password.
+        #[error("the RAR archive's headers are encrypted, which is not read here")]
+        EncryptedHeaders,
+        /// An encrypted entry's data, asked for.
+        #[error("the RAR archive's entry `{name}` is encrypted, which is not read here")]
+        Encrypted {
+            /// The entry.
+            name: String,
+        },
+        /// An entry of a RAR 5 solid stream after one that could not be
+        /// decoded: its data lies past that entry's, which the stream must go
+        /// through first.
+        #[error(
+            "the RAR archive's solid stream could not be decoded at its entry `{failed}`, which this one follows"
+        )]
+        Broken {
+            /// The entry the stream could not be decoded at.
+            failed: String,
+        },
+        /// More entries than the reader counts.
+        #[error("the RAR archive holds more than the {limit} entries it may hold")]
+        Entries {
+            /// The bound.
+            limit: usize,
+        },
+        /// A name or a link's target longer than the reader takes.
+        #[error("the RAR archive has a name of {found} bytes, longer than the {limit} it may have")]
+        Name {
+            /// Its length.
+            found: usize,
+            /// The bound.
+            limit: usize,
+        },
+        /// A header larger than the reader holds in memory.
+        #[error("the RAR archive has a header of {found} bytes, larger than the {limit} it may be")]
+        Metadata {
+            /// Its size.
+            found: u64,
+            /// The bound.
+            limit: u64,
+        },
+        /// More volumes than the reader takes.
+        #[error("the RAR archive spans more than the {limit} volumes it may span")]
+        Volumes {
+            /// The bound.
+            limit: usize,
+        },
+        /// An entry larger than the reader hands on.
+        #[error("the RAR archive's entry `{name}` is larger than the {limit} bytes it may be")]
+        Large {
+            /// The entry.
+            name: String,
+            /// The bound.
+            limit: u64,
+        },
+        /// Entries larger together than the reader hands on.
+        #[error("the RAR archive's entries are larger together than the {limit} bytes they may be")]
+        Expanded {
+            /// The bound.
+            limit: u64,
+        },
+        /// An entry, or the solid stream it ends, that expands by more than its
+        /// ratio.
+        #[error("the RAR archive's entry `{name}` expands by more than {limit} times what it stores")]
+        Ratio {
+            /// The entry.
+            name: String,
+            /// The bound.
+            limit: u64,
+        },
+        /// A decoder that would need more memory than it may hold.
+        #[error(
+            "the RAR archive's {what} needs {found} bytes, more than the {limit} a decoder may hold"
+        )]
+        Memory {
+            /// What needs it: a dictionary, a PPMd model, a filter's block.
+            what: &'static str,
+            /// How much.
+            found: u64,
+            /// The bound.
+            limit: u64,
+        },
+        /// The first volume of a set that is not one.
+        #[error("the RAR archive is volume {found} of a set, not its first")]
+        NotFirst {
+            /// The index it says, 0 for the first; 1 where a part of an entry
+            /// begins it.
+            found: u32,
+        },
+        /// A volume the archive continues in that is not there.
+        #[error("the RAR archive continues in volume {volume}, which is not there")]
+        MissingVolume {
+            /// Its index, 0 for the first.
+            volume: u32,
+        },
+        /// A volume that is not the next one of the set.
+        #[error("volume {expected} of the RAR archive says it is volume {found}")]
+        WrongVolume {
+            /// The index it was handed for.
+            expected: u32,
+            /// The index it says.
+            found: u32,
+        },
+        /// No entry of the index asked for.
+        #[error("the RAR archive has no entry {index}")]
+        NoEntry {
+            /// The index.
+            index: usize,
+        },
+        /// An entry that has no data: a directory or a link.
+        #[error("the RAR archive's entry `{name}` is no file")]
+        NotFile {
+            /// The entry.
+            name: String,
+        },
+        /// An entry's data whose CRC-32 is not the one its header stores.
+        #[error(
+            "the RAR archive's entry `{name}` stores the CRC-32 {stored:#010x}, and its data has {computed:#010x}"
+        )]
+        Checksum {
+            /// The entry.
+            name: String,
+            /// What its header stores.
+            stored: u32,
+            /// What its data has.
+            computed: u32,
+        },
+        /// An entry's data that ends before the size its header states, or
+        /// would pass it.
+        #[error("the RAR archive's entry `{name}` states {stated} bytes, and its data {found}")]
+        Size {
+            /// The entry.
+            name: String,
+            /// The size its header states.
+            stated: u64,
+            /// What its data came to, or would.
+            found: u64,
+        },
+        /// An entry's data that could not be decoded.
+        #[error("the RAR archive's entry `{name}` could not be decoded")]
+        Entry {
+            /// The entry.
+            name: String,
+            /// Why.
+            #[source]
+            source: Box<Error>,
+        },
+    }
 }
 
 impl From<io::Error> for Error {

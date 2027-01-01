@@ -22,6 +22,7 @@ atomos-accounts = { workspace = true }
 # passwords: SHA-256, the one place atomos chooses cryptography (decision
 # 0074).
 atomos-cryptography = { workspace = true }
+atomos-error = { workspace = true }
 # The one folding of case, accents and compatibility forms a password is
 # compared with the words of its context in (decision 0205).
 atomos-matching = { workspace = true }
@@ -32,7 +33,6 @@ atomos-secret = { workspace = true }
 # (atomos_syscall_process::replacement::replace); and the workspace's one
 # seeded stream, which a test's passwords are drawn from (§5d rule 28).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 # A password's normal form, NFKC (NIST SP 800-63B-4, 3.1.1.2).
 unicode-normalization = { workspace = true }
 

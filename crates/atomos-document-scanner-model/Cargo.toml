@@ -27,6 +27,7 @@ version = "8c6534208ed9881b1f42c79a69eac652e9944e1e"
 atomos-arguments = { workspace = true }
 # The budget the fresh read of a saved PDF is held to.
 atomos-budget = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
@@ -44,7 +45,6 @@ atomos-quantity-notation = { workspace = true }
 # A scanned PNG decoded, and a page saved as PNG: the memory-safe decoder
 # and encoder glycin's loaders use (decision 0235).
 png = { workspace = true }
-thiserror = { workspace = true }
 # A scanned JPEG decoded, memory-safe, as Files decodes one (decision
 # 0235).
 zune-jpeg = { workspace = true }
@@ -56,8 +56,6 @@ atomos-archive-encoder = { features = ["deflate"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A test's PNG chunks framed by the one writer of a PNG's framing, its
 # CRC-32 atomos-checksum's (decisions 0251 and 0234).
 atomos-png = { workspace = true }

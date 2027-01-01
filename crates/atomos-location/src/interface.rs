@@ -83,18 +83,20 @@ pub enum Request {
     Uses,
 }
 
-/// Why a message is no call the service takes.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is no Varlink message.
-    #[error("the message is no Varlink message")]
-    Message(#[source] message::Error),
-    /// It is a reply, where calls are answered.
-    #[error("a reply came where calls are answered")]
-    Reply,
-    /// It is a call the service refuses.
-    #[error("the call is refused: {0}")]
-    Refused(Failure),
+atomos_error::error! {
+    /// Why a message is no call the service takes.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is no Varlink message.
+        #[error("the message is no Varlink message")]
+        Message(#[source] message::Error),
+        /// It is a reply, where calls are answered.
+        #[error("a reply came where calls are answered")]
+        Reply,
+        /// It is a call the service refuses.
+        #[error("the call is refused: {0}")]
+        Refused(Failure),
+    }
 }
 
 /// Read one message's bytes, its NUL taken off, into the call it is.

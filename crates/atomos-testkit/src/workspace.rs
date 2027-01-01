@@ -181,30 +181,32 @@ const TARGET: &str = "programs";
 /// where a build for the machine it runs on puts its programs.
 const PROFILE: &str = "debug";
 
-/// Why a program was not built.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// cargo was not run to its end -- boxed, as the run's error is large.
-    #[error("cargo was not run to its end")]
-    Unrun(#[from] Box<run::Error>),
-    /// cargo refused, or the build failed.
-    #[error("cargo did not build {binary} of {package}: {said}")]
-    Refused {
-        /// The package asked for.
-        package: String,
-        /// Its program asked for.
-        binary: String,
-        /// What cargo said on standard error.
-        said: String,
-    },
-    /// cargo built it, and it is not where cargo puts it.
-    #[error("{binary} is not at {}, where cargo builds it", path.display())]
-    Missing {
-        /// The program.
-        binary: String,
-        /// Where it was looked for.
-        path: PathBuf,
-    },
+atomos_error::error! {
+    /// Why a program was not built.
+    #[derive(Debug)]
+    pub enum Error {
+        /// cargo was not run to its end -- boxed, as the run's error is large.
+        #[error("cargo was not run to its end")]
+        Unrun(#[from] Box<run::Error>),
+        /// cargo refused, or the build failed.
+        #[error("cargo did not build {binary} of {package}: {said}")]
+        Refused {
+            /// The package asked for.
+            package: String,
+            /// Its program asked for.
+            binary: String,
+            /// What cargo said on standard error.
+            said: String,
+        },
+        /// cargo built it, and it is not where cargo puts it.
+        #[error("{binary} is not at {}, where cargo builds it", path.display())]
+        Missing {
+            /// The program.
+            binary: String,
+            /// Where it was looked for.
+            path: PathBuf,
+        },
+    }
 }
 
 /// The program `binary` of the workspace's package `package`, built for a

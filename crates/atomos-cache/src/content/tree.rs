@@ -159,10 +159,12 @@ fn below(root: &Path, path: &[u8]) -> PathBuf {
     root.join(std::ffi::OsStr::from_bytes(path))
 }
 
-/// Something that is not what a tree or a manifest may hold, said.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct Malformed(pub &'static str);
+atomos_error::error! {
+    /// Something that is not what a tree or a manifest may hold, said.
+    #[error("{0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed(pub &'static str);
+}
 
 /// Whether `time` is a moment: its nanoseconds below a second's worth --
 /// `utimensat(2)` reads the two values just past them as "leave it" and
@@ -214,55 +216,57 @@ pub struct Inventory {
     pub files: BTreeMap<Digest, PathBuf>,
 }
 
-/// Why a directory could not be kept, or a tree laid.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The system refused to read or write something.
-    #[error("{path}")]
-    Io {
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// An entry that is no part of a tree, a declaration that names none,
-    /// or a file that changed while it was read.
-    #[error("{path}: {why}")]
-    Unkeepable {
-        /// Where.
-        path: PathBuf,
-        /// What it is, and why it cannot be.
-        why: String,
-    },
-    /// A directory read as a tree its reading makes malformed: a time or a
-    /// capability out of its bounds.
-    #[error("{path} is read as no tree")]
-    Malformed {
-        /// The tree's directory.
-        path: PathBuf,
-        /// What does not hold.
-        #[source]
-        source: Malformed,
-    },
-    /// A file whose content the store could not serve: a cache that cannot
-    /// be read or marked, said as the store says it.
-    #[error("{path}: the store could not serve its content")]
-    Unserved {
-        /// Where it was to be laid.
-        path: PathBuf,
-        /// What the store said.
-        #[source]
-        source: crate::Error,
-    },
-    /// A file whose content is not had whole: never laid.
-    #[error("{path}: its content {content} is not kept whole")]
-    Unlaid {
-        /// Where it was to be laid.
-        path: PathBuf,
-        /// The content it names.
-        content: Digest,
-    },
+atomos_error::error! {
+    /// Why a directory could not be kept, or a tree laid.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The system refused to read or write something.
+        #[error("{path}", path = path.display())]
+        Io {
+            /// Where.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// An entry that is no part of a tree, a declaration that names none,
+        /// or a file that changed while it was read.
+        #[error("{path}: {why}", path = path.display())]
+        Unkeepable {
+            /// Where.
+            path: PathBuf,
+            /// What it is, and why it cannot be.
+            why: String,
+        },
+        /// A directory read as a tree its reading makes malformed: a time or a
+        /// capability out of its bounds.
+        #[error("{path} is read as no tree", path = path.display())]
+        Malformed {
+            /// The tree's directory.
+            path: PathBuf,
+            /// What does not hold.
+            #[source]
+            source: Malformed,
+        },
+        /// A file whose content the store could not serve: a cache that cannot
+        /// be read or marked, said as the store says it.
+        #[error("{path}: the store could not serve its content", path = path.display())]
+        Unserved {
+            /// Where it was to be laid.
+            path: PathBuf,
+            /// What the store said.
+            #[source]
+            source: crate::Error,
+        },
+        /// A file whose content is not had whole: never laid.
+        #[error("{path}: its content {content} is not kept whole", path = path.display())]
+        Unlaid {
+            /// Where it was to be laid.
+            path: PathBuf,
+            /// The content it names.
+            content: Digest,
+        },
+    }
 }
 
 /// What [`read`] is to make of a directory.

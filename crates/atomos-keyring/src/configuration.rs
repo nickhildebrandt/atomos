@@ -41,15 +41,17 @@ pub struct Configuration {
     pub periods: Periods,
 }
 
-/// Why the file is not the keyring's.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is there and cannot be read.
-    #[error("{0} cannot be read")]
-    Unreadable(String, #[source] std::io::Error),
-    /// The text is not atomos's YAML, or a value not what its field takes.
-    #[error("{0} is not what the keyring reads")]
-    Unread(String, #[source] Box<atomos_yaml::Error>),
+atomos_error::error! {
+    /// Why the file is not the keyring's.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is there and cannot be read.
+        #[error("{0} cannot be read")]
+        Unreadable(String, #[source] std::io::Error),
+        /// The text is not atomos's YAML, or a value not what its field takes.
+        #[error("{0} is not what the keyring reads")]
+        Unread(String, #[source] Box<atomos_yaml::Error>),
+    }
 }
 
 impl Configuration {

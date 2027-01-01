@@ -213,16 +213,18 @@ pub fn listed(descriptions: &[Description]) -> Value {
         .map_or(Value::Boolean(false), Value::Array)
 }
 
-/// Why a call's arguments are refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// They are not of the method's signature, a word is missing or
-    /// unknown, or the descriptors are not one for each item.
-    #[error("the arguments are not of the method's signature")]
-    Signature,
-    /// The work they describe may not start.
-    #[error(transparent)]
-    Work(#[from] work::Error),
+atomos_error::error! {
+    /// Why a call's arguments are refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// They are not of the method's signature, a word is missing or
+        /// unknown, or the descriptors are not one for each item.
+        #[error("the arguments are not of the method's signature")]
+        Signature,
+        /// The work they describe may not start.
+        #[error(transparent)]
+        Work(#[from] work::Error),
+    }
 }
 
 /// Which of a call's descriptors are which: their indices among those the

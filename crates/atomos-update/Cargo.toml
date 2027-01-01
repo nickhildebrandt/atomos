@@ -140,7 +140,6 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # A version's deadline, and the moment the restart waits for (M9.63).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A Varlink call's parameters.

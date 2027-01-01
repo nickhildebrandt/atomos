@@ -66,49 +66,51 @@ pub const STEP: Duration = Duration::from_mins(20);
 /// most: half the step.
 pub const QUIET_WITHIN: Duration = Duration::from_mins(10);
 
-/// Why the stage could not judge the budgets.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The table could not be read.
-    #[error("{LIST} could not be read")]
-    Unread(#[source] std::io::Error),
-    /// A row is out of the table's form, by its line: no budget, of which
-    /// the stage cannot tell whether it is an absolute one.
-    #[error("{LIST}:{line}: {why}")]
-    Unformed {
-        /// Its line, from one; nought for the table as a whole.
-        line: usize,
-        /// What is wrong with it, said whole.
-        why: String,
-    },
-    /// An absolute budget's scope names no test, by its line.
-    #[error(
-        "{LIST}:{line}: {id}: an absolute budget whose scope {scope} names no test: write \
-         test:<crate>/<target>/<test>, the target as cargo names it"
-    )]
-    Untested {
-        /// Its line, from one.
-        line: usize,
-        /// Its id.
-        id: String,
-        /// Its scope, as written.
-        scope: String,
-    },
-    /// The machine was not quiet, or its time could not be measured.
-    #[error(transparent)]
-    Quiet(#[from] quiet::Error),
-    /// The workspace's crates could not be read.
-    #[error("the workspace's crates could not be read")]
-    Workspace(#[source] flakes::Error),
-    /// What a test program is handed could not be said.
-    #[error("what a test program is handed")]
-    Unplaced(#[from] crate::admission::Unplaced),
-    /// cargo could not be run to its end.
-    #[error("cargo could not build the budgets' test programs")]
-    Cargo(#[source] crate::process::Error),
-    /// cargo ran, and the programs did not build.
-    #[error("the budgets' test programs did not build (exit {0})")]
-    Unbuilt(i32),
+atomos_error::error! {
+    /// Why the stage could not judge the budgets.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The table could not be read.
+        #[error("{LIST} could not be read")]
+        Unread(#[source] std::io::Error),
+        /// A row is out of the table's form, by its line: no budget, of which
+        /// the stage cannot tell whether it is an absolute one.
+        #[error("{LIST}:{line}: {why}")]
+        Unformed {
+            /// Its line, from one; nought for the table as a whole.
+            line: usize,
+            /// What is wrong with it, said whole.
+            why: String,
+        },
+        /// An absolute budget's scope names no test, by its line.
+        #[error(
+            "{LIST}:{line}: {id}: an absolute budget whose scope {scope} names no test: write \
+             test:<crate>/<target>/<test>, the target as cargo names it"
+        )]
+        Untested {
+            /// Its line, from one.
+            line: usize,
+            /// Its id.
+            id: String,
+            /// Its scope, as written.
+            scope: String,
+        },
+        /// The machine was not quiet, or its time could not be measured.
+        #[error(transparent)]
+        Quiet(#[from] quiet::Error),
+        /// The workspace's crates could not be read.
+        #[error("the workspace's crates could not be read")]
+        Workspace(#[source] flakes::Error),
+        /// What a test program is handed could not be said.
+        #[error("what a test program is handed")]
+        Unplaced(#[from] crate::admission::Unplaced),
+        /// cargo could not be run to its end.
+        #[error("cargo could not build the budgets' test programs")]
+        Cargo(#[source] crate::process::Error),
+        /// cargo ran, and the programs did not build.
+        #[error("the budgets' test programs did not build (exit {0})")]
+        Unbuilt(i32),
+    }
 }
 
 /// The tests of the absolute budgets of the table `text`, in their order:

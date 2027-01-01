@@ -69,21 +69,23 @@ pub fn esps(entries: &[u8], size: u32) -> Vec<(u32, [u8; 16])> {
         .collect()
 }
 
-/// Why a region yields no copy that counts before the vault opens.
-#[derive(Debug, thiserror::Error)]
-pub enum Missing {
-    /// The partition is too short to hold the record's rooms.
-    #[error(transparent)]
-    Small(#[from] Small),
-    /// The region could not be read: what the disk said.
-    #[error("it could not be read")]
-    Unread(#[source] std::io::Error),
-    /// The region holds no copy, or one that does not read.
-    #[error(transparent)]
-    Refused(#[from] Unread),
-    /// The kernel took no SHA-256 of it: what it said.
-    #[error("the kernel took no SHA-256 of it: {0}")]
-    Unhashed(String),
+atomos_error::error! {
+    /// Why a region yields no copy that counts before the vault opens.
+    #[derive(Debug)]
+    pub enum Missing {
+        /// The partition is too short to hold the record's rooms.
+        #[error(transparent)]
+        Small(#[from] Small),
+        /// The region could not be read: what the disk said.
+        #[error("it could not be read")]
+        Unread(#[source] std::io::Error),
+        /// The region holds no copy, or one that does not read.
+        #[error(transparent)]
+        Refused(#[from] Unread),
+        /// The kernel took no SHA-256 of it: what it said.
+        #[error("the kernel took no SHA-256 of it: {0}")]
+        Unhashed(String),
+    }
 }
 
 /// What was read of one copy: its region, and the copy or why none.

@@ -15,11 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, as a program reports it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the bound of the oracle's wait on
 # the shell (§5d rule 35).

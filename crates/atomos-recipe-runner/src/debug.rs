@@ -61,35 +61,37 @@ fn objcopy() -> String {
     format!("{LLVM}/bin/llvm-objcopy")
 }
 
-/// Why the debug information was not separated.
-#[derive(Debug, thiserror::Error)]
-pub enum Unseparated {
-    /// The destination could not be walked, or a file read.
-    #[error("{} could not be read", path.display())]
-    Io {
-        /// The path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// The tool could not be started for a file.
-    #[error("llvm-objcopy could not be started for {file}")]
-    Unstarted {
-        /// The file, below the destination.
-        file: String,
-        /// What the system said.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// The tool failed on a file.
-    #[error("llvm-objcopy ended with {status} for {file}")]
-    Failed {
-        /// The file, below the destination.
-        file: String,
-        /// How it ended.
-        status: String,
-    },
+atomos_error::error! {
+    /// Why the debug information was not separated.
+    #[derive(Debug)]
+    pub enum Unseparated {
+        /// The destination could not be walked, or a file read.
+        #[error("{} could not be read", path.display())]
+        Io {
+            /// The path.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// The tool could not be started for a file.
+        #[error("llvm-objcopy could not be started for {file}")]
+        Unstarted {
+            /// The file, below the destination.
+            file: String,
+            /// What the system said.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// The tool failed on a file.
+        #[error("llvm-objcopy ended with {status} for {file}")]
+        Failed {
+            /// The file, below the destination.
+            file: String,
+            /// How it ended.
+            status: String,
+        },
+    }
 }
 
 /// What a file of the destination is, by its first bytes.

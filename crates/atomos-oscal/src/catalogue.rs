@@ -101,37 +101,39 @@ pub struct Property {
     pub value: String,
 }
 
-/// Why a document is no catalogue this reader reads.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is larger than [`MOST`].
-    #[error("the document has {bytes} bytes, more than the {MOST} a catalogue may have")]
-    TooLarge {
-        /// Its size.
-        bytes: usize,
-    },
-    /// It is not JSON, or not an OSCAL catalogue's JSON: a field missing,
-    /// one of another type. Its message names the line and the column.
-    #[error("the document is no OSCAL catalogue")]
-    Syntax(#[source] atomos_json::Error),
-    /// It is written in a version of OSCAL other than 1.
-    #[error("the document is written in OSCAL {found}, and only OSCAL 1 is read")]
-    Version {
-        /// The version it names.
-        found: String,
-    },
-    /// A control's identifier is no OSCAL token.
-    #[error("the control identifier {id:?} is no OSCAL token")]
-    Identifier {
-        /// The identifier.
-        id: String,
-    },
-    /// Two controls have one identifier.
-    #[error("two controls are identified as {id:?}")]
-    Repeated {
-        /// The identifier.
-        id: String,
-    },
+atomos_error::error! {
+    /// Why a document is no catalogue this reader reads.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is larger than [`MOST`].
+        #[error("the document has {bytes} bytes, more than the {MOST} a catalogue may have")]
+        TooLarge {
+            /// Its size.
+            bytes: usize,
+        },
+        /// It is not JSON, or not an OSCAL catalogue's JSON: a field missing,
+        /// one of another type. Its message names the line and the column.
+        #[error("the document is no OSCAL catalogue")]
+        Syntax(#[source] atomos_json::Error),
+        /// It is written in a version of OSCAL other than 1.
+        #[error("the document is written in OSCAL {found}, and only OSCAL 1 is read")]
+        Version {
+            /// The version it names.
+            found: String,
+        },
+        /// A control's identifier is no OSCAL token.
+        #[error("the control identifier {id:?} is no OSCAL token")]
+        Identifier {
+            /// The identifier.
+            id: String,
+        },
+        /// Two controls have one identifier.
+        #[error("two controls are identified as {id:?}")]
+        Repeated {
+            /// The identifier.
+            id: String,
+        },
+    }
 }
 
 /// The document as JSON writes it.

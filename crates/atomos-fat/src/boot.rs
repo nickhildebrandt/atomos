@@ -346,70 +346,72 @@ pub struct Geometry {
     pub backup: Option<u64>,
 }
 
-/// Why a boot sector describes no volume this reads.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unusable {
-    /// No `55 AA` at bytes 510 and 511.
-    #[error("its boot sector has no signature")]
-    Unsigned,
-    /// A sector of a size FAT does not have.
-    #[error("its boot sector says sectors of {0} bytes, and FAT has 512, 1024, 2048 or 4096")]
-    SectorSize(u16),
-    /// A cluster that is no power of two sectors, or none.
-    #[error("its boot sector says clusters of {0} sectors, and FAT has a power of two up to 128")]
-    ClusterSectors(u8),
-    /// No reserved sector, where the boot sector itself is one.
-    #[error("its boot sector says no reserved sector, where it is one itself")]
-    Unreserved,
-    /// No allocation table.
-    #[error("its boot sector says no allocation table")]
-    Untabled,
-    /// A count of sectors of nought, or one that leaves no cluster.
-    #[error("its boot sector says {sectors} sectors, and its tables and root leave no cluster")]
-    Clusterless {
-        /// The sectors it says.
-        sectors: u32,
-    },
-    /// A table larger than [`LARGEST_TABLE`].
-    #[error("its boot sector says tables of {0} bytes, more than any FAT volume needs")]
-    TableLarge(u64),
-    /// A table smaller than its clusters need.
-    #[error("its tables of {held} bytes hold no entry for every one of its {clusters} clusters")]
-    TableShort {
-        /// The bytes a table has.
-        held: u64,
-        /// The clusters it has to have an entry for.
-        clusters: u32,
-    },
-    /// Laid out as FAT12's or FAT16's and counting FAT32's clusters, more
-    /// than a table of 16-bit entries names.
-    #[error(
-        "its boot sector is laid out as FAT12's or FAT16's and counts the {0} clusters of FAT32"
-    )]
-    Kind(u32),
-    /// A root region in a FAT32 layout, or none in a FAT12 or FAT16 one.
-    #[error(
-        "its boot sector is laid out as {} and says a root region of {entries} entries",
-        if *.laid_out_as_fat32 { "FAT32's" } else { "FAT12's or FAT16's" }
-    )]
-    Root {
-        /// Whether its fields are FAT32's: a table's size in the 32-bit
-        /// field.
-        laid_out_as_fat32: bool,
-        /// The root region's entries it says.
-        entries: u32,
-    },
-    /// FAT32's root directory at a cluster the volume does not have.
-    #[error("its root directory is at cluster {0}, which the volume does not have")]
-    RootOutside(u32),
-    /// FAT32's mirroring turned off for a table the volume does not have.
-    #[error("its boot sector says table {active} alone is in use, of its {tables}")]
-    ActiveTable {
-        /// The table it says is in use, counted from nought.
-        active: u32,
-        /// How many tables it has.
-        tables: u32,
-    },
+atomos_error::error! {
+    /// Why a boot sector describes no volume this reads.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unusable {
+        /// No `55 AA` at bytes 510 and 511.
+        #[error("its boot sector has no signature")]
+        Unsigned,
+        /// A sector of a size FAT does not have.
+        #[error("its boot sector says sectors of {0} bytes, and FAT has 512, 1024, 2048 or 4096")]
+        SectorSize(u16),
+        /// A cluster that is no power of two sectors, or none.
+        #[error("its boot sector says clusters of {0} sectors, and FAT has a power of two up to 128")]
+        ClusterSectors(u8),
+        /// No reserved sector, where the boot sector itself is one.
+        #[error("its boot sector says no reserved sector, where it is one itself")]
+        Unreserved,
+        /// No allocation table.
+        #[error("its boot sector says no allocation table")]
+        Untabled,
+        /// A count of sectors of nought, or one that leaves no cluster.
+        #[error("its boot sector says {sectors} sectors, and its tables and root leave no cluster")]
+        Clusterless {
+            /// The sectors it says.
+            sectors: u32,
+        },
+        /// A table larger than [`LARGEST_TABLE`].
+        #[error("its boot sector says tables of {0} bytes, more than any FAT volume needs")]
+        TableLarge(u64),
+        /// A table smaller than its clusters need.
+        #[error("its tables of {held} bytes hold no entry for every one of its {clusters} clusters")]
+        TableShort {
+            /// The bytes a table has.
+            held: u64,
+            /// The clusters it has to have an entry for.
+            clusters: u32,
+        },
+        /// Laid out as FAT12's or FAT16's and counting FAT32's clusters, more
+        /// than a table of 16-bit entries names.
+        #[error(
+            "its boot sector is laid out as FAT12's or FAT16's and counts the {0} clusters of FAT32"
+        )]
+        Kind(u32),
+        /// A root region in a FAT32 layout, or none in a FAT12 or FAT16 one.
+        #[error(
+            "its boot sector is laid out as {} and says a root region of {entries} entries",
+            if *laid_out_as_fat32 { "FAT32's" } else { "FAT12's or FAT16's" }
+        )]
+        Root {
+            /// Whether its fields are FAT32's: a table's size in the 32-bit
+            /// field.
+            laid_out_as_fat32: bool,
+            /// The root region's entries it says.
+            entries: u32,
+        },
+        /// FAT32's root directory at a cluster the volume does not have.
+        #[error("its root directory is at cluster {0}, which the volume does not have")]
+        RootOutside(u32),
+        /// FAT32's mirroring turned off for a table the volume does not have.
+        #[error("its boot sector says table {active} alone is in use, of its {tables}")]
+        ActiveTable {
+            /// The table it says is in use, counted from nought.
+            active: u32,
+            /// How many tables it has.
+            tables: u32,
+        },
+    }
 }
 
 impl Geometry {
@@ -610,18 +612,20 @@ pub struct Walked {
     pub further: bool,
 }
 
-/// Why a chain could not be walked.
-#[derive(Debug, thiserror::Error)]
-pub enum Broken {
-    /// Through a cluster the volume does not have.
-    #[error("a chain runs through cluster {0}, past the volume")]
-    Outside(u32),
-    /// Back to a cluster it came through.
-    #[error("a chain comes back to cluster {0}")]
-    Looped(u32),
-    /// The table could not be read.
-    #[error("the allocation table could not be read")]
-    Unread(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a chain could not be walked.
+    #[derive(Debug)]
+    pub enum Broken {
+        /// Through a cluster the volume does not have.
+        #[error("a chain runs through cluster {0}, past the volume")]
+        Outside(u32),
+        /// Back to a cluster it came through.
+        #[error("a chain comes back to cluster {0}")]
+        Looped(u32),
+        /// The table could not be read.
+        #[error("the allocation table could not be read")]
+        Unread(#[source] std::io::Error),
+    }
 }
 
 /// The chain of a volume of `kind` and `clusters` clusters from `first`, its

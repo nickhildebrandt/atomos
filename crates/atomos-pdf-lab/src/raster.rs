@@ -20,35 +20,37 @@ pub struct Raster {
     pixels: Vec<[u8; 3]>,
 }
 
-/// Why a page drawn could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The pixels given are not as many as the width times the height.
-    #[error("{width} by {height} pixels are {expected} pixels, not {given}")]
-    Count {
-        /// The width.
-        width: u32,
-        /// The height.
-        height: u32,
-        /// What the width and height make.
-        expected: u64,
-        /// How many were given.
-        given: usize,
-    },
-    /// A page with no pixel, which nothing can be compared with.
-    #[error("a page of {width} by {height} pixels has none")]
-    Empty {
-        /// The width.
-        width: u32,
-        /// The height.
-        height: u32,
-    },
-    /// The PNG file does not decode.
-    #[error("the PNG file does not decode")]
-    Decoding(#[source] Refusal),
-    /// The PNG file holds more pixels than the reader of PNG takes.
-    #[error("the PNG file holds more pixels than a picture may have")]
-    Large,
+atomos_error::error! {
+    /// Why a page drawn could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The pixels given are not as many as the width times the height.
+        #[error("{width} by {height} pixels are {expected} pixels, not {given}")]
+        Count {
+            /// The width.
+            width: u32,
+            /// The height.
+            height: u32,
+            /// What the width and height make.
+            expected: u64,
+            /// How many were given.
+            given: usize,
+        },
+        /// A page with no pixel, which nothing can be compared with.
+        #[error("a page of {width} by {height} pixels has none")]
+        Empty {
+            /// The width.
+            width: u32,
+            /// The height.
+            height: u32,
+        },
+        /// The PNG file does not decode.
+        #[error("the PNG file does not decode")]
+        Decoding(#[source] Refusal),
+        /// The PNG file holds more pixels than the reader of PNG takes.
+        #[error("the PNG file holds more pixels than a picture may have")]
+        Large,
+    }
 }
 
 impl Raster {

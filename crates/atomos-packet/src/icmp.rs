@@ -102,10 +102,12 @@ impl Message<'_> {
     }
 }
 
-/// Bytes shorter than an ICMP header, by their length.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{0} bytes are shorter than ICMP's header of 8")]
-pub struct Short(pub usize);
+atomos_error::error! {
+    /// Bytes shorter than an ICMP header, by their length.
+    #[error("{0} bytes are shorter than ICMP's header of 8")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Short(pub usize);
+}
 
 /// The ICMP message `bytes` are.
 ///

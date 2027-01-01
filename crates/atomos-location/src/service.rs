@@ -66,10 +66,12 @@ pub const WATCHERS: usize = 8;
 /// after it twice as long, [`HELD`] at most.
 pub const RETRY: Duration = Duration::from_secs(60);
 
-/// One more session or watcher than a person holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a person holds {0} at most")]
-pub struct Full(pub usize);
+atomos_error::error! {
+    /// One more session or watcher than a person holds.
+    #[error("a person holds {0} at most")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Full(pub usize);
+}
 
 /// An application using the position, and what it is given.
 pub type Use = (String, Grant, Accuracy);

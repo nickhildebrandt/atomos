@@ -25,56 +25,62 @@ pub struct Form<const N: usize> {
     optional: &'static [&'static str],
 }
 
-/// What makes a line no row of its form, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misfit {
-    /// The line ends before the column named.
-    #[error("has no column `{0}`: write it, a tab before it")]
-    Missing(&'static str),
-    /// The column named is empty, or white space alone.
-    #[error("has the column `{0}` empty: every row writes every column")]
-    Empty(&'static str),
-    /// The column named holds a carriage return, which a line of a table
-    /// ends with or holds nowhere.
-    #[error("has a carriage return in the column `{0}`: a column holds no line's end")]
-    CarriageReturn(&'static str),
-    /// A column past the last the form declares.
-    #[error("has more columns than its {count}, from `{extra}` on")]
-    Extra {
-        /// How many columns the form declares.
-        count: usize,
-        /// The first column past them, as written.
-        extra: String,
-    },
+atomos_error::error! {
+    /// What makes a line no row of its form, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misfit {
+        /// The line ends before the column named.
+        #[error("has no column `{0}`: write it, a tab before it")]
+        Missing(&'static str),
+        /// The column named is empty, or white space alone.
+        #[error("has the column `{0}` empty: every row writes every column")]
+        Empty(&'static str),
+        /// The column named holds a carriage return, which a line of a table
+        /// ends with or holds nowhere.
+        #[error("has a carriage return in the column `{0}`: a column holds no line's end")]
+        CarriageReturn(&'static str),
+        /// A column past the last the form declares.
+        #[error("has more columns than its {count}, from `{extra}` on")]
+        Extra {
+            /// How many columns the form declares.
+            count: usize,
+            /// The first column past them, as written.
+            extra: String,
+        },
+    }
 }
 
-/// A line of a table that is no row of its form: the line, from one, and
-/// why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} {misfit}")]
-pub struct Refused {
-    /// The line, counting from one.
-    pub line: usize,
-    /// Why it is no row.
-    pub misfit: Misfit,
+atomos_error::error! {
+    /// A line of a table that is no row of its form: the line, from one, and
+    /// why.
+    #[error("line {line} {misfit}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refused {
+        /// The line, counting from one.
+        pub line: usize,
+        /// Why it is no row.
+        pub misfit: Misfit,
+    }
 }
 
-/// Why a list's header does not declare its reader's form, each condition
-/// a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undeclared {
-    /// The header is no declaration: each wrong line, nought for a line
-    /// it lacks, and why.
-    #[error("{}", wrong_lines(.0))]
-    Malformed(Vec<(usize, Malformed)>),
-    /// The header declares other columns than the reader reads.
-    #[error("declares the columns `{declared}`, where its reader reads `{read}`")]
-    Other {
-        /// The columns the header declares, as written, a space between.
-        declared: String,
-        /// The columns the reader's form names, a space between.
-        read: String,
-    },
+atomos_error::error! {
+    /// Why a list's header does not declare its reader's form, each condition
+    /// a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undeclared {
+        /// The header is no declaration: each wrong line, nought for a line
+        /// it lacks, and why.
+        #[error("{}", wrong_lines(.0))]
+        Malformed(Vec<(usize, Malformed)>),
+        /// The header declares other columns than the reader reads.
+        #[error("declares the columns `{declared}`, where its reader reads `{read}`")]
+        Other {
+            /// The columns the header declares, as written, a space between.
+            declared: String,
+            /// The columns the reader's form names, a space between.
+            read: String,
+        },
+    }
 }
 
 /// The wrong lines of a header, each by its line, a semicolon between.
@@ -95,20 +101,22 @@ pub struct Fields<'t, const N: usize> {
     pub values: [&'t str; N],
 }
 
-/// Why a row cannot be written in its form, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// The column named is empty, or white space alone.
-    #[error("the column `{0}` is empty: every row writes every column")]
-    Empty(&'static str),
-    /// The column named holds a tab or a line's end, which part columns
-    /// and rows.
-    #[error("the column `{0}` holds a tab or a line's end, which part columns and rows")]
-    Separator(&'static str),
-    /// The first column, named, begins with `#`, which makes the line a
-    /// table's prose.
-    #[error("the column `{0}` begins with `#`, which makes its line a table's prose")]
-    Prose(&'static str),
+atomos_error::error! {
+    /// Why a row cannot be written in its form, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// The column named is empty, or white space alone.
+        #[error("the column `{0}` is empty: every row writes every column")]
+        Empty(&'static str),
+        /// The column named holds a tab or a line's end, which part columns
+        /// and rows.
+        #[error("the column `{0}` holds a tab or a line's end, which part columns and rows")]
+        Separator(&'static str),
+        /// The first column, named, begins with `#`, which makes the line a
+        /// table's prose.
+        #[error("the column `{0}` begins with `#`, which makes its line a table's prose")]
+        Prose(&'static str),
+    }
 }
 
 impl<const N: usize> Form<N> {

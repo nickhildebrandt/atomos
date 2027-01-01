@@ -193,16 +193,24 @@ impl User {
     }
 }
 
-/// Accounts that each join the group of the next, and the last the first's:
-/// an account is made after the one whose group it joins, so none of them
-/// can be made first.
-#[derive(Debug, Clone, thiserror::Error)]
-#[error("{}", in_words(.circles))]
-pub struct Circles<'c> {
-    /// Each circle by its shortest way round from its first declared
-    /// account: each account on it, and the entry of its groups that names
-    /// the next.
-    pub circles: Vec<Vec<(&'c User, &'c Spanned<String>)>>,
+atomos_error::error! {
+    /// Accounts that each join the group of the next, and the last the first's:
+    /// an account is made after the one whose group it joins, so none of them
+    /// can be made first.
+    #[derive(Debug, Clone)]
+    pub struct Circles<'c> {
+        /// Each circle by its shortest way round from its first declared
+        /// account: each account on it, and the entry of its groups that names
+        /// the next.
+        pub circles: Vec<Vec<(&'c User, &'c Spanned<String>)>>,
+    }
+}
+
+impl std::fmt::Display for Circles<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { circles } = self;
+        write!(formatter, "{}", in_words(circles))
+    }
 }
 
 /// Circles in words: each account joining the next one's group, the

@@ -56,7 +56,6 @@ atomos-syscall-process = { workspace = true }
 atomos-version = { workspace = true }
 # The permissions as a set of flags, as the kernel's flags are.
 bitflags = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests the namespaced targets list and run, with libtest's arguments,

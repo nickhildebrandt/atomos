@@ -32,6 +32,7 @@ name = "coming"
 atomos-cryptography = { workspace = true }
 # DNS's wire format, read and written once (decision 0271).
 atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
 # Which addresses are of the local network, by the one vocabulary of an
 # address's scope (decision 0364).
 atomos-ip-address = { workspace = true }
@@ -47,11 +48,8 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # How long a test waits before it fails (§5d rule 35), and the cards of a
 # network of a test's own it makes and brings up (`tests/coming.rs`).
 atomos-testkit = { workspace = true }

@@ -51,178 +51,180 @@ use crate::display;
 pub use catalogues::Catalogues;
 pub use template::{Menu, Template};
 
-/// What went wrong reading an app's translations or their sources.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or a directory could not be read.
-    #[error("{path} could not be read")]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// The PO file is not one.
-    #[error("{path} is no PO file the catalogue reader takes")]
-    Catalogue {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_gettext::Error,
-    },
-    /// A file or a directory could not be written.
-    #[error("{path} could not be written")]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// A file blessing writes -- the template, a merged catalogue or
-    /// `LINGUAS` -- could not be read or written by the workspace's one
-    /// compare-or-bless.
-    #[error(transparent)]
-    Golden(#[from] atomos_testkit::golden::Error),
-    /// A catalogue's name is no language's: its stem is not UTF-8.
-    #[error("{path}: the name is not UTF-8")]
-    Name {
-        /// The file.
-        path: PathBuf,
-    },
-    /// A desktop entry the Desktop Entry Specification does not allow.
-    #[error("{path} is no desktop entry the template is made of")]
-    Entry {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_desktop_entry::entry::Error,
-    },
-    /// An XML source is one `atomos-xml` refuses.
-    #[error("{path} is no XML the template is made of")]
-    Markup {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_xml::Error,
-    },
-    /// An element is marked translatable with a value neither `xgettext`
-    /// nor GtkBuilder reads.
-    #[error(
-        "{path}: <{element}> is translatable={value:?}; write \"yes\" or \"no\", the values xgettext and GtkBuilder both read"
-    )]
-    Translatable {
-        /// The file.
-        path: PathBuf,
-        /// The element's name.
-        element: String,
-        /// The value.
-        value: String,
-    },
-    /// An element that is a message holds an element, markup the template
-    /// does not take.
-    #[error(
-        "{path}: <{element}> is a message and holds an element, markup the template does not take"
-    )]
-    Nested {
-        /// The file.
-        path: PathBuf,
-        /// The element's name.
-        element: String,
-    },
-    /// A settings schema's default is marked translated.
-    #[error("{path}: a translated default (l10n) is a message the template does not take")]
-    LocalisedDefault {
-        /// The file.
-        path: PathBuf,
-    },
-    /// A message is empty.
-    #[error(
-        "{origin}: an empty message is the catalogue's header, and gettext gives the header for it"
-    )]
-    Empty {
-        /// The source.
-        origin: String,
-    },
-    /// A message is said with two plurals.
-    #[error("{origin}: {message} is said with two plurals")]
-    Plurals {
-        /// The source.
-        origin: String,
-        /// The message, as a person finds it.
-        message: String,
-    },
-    /// Items a program adds in code are said of a menu no interface
-    /// definition read before names.
-    #[error("{origin}: no menu of the interface definitions read is named {identifier}")]
-    Menu {
-        /// The source.
-        origin: String,
-        /// The menu's identifier, as the items name it.
-        identifier: String,
-    },
-    /// An item a program adds in code is no message of the template.
-    #[error("{origin}: {message} is no message of the template, whose catalogues translate it")]
-    Unknown {
-        /// The source.
-        origin: String,
-        /// The message, as a person finds it.
-        message: String,
-    },
-    /// A list of messages names one twice.
-    #[error("{origin}: {message} is listed twice; list each message once")]
-    Repeated {
-        /// The source.
-        origin: String,
-        /// The message, as a person finds it.
-        message: String,
-    },
-    /// A program writes again a message the kit writes: the kit's is the
-    /// one written definition (CONTRIBUTING's Q-339), which every app says
-    /// alike.
-    #[error(
-        "{origin}: {message} is the kit's message, written again: use atomos_desktop_kit::translation's"
-    )]
-    Kits {
-        /// The source.
-        origin: String,
-        /// The message, as a person finds it.
-        message: String,
-    },
-    /// A row of the list of untranslated messages has not three columns.
-    #[error("{path} line {line}: a row has three columns, context, identifier and why")]
-    Columns {
-        /// The list.
-        path: PathBuf,
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// A row of the list of untranslated messages names no message, or
-    /// does not say why.
-    #[error("{path} line {line}: a row names its message and says why")]
-    Unexplained {
-        /// The list.
-        path: PathBuf,
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// A column of the list of untranslated messages has a backslash that
-    /// is no escape of the list's.
-    #[error(
-        "{path} line {line}: a backslash before {following} is no escape of the list, which writes \\t, \\n and \\\\"
-    )]
-    Escape {
-        /// The list.
-        path: PathBuf,
-        /// The line, counted from one.
-        line: usize,
-        /// What follows the backslash.
-        following: String,
-    },
+atomos_error::error! {
+    /// What went wrong reading an app's translations or their sources.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or a directory could not be read.
+        #[error("{path} could not be read", path = path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// The PO file is not one.
+        #[error("{path} is no PO file the catalogue reader takes", path = path.display())]
+        Catalogue {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_gettext::Error,
+        },
+        /// A file or a directory could not be written.
+        #[error("{path} could not be written", path = path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// A file blessing writes -- the template, a merged catalogue or
+        /// `LINGUAS` -- could not be read or written by the workspace's one
+        /// compare-or-bless.
+        #[error(transparent)]
+        Golden(#[from] atomos_testkit::golden::Error),
+        /// A catalogue's name is no language's: its stem is not UTF-8.
+        #[error("{path}: the name is not UTF-8", path = path.display())]
+        Name {
+            /// The file.
+            path: PathBuf,
+        },
+        /// A desktop entry the Desktop Entry Specification does not allow.
+        #[error("{path} is no desktop entry the template is made of", path = path.display())]
+        Entry {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_desktop_entry::entry::Error,
+        },
+        /// An XML source is one `atomos-xml` refuses.
+        #[error("{path} is no XML the template is made of", path = path.display())]
+        Markup {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_xml::Error,
+        },
+        /// An element is marked translatable with a value neither `xgettext`
+        /// nor GtkBuilder reads.
+        #[error(
+            "{path}: <{element}> is translatable={value:?}; write \"yes\" or \"no\", the values xgettext and GtkBuilder both read", path = path.display()
+        )]
+        Translatable {
+            /// The file.
+            path: PathBuf,
+            /// The element's name.
+            element: String,
+            /// The value.
+            value: String,
+        },
+        /// An element that is a message holds an element, markup the template
+        /// does not take.
+        #[error(
+            "{path}: <{element}> is a message and holds an element, markup the template does not take", path = path.display()
+        )]
+        Nested {
+            /// The file.
+            path: PathBuf,
+            /// The element's name.
+            element: String,
+        },
+        /// A settings schema's default is marked translated.
+        #[error("{path}: a translated default (l10n) is a message the template does not take", path = path.display())]
+        LocalisedDefault {
+            /// The file.
+            path: PathBuf,
+        },
+        /// A message is empty.
+        #[error(
+            "{origin}: an empty message is the catalogue's header, and gettext gives the header for it"
+        )]
+        Empty {
+            /// The source.
+            origin: String,
+        },
+        /// A message is said with two plurals.
+        #[error("{origin}: {message} is said with two plurals")]
+        Plurals {
+            /// The source.
+            origin: String,
+            /// The message, as a person finds it.
+            message: String,
+        },
+        /// Items a program adds in code are said of a menu no interface
+        /// definition read before names.
+        #[error("{origin}: no menu of the interface definitions read is named {identifier}")]
+        Menu {
+            /// The source.
+            origin: String,
+            /// The menu's identifier, as the items name it.
+            identifier: String,
+        },
+        /// An item a program adds in code is no message of the template.
+        #[error("{origin}: {message} is no message of the template, whose catalogues translate it")]
+        Unknown {
+            /// The source.
+            origin: String,
+            /// The message, as a person finds it.
+            message: String,
+        },
+        /// A list of messages names one twice.
+        #[error("{origin}: {message} is listed twice; list each message once")]
+        Repeated {
+            /// The source.
+            origin: String,
+            /// The message, as a person finds it.
+            message: String,
+        },
+        /// A program writes again a message the kit writes: the kit's is the
+        /// one written definition (CONTRIBUTING's Q-339), which every app says
+        /// alike.
+        #[error(
+            "{origin}: {message} is the kit's message, written again: use atomos_desktop_kit::translation's"
+        )]
+        Kits {
+            /// The source.
+            origin: String,
+            /// The message, as a person finds it.
+            message: String,
+        },
+        /// A row of the list of untranslated messages has not three columns.
+        #[error("{path} line {line}: a row has three columns, context, identifier and why", path = path.display())]
+        Columns {
+            /// The list.
+            path: PathBuf,
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// A row of the list of untranslated messages names no message, or
+        /// does not say why.
+        #[error("{path} line {line}: a row names its message and says why", path = path.display())]
+        Unexplained {
+            /// The list.
+            path: PathBuf,
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// A column of the list of untranslated messages has a backslash that
+        /// is no escape of the list's.
+        #[error(
+            "{path} line {line}: a backslash before {following} is no escape of the list, which writes \\t, \\n and \\\\", path = path.display()
+        )]
+        Escape {
+            /// The list.
+            path: PathBuf,
+            /// The line, counted from one.
+            line: usize,
+            /// What follows the backslash.
+            following: String,
+        },
+    }
 }
 
 /// The comment that marks a file the blessing writes as generated

@@ -504,13 +504,15 @@ impl std::fmt::Display for Part<'_> {
     }
 }
 
-/// Why a part could not be taken into the record: its key or a value is
-/// longer than [`LONGEST`] once written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a {kind}'s key or value is longer than a record writes one")]
-pub struct Oversized {
-    /// The kind of the part.
-    pub kind: Kind,
+atomos_error::error! {
+    /// Why a part could not be taken into the record: its key or a value is
+    /// longer than [`LONGEST`] once written.
+    #[error("a {kind}'s key or value is longer than a record writes one")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Oversized {
+        /// The kind of the part.
+        pub kind: Kind,
+    }
 }
 
 impl Parts {
@@ -659,17 +661,19 @@ impl Parts {
     }
 }
 
-/// Why a record of parts does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is not the one expected there.
-    #[error("line {line} of the hardware's parts is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
+atomos_error::error! {
+    /// Why a record of parts does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is not the one expected there.
+        #[error("line {line} of the hardware's parts is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+    }
 }
 
 /// The parts `text` records, each line in its one way of being written and

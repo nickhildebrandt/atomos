@@ -36,7 +36,6 @@ atomos-xml = { workspace = true }
 # A moment's date held to the proleptic Gregorian calendar by atomos's one
 # calendar (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The property tests' one configuration, which keeps their failing cases

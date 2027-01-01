@@ -15,10 +15,10 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The kernel: each file opened, mapped and locked (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

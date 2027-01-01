@@ -211,12 +211,14 @@ impl std::str::FromStr for Rgb {
     }
 }
 
-/// A text that is no colour of OSC 4, 5 and 10 to 19.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "no colour is written so: rgb: and its components, # and hexadecimal digits, or a colour's name are"
-)]
-pub struct Unreadable;
+atomos_error::error! {
+    /// A text that is no colour of OSC 4, 5 and 10 to 19.
+    #[error(
+        "no colour is written so: rgb: and its components, # and hexadecimal digits, or a colour's name are"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unreadable;
+}
 
 /// Which sequence a colour's number belongs to (VTE's
 /// `OSCValuedColorSequenceKind`).

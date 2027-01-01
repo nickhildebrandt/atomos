@@ -118,26 +118,38 @@ impl fmt::Display for Rule {
     }
 }
 
-/// An act the directory refused: the rule, and what the act named that
-/// broke it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("refused: {subject}: {rule} (rule {})", rule.word())]
-pub struct Refusal {
-    /// The rule.
-    pub rule: Rule,
-    /// What broke it, in words: the name, the person, the group.
-    pub subject: String,
+atomos_error::error! {
+    /// An act the directory refused: the rule, and what the act named that
+    /// broke it.
+    #[error("refused: {subject}: {rule} (rule {})", rule.word())]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusal {
+        /// The rule.
+        pub rule: Rule,
+        /// What broke it, in words: the name, the person, the group.
+        pub subject: String,
+    }
 }
 
-/// Why an act was not done: the directory refused it, or its store failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error<Failure: std::error::Error + 'static> {
-    /// The directory refused it, by a rule.
-    #[error(transparent)]
-    Refused(Refusal),
-    /// The store could not be read or written.
-    #[error("the directory's store failed")]
-    Store(#[source] Failure),
+atomos_error::error! {
+    /// Why an act was not done: the directory refused it, or its store failed.
+    #[derive(Debug)]
+    pub enum Error<Failure: std::error::Error + 'static> {
+        /// The directory refused it, by a rule.
+        #[error(transparent)]
+        Refused(Refusal),
+        /// The store could not be read or written.
+        Store(#[source] Failure),
+    }
+}
+
+impl<Failure: std::error::Error + 'static> fmt::Display for Error<Failure> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Refused(inner) => fmt::Display::fmt(inner, formatter),
+            Self::Store(..) => formatter.write_str("the directory's store failed"),
+        }
+    }
 }
 
 impl<Failure: std::error::Error + 'static> Error<Failure> {

@@ -133,24 +133,26 @@ pub struct Configuration {
     pub links: usize,
 }
 
-/// Why a configuration cannot be run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The ineligible priority configured as a member's own.
-    #[error(
-        "a priority of 1, where a member's own is 2 to 254: 1 is what an ineligible member says \
-         (decision 0151)"
-    )]
-    Ineligible,
-    /// A priority both members have.
-    #[error(
-        "the priority {0} for both members, where each member's is its own: a tie would leave \
-         both active or neither"
-    )]
-    Tie(Priority),
-    /// No link: no group to be a member of.
-    #[error("no link with a virtual router on it to be a member of")]
-    Empty,
+atomos_error::error! {
+    /// Why a configuration cannot be run.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The ineligible priority configured as a member's own.
+        #[error(
+            "a priority of 1, where a member's own is 2 to 254: 1 is what an ineligible member says \
+             (decision 0151)"
+        )]
+        Ineligible,
+        /// A priority both members have.
+        #[error(
+            "the priority {0} for both members, where each member's is its own: a tie would leave \
+             both active or neither"
+        )]
+        Tie(Priority),
+        /// No link: no group to be a member of.
+        #[error("no link with a virtual router on it to be a member of")]
+        Empty,
+    }
 }
 
 impl Configuration {

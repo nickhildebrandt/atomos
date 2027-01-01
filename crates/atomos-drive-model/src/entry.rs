@@ -356,50 +356,54 @@ pub struct Entry {
     pub body: Body,
 }
 
-/// Why a statement is no entry of a space's log.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A statement of another ledger.
-    #[error("the statement is of another ledger than the drive's ({LEDGER})")]
-    Ledger,
-    /// A kind no entry is.
-    #[error("the statement's kind is no kind of entry of a space's log")]
-    Kind,
-    /// A field that is not the one its kind writes there.
-    #[error("field {place} of the entry is not `{expected}`, which its kind writes there")]
-    Order {
-        /// Its place among the fields, from one.
-        place: usize,
-        /// What the kind writes there: a key, or the entry's end.
-        expected: &'static str,
-    },
-    /// A value its field does not hold.
-    #[error("the entry's `{key}` holds no {holds}")]
-    Value {
-        /// The field.
-        key: &'static str,
-        /// What it should hold.
-        holds: &'static str,
-    },
+atomos_error::error! {
+    /// Why a statement is no entry of a space's log.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A statement of another ledger.
+        #[error("the statement is of another ledger than the drive's ({LEDGER})")]
+        Ledger,
+        /// A kind no entry is.
+        #[error("the statement's kind is no kind of entry of a space's log")]
+        Kind,
+        /// A field that is not the one its kind writes there.
+        #[error("field {place} of the entry is not `{expected}`, which its kind writes there")]
+        Order {
+            /// Its place among the fields, from one.
+            place: usize,
+            /// What the kind writes there: a key, or the entry's end.
+            expected: &'static str,
+        },
+        /// A value its field does not hold.
+        #[error("the entry's `{key}` holds no {holds}")]
+        Value {
+            /// The field.
+            key: &'static str,
+            /// What it should hold.
+            holds: &'static str,
+        },
+    }
 }
 
-/// Why a rotation cannot be written in parts.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unparted {
-    /// A value an entry holds that no field does: none, which the tests
-    /// hold over any entry.
-    #[error("the entry holds a value no field does")]
-    Malformed(#[from] Malformed),
-    /// The rotation's exclusions alone take more than the room, and it is to
-    /// exclude fewer persons at once; or a part of one digest does, and the
-    /// room is too small for any rotation.
-    #[error("a part of the rotation takes {length} bytes at the least, beyond the {room} it has")]
-    Long {
-        /// The least its part takes.
-        length: usize,
-        /// The room an entry's statement has.
-        room: usize,
-    },
+atomos_error::error! {
+    /// Why a rotation cannot be written in parts.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unparted {
+        /// A value an entry holds that no field does: none, which the tests
+        /// hold over any entry.
+        #[error("the entry holds a value no field does")]
+        Malformed(#[from] Malformed),
+        /// The rotation's exclusions alone take more than the room, and it is to
+        /// exclude fewer persons at once; or a part of one digest does, and the
+        /// room is too small for any rotation.
+        #[error("a part of the rotation takes {length} bytes at the least, beyond the {room} it has")]
+        Long {
+            /// The least its part takes.
+            length: usize,
+            /// The room an entry's statement has.
+            room: usize,
+        },
+    }
 }
 
 /// The fields of a statement, read one after another in the order its

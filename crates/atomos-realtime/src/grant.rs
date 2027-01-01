@@ -142,91 +142,93 @@ impl Scheduler for Machine {
     }
 }
 
-/// Why a thread is not granted realtime scheduling, once its caller was
-/// found to be one that may ask.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// A priority outside the bounds.
-    #[error("priority {asked} is outside 1 to {MOST_PRIORITY}")]
-    Priority {
-        /// The priority asked for.
-        asked: u32,
-    },
-    /// A number that no thread can have.
-    #[error("{asked} is no thread's number")]
-    Unnumbered {
-        /// The number asked for.
-        asked: u64,
-    },
-    /// The call names a process other than the caller's own.
-    #[error("the call names process {named}, not the caller's own, {caller}")]
-    AnotherProcess {
-        /// The process the call names.
-        named: u64,
-        /// The caller's.
-        caller: u32,
-    },
-    /// No thread has the number.
-    #[error("there is no thread {thread}")]
-    NoThread {
-        /// The thread.
-        thread: u32,
-    },
-    /// The thread is not one of the caller's.
-    #[error("thread {thread} is not one of process {process}'s")]
-    NotOwn {
-        /// The thread.
-        thread: u32,
-        /// The caller's process.
-        process: u32,
-    },
-    /// The process has not limited its realtime time.
-    #[error(
-        "process {process} has set no hard RLIMIT_RTTIME: it must be at most \
-         {MOST_REALTIME_TIME} us before it asks"
-    )]
-    Unlimited {
-        /// The caller's process.
-        process: u32,
-    },
-    /// The process has limited its realtime time above the bound.
-    #[error("process {process}'s hard RLIMIT_RTTIME of {hard} us is above {MOST_REALTIME_TIME} us")]
-    TooLong {
-        /// The caller's process.
-        process: u32,
-        /// Its hard limit.
-        hard: u64,
-    },
-    /// A file the kernel keeps of the process could not be read.
-    #[error("{path} could not be read")]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The process's limits do not read.
-    #[error("the limits of process {process} do not read")]
-    Limits {
-        /// The caller's process.
-        process: u32,
-        /// Why.
-        #[source]
-        source: limits::Error,
-    },
-    /// The caller or its thread ended while it was judged or granted.
-    #[error("the caller or its thread ended while it was judged")]
-    Gone,
-    /// The kernel refused.
-    #[error("the kernel refused to {what}")]
-    Kernel {
-        /// What it was asked.
-        what: &'static str,
-        /// What it answered.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a thread is not granted realtime scheduling, once its caller was
+    /// found to be one that may ask.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// A priority outside the bounds.
+        #[error("priority {asked} is outside 1 to {MOST_PRIORITY}")]
+        Priority {
+            /// The priority asked for.
+            asked: u32,
+        },
+        /// A number that no thread can have.
+        #[error("{asked} is no thread's number")]
+        Unnumbered {
+            /// The number asked for.
+            asked: u64,
+        },
+        /// The call names a process other than the caller's own.
+        #[error("the call names process {named}, not the caller's own, {caller}")]
+        AnotherProcess {
+            /// The process the call names.
+            named: u64,
+            /// The caller's.
+            caller: u32,
+        },
+        /// No thread has the number.
+        #[error("there is no thread {thread}")]
+        NoThread {
+            /// The thread.
+            thread: u32,
+        },
+        /// The thread is not one of the caller's.
+        #[error("thread {thread} is not one of process {process}'s")]
+        NotOwn {
+            /// The thread.
+            thread: u32,
+            /// The caller's process.
+            process: u32,
+        },
+        /// The process has not limited its realtime time.
+        #[error(
+            "process {process} has set no hard RLIMIT_RTTIME: it must be at most \
+             {MOST_REALTIME_TIME} us before it asks"
+        )]
+        Unlimited {
+            /// The caller's process.
+            process: u32,
+        },
+        /// The process has limited its realtime time above the bound.
+        #[error("process {process}'s hard RLIMIT_RTTIME of {hard} us is above {MOST_REALTIME_TIME} us")]
+        TooLong {
+            /// The caller's process.
+            process: u32,
+            /// Its hard limit.
+            hard: u64,
+        },
+        /// A file the kernel keeps of the process could not be read.
+        #[error("{path} could not be read", path = path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The process's limits do not read.
+        #[error("the limits of process {process} do not read")]
+        Limits {
+            /// The caller's process.
+            process: u32,
+            /// Why.
+            #[source]
+            source: limits::Error,
+        },
+        /// The caller or its thread ended while it was judged or granted.
+        #[error("the caller or its thread ended while it was judged")]
+        Gone,
+        /// The kernel refused.
+        #[error("the kernel refused to {what}")]
+        Kernel {
+            /// What it was asked.
+            what: &'static str,
+            /// What it answered.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// What the kernel answered to `what`.

@@ -18,7 +18,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_gettext::Message;
 use atomos_installer::install::{Destination, SETTINGS_ON_THE_ESP, Target};
 use atomos_installer::installation::{Disks, FrontEnd, Here, Image, Settings};
@@ -56,7 +56,7 @@ pub(crate) fn command(
         sector_size,
     } = asked
     else {
-        anyhow::bail!("atomos install was not asked for");
+        return Err(Error::message("atomos install was not asked for"));
     };
     // Root writes disks and never builds: building and writing are two
     // privileges, and the project's keys are their owner's.
@@ -66,10 +66,10 @@ pub(crate) fn command(
     )?;
     let places = reading::places(config.as_deref())?;
     let [place] = places.as_slice() else {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "an installation is of one machine, and this names {}: name the machine",
             places.len()
-        );
+        )));
     };
     // A machine of a project, and its settings held to it as every command
     // that builds holds them: the machine they name is the one installed.
@@ -126,10 +126,10 @@ pub(crate) fn command(
 pub(super) fn of_a_project(place: &reading::Place) -> Result<(&reading::Resolution, &str), Error> {
     match place {
         reading::Place::Machine { project, name, .. } => Ok((project, name)),
-        reading::Place::File(file) => anyhow::bail!(
+        reading::Place::File(file) => Err(Error::message(format!(
             "{} is no machine of a project: an installation is of a project's machine",
             file.display()
-        ),
+        ))),
     }
 }
 
@@ -233,12 +233,12 @@ pub(crate) fn install(
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
     if config.target.value == atomos_config::schema::Target::Vm {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{name} is a virtual machine, which is installed onto no disk: its disk is written \
              into a file as the one raw image every hypervisor imports -- `atomos installer \
              write {name}.img {}` -- and nothing has been built or written",
             place.file().display()
-        );
+        )));
     }
     keyed_by_setup_alone(name, &config)?;
     let settings_at = assigned
@@ -621,7 +621,7 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
             .filter(|(serial, path)| !serial.is_empty() && !path.is_empty())
             .with_context(|| format!("--disk {one:?}: it is <serial>=<path>"))?;
         if out.insert(serial.to_owned(), PathBuf::from(path)).is_some() {
-            anyhow::bail!("--disk names {serial} twice");
+            return Err(Error::message(format!("--disk names {serial} twice")));
         }
     }
     Ok(out)
@@ -681,7 +681,9 @@ fn typed_by(
 ) -> Result<(), Error> {
     let confirmed = output.suspended(|| ask(question, hostname))?;
     if !confirmed {
-        anyhow::bail!("not confirmed, and nothing has been written");
+        return Err(Error::message(
+            "not confirmed, and nothing has been written",
+        ));
     }
     Ok(())
 }
@@ -972,6 +974,56 @@ mod tests {
                  names it, and its USB bridge shows the serial B; udev names it ata-M_X in \
                  /dev/disk/by-id.",
             ]
+        );
+    }
+
+    /// A question a person answers by typing the machine's name, answered
+    /// otherwise, writes nothing, and says so; typed, it goes on. Oracle:
+    /// the refusal's words, as the installation beside another system asks.
+    #[test]
+    fn a_name_not_typed_confirms_nothing_and_nothing_is_written() {
+        let output = atomos_output::Output::new(false);
+        let answered = |answer: bool| {
+            move |_: &str, _: &str| -> Result<bool, atomos_tui::Error> { Ok(answer) }
+        };
+        let refused = super::typed_by("Erase it?", "gw", &output, &answered(false))
+            .expect_err("not confirmed");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "not confirmed, and nothing has been written"
+        );
+        assert!(super::typed_by("Erase it?", "gw", &output, &answered(true)).is_ok());
+    }
+
+    /// A project of two machines is no installation, which is of one: the
+    /// refusal counts them and asks for one. Oracle: the refusal's words.
+    #[test]
+    fn a_project_of_several_machines_is_refused_and_one_asked_for() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        std::fs::write(
+            at.join(atomos_config::project::FILE),
+            "name: x\nsites:\n  - name: here\n    timezone: UTC\n    people: 4\nmachines:\n  - name: gw\n    \
+             instances: one\n  - name: db\n    instances: one\n",
+        )
+        .expect("a project");
+        let asked = crate::command_line::arguments::Command::Install {
+            config: Some(at.join(atomos_config::project::FILE)),
+            settings: at.join("machine.yaml"),
+            disks: Vec::new(),
+            programs: crate::command_line::arguments::Programs::default(),
+            cache: Some(at.join("cache")),
+            keys: None,
+            beside: None,
+            for_another_machine: false,
+            image: None,
+            sector_size: None,
+        };
+        let refused = super::command(&asked, true, &atomos_output::Output::new(false))
+            .expect_err("two machines");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "an installation is of one machine, and this names 2: name the machine"
         );
     }
 

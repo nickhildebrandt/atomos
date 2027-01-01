@@ -139,12 +139,16 @@ mod tests {
     /// `atomos_error::said` says it.
     #[test]
     fn an_error_of_glib_s_is_said_by_its_code_s_name_and_never_its_text() {
-        #[derive(Debug, thiserror::Error)]
-        #[error("the document could not be read")]
-        struct Unread(#[source] glib::Error);
-        #[derive(Debug, thiserror::Error)]
-        #[error("the history could not be opened: no such file")]
-        struct Repeating(#[source] std::io::Error);
+        atomos_error::error! {
+            #[error("the document could not be read")]
+            #[derive(Debug)]
+            struct Unread(#[source] glib::Error);
+        }
+        atomos_error::error! {
+            #[error("the history could not be opened: no such file")]
+            #[derive(Debug)]
+            struct Repeating(#[source] std::io::Error);
+        }
 
         let opened = glib::Error::new(
             gio::IOErrorEnum::NotFound,

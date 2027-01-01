@@ -16,70 +16,72 @@ use atomos_compositor_interface::frame_record::{Presented, Record};
 
 use crate::frames::{Output, is_before, within};
 
-/// Where the records and the kernel disagree.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Disagreement {
-    /// A record says a frame was shown at a blank no flip of its output
-    /// latched at.
-    #[error("frame {frame} says it was shown at blank {sequence}, where nothing flipped")]
-    NotFlipped {
-        /// The frame clock's count.
-        frame: u64,
-        /// The blank it names.
-        sequence: u32,
-    },
-    /// The flip it names latched no new frame.
-    #[error("frame {frame} says it was shown at blank {sequence}, whose flip latched no new frame")]
-    NotNew {
-        /// The frame clock's count.
-        frame: u64,
-        /// The blank it names.
-        sequence: u32,
-    },
-    /// The time it gives is not the blank's.
-    #[error(
-        "frame {frame} says blank {sequence} was at {said_us} us, and the kernel stamped it {kernel_us} us"
-    )]
-    Time {
-        /// The frame clock's count.
-        frame: u64,
-        /// The blank.
-        sequence: u32,
-        /// The record's time.
-        said_us: i64,
-        /// The blank's own, to the microsecond.
-        kernel_us: i64,
-    },
-    /// A record says a frame was shown on another output than the one
-    /// that flipped.
-    #[error("frame {frame} says it was shown on output {output}, where nothing flipped")]
-    Elsewhere {
-        /// The frame clock's count.
-        frame: u64,
-        /// The output it names.
-        output: u32,
-    },
-    /// The record says the frame missed its target, or did not, and the
-    /// blank it was shown at says otherwise.
-    #[error(
-        "frame {frame} aimed at blank {target}, was shown at blank {sequence} and says it missed: {said}"
-    )]
-    Missed {
-        /// The frame clock's count.
-        frame: u64,
-        /// The blank it aimed at.
-        target: u32,
-        /// The blank it was shown at.
-        sequence: u32,
-        /// What it says.
-        said: bool,
-    },
-    /// A new frame between the first and last record shown has no record.
-    #[error("the new frame at blank {sequence} has no record")]
-    Unrecorded {
-        /// Its blank.
-        sequence: u32,
-    },
+atomos_error::error! {
+    /// Where the records and the kernel disagree.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Disagreement {
+        /// A record says a frame was shown at a blank no flip of its output
+        /// latched at.
+        #[error("frame {frame} says it was shown at blank {sequence}, where nothing flipped")]
+        NotFlipped {
+            /// The frame clock's count.
+            frame: u64,
+            /// The blank it names.
+            sequence: u32,
+        },
+        /// The flip it names latched no new frame.
+        #[error("frame {frame} says it was shown at blank {sequence}, whose flip latched no new frame")]
+        NotNew {
+            /// The frame clock's count.
+            frame: u64,
+            /// The blank it names.
+            sequence: u32,
+        },
+        /// The time it gives is not the blank's.
+        #[error(
+            "frame {frame} says blank {sequence} was at {said_us} us, and the kernel stamped it {kernel_us} us"
+        )]
+        Time {
+            /// The frame clock's count.
+            frame: u64,
+            /// The blank.
+            sequence: u32,
+            /// The record's time.
+            said_us: i64,
+            /// The blank's own, to the microsecond.
+            kernel_us: i64,
+        },
+        /// A record says a frame was shown on another output than the one
+        /// that flipped.
+        #[error("frame {frame} says it was shown on output {output}, where nothing flipped")]
+        Elsewhere {
+            /// The frame clock's count.
+            frame: u64,
+            /// The output it names.
+            output: u32,
+        },
+        /// The record says the frame missed its target, or did not, and the
+        /// blank it was shown at says otherwise.
+        #[error(
+            "frame {frame} aimed at blank {target}, was shown at blank {sequence} and says it missed: {said}"
+        )]
+        Missed {
+            /// The frame clock's count.
+            frame: u64,
+            /// The blank it aimed at.
+            target: u32,
+            /// The blank it was shown at.
+            sequence: u32,
+            /// What it says.
+            said: bool,
+        },
+        /// A new frame between the first and last record shown has no record.
+        #[error("the new frame at blank {sequence} has no record")]
+        Unrecorded {
+            /// Its blank.
+            sequence: u32,
+        },
+    }
 }
 
 /// Where the records disagree with `output`'s frames.

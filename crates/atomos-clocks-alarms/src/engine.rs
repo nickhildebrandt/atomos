@@ -553,15 +553,17 @@ fn records(schedule: &Schedule, now: &Reading) -> (glib::Variant, glib::Variant)
     (records::written(&alarms), records::written(&timers))
 }
 
-/// Why the engine did not start.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file of the schedule is there but cannot be read.
-    #[error("the alarms and timers kept could not be read")]
-    Kept(#[source] store::Error),
-    /// The clocks could not be read to read the file at.
-    #[error("the clocks could not be read")]
-    Clocks(#[source] crate::clocks::Error),
+atomos_error::error! {
+    /// Why the engine did not start.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file of the schedule is there but cannot be read.
+        #[error("the alarms and timers kept could not be read")]
+        Kept(#[source] store::Error),
+        /// The clocks could not be read to read the file at.
+        #[error("the clocks could not be read")]
+        Clocks(#[source] crate::clocks::Error),
+    }
 }
 
 /// The schedule kept in `path`, read at the clocks' moment: an empty one

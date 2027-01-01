@@ -30,29 +30,31 @@ use atomos_syscall_process::Errno;
 use super::{FileType, Mode, OFlags, Stat, fstat, open};
 use crate::process::Uid;
 
-/// Why a place handed to a unit is not one to use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unfit {
-    /// It could not be opened without following a link, or its status
-    /// read.
-    #[error("it could not be opened without following a link, or its status read")]
-    Unopened(#[source] Errno),
-    /// It is not of the kind wanted: a link, among others.
-    #[error("it is a {found:?}, not a {wanted:?}")]
-    Kind {
-        /// What it is.
-        found: FileType,
-        /// What was wanted.
-        wanted: FileType,
-    },
-    /// It is somebody else's.
-    #[error("it is uid {owner}'s, not uid {wanted}'s")]
-    Owner {
-        /// Whose it is.
-        owner: u32,
-        /// Whose it was to be.
-        wanted: u32,
-    },
+atomos_error::error! {
+    /// Why a place handed to a unit is not one to use.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unfit {
+        /// It could not be opened without following a link, or its status
+        /// read.
+        #[error("it could not be opened without following a link, or its status read")]
+        Unopened(#[source] Errno),
+        /// It is not of the kind wanted: a link, among others.
+        #[error("it is a {found:?}, not a {wanted:?}")]
+        Kind {
+            /// What it is.
+            found: FileType,
+            /// What was wanted.
+            wanted: FileType,
+        },
+        /// It is somebody else's.
+        #[error("it is uid {owner}'s, not uid {wanted}'s")]
+        Owner {
+            /// Whose it is.
+            owner: u32,
+            /// Whose it was to be.
+            wanted: u32,
+        },
+    }
 }
 
 /// Whether the place at `place` -- in the unit's namespace, as systemd
