@@ -17,8 +17,13 @@
 //!   the second finds the first's key -- and given back once its member is
 //!   back and the quorum is whole again ([`turn::Admission`],
 //!   [`turn::Rejoin`]).
+//! - [`voters`] proposes a change of a voter set in one place, each only
+//!   once every member applied the one before (etcd-io/raft#558): the
+//!   sites' agreement group's rule 4 (decision 0081 as amended
+//!   2026-12-31).
 //! - [`client`] asks the member on the server, over mutual TLS at the
-//!   listener k3s gives etcd's HTTP clients on the loopback.
+//!   listener k3s gives etcd's HTTP clients on the loopback, or the sites'
+//!   agreement member at its own.
 //!
 //! A caller asks its member whether the other voters keep the quorum
 //! without it -- here a member of three voters whose raft streams reach
@@ -58,6 +63,7 @@ pub mod answers;
 pub mod client;
 pub mod quorum;
 pub mod turn;
+pub mod voters;
 
 use std::collections::BTreeSet;
 
@@ -135,6 +141,13 @@ pub enum Error {
     /// etcd was not reached, or its answer not read whole.
     #[error("{0}")]
     Unreached(String),
+    /// Nothing answered at the address: no connection was taken there --
+    /// refused, or no route to it --, or none within its time. Unlike
+    /// [`Self::Unreached`], nothing there was heard at all: a TLS refusal,
+    /// a connection broken after it was made, or an answer not read whole
+    /// is no silence.
+    #[error("{0}")]
+    Silent(String),
     /// etcd answered with a status that is no success (RFC 9110 section
     /// 15.3: none of 200 to 299).
     #[error("HTTP {status}: {said}")]
