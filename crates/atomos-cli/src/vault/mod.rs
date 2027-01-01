@@ -1363,9 +1363,9 @@ fn brought_up_to_date(
                 anyhow::bail!(why);
             }
         }
-        let same = vault.get(wanted).is_ok_and(|held| {
-            atomos_cryptography::secret::equal(held.expose_secret(), secret.expose_secret())
-        });
+        let same = vault
+            .get(wanted)
+            .is_ok_and(|held| atomos_cryptography::secret::equal_held(&held, &secret));
         if !same {
             vault.put(wanted, &secret).context("putting it in")?;
             changed = true;
@@ -1934,7 +1934,7 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
             )
         })?;
     anyhow::ensure!(
-        atomos_cryptography::secret::equal(normal.expose_secret().as_bytes(), typed.as_bytes()),
+        atomos_cryptography::secret::equal_held(&normal, passphrase),
         "that passphrase holds characters of another form than their normal one -- full-width \
          letters, a ligature, an accent typed apart -- and OpenSSH, which reads the key too, \
          takes the bytes as typed: type it in plain characters; no key was made"

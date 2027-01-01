@@ -99,7 +99,7 @@ use syn::visit::{self, Visit};
 
 use super::TABLE;
 use crate::secrets::is_tests;
-use crate::syntax::{self, is_production, is_test, place, unraw};
+use crate::syntax::{self, is_production, is_test, last_name, place, unraw};
 use crate::unsafety::streams_of as streams;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -788,13 +788,6 @@ impl<'ast> Visit<'ast> for Reader {
         }
         visit::visit_macro(self, called);
     }
-}
-
-/// The last segment of `path`, by its name.
-fn last_name(path: &syn::Path) -> String {
-    path.segments
-        .last()
-        .map_or_else(String::new, |segment| segment.ident.to_string())
 }
 
 /// The name of the type `ty` names by a path, where it does.

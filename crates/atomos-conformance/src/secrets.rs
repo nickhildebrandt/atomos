@@ -15,20 +15,19 @@
 //! [`PRINTED`]: in the code of every crate, a struct, an enum or a union
 //! that derives `Debug` -- by any path, under `cfg_attr` too -- holds no
 //! field named as a secret whose type is a plain carrier of text or bytes
-//! ([`is_secret`], [`carries`]). A name
-//! is split into its words, and a word is a secret's by a lexicon measured
-//! over the repository, the workspace's one list of them
-//! (`atomos_secret_patterns::names`): `password`, `passphrase`, `secret`, `private`,
-//! `token`, `psk` and `authorization` held as text or bytes; `key` and
-//! `credential` only as bytes and as a field's own name in the singular,
-//! where its documentation does not call it public without a secret's word,
-//! since as text they name a setting, an entry or a credential; and never
-//! where a word says the name holds none -- `public_key`, `SecretReference`,
-//! `key_name`, `handle_token`, `NoSecrets`.
-//! A field without a name is named by its struct or its variant: `struct
-//! Password(String)`. A type of its own -- `tsig::Key`, `PoolKey`,
-//! `SecretString` -- is no plain carrier: its `Debug` is judged where it is
-//! written.
+//! ([`is_secret`], [`carries`]). A name is split into its words, and a word
+//! is a secret's by a lexicon measured over the repository, the workspace's
+//! one list of them (`atomos_secret_patterns::names`): `password`,
+//! `passphrase`, `secret`, `private`, `token`, `psk` and `authorization`
+//! held as text or bytes; `key` and `credential` only as bytes and as a
+//! field's own name in the singular, where its documentation does not call
+//! it public without a secret's word, since as text they name a setting, an
+//! entry or a credential; and never where a word says the name holds none
+//! -- `public_key`, `SecretReference`, `key_name`, `handle_token`,
+//! `NoSecrets`. A field without a name is named by its struct or its
+//! variant: `struct Password(String)`. A type of its own -- `tsig::Key`,
+//! `PoolKey`, `SecretString` -- is no plain carrier: its `Debug` is judged
+//! where it is written.
 //!
 //! A file the rule cannot read is a finding (fail closed). What it cannot
 //! see, said: a type alias of a plain carrier (`type Text = String`), which
@@ -57,7 +56,7 @@ const HOLDERS: &str = "atomos_secret::SecretBox, SecretString, Bytes or Key";
 
 /// A place that breaks a rule in a file: its line, its column, and what is
 /// wrong there.
-type Place = (usize, usize, String);
+pub(crate) type Place = (usize, usize, String);
 
 /// §5d.48.
 pub(crate) const PRINTED: Rule = Rule {
@@ -147,6 +146,23 @@ pub(crate) const PRINTED: Rule = Rule {
             files: &[(
                 "crates/atomos-engine/src/material.rs",
                 "fn f() { #[derive(Debug)] struct Pair { secret_key: Box<[u8]> } }",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a secret held as the system's string, and in a lock",
+            files: &[(
+                "crates/atomos-pppoe/src/session.rs",
+                "#[derive(Debug)]\nstruct Session {\n    password: std::ffi::CString,\n    \
+                 token: Mutex<Option<String>>,\n}",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "a field of a build script's",
+            files: &[(
+                "crates/atomos-engine/build.rs",
+                "fn main() {}\n#[derive(Debug)]\nstruct Signing { private_key: Vec<u8> }",
             )],
             links: &[],
         },
@@ -298,43 +314,42 @@ pub(crate) fn is_tests(item: &syn::Item) -> bool {
     attributes(item).is_some_and(is_test)
 }
 
-/// Whether `attributes` derive `Debug`: a `derive` that lists a path ending
-/// in `Debug`, written alone or under a `cfg_attr`, nested or not.
-fn derives_debug(attributes: &[syn::Attribute]) -> bool {
+/// Whether `attributes` derive the trait `name`: a `derive` that lists a
+/// path ending in `name`, written alone or under a `cfg_attr`, nested or
+/// not -- `Debug` here, `Error` for rule 56's errors.
+pub(crate) fn derives(attributes: &[syn::Attribute], name: &str) -> bool {
     attributes.iter().any(|attribute| {
         let syn::Meta::List(list) = &attribute.meta else {
             return false;
         };
         if attribute.path().is_ident("derive") {
-            lists_debug(list.tokens.clone())
+            lists(list.tokens.clone(), name)
         } else {
-            attribute.path().is_ident("cfg_attr") && derived_within(list.tokens.clone())
+            attribute.path().is_ident("cfg_attr") && derived_within(list.tokens.clone(), name)
         }
     })
 }
 
-/// Whether a derive's list, `tokens`, names a path that ends in `Debug`.
-fn lists_debug(tokens: proc_macro2::TokenStream) -> bool {
+/// Whether a derive's list, `tokens`, names a path that ends in `name`.
+fn lists(tokens: proc_macro2::TokenStream, name: &str) -> bool {
     syn::punctuated::Punctuated::<syn::Path, syn::Token![,]>::parse_terminated
         .parse2(tokens)
         .is_ok_and(|paths| {
-            paths.iter().any(|path| {
-                path.segments
-                    .last()
-                    .is_some_and(|last| last.ident == "Debug")
-            })
+            paths
+                .iter()
+                .any(|path| path.segments.last().is_some_and(|last| last.ident == name))
         })
 }
 
-/// Whether a `cfg_attr`'s `tokens` hold a `derive(..)` that lists `Debug`,
+/// Whether a `cfg_attr`'s `tokens` hold a `derive(..)` that lists `name`,
 /// at any depth.
-fn derived_within(tokens: proc_macro2::TokenStream) -> bool {
+fn derived_within(tokens: proc_macro2::TokenStream, name: &str) -> bool {
     let mut derive = false;
     for token in tokens {
         match token {
             proc_macro2::TokenTree::Ident(ident) => derive = ident == "derive",
             proc_macro2::TokenTree::Group(group) => {
-                if (derive && lists_debug(group.stream())) || derived_within(group.stream()) {
+                if (derive && lists(group.stream(), name)) || derived_within(group.stream(), name) {
                     return true;
                 }
                 derive = false;
@@ -428,7 +443,7 @@ fn is_secret(words: &[String], named: bool, documentation: &[String], kind: &syn
 /// What a plain carrier carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Carrier {
-    /// Text: `String`, `str`.
+    /// Text: `String`, `str`, `CString`, `CStr`, `OsString`, `OsStr`.
     Text,
     /// Bytes: `Vec<u8>`, `[u8; N]`, `[u8]`.
     Bytes,
@@ -444,10 +459,12 @@ fn is_plain(kind: &syn::Type) -> bool {
     carries(kind, Carrier::Text) || carries(kind, Carrier::Bytes)
 }
 
-/// Whether `kind` carries `carrier` plainly: `String` and `str` text,
+/// Whether `kind` carries `carrier` plainly: `String`, `str` and the
+/// system's own strings -- `CString`, `CStr`, `OsString`, `OsStr` -- text,
 /// `Vec<u8>`, `[u8; N]` and `[u8]` bytes, and one of them in an `Option`,
-/// a `Vec`, a `Box`, an `Arc`, an `Rc` or a `Cow`, behind a reference, in a
-/// tuple or an array.
+/// a `Vec`, a `Box`, an `Arc`, an `Rc`, a `Cow`, or a `Mutex`, an `RwLock`
+/// or a `RefCell`, whose derived `Debug` prints what it holds, behind a
+/// reference, in a tuple or an array.
 fn carries(kind: &syn::Type, carrier: Carrier) -> bool {
     match kind {
         syn::Type::Path(path) if path.qself.is_none() => path
@@ -485,9 +502,9 @@ fn carried_by(segment: &syn::PathSegment, carrier: Carrier) -> bool {
         _ => Vec::new(),
     };
     match segment.ident.to_string().as_str() {
-        "String" | "str" => carrier == Carrier::Text,
+        "CStr" | "CString" | "OsStr" | "OsString" | "String" | "str" => carrier == Carrier::Text,
         "Vec" => arguments.iter().any(|kind| carried_in(kind, carrier)),
-        "Arc" | "Box" | "Cow" | "Option" | "Rc" => {
+        "Arc" | "Box" | "Cow" | "Mutex" | "Option" | "Rc" | "RefCell" | "RwLock" => {
             arguments.iter().any(|kind| carries(kind, carrier))
         }
         _ => false,
@@ -538,13 +555,13 @@ impl<'ast> Visit<'ast> for Printed {
     }
 
     fn visit_item_struct(&mut self, item: &'ast syn::ItemStruct) {
-        if derives_debug(&item.attrs) {
+        if derives(&item.attrs, "Debug") {
             self.fields(&item.ident.to_string(), &item.ident, &item.fields);
         }
     }
 
     fn visit_item_enum(&mut self, item: &'ast syn::ItemEnum) {
-        if derives_debug(&item.attrs) {
+        if derives(&item.attrs, "Debug") {
             for variant in &item.variants {
                 let owner = format!("{}::{}", item.ident, variant.ident);
                 self.fields(&owner, &variant.ident, &variant.fields);
@@ -553,8 +570,38 @@ impl<'ast> Visit<'ast> for Printed {
     }
 
     fn visit_item_union(&mut self, item: &'ast syn::ItemUnion) {
-        if derives_debug(&item.attrs) {
+        if derives(&item.attrs, "Debug") {
             self.fields(&item.ident.to_string(), &item.ident, &item.fields.named);
+        }
+    }
+}
+
+/// Where each breaker of a rule is found, as its own test holds it: the
+/// breaker's name, and each of its findings' path, line, column and how its
+/// message starts.
+#[cfg(test)]
+pub(crate) type Planted = (
+    &'static str,
+    &'static [(&'static str, usize, usize, &'static str)],
+);
+
+/// Each breaker of `rule` found at exactly the places `planted` names, in
+/// their order, for what it breaks: a breaker's test names the place and
+/// the thing it plants, never only that something was found.
+#[cfg(test)]
+pub(crate) fn assert_planted(rule: &Rule, planted: &[Planted]) {
+    assert_eq!(rule.breakers.len(), planted.len(), "{}", rule.id);
+    for (breaker, (name, places)) in rule.breakers.iter().zip(planted) {
+        assert_eq!(breaker.name, *name, "{}", rule.id);
+        let found = (rule.check)(&breaker.tree());
+        assert_eq!(found.len(), places.len(), "{name}: {found:?}");
+        for (finding, (path, line, column, starts)) in found.iter().zip(*places) {
+            assert_eq!(
+                (finding.path.as_str(), finding.line, finding.column),
+                (*path, *line, *column),
+                "{name}: {finding:?}"
+            );
+            assert!(finding.message.starts_with(starts), "{name}: {finding:?}");
         }
     }
 }
@@ -562,7 +609,8 @@ impl<'ast> Visit<'ast> for Printed {
 #[cfg(test)]
 mod tests {
     use super::{
-        Carrier, PRINTED, carries, derives_debug, documented, is_plain, is_secret, is_tests, words,
+        Carrier, PRINTED, Planted, assert_planted, carries, derives, documented, is_plain,
+        is_secret, is_tests, words,
     };
     use crate::{Rule, Tree};
 
@@ -609,66 +657,131 @@ mod tests {
         );
     }
 
-    /// What each breaker of each rule is found for: its name, and how each
-    /// of its findings' messages starts.
-    const FOUND_FOR: &[(&str, &str)] = &[
+    /// Where each breaker of each rule is found: its name, and each of its
+    /// findings' path, line, column and how its message starts -- the
+    /// field it plants, by its name and its owner's.
+    const FOUND_AT: &[Planted] = &[
         (
             "a private key held as text",
-            "the field private of Joining is named as a secret",
+            &[(
+                "crates/atomos-engine/src/peers.rs",
+                2,
+                26,
+                "the field private of Joining is named as a secret",
+            )],
         ),
         (
             "a key held as bytes",
-            "the field key of Session is named as a secret",
+            &[(
+                "crates/atomos-pooler/src/engine/session.rs",
+                2,
+                65,
+                "the field key of Session is named as a secret",
+            )],
         ),
         (
             "a struct of one field named for its secret",
-            "the field 0 of Password is named as a secret",
+            &[(
+                "crates/atomos-feeds/src/feed.rs",
+                2,
+                12,
+                "the field 0 of Password is named as a secret",
+            )],
         ),
         (
             "an Authorization header's value",
-            "the field authorization of Update::Dyndns2 is named as a secret",
+            &[(
+                "crates/atomos-testd/src/provider.rs",
+                2,
+                39,
+                "the field authorization of Update::Dyndns2 is named as a secret",
+            )],
         ),
         (
             "a variant of one field named for its secret",
-            "the field 0 of Given::Token is named as a secret",
+            &[(
+                "crates/atomos-dyndns/src/settings.rs",
+                2,
+                28,
+                "the field 0 of Given::Token is named as a secret",
+            )],
         ),
         (
             "Debug derived by its full path",
-            "the field secret of Pair is named as a secret",
+            &[(
+                "crates/atomos-engine/src/material.rs",
+                2,
+                15,
+                "the field secret of Pair is named as a secret",
+            )],
         ),
         (
             "Debug derived under cfg_attr, nested",
-            "the field password of Pair is named as a secret",
+            &[(
+                "crates/atomos-engine/src/material.rs",
+                2,
+                15,
+                "the field password of Pair is named as a secret",
+            )],
         ),
         (
             "a union's field",
-            "the field psk of Held is named as a secret",
+            &[(
+                "crates/atomos-engine/src/material.rs",
+                2,
+                14,
+                "the field psk of Held is named as a secret",
+            )],
         ),
         (
             "a struct written in a function's body",
-            "the field secret_key of Pair is named as a secret",
+            &[(
+                "crates/atomos-engine/src/material.rs",
+                1,
+                41,
+                "the field secret_key of Pair is named as a secret",
+            )],
         ),
-        ("a file that does not parse", "is no Rust the rule can read"),
+        (
+            "a secret held as the system's string, and in a lock",
+            &[
+                (
+                    "crates/atomos-pppoe/src/session.rs",
+                    3,
+                    5,
+                    "the field password of Session is named as a secret",
+                ),
+                (
+                    "crates/atomos-pppoe/src/session.rs",
+                    4,
+                    5,
+                    "the field token of Session is named as a secret",
+                ),
+            ],
+        ),
+        (
+            "a field of a build script's",
+            &[(
+                "crates/atomos-engine/build.rs",
+                3,
+                18,
+                "the field private_key of Signing is named as a secret",
+            )],
+        ),
+        (
+            "a file that does not parse",
+            &[(
+                "crates/atomos-engine/src/material.rs",
+                0,
+                0,
+                "is no Rust the rule can read",
+            )],
+        ),
     ];
 
     #[test]
-    fn each_breaker_is_found_for_what_it_breaks_not_for_being_unread() {
-        let breakers: Vec<_> = [PRINTED]
-            .iter()
-            .flat_map(|rule| rule.breakers.iter().map(move |breaker| (rule, breaker)))
-            .collect();
-        assert_eq!(breakers.len(), FOUND_FOR.len());
-        for ((rule, breaker), (name, starts)) in breakers.into_iter().zip(FOUND_FOR) {
-            assert_eq!(breaker.name, *name);
-            let found = (rule.check)(&breaker.tree());
-            assert!(
-                !found.is_empty()
-                    && found
-                        .iter()
-                        .all(|finding| finding.message.starts_with(starts)),
-                "{name}: {found:?}"
-            );
-        }
+    fn each_breaker_is_found_at_the_field_it_plants_for_what_it_breaks() {
+        assert_planted(&PRINTED, FOUND_AT);
     }
 
     #[test]
@@ -719,6 +832,13 @@ mod tests {
             "[String; 2]",
             "(String)",
             "&[&str]",
+            "std::ffi::CString",
+            "&'a CStr",
+            "OsString",
+            "Box<OsStr>",
+            "Mutex<String>",
+            "std::sync::RwLock<Option<String>>",
+            "RefCell<Box<str>>",
         ] {
             let kind = kind(text);
             assert!(carries(&kind, Carrier::Text), "{text}");
@@ -733,6 +853,9 @@ mod tests {
             "Option<Vec<u8>>",
             "Vec<Vec<u8>>",
             "(u16, [u8; 4])",
+            "Mutex<Vec<u8>>",
+            "Arc<RwLock<[u8; 32]>>",
+            "RefCell<Vec<u8>>",
         ] {
             let kind = kind(text);
             assert!(carries(&kind, Carrier::Bytes), "{text}");
@@ -754,6 +877,9 @@ mod tests {
             "*const u8",
             "Vec<T>",
             "Cow<'a, Path>",
+            "Mutex<u64>",
+            "RefCell<PathBuf>",
+            "Cell<u8>",
         ] {
             assert!(!is_plain(&kind(text)), "{text}");
         }
@@ -800,6 +926,7 @@ mod tests {
                 "[u8; 32]",
             ),
             ("secrets", true, "", "Vec<String>"),
+            ("token", true, "", "OsString"),
             ("Password", false, "", "String"),
             ("Token", false, "", "Box<str>"),
         ] {
@@ -827,6 +954,8 @@ mod tests {
             ("name", true, "", "String"),
             ("keys", true, "the currently pressed keys", "Vec<u8>"),
             ("handle_token", true, "", "String"),
+            ("passwd", true, "the user database's file", "String"),
+            ("pwd", true, "", "PathBuf"),
         ] {
             let (words, documentation) = named(name, documentation);
             assert!(
@@ -855,7 +984,7 @@ mod tests {
         let derived = |source: &str| {
             let item: syn::ItemStruct =
                 syn::parse_str(&format!("{source} struct S;")).expect("a struct");
-            derives_debug(&item.attrs)
+            derives(&item.attrs, "Debug")
         };
         for source in [
             "#[derive(Debug)]",

@@ -81,7 +81,7 @@ impl PartialEq for Proxy {
         let credentials = match (&self.credentials, &other.credentials) {
             (None, None) => true,
             (Some(one), Some(another)) => {
-                atomos_cryptography::secret::equal(one.expose_secret(), another.expose_secret())
+                atomos_cryptography::secret::equal_held(&**one, &**another)
             }
             (Some(_), None) | (None, Some(_)) => false,
         };

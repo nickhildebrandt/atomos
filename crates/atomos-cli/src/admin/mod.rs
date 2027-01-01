@@ -197,10 +197,7 @@ fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool), Error> {
     vault::strong(&passphrase)?;
     let again = Asking::secret("the same passphrase again")?;
     anyhow::ensure!(
-        atomos_cryptography::secret::equal(
-            passphrase.expose_secret().as_bytes(),
-            again.expose_secret().as_bytes()
-        ),
+        atomos_cryptography::secret::equal_held(&passphrase, &again),
         "the two passphrases are not the same; no key was made"
     );
     let key = PrivateKey::generate().context("making the key")?;

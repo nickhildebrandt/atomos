@@ -140,10 +140,7 @@ impl<K: Kind> Code<K> {
 
     /// Whether `other` is this code, compared in constant time.
     pub(crate) fn is(&self, other: &Self) -> bool {
-        atomos_cryptography::secret::equal(
-            self.secret.expose_secret(),
-            other.secret.expose_secret(),
-        )
+        atomos_cryptography::secret::equal_held(&self.secret, &other.secret)
     }
 
     /// The seed of the key `key` this code makes for `scope`: HKDF over the

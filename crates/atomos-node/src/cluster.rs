@@ -33,11 +33,13 @@
 //! double fault, said in the decision, which a member answering whether it
 //! holds data at all (the cluster-secrets design, §4.9) would close.
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_cryptography::secret::equal_held;
+use atomos_secret::Bytes;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::authority::{Cluster, ClusterFile};
 
@@ -210,17 +212,16 @@ pub fn lay_down(entry: &[u8], data: &Path, token: &Path) -> Result<Laid, Error> 
         let path = tls.join(file.word());
         // Each file is below the directory, [`ClusterFile::word`]'s path.
         made(path.parent().unwrap_or(&tls))?;
-        let contents = contents.expose_secret().as_bytes();
-        match std::fs::read(&path) {
-            Ok(held) if held == contents => laid.kept += 1,
-            Ok(_) => {
+        match there(&path, contents.expose_secret().len()) {
+            Ok(Some(held)) if equal_held(&held, contents) => laid.kept += 1,
+            Ok(Some(_)) => {
                 return Err(Error::Differs {
                     path: path.display().to_string(),
                     word: file.word(),
                 });
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                durably(&path, contents, mode(file))?;
+            Ok(None) => {
+                durably(&path, contents.expose_secret().as_bytes(), mode(file))?;
                 laid.written += 1;
             }
             Err(error) => return Err(failed("reading", &path)(error)),
@@ -228,6 +229,27 @@ pub fn lay_down(entry: &[u8], data: &Path, token: &Path) -> Result<Laid, Error> 
     }
     written(token, cluster.token().expose_secret().as_bytes(), 0o600)?;
     Ok(laid)
+}
+
+/// What lies at `path`, read into secret memory -- a key of the authorities
+/// is a secret, compared with the vault's in constant time -- up to a byte
+/// past `length`, enough to tell a longer file from the vault's; none
+/// where there is no file.
+///
+/// # Errors
+///
+/// Where the file cannot be opened or read.
+fn there(path: &Path, length: usize) -> Result<Option<Bytes>, std::io::Error> {
+    let file = match std::fs::File::open(path) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        opened => opened?,
+    };
+    let most = length.saturating_add(1);
+    atomos_secret::whole(
+        &mut file.take(u64::try_from(most).unwrap_or(u64::MAX)),
+        most,
+    )
+    .map(Some)
 }
 
 /// The mode a file of the authorities is written with: a key root's alone,
@@ -815,6 +837,29 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
+        // Nor is a key that holds the vault's and more, or less of it.
+        let (cluster, entry) = self::entry();
+        let (data, token) = (
+            directory.path().join("k3s-key"),
+            directory.path().join("token"),
+        );
+        lay_down(&entry, &data, &token).expect("laid");
+        let (key, contents) = cluster
+            .files()
+            .find(|(file, _)| file.secret())
+            .expect("a key");
+        let path = data.join("server/tls").join(key.word());
+        let whole = contents.expose_secret();
+        for other in [format!("{whole}\n"), whole[..whole.len() - 1].to_owned()] {
+            std::fs::write(&path, &other).expect("written");
+            let refused = lay_down(&entry, &data, &token).expect_err("refused");
+            assert!(
+                matches!(&refused, Error::Differs { word, .. } if *word == key.word()),
+                "{}",
+                atomos_error::said(&refused)
+            );
+            assert_eq!(std::fs::read_to_string(&path).expect("kept"), other);
+        }
         // Nor is anything not the authorities taken.
         let refused = lay_down(b"not an entry", &data, &token).expect_err("refused");
         assert!(

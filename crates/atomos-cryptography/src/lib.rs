@@ -48,7 +48,8 @@
 //!
 //! Secrets in memory that this crate makes or is handed live in
 //! `atomos_secret`'s types, which wipe them and print nothing of them
-//! (decision 0156), and are compared by [`secret::equal`], in constant time.
+//! (decision 0156), and are compared in constant time: two such secrets by
+//! [`secret::equal_held`], bytes by [`secret::equal`].
 
 #![forbid(unsafe_code)]
 
