@@ -96,7 +96,9 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{ClockAccess, Kind, Network, ProgramManifest, Restart, Root, User};
+use atomos_program_manifest::{
+    ClockAccess, Disconnected, Kind, Network, ProgramManifest, Restart, Root, User, Variable,
+};
 
 use crate::systemd::{self, First, Service, Timer};
 use crate::systemfile::{self, SystemFile};
@@ -418,6 +420,24 @@ fn kept_on_the_pool() -> Option<String> {
     atomos_config::schema::storage::mount_point::mount_unit(DIRECTORY)
 }
 
+/// The variable that names every part of the C library's locale at once.
+const LOCALE: Variable = match Variable::new("LC_ALL") {
+    Ok(variable) => variable,
+    Err(_) => panic!("LC_ALL is a variable a unit sets"),
+};
+
+/// [`BACK`]'s locale: C, the C library's own, read from no file.
+/// `journalctl` sets its locale from the environment as it starts, and the
+/// machine's `LANG=C.UTF-8`, which systemd hands every unit, has glibc read
+/// the files of `/usr/lib/locale/C.utf8` and the locales' aliases, none of
+/// which its profile names nor its work needs: it asks journald to flush,
+/// to synchronise and to leave the pool, and says no text of a locale.
+/// Measured on Debian's systemd 257.13 and glibc 2.41-12+deb13u6 under
+/// strace (2027-01-01): `journalctl --flush` with `LANG=C.UTF-8` opened
+/// `locale.alias` and the files of `C.utf8`, and with `LC_ALL=C` beside it
+/// no file of a locale.
+pub const BACK_LOCALE: &str = "C";
+
 /// [`BACK`]: journald written to the pool again once the journal's mount
 /// is back (ESC-57). A stop of anything the mount requires -- the pool's
 /// import, the barrier before the pools, the mount itself -- takes
@@ -461,6 +481,16 @@ fn back() -> Service {
         .map(|command| command.iter().map(|word| (*word).to_owned()).collect())
         .collect();
     program.limits.time = Some(BACK_WITHIN.to_owned());
+    // The C library's own locale ([`BACK_LOCALE`]): no file of a locale
+    // read.
+    program.environment = [(LOCALE, BACK_LOCALE.to_owned())].into();
+    // `journalctl`, as systemd's other clients of a Varlink socket in the
+    // same walls -- its own PID namespace and its own `/run` -- asks the
+    // kind of what no mount of its namespace holds as it ends (QA's router
+    // trace on 3ee34bd7e3f, 2027-01-01, pid 784): read where its profile
+    // attaches such names, and nowhere else (the coordinator's ruling of
+    // 2026-12-30 14:55).
+    program.disconnected = Some(Disconnected::SystemdAtItsEnd);
     let mut service = Service::declared(program).in_layer(Layer::Storage);
     service.ordering = systemd::Ordering::Early;
     service.after = mount

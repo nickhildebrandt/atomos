@@ -383,6 +383,33 @@ fn the_journal_s_mount_brought_back_has_journald_write_to_the_pool_again() {
     }
 }
 
+/// Requirement: the unit that has journald write to the pool again starts
+/// its `journalctl` in the C library's own locale
+/// (`atomos_modules::journal::BACK_LOCALE`), so that it reads no file of a
+/// locale, with nothing else in its environment; and its profile attaches
+/// what no mount of its namespace holds beneath its own place, which
+/// `journalctl` asks the kind of as it ends, in its own PID namespace and
+/// its own `/run`. Technique: example-based. Oracle: the unit and the
+/// profile as written.
+#[test]
+fn the_unit_that_brings_the_journal_back_reads_no_locale_and_attaches_what_no_mount_holds() {
+    let pooled = build_on(EVIDENCE_30_DAYS, WITH_A_POOL, &Nothing);
+    let unit = text(&pooled, BACK);
+    let told: Vec<&str> = settings(&unit)
+        .into_iter()
+        .filter(|line| line.starts_with("Environment="))
+        .collect();
+    assert_eq!(told, ["Environment=LC_ALL=C"], "{unit}");
+    let profile = text(&pooled, "/etc/apparmor.d/atomos-journal-back");
+    assert!(
+        profile.contains(
+            "profile \"atomos-journal-back\" flags=(attach_disconnected, \
+             attach_disconnected.path=/atomos-disconnected) {"
+        ),
+        "{profile}"
+    );
+}
+
 /// Verifies: REQ-OBSERVE-391. Technique: differential. Oracle: relation.
 ///
 /// The module's drop-in against the claim that asks it of the machine,

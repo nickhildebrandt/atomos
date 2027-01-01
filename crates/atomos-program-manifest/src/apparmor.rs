@@ -223,8 +223,9 @@ pub enum Disconnected {
     /// systemd's own programs ask the kind (`stat(2)`) of such a thing as
     /// they end, one for each of the two walls: `varlinkctl` in the barrier
     /// before the pools, its denials seen under QEMU with each wall taken
-    /// away in turn (2026-12-30), and `systemd-creds` in
-    /// atomos-ssh-host-key-seal's trace.
+    /// away in turn (2026-12-30), `systemd-creds` in
+    /// atomos-ssh-host-key-seal's trace, and `journalctl` in
+    /// atomos-journal-back's (2027-01-01).
     SystemdAtItsEnd,
 }
 

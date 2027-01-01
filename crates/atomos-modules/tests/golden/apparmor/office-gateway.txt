@@ -624,7 +624,7 @@ profile "atomos-ingress@private" {
 # The profile of the atomos-journal-back service, named as its unit is.
 abi <abi/4.0>,
 
-profile "atomos-journal-back" {
+profile "atomos-journal-back" flags=(attach_disconnected, attach_disconnected.path=/atomos-disconnected) {
   # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
   /etc/ld.so.cache r,
   /usr/lib/x86_64-linux-gnu/** mr,
@@ -652,6 +652,8 @@ profile "atomos-journal-back" {
   network unix seqpacket,
   unix,
   dbus,
+  # systemd's program asks the kind of what no mount of its own namespace holds as it ends (its own PID namespace, its own /run), attached beneath a place of no file (attach_disconnected.path).
+  /atomos-disconnected r,
   # The signals its manager stops it with, and those among its own processes.
   signal (receive) peer=unconfined,
   signal (send, receive) peer="atomos-journal-back",
