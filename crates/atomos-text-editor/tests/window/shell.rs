@@ -2655,7 +2655,7 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
 /// Restored" and names when its draft was last changed, the draft's index's
 /// modification time in the person's zone as the locale writes it (`%c`);
 /// each names every control it shows: the button that closes each is
-/// named, not merely given a tooltip, which names nothing.
+/// named, not merely given a tooltip, which names nothing. Escape: ESC-70.
 fn info_bar_named() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
@@ -2664,8 +2664,11 @@ fn info_bar_named() {
     let at = last_changed(&drafts, &draft);
     let said_at = messages::filled(messages::RESTORED_DRAFT_CHANGED, &[&at]);
     assert!(texts(&draft).contains(&said_at), "{:?}", texts(&draft));
-    // The time masked: the golden holds in every zone the gate runs in.
-    let tree = accessibility::tree(&draft).replace(&at, "<last change>");
+    // The time masked, as the tree writes it -- escaped, the figure space
+    // that pads a day of one digit among it (`%e`): the golden holds in
+    // every zone the gate runs in, on every day.
+    let tree =
+        accessibility::tree(&draft).replace(&at.escape_default().to_string(), "<last change>");
     accessibility::compare(&tree, &super::golden("restored-draft", "tree.txt"))
         .unwrap_or_else(|error| panic!("restored-draft: {}", said(&error)));
     assert_eq!(accessibility::unnamed(&draft), Vec::<String>::new());
