@@ -937,6 +937,7 @@ fn a_document_s_name_is_in_no_entry_of_the_journal_however_it_is_handled() {
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.
+/// Escape: ESC-84.
 #[test]
 fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
     // Decision 0209, M22.94: the session manager holds the apps'
@@ -1005,7 +1006,7 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
 }
 
 /// Verifies: R23.15, roadmap M12.41. Technique: scenario. Oracle:
-/// observation.
+/// observation. Escape: ESC-84.
 #[test]
 fn a_desktop_s_keep_awake_is_held_by_the_session_while_it_is_on() {
     // M12.41 (the owner, 2026-12-20): the quick settings' keep-awake toggle,

@@ -520,9 +520,9 @@ opens, and **the browser** it opens in, offline.
   A logout ends the person's graphical session alone, by logind, and what
   they left running from an SSH login runs on; the session manager's end
   lets go of every inhibition it held, and the apps' later ones are held
-  by the one started anew. Its unit,
-  `atomos-session-manager.service`, is one of the system manager's, run as
-  the person in their account's slice (`user-<uid>.slice`), bound to their
+  by the one started anew. Its unit, `atomos-session-manager.service`, is
+  one of the system manager's, run as the person in their session slice
+  (`user-<uid>-session.slice`, inside `user-<uid>.slice`), bound to their
   runtime directory and shown their session bus alone of it; it is ready
   once it holds its name, and the session's unit starts after it: GTK
   looks for the session manager once, as each app starts up. systemd
