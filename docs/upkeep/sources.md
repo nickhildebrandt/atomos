@@ -116,7 +116,10 @@ atomos release (D-20261222-2140).
    D-20261226-1648) and held to every rule.
 3. Raise the manifest's `version`, `follows` and `checksum`, and
    `ci/adopted/<upstream>.sha256` and `.units` with it; C-ORIGIN-1 holds
-   the three to each other.
+   the three to each other. A crates.io upstream's release followed, and a
+   Git upstream's release `published`, is a pin of the tree: `cargo xtask
+   build generated pins` writes `ci/pins.tsv` again, which C-PINS-1 holds
+   to the manifests.
 4. Test the crate in full, every target (D-20261225-0414-8: code adopted
    into the repository is tested in full); a parser changed is fuzzed:
    `cd fuzz && cargo build --locked`, its targets run on a build VM.
@@ -155,7 +158,8 @@ steps the block snapshotsigned makes needless are marked.
    the locks written anew without moving a package, the resolved features
    (`cargo xtask build features` writes
    `crates/atomos-epoch/data/resolved-features.tsv`), Clippy's
-   configuration, the coverage's gaps (CONTRIBUTING §2, `FORCED`). A lint
+   configuration, the coverage's gaps, the tree's pins (`cargo xtask
+   build generated pins` writes `ci/pins.tsv`) (CONTRIBUTING §2, `FORCED`). A lint
    the new release brings is mended in commits of their own on the line
    before the pin, so that the pin's commit holds nothing else; its type
    is `build`, its subject names the release, its body says why.

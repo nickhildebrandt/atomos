@@ -1318,6 +1318,38 @@ stops the run, naming the group, the path and the package whose row the
 list lacks; `cargo xtask setup` says the same. So a machine set up from
 the list alone runs every group.
 
+## The tree's pins, in one file
+
+A build machine installs a tree's pins before any stage of it runs: the
+toolchain rustup installs, the programs cargo installs, Vale, and the
+index entries of the releases adopted code is judged by, which the
+advisory snapshot keeps. It decides on a computer where no cargo runs,
+so the tree carries its pins in one generated file,
+[`ci/pins.tsv`](../ci/pins.tsv), and the coordination's VM tools read a
+tree's pins from it alone. `cargo xtask build generated pins` is its one
+writer: it derives the file from `rust-toolchain.toml`, `ci/tools.tsv`,
+Vale's installer `ci/install-vale.sh` and the manifests of the crates
+under `crates/`, by the one reader of each (`atomos_conformance::pins`).
+A row is tab-separated, its kind, its name and its version first, then
+the columns its kind has, each `<key>: <value>`:
+
+| Kind | Name | Version | Then |
+| --- | --- | --- | --- |
+| `toolchain` | `rust` | the release the pin names | `profile:` and `components:` (comma-separated), where the pin names them |
+| `cargo` | the program's package | the version its row of `ci/tools.tsv` pins | -- |
+| `vale` | `vale` | the release the installer pins, the one the list's `program vale` row says | `url:`, the address as the script writes it, `${VERSION}` unexpanded, without its quotes; `checksum:`, the archive's SHA-256 |
+| `adopted` | the crates.io crate | the release an adopted crate follows, or, of one followed at a Git commit, the release its manifest names as `published` below it, as the register of adopted code reads them | `checksum:`, its `.crate`'s SHA-256 |
+
+Every word is a version of three numbers apart by dots, a name of at most
+64 lowercase letters, digits, `-` and `_`, a SHA-256 of 64 lowercase
+hexadecimal digits or an `https` address of letters, digits and `-._~/:`,
+whose one expansion, `${VERSION}`, is the one `$` a row holds: a word of
+another form is refused at the source that pins it, naming the word, and
+so is an installer that pins another release of Vale than the list. The
+`lint` stage holds the file to its sources row by row (C-PINS-1): a pin
+changed without the file written again fails stage 1, before any machine
+reads the file. Stage 2 holds it whole (`cargo xtask validate generated`).
+
 ## Times, kept and judged
 
 Each job's processor time is what the kernel accounted to it as the driver

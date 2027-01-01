@@ -103,14 +103,15 @@ pub const TRAILERS: [&str; 8] = [
     fault_trailers::ESCAPE,
 ];
 
-/// The pin of the workspace's release of Rust (§2).
-pub const PIN: &str = "rust-toolchain.toml";
+/// The pin of the workspace's release of Rust (§2), named as its one reader
+/// names it.
+pub const PIN: &str = atomos_toolchain_file::PIN;
 
 /// What a change of the pin may change beside it, each path with what a
 /// release forces in it (§2); beside these, a Rust source changed in
 /// place, where a lint the release brings fires or a line it counts anew
 /// is tested. Any other path is a rider.
-pub const FORCED: [(&str, &str); 7] = [
+pub const FORCED: [(&str, &str); 8] = [
     (
         "Cargo.toml",
         "its keys of MANIFEST_FORCED alone: the pin as Cargo reads it, and the lints a release \
@@ -137,6 +138,10 @@ pub const FORCED: [(&str, &str); 7] = [
     (
         "ci/coverage-gaps.tsv",
         "the lines the release's code generation counts anew, lowered",
+    ),
+    (
+        "ci/pins.tsv",
+        "the tree's pins, whose toolchain row is the pin's, written again from it (C-PINS-1)",
     ),
 ];
 
@@ -1858,7 +1863,7 @@ mod tests {
                              the rest before or after it; beside the pin it changes only a Rust \
                              source in place, Cargo.toml, fuzz/Cargo.toml, Cargo.lock, \
                              fuzz/Cargo.lock, crates/atomos-epoch/data/resolved-features.tsv, \
-                             clippy.toml, ci/coverage-gaps.tsv, and of \
+                             clippy.toml, ci/coverage-gaps.tsv, ci/pins.tsv, and of \
                              Cargo.toml workspace.package.rust-version and workspace.lints, of \
                              fuzz/Cargo.toml lints alone"
                         .to_owned(),

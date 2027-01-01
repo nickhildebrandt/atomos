@@ -11,9 +11,11 @@
 use std::path::{Path, PathBuf};
 
 use atomos_ci::model::Stage;
-use atomos_ci::tools::{self, Kind, Tool};
+use atomos_ci::tools::{self, Tool};
+use atomos_conformance::pins::vale;
+use atomos_conformance::tools::Kind;
 
-/// The list, `tools::LIST` in the repository.
+/// The list, `atomos_conformance::tools::LIST` in the repository.
 const LIST: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/tools.tsv");
 
 /// The page written from it, `tools::PAGE`.
@@ -22,15 +24,16 @@ const PAGE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/host-tools.m
 /// The installer of Vale, which pins its version.
 const INSTALL_VALE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/install-vale.sh");
 
-/// The root's part of the setup, `tools::HOST_SETUP`.
+/// The root's part of the setup, `atomos_conformance::tools::HOST_SETUP`.
 const HOST_SETUP: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/host-setup.sh");
 
 #[test]
 fn the_paths_read_are_the_library_s() {
     for (path, named) in [
-        (LIST, tools::LIST),
+        (LIST, atomos_conformance::tools::LIST),
         (PAGE, tools::PAGE),
-        (HOST_SETUP, tools::HOST_SETUP),
+        (HOST_SETUP, atomos_conformance::tools::HOST_SETUP),
+        (INSTALL_VALE, vale::SCRIPT),
     ] {
         assert!(Path::new(path).ends_with(named), "{path} is not {named}");
     }
@@ -130,7 +133,7 @@ fn the_list_reads_and_names_every_kind_a_stage_needs() {
 /// to either runs this test (M0.27).
 fn checkout_root() -> &'static Path {
     let root = Path::new(
-        LIST.strip_suffix(tools::LIST)
+        LIST.strip_suffix(atomos_conformance::tools::LIST)
             .expect("the list's path ends with its name"),
     );
     assert_eq!(root.join(tools::PAGE), Path::new(PAGE));
@@ -151,24 +154,25 @@ fn the_page_is_what_the_list_writes() {
         "{} is not what {} writes; write it again with cargo xtask build generated host-tools. What \
          differs, the page as held against it as written:\n  {}",
         tools::PAGE,
-        tools::LIST,
+        atomos_conformance::tools::LIST,
         compared.said().join("\n  ")
     );
 }
 
+/// Vale is installed at the version the list pins, as the installer's one
+/// reader reads its pin ([`vale::read`]), which the pins' rule C-PINS-1
+/// holds in stage 1 too.
 #[test]
 fn vale_is_installed_at_the_version_the_list_pins() {
     let script = std::fs::read_to_string(INSTALL_VALE).expect("read");
-    let pinned = script
-        .lines()
-        .find_map(|line| line.strip_prefix("VERSION="))
-        .expect("ci/install-vale.sh pins a version");
+    let pinned =
+        vale::read(&script).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let row = listed()
         .into_iter()
         .find(|tool| tool.name == "vale")
         .expect("vale is listed");
     assert_eq!(row.kind, Kind::Program);
-    assert_eq!(row.version.as_deref(), Some(pinned));
+    assert_eq!(row.version.as_deref(), Some(pinned.version.as_str()));
 }
 
 /// Verifies: REQ-CI-676. Technique: syntax. Oracle: specification -- the

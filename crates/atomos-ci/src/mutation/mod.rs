@@ -1480,13 +1480,14 @@ fn pinned<'a>(
     record: Option<recorded::Gate<'a>>,
     lines: &mut Vec<String>,
 ) -> (String, Option<recorded::Gate<'a>>) {
-    let tool =
-        units::pinned(&std::fs::read_to_string(root.join(crate::tools::LIST)).unwrap_or_default());
+    let tool = units::pinned(
+        &std::fs::read_to_string(root.join(atomos_conformance::tools::LIST)).unwrap_or_default(),
+    );
     if record.is_some() && tool == "-" {
         lines.push(format!(
             "the checkout's {} pins no version of {}: no unit is taken as judged already, and \
              no verdict is kept",
-            crate::tools::LIST,
+            atomos_conformance::tools::LIST,
             units::MUTANTS
         ));
         return (tool, None);

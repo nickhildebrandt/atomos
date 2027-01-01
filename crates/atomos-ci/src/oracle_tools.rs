@@ -52,10 +52,11 @@ use std::fmt::Write as _;
 use std::path::{Component, Path, PathBuf};
 
 use atomos_conformance::oracles::groups::{self, Group, Need, Row};
+use atomos_conformance::tools::Kind;
 use atomos_debian::status;
 
 use crate::model::Stage;
-use crate::tools::{Kind, Tool};
+use crate::tools::Tool;
 
 /// The stages that run the oracle groups: the mechanism stage, and the
 /// flakes stage, which runs them again.
@@ -504,7 +505,7 @@ fn judge(
             at.display(),
             offering.into_iter().collect::<Vec<_>>().join(" or "),
             declared.stages,
-            crate::tools::LIST,
+            atomos_conformance::tools::LIST,
         )),
         Owner::Nobody if matches!(need, Traced::Program(program) if declared.programs.contains(program)) => {
             None
@@ -512,7 +513,7 @@ fn judge(
         Owner::Nobody => Some(format!(
             "{} is no file of a Debian package, and no row of {} installs it",
             at.display(),
-            crate::tools::LIST,
+            atomos_conformance::tools::LIST,
         )),
     }
 }
@@ -693,7 +694,7 @@ fn headed(undeclared: &[Undeclared], then: &str) -> String {
         "{} thing(s) the oracle groups of {} run are not declared in {}{then}:",
         undeclared.len(),
         groups::ORACLES,
-        crate::tools::LIST,
+        atomos_conformance::tools::LIST,
     );
     for one in undeclared {
         let _ = write!(

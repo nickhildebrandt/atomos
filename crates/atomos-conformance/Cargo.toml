@@ -77,6 +77,10 @@ atomos-roadmap = { workspace = true }
 # field by (§5d rule 48): the one list of them, a leaf on regex, which the
 # crate links already.
 atomos-secret-patterns = { workspace = true }
+# The toolchain's pin, `rust-toolchain.toml`, read by the workspace's one
+# reader of it, from which the tree's pins are derived and held (C-PINS-1,
+# §2): a leaf on atomos-cargo, which the crate links already.
+atomos-toolchain-file = { workspace = true }
 # A row's files that are upstream's bytes, named by the one content digest
 # of a tree (roadmap M15.77), so that a file of them that changes, comes or
 # goes is the row's finding (§5d rule 47): a leaf on atomos-cryptography.
