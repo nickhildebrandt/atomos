@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The runtime catalogue's own tests: every entry complete, every row's
 //! and every check's vectors held to its rule, and the rule's judgement

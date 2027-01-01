@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What a reader found where a type took something else, said by its kind
 //! alone: the other half of what a refusal names besides its place

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The runtime catalogue's pages, written from its entries and its rows and
 //! held equal to `docs/warnings/runtime/` -- written again under

@@ -1,9 +1,10 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The codecs held to their references: RFC 3986's examples, and GLib
 //! 2.84.4's `g_filename_to_uri` and `g_filename_from_uri` -- the functions
 //! GIO names a local file by -- as they answered when run on Debian 13's
-//! libglib2.0 2.84.4-3~deb13u5 (2026-12-25), each row their verdict.
+//! libglib2.0 2.84.4-3~deb13u5 (2026-12-25; the paths and URIs written
+//! anew, atomos's own, again on 2026-12-31), each row their verdict.
 
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
@@ -12,36 +13,30 @@ use std::path::Path;
 use atomos_uri::file::{self, Error, Host};
 use atomos_uri::percent;
 
-/// Verifies: REQ-FORMAT-246. Technique: partition, the classes of byte
-/// GLib's own tests write. Oracle: reference, GLib 2.84.4's
-/// `g_filename_to_uri`.
+/// Verifies: REQ-FORMAT-246. Technique: partition, a path of each class
+/// of byte RFC 3986 names -- unreserved, the subcomponent and the general
+/// delimiters, the bytes it allows nowhere, controls and bytes beyond
+/// ASCII, a name in Latin-1 and in UTF-8 -- each written as
+/// `g_filename_to_uri` writes it. Oracle: reference, GLib 2.84.4's
+/// `g_filename_to_uri`, each row's URI its answer, recorded on Debian 13
+/// (the first eight rows on 2026-12-31, the rest on 2026-12-25).
 #[test]
 fn a_path_is_written_as_g_filename_to_uri_writes_it() {
     for (path, uri) in [
-        (&b"/etc"[..], "file:///etc"),
-        (b"/etc/\xe5\xe4\xf6", "file:///etc/%E5%E4%F6"),
+        (&b"/srv/data"[..], "file:///srv/data"),
+        (b"/notes/caf\xe9", "file:///notes/caf%E9"),
+        (b"/notes/caf\xc3\xa9", "file:///notes/caf%C3%A9"),
+        (b"/a b#c%d", "file:///a%20b%23c%25d"),
         (
-            b"/etc/\xc3\xb6\xc3\xa4\xc3\xa5",
-            "file:///etc/%C3%B6%C3%A4%C3%A5",
+            b"/Report2026-final_v3.txt~",
+            "file:///Report2026-final_v3.txt~",
         ),
-        (b"/etc/file with #%", "file:///etc/file%20with%20%23%25"),
-        (b"/0123456789", "file:///0123456789"),
+        (b"/!$&'()*+,;=", "file:///!$&'()*+,%3B="),
+        (b"/:@?#[]", "file:///:@%3F%23%5B%5D"),
         (
-            b"/ABCDEFGHIJKLMNOPQRSTUVWXYZ",
-            "file:///ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            b"/\"<>\\^`{|}\x7f",
+            "file:///%22%3C%3E%5C%5E%60%7B%7C%7D%7F",
         ),
-        (
-            b"/abcdefghijklmnopqrstuvwxyz",
-            "file:///abcdefghijklmnopqrstuvwxyz",
-        ),
-        (b"/-_.!~*'()", "file:///-_.!~*'()"),
-        (
-            b"/\"#%<>[\\]^`{|}\x7f",
-            "file:///%22%23%25%3C%3E%5B%5C%5D%5E%60%7B%7C%7D%7F",
-        ),
-        (b"/;@+$,", "file:///%3B@+$,"),
-        (b"/:@&=+$,", "file:///:@&=+$,"),
-        (b"/?#", "file:///%3F%23"),
         (b"/a=b.txt", "file:///a=b.txt"),
         (b"/\x01\x1f", "file:///%01%1F"),
         (b"/\x80\xff", "file:///%80%FF"),
@@ -55,7 +50,7 @@ fn a_path_is_written_as_g_filename_to_uri_writes_it() {
         );
     }
     // g_filename_to_uri refuses a relative path, and an empty one.
-    for relative in ["etc", "./etc", ""] {
+    for relative in ["srv", "./srv", ""] {
         assert_eq!(
             file::write(Path::new(relative)),
             Err(file::NotAbsolute),
@@ -69,15 +64,15 @@ fn a_path_is_written_as_g_filename_to_uri_writes_it() {
 #[test]
 fn a_file_uri_is_read_as_g_filename_from_uri_reads_it() {
     for (uri, path, host) in [
-        ("file:///etc", &b"/etc"[..], Host::Local),
-        ("file:/etc", b"/etc", Host::Local),
-        ("FILE:///etc", b"/etc", Host::Local),
-        ("file://localhost/etc", b"/etc", Host::Local),
-        ("file://LOCALHOST/etc", b"/etc", Host::Local),
+        ("file:///srv", &b"/srv"[..], Host::Local),
+        ("file:/srv", b"/srv", Host::Local),
+        ("FILE:///srv", b"/srv", Host::Local),
+        ("file://localhost/srv", b"/srv", Host::Local),
+        ("file://LOCALHOST/srv", b"/srv", Host::Local),
         (
-            "file://otherhost/etc",
-            b"/etc",
-            Host::Named("otherhost".to_owned()),
+            "file://fileshare/srv",
+            b"/srv",
+            Host::Named("fileshare".to_owned()),
         ),
         ("file://a.b/x", b"/x", Host::Named("a.b".to_owned())),
         ("file:///a b", b"/a b", Host::Local),
@@ -100,20 +95,20 @@ fn a_file_uri_is_read_as_g_filename_from_uri_reads_it() {
 #[test]
 fn what_g_filename_from_uri_refuses_is_refused_at_its_byte() {
     for (uri, error) in [
-        ("http://host/etc", Error::Scheme { offset: 0 }),
-        ("filx:///etc", Error::Scheme { offset: 3 }),
+        ("http://host/srv", Error::Scheme { offset: 0 }),
+        ("filx:///srv", Error::Scheme { offset: 3 }),
         ("fil", Error::Scheme { offset: 3 }),
         ("file:", Error::Relative { offset: 5 }),
-        ("file:etc", Error::Relative { offset: 5 }),
+        ("file:srv", Error::Relative { offset: 5 }),
         ("file://", Error::Relative { offset: 7 }),
-        ("file://otherhost", Error::Relative { offset: 16 }),
-        ("file:///etc%2Fx", Error::Slash { offset: 11 }),
-        ("file:///etc%2fx", Error::Slash { offset: 11 }),
-        ("file:///etc%00x", Error::Zero { offset: 11 }),
-        ("file:///etc%zz", Error::Escape { offset: 11 }),
-        ("file:///etc%4", Error::Escape { offset: 11 }),
-        ("file:///etc%", Error::Escape { offset: 11 }),
-        ("file:///etc%+1", Error::Escape { offset: 11 }),
+        ("file://fileshare", Error::Relative { offset: 16 }),
+        ("file:///srv%2Fx", Error::Slash { offset: 11 }),
+        ("file:///srv%2fx", Error::Slash { offset: 11 }),
+        ("file:///srv%00x", Error::Zero { offset: 11 }),
+        ("file:///srv%zz", Error::Escape { offset: 11 }),
+        ("file:///srv%4", Error::Escape { offset: 11 }),
+        ("file:///srv%", Error::Escape { offset: 11 }),
+        ("file:///srv%+1", Error::Escape { offset: 11 }),
         ("file://ho st/x", Error::Host { offset: 7 }),
         ("file://host%61/x", Error::Host { offset: 7 }),
         ("file://host:80/x", Error::Host { offset: 7 }),

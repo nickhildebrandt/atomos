@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A catalogue's plural rule, the header's `Plural-Forms: nplurals=N;
 //! plural=EXPRESSION;`, read and evaluated as the C library reads and

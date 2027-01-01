@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Whose account is a person's, by its user id, as the two published rules
 //! atomos meets count one, each written once (§5d rule 28): the reader of

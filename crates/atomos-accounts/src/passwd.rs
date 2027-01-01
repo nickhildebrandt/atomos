@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A line of passwd(5): seven fields separated by colons -- the account's
 //! name, its password field (`x` where shadow(5) holds the password), its

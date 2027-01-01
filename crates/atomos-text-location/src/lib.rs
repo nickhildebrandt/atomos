@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Where something is in a text: a byte range for the program, and a line
 //! and a column for the person who has the file open -- the one place type

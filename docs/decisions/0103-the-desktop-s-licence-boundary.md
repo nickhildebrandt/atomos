@@ -140,3 +140,13 @@ Of this record that ends:
 What stays: the ports' licence, the files' headers, `LICENSES/`, each
 port's `ATTRIBUTION.md` and the name. The check is the graph job's rule of
 CONTRIBUTING §11 (`atomos-ci::deps::licences`).
+
+## Amendment of 2026-12-31: the message catalogues offered under MIT as well
+
+"so does ... the message catalogues (`atomos-gettext`)" is amended
+(roadmap M24.98; the coordinator's rulings of 2026-12-31 under
+D-20261230-0011-4): `atomos-gettext` is offered under `MIT OR
+Apache-2.0`, a shared part the atomos Shell, conveyed under GPL-2.0-only,
+links (CONTRIBUTING §11, "A shared part offered under MIT as well"). It
+stays outside the GPL's boundary, as Apache-2.0 is one of its two
+licences; nothing else of this decision changes.

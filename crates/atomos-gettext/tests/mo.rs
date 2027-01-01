@@ -1,13 +1,14 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The MO file a catalogue writes, read back as the C library reads it --
 //! every key found by its hash table and by its sorted table -- and held
 //! byte for byte to `msgfmt`'s, the oracle; and the MO reader held to the
 //! files `msgfmt` wrote: the oracle's own, and every catalogue of the
 //! desktop's toolkit as Debian 13 installs it, each read as the messages
-//! it holds and written again byte for byte. GTK 4.18.6's own German
-//! catalogue, its release's `po/de.po` (`tests/fixtures/translation/`), is
-//! written and read back in every run, and held to `msgfmt` with the rest.
+//! it holds and written again byte for byte. A German catalogue of over a
+//! thousand messages in every form a PO file writes, which the test writes
+//! itself ([`settings_in_german`]), is written and read back in every run,
+//! and held to `msgfmt` with the rest.
 //!
 //! The reader here, [`Mo`], is the test's own and independent of the
 //! crate's [`atomos_gettext::mo::read`]: it is the oracle of the writer's
@@ -60,9 +61,315 @@ msgid "Apple"
 msgstr "Apfel"
 "#;
 
-/// GTK 4.18.6's `po/de.po`, as the release writes every message of it; its
-/// head says what was left out, and whence it comes.
-const GTK_GERMAN: &str = include_str!("fixtures/translation/gtk-4.18.6-de.po");
+/// The panels of a made-up settings app, each one's English name and its
+/// German one, of which [`settings_in_german`] makes its messages.
+const PANELS: &[(&str, &str)] = &[
+    ("Network", "Netzwerk"),
+    ("Wi-Fi", "WLAN"),
+    ("Mobile Network", "Mobilfunknetz"),
+    ("VPN", "VPN"),
+    ("Proxy", "Proxy"),
+    ("Bluetooth", "Bluetooth"),
+    ("Displays", "Bildschirme"),
+    ("Night Light", "Nachtlicht"),
+    ("Sound", "Klang"),
+    ("Volume", "Lautst\u{e4}rke"),
+    ("Speakers", "Lautsprecher"),
+    ("Headphones", "Kopfh\u{f6}rer"),
+    ("Microphone", "Mikrofon"),
+    ("Power", "Energie"),
+    ("Battery", "Akku"),
+    ("Keyboard", "Tastatur"),
+    ("Keyboard Shortcuts", "Tastenkombinationen"),
+    ("Input Sources", "Eingabequellen"),
+    ("Mouse", "Maus"),
+    ("Touchpad", "Touchpad"),
+    ("Gestures", "Gesten"),
+    ("Graphics Tablets", "Grafiktabletts"),
+    ("Printers", "Drucker"),
+    ("Removable Media", "Wechselmedien"),
+    ("Notifications", "Benachrichtigungen"),
+    ("Search Locations", "Suchorte"),
+    ("Apps", "Anwendungen"),
+    ("Default Apps", "Standardanwendungen"),
+    ("Startup", "Systemstart"),
+    ("Multitasking", "Multitasking"),
+    ("Workspaces", "Arbeitsfl\u{e4}chen"),
+    ("Appearance", "Erscheinungsbild"),
+    ("Background", "Hintergrund"),
+    ("Fonts", "Schriften"),
+    ("Text Size", "Textgr\u{f6}\u{df}e"),
+    ("Colours", "Farben"),
+    ("Accessibility", "Barrierefreiheit"),
+    ("Privacy", "Datenschutz"),
+    ("Location", "Standort"),
+    ("Camera", "Kamera"),
+    ("Screen Lock", "Bildschirmsperre"),
+    ("Passwords", "Passw\u{f6}rter"),
+    ("Encryption", "Verschl\u{fc}sselung"),
+    ("Firewall", "Firewall"),
+    ("Accounts", "Konten"),
+    ("Users", "Benutzer"),
+    ("Sharing", "Freigabe"),
+    ("Date & Time", "Datum & Uhrzeit"),
+    ("Region & Language", "Region & Sprache"),
+    ("Storage", "Speicher"),
+    ("Backups", "Sicherungen"),
+    ("Updates", "Aktualisierungen"),
+];
+
+/// A German catalogue of a made-up settings app, in atomos's own words,
+/// written as a translator's tools write one: a full header under the
+/// translators' comments, six messages of the app's own, and of every
+/// panel of [`PANELS`] 26 messages and two obsolete ones (`#~`). They are
+/// in a context and without, counted, with a mnemonic and an ellipsis,
+/// continued over several lines, with every escape a translator writes
+/// and with letters beyond ASCII, under translators' and extracted
+/// comments, references and flags; and untranslated, a plural with an
+/// empty form, and fuzzy under its previous identifier. Of them, `msgfmt`
+/// writes the header, five of the app's messages and 23 of each panel's
+/// into an MO file.
+fn settings_in_german() -> String {
+    let mut text = String::from(
+        "# German translation of the settings app of atomos's tests.\n\
+         # Written by tests/mo.rs, in atomos's own words.\n\
+         #\n\
+         msgid \"\"\n\
+         msgstr \"\"\n\
+         \"Project-Id-Version: settings 1.0\\n\"\n\
+         \"POT-Creation-Date: 2026-12-31 20:45+0100\\n\"\n\
+         \"PO-Revision-Date: 2026-12-31 21:00+0100\\n\"\n\
+         \"Last-Translator: the atomos translators\\n\"\n\
+         \"Language-Team: German\\n\"\n\
+         \"Language: de\\n\"\n\
+         \"MIME-Version: 1.0\\n\"\n\
+         \"Content-Type: text/plain; charset=UTF-8\\n\"\n\
+         \"Content-Transfer-Encoding: 8bit\\n\"\n\
+         \"Plural-Forms: nplurals=2; plural=(n != 1);\\n\"\n\
+         \n\
+         #. Translators: the window's title.\n\
+         #: src/window.rs:12\n\
+         msgid \"Settings\"\n\
+         msgstr \"Einstellungen\"\n\
+         \n\
+         #: src/window.rs:30 src/shortcuts.rs:8\n\
+         msgid \"Open Settings\"\n\
+         msgstr \"Einstellungen \u{f6}ffnen\"\n\
+         \n\
+         #: src/shortcuts.rs:9\n\
+         msgctxt \"shortcut\"\n\
+         msgid \"Open Settings\"\n\
+         msgstr \"Einstellungen anzeigen\"\n\
+         \n\
+         #: src/window.rs:44\n\
+         msgctxt \"button\"\n\
+         msgid \"_Open\"\n\
+         msgstr \"\u{d6}_ffnen\"\n\
+         \n\
+         #: src/window.rs:52\n\
+         #, c-format\n\
+         msgid \"%d device\"\n\
+         msgid_plural \"%d devices\"\n\
+         msgstr[0] \"%d Ger\u{e4}t\"\n\
+         msgstr[1] \"%d Ger\u{e4}te\"\n\
+         \n\
+         #, fuzzy\n\
+         #| msgid \"Quit\"\n\
+         msgid \"Quit Settings\"\n\
+         msgstr \"Einstellungen beenden\"\n",
+    );
+    for (english, german) in PANELS {
+        let file = english
+            .split(|character: char| !character.is_ascii_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_ascii_lowercase)
+            .collect::<Vec<_>>()
+            .join("_");
+        named(&mut text, english, german, &file);
+        counted_and_formatted(&mut text, english, german, &file);
+        long_and_left_out(&mut text, english, german, &file);
+    }
+    text
+}
+
+/// Writes the panel's messages of one line each that `msgfmt` writes into
+/// an MO file: its name in a context and without, the commands that name
+/// it, a tooltip and an accessible name in their contexts, and a command
+/// with a mnemonic and an ellipsis.
+fn named(text: &mut String, english: &str, german: &str, file: &str) {
+    let _ = write!(
+        text,
+        "\n\
+         #. Translators: the panel's name in the sidebar.\n\
+         #: src/panels/{file}.rs:12\n\
+         msgctxt \"panel\"\n\
+         msgid \"{english}\"\n\
+         msgstr \"{german}\"\n\
+         \n\
+         #: src/panels/{file}.rs:14 src/search.rs:40\n\
+         msgid \"{english}\"\n\
+         msgstr \"{german}\"\n\
+         \n\
+         #: src/panels/{file}.rs:20\n\
+         msgid \"Open {english} Settings\"\n\
+         msgstr \"Einstellungen f\u{fc}r \u{bb}{german}\u{ab} \u{f6}ffnen\"\n\
+         \n\
+         #: src/panels/{file}.rs:22\n\
+         msgid \"Show {english}\"\n\
+         msgstr \"{german} anzeigen\"\n\
+         \n\
+         #: src/panels/{file}.rs:23\n\
+         msgid \"Hide {english}\"\n\
+         msgstr \"{german} ausblenden\"\n\
+         \n\
+         # Agreed with the German team: the verb comes last.\n\
+         #: src/panels/{file}.rs:25\n\
+         msgid \"Reset {english}\"\n\
+         msgstr \"{german} zur\u{fc}cksetzen\"\n\
+         \n\
+         #: src/panels/{file}.rs:27\n\
+         msgid \"Close {english}\"\n\
+         msgstr \"\u{bb}{german}\u{ab} schlie\u{df}en\"\n\
+         \n\
+         #: src/panels/{file}.rs:29\n\
+         msgid \"{english} Overview\"\n\
+         msgstr \"\u{dc}bersicht: {german}\"\n\
+         \n\
+         #: src/search.rs:52\n\
+         msgid \"Search in {english}\"\n\
+         msgstr \"In \u{bb}{german}\u{ab} suchen\"\n\
+         \n\
+         #: src/panels/{file}.rs:31\n\
+         msgctxt \"tooltip\"\n\
+         msgid \"Change {english}\"\n\
+         msgstr \"\u{bb}{german}\u{ab} \u{e4}ndern\"\n\
+         \n\
+         #. The name a screen reader says for the panel's switch.\n\
+         #: src/panels/{file}.rs:33\n\
+         msgctxt \"accessible name\"\n\
+         msgid \"{english} Switch\"\n\
+         msgstr \"Schalter f\u{fc}r \u{bb}{german}\u{ab}\"\n\
+         \n\
+         #: src/panels/{file}.rs:35\n\
+         msgid \"_Edit {english}\u{2026}\"\n\
+         msgstr \"\u{bb}{german}\u{ab} _bearbeiten \u{2026}\"\n"
+    );
+}
+
+/// Writes the panel's counted messages and its messages of a C format
+/// that `msgfmt` writes into an MO file: two plurals, one whose second form
+/// is empty, a message with a tab, and one whose per cent sign is no
+/// format's (`no-c-format`).
+fn counted_and_formatted(text: &mut String, english: &str, german: &str, file: &str) {
+    let _ = write!(
+        text,
+        "\n\
+         #: src/panels/{file}.rs:40\n\
+         #, c-format\n\
+         msgid \"%d change in {english}\"\n\
+         msgid_plural \"%d changes in {english}\"\n\
+         msgstr[0] \"%d \u{c4}nderung in \u{bb}{german}\u{ab}\"\n\
+         msgstr[1] \"%d \u{c4}nderungen in \u{bb}{german}\u{ab}\"\n\
+         \n\
+         #: src/panels/{file}.rs:44\n\
+         #, c-format\n\
+         msgid \"%d setting of {english} was reset\"\n\
+         msgid_plural \"%d settings of {english} were reset\"\n\
+         msgstr[0] \"%d Einstellung von \u{bb}{german}\u{ab} wurde \"\n\
+         \"zur\u{fc}ckgesetzt\"\n\
+         msgstr[1] \"%d Einstellungen von \u{bb}{german}\u{ab} wurden \"\n\
+         \"zur\u{fc}ckgesetzt\"\n\
+         \n\
+         # The second form is still to be written.\n\
+         #: src/panels/{file}.rs:48\n\
+         #, c-format\n\
+         msgid \"%d entry in {english}\"\n\
+         msgid_plural \"%d entries in {english}\"\n\
+         msgstr[0] \"%d Eintrag in \u{bb}{german}\u{ab}\"\n\
+         msgstr[1] \"\"\n\
+         \n\
+         #: src/panels/{file}.rs:52\n\
+         #, c-format\n\
+         msgid \"Could not open {english}: %s\"\n\
+         msgstr \"\u{bb}{german}\u{ab} konnte nicht ge\u{f6}ffnet werden: %s\"\n\
+         \n\
+         #: src/panels/{file}.rs:56\n\
+         #, c-format\n\
+         msgid \"{english}:\\t%s\"\n\
+         msgstr \"{german}:\\t%s\"\n\
+         \n\
+         #: src/panels/{file}.rs:58\n\
+         #, no-c-format\n\
+         msgid \"100% of {english} in use\"\n\
+         msgstr \"100 % von \u{bb}{german}\u{ab} belegt\"\n"
+    );
+}
+
+/// Writes the panel's messages continued over several lines and with the
+/// escapes of a line's end, a quote and a backslash, which `msgfmt` writes
+/// into an MO file; and those it leaves out: untranslated, a plural
+/// untranslated, a fuzzy one under its previous identifier, and two
+/// obsolete ones, one in a context.
+fn long_and_left_out(text: &mut String, english: &str, german: &str, file: &str) {
+    let _ = write!(
+        text,
+        "\n\
+         #: src/panels/{file}.rs:60\n\
+         msgid \"\"\n\
+         \"The settings of {english} are kept for each user.\\n\"\n\
+         \"Changes take effect at once.\"\n\
+         msgstr \"\"\n\
+         \"Die Einstellungen f\u{fc}r \u{bb}{german}\u{ab} werden f\u{fc}r jeden \"\n\
+         \"Benutzer gespeichert.\\n\"\n\
+         \"\u{c4}nderungen wirken sofort.\"\n\
+         \n\
+         #: src/panels/{file}.rs:64\n\
+         msgid \"\"\n\
+         \"The settings of {english} could not be saved, because there is no \"\n\
+         \"space left on the disk.\"\n\
+         msgstr \"\"\n\
+         \"Die Einstellungen f\u{fc}r \u{bb}{german}\u{ab} konnten nicht gespeichert \"\n\
+         \"werden, weil auf dem Datentr\u{e4}ger kein Platz mehr frei ist.\"\n\
+         \n\
+         #: src/panels/{file}.rs:68\n\
+         msgid \"{english} was reset.\\n\"\n\
+         msgstr \"\u{bb}{german}\u{ab} wurde zur\u{fc}ckgesetzt.\\n\"\n\
+         \n\
+         #: src/panels/{file}.rs:70\n\
+         msgid \"Name of the \\\"{english}\\\" profile\"\n\
+         msgstr \"Name des Profils \\\"{german}\\\"\"\n\
+         \n\
+         #: src/panels/{file}.rs:72\n\
+         msgid \"Press \\\\ to search {english}\"\n\
+         msgstr \"\\\\ dr\u{fc}cken, um \u{bb}{german}\u{ab} zu durchsuchen\"\n\
+         \n\
+         #: src/panels/{file}.rs:80\n\
+         msgid \"Advanced {english} Options\"\n\
+         msgstr \"\"\n\
+         \n\
+         #: src/panels/{file}.rs:82\n\
+         #, c-format\n\
+         msgid \"%d hidden entry in {english}\"\n\
+         msgid_plural \"%d hidden entries in {english}\"\n\
+         msgstr[0] \"\"\n\
+         msgstr[1] \"\"\n\
+         \n\
+         #: src/panels/{file}.rs:86\n\
+         #, fuzzy, c-format\n\
+         #| msgid \"{english} changed: %s\"\n\
+         msgid \"{english} was changed: %s\"\n\
+         msgstr \"\u{bb}{german}\u{ab} wurde ge\u{e4}ndert: %s\"\n\
+         \n\
+         # Gone since the panels were laid out anew.\n\
+         #~ msgid \"Old {english} Page\"\n\
+         #~ msgstr \"Alte Seite \u{bb}{german}\u{ab}\"\n\
+         \n\
+         #, fuzzy\n\
+         #~ msgctxt \"panel\"\n\
+         #~ msgid \"{english} (old)\"\n\
+         #~ msgstr \"{german} (alt)\"\n"
+    );
+}
 
 fn catalogue(written: &str) -> Catalogue {
     read(written.as_bytes()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -258,7 +565,7 @@ fn the_mo_file_is_msgfmt_s_byte_for_byte() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut cases = vec![
         GERMAN.to_owned(),
-        GTK_GERMAN.to_owned(),
+        settings_in_german(),
         "msgid \"\"\nmsgstr \"Language: x\\n\"\n".to_owned(),
     ];
     // The template's date, which msgfmt leaves out of the header: first,
@@ -284,6 +591,15 @@ fn the_mo_file_is_msgfmt_s_byte_for_byte() {
         );
     }
     cases.push(many);
+    // Catalogues of 3, 6, 7, 18 and 19 strings, the header among them, whose
+    // tables are 5, 11, 11, 29 and 29 long (the writer's unit test).
+    for count in [3, 6, 7, 18, 19] {
+        let mut small = String::from("msgid \"\"\nmsgstr \"Language: x\\n\"\n");
+        for number in 1..count {
+            let _ = write!(small, "\nmsgid \"s {number}\"\nmsgstr \"k {number}\"\n");
+        }
+        cases.push(small);
+    }
     for (index, case) in cases.iter().enumerate() {
         let po = directory.path().join(format!("{index}.po"));
         let mo = directory.path().join(format!("{index}.mo"));
@@ -382,23 +698,31 @@ fn a_catalogue_read_from_its_mo_file_is_the_messages_written() {
 
 /// Verifies: R9.5. Technique: scenario. Oracle: reference.
 #[test]
-fn gtk_s_german_catalogue_reads_back_from_its_mo_file_as_its_po_writes_it() {
-    // GTK 4.18.6's po/de.po (the oracle: the release's file): every message
-    // written to an MO file and read back by the crate's reader is the one
-    // the PO file holds, the file dialog's title and the key's name among
-    // them, as the release translates them.
-    let written = catalogue(GTK_GERMAN);
+fn a_large_catalogue_reads_back_from_its_mo_file_as_its_po_writes_it() {
+    // The settings app's German catalogue, over a thousand messages in
+    // every form a PO file writes (the oracle: the PO file, which msgfmt
+    // writes as the same MO file in the oracle test): every message written
+    // to an MO file and read back by the crate's reader is the one the PO
+    // file holds, one message in a context and without among them, as the
+    // file translates them.
+    let written = catalogue(&settings_in_german());
+    assert_eq!(
+        written.entries.len(),
+        7 + 26 * PANELS.len(),
+        "the header, the app's six messages and each panel's 26, not its obsolete ones"
+    );
     let read_back =
         mo::read(&written.mo()).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(read_back, as_written(&written));
-    assert!(
-        read_back.entries.len() > 900,
-        "{} messages",
-        read_back.entries.len()
+    assert_eq!(
+        read_back.entries.len(),
+        6 + 23 * PANELS.len(),
+        "the header, five of the app's messages and 23 of each panel's: not the fuzzy ones, not \
+         the untranslated ones"
     );
     for (context, identifier, translation) in [
-        (None, "Pick a File", "Eine Datei w\u{e4}hlen"),
-        (Some("keyboard label"), "Ctrl", "Strg"),
+        (None, "Open Settings", "Einstellungen \u{f6}ffnen"),
+        (Some("shortcut"), "Open Settings", "Einstellungen anzeigen"),
     ] {
         let po = written
             .find(context, identifier)

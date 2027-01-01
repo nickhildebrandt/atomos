@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A URI reference as a person wrote it -- a receiver's address, an update
 //! URL, a page a test asks for -- read once by the one reader

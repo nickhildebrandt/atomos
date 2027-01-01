@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! How a program says a [`Message`] in the person's language: the one
 //! lookup a shared library of the desktop is handed -- the writer of times,

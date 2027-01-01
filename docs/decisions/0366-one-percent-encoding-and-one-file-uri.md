@@ -210,3 +210,13 @@ authority and query written reads back as itself; a normal form is one for
 every spelling of a path), and the fuzz target `read_uri_reference`, which
 reads its input as a reference, an authority and a query with the round
 trip as its oracle.
+
+## Amended 2026-12-31: offered under MIT as well (roadmap M24.98; the coordinator, 05:41 and 20:4x, under D-20261230-0011-4)
+
+"`atomos-uri`, a leaf depending on nothing of this project, Apache-2.0" is
+amended: `atomos-uri` is offered under `MIT OR Apache-2.0`, a shared part
+the atomos Shell, conveyed under GPL-2.0-only, links (CONTRIBUTING §11, "A
+shared part offered under MIT as well"); every crate above still links it,
+the desktop's GPL ones among them. Every file was read for its origin
+before the offer; the paths and URIs `tests/vectors.rs` writes are atomos's
+own, each answer still GLib's. Nothing else of this decision changes.

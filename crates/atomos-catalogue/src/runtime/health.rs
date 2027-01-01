@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The words the health watch (`atomos-node-health`, roadmap M7.16) tells
 //! systemd its verdict in (`STATUS=`, `StatusText`), where nothing it
