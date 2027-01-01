@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use atomos_monotonic::Now;
 
+use crate::poll::EVENTS_A_WAIT;
 use crate::source::{Dispatch, Inserted};
 use crate::token::{RegistrationToken, Token, TokenFactory};
 use crate::{Error, EventSource, Poll, PostAction, Readiness};
@@ -99,6 +100,10 @@ struct Slot<Data> {
     generation: u16,
     /// The source, while it is in the loop.
     source: Option<Rc<dyn Dispatch<Data>>>,
+    /// Whether the source is out of the polling ([`LoopHandle::disable`]):
+    /// handed no event, asked nothing before a wait, and registered again
+    /// only as it is enabled.
+    disabled: bool,
 }
 
 /// Ends the loop as it is dropped, unless the dispatch it guards completed:
@@ -294,13 +299,15 @@ impl<Data> EventLoop<Data> {
     /// for `None` -- and hands each source's events to its callback with
     /// `data`, in the order they came: the descriptors' first, in the order
     /// the kernel readied them (epoll's ready list), then the timers due,
-    /// in the order of their deadlines. A source's [`PostAction`] is carried
-    /// out as its events are processed, and a source an earlier callback of
-    /// the same dispatch removed is not told of the events it had. A signal
-    /// does not end the wait early (`atomos_syscall::event`'s words). A
-    /// timer fires only where it was due by the end of `timeout`: where the
-    /// process was stopped past it, what came due meanwhile is told at the
-    /// next dispatch.
+    /// in the order of their deadlines. A wait takes in at most 32 ready
+    /// descriptors, the rest told at the next ones in turn
+    /// ([`dispatches_to_hand`]). A source's [`PostAction`] is carried out
+    /// as its events are processed, and a source an earlier callback of the
+    /// same dispatch removed or disabled is not told of the events it had.
+    /// A signal does not end the wait early (`atomos_syscall::event`'s
+    /// words). A timer fires only where it was due by the end of `timeout`:
+    /// where the process was stopped past it, what came due meanwhile is
+    /// told at the next dispatch.
     ///
     /// Before it waits, every source that asks to be is asked whether it
     /// holds events already ([`EventSource::before_sleep`]): where one
@@ -502,32 +509,61 @@ impl<Data> LoopHandle<Data> {
     }
 
     /// The source of `token` taken out of the polling, but kept in the loop
-    /// until it is enabled again.
+    /// until it is enabled again: from here on it is handed no event -- not
+    /// one the dispatch under way found for it --, it is not asked before a
+    /// wait ([`EventSource::before_sleep`]), and [`update`](Self::update)
+    /// leaves it out of the polling. A source disabled already is left as
+    /// it is. It rests a source whose holder cannot take what it brings for
+    /// a while: a listening socket while the connections it took wait for
+    /// their verdict. `tests/disabled.rs` and atomos-dbus's test of a
+    /// disabled connection call it.
     ///
     /// # Errors
     ///
     /// [`Error::Ended`] where the loop has ended, [`Error::Stale`] for a
     /// source no longer in the loop, [`Error::Busy`] from the source's own
-    /// callback, or what its unregistration failed with.
+    /// callback, or what its unregistration failed with; it is then not
+    /// taken for disabled.
     pub fn disable(&self, token: RegistrationToken) -> Result<(), Error> {
         self.running()?;
-        self.source(token)?
-            .unregister(&mut self.inner.poll.borrow_mut())
+        let source = self.source(token)?;
+        if self.disabled(token) {
+            return Ok(());
+        }
+        source.unregister(&mut self.inner.poll.borrow_mut())?;
+        self.mark(token, true);
+        Ok(())
     }
 
-    /// The source of `token`, disabled, registered again.
+    /// The source of `token`, disabled, registered again, as what it waits
+    /// for is now -- whatever [`update`](Self::update) was asked while it
+    /// was disabled --, and handed its events from the next wait on. A
+    /// source not disabled is left as it is, whatever its kind; a disabled
+    /// one's callback never runs, so no source enables itself.
+    /// `tests/disabled.rs` and atomos-dbus's test of a disabled connection
+    /// call it.
     ///
     /// # Errors
     ///
     /// [`Error::Ended`] where the loop has ended, [`Error::Stale`] for a
-    /// source no longer in the loop, [`Error::Busy`] from the source's own
-    /// callback, or what its registration failed with.
+    /// source no longer in the loop, or what its registration failed with;
+    /// it is then still disabled, the parts it registered before the
+    /// refusal taken out again -- a part left in the polling would make
+    /// every wait end for events no callback is handed -- or, where that
+    /// fails too, what their unregistration failed with.
     pub fn enable(&self, token: RegistrationToken) -> Result<(), Error> {
         self.running()?;
-        self.source(token)?.register(
-            &mut self.inner.poll.borrow_mut(),
-            &mut TokenFactory::new(token),
-        )
+        let source = self.source(token)?;
+        if !self.disabled(token) {
+            return Ok(());
+        }
+        let mut poll = self.inner.poll.borrow_mut();
+        if let Err(refused) = source.register(&mut poll, &mut TokenFactory::new(token)) {
+            source.unregister(&mut poll)?;
+            return Err(refused);
+        }
+        self.mark(token, false);
+        Ok(())
     }
 
     /// The source of `token` taken out of the loop and dropped, with
@@ -541,11 +577,14 @@ impl<Data> LoopHandle<Data> {
     /// source no longer in the loop, [`Error::Busy`] from the source's own
     /// callback -- which takes its source out by what it returns -- or
     /// what its unregistration failed with; the source is then left in the
-    /// loop as it was.
+    /// loop as it was. A disabled source is out of the polling already, and
+    /// only dropped.
     pub fn remove(&self, token: RegistrationToken) -> Result<(), Error> {
         self.running()?;
         let source = self.source(token)?;
-        source.unregister(&mut self.inner.poll.borrow_mut())?;
+        if !self.disabled(token) {
+            source.unregister(&mut self.inner.poll.borrow_mut())?;
+        }
         self.vacate(token);
         Ok(())
     }
@@ -554,7 +593,9 @@ impl<Data> LoopHandle<Data> {
     /// outside its own callback -- a connection another's callback queued
     /// something to send to, which now waits for room to write (calloop's
     /// `LoopHandle::update`). A source changed by its own callback asks so
-    /// by [`PostAction::Reregister`] instead.
+    /// by [`PostAction::Reregister`] instead. A disabled source stays out of
+    /// the polling, and is told nothing: what it waits for then is taken up
+    /// as it is enabled ([`enable`](Self::enable)).
     ///
     /// # Errors
     ///
@@ -564,6 +605,9 @@ impl<Data> LoopHandle<Data> {
     pub fn update(&self, token: RegistrationToken) -> Result<(), Error> {
         self.running()?;
         let source = self.source(token)?;
+        if self.disabled(token) {
+            return Ok(());
+        }
         source.reregister(
             &mut self.inner.poll.borrow_mut(),
             &mut TokenFactory::new(token),
@@ -589,9 +633,30 @@ impl<Data> LoopHandle<Data> {
             .ok_or(Error::Stale)
     }
 
+    /// The source of `registration`, where it is in the loop and polled:
+    /// none for one that left, or is disabled.
+    fn polled(&self, registration: RegistrationToken) -> Option<Rc<dyn Dispatch<Data>>> {
+        self.source(registration)
+            .ok()
+            .filter(|_| !self.disabled(registration))
+    }
+
+    /// Whether the source of `registration`, which is in the loop, is
+    /// disabled.
+    fn disabled(&self, registration: RegistrationToken) -> bool {
+        self.inner.slots.borrow()[index(registration)].disabled
+    }
+
+    /// The source of `registration`, which is in the loop, marked disabled
+    /// or not.
+    fn mark(&self, registration: RegistrationToken, disabled: bool) {
+        self.inner.slots.borrow_mut()[index(registration)].disabled = disabled;
+    }
+
     /// Each source asked before a wait that holds events already
     /// ([`EventSource::before_sleep`]), added to `held` by its first part's
-    /// token, readable. The list of those asked is not held while one is:
+    /// token, readable; a disabled one is not asked, as its events would be
+    /// handed to no part. The list of those asked is not held while one is:
     /// what a source does then touches nothing of the loop's.
     fn held(&self, held: &mut Vec<(Token, Readiness)>) -> Result<(), Error> {
         let mut at = 0;
@@ -600,7 +665,10 @@ impl<Data> LoopHandle<Data> {
                 return Ok(());
             };
             at += 1;
-            if self.source(registration)?.before_sleep()? {
+            let Some(source) = self.polled(registration) else {
+                continue;
+            };
+            if source.before_sleep()? {
                 let first = Token::first(registration.slot(), registration.generation());
                 held.push((first, HELD));
             }
@@ -608,11 +676,11 @@ impl<Data> LoopHandle<Data> {
     }
 
     /// The events of `token` handed to its source, and what the source asks
-    /// carried out. A token of a source no longer in the loop -- one
-    /// removed earlier in the same dispatch -- is passed over.
+    /// carried out. A token of a source no longer polled -- one removed or
+    /// disabled earlier in the same dispatch -- is passed over.
     fn process(&self, token: Token, readiness: Readiness, data: &mut Data) -> Result<(), Error> {
         let registration = token.registration();
-        let Ok(source) = self.source(registration) else {
+        let Some(source) = self.polled(registration) else {
             return Ok(());
         };
         match source.process_events(readiness, token, data)? {
@@ -641,6 +709,30 @@ impl<Data> LoopHandle<Data> {
     }
 }
 
+/// The most dispatches it takes to hand a descriptor its event, where the
+/// loop's sources hold `descriptors`: a wait takes in at most 32 of the
+/// ready descriptors, the loop's own timer descriptor among them, and the
+/// kernel hands the ready ones round-robin -- one left over is ahead of
+/// those told before it, which are queued again behind the rest
+/// (`epoll_wait(2)`, its notes) --, so a descriptor ready now is told
+/// within as many dispatches as it takes to hand all of them, however many
+/// become ready meanwhile. A run ([`EventLoop::run`]) whose stop a
+/// descriptor's callback asks ends within as many turns. The fuzz target
+/// `drive_event_loop` judges its runs by it, and `tests/dispatch.rs` a run
+/// behind 64 ready descriptors.
+///
+/// ```
+/// use atomos_event_loop::dispatches_to_hand;
+///
+/// // 31 sources' descriptors and the timer descriptor fill one wait.
+/// assert_eq!(dispatches_to_hand(31), 1);
+/// assert_eq!(dispatches_to_hand(32), 2);
+/// ```
+#[must_use]
+pub const fn dispatches_to_hand(descriptors: usize) -> usize {
+    descriptors.saturating_add(1).div_ceil(EVENTS_A_WAIT)
+}
+
 /// What a source that holds events before a wait is told it is ready for:
 /// to be read, as what it holds is read without a wait.
 const HELD: Readiness = Readiness {
@@ -667,11 +759,14 @@ fn vacant<Data>(
     let slot = if let Some(slot) = vacant.pop() {
         let slot = slot as usize;
         slots[slot].generation += 1;
+        // Polled: the source it left disabled is gone.
+        slots[slot].disabled = false;
         slot
     } else {
         slots.push(Slot {
             generation: 0,
             source: None,
+            disabled: false,
         });
         slots.len() - 1
     };
@@ -690,5 +785,25 @@ fn vacant<Data>(
 fn left<Data>(slots: &[Slot<Data>], vacant: &mut Vec<u32>, registration: RegistrationToken) {
     if slots[index(registration)].generation < u16::MAX {
         vacant.push(registration.slot());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dispatches_to_hand;
+
+    /// Verifies: REQ-SERVING-8 (a run's turns, as a run behind ready
+    /// descriptors takes them). Technique: boundary -- no source, a wait's
+    /// share with the timer descriptor and one more, two shares, and the
+    /// largest count. Oracle: specification, `epoll_wait(2)`'s round-robin
+    /// over 32 events a wait.
+    #[test]
+    fn the_dispatches_to_hand_every_descriptor_are_its_waits_of_32() {
+        assert_eq!(dispatches_to_hand(0), 1);
+        assert_eq!(dispatches_to_hand(31), 1);
+        assert_eq!(dispatches_to_hand(32), 2);
+        assert_eq!(dispatches_to_hand(63), 2);
+        assert_eq!(dispatches_to_hand(64), 3);
+        assert_eq!(dispatches_to_hand(usize::MAX), usize::MAX / 32 + 1);
     }
 }

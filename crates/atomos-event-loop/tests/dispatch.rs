@@ -464,6 +464,58 @@ fn more_ready_descriptors_than_one_wait_takes_are_each_told_by_the_next() {
     assert_eq!(each, (0..33).collect::<Vec<_>>(), "{told:?}");
 }
 
+/// Verifies: REQ-SERVING-8 (a run ends after the dispatch its stop was
+/// asked in). Technique: boundary -- the stop asked by the 65th ready
+/// descriptor, behind 64 that stay ready: two waits' share and one more.
+/// Oracle: specification, `epoll_wait(2)`: the ready descriptors are handed
+/// round-robin, those told queued again behind the rest, so the stop's turn
+/// comes at the third wait, as `dispatches_to_hand` reckons for 65 sources'
+/// descriptors -- where a run was once held to one turn (archreview-r133).
+#[test]
+fn a_run_behind_64_ready_descriptors_ends_within_the_dispatches_it_takes_to_hand_them() {
+    let mut event_loop = EventLoop::<Vec<usize>>::new().expect("a loop");
+    let handle = event_loop.handle();
+    let mut writers = Vec::new();
+    for number in 0..64 {
+        let (reader, mut writer) = pipe();
+        writer.write_all(b"x").expect("written");
+        writers.push(writer);
+        handle
+            .insert_source(
+                Generic::<_, Failed>::new(reader),
+                move |_, told: &mut Vec<usize>| {
+                    told.push(number);
+                    Ok(PostAction::Continue)
+                },
+            )
+            .expect("inserted");
+    }
+    let stopping = event_loop.stop();
+    let (ping, stopper) = atomos_event_loop::make_ping().expect("a ping");
+    handle
+        .insert_source(stopper, move |(), told: &mut Vec<usize>| {
+            told.push(64);
+            stopping.stop();
+        })
+        .expect("inserted");
+    ping.ping();
+    let mut told = Vec::new();
+    let mut turns = 0;
+    event_loop
+        .run(&mut told, |_| {
+            turns += 1;
+            Some(Duration::ZERO)
+        })
+        .expect("ran");
+    assert_eq!(turns, 3);
+    assert_eq!(turns, atomos_event_loop::dispatches_to_hand(65));
+    assert_eq!(told.iter().filter(|&&number| number == 64).count(), 1);
+    let mut each = told.clone();
+    each.sort_unstable();
+    each.dedup();
+    assert_eq!(each, (0..=64).collect::<Vec<_>>(), "{told:?}");
+}
+
 #[test]
 fn a_removed_source_is_dropped_and_told_nothing_more() {
     let mut event_loop = EventLoop::<u32>::new().expect("a loop");
