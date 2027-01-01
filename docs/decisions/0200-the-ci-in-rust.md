@@ -1393,6 +1393,25 @@ manifest read by its key (brief 05-manifestreads), 24 of the 25
 commit-tier runs it read over stage 1's bound of 230 s come under it. A
 `deps/machete` asked by name in the commit tier judges as before.
 
+## Amendment of 2026-12-30: cargo-machete with `--with-metadata` (M0.517, block codeonce; laid 2027-01-01 by foldtrainb66)
+
+Every run of the `deps` stage's machete job, over the whole tree and over
+the crates a change touched alike, runs `cargo machete --with-metadata`,
+as the owner's settled answer Q-008 says, where the tools' paragraph
+above names it without the flag: the flag reads a package's name apart
+from the name it is imported under and judges the development
+dependencies too. It asks `cargo metadata` unlocked; the job runs over
+the index's files written out of the repository, whose locks are
+copies, and with `CARGO_NET_OFFLINE`, so that nothing in the tree is
+rewritten and nothing is fetched. Measured on 2026-12-29 at bd812b9220
+on atomos-build13 (cargo-machete 0.9.2; block codeonce): neither lock
+changed under the flag, online or offline; without the flag it judged no
+development dependency. With the flag the tool asks Cargo once a crate:
+218 s of the processor over the whole tree (atomos-build8, 2026-12-29),
+against 23.5 s without it and stage 1's bound of 230 s for its whole
+tier -- the reason of the amendment before, that the job leaves the
+commit tier, where C-DEPS-4 judges every key of every manifest.
+
 ## Amendment of 2026-12-30: a refusal of callgrind's file at its place (M15.144, block countownpart)
 
 The bench reads callgrind's file of the count of `atomos validate` for

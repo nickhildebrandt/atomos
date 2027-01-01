@@ -2318,8 +2318,11 @@ and why:
 - **A tool never changes what it judges.** Every run of Cargo in a stage
   is locked -- `cargo metadata --locked`, `cargo deny --frozen` -- so that
   a lock that no longer fits its manifests is a finding, not rewritten
-  under the run; `cargo machete` runs without `--with-metadata`, which
-  could not be locked.
+  under the run; `cargo machete` runs with `--with-metadata` (Q-008),
+  which asks `cargo metadata` unlocked, so over the index's files written
+  out, whose locks are copies, and offline -- once a crate, so in the
+  feature and release tiers alone, over the whole tree; the commit tier's
+  C-DEPS-4 judges every key of every manifest.
 - **What is on its way out is left out by name, for days, and said.**
   `ci/obsolete.tsv` (CONTRIBUTING §9; the owner, D-20261224-0210) names
   each test or test program a recorded decision has taken away, with the
