@@ -716,9 +716,9 @@ impl<S: Screen> Session<S> {
         }
     }
 
-    /// When the frame record next has something to do -- an output's rate
-    /// to judge, its ten minutes' end --, which the loop's turn waits for
-    /// beside the session's own work ([`Session::deadline`]).
+    /// When the frame record next has something to do -- an output's rate to
+    /// judge, its ten minutes' end, where it may say them --, which the loop's
+    /// turn waits for beside the session's own work ([`Session::deadline`]).
     #[must_use]
     pub fn record_deadline(&self) -> Option<i64> {
         self.frames.deadline()
@@ -1683,8 +1683,11 @@ impl<S: Screen> Session<S> {
                         // is not handed on after it. The wake is no mark:
                         // what was typed after it is the new state's
                         // (input::gate).
+                        // The frames each output kept are said before it
+                        // sleeps (frame_record, M7.75).
                         if sleeping {
                             self.gate.mark(now_us, gate::Change::Slept);
+                            self.frames.finish(now_us);
                         }
                         self.slept(sleeping, now_us);
                     }
