@@ -265,8 +265,13 @@ mod tests {
         let swapped = recipient("bert");
         let read = recipient("bert").key.fingerprint();
         let act = "bert will be listed and admitted with";
-        let refused = verdict(act, std::slice::from_ref(&swapped), &[read.clone()], false)
-            .expect_err("refused");
+        let refused = verdict(
+            act,
+            std::slice::from_ref(&swapped),
+            std::slice::from_ref(&read),
+            false,
+        )
+        .expect_err("refused");
         let said = atomos_error::said(refused.as_ref());
         assert!(
             said.contains(&swapped.key.fingerprint())
@@ -312,8 +317,13 @@ mod tests {
             "bert will be listed and admitted with",
             "atomos.project.vault will be encrypted to",
         ] {
-            let refused = verdict(act, std::slice::from_ref(&anna), &[stale.clone()], false)
-                .expect_err("refused");
+            let refused = verdict(
+                act,
+                std::slice::from_ref(&anna),
+                std::slice::from_ref(&stale),
+                false,
+            )
+            .expect_err("refused");
             let said = atomos_error::said(refused.as_ref());
             assert!(
                 said.starts_with(act)

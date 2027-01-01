@@ -1152,10 +1152,14 @@ fn every_unit_the_desktop_watches_is_named_with_its_time_and_counted() {
 /// modules write.
 #[test]
 fn the_consoles_the_kiosk_and_the_desktop_write_are_the_audit_s_declared_ones() {
-    for (case, built) in vec![
-        ("kiosk/example", built_example("lobby/kiosk01.atomos.yaml")),
-        ("desktop/a-person", built(A_PERSON)),
-    ] {
+    // Each case built as its turn comes: two built machines at once are
+    // more than a stack holds.
+    for case in ["kiosk/example", "desktop/a-person"] {
+        let built = if case == "kiosk/example" {
+            built_example("lobby/kiosk01.atomos.yaml")
+        } else {
+            built(A_PERSON)
+        };
         // The case holds a console at all: its session and its holder.
         let module = case.split('/').next().unwrap_or(case);
         let holder = format!("/etc/systemd/system/atomos-{module}-console.service");
