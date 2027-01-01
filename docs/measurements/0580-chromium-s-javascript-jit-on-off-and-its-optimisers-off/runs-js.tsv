@@ -1,0 +1,10 @@
+time	round	bench	label	score	seconds	busy_before	busy_run	wall	exit	ended	peak_pss_kib	peak_kinds	unread	error
+08:39:22	1	js3-nowasm	jit	160.385	-	98.4(no-wait-left)	85.2	135	0	term	2238176	{"browser": 248990, "gpu-process": 141856, "renderer": 1766515, "utility:NetworkService": 40844, "utility:StorageService": 9245, "zygote": 30726}	2	-
+08:47:15	1	js3-nowasm	noopt	67.817	-	46.7	61.5	469	0	term	1883713	{"browser": 243051, "gpu-process": 119167, "renderer": 1442698, "utility:NetworkService": 40147, "utility:StorageService": 8960, "zygote": 29690}	1	-
+09:02:28	1	js3-nowasm	jitless	41.739	-	44.4	77.9	902	0	term	1737763	{"browser": 202775, "gpu-process": 74348, "renderer": 1409440, "utility:NetworkService": 27377, "utility:StorageService": 7908, "zygote": 15915}	0	-
+09:03:21	1	js3-wasm	jit	48.035	-	20.0	51.2	48	0	term	1698416	{"browser": 191044, "gpu-process": 130556, "renderer": 1298237, "utility:NetworkService": 39351, "utility:StorageService": 8028, "zygote": 31200}	0	-
+09:05:07	1	js3-wasm	noopt	25.802	-	29.3	48.6	101	0	term	1689977	{"browser": 190710, "gpu-process": 129706, "renderer": 1290718, "utility:NetworkService": 39529, "utility:StorageService": 8119, "zygote": 31195}	0	-
+09:07:37	1	js3-wasm	jitless	-	-	85.1(no-wait-left)	49.9	120	0	term	641782	{"browser": 193060, "gpu-process": 133342, "renderer": 241066, "utility:NetworkService": 38115, "utility:StorageService": 6728, "zygote": 29471}	0	no result
+09:13:52	2	js3-nowasm	noopt	92.624	-	39.4	28.7	370	0	term	2203464	{"browser": 247636, "gpu-process": 132011, "renderer": 1739504, "utility:NetworkService": 43236, "utility:StorageService": 9186, "zygote": 31891}	1	-
+09:24:27	2	js3-nowasm	jitless	57.121	-	48.9	27.0	625	0	term	2174205	{"browser": 247257, "gpu-process": 133804, "renderer": 1702002, "utility:NetworkService": 42401, "utility:StorageService": 10836, "zygote": 37905}	0	-
+09:25:47	2	js3-nowasm	jit	293.912	-	5.7	16.6	75	0	term	2291067	{"browser": 231324, "gpu-process": 131310, "renderer": 1844499, "utility:NetworkService": 42980, "utility:StorageService": 8908, "zygote": 32046}	0	-

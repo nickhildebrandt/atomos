@@ -1,0 +1,92 @@
+scenario desktop-again: chrome ran 300 s; /usr/lib/chromium/chromium --ozone-platform=headless --user-data-dir=/tmp/profile-desktop --log-net-log=/out/desktop-again/netlog.json --net-log-capture-mode=IncludeSensitive --enable-logging=stderr --v=0 --vmodule=*component_updater*=1,*update_client*=1,*optimization_guide*=1,*on_device_model*=1,*variations*=1,*gcm*=1,*network_time*=1 --password-store=basic
+policies: ['atomos.json']
+net: {'command': 'ip link set lo up', 'exit': 0, 'stderr': ''}
+net: {'command': 'ip route add local 0.0.0.0/0 dev lo', 'exit': 0, 'stderr': ''}
+net: {'command': 'ip -6 route add local ::/0 dev lo', 'exit': 0, 'stderr': ''}
+ended: {'exit': 0}
+
+== DNS questions (name, owner, types, count, first second after start)
+clients2.google.com                                google types=1,28,65      n=3    first=0.1
+redirector.gvt1.com                                google types=1,28,65      n=3    first=0.1
+www.google.com                                     google types=1,28,65      n=6    first=0.1
+update.googleapis.com                              google types=1,28,65      n=6    first=0.1
+safebrowsing.googleapis.com                        google types=1,28,65      n=3    first=100.1
+
+== TLS ClientHellos (server name, ALPN, owner, count, first)
+redirector.gvt1.com                                alpn=h2,http/1.1    google n=2    first=0.1
+update.googleapis.com                              alpn=h2,http/1.1    google n=8    first=0.1
+www.google.com                                     alpn=h2,http/1.1    google n=10   first=0.2
+safebrowsing.googleapis.com                        alpn=h2,http/1.1    google n=2    first=100.1
+
+== HTTP requests in the clear (name, request line, body bytes)
+0.1 google clients2.google.com GET /time/1/current?cup2key=ML-DSA-44-10:BF9NXu-S-ts5w3Jp3fmEY4LcPgAgAuN9DDbhx4x49Wo&cup2hreq=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 HTTP/1.1 body=0
+      Host: clients2.google.com
+      Connection: keep-alive
+      Pragma: no-cache
+      Cache-Control: no-cache
+      User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36
+      Accept-Encoding: gzip, deflate
+0.1 google update.googleapis.com POST /service/update2/json?cup2key=ML-DSA-44-16:SsS4lj1y9hV72JcoTlL0smVjCv8v9s30raJ4NPP-YE4&cup2hreq=aa25b98c461b4ccbc52f6e3fba4993f4dac5cf8fe2b9412433a39a582700de29 HTTP/1.1 body=728
+      Host: update.googleapis.com
+      Connection: keep-alive
+      Content-Length: 728
+      X-Goog-Update-AppId: ceofaddefefcbblgcgnibnonglccbfja
+      X-Goog-Update-Interactivity: fg
+      X-Goog-Update-Updater: chromium-159.0.8154.112
+      Content-Type: application/json
+      User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36
+      Accept-Encoding: gzip, deflate
+      body: {"request":{"@os":"linux","@updater":"chromium","acceptformat":"crx3,download,puff,run,xz,zucc","apps":[{"appid":"ceofaddefefcbblgcgnibnonglccbfja","enabled":true,"installsource":"ondemand","lang":"en-US","manifest_channel":"","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"}],"arch":"x64","dedup":"cr","hw":{"avx":true,"physmemory":252,"sse":true,"sse2":true,"sse3":true,"sse41":true,"sse42":true,"ssse3":true},"ismachine":false,"os":{"arch":"x86_64","deviceformfactor":"desktop","platform":"Linux","version":"6.12.123+deb13-amd64"},"prodversion":"159.0.8154.112","protocol":"4.0","requestid":"{12ebd2a6-724b-4d04-86a0-e3831116fc9c}","sessionid":"{6f3bc5f3-5638-43dd-bcd7-742140859b4f}","updaterversion":"159.0.8154.112"}}
+60.1 google update.googleapis.com POST /service/update2/json?cup2key=ML-DSA-44-16:HB6CVji-NK6zOTfxuK90ND-jGOluKlYCFy-QMPH9WwI&cup2hreq=3650a328749807777dd1b2af3347787965d6f4e5fd2a499f06c27ea53b45ae7a HTTP/1.1 body=3460
+      Host: update.googleapis.com
+      Connection: keep-alive
+      Content-Length: 3460
+      X-Goog-Update-AppId: ceofaddefefcbblgcgnibnonglccbfja,gcmjkmgdlgnkkcocmoeiminaijmmjnii,obedbbhbpmojnkanicioggnmelmoomoc,lmelglejhemejginpboagddgdfbepgmp,kiabhabjdbkjdpjbpigfodbdjmbglcoo,giekcmmlnklenlaomppkphknjmnnpneh,ninodabcejpeglfjbkhdplaoglpcbffj,khaoiebndkojlmppeemjhbpbandiljpe,kgejniifjbbpoocfeblcejfmmjffbfdb,hfnkpimlhhgieaddgfemjhofmfblmnib,llkgjffcdpffmhiakmfcdcblohccpfmo,efniojlnjndmcbiieegkicadnoecjjef,jflookgnkcckhobaglndicnbbgbonegd,laoigpblnllgcgjnjnllmfolckpjlhki,ggkkehgbnfjpeggfpleeakpidbkibbmn,kbglekiebdohdafflpmiejhbfdmjdbbe,jamhcnnkihinmdlkakkaopbjbbcngflc,ojhpjlocmbogdgmfpkhlaaeamibhnphh,hajigopbbjhghbfimgkfmpenfkclmohk,pficcddpglkpaaihklmahepgjmefdnom,bjbcblmdcnggnibecjikpoljcgkbgphl,kpfeefaldebcckpkaeelpiecbjfpbmle
+      X-Goog-Update-Interactivity: bg
+      X-Goog-Update-Updater: chromium-159.0.8154.112
+      Content-Type: application/json
+      User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36
+      Accept-Encoding: gzip, deflate
+      body: {"request":{"@os":"linux","@updater":"chromium","acceptformat":"crx3,download,puff,run,xz,zucc","apps":[{"appid":"ceofaddefefcbblgcgnibnonglccbfja","enabled":true,"lang":"en-US","manifest_channel":"","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"gcmjkmgdlgnkkcocmoeiminaijmmjnii","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"accept_locale":"ENUS500000","appid":"obedbbhbpmojnkanicioggnmelmoomoc","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"lmelglejhemejginpboagddgdfbepgmp","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"kiabhabjdbkjdpjbpigfodbdjmbglcoo","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"giekcmmlnklenlaomppkphknjmnnpneh","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"ninodabcejpeglfjbkhdplaoglpcbffj","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"khaoiebndkojlmppeemjhbpbandiljpe","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"kgejniifjbbpoocfeblcejfmmjffbfdb","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"hfnkpimlhhgieaddgfemjhofmfblmnib","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"llkgjffcdpffmhiakmfcdcblohccpfmo","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"efniojlnjndmcbiieegkicadnoecjjef","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"jflookgnkcckhobaglndicnbbgbonegd","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"laoigpblnllgcgjnjnllmfolckpjlhki","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"1.0.7.1652906823"},{"appid":"ggkkehgbnfjpeggfpleeakpidbkibbmn","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"kbglekiebdohdafflpmiejhbfdmjdbbe","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"jamhcnnkihinmdlkakkaopbjbbcngflc","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"ojhpjlocmbogdgmfpkhlaaeamibhnphh","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"hajigopbbjhghbfimgkfmpenfkclmohk","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"pficcddpglkpaaihklmahepgjmefdnom","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"bjbcblmdcnggnibecjikpoljcgkbgphl","enabled":true,"lang":"en-US","ping":{"r":-2},"updatecheck":{},"version":"0.0.0.0"},{"appid":"kpfeefaldebcckpkaeelpiecbjfpbmle","enabled":true,"lang":"en-US","ping":{"r":-2},"tflite_engine_version":"2.23.0","updatecheck":{},"version":"0.0.0.0"}],"arch":"x64","dedup":"cr","hw":{"avx":true,"physmemory":252,"sse":true,"sse2":true,"sse3":true,"sse41":true,"sse42":true,"ssse3":true},"ismachine":false,"os":{"arch":"x86_64","deviceformfactor":"desktop","platform":"Linux","version":"6.12.123+deb13-amd64"},"prodversion":"159.0.8154.112","protocol":"4.0","requestid":"{f697d3b2-fbf0-423b-829d-a2ec82d1645e}","sessionid":"{03ce3b4d-8e77-4c8d-94de-00d1cf78b5a5}","updaterversion":"159.0.8154.112"}}
+
+== other TCP (name, port, first bytes)
+
+== frames: every SYN, and every UDP datagram but the driver's DNS answers (destination, port, frames)
+dns      127.0.0.1                                          port=53     frames=21
+tcp-syn  clients2.google.com                                port=80     frames=1
+tcp-syn  redirector.gvt1.com                                port=443    frames=2
+tcp-syn  safebrowsing.googleapis.com                        port=443    frames=2
+tcp-syn  update.googleapis.com                              port=443    frames=8
+tcp-syn  update.googleapis.com                              port=80     frames=2
+udp      www.google.com                                     port=443    frames=13
+tcp-syn  www.google.com                                     port=443    frames=10
+
+== NetLog: every URL a request was started for (count)
+(NetLog not whole JSON: Expecting value: line 2767 column 1 (char 564637); URLs read by pattern)
+       http://clients2.google.com/time/1/current?cup2key=ML-DSA-44-10:BF9NXu-S-ts5w3Jp3fmEY4LcPgAgAuN9DDbhx4x49Wo&cup2hreq=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  (?, 4)
+       http://update.googleapis.com/service/update2/json?cup2key=ML-DSA-44-16:HB6CVji-NK6zOTfxuK90ND-jGOluKlYCFy-QMPH9WwI&cup2hreq=3650a328749807777dd1b2af3347787965d6f4e5fd2a499f06c27ea53b45ae7a  (?, 4)
+       http://update.googleapis.com/service/update2/json?cup2key=ML-DSA-44-16:SsS4lj1y9hV72JcoTlL0smVjCv8v9s30raJ4NPP-YE4&cup2hreq=aa25b98c461b4ccbc52f6e3fba4993f4dac5cf8fe2b9412433a39a582700de29  (?, 4)
+       https://redirector.gvt1.com/edgedl/chrome/dict/en-us-10-2.bdic  (?, 4)
+       https://safebrowsing.googleapis.com/v5/hashLists:batchGet?$req=CgVzZS00YgoIbWNyeC0xNmIKBnV3cy00YgoGbXdiLTRiCgViaS00YgoFbXctNGIKCWNzZGRhLTMyYg==&$ct=application/x-protobuf&key=dummytoken  (?, 4)
+       https://update.googleapis.com/service/update2/json?cup2key=ML-DSA-44-16:60RbkeWaDxY_7ZugGV-NEGajVh7pfQC0EARrpkrt_vc&cup2hreq=01067fe3fa0ecbddf0b233ff83b055126b5865af41c66ae72a839e95d935f37b  (?, 4)
+       https://update.googleapis.com/service/update2/json?cup2key=ML-DSA-44-16:Lz0KS4VBC8VWj8B9tEaYc0xVcbziSYvEUPUxrvLlBCE&cup2hreq=6bfbc9348b170596bc07ef8336fb56936ea480eda2f6f08c6565c4ffe749d1ed  (?, 4)
+       https://update.googleapis.com/service/update2/json?cup2key=ML-DSA-44-16:Mx4hC2xc_HV76JhZsS6Cm4LsQUyRYKYYMxzwdsaMuKs&cup2hreq=1711c495d9e9741bc5b75de18a874914786b979d7553427a40ed1cb72d5d1947  (?, 4)
+       https://update.googleapis.com/service/update2/json?cup2key=ML-DSA-44-16:usUE_89GM5QsPry2Pmh6XGgqtLWwVI52q8PLEFF-xKA&cup2hreq=01534c084c380e1b60eaefe3ef1fccaadc6ebe655d13b76223fcfded7e2febe8  (?, 4)
+       https://www.google.com/  (?, 7)
+       https://www.google.com/async/ddljson?async=ntp:2,anim:1  (?, 4)
+       https://www.google.com/async/folae?async=_fmt:pb&udm=50&client_locale=en-US&client_country=ZZ  (?, 4)
+       https://www.google.com/async/newtab_ogb?hl=en-US&async=abp:1,fixed:0  (?, 4)
+       https://www.google.com/complete/s?client=chrome-omni&gs_ri=chrome-ext-ansg&xssi=t&q=&oit=0&oft=1&pgcl=20&gs_rn=42&sugkey=dummytoken  (?, 4)
+       https://www.google.com/search/warmup.html  (?, 5)
+
+== Chromium's log: the component updater and the services the driver asked to hear
+[6112:6112:1231/071734.939492:VERBOSE1:components/variations/service/variations_field_trial_creator.cc:608] Applying FieldTrialTestingConfig
+[6112:6112:1231/071734.940758:VERBOSE1:components/variations/service/variations_field_trial_creator.cc:407] VariationsSetupComplete
+[6112:6112:1231/071735.025189:VERBOSE1:components/component_updater/component_updater_service.cc:186] CrxUpdateService starting up. First update attempt will take place in 60 s seconds. Next update attempt will take place in 18000 s seconds.
+[6112:6112:1231/071735.052328:VERBOSE1:components/component_updater/component_updater_service.cc:535] Update completed with error 5
+[6112:6112:1231/071735.052385:VERBOSE1:chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc:67] Failed to update on-device model component with error 5
+[6112:6112:1231/071735.053747:VERBOSE1:components/component_updater/component_updater_service.cc:535] Update completed with error 5
+[6112:6112:1231/071735.053776:ERROR:chrome/browser/component_updater/soda_component_installer.cc:101] On demand update of the SODA component failed with error: 5
+[6112:6112:1231/071735.054953:VERBOSE1:components/component_updater/component_updater_service.cc:535] Update completed with error 5
+[6112:6112:1231/071735.054965:ERROR:chrome/browser/component_updater/soda_language_pack_component_installer.cc:87] On demand update of the SODA language component failed with error: 5
+[6112:6112:1231/071835.029175:VERBOSE1:components/component_updater/component_updater_service.cc:535] Update completed with error 5
