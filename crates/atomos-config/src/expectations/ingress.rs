@@ -836,19 +836,18 @@ fn remade(config: &Config, served: &[(&Network, &Dhcp)], every: &[&str]) -> Opti
     })
 }
 
-/// Whether the networks `one` and `other` arrive on one socket, as the
-/// machine's binding names it.
+/// Whether the networks `one` and `other` arrive on one socket of a bound
+/// machine, by the one reader of a network's port the rule of where the
+/// program is attached asks too ([`crate::ingress::port_of`]).
 fn on_one_card(config: &Config, one: &str, other: &str) -> bool {
-    config.machine.as_ref().is_some_and(|machine| {
-        let socket = |network: &str| {
-            machine
-                .sockets
-                .iter()
-                .find(|(bound, _)| bound == network)
-                .map(|(_, socket)| socket)
-        };
-        socket(one).is_some() && socket(one) == socket(other)
-    })
+    let port = |name: &str| {
+        config
+            .networks
+            .iter()
+            .find(|network| network.name.value == name)
+            .and_then(|network| crate::ingress::port_of(config, network))
+    };
+    config.machine.is_some() && port(one).is_some() && port(one) == port(other)
 }
 
 /// Whether the network `name` arrives on a bond: one bonded itself, or a

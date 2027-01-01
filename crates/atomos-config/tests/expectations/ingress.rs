@@ -119,7 +119,7 @@ fn words(config: &atomos_config::schema::Config) -> Vec<String> {
 }
 
 #[test]
-fn every_wire_gets_the_early_drops_and_a_provided_one_storm_control_and_dhcp_where_kea_serves() {
+fn a_served_wire_and_a_dhcp_uplink_get_the_early_drops_and_storm_and_dhcp_where_kea_serves() {
     let router = on(PROJECT, ROUTER).expect("the router");
     assert_eq!(
         words(&router),
@@ -1534,4 +1534,470 @@ fn a_vlan_kea_does_not_serve_on_a_served_network_s_port_is_said_not_built_in_the
         claim_of(ingress(&trunks_router(false), "C5 servers: office")),
         "ingress:attached/servers"
     );
+}
+
+/// How a network of a row of [`where_the_program_runs`] is on its machine.
+#[derive(Debug, Clone, Copy)]
+enum On {
+    /// The machine provides it.
+    Provided,
+    /// The network's DHCP hands the machine its address.
+    Dhcp,
+    /// The machine's address there is written.
+    Fixed,
+    /// A `PPPoE` session dials it.
+    Dialled,
+}
+
+/// One network of a row: how the machine is on it, the card it arrives on
+/// (the last octet of the card's address) and whether tagged.
+#[derive(Debug, Clone, Copy)]
+struct Side {
+    on: On,
+    card: u8,
+    tagged: bool,
+}
+
+/// The machine of a row: `judged` -- VLAN 30 of its project -- and, where
+/// `beside` is, VLAN 40 beside it, each bound to its card as the
+/// configuration says (Q-119), and whether the atomos Network Manager owns
+/// its links -- whose engines hear LLDP on every wired card
+/// (`Plan::neighbours_heard`).
+fn row_machine(judged: Side, beside: Option<Side>, lldp: bool) -> atomos_config::schema::Config {
+    use std::fmt::Write as _;
+    let mut project = "domain: home.arpa\nnetworks:\n".to_owned();
+    let mut machine = "networks:\n".to_owned();
+    for (name, vlan, side) in [("judged", 30, Some(judged)), ("beside", 40, beside)] {
+        let Some(side) = side else { continue };
+        let _ = write!(
+            project,
+            "  - name: {name}\n    vlan: {vlan}\n    range: 192.168.{vlan}.0/24\n"
+        );
+        // A network of the machine's own hands addresses out; one somebody
+        // else runs says what the internet is to it.
+        if matches!(side.on, On::Provided) {
+            let _ = writeln!(project, "    dhcp: 192.168.{vlan}.100-192.168.{vlan}.200");
+        } else {
+            project.push_str("    internet: none\n");
+        }
+        let _ = writeln!(machine, "  - network: {name}");
+        match side.on {
+            On::Provided => machine.push_str("    role: provider\n"),
+            On::Dhcp => machine.push_str("    address: dhcp\n"),
+            On::Fixed => {
+                let _ = writeln!(machine, "    address: 192.168.{vlan}.5");
+            }
+            On::Dialled => {
+                machine.push_str("    pppoe:\n      username: isp\n      password: vault:pppoe\n");
+            }
+        }
+        let _ = write!(
+            machine,
+            "    socket: \"02:00:00:00:00:{:02x}\"\n    tagged: {}\n",
+            side.card, side.tagged
+        );
+    }
+    // The vault, where a field references a secret: a session's
+    // password, and the instance's CA a provided network's clock is served
+    // from (Q-263).
+    if [Some(judged), beside]
+        .into_iter()
+        .flatten()
+        .any(|side| matches!(side.on, On::Provided | On::Dialled))
+    {
+        machine.push_str("vault:\n  unlock: passphrase\n");
+    }
+    let mut config = on(&project, &machine).unwrap_or_else(|error| {
+        panic!(
+            "{project}\n{machine}\naccepted: {}",
+            atomos_error::said(&error)
+        )
+    });
+    let declared = super::common::declared(&config);
+    config.bind(declared).expect("bound");
+    if lldp {
+        config.subsystem = atomos_config::machine::Subsystem::AtomosNetworkManager;
+    }
+    config
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: decision-table. Oracle: specification.
+#[test]
+fn where_the_program_runs_is_the_ruling_s_decision_table() {
+    // Class: T.
+    // Technique: decision table -- how the machine is on a network (it
+    // provides it, its DHCP client listens, its address is written, a
+    // session dials it) x tagged or not x a network beside it on the same
+    // card or on another, and how that one is on it x an LLDP receiver
+    // listening on every wired card (the atomos Network Manager's) or none.
+    // Oracle: the coordinator's ruling of 2026-12-30 20:10
+    // (D-20261230-2010-6): "the ingress program stays on an untagged
+    // network where a DHCP client or an LLDP receiver listens, on every
+    // class of machine, until each such socket refuses tagged frames
+    // itself", with D-20261230-1022-8's served networks -- and the LLDP
+    // receiver's socket refuses such a frame itself (measurement 0593,
+    // `tests/engine.rs` of atomos-network-manager), so it keeps the program
+    // nowhere. A VLAN on a card the program runs on is entered there, for
+    // the program drops a DHCP message tagged for a VLAN its port has no
+    // entry for.
+    use atomos_config::ingress::Rule;
+    let side = |on: On, card: u8, tagged: bool| Side { on, card, tagged };
+    let rows: [(Side, Option<Side>, Rule); 14] = [
+        // Served: always, tagged or not.
+        (side(On::Provided, 1, false), None, Rule::Provided),
+        (
+            side(On::Provided, 1, true),
+            Some(side(On::Fixed, 1, false)),
+            Rule::Provided,
+        ),
+        // A DHCP client untagged: always.
+        (side(On::Dhcp, 1, false), None, Rule::Client),
+        (
+            side(On::Dhcp, 1, false),
+            Some(side(On::Fixed, 1, true)),
+            Rule::Client,
+        ),
+        // A DHCP client tagged: its VLAN's interface hears no other VLAN's
+        // frame -- entered only where its card runs the program.
+        (
+            side(On::Dhcp, 1, true),
+            Some(side(On::Dhcp, 1, false)),
+            Rule::Carried,
+        ),
+        (
+            side(On::Dhcp, 1, true),
+            Some(side(On::Fixed, 1, false)),
+            Rule::Unguarded,
+        ),
+        (
+            side(On::Dhcp, 1, true),
+            Some(side(On::Dhcp, 2, false)),
+            Rule::Unguarded,
+        ),
+        // A written address: nothing the ruleset cannot guard -- but a VLAN
+        // of a card the program runs on.
+        (side(On::Fixed, 1, false), None, Rule::Unguarded),
+        (
+            side(On::Fixed, 1, false),
+            Some(side(On::Fixed, 1, true)),
+            Rule::Unguarded,
+        ),
+        (
+            side(On::Fixed, 1, false),
+            Some(side(On::Provided, 1, true)),
+            Rule::Unguarded,
+        ),
+        (
+            side(On::Fixed, 1, true),
+            Some(side(On::Dhcp, 1, false)),
+            Rule::Carried,
+        ),
+        (
+            side(On::Fixed, 1, true),
+            Some(side(On::Provided, 1, false)),
+            Rule::Carried,
+        ),
+        (
+            side(On::Fixed, 1, true),
+            Some(side(On::Provided, 2, false)),
+            Rule::Unguarded,
+        ),
+        // A session carries no frame the program reads.
+        (side(On::Dialled, 1, false), None, Rule::Frameless),
+    ];
+    for (judged, beside, expected) in rows {
+        for lldp in [false, true] {
+            let config = row_machine(judged, beside, lldp);
+            let network = config
+                .networks
+                .iter()
+                .find(|network| network.name.value == "judged")
+                .expect("the judged network");
+            let rule = atomos_config::ingress::rule(&config, network);
+            assert_eq!(rule, expected, "{judged:?} beside {beside:?}, LLDP {lldp}");
+            // The attachments are the rule's, and the claims follow them.
+            let attached = atomos_config::ingress::attachments(&config)
+                .iter()
+                .any(|attachment| attachment.interface == "judged");
+            assert_eq!(
+                attached,
+                expected.attaches(),
+                "{judged:?} beside {beside:?}"
+            );
+            let claimed = atomos_config::expectations::derive(&config)
+                .iter()
+                .any(|claim| claim.id == "ingress:attached/judged");
+            assert_eq!(claimed, expected.attaches(), "{judged:?} beside {beside:?}");
+        }
+    }
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: decision-table. Oracle: specification.
+#[test]
+fn a_bond_is_one_port_to_the_rule() {
+    // The decision table's rows of one card, with both networks on a bond
+    // of two cards instead: the bond is the port the rule asks, as a card
+    // is. A written address untagged beside a served VLAN stays out; a
+    // written address tagged beside a DHCP client untagged is entered.
+    use atomos_config::ingress::Rule;
+    let side = |on: On, tagged: bool| Side {
+        on,
+        card: 1,
+        tagged,
+    };
+    for (judged, beside, expected) in [
+        (
+            side(On::Fixed, false),
+            side(On::Provided, true),
+            Rule::Unguarded,
+        ),
+        (side(On::Fixed, true), side(On::Dhcp, false), Rule::Carried),
+        (side(On::Dhcp, false), side(On::Fixed, true), Rule::Client),
+    ] {
+        let mut config = row_machine(judged, Some(beside), false);
+        let machine = config.machine.as_mut().expect("bound");
+        for (_, socket) in &mut machine.sockets {
+            "trunk".clone_into(socket);
+        }
+        machine.bonds = vec![atomos_config::machine::Bonded {
+            network: if beside.tagged { "judged" } else { "beside" }.to_owned(),
+            mode: "802.3ad".to_owned(),
+            sockets: vec![
+                "02:00:00:00:00:01".to_owned(),
+                "02:00:00:00:00:02".to_owned(),
+            ],
+        }];
+        let network = config
+            .networks
+            .iter()
+            .find(|network| network.name.value == "judged")
+            .expect("the judged network");
+        assert_eq!(
+            atomos_config::ingress::rule(&config, network),
+            expected,
+            "{judged:?} beside {beside:?} on a bond"
+        );
+    }
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
+#[test]
+fn the_rule_and_the_late_port_s_claim_read_a_network_s_port_alike() {
+    // Two networks Kea serves on one card, `beside` tagged: the claim of a
+    // card plugged in late names both, as the rule reads them on one port.
+    // A binding that names no socket for `beside` leaves the configuration's
+    // own `socket:` to both readers: the same port still, for each.
+    let side = |on: On, tagged: bool| Side {
+        on,
+        card: 1,
+        tagged,
+    };
+    let late_port = |config: &atomos_config::schema::Config| {
+        atomos_config::expectations::derive(config)
+            .into_iter()
+            .find_map(|claim| match claim.check {
+                atomos_config::expectations::Check::IngressLatePort { networks, .. } => {
+                    Some(networks)
+                }
+                _ => None,
+            })
+            .expect("a late port's claim")
+    };
+    let mut config = row_machine(
+        side(On::Provided, false),
+        Some(side(On::Provided, true)),
+        false,
+    );
+    assert_eq!(late_port(&config), ["judged", "beside"]);
+    let machine = config.machine.as_mut().expect("bound");
+    machine.sockets.retain(|(network, _)| network != "beside");
+    assert_eq!(late_port(&config), ["judged", "beside"]);
+    // A VLAN at a written address beside the served network: entered on
+    // the port by the same reading.
+    let mut written = row_machine(
+        side(On::Fixed, true),
+        Some(side(On::Provided, false)),
+        false,
+    );
+    let machine = written.machine.as_mut().expect("bound");
+    machine.sockets.retain(|(network, _)| network != "judged");
+    let judged = written
+        .networks
+        .iter()
+        .find(|network| network.name.value == "judged")
+        .expect("the judged network");
+    assert_eq!(
+        atomos_config::ingress::rule(&written, judged),
+        atomos_config::ingress::Rule::Carried
+    );
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
+#[test]
+fn a_topology_s_machine_without_the_program_is_said_every_reason_its_networks_are_given() {
+    // The ingress cell of a topology's machine the rule attaches the
+    // program to no network of: a PPPoE session alone, one reason; the
+    // session beside a network at a written address it does not serve, both
+    // reasons, each once; a network by DHCP beside it, the program there,
+    // and no reason.
+    use atomos_config::protection::{Built, Fixture, Layer, TOPOLOGIES};
+    let topology = TOPOLOGIES
+        .iter()
+        .find(|topology| matches!(topology.built, Built::Booted(Fixture::Dialling)))
+        .expect("the dialling topology");
+    let side = |on: On, card: u8| Side {
+        on,
+        card,
+        tagged: false,
+    };
+    let why = |beside: Option<Side>| {
+        topology.not_applicable_to(
+            Layer::Ingress,
+            &row_machine(side(On::Dialled, 1), beside, false),
+        )
+    };
+    let session = why(None).expect("no program on a session");
+    assert!(
+        session.starts_with("a tunnel or a PPPoE session carries no hardware address"),
+        "{session}"
+    );
+    assert!(!session.contains("; and "), "{session}");
+    let both = why(Some(side(On::Fixed, 2))).expect("no program on either");
+    let reasons: Vec<&str> = both.split("; and ").collect();
+    assert_eq!(reasons.len(), 2, "{both}");
+    assert_eq!(reasons.first(), Some(&session.as_str()));
+    assert!(
+        reasons.get(1).is_some_and(
+            |reason| reason.starts_with("the ingress program runs only where it guards")
+        ),
+        "{both}"
+    );
+    assert_eq!(why(Some(side(On::Dhcp, 2))), None);
+    // Two networks at written addresses, on cards of their own: the one
+    // reason they are both given, said once.
+    let written = topology
+        .not_applicable_to(
+            Layer::Ingress,
+            &row_machine(side(On::Fixed, 1), Some(side(On::Fixed, 2)), false),
+        )
+        .expect("no program on either");
+    assert!(
+        written.starts_with("the ingress program runs only where it guards"),
+        "{written}"
+    );
+    assert!(!written.contains("; and "), "{written}");
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
+#[test]
+fn a_wireless_network_by_dhcp_keeps_the_program_and_its_uncarried_claim() {
+    // A station can send a frame with 802.1Q's type over a radio, which the
+    // kernel untags in software: the same client's socket, the same rule.
+    let config = on(
+        "networks:\n  - name: office\n    internet: none\n    wifi:\n      ssid: office\n      \
+         passphrase: vault:office-wifi\nsites:\n  - name: here\n    timezone: Europe/Vienna\n",
+        "hardware: [wifi]\nnetworks:\n  - network: office\nvault:\n  unlock: passphrase\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(words(&config), ["1:office=early"]);
+    let claims = atomos_config::expectations::derive(&config);
+    assert!(
+        claims
+            .iter()
+            .any(|claim| claim.id == "ingress:uncarried/office")
+    );
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
+#[test]
+fn a_machine_whose_networks_the_program_guards_nothing_on_carries_none_of_it() {
+    // A server of a written address, alone on its card: no unit, no claim
+    // of the program's, and the decision says the network it left out.
+    let server = row_machine(
+        Side {
+            on: On::Fixed,
+            card: 1,
+            tagged: false,
+        },
+        None,
+        false,
+    );
+    assert_eq!(atomos_config::ingress::attachments(&server), []);
+    assert!(
+        !atomos_config::expectations::derive(&server)
+            .iter()
+            .any(|claim| claim.id.starts_with("ingress:"))
+    );
+    let decision = atomos_config::decisions::derive(&server)
+        .into_iter()
+        .find(|decision| decision.about == "ingress")
+        .expect("the decision");
+    assert_eq!(decision.decided, "XDP on no network; none on judged");
+    // Beside a network it runs on, both said.
+    let beside = row_machine(
+        Side {
+            on: On::Fixed,
+            card: 1,
+            tagged: false,
+        },
+        Some(Side {
+            on: On::Dhcp,
+            card: 2,
+            tagged: false,
+        }),
+        false,
+    );
+    let decision = atomos_config::decisions::derive(&beside)
+        .into_iter()
+        .find(|decision| decision.about == "ingress")
+        .expect("the decision");
+    assert_eq!(decision.decided, "XDP on beside (early); none on judged");
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
+#[test]
+fn each_class_of_machine_runs_the_program_by_the_one_rule() {
+    // The reference machines of every class: a router, laptops by DHCP on
+    // a wire, file servers and cluster members at written addresses. The
+    // same rule for each, and the claim of a VLAN the port does not carry
+    // on every untagged network it keeps.
+    let configurations: std::collections::BTreeMap<String, atomos_config::schema::Config> =
+        super::common::configurations().into_iter().collect();
+    for (machine, expected) in [
+        (
+            "office/gw01.atomos.yaml",
+            &[
+                "1:private/10=early,dhcp,storm@192.168.10.0",
+                "2:admin/11=early,storm",
+            ][..],
+        ),
+        ("laptop-desktop/kq7zvx.atomos.yaml", &["1:home=early"][..]),
+        // Its socket named in its file, its machine not bound here: the
+        // VLAN's number kept, the program on it as on a DHCP client's.
+        (
+            "company/laptop.atomos.yaml",
+            &["1:berlin-office/10=early"][..],
+        ),
+        ("office/files.atomos.yaml", &[][..]),
+        ("company/files.atomos.yaml", &[][..]),
+        ("cluster/node1.atomos.yaml", &[][..]),
+        ("member/member.atomos.yaml", &[][..]),
+    ] {
+        let config = configurations
+            .get(machine)
+            .unwrap_or_else(|| panic!("{machine} is no configuration of the tests"));
+        assert_eq!(words(config), expected, "{machine}");
+        let claims = atomos_config::expectations::derive(config);
+        for attachment in atomos_config::ingress::attachments(config) {
+            if attachment.vlan.is_none() {
+                assert!(
+                    claims
+                        .iter()
+                        .any(|claim| claim.id
+                            == format!("ingress:uncarried/{}", attachment.interface)),
+                    "{machine}: {attachment}"
+                );
+            }
+        }
+    }
 }
