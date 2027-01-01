@@ -12,10 +12,14 @@
 //! types back ([`RecoveryKey`]). The public half is the project's
 //! file's, under `recovery`, vouched for by the administrator who made it;
 //! the vault is encrypted to it beside the administrators, so that it opens
-//! with every administrator gone. Every use of it is recorded under
-//! `recovery.used`, signed by the key, and said by `validate`, `build` and
-//! `test` until another administrator confirms it, signing the use and
-//! the reason.
+//! with every administrator gone. Every admission it signs is recorded
+//! under `recovery.used`, signed by the key, and said by `validate`, `build`
+//! and `test` until another administrator confirms it, signing the use and
+//! the reason; an approval it signs (`atomos approve --recovery`) is said by
+//! the machine that takes it. A read with it is seen by nobody: the vault,
+//! and each device's unlock key escrowed to it on the device's ESPs, open
+//! with its words offline, a computation on a file that writes nothing, so
+//! that the paper's custody is the one wall.
 //!
 //! Where the project keeps an admission register, the register names its
 //! recovery key by an act of its own at every making and replacement --
@@ -27,6 +31,12 @@
 //! The block is changed by the configuration editor, as the
 //! administrators' list is ([`super`]): what is written around it stays as
 //! it was.
+
+// What a read with the paper reaches, and that nobody sees it, is said as
+// the product does it today (attack-r61-1); where the answer to attack-r61
+// D1 changes what the paper reaches, the block that builds it rewrites
+// these sentences, the "Use it" row of [`kept_safe`] and the pages that say
+// the same.
 
 use std::path::Path;
 use std::time::Instant;
@@ -283,10 +293,19 @@ pub(crate) fn made_with(
 /// by a new one, vouched for by the administrator at the keyboard; the old
 /// one kept under `rotated` with the day and who replaced it, so that what it
 /// signed before is still read; the vault encrypted anew, to a new key of
-/// its own, for the administrators and the new key -- what a copy of the old
-/// key opens stops at today. Shown, or written to the file `writing` names,
-/// and typed back from the paper before anything is changed; its blank
-/// sheet written first, where `writing` names one.
+/// its own, for the administrators and the new key. Shown, or written to the
+/// file `writing` names, and typed back from the paper before anything is
+/// changed; its blank sheet written first, where `writing` names one.
+///
+/// What it closes: the project's vault as written from today opens with no
+/// copy of the old paper, and what the old key signs is taken only where
+/// its replacement covers it. What it leaves: every device installed from an
+/// image built while the old key was the project's keeps its unlock key
+/// escrowed to the old paper on its ESPs until that device's escrow is
+/// renewed, which the summary says by the machines the project lists with a
+/// vault, and for every device of a machine it no longer lists so
+/// ([`still_opened`]). And an older copy of an ESP keeps that escrow
+/// whatever is renewed.
 ///
 /// # Errors
 ///
@@ -301,11 +320,11 @@ pub(crate) fn rotated(
     output: &Output,
 ) -> Result<(), Error> {
     replaceable(project, writing, output)?;
-    let rotations = crate::derived::rotations(project);
+    let replacing = replacing(project);
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
-    rotated_with(project, (&own, &rotations), writing, (asking, output))
+    rotated_with(project, (&own, &replacing), writing, (asking, output))
 }
 
 /// The project whose file is `project`, read, and its recovery key: refused
@@ -339,16 +358,46 @@ pub(crate) fn replaceable(
     Ok((before, recovery))
 }
 
-/// [`rotated`], with the administrator's key open already and how each key
-/// the project derives is made anew read: what `atomos admin remove
-/// --rotate-recovery` does before it removes.
+/// What a replacement of the project's recovery key reads of its machines
+/// before anything is changed, in one reading: how each key the project
+/// derives is made anew, and the devices whose unlock key the old key keeps.
+#[derive(Debug)]
+pub(crate) struct Replacing {
+    /// How each key the project derives is made anew.
+    pub(crate) rotations: Rotations,
+    /// The devices whose unlock key is escrowed to the recovery key.
+    escrowed: Escrowed,
+}
+
+/// The [`Replacing`] of the project whose file is `project`: its machines
+/// read once -- or, where they do not read, why, said by both.
+pub(crate) fn replacing(project: &Path) -> Replacing {
+    let read = crate::reading::resolution(project).and_then(|read| {
+        let machines = read.machines()?;
+        Ok(Replacing {
+            rotations: crate::derived::rotations_of(machines),
+            escrowed: escrowed(&read.project().machines, machines),
+        })
+    });
+    read.unwrap_or_else(|error| {
+        let why = atomos_error::said(error.as_ref());
+        Replacing {
+            rotations: Rotations::Unread(why.clone()),
+            escrowed: Escrowed::Unread(why),
+        }
+    })
+}
+
+/// [`rotated`], with the administrator's key open already and the project's
+/// machines read before anything was changed, as `replacing` says them: what
+/// `atomos admin remove --rotate-recovery` does before it removes.
 ///
 /// # Errors
 ///
 /// As [`rotated`].
 pub(crate) fn rotated_with(
     project: &Path,
-    (own, rotations): (&PrivateKey, &Rotations),
+    (own, replacing): (&PrivateKey, &Replacing),
     writing: Writing<'_>,
     (asking, output): (&Asking, &Output),
 ) -> Result<(), Error> {
@@ -436,7 +485,8 @@ pub(crate) fn rotated_with(
     summary.row([
         "Replaced",
         &format!(
-            "{}, made {}: it opens nothing written from now, and admits nobody",
+            "{}, made {}: the project's vault as written from now does not open with it, and \
+             it admits nobody",
             old.key.fingerprint(),
             old.created
         ),
@@ -449,9 +499,15 @@ pub(crate) fn rotated_with(
             path.display()
         ),
     ]);
+    // What the replacement leaves to the old paper. Whether a device gets
+    // a new key of its own after it is the owner's question esc-1
+    // (offene-fragen.md), and 04-escrowrotation renews the escrows: the
+    // block that changes either rewrites this row, the documentation of
+    // `rotated` and the pages that say the same.
+    summary.row(["Still opens", &still_opened(&replacing.escrowed)]);
     summary.row(["Recorded", &recorded.said()]);
     summary.section("To rotate, where the old key may have been seen");
-    super::each_to_rotate(&mut summary, &rekeyed, rotations);
+    super::each_to_rotate(&mut summary, &rekeyed, &replacing.rotations);
     output.summary(&summary);
     // Logged once the key is said: a register that is not written now
     // logs it at its next write, and the key is never lost to it.
@@ -466,6 +522,91 @@ fn replaced(
 ) -> Vec<PublicKey> {
     keys.map(|key| if key == *old { new.clone() } else { key })
         .collect()
+}
+
+/// The devices of a project whose unlock key an installation escrowed to
+/// its recovery key on their ESPs, as far as its machines' files say them:
+/// what a replacement of the key leaves open to the old paper, as a device's
+/// key is made at its installation alone (D-20261227-1526-11). An escrow
+/// lies on the device's disk, not in a file: a device installed from a
+/// machine the project has since taken out, renamed or left without a vault
+/// keeps it, and no file names it any more.
+#[derive(Debug, PartialEq, Eq)]
+enum Escrowed {
+    /// Every machine the project lists that keeps a vault, in the project's
+    /// order.
+    Read {
+        /// Each single machine and each member of a pair, by its name.
+        named: Vec<String>,
+        /// Each class, by its name: its devices are told apart by the
+        /// installer alone.
+        classes: Vec<String>,
+    },
+    /// The project's machines do not read, for the reason it holds.
+    Unread(String),
+}
+
+/// The [`Escrowed`] of a project whose machines' entries are `entries`,
+/// assembled as `machines`: each machine that keeps a vault -- atomos Setup
+/// makes the device's unlock key as it installs the vault, whichever way
+/// opens it, and escrows it to the recovery key the image carries
+/// (`atomos_tpm::device`); a machine with no vault has no such key.
+fn escrowed(
+    entries: &[atomos_config::project::Entry],
+    machines: &[crate::reading::Machine],
+) -> Escrowed {
+    let (mut named, mut classes) = (Vec::new(), Vec::new());
+    for machine in machines {
+        if machine.config.vault.is_none() {
+            continue;
+        }
+        let class = entries.iter().any(|entry| {
+            entry.name.value == machine.name
+                && entry.instances.value == atomos_config::project::Instances::Many
+        });
+        if class {
+            classes.push(machine.name.clone());
+        } else {
+            named.push(machine.name.clone());
+        }
+    }
+    Escrowed::Read { named, classes }
+}
+
+/// Every device installed from a machine no file of the project names with
+/// a vault any more: what no list of the project's can name.
+const UNLISTED: &str = "every device installed from a machine the project no longer lists with a \
+                        vault";
+
+/// What the old recovery key still opens once replaced, for the devices
+/// `escrowed` names and those of machines the project no longer lists with
+/// a vault: their unlock key, escrowed to it on their ESPs, and with it
+/// their vault and pools, to whoever holds the old paper and a device's disk
+/// or a copy of its ESP.
+fn still_opened(escrowed: &Escrowed) -> String {
+    let which = match escrowed {
+        Escrowed::Read { named, classes } if named.is_empty() && classes.is_empty() => {
+            format!("{UNLISTED} (none it lists keeps one now)")
+        }
+        Escrowed::Read { named, classes } => {
+            let mut each: Vec<String> = named.clone();
+            each.extend(
+                classes
+                    .iter()
+                    .map(|class| format!("every device of the class {class}")),
+            );
+            format!("{} and {UNLISTED}", each.join(", "))
+        }
+        Escrowed::Unread(why) => {
+            format!("every device of the project, whose machines do not read ({why})")
+        }
+    };
+    format!(
+        "the unlock key of {which}, escrowed to the old key on the ESPs of each device installed \
+         from an image built while it was the project's: with a device's disk or a copy of its \
+         ESP, the old paper opens that device's vault and pools until its escrow is renewed, and \
+         an older copy of an ESP whatever is renewed"
+    )
 }
 
 /// The emergency sheet of the recovery key of the project `scope`, saying
@@ -957,8 +1098,9 @@ fn shown(summary: &mut Summary, presentation: &Presentation) {
 
 /// What to do with the key, said in `summary` -- `in_file` where its words
 /// were written to a file rather than shown: on paper, kept apart, by the
-/// ways its kind reaches paper, typed back before anything is made, and
-/// used where no administrator is left.
+/// ways its kind reaches paper, typed back before anything is made, used
+/// where no administrator is left, and kept from every copy: what its
+/// words open is read by whoever sees them, seen by nobody (attack-r61-1).
 fn kept_safe(summary: &mut Summary, in_file: bool) {
     summary.section("Keep it");
     summary.row([
@@ -987,7 +1129,9 @@ fn kept_safe(summary: &mut Summary, in_file: bool) {
     summary.row([
         "Use it",
         "`atomos admin add --recovery <name>` admits an administrator with it when none is \
-         left; every use is recorded and said",
+         left, and that is recorded and said; but its words open the project's vault, and with a \
+         device's disk that device's vault and pools, offline and seen by nobody: never \
+         photograph or scan the paper, and keep it in a sealed envelope whose seal you check",
     ]);
 }
 
@@ -1228,7 +1372,10 @@ mod tests {
     use atomos_output::Summary;
     use atomos_recovery::{Presentation, ProjectRecoveryKey};
 
-    use super::{HELD_KEY, kept_new, kept_safe, shown, taken_back};
+    use super::{
+        Escrowed, HELD_KEY, Replacing, kept_new, kept_safe, replacing, shown, still_opened,
+        taken_back,
+    };
 
     #[test]
     fn a_key_file_is_never_written_over_and_taken_back_where_what_names_it_fails() {
@@ -1393,7 +1540,10 @@ mod tests {
             expected.row([
                 "Use it",
                 "`atomos admin add --recovery <name>` admits an administrator with it when none \
-                 is left; every use is recorded and said",
+                 is left, and that is recorded and said; but its words open the project's vault, \
+                 and with a device's disk that device's vault and pools, offline and seen by \
+                 nobody: never photograph or scan the paper, and keep it in a sealed envelope \
+                 whose seal you check",
             ]);
             assert_eq!(summary, expected);
         }
@@ -1432,5 +1582,118 @@ mod tests {
             }
             assert!(!help.contains("its title and"), "{path:?}: {help}");
         }
+    }
+
+    /// What the old paper still opens after a replacement, said of the
+    /// devices `which`.
+    fn still(which: &str) -> String {
+        format!(
+            "the unlock key of {which}, escrowed to the old key on the ESPs of each device \
+             installed from an image built while it was the project's: with a device's disk or a \
+             copy of its ESP, the old paper opens that device's vault and pools until its escrow \
+             is renewed, and an older copy of an ESP whatever is renewed"
+        )
+    }
+
+    #[test]
+    fn a_replacement_names_each_device_whose_key_the_old_paper_still_opens() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-recovery-escrowed-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        let project = at.join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: office\nmachines:\n  - name: gw\n    instances: one\n  - name: files\n    \
+             instances: one\n  - name: printer\n    instances: one\n  - name: desk\n    \
+             instances: many\n",
+        )
+        .expect("a project");
+        // Two single machines with a vault, each opened its own way, for
+        // the encrypted pool that needs it; one with none, which has no
+        // device key to escrow; and a class.
+        let pool = "pools:\n  - name: data\n    disks: 1\n    encrypted: true\n    datasets:\n      \
+                    - name: srv\n        path: /srv\n";
+        for (machine, file) in [
+            ("gw", format!("vault:\n  unlock: passphrase\n{pool}")),
+            (
+                "files",
+                format!("target: installation\nvault:\n  unlock: tpm\n{pool}"),
+            ),
+            ("printer", "# nothing of its own\n".to_owned()),
+            (
+                "desk",
+                format!("target: installation\nvault:\n  unlock: tpm\n{pool}"),
+            ),
+        ] {
+            std::fs::write(at.join(format!("{machine}.atomos.yaml")), file).expect("a machine");
+        }
+        // Its choices not written yet, its machines do not read: every
+        // device of it is said, with why -- the same reason the rotations
+        // carry, as both come of one reading.
+        let Replacing {
+            rotations: super::Rotations::Unread(why),
+            escrowed: unread,
+        } = replacing(&project)
+        else {
+            panic!("machines that do not read");
+        };
+        assert!(why.contains("is not written"), "{why}");
+        assert_eq!(unread, Escrowed::Unread(why.clone()));
+        assert_eq!(
+            still_opened(&unread),
+            still(&format!(
+                "every device of the project, whose machines do not read ({why})"
+            ))
+        );
+        atomos_config::recommended::write(at).expect("its choices written");
+        let Replacing {
+            rotations: super::Rotations::Read(_),
+            escrowed: read,
+        } = replacing(&project)
+        else {
+            panic!("its machines read");
+        };
+        assert_eq!(
+            read,
+            Escrowed::Read {
+                named: vec!["gw".to_owned(), "files".to_owned()],
+                classes: vec!["desk".to_owned()],
+            }
+        );
+        // Each named, the class as a class, and every device of a machine
+        // no longer listed with a vault, which no list names.
+        assert_eq!(
+            still_opened(&read),
+            still(
+                "gw, files, every device of the class desk and every device installed from a \
+                 machine the project no longer lists with a vault"
+            )
+        );
+        let one = Escrowed::Read {
+            named: vec!["gw".to_owned()],
+            classes: Vec::new(),
+        };
+        assert_eq!(
+            still_opened(&one),
+            still(
+                "gw and every device installed from a machine the project no longer lists with \
+                 a vault"
+            )
+        );
+        // None listed with a vault now: the devices installed before are
+        // still said, never none.
+        let none = Escrowed::Read {
+            named: Vec::new(),
+            classes: Vec::new(),
+        };
+        assert_eq!(
+            still_opened(&none),
+            still(
+                "every device installed from a machine the project no longer lists with a vault \
+                 (none it lists keeps one now)"
+            )
+        );
     }
 }

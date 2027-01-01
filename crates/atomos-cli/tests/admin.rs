@@ -1650,6 +1650,17 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
         &[PHRASE],
     );
     assert!(ok && said.contains("Recovery key replaced"), "{said}");
+    // What the old paper still opens is said for the project's one
+    // machine, which keeps no vault: the devices of a machine no longer
+    // listed with one, never none.
+    let replaced = last_box(&said, "Recovery key replaced");
+    assert!(
+        replaced.contains(&still_opens(
+            "every device installed from a machine the project no longer lists with a vault \
+             (none it lists keeps one now)"
+        )),
+        "{said}"
+    );
     let new = key_of(&at, &std::fs::read_to_string(&second).expect("the key"));
     assert_eq!(new.public().expect("public"), listed_recovery(&at));
     assert!(opens(&at, new.key()));
@@ -1674,6 +1685,71 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
     replaced_and_vouched_for_still(&at, &first_text);
     let (ok, said) = run(&at, &["--yes", "validate"], &[]);
     assert!(ok, "{said}");
+}
+
+/// The row *Still opens* of a replacement's summary, [`bare`], for the
+/// devices `which`.
+fn still_opens(which: &str) -> String {
+    bare(&format!(
+        "Still opens  the unlock key of {which}, escrowed to the old key on the ESPs of each \
+         device installed from an image built while it was the project's: with a device's disk \
+         or a copy of its ESP, the old paper opens that device's vault and pools until its \
+         escrow is renewed, and an older copy of an ESP whatever is renewed"
+    ))
+}
+
+#[test]
+fn a_replacement_names_both_devices_of_a_project_the_old_paper_still_opens() {
+    let at = project_with("recovery-devices", "");
+    let file = at.join("atomos.project.yaml");
+    let project = std::fs::read_to_string(&file).expect("the project");
+    let one = "machines:\n  - name: gw\n    instances: one\n";
+    assert!(project.contains(one), "{project}");
+    std::fs::write(
+        &file,
+        project.replace(
+            one,
+            "machines:\n  - name: gw\n    instances: one\n  - name: files\n    instances: one\n",
+        ),
+    )
+    .expect("a second machine");
+    // Each with a vault, for the encrypted pool that needs it.
+    for machine in ["gw", "files"] {
+        std::fs::write(
+            at.join(format!("{machine}.atomos.yaml")),
+            "vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    \
+             encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n",
+        )
+        .expect("a machine");
+    }
+    atomos_config::recommended::write(&at).expect("its choices written");
+    founded(&at);
+    let (first, second) = (at.join("first.txt"), at.join("second.txt"));
+    for (verb, words) in [("create", &first), ("rotate", &second)] {
+        let (ok, said) = run(
+            &at,
+            &[
+                "key",
+                verb,
+                "recovery",
+                "--recovery-key-file",
+                &words.display().to_string(),
+            ],
+            &[PHRASE],
+        );
+        assert!(ok, "{said}");
+        if verb == "rotate" {
+            // The command's own summary names both, as the project lists
+            // them, and the devices of machines it no longer lists.
+            assert!(
+                last_box(&said, "Recovery key replaced").contains(&still_opens(
+                    "gw, files and every device installed from a machine the project no longer \
+                     lists with a vault"
+                )),
+                "{said}"
+            );
+        }
+    }
 }
 
 /// In the project in `at`, whose recovery key was `old` -- a file -- before

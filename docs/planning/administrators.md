@@ -192,8 +192,13 @@ written.
 | | What | Effect | Handling |
 | --- | --- | --- | --- |
 | R1 | A renewal's day is its renewer's word: the signature carries no time, and without a Management Server nothing with a clock of its own sees the renewal before it is in the list | An old key that leaks -- from a backup, a machine given away -- can be chained forward: a renewal backdated into its month of grace, signed by it, then another by the new key the same way, a year at a time, to today; the chain reads | Bounded: a year at most per key, no day to come, forward only, one successor per key, each refused where the project is read and tested (`a_backdated_chain_is_held_to_a_year_a_link_and_to_today`, `a_key_renewed_twice_or_a_link_rewritten_is_refused_naming_both_places`); every renewal is a commit in a history the other administrators pull and see; `atomos admin remove` takes the person's whole chain out at once. Closed where there is a Management Server: its push hook is the clock, and refuses a renewal dated more than a day from it and a link rewritten (M9.21), and devices take only what it let in (M18.27). Recommended for every project where a leaked old key matters, by the risk analysis; accepted without one, the owner's decision pending (Q-389) |
-| R2 | The recovery key's paper is a bearer token, and its uses are dated by their user | Whoever holds a current paper admits whom they like and opens the vault, and dates the use as they like; a paper copied while it was current stays a secret of that day's vault | Bounded: every use is recorded, signed and said by every build until an administrator who holds `full` signs that it was right, and told to every other administrator with who signed it and why; the paper is replaced with `atomos key rotate recovery`, after which what the old key signs is refused unless its replacement covers it -- a leaked old paper admits nobody, whatever day it writes -- and the vault is encrypted anew; removing the administrator who vouched for the key is refused without replacing it. What stays: a paper copied before it was replaced opens the vault as it was then, as a removed administrator's key does; and the day of a use is its user's word. Closed where there is a Management Server: its push hook is the clock a use is dated by (M9.21) |
+| R2 | The recovery key's paper is a bearer token, its uses are dated by their user, and a read with it is seen by nobody | Whoever holds a current paper admits whom they like, and dates the use as they like; whoever reads its words opens the vault, and with a device's disk or a copy of its ESP that device's unlock key, and so its vault and pools; a paper copied while it was current stays a secret of that day's vault | Bounded, for the acts it signs: every use is recorded, signed and said by every build until an administrator who holds `full` signs that it was right, and told to every other administrator with who signed it and why; the paper is replaced with `atomos key rotate recovery`, after which what the old key signs is refused unless its replacement covers it -- a leaked old paper admits nobody, whatever day it writes -- and the vault is encrypted anew; removing the administrator who vouched for the key is refused without replacing it. Bounded, for a read, by the paper's custody alone: the vault and a device's escrow open with the words offline, a computation on a copy that reads no clock and writes nothing, so that no record, warning or notice follows it (attack-r61-1); the manual asks that the paper never be photographed or scanned, and be kept in a sealed envelope whose seal is checked. What stays: a paper copied before it was replaced opens the vault as it was then, as a removed administrator's key does; every device installed from an image built while the old key was the project's keeps its unlock key escrowed to the old paper until that device's escrow is renewed, and an older copy of its ESP keeps it for good; and the day of a use is its user's word. Closed where there is a Management Server: its push hook is the clock a use is dated by (M9.21) |
 | R3 | The project's file and its vault put back together, to a state both had | The vault's anchor holds the file to who the administrators were when a holder of its key last wrote it -- and a vault and file put back as a pair agree: a recovery block from before a rotation, with the vault of that day, opens and builds; so does a list from before a removal. Only Git's history shows it, or a Management Server that keeps what it let in | Bounded: the pair is a commit, signed, that the other administrators pull and see going back; a vault put back is the vault of that day, encrypted to its recipients then and to no one admitted since, so whoever puts it back loses what was set after; what was rotated since is no secret of it. Closed where there is a Management Server: its revocation list and the signed history it keeps refuse a list, a recovery key or a vault older than the last they let in (M18.27) |
+
+<!-- R2's read and its devices are said as the product does them today: where
+the answer to attack-r61 D1 (attack-r61-1) or to esc-1 changes what the
+paper reaches, or 04-escrowrotation renews the devices' escrows, the block
+that does it rewrites this row. -->
 
 ## The recovery key
 
@@ -310,23 +315,36 @@ the new key.
 administrator vouches for it, the vault is encrypted to it as well, and it
 is printed -- refused where the project has one.
 
-**Replaced** by `atomos key rotate recovery`, signed by an
-administrator: the new key in the old one's place, vouched for by them; the
-old one kept under `rotated` with the day it was replaced, by whom, and how
-many uses stood then (`uses`); and the administrator's signature over the
-old key, the new and the digest of those uses
-(`atomos-recovery-rotation`), which links the old key to the new. Each link
-is checked as the file is read: a `rotated` key no administrator signed for
-is refused, so that nobody who writes the file adds a key of their own. What
-a key replaced signs is taken only where its replacement covers it --
-those uses, and the admissions they name -- and refused otherwise, whatever
-day it says: a leaked old paper admits nobody, backdated or not. The vault
-is encrypted anew, to a new key of its own, for the administrators and the
-new recovery key, so that a copy of the old paper opens nothing written
-from then. The summary lists every entry of the vault with how it is made
-anew, for where the old paper may have been seen. The replacement's
-signature, like the vouching, is signed again by whoever removes its
-administrator, and by their key renewed.
+**Replaced** by `atomos key rotate recovery`, signed by an administrator:
+the new key in the old one's place, vouched for by them; the old one kept
+under `rotated` with the day it was replaced, by whom, and how many uses
+stood then (`uses`); and the administrator's signature over the old key,
+the new and the digest of those uses (`atomos-recovery-rotation`), which
+links the old key to the new. Each link is checked as the file is read: a
+`rotated` key no administrator signed for is refused, so that nobody who
+writes the file adds a key of their own. What a key replaced signs is taken
+only where its replacement covers it -- those uses, and the admissions they
+name -- and refused otherwise, whatever day it says: a leaked old paper
+admits nobody, backdated or not. The vault is encrypted anew, to a new key
+of its own, for the administrators and the new recovery key, so that no
+copy of the old paper opens the vault as written from then; the vault as
+committed before still opens with it. What the replacement leaves: every
+device installed from an image built while the old key was the project's
+keeps its own unlock key escrowed to the old paper on its ESPs until that
+device's escrow is renewed, so that the old paper with the device's disk or
+a copy of its ESP opens that device's vault and pools; and an older copy of
+an ESP keeps the escrow whatever is renewed. The summary lists every entry
+of the vault with how it is made anew, for where the old paper may have
+been seen, and names those devices by the machines the project lists with a
+vault, and, as no list names them, every device of a machine it no longer
+lists so. The replacement's signature, like the vouching, is signed again
+by whoever removes its administrator, and by their key renewed.
+
+<!-- What a replacement leaves on the devices is said as the product does it
+today: whether a device gets a new key of its own after it is the owner's
+question esc-1, and 04-escrowrotation renews the escrows; the block that
+changes either rewrites this paragraph, the summary's row and the pages
+that say the same. -->
 
 **Removing who vouched for it.** The administrator who vouched for the
 current key may hold its paper. `atomos admin remove` refuses to remove them

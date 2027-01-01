@@ -135,9 +135,14 @@ Two developments address this.
   [Backups](../../concepts/backups.md) explains. This is planned.
 - The recovery key, which opens a project's vault when no administrator is
   left, is deliberately never split: it is one key, written once on paper by
-  hand and kept offline, and every use is recorded, as
+  hand and kept offline. What it signs, such as an administrator admitted,
+  is recorded; a read of the vault or of a device with it is seen by
+  nobody, so the paper's custody is the one wall, as
   [Manage administrators and the recovery key](../../guides/users/manage-administrators.md)
   describes.
+  <!-- Said as the product does it today (attack-r61-1); where the answer
+  to attack-r61 D1 changes what the paper reaches, the block that builds
+  it rewrites this. -->
 
 ## Specifications
 

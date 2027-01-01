@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The project's one recovery key (Q-384): made by `atomos init`, written
-//! down by a person to keep on paper, never split and never kept in the vault -- yet
-//! a recipient of it, so that the vault still opens with every administrator
-//! gone, and an admitter, so that a new administrator can be admitted by it.
-//! Every use is recorded in the project's file, signed by the key
-//! ([`RecoveryUse`]).
+//! down by a person to keep on paper, never split and never kept in the
+//! vault -- yet a recipient of it, so that the vault still opens with every
+//! administrator gone, and an admitter, so that a new administrator can be
+//! admitted by it. Every admission it signs is recorded in the project's
+//! file, signed by the key ([`RecoveryUse`]). A read with it is recorded
+//! nowhere: the vault ([`crate::project::Vault::open`]) and a device's
+//! escrowed key ([`crate::Escrow`]) open with it offline, reading no clock
+//! and writing nothing, so that the paper's custody is the one wall.
 //!
 //! The key is an Ed25519 key like an administrator's, so that it signs as
 //! one does -- OpenSSH's `SSHSIG` -- and the vault is encrypted to it as to
@@ -26,6 +29,10 @@
 //! Why the key is written in words is argued in [decision
 //! 0060](../../../../docs/decisions/0060-the-administrators-keys.md), as
 //! amended on 2026-12-24.
+
+// What a read with the paper reaches, and that nobody sees it, is said as
+// the product does it today (attack-r61-1); where the answer to attack-r61
+// D1 changes what the paper reaches, the block that builds it rewrites this.
 
 use atomos_cryptography::identity::Identity;
 use atomos_recovery::{
