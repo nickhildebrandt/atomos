@@ -1,11 +1,12 @@
 # 0262 -- Apps contribute to the shell as declared providers, one interface a kind
 
-**Date:** 2026-12-22 · **Status:** accepted (the owner, voice, 2026-12-22
-~13:45: "one provider for search and other shell things, so our apps always
-work perfectly with the shell"; the design left to the evidence, ~13:58) ·
-**Paragraphs:** §5, §13a · rulebook R4.6, R12.3, R14.1, R18.2, R21.1, R22.4,
-R22.5, R22.36, R23.16 · roadmap M22.12, M22.50, M22.52, M22.60, M22.154,
-M22.288 ·
+**Date:** 2026-12-22 · **Status:** amended 2026-12-31 by 0457 (the ground
+of the commands' point 7: an AI interface is built, on a way of its own);
+accepted (the owner, voice, 2026-12-22 ~13:45: "one provider for search and
+other shell things, so our apps always work perfectly with the shell"; the
+design left to the evidence, ~13:58) · **Paragraphs:** §5, §13a · rulebook
+R4.6, R12.3, R14.1, R18.2, R21.1, R22.4, R22.5, R22.36, R23.16 · roadmap
+M22.12, M22.50, M22.52, M22.60, M22.154, M22.288 ·
 **Builds on:** [0138](0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md)
 (the Clocks' alarm service),
 [0150](0150-atomos-dbus.md) (GDBus in every GLib process),
@@ -26,7 +27,11 @@ onepalette): a live item's label colour is `atomos-palette`'s `Accent` ·
 **Amended 2026-12-26** (block commandsearch2, the shell's half of
 D-20261224-1434-8; amendment below): a kind more, the commands of the app
 in front, found from the overview's search, served below the app's path
-(point 1 amended); a provider kept by its name and its path
+(point 1 amended); a provider kept by its name and its path ·
+**Amended by:** [0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+(2026-12-31, D-20261231-1818, which replaces D-20261224-1434-6: the
+commands' point 7 stands on the AI interface's own way, not on its
+absence)
 
 ## Context
 
@@ -413,3 +418,18 @@ from the shell; GNOME has neither.
      (uiapplication3), which serves `Commands1`; the protocol's test on a
      private bus then runs as the overview's unit, or fakes it in the test
      world, and a call from another unit is refused.
+
+## Amendment (2026-12-31, decision 0457): the commands and the AI interface
+
+[0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+records the owner's D-20261231-1818 (one optional AI interface serves the
+whole system), which replaces D-20261224-1434-6, the ground of point 7 of
+the commands' amendment above ("No AI interface"). Point 7's rule stands,
+on another ground: the commands of the app in front are offered to the
+shell's search the person types into, and no program acts through
+`Commands1` on its own. An AI client reaches an app's actions through
+their declared faces -- the action's command, run by atomos-mcp or by the
+client's own shell under its lease, or an act on the window's View socket
+the compositor hands in (0457 points 3, 4, 6 and 7) -- the same
+declarations the commands are served from, never through the shell's
+provider.
