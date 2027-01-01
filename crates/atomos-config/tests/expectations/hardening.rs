@@ -646,8 +646,9 @@ fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_lay
     // of its own in a transient unit of the very walls the manifest
     // compiler writes for a program whose helpers confine themselves --
     // `@sandbox` allowed after the baseline's set and before what is
-    // refused -- and broken by a drop-in that refuses it `@sandbox` again,
-    // which leaves the helper the baseline's set alone.
+    // refused -- and broken by a drop-in that refuses the calls of its own
+    // layer alone, never the other's: Landlock's three, or seccomp(2).
+    // Escape: ESC-92, ESC-100.
     let expectations = claims("");
     for layer in ["landlock", "seccomp"] {
         let id = format!("hardening:confined_helpers/{layer}");
