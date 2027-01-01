@@ -11,9 +11,9 @@
 This crate, atomos's `jq`, is adopted code: **jaq** 3.2.0 (repository
 <https://github.com/01mf02/jaq>), a clone of jq written in Rust, with the
 four crates of its release it is built from -- jaq-all 0.4.0, jaq-core
-3.1.2, jaq-json 2.0.3 and jaq-std 3.0.4 -- taken in on 2026-12-29 (block
-jaqadopt, roadmap M24.46; the owner, D-20261223-0305: jaq adopted as jq, a
-program of its own) and held to atomos's rules. crates.io's archives and
+3.1.2, jaq-json 2.0.3 and jaq-std 3.0.4 -- taken in on 2026-12-29 (roadmap
+M24.46; the owner, D-20261223-0305: jaq adopted as jq, a program of its
+own) and held to atomos's rules. crates.io's archives and
 their SHA-256:
 
 - `jaq-3.2.0.crate`: `6524de4a0df440def57d2dc0719d36922b3852c5455b6040daa90e2b2e67189a`
@@ -39,9 +39,8 @@ jaq and its four crates are licensed MIT, as each manifest says
 crate archives carry no licence file of their own, so the notice below is
 MIT's text as the SPDX licence list gives it, with the copyright line its
 author's name makes; the year and wording of the copyright line in the
-repository's own licence file are to be checked against it (open item of
-the block jaqadopt: this lane reads no web page). The notice must travel
-with every copy and substantial portion:
+repository's own licence file are to be checked against it. The notice
+must travel with every copy and substantial portion:
 
     Copyright (c) Michael Faerber
 
