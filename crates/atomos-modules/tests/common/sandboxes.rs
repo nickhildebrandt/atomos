@@ -24,6 +24,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modules::fonts::Shown;
 use atomos_recipe::source::Source;
+use atomos_recipe::system::Build;
 use atomos_recipe::value::Moment;
 
 /// The month of DB-IP's IP to Country Lite a build of the tests pins, cut
@@ -270,8 +271,10 @@ impl Sandbox for Nothing {
 /// program's object, a few bytes each -- and is signed by a mark at its
 /// end. The firmware releases' manifest is the step's own, made from
 /// releases of a few members each in their real layouts ([`release_of`]),
-/// its files kept in a store of the process's own: what the kernel's step
-/// lays from the real releases is `kernel::firmware`'s unit tests'.
+/// its files kept in a store of the process's own, and so is the kernel's
+/// table of the oldest acceptable microcode, from a kernel release of
+/// that table alone: what the kernel's step lays from the real releases
+/// is `kernel::firmware`'s unit tests'.
 pub(crate) struct StandIn;
 
 /// The files [`StandIn`] keeps by their SHA-256, for every test of the
@@ -291,14 +294,71 @@ const WHENCE: &str = "Driver: stand_in - a stand-in\n\n\
     Licence: Redistributable. See LICENSE.amd-ucode for details\n\
     SPDX-License-Identifier: LicenseRef-LICENSE.amd-ucode\n";
 
-/// The archive of the base line's finished release `release` as
-/// [`StandIn`] serves it: a few members of its real layout, each holding
-/// its own path, as its project compresses it.
-fn release_of(release: &atomos_recipe::finished::Finished) -> Vec<u8> {
+/// Intel's update [`StandIn`]'s Intel release holds: Kaby Lake's
+/// 06-8e-09 on platform 4, at the revision the stand-in kernel's table
+/// accepts ([`KERNEL_TABLE`]), of 16 bytes of data, its checksum made to
+/// hold as the kernel's loader sums it.
+fn stand_in_update() -> Vec<u8> {
+    let mut words = vec![
+        1,
+        0xf6,
+        0x2026_1110,
+        0x806e9,
+        0,
+        1,
+        0x10,
+        16,
+        64,
+        0,
+        0,
+        0,
+        1,
+        2,
+        3,
+        4,
+    ];
+    let sum = words
+        .iter()
+        .fold(0_u32, |sum, word: &u32| sum.wrapping_add(*word));
+    words[4] = 0_u32.wrapping_sub(sum);
+    words.iter().flat_map(|word| word.to_le_bytes()).collect()
+}
+
+/// The kernel's table of the oldest acceptable microcode as [`StandIn`]'s
+/// kernel release holds it: Kaby Lake's 06-8e-09 on platform 4.
+const KERNEL_TABLE: &str = "/* SPDX-License-Identifier: GPL-2.0 */\n\
+    { .flags = X86_CPU_ID_FLAG_ENTRY_VALID, .vendor = X86_VENDOR_INTEL, .family = 0x6, .model = \
+    0x8e, .steppings = 0x0200, .platform_mask = 0x10, .driver_data = 0xf6 },\n";
+
+/// A release's archive of `members` below the directory `top`, each a path
+/// and its bytes, xz's where `xz` says so, else gzip's.
+fn packed(top: &str, xz: bool, members: &[(&str, Vec<u8>)]) -> Vec<u8> {
     use std::io::Write as _;
 
     use atomos_archive::tar::{Format, Header, Writer};
     use atomos_archive_encoder::{Encoder, Encoding};
+    let mut tar = Writer::new(Vec::new(), Format::Pax);
+    for (member, bytes) in members {
+        let name = format!("{top}/{member}");
+        let header = Header::file(name.as_bytes(), bytes.len() as u64);
+        tar.put(&header, &mut &bytes[..]).expect("a member");
+    }
+    let tar = tar.finish().expect("a tar");
+    let encoding = if xz {
+        Encoding::Xz(atomos_archive_methods::Xz::preset(1))
+    } else {
+        Encoding::Gzip(atomos_archive_methods::Gzip(1))
+    };
+    let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
+    encoder.write_all(&tar).expect("compressed");
+    encoder.finish().expect("compressed")
+}
+
+/// The archive of the base line's finished release `release` as
+/// [`StandIn`] serves it: a few members of its real layout, each holding
+/// its own path -- Intel's update, [`stand_in_update`] -- as its project
+/// compresses it.
+fn release_of(release: &atomos_recipe::finished::Finished) -> Vec<u8> {
     let members: &[&str] = match release.name.as_str() {
         "linux-firmware" => &[
             "WHENCE",
@@ -307,7 +367,7 @@ fn release_of(release: &atomos_recipe::finished::Finished) -> Vec<u8> {
             "LICENSES/GPL-2",
             "LICENSES/LICENSE.amd-ucode",
         ],
-        "intel-microcode" => &["intel-ucode/06-00-00", "license"],
+        "intel-microcode" => &["intel-ucode/06-8e-09", "license"],
         _ => &[
             "sof/sof-tgl.ri",
             "sof-ace-tplg/sof-hda.tplg",
@@ -320,29 +380,21 @@ fn release_of(release: &atomos_recipe::finished::Finished) -> Vec<u8> {
             "Notice.NXP",
         ],
     };
-    let mut tar = Writer::new(Vec::new(), Format::Pax);
-    for member in members {
-        let name = format!("{}/{member}", release.directory.as_str());
-        let bytes = if *member == "WHENCE" {
-            WHENCE.as_bytes()
-        } else {
-            member.as_bytes()
-        };
-        let header = Header::file(name.as_bytes(), bytes.len() as u64);
-        tar.put(&header, &mut &bytes[..]).expect("a member");
-    }
-    let tar = tar.finish().expect("a tar");
-    let encoding = if std::path::Path::new(&release.source.url.to_string())
+    let members: Vec<(&str, Vec<u8>)> = members
+        .iter()
+        .map(|member| {
+            let bytes = match *member {
+                "WHENCE" => WHENCE.as_bytes().to_vec(),
+                "intel-ucode/06-8e-09" => stand_in_update(),
+                _ => member.as_bytes().to_vec(),
+            };
+            (*member, bytes)
+        })
+        .collect();
+    let xz = std::path::Path::new(&release.source.url.to_string())
         .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("xz"))
-    {
-        Encoding::Xz(atomos_archive_methods::Xz::preset(1))
-    } else {
-        Encoding::Gzip(atomos_archive_methods::Gzip(1))
-    };
-    let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
-    encoder.write_all(&tar).expect("compressed");
-    encoder.finish().expect("compressed")
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("xz"));
+    packed(release.directory.as_str(), xz, &members)
 }
 
 impl Facility for StandIn {
@@ -372,6 +424,19 @@ impl Facility for StandIn {
     }
 
     fn source(&self, source: &Source, _: (&str, &Moment)) -> Result<Vec<u8>, Refusal> {
+        let recipes =
+            atomos_base_line::recipes().map_err(|error| Refusal(atomos_error::said(&error)))?;
+        if let Some(kernel) = recipes
+            .iter()
+            .find(|recipe| recipe.source == *source && matches!(recipe.build, Build::Kernel(_)))
+        {
+            let top = format!("{}-{}", kernel.name, kernel.version);
+            let table = (
+                atomos_kernel_firmware::minimum::FILE,
+                KERNEL_TABLE.as_bytes().to_vec(),
+            );
+            return Ok(packed(&top, true, &[table]));
+        }
         let releases =
             atomos_base_line::finished().map_err(|error| Refusal(atomos_error::said(&error)))?;
         Ok(releases
@@ -385,7 +450,9 @@ impl Facility for StandIn {
         (what, _): (&str, &[u8; 32]),
         make: &mut dyn FnMut() -> Result<Rootfs, Error>,
     ) -> Result<(Rootfs, Made), Error> {
-        if what == "the firmware releases' manifest" {
+        if what == "the firmware releases' manifest"
+            || what == "the kernel's table of the oldest acceptable microcode"
+        {
             return make().map(|made| (made, Made::Built));
         }
         let mut built = Rootfs::new();
