@@ -34,7 +34,7 @@
 //! - **Checked:** a build script that links a library of the sysroot calls
 //!   [`link`], which holds the sysroot to the pin of every component, byte
 //!   for byte ([`laid::check`]). A sysroot missing, stale or changed ends
-//!   the build with one sentence naming [`SETUP`], the command that lays it.
+//!   the build with one sentence naming [`LAID_BY`], the command that lays it.
 //!   The program `atomos-sysroot-check`, a crate of its own on this one,
 //!   says the same of the sysroot before anything compiles ([`verified`]):
 //!   what `cargo xtask validate sysroot`, `cargo xtask doctor` and the
@@ -88,7 +88,7 @@
 //!          `.cargo/config.toml` names the sysroot, and cargo gives a build script its \
 //!          OUT_DIR; `{}` lays it",
 //!         atomos_sysroot::VARIABLE,
-//!         atomos_sysroot::SETUP
+//!         atomos_sysroot::LAID_BY
 //!     )]
 //! );
 //! ```
@@ -112,8 +112,9 @@ use crate::pin::Pin;
 /// cargo runs.
 pub const VARIABLE: &str = "ATOMOS_SYSROOT";
 
-/// The command that lays the sysroot.
-pub const SETUP: &str = "cargo xtask setup";
+/// The command that lays the sysroot, and nothing else: `cargo xtask setup`
+/// lays it too, after the host's tools, where a stage it sets up compiles.
+pub const LAID_BY: &str = "cargo xtask build sysroot";
 
 /// Where the sysroot's libraries are, below it, in the order a library is
 /// looked for: Debian's multiarch place, where a component built in a
@@ -373,7 +374,7 @@ pub fn identified(sysroot: &Path, pins: &[Pin]) -> String {
 /// ```
 ///
 /// A sysroot missing, stale or changed ends the build with one sentence
-/// that names [`SETUP`]: cargo's `cargo::error`, after which the script
+/// that names [`LAID_BY`]: cargo's `cargo::error`, after which the script
 /// ends well, so that cargo says that sentence and not the script's whole
 /// output.
 #[must_use]
@@ -408,7 +409,7 @@ pub fn said(directives: Result<Vec<String>, Unlinkable>) -> Vec<String> {
 #[must_use]
 pub fn refusal(error: &Unlinkable) -> String {
     format!(
-        "the sysroot cannot be linked against: {}; `{SETUP}` lays it",
+        "the sysroot cannot be linked against: {}; `{LAID_BY}` lays it",
         atomos_error::said(error).replace('\n', " ")
     )
 }
