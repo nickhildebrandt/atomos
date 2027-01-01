@@ -714,7 +714,8 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # `read_format_modifiers`, `read_fanotify_events`, `read_inotify_events`,
 # `read_udev_event`, `walk_control_messages`); the kernel's announcements of its devices
 # and the matchers and socket filters of their listeners (`read_kernel_uevent`);
-# and the memory files and sends of the client
+# the descriptors systemd hands a service, as its variables say them
+# (`read_listen_fds`); and the memory files and sends of the client
 # `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 # A control group's `cpu.stat` and `memory.peak`
@@ -2678,6 +2679,10 @@ path = "targets/read_bus_controller.rs"
 [[bin]]
 name = "read_bus_policy"
 path = "targets/read_bus_policy.rs"
+
+[[bin]]
+name = "read_listen_fds"
+path = "targets/read_listen_fds.rs"
 
 [[bin]]
 name = "scan_modeline"
