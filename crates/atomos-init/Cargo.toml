@@ -27,6 +27,10 @@ atomos-arguments = { workspace = true }
 # The connection to systemd's manager's private socket, in emergency and
 # rescue mode, where no bus runs.
 atomos-dbus = { workspace = true }
+# Whether a USB device is fixed in the machine, the one fact of it
+# (decision 0310) that the power service's and the census's judgement of a
+# device's place shares: a leaf on `thiserror`, which this links already.
+atomos-device-place = { workspace = true }
 atomos-error = { workspace = true }
 # The ESP read and written in place -- the names a power cut left on one
 # file forgotten before it is mounted, a sealed key spread onto each of the

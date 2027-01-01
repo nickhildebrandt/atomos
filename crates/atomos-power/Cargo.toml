@@ -36,6 +36,9 @@ atomos-catalogue = { workspace = true }
 # over the system bus (roadmap M22.73, decision 0327): D-Bus as atomos
 # speaks it (decision 0150).
 atomos-dbus = { workspace = true }
+# Whether a supply is the machine's: its device placed in the machine by
+# its firmware, the one fact of a device's place (attack-r70-1).
+atomos-device-place = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The loop the service waits on: its socket's connections, the kernel's
@@ -81,6 +84,9 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# Supplies laid in a test's sysfs where the kernel lays them, each below
+# its device, so that the power service counts them as the machine's.
+atomos-device-place = { features = ["laying"], workspace = true }
 # The case of a stop signal listed and run with libtest's arguments and
 # output, on the one thread it needs (decision 0104).
 atomos-test-harness = { workspace = true }

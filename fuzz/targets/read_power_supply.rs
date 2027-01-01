@@ -12,7 +12,9 @@
 //! where none charges or discharges, a time to empty only while one
 //! discharges and the machine runs on them -- the gauge's reading of a
 //! drained battery the supply's own, on battery exactly where it says so
-//! (decision 0448) -- and a time to full only while one charges.
+//! (decision 0448) -- and a time to full only while one charges; and a
+//! supply its firmware does not place in the machine changes nothing of
+//! either (decision 0202 as amended 2027-01-01, attack-r70-1).
 //!
 //! Checksums: none.
 
@@ -20,7 +22,9 @@ use std::time::Duration;
 
 use atomos_power::critical::Moment;
 use atomos_power::gauge::{Flow, Gauge, Reading};
-use atomos_power::supply::{Control, Source, Supply, behaviour, charge_type, read, threshold};
+use atomos_power::supply::{
+    Control, Place, Source, Supply, behaviour, charge_type, read, threshold,
+};
 
 /// A low battery's charge in per cent, the oracle's own: the warning of the
 /// runtime catalogue's battery row (Q-631 P-5, roadmap M7.18).
@@ -29,10 +33,11 @@ const LOW: u8 = 20;
 /// One supply of a piece of the input: its `uevent` up to the first byte
 /// 1, and after it, each after another byte 1, the files of its charge
 /// control -- its start and end thresholds, its behaviour and its charge
-/// type -- as `listed` lays them beside a battery.
+/// type -- as `listed` lays them beside a battery placed in the machine.
 fn supplied(piece: &[u8]) -> Option<Source> {
     let mut parts = piece.split(|byte| *byte == 1);
     let mut source = read(parts.next()?).ok()?;
+    source.place = Place::Machine;
     let mut next = || parts.next().unwrap_or_default();
     source.control = Control {
         start: threshold(next()).ok(),
@@ -71,6 +76,15 @@ fn exercise(data: &[u8]) {
     assert!(gauged.to_empty.is_none() || reading.flow == Flow::Discharging);
     assert!(gauged.to_empty.is_none() || reading.drains);
     assert!(gauged.to_full.is_none() || reading.flow == Flow::Charging);
+    // The same supplies again, each where no firmware places it: they
+    // count for nothing.
+    let apart = sources.iter().map(|source| Source {
+        place: Place::Apart,
+        ..*source
+    });
+    let beside: Vec<Source> = sources.iter().copied().chain(apart).collect();
+    assert_eq!(Supply::of(&beside), supply);
+    assert_eq!(Reading::of(&beside), reading);
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
