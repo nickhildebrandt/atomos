@@ -143,7 +143,8 @@ fn product_table() -> String {
 /// one of the configuration generated for each crate it names: crates
 /// refused the same paths share one, a crate refused more has its own,
 /// and each holds the workspace's refusals as well. A crate's name that
-/// is none, and a crate that is not the workspace's, are said at the row.
+/// is none, and a crate that is not the workspace's, are said at the row;
+/// a crate of the workspace's is not, its manifest flat or in its place.
 #[test]
 fn a_refusal_of_a_product_s_code_is_written_into_its_crates_configuration_alone() {
     let table_text = product_table();
@@ -206,28 +207,35 @@ fn a_refusal_of_a_product_s_code_is_written_into_its_crates_configuration_alone(
     );
     let entries = clippy_entries(&table);
     let clippy = written(PASSING_CLIPPY, &entries).expect("its region");
-    let found = said(&[
-        (TABLE, &table_text),
-        (CLIPPY, &clippy),
-        (DENY, PASSING_DENY),
-        (ROOT, ROOT_MANIFEST),
-        ("crates/atomos-alpha/Cargo.toml", ALPHA_MANIFEST),
-    ]);
-    assert!(
-        found.contains(
-            &"ci/owners.tsv:10: refuses its path in the product of atomos-beta, which is no \
-              crate of the workspace's, crates/atomos-beta/: name the crate whose product's \
-              code it is"
-                .to_owned()
-        ),
-        "{found:#?}"
-    );
-    assert!(
-        !found
-            .iter()
-            .any(|said| said.contains("product of atomos-alpha")),
-        "{found:#?}"
-    );
+    // The crate named flat, and in its place as the move lays it: in a
+    // domain, and in a component.
+    for manifest in [
+        "crates/atomos-alpha/Cargo.toml",
+        "crates/foundation/atomos-alpha/Cargo.toml",
+        "crates/desktop/apps/clocks/atomos-alpha/Cargo.toml",
+    ] {
+        let found = said(&[
+            (TABLE, &table_text),
+            (CLIPPY, &clippy),
+            (DENY, PASSING_DENY),
+            (ROOT, ROOT_MANIFEST),
+            (manifest, ALPHA_MANIFEST),
+        ]);
+        assert!(
+            found.contains(
+                &"ci/owners.tsv:10: refuses its path in the product of atomos-beta, which is \
+                  no crate of the workspace's: name the crate whose product's code it is"
+                    .to_owned()
+            ),
+            "{manifest}: {found:#?}"
+        );
+        assert!(
+            !found
+                .iter()
+                .any(|said| said.contains("product of atomos-alpha")),
+            "{manifest}: {found:#?}"
+        );
+    }
 }
 
 /// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.

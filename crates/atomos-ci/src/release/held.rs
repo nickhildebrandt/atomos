@@ -156,15 +156,13 @@ pub struct Untranslated {
 }
 
 /// Whether `path` is an app's list -- [`PENDING`] or [`SHIPPED`] in the
-/// `po/` of one directory under `crates/`.
+/// `po/` of a crate's directory, flat or in its place
+/// ([`atomos_conformance::domains::in_crate`]).
 #[must_use]
 pub fn app_list(path: &str) -> bool {
-    let mut parts = path.split('/');
-    matches!(
-        (parts.next(), parts.next(), parts.next(), parts.next(), parts.next()),
-        (Some("crates"), Some(app), Some("po"), Some(name), None)
-            if !app.is_empty() && (name == PENDING || name == SHIPPED)
-    )
+    atomos_conformance::domains::in_crate(path)
+        .and_then(|app| app.within.strip_prefix("po/"))
+        .is_some_and(|name| name == PENDING || name == SHIPPED)
 }
 
 /// Every list of `tree` -- an app's [`PENDING`] -- that holds a row while
@@ -455,31 +453,40 @@ pub(in crate::release) mod tests {
         assert_eq!(found, Vec::new());
     }
 
-    /// Verifies: R9.5. Technique: breaker -- one row added to a signable tree.
-    /// Oracle: the list and message named in the refusal.
+    /// Verifies: R9.5. Technique: breaker -- one row added to a signable
+    /// tree, the app's crate flat and in its place. Oracle: the list and
+    /// message named in the refusal.
     #[test]
     fn a_row_for_an_app_that_ships_a_language_holds_the_release() {
-        // The breaker: the fully translated tree above, and one row added.
-        let mut breaker = tree(&[
-            ("crates/atomos-alpha/po/LINGUAS", "# languages\nde fr\nit\n"),
-            ("crates/atomos-alpha/po/untranslated.tsv", HEAD),
-        ]);
-        assert_eq!(untranslated(&breaker), Vec::new());
-        breaker.insert(
-            "crates/atomos-alpha/po/untranslated.tsv",
-            format!("{HEAD}menu\tSave\tnew in the port, by 1.0\n\tOpen\tby 1.0\n").into_bytes(),
-        );
-        assert_eq!(
-            untranslated(&breaker),
-            vec![Untranslated {
-                list: "crates/atomos-alpha/po/untranslated.tsv".to_owned(),
-                messages: vec![
-                    "\"menu\\tSave\\tnew in the port, by 1.0\"".to_owned(),
-                    "\"\\tOpen\\tby 1.0\"".to_owned()
-                ],
-                languages: vec!["de".to_owned(), "fr".to_owned(), "it".to_owned()],
-            }]
-        );
+        // The app's crate flat, and in its place as the move lays it: in
+        // a domain, and in a component.
+        for place in ["", "foundation/", "desktop/apps/clocks/"] {
+            // The breaker: the fully translated tree above, and one row
+            // added.
+            let list = format!("crates/{place}atomos-alpha/po/untranslated.tsv");
+            let linguas = format!("crates/{place}atomos-alpha/po/LINGUAS");
+            let mut breaker = tree(&[
+                (linguas.as_str(), "# languages\nde fr\nit\n"),
+                (list.as_str(), HEAD),
+            ]);
+            assert_eq!(untranslated(&breaker), Vec::new());
+            breaker.insert(
+                list.as_str(),
+                format!("{HEAD}menu\tSave\tnew in the port, by 1.0\n\tOpen\tby 1.0\n").into_bytes(),
+            );
+            assert_eq!(
+                untranslated(&breaker),
+                vec![Untranslated {
+                    list: list.clone(),
+                    messages: vec![
+                        "\"menu\\tSave\\tnew in the port, by 1.0\"".to_owned(),
+                        "\"\\tOpen\\tby 1.0\"".to_owned()
+                    ],
+                    languages: vec!["de".to_owned(), "fr".to_owned(), "it".to_owned()],
+                }],
+                "{place}"
+            );
+        }
     }
 
     /// Verifies: R9.5. Technique: error guessing -- a row out of its form

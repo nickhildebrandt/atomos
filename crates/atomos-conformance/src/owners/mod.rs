@@ -900,19 +900,22 @@ fn check(tree: &Tree) -> Vec<Finding> {
 }
 
 /// Every crate a row refuses its path in the product of that is no crate
-/// of the workspace's, `crates/<name>/`: a refusal of nothing.
+/// of the workspace's -- no manifest in a crate's folder of its name, flat
+/// or in its place ([`crate::manifests::crate_directories`]): a refusal of
+/// nothing.
 fn unproduced(tree: &Tree, table: &Table) -> Vec<Finding> {
+    let crates = crate::manifests::crate_directories(tree);
     table
         .rows
         .iter()
         .flat_map(|row| row.product.iter().map(move |name| (row.line, name)))
-        .filter(|(_, name)| tree.file(&format!("crates/{name}/Cargo.toml")).is_none())
+        .filter(|(_, name)| !crates.contains_key(name.as_str()))
         .map(|(line, name)| {
             at_row(
                 line,
                 format!(
                     "refuses its path in the product of {name}, which is no crate of the \
-                     workspace's, crates/{name}/: name the crate whose product's code it is"
+                     workspace's: name the crate whose product's code it is"
                 ),
             )
         })

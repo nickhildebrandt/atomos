@@ -581,12 +581,7 @@ fn identified<'a>(
     findings: &mut Vec<Finding>,
 ) -> Vec<(&'a str, String, usize)> {
     let mut identified = Vec::new();
-    // Each crate's directory by its folder's name, as its files say it.
-    let directories: BTreeMap<&str, &str> = tree
-        .under(&["crates/"])
-        .filter_map(|(path, _)| crate::domains::in_crate(path))
-        .map(|krate| (krate.folder, krate.directory))
-        .collect();
+    let directories = crate::domains::directories(tree);
     for Entry { name, id, line } in entries {
         let unsettled = match id {
             Identifier::Written(id) => {

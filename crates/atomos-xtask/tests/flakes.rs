@@ -1208,15 +1208,24 @@ fn ran_git(root: &Path, arguments: &[&str]) {
 }
 
 /// A checkout as the release VM's is: three commits on a branch that is
-/// neither `main` nor `develop`, detached at its last -- the crates'
-/// manifests, then a test added to `crates/atomos-alpha`, then one to
-/// `crates/atomos-beta` and a change of `ci/`.
+/// neither `main` nor `develop`, detached at its last -- the workspace's
+/// and the crates' manifests, then a test added to `crates/atomos-alpha`,
+/// then one to `crates/atomos-beta` and a change of `ci/`.
 fn detached_checkout() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-beta\"]\n",
+    )
+    .expect("written");
     for krate in ["atomos-alpha", "atomos-beta"] {
         std::fs::create_dir_all(root.join("crates").join(krate).join("src")).expect("made");
-        std::fs::write(root.join("crates").join(krate).join("Cargo.toml"), "").expect("written");
+        std::fs::write(
+            root.join("crates").join(krate).join("Cargo.toml"),
+            format!("[package]\nname = \"{krate}\"\n"),
+        )
+        .expect("written");
     }
     std::fs::create_dir_all(root.join("ci")).expect("made");
     atomos_testkit::repository::made(root, &["-b", "bundle"]);

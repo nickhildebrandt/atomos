@@ -31,7 +31,7 @@
 //! a stranger reaches, nor what an answer comes to (decision 0279's class
 //! P: a table matched to the tree).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::lists::{columns_declared, listed};
 use crate::syntax;
@@ -187,6 +187,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             )];
         }
     }
+    let directories = crate::domains::directories(tree);
     let mut findings = Vec::new();
     let mut bounds: BTreeSet<String> = BTreeSet::new();
     for row in listed(&text) {
@@ -202,7 +203,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             )));
             continue;
         };
-        let Some((file, item)) = place(&bound) else {
+        let Some((file, item)) = place(&bound, &directories) else {
             findings.push(at(format!(
                 "names {bound}, which is no path of an item of a crate of atomos's, \
                  `atomos_<crate>::...::<item>`"
@@ -215,15 +216,17 @@ fn check(tree: &Tree) -> Vec<Finding> {
 }
 
 /// The files of `bound`'s module in its crate, as the tree may hold them,
-/// and the item's name; none where it is no path of a crate of atomos's.
-fn place(bound: &str) -> Option<(Vec<String>, &str)> {
+/// and the item's name; none where it is no path of a crate of atomos's
+/// the tree holds. `directories` holds each crate's directory by its
+/// folder's name, flat or in its place ([`crate::domains::directories`]).
+fn place<'b>(bound: &'b str, directories: &BTreeMap<&str, &str>) -> Option<(Vec<String>, &'b str)> {
     let names: Vec<&str> = bound.split("::").collect();
     let (item, modules) = names.split_last()?;
     let (krate, modules) = modules.split_first()?;
     if !krate.starts_with(OURS) || names.iter().any(|name| name.is_empty()) {
         return None;
     }
-    let root = format!("crates/{}/src", krate.replace('_', "-"));
+    let root = format!("{}/src", directories.get(krate.replace('_', "-").as_str())?);
     let files = if modules.is_empty() {
         vec![format!("{root}/lib.rs"), format!("{root}/main.rs")]
     } else {
@@ -322,8 +325,9 @@ mod tests {
     /// Verifies: REQ-CI-6221. Technique: partition of a row -- a constant
     /// of its factor, one of a value not written out, a function, an item
     /// the module lacks, a module the crate lacks, a constant of another
-    /// factor at a crate's root, a path of no crate of atomos's. Oracle:
-    /// specification. Each finding at its row's line.
+    /// factor at a crate's root, a path of no crate of atomos's, and one of
+    /// a crate of atomos's the tree does not hold. Oracle: specification.
+    /// Each finding at its row's line.
     #[test]
     fn each_row_is_held_to_the_item_it_names_and_the_factor_it_says() {
         let rows = "# kind: data\n# columns:\tbound\tfactor\twhy\n\
@@ -333,7 +337,8 @@ mod tests {
                     atomos_wire::mdns::MISSING\t1\tnot there\n\
                     atomos_wire::gone::ITEM\t1\tno such module\n\
                     atomos_wire::ROOTED\t4\tat the crate's root\n\
-                    std::LIMIT\t1\tanother's\n";
+                    std::LIMIT\t1\tanother's\n\
+                    atomos_gone::ITEM\t1\tno crate the tree holds\n";
         let module = "pub const AMPLIFICATION: usize = 2;\n\
                       pub const AMPLIFICATION_TOO: usize = 1 + 2;\n\
                       fn unamplified() {}\n";
@@ -346,7 +351,7 @@ mod tests {
             (LIST, rows),
         ]);
         let lines: Vec<usize> = found.iter().map(|(_, line, _)| *line).collect();
-        assert_eq!(lines, [6, 7, 8, 9], "{found:?}");
+        assert_eq!(lines, [6, 7, 8, 9, 10], "{found:?}");
         assert!(found[0].2.starts_with("names MISSING"), "{found:?}");
         assert!(found[1].2.starts_with("names ITEM in"), "{found:?}");
         assert!(
@@ -354,6 +359,7 @@ mod tests {
             "{found:?}"
         );
         assert!(found[3].2.starts_with("names std"), "{found:?}");
+        assert_eq!(found[4].2, "names atomos_gone", "{found:?}");
     }
 
     /// Verifies: REQ-CI-6221. Technique: error guessing -- a row naming a
@@ -376,12 +382,33 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-6221. Technique: partition of a module's two
-    /// files. Oracle: Rust's module layout, `src/<module>/mod.rs` beside
-    /// `src/<module>.rs`.
+    /// files, and of where its crate lies: flat, in a domain and in a
+    /// component. Oracle: Rust's module layout, `src/<module>/mod.rs`
+    /// beside `src/<module>.rs`, in the crate's directory wherever the move
+    /// lays it (roadmap M3.82).
     #[test]
     fn the_reflector_s_module_is_read_beneath_its_directory() {
         let list = "# kind: data\n# columns:\tbound\tfactor\twhy\n\
                     atomos_wire::mdns::AMPLIFICATION\t2\ta reflector\n";
-        assert_eq!(found(&[REFLECTOR, (LIST, list)]), Vec::new());
+        let other = "# kind: data\n# columns:\tbound\tfactor\twhy\n\
+                     atomos_wire::mdns::AMPLIFICATION\t3\ta reflector\n";
+        for place in crate::domains::CASE_PLACES {
+            let (path, text) = REFLECTOR;
+            let reflector = crate::domains::laid(place, path);
+            assert_eq!(
+                found(&[(&reflector, text), (LIST, list)]),
+                Vec::new(),
+                "{place}"
+            );
+            assert_eq!(
+                found(&[(&reflector, text), (LIST, other)]),
+                [(
+                    LIST.to_owned(),
+                    3,
+                    format!("says 3 the factor of AMPLIFICATION, whose value in {reflector} is 2")
+                )],
+                "{place}"
+            );
+        }
     }
 }

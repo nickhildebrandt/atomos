@@ -28,6 +28,7 @@ use crate::control_groups::Hierarchy;
 use crate::deadline::FLAKES_ROUNDS;
 use crate::model::Tier;
 use crate::run::Outcome;
+use crate::touched::Package;
 
 /// A unit of crate `krate`, target `target`.
 fn unit(krate: &str, target: &str) -> Unit {
@@ -111,14 +112,23 @@ fn edits_of(programs: &[(&str, &str, Option<&[&str]>)]) -> BTreeMap<(String, Str
 /// of its tests, `--lib` only where a crate of the scope has a library.
 #[test]
 fn the_scope_is_selected_as_the_affected_stage_selects_it() {
+    for place in ["", "foundation/", "desktop/apps/clocks/"] {
+        selected_in(place);
+    }
+}
+
+/// [`the_scope_is_selected_as_the_affected_stage_selects_it`] with the
+/// crates in `place`, a path under `crates/` ending with its `/`, or flat:
+/// a crate's library found where the workspace lays the crate.
+fn selected_in(place: &str) {
     let root = tempfile::tempdir().expect("a directory");
-    std::fs::create_dir_all(root.path().join("crates/atomos-a/src")).expect("made");
-    std::fs::write(root.path().join("crates/atomos-a/src/lib.rs"), "").expect("written");
-    let all = [
-        "atomos-a".to_owned(),
-        "atomos-cli".to_owned(),
-        "atomos-z".to_owned(),
-    ];
+    let library = format!("crates/{place}atomos-a/src/lib.rs");
+    std::fs::create_dir_all(root.path().join(&library).parent().expect("a parent")).expect("made");
+    std::fs::write(root.path().join(&library), "").expect("written");
+    let all = ["atomos-a", "atomos-cli", "atomos-z"].map(|name| Package {
+        name: name.to_owned(),
+        directory: format!("crates/{place}{name}"),
+    });
     assert_eq!(
         selection(root.path(), &Scope::Every, &all),
         ["--workspace", "--lib", "--bins", "--tests"]
@@ -173,26 +183,60 @@ fn the_scope_is_selected_as_the_affected_stage_selects_it() {
     );
 }
 
-/// Verifies: REQ-CI-655. Technique: partition. Oracle: the crates are
-/// the directories of `crates/` with a manifest, in order; a missing
-/// directory is said.
+/// Verifies: REQ-CI-655. Technique: partition over where a crate lies:
+/// flat, in a domain and in a component. Oracle: the crates are the
+/// workspace's members as its manifests lay them, by their packages'
+/// names in order, each with its directory; a directory of `crates/` the
+/// workspace does not name is none, and manifests that cannot be read
+/// are said.
 #[test]
-fn the_workspace_s_crates_are_its_directories_with_a_manifest() {
+fn the_workspace_s_crates_are_its_members_wherever_they_lie() {
     let root = tempfile::tempdir().expect("a directory");
     assert!(matches!(
         workspace(root.path()),
-        Err(super::Error::Read { .. })
+        Err(super::Error::Members(_))
     ));
-    for (krate, manifest) in [("atomos-b", true), ("atomos-a", true), ("notes", false)] {
-        let directory = root.path().join("crates").join(krate);
-        std::fs::create_dir_all(&directory).expect("made");
-        if manifest {
-            std::fs::write(directory.join("Cargo.toml"), "").expect("written");
-        }
+    let write = |path: &str, text: &str| {
+        let path = root.path().join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::fs::write(path, text).expect("written");
+    };
+    let members = [
+        ("atomos-c", "crates/desktop/apps/clocks/atomos-c"),
+        ("atomos-b", "crates/foundation/atomos-b"),
+        ("atomos-a", "crates/atomos-a"),
+    ];
+    let named: Vec<String> = members
+        .iter()
+        .map(|(_, directory)| format!("\"{directory}\""))
+        .collect();
+    write(
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = [{}]\n", named.join(", ")),
+    );
+    for (name, directory) in members {
+        write(
+            &format!("{directory}/Cargo.toml"),
+            &format!("[package]\nname = \"{name}\"\n"),
+        );
     }
+    write("crates/notes/Cargo.toml", "[package]\nname = \"notes\"\n");
     assert_eq!(
-        workspace(root.path()).ok(),
-        Some(vec!["atomos-a".to_owned(), "atomos-b".to_owned()])
+        workspace(root.path()).ok().map(|crates| {
+            crates
+                .into_iter()
+                .map(|package| (package.name, package.directory))
+                .collect::<Vec<_>>()
+        }),
+        Some(
+            [
+                ("atomos-a", "crates/atomos-a"),
+                ("atomos-b", "crates/foundation/atomos-b"),
+                ("atomos-c", "crates/desktop/apps/clocks/atomos-c"),
+            ]
+            .map(|(name, directory)| (name.to_owned(), directory.to_owned()))
+            .to_vec()
+        )
     );
 }
 
@@ -1362,57 +1406,97 @@ fn the_tests_repeated_are_those_added_or_edited_that_a_round_runs() {
 }
 
 /// Verifies: REQ-CI-6110, REQ-CI-655. Technique: scenario over a
-/// repository of the test's own -- a test edited in a commit since the
-/// base, one added in a file not tracked yet, one edited in its
-/// documentation alone, a crate changed in a comment alone, and no
-/// change. Oracle: specification -- stage 2's scope is the tests the
-/// change adds or edits, read from the working tree against the base;
-/// a change of no test repeats nothing, said by name; the release
-/// tier's scope is every crate's.
+/// repository of the test's own, its crates laid flat and as the move
+/// lays them, in a domain and in a component -- a test edited in a commit
+/// since the base, one added in a file not tracked yet, one edited in its
+/// documentation alone, a crate changed in a comment alone, a change of
+/// no crate's, no change, and manifests that cannot be read. Oracle:
+/// specification -- stage 2's scope is the tests the change adds or
+/// edits, read from the working tree against the base, wherever the
+/// workspace's manifests lay their crates; a change of no test repeats
+/// nothing, said by name; the release tier's scope is every crate's.
 #[test]
 fn a_change_s_scope_is_the_tests_it_adds_or_edits() {
+    for place in ["", "foundation/", "desktop/apps/clocks/"] {
+        scoped_in(place);
+    }
+}
+
+/// Runs git with `arguments` in the repository at `root`, as the test's
+/// own committer, signing nothing; it is to succeed.
+fn git_in(root: &Path, arguments: &[&str]) {
+    let said = atomos_testkit::run::Run::new("git")
+        .args([
+            "-c",
+            "user.name=tests",
+            "-c",
+            "user.email=",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(arguments)
+        .current_dir(root)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("git ran");
+    assert!(said.status.success(), "git {arguments:?}: {said:?}");
+}
+
+/// `text` written to `path` of the tree at `root`, its directories made.
+fn written(root: &Path, path: &str, text: &str) {
+    let path = root.join(path);
+    std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+    std::fs::write(path, text).expect("written");
+}
+
+/// The repository [`a_change_s_scope_is_the_tests_it_adds_or_edits`]
+/// reads, its crates `atomos-a` and `atomos-b` in `place`, a path under
+/// `crates/` ending with its `/`, or flat: the base, a commit that edits a
+/// test of `atomos-a`, and a test added in a file not tracked yet. The
+/// directory, and the two crates' directories.
+fn scoped_repository(place: &str) -> (tempfile::TempDir, String, String) {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();
-    let git = |arguments: &[&str]| {
-        let said = atomos_testkit::run::Run::new("git")
-            .args([
-                "-c",
-                "user.name=tests",
-                "-c",
-                "user.email=",
-                "-c",
-                "commit.gpgsign=false",
-            ])
-            .args(arguments)
-            .current_dir(root)
-            .env_remove("GIT_DIR")
-            .env_remove("GIT_INDEX_FILE")
-            .timeout(atomos_testkit::timeout::Timeout::Start)
-            .output()
-            .expect("git ran");
-        assert!(said.status.success(), "git {arguments:?}: {said:?}");
-    };
-    let write = |path: &str, text: &str| {
-        let path = root.join(path);
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
-        std::fs::write(path, text).expect("written");
-    };
-    write("crates/atomos-a/Cargo.toml", "");
-    write("crates/atomos-b/Cargo.toml", "");
+    let write = |path: &str, text: &str| written(root, path, text);
+    let a = format!("crates/{place}atomos-a");
+    let b = format!("crates/{place}atomos-b");
     write(
-        "crates/atomos-a/src/lib.rs",
+        "Cargo.toml",
+        &format!("[workspace]\nmembers = [\"{a}\", \"{b}\"]\n"),
+    );
+    write(
+        &format!("{a}/Cargo.toml"),
+        "[package]\nname = \"atomos-a\"\n",
+    );
+    write(
+        &format!("{b}/Cargo.toml"),
+        "[package]\nname = \"atomos-b\"\n",
+    );
+    write(
+        &format!("{a}/src/lib.rs"),
         "mod fresh;\n/// Old.\n#[test]\nfn documented() {}\n#[test]\nfn edited() { assert!(true); }\n",
     );
-    write("crates/atomos-b/src/lib.rs", "#[test]\nfn untouched() {}\n");
+    write(&format!("{b}/src/lib.rs"), "#[test]\nfn untouched() {}\n");
     atomos_testkit::repository::made(root, &["-b", "work"]);
-    git(&["add", "-A"]);
-    git(&["commit", "-q", "-m", "the base"]);
+    git_in(root, &["add", "-A"]);
+    git_in(root, &["commit", "-q", "-m", "the base"]);
     write(
-        "crates/atomos-a/src/lib.rs",
+        &format!("{a}/src/lib.rs"),
         "mod fresh;\n/// New.\n#[test]\nfn documented() {}\n#[test]\nfn edited() { assert!(false); }\n",
     );
-    git(&["commit", "-q", "-a", "-m", "an edit"]);
-    write("crates/atomos-a/src/fresh.rs", "#[test]\nfn added() {}\n");
+    git_in(root, &["commit", "-q", "-a", "-m", "an edit"]);
+    write(&format!("{a}/src/fresh.rs"), "#[test]\nfn added() {}\n");
+    (directory, a, b)
+}
+
+/// [`a_change_s_scope_is_the_tests_it_adds_or_edits`] with the crates in
+/// `place`, a path under `crates/` ending with its `/`, or flat.
+fn scoped_in(place: &str) {
+    let (directory, a, b) = scoped_repository(place);
+    let root = directory.path();
+    let write = |path: &str, text: &str| written(root, path, text);
     let program = ("atomos-a".to_owned(), "lib/atomos_a".to_owned());
     let tests =
         |names: &[&str]| Edited::Tests(names.iter().map(|name| (*name).to_owned()).collect());
@@ -1429,7 +1513,8 @@ fn a_change_s_scope_is_the_tests_it_adds_or_edits() {
                  names it): 2 test(s) of 1 program(s)",
                 commit("HEAD~1").trim()
             )
-        ))
+        )),
+        "{place}"
     );
     assert_eq!(
         scope(root, Tier::Commit, Some("HEAD"))
@@ -1446,9 +1531,9 @@ fn a_change_s_scope_is_the_tests_it_adds_or_edits() {
             .map(|(scope, _)| scope),
         Some(Scope::Every)
     );
-    std::fs::remove_file(root.join("crates/atomos-a/src/fresh.rs")).expect("removed");
+    std::fs::remove_file(root.join(format!("{a}/src/fresh.rs"))).expect("removed");
     write(
-        "crates/atomos-b/src/lib.rs",
+        &format!("{b}/src/lib.rs"),
         "// A note.\n#[test]\nfn untouched() {}\n",
     );
     assert_eq!(
@@ -1462,6 +1547,24 @@ fn a_change_s_scope_is_the_tests_it_adds_or_edits() {
             )
         ))
     );
+    git_in(root, &["checkout", "-q", "--", &b]);
+    write("docs/note.md", "A page of no crate's.\n");
+    assert_eq!(
+        scope(root, Tier::Feature, Some("HEAD")).map_err(|error| atomos_error::said(&error)),
+        Ok((
+            Scope::Nothing,
+            format!(
+                "nothing changed since the base ({}, HEAD as ATOMOS_AFFECTED_BASE names it) is \
+                 a crate's own: stage 3 repeats every test",
+                commit("HEAD").trim()
+            )
+        ))
+    );
+    write("Cargo.toml", "[workspace\n");
+    assert!(matches!(
+        scope(root, Tier::Feature, Some("HEAD")),
+        Err(super::Error::Members(_))
+    ));
 }
 
 /// Verifies: REQ-CI-605, REQ-CI-655. Technique: scenario -- the rounds
