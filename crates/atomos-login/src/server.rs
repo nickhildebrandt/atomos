@@ -49,7 +49,7 @@ use atomos_varlink::framer::SecretFramer;
 
 use crate::authentication::{self, Authentication, Event, Outcome};
 use crate::caller::{self, Caller};
-use crate::offline;
+use crate::offline::{self, SHARE};
 use crate::people::{self, Account};
 use crate::places::{Held, Places};
 use crate::protocol::{
@@ -1149,11 +1149,11 @@ impl Connection<'_> {
     }
 
     /// `asked`'s person let in while `held` holds every try at the TPM --
-    /// their own wait, or the machine's gate --: the password `tried` was
-    /// not tried, said with the wait and, at the gate, the TPM's figures,
-    /// and the person told when they are asked again or when their store
-    /// opens (REQ-VAULT-356: a person whose password the sign-in vetted is
-    /// let in, and only their store waits).
+    /// their own wait, their share of the TPM's count, or the machine's
+    /// gate --: the password `tried` was not tried, said with the wait and,
+    /// at the gate, the TPM's figures, and the person told when they are
+    /// asked again or when their store opens (REQ-VAULT-356: a person whose
+    /// password the sign-in vetted is let in, and only their store waits).
     fn held(&mut self, asked: Asked, held: &offline::Held, tried: Tried) -> Reply {
         let seconds = held.seconds();
         let what = match tried {
@@ -1178,8 +1178,15 @@ impl Connection<'_> {
                 &LOGIN_OFFLINE_TRY_WAITS,
                 format!(
                     "{what} of {} is not tried at the TPM now: the account waits {seconds} s for \
-                     its own wrong tries; let in with its store shut",
-                    asked.account
+                     its own wrong tries{}; let in with its store shut",
+                    asked.account,
+                    if held.share.is_some() {
+                        format!(
+                            ", {SHARE} of them in the TPM's count and not yet healed, its share"
+                        )
+                    } else {
+                        String::new()
+                    }
                 ),
             ),
         };
