@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The secret types' tests: what each keeps, where it keeps it, how it is
 //! printed, and what a program that can have no secret memory says.

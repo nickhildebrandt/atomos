@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A secret handed from one process to another, the one way (decision
 //! 0156, its amendment of 2026-12-27; coretech-r4 and coretech-r21): the
