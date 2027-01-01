@@ -59,7 +59,7 @@ use crate::names::BusName;
 use crate::owner::{self, Followed, Heard};
 use crate::peer_to_peer::PeerConnection;
 use crate::served::{self, Implementation};
-use crate::specified::PROPERTIES;
+use crate::specified::{BUS, PROPERTIES};
 use crate::value::Value;
 use crate::waiting::{self, Watch, Watched};
 
@@ -374,7 +374,9 @@ impl Dispatcher {
     /// comes -- an error answered as [`Error::Refused`] -- or, where none
     /// came within `within`, [`Error::TimedOut`], or where the connection
     /// ended first, why. Never waited for: the handle that comes back takes
-    /// the call back as it is dropped, and `answered` never runs then.
+    /// the call back as it is dropped, and `answered` never runs then. Who
+    /// may answer is as for [`Connection::call`]: a unique name's own
+    /// connection or the bus, and the bus alone for its own methods.
     ///
     /// # Errors
     ///
@@ -388,7 +390,7 @@ impl Dispatcher {
     ) -> Result<Pending, Refused> {
         let callee = call
             .destination()
-            .filter(|destination| destination.is_unique())
+            .filter(|destination| destination.is_unique() || **destination == BUS.word())
             .map(ToString::to_string);
         let serial = {
             let mut inner = self.inner.borrow_mut();
@@ -1322,22 +1324,23 @@ mod tests {
 
     use std::cell::RefCell;
     use std::collections::BTreeMap;
+    use std::num::NonZeroU32;
     use std::rc::Rc;
     use std::time::{Duration, Instant};
 
     use atomos_event_loop::{EventLoop, LoopHandle};
     use atomos_namespace::{ReverseDomainName, name, reverse_domain_path};
-    use atomos_testkit::bus::Bus;
+    use atomos_testkit::bus::{Bus, Scripted};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Dispatcher, Pending, Refused, Signalled, Subscription};
-    use crate::connection::{Connection, Error, LetGoCalls};
+    use crate::connection::{Connection, Error, LetGoCalls, driver};
     use crate::description::{Access, Argument, Interface, Method, Object, Property, Signal};
     use crate::matching::MatchRule;
     use crate::message::{Kind, Message};
     use crate::names::BusName;
     use crate::served::{self, Implementation, Outcome};
-    use crate::specified::{INTROSPECTABLE, PEER, PROPERTIES, UNKNOWN_OBJECT};
+    use crate::specified::{BUS, INTROSPECTABLE, PEER, PROPERTIES, UNKNOWN_OBJECT};
     use crate::value::Value;
 
     /// How long every answer on a bus is waited for.
@@ -1873,6 +1876,48 @@ mod tests {
             .expect("cached");
         assert!(until(&mut event_loop, || !refused.borrow().is_empty()));
         drop(service);
+    }
+
+    /// Verifies: REQ-BUS-165, REQ-PERM-98. Technique: fault injection -- a
+    /// stranger's answer of the call's serial comes before the real one, as
+    /// a session's `dbus-daemon` lets it through. Oracle: specification --
+    /// a call of the bus's own methods takes the bus's answer alone, and a
+    /// call to a well-known name whoever's holds it.
+    #[test]
+    fn a_stranger_s_answer_to_a_call_of_the_bus_is_passed_over() {
+        let fake = Scripted::serve(|peer| {
+            peer.authenticate(true);
+            peer.welcome();
+            for (serial, senders) in [(100, &[":1.99", BUS.word()][..]), (200, &[":1.42"])] {
+                let asked = peer.message();
+                // As a message of this crate's own types.
+                let bytes = asked.encode(asked.serial().expect("sent")).expect("sent");
+                let asked = Message::read(&bytes).expect("a call");
+                for (serial, sender) in (serial..).zip(senders) {
+                    let answer = Message::method_return(&asked)
+                        .and_then(|answer| answer.with_sender(sender))
+                        .and_then(|answer| answer.with_body(vec![(*sender).into()]))
+                        .expect("an answer");
+                    let serial = NonZeroU32::new(serial).expect("not nought");
+                    peer.write(&answer.encode(serial).expect("encoded"));
+                }
+            }
+        });
+        let connection = Connection::open(fake.address(), PATIENCE).expect("a connection");
+        let mut event_loop = event_loop();
+        let ended = Rc::default();
+        let client = dispatched(connection, &event_loop.handle(), &ended);
+        let outcomes: Outcomes = Rc::default();
+        let asked = driver("GetNameOwner", vec![TEST.word().into()]).expect("a call");
+        let _of_the_bus = client.call(asked, PATIENCE, kept(&outcomes)).expect("sent");
+        assert!(until(&mut event_loop, || outcomes.borrow().len() == 1));
+        assert_eq!(text_of(&outcomes.borrow()[0]), BUS.word());
+        let _of_a_name = client
+            .call(served_call("Never", Vec::new()), PATIENCE, kept(&outcomes))
+            .expect("sent");
+        assert!(until(&mut event_loop, || outcomes.borrow().len() == 2));
+        assert_eq!(text_of(&outcomes.borrow()[1]), ":1.42");
+        fake.ended();
     }
 
     /// Verifies: REQ-BUS-165. Technique: fault injection -- the bus gone.
