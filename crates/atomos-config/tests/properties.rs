@@ -24,6 +24,7 @@ use atomos_config::schema::backup::{List, Listed, Mislisted, Order, Request, Sco
 use atomos_config::schema::registry::{File, Shape};
 use atomos_config::schema::{Config, parse_mode};
 use atomos_replication::generation;
+use atomos_testkit::withheld::twin;
 use proptest::prelude::*;
 
 use common::addresses::url_fields;
@@ -728,21 +729,6 @@ proptest! {
 /// The office's project and its files, `gw01`'s line `line` written as
 /// `written`, read and assembled as `validate` reads them: every refusal,
 /// each shown as a person sees it, its lines read from the files' texts.
-/// `secret` with each of its letters and digits the next of its kind, so
-/// that each of its bytes differs: what does not depend on its bytes is
-/// the same of both.
-fn rotated(secret: &str) -> String {
-    secret
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Y' | b'0'..=b'8' => char::from(byte + 1),
-            b'Z' => 'A',
-            b'9' => '0',
-            other => char::from(other),
-        })
-        .collect()
-}
-
 fn the_office_refused(line: &str, written: &str) -> Option<String> {
     let office = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
     let text = |file: &str| std::fs::read_to_string(office.join(file)).expect("the office");
@@ -832,7 +818,7 @@ proptest! {
         };
         let said = refused(&secret);
         prop_assert!(!said.contains(&secret[3..]), "{:?}:\n{said}", written(&secret));
-        let other = rotated(&secret);
+        let other = twin(&secret);
         prop_assert_eq!(&said, &refused(&other), "{:?}", written(&secret));
         // Nor its length: a longer secret written the same way is said in
         // as many characters.
@@ -894,7 +880,7 @@ proptest! {
                 .join("\n")
         };
         let text = written(&secret);
-        let other = written(&rotated(&secret));
+        let other = written(&twin(&secret));
         for (index, written_line) in text.lines().enumerate() {
             let line = u64::try_from(index + 1).expect("a line");
             for column in 1..=written_line.chars().count() + 1 {

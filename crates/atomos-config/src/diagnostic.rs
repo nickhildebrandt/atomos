@@ -40,6 +40,7 @@
 use atomos_yaml::excerpt::{Excerpt, Mask, excerpt};
 
 use crate::error::Location;
+use crate::schema::text::{self, TextField};
 
 /// A refusal, as it is shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,9 +110,11 @@ pub const SECRET_FIELDS: &[&str] = &[
 ];
 
 /// How a value at `path` is shown in a refusal's line: one asterisk a
-/// character, or -- under a field a secret is referred to in, or under one
-/// of the fields `withheld` -- [`atomos_yaml::excerpt::WHOLE`] of them, so
-/// that not even its length is shown.
+/// character, or -- under a field a secret is referred to in, under a field
+/// of text or the SSH keys' field, into which a person may paste one
+/// ([`TextField`], [`text::SSH_KEYS`]), or under one of the fields
+/// `withheld` -- [`atomos_yaml::excerpt::WHOLE`] of them, so that not even
+/// its length is shown.
 #[must_use]
 pub fn shown(path: &str, withheld: &[String]) -> Mask {
     let under = |field: &str| {
@@ -120,7 +123,11 @@ pub fn shown(path: &str, withheld: &[String]) -> Mask {
                 .strip_prefix(field)
                 .is_some_and(|rest| rest.starts_with('.'))
     };
-    if SECRET_FIELDS.iter().any(|field| under(field)) || withheld.iter().any(|field| under(field)) {
+    if SECRET_FIELDS.iter().any(|field| under(field))
+        || TextField::ALL.iter().any(|field| under(field.word()))
+        || under(text::SSH_KEYS)
+        || withheld.iter().any(|field| under(field))
+    {
         Mask::Whole
     } else {
         Mask::Each
@@ -246,6 +253,17 @@ mod tests {
             ("workloads.environment.name", None, Mask::Each),
             ("workloads.secret_files", None, Mask::Whole),
             ("hostname", None, Mask::Each),
+            // A field of text, wherever it is written, and below it; a
+            // field whose name begins as one's does is not one.
+            ("description", None, Mask::Whole),
+            ("roles.description", None, Mask::Whole),
+            ("acknowledge.because", None, Mask::Whole),
+            ("emergency_contacts.duty", None, Mask::Whole),
+            ("title.x", None, Mask::Whole),
+            ("ssh.users.keys", None, Mask::Whole),
+            ("ssh.users.user", None, Mask::Each),
+            ("descriptions", None, Mask::Each),
+            ("acknowledge.warning", None, Mask::Each),
             // A key nobody knows, and what is under it.
             ("dns.feeds_key", Some("dns.feeds_key"), Mask::Whole),
             ("dns.feeds_key.a", Some("dns.feeds_key"), Mask::Whole),

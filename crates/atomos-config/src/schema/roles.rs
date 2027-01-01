@@ -34,6 +34,7 @@ use atomos_vault::administrator::rights::Right;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use super::text::TextField;
 use super::units::named;
 use super::{at, once, one_line};
 use crate::error::Error;
@@ -104,7 +105,7 @@ pub(crate) fn validate(path: &str, roles: &[Role]) -> Result<(), Error> {
         if let Some(description) = &role.description {
             one_line(
                 path,
-                "roles.description",
+                TextField::RoleDescription,
                 description,
                 "it says what the role is for to whoever assigns it; write it on one line",
             )?;

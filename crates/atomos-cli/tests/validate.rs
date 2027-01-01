@@ -63,6 +63,12 @@ mod unreferenced;
 // An acknowledgement copied into another project, a seam of its own.
 #[path = "validate/acknowledged.rs"]
 mod acknowledged;
+// A private key or a token in a field of text, refused and said nowhere.
+#[path = "validate/text_fields.rs"]
+mod text_fields;
+// The office copied and broken, and what `atomos validate` says of it.
+#[path = "validate/broken.rs"]
+mod broken;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -1445,41 +1451,12 @@ const BROKEN: &[(&str, &[Change])] = &[
 /// refusal shows its line with every value masked and what it is about
 /// marked; the three mistakes are three refusals, and the count after them.
 fn every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend() {
-    let office = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/office");
     let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/refusals");
     for (case, changes) in BROKEN.iter().chain(addresses::ADDRESSES) {
-        let at = tempfile::Builder::new()
-            .prefix("atomos-validate-refusals-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        for file in std::fs::read_dir(&office).expect("the office") {
-            let file = file.expect("a file of the office").path();
-            let name = file.file_name().expect("a name");
-            std::fs::copy(&file, at.path().join(name)).expect("copied");
-        }
-        for (file, line, broken) in *changes {
-            let path = at.path().join(file);
-            if line.is_empty() {
-                std::fs::remove_file(&path).expect("removed");
-                continue;
-            }
-            let text = std::fs::read_to_string(&path).expect("the file");
-            assert_eq!(text.matches(line).count(), 1, "{case}: {line:?} in {file}");
-            std::fs::write(&path, text.replacen(line, broken, 1)).expect("broken");
-        }
-        let out = atomos()
-            .args(["validate", "."])
-            .current_dir(at.path())
-            .output()
-            .expect("it runs");
-        let said = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        assert!(!out.status.success(), "{case}: {said}");
+        let (status, said) = broken::office_broken(case, changes);
+        assert!(!status.success(), "{case}: {said}");
         assert!(!said.contains("XYZZY"), "{case}: a secret said:\n{said}");
-        atomos_testkit::golden::held(golden.join(format!("{case}.txt")), seconds_elided(&said));
+        atomos_testkit::golden::held(golden.join(format!("{case}.txt")), said);
     }
 }
 
@@ -2770,6 +2747,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend",
         body: every_kind_of_refusal_is_shown_with_its_line_its_place_and_its_mend,
+    },
+    Test {
+        name: "a_secret_in_a_field_of_text_is_refused_at_its_line_and_said_nowhere",
+        body: text_fields::a_secret_in_a_field_of_text_is_refused_at_its_line_and_said_nowhere,
     },
     Test {
         name: "a_missing_file_says_which_file",
