@@ -574,11 +574,11 @@ serde = "1.0.228"
 # atomos-text-location's `ValueKind` reads a refused value's kind from
 # (decision 0248 as amended 2026-12-28), the same release serde re-exports.
 serde_core = { version = "1.0.228", default-features = false }
-# At least 1.0.157, which fixed the three advisories of 2026-12-06; the
-# requirement, not only the lock, keeps a build from an older one. Only
-# atomos-json's tests name it, as the oracle of the code adopted from it
-# (roadmap M3.104).
-serde_json = "1.0.157"
+# At least 1.0.158, the release atomos-json follows; 1.0.157 fixed the three
+# advisories of 2026-12-06, and the requirement, not only the lock, keeps a
+# build from an older one. Only atomos-json's tests name it, as the oracle of
+# the code adopted from it (roadmap M3.104).
+serde_json = "1.0.158"
 # Every font program read -- the PDF engine's (decision 0254 section 5),
 # drawn unhinted, and the documents' typefaces measured by atomos-font
 # (decision 0314 section 5) -- by one reader of TrueType and OpenType.

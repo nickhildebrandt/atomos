@@ -297,6 +297,12 @@ impl Error {
         }
     }
 
+    /// Whether this is the refusal of arrays and objects nested past the
+    /// bound of what read or wrote them.
+    pub(crate) fn is_too_deep(&self) -> bool {
+        matches!(self.inner.code, ErrorCode::RecursionLimitExceeded)
+    }
+
     /// An error of the category `Io`: `error`, a reader's or a writer's,
     /// at no position of the input.
     #[cold]
@@ -316,22 +322,13 @@ impl Error {
         matches!(self.inner.code, ErrorCode::NumberOutOfRange)
     }
 
-    /// The error, refused inside a string of a stream, moved back from the
-    /// stream's count of bytes to characters: by the string's `continued`
-    /// bytes that continue a character, and its offset by the `trailing`
-    /// ones of the character read last, to that character's start. One
-    /// refused at a line's start, after a line feed in the string, or with
-    /// no place, stays.
+    /// The error, refused inside a string of a stream, placed at `at`,
+    /// the place the stream's counter gives once the string's characters
+    /// are counted; one with no place, a reader's failure, stays without.
     #[cold]
-    pub(crate) fn within_string(mut self, continued: usize, trailing: usize) -> Self {
-        let at = self.inner.at;
-        if at.column() > 0 {
-            self.inner.at = Location::new(
-                at.line(),
-                at.column()
-                    .saturating_sub(u64::try_from(continued).unwrap_or(u64::MAX)),
-                at.offset().saturating_sub(trailing),
-            );
+    pub(crate) fn placed_again(mut self, at: Location) -> Self {
+        if self.inner.at.is_known() {
+            self.inner.at = at;
         }
         self
     }

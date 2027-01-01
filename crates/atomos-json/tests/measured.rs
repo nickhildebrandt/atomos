@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! atomos-json against the unchanged `serde_json` 1.0.157 it was adopted
+//! atomos-json against the unchanged `serde_json` 1.0.158 it was adopted
 //! from, both reading every float exactly (`float_roundtrip`), on the
 //! largest JSON of the workspace (measurement 0444, decision
 //! D-20261226-1648): the throughput of every reader -- a `&str`, a
@@ -730,7 +730,7 @@ fn writing_rows(corpus: &MeasuredInput) -> Vec<MeasuredRow> {
 }
 
 /// Every reader of atomos-json reads the workspace's largest JSON as
-/// `serde_json` 1.0.157 does, into a value and typed, and is timed beside
+/// `serde_json` 1.0.158 does, into a value and typed, and is timed beside
 /// it.
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0444 is taken again, alone, in a release build"]
@@ -759,7 +759,7 @@ fn every_reader_reads_what_serde_json_reads_and_is_timed_beside_it() {
 }
 
 /// Every writer of atomos-json writes the values of the workspace's
-/// largest JSON as `serde_json` 1.0.157 does, and is timed beside it.
+/// largest JSON as `serde_json` 1.0.158 does, and is timed beside it.
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0444 is taken again, alone, in a release build"]
 fn every_writer_writes_what_serde_json_writes_and_is_timed_beside_it() {
