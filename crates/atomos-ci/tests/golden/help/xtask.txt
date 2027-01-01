@@ -1457,7 +1457,8 @@ never judged. --into names a directory not there yet.
       --rounds=COUNT          runs a version of each scenario of minutes, or
                               runs a scale of the synthetic project, an even
                               count from 6 to 50, so that each goes first as
-                              often (default: 6)
+                              often; a scenario takes more, up to 50, where its
+                              wall time's noise asks for them (default: 6)
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -2587,11 +2588,12 @@ Each version is a checkout whose target/release holds the programs a release
 ships, built as a release builds them; the same checkout as --before and
 --candidate measures the bench's own noise. Everything -- the runs, their logs,
 timelines and caches -- goes into the directory --into names, which is not
-there yet or is empty: a directory on the machine's large disk. Each scenario
-is judged by its row of the candidate's ci/budgets.tsv; one slower is measured
-again and fails only where it is slower twice, and one not compared is written
-to left-out.tsv with why. Where every scenario is asked, the candidate's
-validate-instructions-reference is counted and judged too.
+there yet or is empty: a directory on the machine's large disk. Each scenario's
+processor time and wall time are each judged by their rows of the candidate's
+ci/budgets.tsv; one slower is measured again and fails only where the same time
+is slower twice, and one not compared, or whose wall time is not resolved, is
+written to left-out.tsv with why. Where every scenario is asked, the
+candidate's validate-instructions-reference is counted and judged too.
 
       --before=DIRECTORY      the checkout compared with, as it was before
       --candidate=PATH        the candidate held against the version before,
@@ -2603,7 +2605,8 @@ validate-instructions-reference is counted and judged too.
       --rounds=COUNT          runs a version of each scenario of minutes, or
                               runs a scale of the synthetic project, an even
                               count from 6 to 50, so that each goes first as
-                              often (default: 6)
+                              often; a scenario takes more, up to 50, where its
+                              wall time's noise asks for them (default: 6)
       --warm-rounds=COUNT     runs a version of each scenario of seconds, an
                               even count from 6 to 50 (default: 12)
       --scenario=NAME         this scenario alone; named again, these alone;
