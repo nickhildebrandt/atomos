@@ -645,8 +645,8 @@ impl Program {
 
     /// Started in a group of its own, its standard input closed after what
     /// [`Program::input`] gave it, what it says written to `log` -- its
-    /// output and its errors, in the order it wrote them -- and handed the
-    /// jobserver's tokens where `jobserver` is given.
+    /// output and its errors, in the order it wrote them -- and told the
+    /// jobserver's named pipe where `jobserver` is given.
     ///
     /// # Errors
     ///
@@ -655,7 +655,7 @@ impl Program {
     pub fn start(
         &self,
         log: &File,
-        jobserver: Option<&jobserver::Client>,
+        jobserver: Option<&atomos_syscall_process::jobserver::Server>,
     ) -> Result<Started, Error> {
         let started = |source| Error::Start {
             program: self.said(),
@@ -672,7 +672,7 @@ impl Program {
             .stderr(log.try_clone().map_err(started)?)
             .process_group(0);
         if let Some(jobserver) = jobserver {
-            jobserver.configure_make(&mut command);
+            jobserver.configure(&mut command);
         }
         // Before it starts, so that the time it ran is no less than its own.
         let began = Instant::now();
@@ -2377,7 +2377,10 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("log");
         let log = std::fs::File::create(&path).expect("made");
-        let jobserver = jobserver::Client::new(2).expect("a jobserver");
+        let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+        let jobserver =
+            atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 2)
+                .expect("a jobserver");
         let mut started = Program::new("/bin/sh")
             .args([
                 "-c",

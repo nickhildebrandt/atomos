@@ -5,13 +5,14 @@
 //! cargo of the run starts (decision 0200; docs/ci.md, "One jobserver for
 //! the whole run").
 //!
-//! The driver owns a GNU make jobserver of a token a core, and every
-//! program a job starts inherits it, the runner among them: the variables
+//! The driver owns a GNU make jobserver of a token a core, a named pipe
+//! ([`atomos_syscall_process::jobserver::Server`]), and every program a job
+//! starts is told its name, the runner among them: the variables
 //! `CARGO_MAKEFLAGS`, `MAKEFLAGS` and `MFLAGS` name it
-//! (`--jobserver-auth=<read>,<write>` for a pipe, `fifo:<path>` for a
-//! named one). A token is a byte read from it; it is given back by writing
-//! the same byte. The runner counts one token as its own, the job's, as
-//! every client of a jobserver does; each program it starts needs the cores
+//! (`--jobserver-auth=fifo:<path>`, GNU make 4.4's named form). A token is
+//! a byte read from it; it is given back by writing the same byte. The
+//! runner counts one token as its own, the job's, as every client of a
+//! jobserver does; each program it starts needs the cores
 //! the machine's history measured it to keep busy, and starts only once the
 //! runner holds tokens for all the running programs' and its own, rounded
 //! up, beside that one ([`tokens_for`], [`within`]), and where the
@@ -22,17 +23,19 @@
 //! alone. The flakes stage's rounds admit their programs by the same
 //! admission ([`Admission`]), the machine's room among it.
 //!
-//! The pipe is opened anew by its path, `/proc/self/fd/<n>`, each end
-//! without waiting ([`atomos_syscall_process::file::OpenHow::READ_WITHOUT_WAITING`],
+//! The pipe is opened by its name, once for reading and once for writing,
+//! each without waiting
+//! ([`atomos_syscall_process::file::OpenHow::READ_WITHOUT_WAITING`],
 //! [`atomos_syscall_process::file::OpenHow::WRITE_WITHOUT_WAITING`]), once
-//! both are found to be pipes: a token that has not come is no wait -- the
-//! runner looks again at its next tick -- and the description the runner
-//! inherited stays as every other program of the run shares it. The stage
-//! tells the runner to draw on the jobserver its environment names
-//! (`--jobserver environment`); one that names none, or one that is no
-//! pipe, is refused rather than admitted around (a test's runner, started
-//! outside a run, is told `none`). The flakes job is told by the driver
-//! that started it (`ATOMOS_CI_JOBSERVER`), and refuses alike.
+//! it is found to be a named pipe: a token that has not come is no wait --
+//! the runner looks again at its next tick. The stage tells the runner to
+//! draw on the jobserver its environment names (`--jobserver environment`);
+//! one that names none, one named by a pipe's descriptors -- a form the
+//! driver never makes, and a path no recipe's build could be handed -- or
+//! one that is no named pipe is refused rather than admitted around (a
+//! test's runner, started outside a run, is told `none`). The flakes job is
+//! told by the driver that started it (`ATOMOS_CI_JOBSERVER`), and refuses
+//! alike.
 
 use std::ffi::CString;
 use std::fs::File;
@@ -47,8 +50,8 @@ use atomos_syscall_process::jobserver::{self, Named, VARIABLES};
 use super::schedule::{self, Pending, ROOM};
 
 /// Whether variable `name` is withheld from every program the runner
-/// starts: one of the jobserver's [`VARIABLES`], whose descriptors are the
-/// runner's, or the driver's word that a job draws on the run's jobserver
+/// starts: one of the jobserver's [`VARIABLES`], whose tokens the runner
+/// draws for them, or the driver's word that a job draws on the run's jobserver
 /// ([`crate::inputs::JOBSERVER`]), which no program the runner starts
 /// does -- a test that starts a flakes job of its own would have it refuse
 /// for want of the jobserver withheld.
@@ -248,15 +251,25 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// An end is no pipe: the number is another file's in this process --
-    /// the variable was inherited past the runner that held the pipe --
-    /// whose bytes are no tokens and which no token may be written to.
-    #[error("the run's jobserver's {end} end, {path}, is no pipe")]
+    /// What the variables name is no named pipe: another file, whose
+    /// bytes are no tokens and which no token may be written to.
+    #[error("the run's jobserver, {path}, is no named pipe")]
     Unpiped {
-        /// Which end.
-        end: &'static str,
-        /// The path it was opened by.
+        /// The path it is named by.
         path: String,
+    },
+    /// The variables name a pipe by its descriptors: a form the driver
+    /// never makes, and a jobserver no recipe's build could find by a path.
+    #[error(
+        "the jobserver the runner is handed is a pipe by its descriptors ({read},{write}), not \
+         the run's: the driver names its jobserver by the path of a named pipe \
+         (--jobserver-auth=fifo:PATH)"
+    )]
+    Piped {
+        /// The end tokens are read from.
+        read: i32,
+        /// The end they are given back to.
+        write: i32,
     },
     /// A token could not be read.
     #[error("a token of the run's jobserver could not be read")]
@@ -281,63 +294,60 @@ impl Pool {
     ///
     /// # Errors
     ///
-    /// [`Error::Opened`]: the one named could not be opened -- its ends are
-    /// not the process's, its pipe is gone.
+    /// Those of [`Pool::opened`]: the one named is a pipe by its
+    /// descriptors, no named pipe, or could not be opened -- its pipe is
+    /// gone.
     pub fn of_environment() -> Result<Option<Self>, Error> {
         jobserver::inherited()
             .map(|named| Self::opened(&named))
             .transpose()
     }
 
-    /// The jobserver `named` says, opened: its reading end anew for
-    /// reading without waiting, its writing end for writing.
+    /// The jobserver `named` says, opened by its name: once for reading
+    /// without waiting, once for writing.
     ///
     /// # Errors
     ///
-    /// [`Error::Opened`], with the end and its path.
+    /// [`Error::Piped`] for a pipe named by its descriptors,
+    /// [`Error::Unpiped`] for what is no named pipe, [`Error::Opened`],
+    /// with the end and the path, for one that could not be opened.
     pub fn opened(named: &Named) -> Result<Self, Error> {
-        let (read, write) = match named {
-            Named::Pipe { read, write } => (
-                format!("/proc/self/fd/{read}"),
-                format!("/proc/self/fd/{write}"),
-            ),
-            Named::Fifo(path) => {
-                let path = path.display().to_string();
-                (path.clone(), path)
-            }
-        };
-        // What an end's path answered, said with the end and the path: one
-        // for its kind and its opening alike.
-        let refused = |end: &'static str, path: &str| {
-            let path = path.to_owned();
-            move |source| Error::Opened { end, path, source }
-        };
-        // Each end's kind before either is opened: a number that is another
-        // file's -- a device's, a terminal's -- is never opened at all.
-        for (end, path) in [("reading", &read), ("writing", &write)] {
-            let piped = std::fs::metadata(path)
-                .map_err(refused(end, path))?
-                .file_type()
-                .is_fifo();
-            if !piped {
-                return Err(Error::Unpiped {
-                    end,
-                    path: path.clone(),
+        let path = match named {
+            Named::Fifo(path) => path.display().to_string(),
+            Named::Pipe { read, write } => {
+                return Err(Error::Piped {
+                    read: *read,
+                    write: *write,
                 });
             }
+        };
+        // What the path answered, said with the end and the path: one for
+        // its kind and its opening alike.
+        let refused = |end: &'static str| {
+            let path = path.clone();
+            move |source| Error::Opened { end, path, source }
+        };
+        // Its kind before it is opened: another file -- a device's, a
+        // terminal's -- is never opened at all.
+        let piped = std::fs::metadata(&path)
+            .map_err(refused("reading"))?
+            .file_type()
+            .is_fifo();
+        if !piped {
+            return Err(Error::Unpiped { path });
         }
-        let open = |end, path: &String, how| {
+        let open = |end, how| {
             CString::new(path.as_str())
                 .map_err(std::io::Error::other)
                 .and_then(|named| {
                     openat2(At::WorkingDirectory, &named, how).map_err(std::io::Error::from)
                 })
                 .map(File::from)
-                .map_err(refused(end, path))
+                .map_err(refused(end))
         };
         Ok(Self {
-            read: open("reading", &read, OpenHow::READ_WITHOUT_WAITING)?,
-            write: open("writing", &write, OpenHow::WRITE_WITHOUT_WAITING)?,
+            read: open("reading", OpenHow::READ_WITHOUT_WAITING)?,
+            write: open("writing", OpenHow::WRITE_WITHOUT_WAITING)?,
             held: Vec::new(),
         })
     }
@@ -397,7 +407,9 @@ impl Drop for Pool {
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::AsRawFd as _;
+    use std::fs::File;
+    use std::io::{Read as _, Write as _};
+    use std::path::Path;
 
     use proptest::prelude::*;
 
@@ -438,17 +450,26 @@ mod tests {
         assert_eq!(within(&[], 0.0, 9, true), Vec::<usize>::new());
     }
 
-    /// The jobserver of `count` tokens a pipe holds, as the driver makes
-    /// it: each byte a token.
-    fn jobserver(count: usize) -> (std::io::PipeReader, std::io::PipeWriter, Named) {
-        use std::io::Write as _;
-        let (read, mut write) = std::io::pipe().expect("a pipe");
-        write.write_all(&vec![b'|'; count]).expect("filled");
-        let named = Named::Pipe {
-            read: read.as_raw_fd(),
-            write: write.as_raw_fd(),
-        };
-        (read, write, named)
+    /// A jobserver as the driver makes it, a named pipe in `directory`
+    /// holding `tokens`, each byte a token: the pipe, opened for reading
+    /// and writing by the test, and its name.
+    fn jobserver(directory: &Path, tokens: &[u8]) -> (File, Named) {
+        let path = directory.join("jobserver");
+        atomos_testkit::told::pipe(&path);
+        let mut fifo = File::options()
+            .read(true)
+            .write(true)
+            .open(&path)
+            .expect("opened");
+        fifo.write_all(tokens).expect("filled");
+        (fifo, Named::Fifo(path))
+    }
+
+    /// The `count` bytes in `fifo`, read.
+    fn read_back(mut fifo: &File, count: usize) -> Vec<u8> {
+        let mut back = vec![0; count];
+        fifo.read_exact(&mut back).expect("read");
+        back
     }
 
     /// Verifies: REQ-CI-665. Technique: state transition of the tokens a
@@ -458,8 +479,8 @@ mod tests {
     /// same byte; the pipe's own count of bytes.
     #[test]
     fn tokens_are_taken_as_they_have_come_and_given_back_as_read() {
-        use std::io::Read as _;
-        let (mut reading, writing, named) = jobserver(3);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (fifo, named) = jobserver(directory.path(), b"|||");
         let mut pool = Pool::opened(&named).expect("opened");
         assert_eq!(pool.taken(2).expect("taken"), 2);
         assert_eq!(pool.taken(5).expect("taken"), 3, "as many as have come");
@@ -471,48 +492,47 @@ mod tests {
         pool.given(1).expect("given");
         assert_eq!(pool.held(), 1);
         drop(pool);
-        drop(writing);
-        let mut back = Vec::new();
-        reading.read_to_end(&mut back).expect("read");
-        assert_eq!(back, b"|||", "each given back as the byte it was");
+        assert_eq!(
+            read_back(&fifo, 3),
+            b"|||",
+            "each given back as the byte it was"
+        );
     }
 
-    /// Verifies: REQ-CI-665. Technique: error guessing -- ends that are not
-    /// the process's. Oracle: proc(5) -- a number of no open file opens
-    /// nothing, and the pool says which end.
+    /// Verifies: REQ-CI-665. Technique: error guessing -- a pipe named by
+    /// its descriptors, a name with nothing there, a name that is another
+    /// file's. Oracle: specification -- the driver names its jobserver by a
+    /// named pipe's path alone; stat(2) and fifo(7) -- nothing opens where
+    /// nothing is, and another file's bytes are no tokens: the pool says
+    /// which, and reads and writes nothing.
     #[test]
-    fn a_jobserver_that_is_not_there_is_said_by_its_end() {
-        let refused = Pool::opened(&Named::Pipe {
-            read: i32::MAX,
-            write: i32::MAX,
-        })
-        .expect_err("no such end");
+    fn a_jobserver_that_is_no_named_pipe_is_refused_by_what_it_is() {
+        let refused = Pool::opened(&Named::Pipe { read: 3, write: 4 }).expect_err("by descriptors");
+        assert!(
+            matches!(refused, super::Error::Piped { read: 3, write: 4 }),
+            "{refused:?}"
+        );
         let said = atomos_error::said(&refused);
         assert!(
-            said.contains("reading end, /proc/self/fd/2147483647"),
+            said.contains("(3,4)") && said.contains("fifo:PATH"),
             "{said}"
         );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let gone = directory.path().join("gone");
-        let refused = Pool::opened(&Named::Fifo(gone)).expect_err("no such pipe");
+        let refused = Pool::opened(&Named::Fifo(gone.clone())).expect_err("no such pipe");
         let said = atomos_error::said(&refused);
-        assert!(said.contains("reading end"), "{said}");
-        // A number that is another file's: its bytes are no tokens, and
-        // nothing is read from it or written to it.
+        assert!(
+            said.contains(&format!("reading end, {}", gone.display())),
+            "{said}"
+        );
         let other = directory.path().join("other");
         std::fs::write(&other, "kept").expect("written");
-        let opened = std::fs::File::options()
-            .read(true)
-            .write(true)
-            .open(&other)
-            .expect("opened");
-        let refused = Pool::opened(&Named::Pipe {
-            read: opened.as_raw_fd(),
-            write: opened.as_raw_fd(),
-        })
-        .expect_err("no pipe");
+        let refused = Pool::opened(&Named::Fifo(other.clone())).expect_err("no named pipe");
         let said = atomos_error::said(&refused);
-        assert!(said.contains("is no pipe"), "{said}");
+        assert!(
+            said.contains(&format!("{}, is no named pipe", other.display())),
+            "{said}"
+        );
         assert_eq!(std::fs::read_to_string(&other).expect("read"), "kept");
     }
 
@@ -574,14 +594,9 @@ mod tests {
     /// read as.
     #[test]
     fn the_runner_s_tokens_follow_what_runs_and_what_the_room_admits() {
-        use std::io::{Read as _, Write as _};
-        let (mut reading, mut writing) = std::io::pipe().expect("a pipe");
-        writing.write_all(b"ab").expect("two tokens");
-        let mut pool = Pool::opened(&Named::Pipe {
-            read: reading.as_raw_fd(),
-            write: writing.as_raw_fd(),
-        })
-        .expect("opened");
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (mut fifo, named) = jobserver(directory.path(), b"ab");
+        let mut pool = Pool::opened(&named).expect("opened");
         // One never measured, first of all: it starts on the runner's own
         // token and draws none of the free ones to itself.
         assert_eq!(tokened(&mut pool, &[0], &[64.0], &[]).expect("looked"), [0]);
@@ -622,16 +637,14 @@ mod tests {
         // three cores, and to three added otherwise: the tokens asked for
         // are the ones the start counts -- a third token, there to be
         // taken -- and all three start.
-        writing.write_all(b"c").expect("a third token");
+        fifo.write_all(b"c").expect("a third token");
         assert_eq!(
             tokened(&mut pool, &[0, 1, 2], &[1.15, 0.2, 0.1], &[0.8, 0.75]).expect("looked"),
             [0, 1, 2]
         );
         assert_eq!(pool.held(), 3);
         drop(pool);
-        drop(writing);
-        let mut back = Vec::new();
-        reading.read_to_end(&mut back).expect("read");
+        let mut back = read_back(&fifo, 3);
         back.sort_unstable();
         assert_eq!(back, b"abc", "every token given back as it was read");
     }

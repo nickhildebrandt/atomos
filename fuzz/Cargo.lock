@@ -448,7 +448,6 @@ dependencies = [
  "atomos-unit-file",
  "atomos-uri",
  "jiff",
- "jobserver",
  "serde",
  "tempfile",
  "thiserror",
