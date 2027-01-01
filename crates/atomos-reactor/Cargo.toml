@@ -42,8 +42,6 @@ atomos-serving = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and the thread's ID (decision 0200).
 atomos-syscall-process = { workspace = true }
-# Its error type (CONTRIBUTING.md 5d, rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one definition of a median the measured rounds are said in

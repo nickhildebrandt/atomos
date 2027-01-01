@@ -12,8 +12,9 @@
 //! is said as `atomos_error::said` says it: its message, then each cause
 //! under it, each once. Every error value is held to that one form, whether
 //! it has a source or not -- which a reading cannot know, and a source added
-//! later must not go unsaid -- and anyhow's `{error:#}`, which does say the
-//! chain, is refused for the same uniformity.
+//! later must not go unsaid -- and `{error:#}`, which the command line's
+//! `atomos_error::Error` writes as its whole chain, is refused for the same
+//! uniformity.
 //!
 //! [`RULE`] reads every Rust file under `crates/` as its tokens: a comment,
 //! a doc comment among them, is no code, and a literal is no code but where
@@ -29,12 +30,12 @@
 //! `error.to_string()` or `error.as_ref()` as its argument, where an
 //! event's field's value is one of these (`fields = &[(CAUSE,
 //! &error.to_string())]`), and where it writes `{error:?}`: `Debug` is the
-//! fallback only of a value that has no `Display`, and an error has one. **Text** is an error made a
-//! `String` by its `Display` alone: a `format!`, `anyhow!`, `bail!` or
-//! `ensure!` that writes it bare as above -- a `format!` of `{error:?}` is a
-//! test of `Debug` itself, and none -- and a closure handed a `Result`'s
-//! error that answers `error.to_string()`, or `ToString::to_string` handed
-//! instead of one. `error.to_string()` read further (`.contains(..)`,
+//! fallback only of a value that has no `Display`, and an error has one.
+//! **Text** is an error made a `String` by its `Display` alone: a `format!`
+//! that writes it bare as above -- a `format!` of `{error:?}` is a test of
+//! `Debug` itself, and none -- and a closure handed a `Result`'s error that
+//! answers `error.to_string()`, or `ToString::to_string` handed instead of
+//! one. `error.to_string()` read further (`.contains(..)`,
 //! compared) is a test holding the error's own message, and none.
 //!
 //! An **error value** is a name bound as `error` (§5d rule 16); or, where it
@@ -49,8 +50,8 @@
 //! error, and is held to `Display` alone, never to `Debug`.
 //!
 //! [`SECRET_CAUSES`] holds §6's rule on secrets: a cause an error of a crate
-//! a secret passes through holds -- a `#[source]` or `#[from]` field, or one
-//! named `source`, of a type that derives `Error` -- is an error of the
+//! a secret passes through holds -- a `#[source]` or `#[from]` field of a
+//! type `atomos_error::error!` declares -- is an error of the
 //! standard library's `io`, of the crate's own or of another atomos crate's.
 //! A cause of another crate's, a serde or base64 error over the bytes it was
 //! handed, may say that input, and `said` would put the secret in the
@@ -133,13 +134,10 @@ const MACROS: &[(&str, usize)] = &[
     ("say", 0),
     ("event", 2),
     ("format", 0),
-    ("anyhow", 0),
-    ("bail", 0),
-    ("ensure", 1),
 ];
 
 /// The macros that make text rather than report it.
-const TEXTS: &[&str] = &["format", "anyhow", "bail", "ensure"];
+const TEXTS: &[&str] = &["format"];
 
 /// The macros that write to a stream: a report only where the stream is a
 /// person's.
@@ -260,10 +258,10 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "text made by a format, anyhow's macros, a closure and ToString::to_string",
+            name: "text made by a format, a closure and ToString::to_string",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
-                "let x = format!(\"{error}\");\nbail!(\"{}\", error);\n\
+                "let x = format!(\"{error}\");\nlet w = format!(\"{}\", error);\n\
                  let y = g().map_err(|refused| Error::Said(refused.to_string()));\n\
                  let z = f().map_err(ToString::to_string);\n",
             )],
@@ -333,9 +331,9 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ),
                 (
                     "crates/atomos-b/src/lib.rs",
-                    "#[derive(Debug, Error)]\npub enum Error {\n    #[error(\"the key\")]\n    \
+                    "atomos_error::error! { #[derive(Debug)]\npub enum Error {\n    #[error(\"the key\")]\n    \
                      Key(#[source] base64::DecodeError),\n    #[error(\"the file\")]\n    \
-                     File {\n        path: PathBuf,\n        source: serde_json::Error,\n    },\n}\n",
+                     File {\n        path: PathBuf,\n        #[source] source: serde_json::Error,\n    },\n} }\n",
                 ),
             ],
             links: &[],
@@ -346,9 +344,9 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 SECRET_CRATE,
                 (
                     "crates/atomos-a/src/lib.rs",
-                    "use base64::DecodeError as Undecoded;\n#[derive(Debug, Error)]\npub enum Error {\n    \
+                    "use base64::DecodeError as Undecoded;\natomos_error::error! { #[derive(Debug)]\npub enum Error {\n    \
                      A(#[source] Undecoded),\n    D(#[source] Box<base64::DecodeError>),\n    \
-                     E {\n        source: Option<Arc<dyn std::error::Error + Send + Sync>>,\n    },\n}\n",
+                     E {\n        #[source] source: Option<Arc<dyn std::error::Error + Send + Sync>>,\n    },\n} }\n",
                 ),
             ],
             links: &[],
@@ -363,8 +361,8 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 (
                     "crates/atomos-c/src/lib.rs",
                     "let at = std::env::var_os(\"CREDENTIALS_DIRECTORY\");\n\
-                     #[derive(Debug, thiserror::Error)]\n#[error(\"x\")]\npub struct Unread {\n    \
-                     #[source]\n    pub(crate) cause: toml::de::Error,\n}\n",
+                     atomos_error::error! { #[error(\"x\")]\n#[derive(Debug)]\npub struct Unread {\n    \
+                     #[source]\n    pub(crate) cause: toml::de::Error,\n} }\n",
                 ),
             ],
             links: &[],
@@ -375,10 +373,10 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 SECRET_CRATE,
                 (
                     "crates/atomos-a/src/lib.rs",
-                    "#[derive(Debug, thiserror::Error)]\npub(crate) enum Missing {\n    \
-                     #[error(\"the key\")]\n    Key(#[from] base64::DecodeError),\n}\n\
-                     #[derive(Debug, thiserror::Error)]\n#[error(\"x\")]\npub(in crate::a) struct \
-                     Unread(#[source] toml::de::Error);\n",
+                    "atomos_error::error! { #[derive(Debug)]\npub(crate) enum Missing {\n    \
+                     #[error(\"the key\")]\n    Key(#[from] base64::DecodeError),\n} }\n\
+                     atomos_error::error! { #[error(\"x\")]\n#[derive(Debug)]\npub(in crate::a) struct \
+                     Unread(#[source] toml::de::Error); }\n",
                 ),
             ],
             links: &[],
@@ -420,12 +418,12 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ),
                 (
                     "crates/atomos-secret/src/lib.rs",
-                    "use atomos_archive::tar;\nuse std::io::{self, Read};\nuse thiserror::Error;\n\
-                     #[derive(Debug, thiserror::Error)]\npub enum Error {\n    #[error(\"x\")]\n    \
+                    "use atomos_archive::tar;\nuse std::io::{self, Read};\n\
+                     atomos_error::error! { #[derive(Debug)]\npub enum Error {\n    #[error(\"x\")]\n    \
                      Read(#[source] std::io::Error),\n    #[error(\"y\")]\n    \
                      Vault(#[from] atomos_vault::Error),\n    #[error(\"w\")]\n    \
                      Local(#[from] secrets::Malformed),\n    A(#[from] tar::Error),\n    \
-                     H(#[source] io::Error),\n    Mine(#[source] Box<Unread>),\n}\n",
+                     H(#[source] io::Error),\n    Mine(#[source] Box<Unread>),\n} }\n",
                 ),
             ],
             links: &[],
@@ -442,8 +440,8 @@ pub(crate) const SECRET_CAUSES: Rule = Rule {
                 ),
                 (
                     "crates/atomos-b/src/lib.rs",
-                    "// systemd hands the key in CREDENTIALS_DIRECTORY\n#[derive(Debug, Error)]\n\
-                     pub enum Error {\n    Key(#[source] base64::DecodeError),\n}\n",
+                    "// systemd hands the key in CREDENTIALS_DIRECTORY\natomos_error::error! { #[derive(Debug)]\n\
+                     pub enum Error {\n    Key(#[source] base64::DecodeError),\n} }\n",
                 ),
             ],
             links: &[],
@@ -979,20 +977,20 @@ impl Said {
         let message = match self.form {
             Form::Reported => format!(
                 "reports the error {name} without the causes under it: write it as \
-                 atomos_error::said(&{name}) -- said({name}.as_ref()) for anyhow's; a String \
-                 reason is bound as why (\u{a7}5d rule 16){}",
+                 atomos_error::said(&{name}) -- said({name}.as_ref()) for the command line's \
+                 atomos_error::Error; a String reason is bound as why (\u{a7}5d rule 16){}",
                 on_glib(name)
             ),
             Form::Made => format!(
                 "makes the error {name} text without the causes under it: make it text with \
-                 atomos_error::said(&{name}) -- said({name}.as_ref()) for anyhow's; a String \
-                 reason is bound as why (\u{a7}5d rule 16){}",
+                 atomos_error::said(&{name}) -- said({name}.as_ref()) for the command line's \
+                 atomos_error::Error; a String reason is bound as why (\u{a7}5d rule 16){}",
                 on_glib(name)
             ),
             Form::Converted => format!(
                 "makes a Result's error text by ToString::to_string, without the causes under \
                  it: hand it a closure that answers atomos_error::said(&error) -- \
-                 said(error.as_ref()) for anyhow's{}",
+                 said(error.as_ref()) for the command line's atomos_error::Error{}",
                 on_glib("error")
             ),
         };
@@ -1463,23 +1461,36 @@ impl Source {
         found
     }
 
-    /// The index of the `{` or `(` of the type a `#[derive(..)]` of `Error`
-    /// at `at` is on, where one is: after the item's keyword, so that the
-    /// group of a visibility such as `pub(crate)` is no body.
+    /// The index of the `{` or `(` of the error type declared at `at`, where
+    /// one is: the type `atomos_error::error!` at `at` declares (§5d rule
+    /// 22), or the one a `#[derive(..)]` of `Error` at `at` is on -- an
+    /// error of another crate's derive; in either, after the item's keyword,
+    /// so that the group of a visibility such as `pub(crate)` is no body.
     fn derived(&self, at: usize) -> Option<usize> {
-        if !self.is_mark(at, '#')
-            || !self.is_open(at + 1, '[')
-            || !self.is_word(at + 2, "derive")
-            || !self.is_open(at + 3, '(')
+        let after = if self.is_word(at, "atomos_error")
+            && self.is_mark(at + 1, ':')
+            && self.is_mark(at + 2, ':')
+            && self.is_word(at + 3, "error")
+            && self.is_mark(at + 4, '!')
+            && self.is_open(at + 5, '{')
         {
+            at + 6
+        } else if self.is_mark(at, '#')
+            && self.is_open(at + 1, '[')
+            && self.is_word(at + 2, "derive")
+            && self.is_open(at + 3, '(')
+        {
+            let list = self.tokens[at + 3].partner;
+            let attribute = self.tokens[at + 1].partner;
+            if attribute != list + 1 || !(at + 4..list).any(|inside| self.is_word(inside, "Error"))
+            {
+                return None;
+            }
+            attribute + 1
+        } else {
             return None;
-        }
-        let list = self.tokens[at + 3].partner;
-        let attribute = self.tokens[at + 1].partner;
-        if attribute != list + 1 || !(at + 4..list).any(|inside| self.is_word(inside, "Error")) {
-            return None;
-        }
-        let mut keyword = attribute + 1;
+        };
+        let mut keyword = after;
         loop {
             let token = self.tokens.get(keyword)?;
             match &token.shape {
@@ -1495,37 +1506,37 @@ impl Source {
 
     /// Where the type of a cause that starts at `at` starts: after a
     /// `#[source]` or `#[from]`, further attributes, a visibility and a
-    /// field's name; or after a field named `source`.
+    /// field's name: the marks by which `atomos_error::error!` returns a
+    /// field as `source()`, a field's name alone none.
     fn cause(&self, at: usize) -> Option<usize> {
-        if self.is_mark(at, '#')
+        if !(self.is_mark(at, '#')
             && self.is_open(at + 1, '[')
             && (self.is_word(at + 2, "source") || self.is_word(at + 2, "from"))
-            && self.tokens[at + 1].partner == at + 3
+            && self.tokens[at + 1].partner == at + 3)
         {
-            let mut end = at + 4;
-            while self.is_mark(end, '#') && self.is_open(end + 1, '[') {
-                end = self.tokens[end + 1].partner + 1;
-            }
-            if self.is_word(end, "pub") {
-                end += 1;
-                if self.is_open(end, '(') {
-                    end = self.tokens[end].partner + 1;
-                }
-            }
-            if self
-                .tokens
-                .get(end)
-                .and_then(Token::word)
-                .is_some_and(is_name)
-                && self.is_mark(end + 1, ':')
-                && !self.joined(end + 1, ':')
-            {
-                end += 2;
-            }
-            return Some(end);
+            return None;
         }
-        (self.is_word(at, "source") && self.is_mark(at + 1, ':') && !self.joined(at + 1, ':'))
-            .then_some(at + 2)
+        let mut end = at + 4;
+        while self.is_mark(end, '#') && self.is_open(end + 1, '[') {
+            end = self.tokens[end + 1].partner + 1;
+        }
+        if self.is_word(end, "pub") {
+            end += 1;
+            if self.is_open(end, '(') {
+                end = self.tokens[end].partner + 1;
+            }
+        }
+        if self
+            .tokens
+            .get(end)
+            .and_then(Token::word)
+            .is_some_and(is_name)
+            && self.is_mark(end + 1, ':')
+            && !self.joined(end + 1, ':')
+        {
+            end += 2;
+        }
+        Some(end)
     }
 
     /// Each name the file's `use` declarations bring in, with the paths it
@@ -1565,8 +1576,7 @@ impl Source {
 
 /// The names the `use` tree `tree` -- its spaces left out, `as` written
 /// `@` -- brings in under `prefix`, into `found`: `a::b`, `a::{b, c::{self,
-/// d}}`, `a::b as c`. A glob brings in no name the reading knows; thiserror's
-/// `Error` is a derive macro, and leaves the crate's own `Error` its name.
+/// d}}`, `a::b as c`. A glob brings in no name the reading knows.
 fn walk(prefix: &str, tree: &str, found: &mut BTreeMap<String, BTreeSet<String>>) {
     let mut depth = 0_i32;
     let mut begun = 0;
@@ -1598,7 +1608,7 @@ fn walk(prefix: &str, tree: &str, found: &mut BTreeMap<String, BTreeSet<String>>
         } else {
             alias
         };
-        if name != "*" && name != "_" && !path.starts_with("thiserror::") {
+        if name != "*" && name != "_" {
             found
                 .entry(name.to_owned())
                 .or_default()
@@ -1996,9 +2006,9 @@ mod tests {
             "panic!(\"{error:?}\");\npanic!(\"{:#?}\", error);",
             &[(1, "error", "BARE"), (2, "error", "BARE")],
         ),
-        // Made text: a format, anyhow's, a closure's Display.
+        // Made text: a format, its alternate form, a closure's Display.
         (
-            "let x = format!(\"{error}\");\nbail!(\"{}\", error);\nlet y = anyhow!(\"{error:#}\");",
+            "let x = format!(\"{error}\");\nlet w = format!(\"{}\", error);\nlet y = format!(\"{error:#}\");",
             &[
                 (1, "error", "TEXT"),
                 (2, "error", "TEXT"),
@@ -2111,18 +2121,18 @@ mod tests {
     /// it asked for: line, type.
     const SECRET_FIXED: &[(&str, &[(usize, &str)])] = &[
         (
-            "#[derive(Debug, thiserror::Error)]\npub enum Error {\n    #[error(\"x\")]\n    Read(#[source] std::io::Error),\n\
+            "atomos_error::error! { #[derive(Debug)]\npub enum Error {\n    #[error(\"x\")]\n    Read(#[source] std::io::Error),\n\
              \x20   #[error(\"y\")]\n    Vault(#[from] atomos_vault::Error),\n    #[error(\"z\")]\n    Told(#[from] crate::peer::Untold),\n\
-             \x20   #[error(\"w\")]\n    Local(#[from] secrets::Malformed),\n    #[error(\"v\")]\n    Mine(#[source] Unread),\n}",
+             \x20   #[error(\"w\")]\n    Local(#[from] secrets::Malformed),\n    #[error(\"v\")]\n    Mine(#[source] Unread),\n} }",
             &[],
         ),
         (
-            "#[derive(Debug, Error)]\npub enum Error {\n    #[error(\"the key\")]\n    Key(#[source] base64::DecodeError),\n\
-             \x20   #[error(\"the file\")]\n    File {\n        path: PathBuf,\n        source: serde_json::Error,\n    },\n}",
+            "atomos_error::error! { #[derive(Debug)]\npub enum Error {\n    #[error(\"the key\")]\n    Key(#[source] base64::DecodeError),\n\
+             \x20   #[error(\"the file\")]\n    File {\n        path: PathBuf,\n        #[source] source: serde_json::Error,\n    },\n} }",
             &[(4, "base64::DecodeError"), (8, "serde_json::Error")],
         ),
         (
-            "#[derive(Debug, thiserror::Error)]\n#[error(\"x\")]\npub struct Unread {\n    #[source]\n    cause: toml::de::Error,\n}",
+            "atomos_error::error! { #[error(\"x\")]\n#[derive(Debug)]\npub struct Unread {\n    #[source]\n    cause: toml::de::Error,\n} }",
             &[(4, "toml::de::Error")],
         ),
         (
@@ -2134,15 +2144,15 @@ mod tests {
         // neither imported nor the crate's is foreign.
         (
             "use atomos_archive::tar;\nuse atomos_x::{a, b::{self, Closed}};\nuse atomos_cryptography::tls as secure;\n\
-             use self::inner::Fault;\nuse super::peer;\nuse std::io::{self, Read};\n#[derive(Debug, Error)]\npub enum Error {\n\
+             use self::inner::Fault;\nuse super::peer;\nuse std::io::{self, Read};\natomos_error::error! { #[derive(Debug)]\npub enum Error {\n\
              \x20   A(#[from] tar::Error),\n    B(#[source] a::Error),\n    C(#[source] b::Error),\n    D(#[from] Closed),\n\
-             \x20   E(#[from] secure::Error),\n    F(#[from] Fault),\n    G(#[from] peer::Refused),\n    H(#[source] io::Error),\n}",
+             \x20   E(#[from] secure::Error),\n    F(#[from] Fault),\n    G(#[from] peer::Refused),\n    H(#[source] io::Error),\n} }",
             &[],
         ),
         (
             "use base64::DecodeError as Undecoded;\nuse serde_json as json;\nuse openssl::error::{self as stack};\n\
-             #[derive(Debug, Error)]\npub enum Error {\n    A(#[source] Undecoded),\n    B(#[from] json::Error),\n\
-             \x20   C(#[from] stack::ErrorStack),\n    D(#[from] tar::Error),\n}",
+             atomos_error::error! { #[derive(Debug)]\npub enum Error {\n    A(#[source] Undecoded),\n    B(#[from] json::Error),\n\
+             \x20   C(#[from] stack::ErrorStack),\n    D(#[from] tar::Error),\n} }",
             &[
                 (6, "Undecoded"),
                 (7, "json::Error"),
@@ -2150,19 +2160,18 @@ mod tests {
                 (9, "tar::Error"),
             ],
         ),
-        // thiserror's Error is a derive macro: the crate's own Error keeps
-        // its name.
+        // The error type of atomos_error, imported, is atomos's own.
         (
-            "use thiserror::Error;\n#[derive(Debug, Error)]\npub enum Outer {\n    Inner(#[from] Error),\n}",
+            "use atomos_error::Error;\natomos_error::error! { #[derive(Debug)]\npub enum Outer {\n    Inner(#[from] Error),\n} }",
             &[],
         ),
         // A Box, an Arc, an Rc, an Option read as what it holds; a dyn is
         // none.
         (
-            "use atomos_cryptography::tls;\n#[derive(Debug, Error)]\npub enum Error {\n    A(#[from] Box<atomos_x::Error>),\n\
+            "use atomos_cryptography::tls;\natomos_error::error! { #[derive(Debug)]\npub enum Error {\n    A(#[from] Box<atomos_x::Error>),\n\
              \x20   B(#[source] std::sync::Arc<tls::Error>),\n    C(#[from] Rc<Option<Box<Unread>>>),\n\
              \x20   D(#[source] Box<base64::DecodeError>),\n\
-             \x20   E {\n        source: Option<Arc<dyn std::error::Error + Send + Sync>>,\n    },\n}",
+             \x20   E {\n        #[source] source: Option<Arc<dyn std::error::Error + Send + Sync>>,\n    },\n} }",
             &[
                 (7, "Box<base64::DecodeError>"),
                 (9, "Option<Arc<dyn std::error::Error+Send+Sync>>"),
@@ -2171,14 +2180,14 @@ mod tests {
         // An import of a name by itself, and two that import each other,
         // read to an end: what neither makes atomos's is foreign.
         (
-            "use tar::tar;\nuse a::b;\nuse b::a;\n#[derive(Debug, Error)]\npub enum Error {\n\
-             \x20   A(#[from] tar::Error),\n    B(#[source] a::Error),\n}",
+            "use tar::tar;\nuse a::b;\nuse b::a;\natomos_error::error! { #[derive(Debug)]\npub enum Error {\n\
+             \x20   A(#[from] tar::Error),\n    B(#[source] a::Error),\n} }",
             &[(6, "tar::Error"), (7, "a::Error")],
         ),
         // A visibility before a field's type or name is no part of the type.
         (
-            "#[derive(Debug, Error)]\n#[error(\"x\")]\npub struct Sessionless(#[source] pub atomos_peer::Refusal);\n\
-             #[derive(Debug, Error)]\n#[error(\"y\")]\npub struct Unread {\n    #[source]\n    pub(crate) cause: serde_json::Error,\n}",
+            "atomos_error::error! { #[error(\"x\")]\n#[derive(Debug)]\npub struct Sessionless(#[source] pub atomos_peer::Refusal); }\n\
+             atomos_error::error! { #[error(\"y\")]\n#[derive(Debug)]\npub struct Unread {\n    #[source]\n    pub(crate) cause: serde_json::Error,\n} }",
             &[(7, "serde_json::Error")],
         ),
     ];
@@ -2213,8 +2222,8 @@ mod tests {
             "pub(in crate::a) ",
         ] {
             let text = format!(
-                "#[derive(Debug, thiserror::Error)]\n#[error(\"x\")]\n{visibility}enum E {{\n    \
-                 A(#[from] base64::DecodeError),\n}}\n"
+                "atomos_error::error! {{ #[derive(Debug)]\n{visibility}enum E {{\n    #[error(\"x\")]\n    \
+                 A(#[from] base64::DecodeError),\n}} }}\n"
             );
             assert_eq!(
                 causes(&text),
@@ -2222,13 +2231,11 @@ mod tests {
                 "{visibility}"
             );
         }
-        // A derive on no item -- at a block's end, at the file's -- derives
-        // no error.
-        assert_eq!(
-            causes("mod m {\n    #[derive(Debug, thiserror::Error)]\n}\n"),
-            []
-        );
-        assert_eq!(causes("#[derive(Debug, thiserror::Error)]\n"), []);
+        // A derive on no item -- at a block's end, at the file's -- and a
+        // declaration of none derive no error.
+        assert_eq!(causes("mod m {\n    #[derive(Debug, Error)]\n}\n"), []);
+        assert_eq!(causes("#[derive(Debug, Error)]\n"), []);
+        assert_eq!(causes("atomos_error::error! {}\n"), []);
     }
 
     /// The crate's manifest every derivation case starts with.
@@ -2355,29 +2362,29 @@ mod tests {
             (
                 "crates/atomos-a/src/lib.rs",
                 "fn f() {\n    panic!(\"{error}\");\n    let x = format!(\"{error}\");\n    \
-                 let y = g().map_err(ToString::to_string);\n}\n#[derive(Debug, Error)]\n\
-                 pub enum Error {\n    Key(#[source] base64::DecodeError),\n}\n",
+                 let y = g().map_err(ToString::to_string);\n}\natomos_error::error! { #[derive(Debug)]\n\
+                 pub enum Error {\n    Key(#[source] base64::DecodeError),\n} }\n",
             ),
         ]);
         assert_eq!(
             found(&tree),
             [
                 "crates/atomos-a/src/lib.rs:2:12: reports the error error without the causes under \
-                 it: write it as atomos_error::said(&error) -- said(error.as_ref()) for anyhow's; a \
-                 String reason is bound as why (\u{a7}5d rule 16); in a journal's entry of a crate \
-                 that links GLib, by the GLib-aware atomos_desktop_kit::journal::said(&error) on \
+                 it: write it as atomos_error::said(&error) -- said(error.as_ref()) for the command \
+                 line's atomos_error::Error; a String reason is bound as why (\u{a7}5d rule 16); in \
+                 a journal's entry of a crate that links GLib, by the GLib-aware atomos_desktop_kit::journal::said(&error) on \
                  the desktop kit, else atomos_gstreamer::said(&error), which withhold GLib's text \
                  (\u{a7}12d)",
                 "crates/atomos-a/src/lib.rs:3:21: makes the error error text without the causes under \
-                 it: make it text with atomos_error::said(&error) -- said(error.as_ref()) for \
-                 anyhow's; a String reason is bound as why (\u{a7}5d rule 16); in a journal's entry \
+                 it: make it text with atomos_error::said(&error) -- said(error.as_ref()) for the \
+                 command line's atomos_error::Error; a String reason is bound as why (\u{a7}5d rule 16); in a journal's entry \
                  of a crate that links GLib, by the GLib-aware \
                  atomos_desktop_kit::journal::said(&error) on the desktop kit, else \
                  atomos_gstreamer::said(&error), which withhold GLib's text (\u{a7}12d)",
                 "crates/atomos-a/src/lib.rs:4:17: makes a Result's error text by ToString::to_string, \
                  without the causes under it: hand it a closure that answers \
-                 atomos_error::said(&error) -- said(error.as_ref()) for anyhow's; in a journal's \
-                 entry of a crate that links GLib, by the GLib-aware \
+                 atomos_error::said(&error) -- said(error.as_ref()) for the command line's \
+                 atomos_error::Error; in a journal's entry of a crate that links GLib, by the GLib-aware \
                  atomos_desktop_kit::journal::said(&error) on the desktop kit, else \
                  atomos_gstreamer::said(&error), which withhold GLib's text (\u{a7}12d)",
                 "crates/atomos-a/src/lib.rs:8:9: an error of a crate a secret passes through (it \

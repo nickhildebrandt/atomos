@@ -35,37 +35,39 @@ use crate::index::{Catalogue, Entry, Unread};
 use crate::manifest::Package;
 use crate::plan::Plan;
 
-/// Why the image is refused for its udisks.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The image is to hold udisks, which its configuration does not
-    /// install.
-    #[error(
-        "the image is to hold {UDISKS_PACKAGE} ({asked}), and the configuration's `packages` do \
-         not name it: udisks enters an image only by its own declaration, which lays its mount \
-         options and their claim with it (decision 0203) -- write `- {UDISKS_PACKAGE}` {}, or \
-         take out of the configuration what asks for it",
-        where_to_write(.packages.as_ref())
-    )]
-    Undeclared {
-        /// What asks for it: the packages that depend on it, the step that
-        /// installs it.
-        asked: String,
-        /// The line of the machine's file its `packages` list begins at,
-        /// where it has one: where the declaration is written.
-        packages: Option<u64>,
-    },
-    /// The image is to hold udisks beside polkit's daemon.
-    #[error(
-        "the image is to hold {UDISKS_PACKAGE} beside {POLKIT_PACKAGE} ({asked}): \
-         {UDISKS_BESIDE_POLKIT} -- take out of the configuration what asks for {POLKIT_PACKAGE}, \
-         or {UDISKS_PACKAGE}"
-    )]
-    BesidePolkit {
-        /// What asks for polkit's daemon: the packages that depend on it,
-        /// the step that installs it.
-        asked: String,
-    },
+atomos_error::error! {
+    /// Why the image is refused for its udisks.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The image is to hold udisks, which its configuration does not
+        /// install.
+        #[error(
+            "the image is to hold {UDISKS_PACKAGE} ({asked}), and the configuration's `packages` do \
+             not name it: udisks enters an image only by its own declaration, which lays its mount \
+             options and their claim with it (decision 0203) -- write `- {UDISKS_PACKAGE}` {}, or \
+             take out of the configuration what asks for it",
+            where_to_write(packages.as_ref())
+        )]
+        Undeclared {
+            /// What asks for it: the packages that depend on it, the step that
+            /// installs it.
+            asked: String,
+            /// The line of the machine's file its `packages` list begins at,
+            /// where it has one: where the declaration is written.
+            packages: Option<u64>,
+        },
+        /// The image is to hold udisks beside polkit's daemon.
+        #[error(
+            "the image is to hold {UDISKS_PACKAGE} beside {POLKIT_PACKAGE} ({asked}): \
+             {UDISKS_BESIDE_POLKIT} -- take out of the configuration what asks for {POLKIT_PACKAGE}, \
+             or {UDISKS_PACKAGE}"
+        )]
+        BesidePolkit {
+            /// What asks for polkit's daemon: the packages that depend on it,
+            /// the step that installs it.
+            asked: String,
+        },
+    }
 }
 
 /// Where the declaration goes: into the `packages` list at its line, or a

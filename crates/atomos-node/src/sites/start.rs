@@ -285,55 +285,57 @@ impl Founding {
     }
 }
 
-/// Why the founding call was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Unfounded {
-    /// The member has data, or was founded already.
-    #[error(
-        "the group is founded only once: this member holds {0} -- persistent state decides, and a \
-         member only joins"
-    )]
-    Founded(&'static str),
-    /// The founding names another machine.
-    #[error("the founding names {on}: it is made on that machine, never on {here}")]
-    Elsewhere {
-        /// The machine it names.
-        on: String,
-        /// This one.
-        here: String,
-    },
-    /// The voter set is not one seat's machine a site, the machine founded
-    /// on among them.
-    #[error("the founded voter set {0}")]
-    Voters(String),
-    /// Another seat answers as a member of a group -- with a leader or
-    /// waiting for its majority alike: the group lives, and a founding
-    /// would make a second.
-    #[error(
-        "{0} answers as a member of a group: the group lives, and is never founded a second time \
-         -- a member only joins it"
-    )]
-    Living(String),
-    /// Another seat was not asked for a reason other than its being out of
-    /// reach: whether a group lives there is not known.
-    #[error(
-        "{name} was not asked whether a group lives there: {why} -- the founding waits until \
-         every other seat answers or is out of reach"
-    )]
-    Unasked {
-        /// The seat's machine.
-        name: String,
-        /// Why.
-        why: String,
-    },
-    /// Its record was not written.
-    #[error("{path}: {why}")]
-    Unwritten {
-        /// Its path.
-        path: String,
-        /// Why.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why the founding call was refused.
+    #[derive(Debug)]
+    pub enum Unfounded {
+        /// The member has data, or was founded already.
+        #[error(
+            "the group is founded only once: this member holds {0} -- persistent state decides, and a \
+             member only joins"
+        )]
+        Founded(&'static str),
+        /// The founding names another machine.
+        #[error("the founding names {on}: it is made on that machine, never on {here}")]
+        Elsewhere {
+            /// The machine it names.
+            on: String,
+            /// This one.
+            here: String,
+        },
+        /// The voter set is not one seat's machine a site, the machine founded
+        /// on among them.
+        #[error("the founded voter set {0}")]
+        Voters(String),
+        /// Another seat answers as a member of a group -- with a leader or
+        /// waiting for its majority alike: the group lives, and a founding
+        /// would make a second.
+        #[error(
+            "{0} answers as a member of a group: the group lives, and is never founded a second time \
+             -- a member only joins it"
+        )]
+        Living(String),
+        /// Another seat was not asked for a reason other than its being out of
+        /// reach: whether a group lives there is not known.
+        #[error(
+            "{name} was not asked whether a group lives there: {why} -- the founding waits until \
+             every other seat answers or is out of reach"
+        )]
+        Unasked {
+            /// The seat's machine.
+            name: String,
+            /// Why.
+            why: String,
+        },
+        /// Its record was not written.
+        #[error("{path}: {why}")]
+        Unwritten {
+            /// Its path.
+            path: String,
+            /// Why.
+            why: String,
+        },
+    }
 }
 
 /// Why `founding`'s voter set is not one the image's `settings` seat: a
@@ -421,30 +423,32 @@ pub fn found<V: Voters>(
     })
 }
 
-/// Why etcd does not start.
-#[derive(Debug, thiserror::Error)]
-pub enum Unstarted {
-    /// No other voter answered, or every one refused the change.
-    #[error(
-        "the member has no data and no founding, and no member of the group took it as a learner \
-         -- {0}: it starts once the group is founded or answers"
-    )]
-    Unjoined(String),
-    /// The group lists this member as one that started, or as a voter,
-    /// and its data are gone: taken again, it would vote on an empty log.
-    #[error(
-        "the group lists this member as {0}, and its data are gone: it starts again only once \
-         the group removed it and it is added anew (readmission), never on an empty log"
-    )]
-    Lost(&'static str),
-    /// The founding record was not taken away once the group was founded.
-    #[error("{path}: {why}")]
-    Unspent {
-        /// Its path.
-        path: String,
-        /// Why.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why etcd does not start.
+    #[derive(Debug)]
+    pub enum Unstarted {
+        /// No other voter answered, or every one refused the change.
+        #[error(
+            "the member has no data and no founding, and no member of the group took it as a learner \
+             -- {0}: it starts once the group is founded or answers"
+        )]
+        Unjoined(String),
+        /// The group lists this member as one that started, or as a voter,
+        /// and its data are gone: taken again, it would vote on an empty log.
+        #[error(
+            "the group lists this member as {0}, and its data are gone: it starts again only once \
+             the group removed it and it is added anew (readmission), never on an empty log"
+        )]
+        Lost(&'static str),
+        /// The founding record was not taken away once the group was founded.
+        #[error("{path}: {why}")]
+        Unspent {
+            /// Its path.
+            path: String,
+            /// Why.
+            why: String,
+        },
+    }
 }
 
 /// How the member whose data are in `state` starts, as the group answers
@@ -566,29 +570,31 @@ pub fn variables(settings: &Settings, how: &How, timing: Timing) -> Vec<Variable
     out
 }
 
-/// Why the start's variables were not laid for etcd's unit.
-#[derive(Debug, thiserror::Error)]
-pub enum Unlaid {
-    /// A value is not what etcd's flag of the variable takes: nothing is
-    /// written, and etcd's unit does not start.
-    #[error(
-        "{name} would be {value:?}, which is not what etcd's flag of it takes: nothing is written, \
-         and etcd does not start"
-    )]
-    Untyped {
-        /// The variable.
-        name: &'static str,
-        /// What it would have been.
-        value: String,
-    },
-    /// The file could not be taken away or written.
-    #[error("{path} could not be laid: {why}")]
-    Unwritten {
-        /// Its path.
-        path: String,
-        /// Why.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why the start's variables were not laid for etcd's unit.
+    #[derive(Debug)]
+    pub enum Unlaid {
+        /// A value is not what etcd's flag of the variable takes: nothing is
+        /// written, and etcd's unit does not start.
+        #[error(
+            "{name} would be {value:?}, which is not what etcd's flag of it takes: nothing is written, \
+             and etcd does not start"
+        )]
+        Untyped {
+            /// The variable.
+            name: &'static str,
+            /// What it would have been.
+            value: String,
+        },
+        /// The file could not be taken away or written.
+        #[error("{path} could not be laid: {why}")]
+        Unwritten {
+            /// Its path.
+            path: String,
+            /// Why.
+            why: String,
+        },
+    }
 }
 
 /// The start a decision before this one left at `path` taken away, as the

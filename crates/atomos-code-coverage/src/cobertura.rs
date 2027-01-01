@@ -36,15 +36,17 @@ use std::fmt::Write as _;
 
 use crate::{Coverage, File};
 
-/// Why a coverage cannot be written as Cobertura's XML: a path, a
-/// function's name or the version holding a character XML 1.0 cannot hold.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what} {text:?} holds a character XML 1.0 cannot hold")]
-pub struct Unwritable {
-    /// What the text names: a source file, a function or the version.
-    pub what: &'static str,
-    /// The text.
-    pub text: String,
+atomos_error::error! {
+    /// Why a coverage cannot be written as Cobertura's XML: a path, a
+    /// function's name or the version holding a character XML 1.0 cannot hold.
+    #[error("{what} {text:?} holds a character XML 1.0 cannot hold")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unwritable {
+        /// What the text names: a source file, a function or the version.
+        pub what: &'static str,
+        /// The text.
+        pub text: String,
+    }
 }
 
 /// `coverage` as Cobertura's XML, ended by a newline: `version` the

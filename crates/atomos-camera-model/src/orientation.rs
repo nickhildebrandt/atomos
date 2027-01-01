@@ -69,12 +69,14 @@ impl Rotation {
     }
 }
 
-/// A rotation libcamera does not write.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{written} is no rotation of a camera: libcamera writes 0, 90, 180 or 270")]
-pub struct Error {
-    /// The rotation as it was written.
-    pub written: String,
+atomos_error::error! {
+    /// A rotation libcamera does not write.
+    #[error("{written} is no rotation of a camera: libcamera writes 0, 90, 180 or 270")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The rotation as it was written.
+        pub written: String,
+    }
 }
 
 impl FromStr for Rotation {

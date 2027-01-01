@@ -47,24 +47,26 @@ pub struct Summary {
     pub ended: Option<Timestamp>,
 }
 
-/// What makes a text no outcomes of a run.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Misread {
-    /// No JSON of outcomes, from where its reader stopped: its line and
-    /// column, never the text, which a value of the results could hold
-    /// (§6) -- `atomos-json`'s message quotes what it was handed.
-    #[error(
-        "the text is no outcomes of cargo-mutants: out of form at line {line}, column {column}"
-    )]
-    Form {
-        /// The line, from one.
-        line: usize,
-        /// The column, from one.
-        column: usize,
-    },
-    /// Outcomes without the baseline's.
-    #[error("the outcomes hold none of the baseline")]
-    NoBaseline,
+atomos_error::error! {
+    /// What makes a text no outcomes of a run.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Misread {
+        /// No JSON of outcomes, from where its reader stopped: its line and
+        /// column, never the text, which a value of the results could hold
+        /// (§6) -- `atomos-json`'s message quotes what it was handed.
+        #[error(
+            "the text is no outcomes of cargo-mutants: out of form at line {line}, column {column}"
+        )]
+        Form {
+            /// The line, from one.
+            line: usize,
+            /// The column, from one.
+            column: usize,
+        },
+        /// Outcomes without the baseline's.
+        #[error("the outcomes hold none of the baseline")]
+        NoBaseline,
+    }
 }
 
 /// How the baseline of the run whose `outcomes.json` is `text` ended, and

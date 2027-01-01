@@ -63,41 +63,43 @@ pub enum Claim<'a> {
     BusName(&'a str),
 }
 
-/// Why a subject or its details do not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not `(sa{sv})`.
-    #[error("the subject is no (sa{{sv}})")]
-    Shape,
-    /// A kind the authority does not resolve.
-    #[error(
-        "the subject's kind {0:?} is none the authority resolves: unix-process and system-bus-name are"
-    )]
-    Kind(String),
-    /// A field of a known name and another type.
-    #[error("the subject's field {0} is not of its type")]
-    Field(&'static str),
-    /// A process named neither by a pidfd nor by its pid and its start
-    /// time.
-    #[error("the subject names its process neither by a pidfd nor by its pid and start time")]
-    Unnamed,
-    /// A bus name that is no unique name.
-    #[error("the subject's bus name {0:?} is no unique name")]
-    BusName(String),
-    /// Details that are no `a{ss}`.
-    #[error("the details are no a{{ss}}")]
-    Details,
-    /// More details than [`DETAILS`], a key longer than [`KEY`], a value
-    /// longer than [`VALUE`], or more than [`TOTAL`] bytes.
-    #[error("the details are larger than an authority takes")]
-    Large,
-    /// A key given twice.
-    #[error("the details give {0:?} twice")]
-    Repeated(String),
-    /// A subject's field given twice, which the two readings of it could
-    /// take apart.
-    #[error("the subject gives its field {0:?} twice")]
-    Twice(String),
+atomos_error::error! {
+    /// Why a subject or its details do not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Not `(sa{sv})`.
+        #[error("the subject is no (sa{{sv}})")]
+        Shape,
+        /// A kind the authority does not resolve.
+        #[error(
+            "the subject's kind {0:?} is none the authority resolves: unix-process and system-bus-name are"
+        )]
+        Kind(String),
+        /// A field of a known name and another type.
+        #[error("the subject's field {0} is not of its type")]
+        Field(&'static str),
+        /// A process named neither by a pidfd nor by its pid and its start
+        /// time.
+        #[error("the subject names its process neither by a pidfd nor by its pid and start time")]
+        Unnamed,
+        /// A bus name that is no unique name.
+        #[error("the subject's bus name {0:?} is no unique name")]
+        BusName(String),
+        /// Details that are no `a{ss}`.
+        #[error("the details are no a{{ss}}")]
+        Details,
+        /// More details than [`DETAILS`], a key longer than [`KEY`], a value
+        /// longer than [`VALUE`], or more than [`TOTAL`] bytes.
+        #[error("the details are larger than an authority takes")]
+        Large,
+        /// A key given twice.
+        #[error("the details give {0:?} twice")]
+        Repeated(String),
+        /// A subject's field given twice, which the two readings of it could
+        /// take apart.
+        #[error("the subject gives its field {0:?} twice")]
+        Twice(String),
+    }
 }
 
 /// The most characters of a caller's text an error repeats.

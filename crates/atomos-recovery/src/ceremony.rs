@@ -124,34 +124,36 @@ impl std::fmt::Display for Abandonment {
     }
 }
 
-/// A wrong confirmation, and what to do about it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Mistake {
-    /// The ceremony asks for no confirmation now.
-    #[error("no confirmation is asked for now: the words are written first")]
-    NotAsked,
-    /// So many words were typed where others were asked for.
-    #[error("{asked} words are asked for, and {typed} were typed")]
-    Count {
-        /// How many were asked for.
-        asked: usize,
-        /// How many were typed.
-        typed: usize,
-    },
-    /// The word at this position is not the code's.
-    #[error(
-        "word {position} on your paper is not the code's: compare it with the words shown and correct it"
-    )]
-    Word {
-        /// Its position, from one.
-        position: usize,
-    },
-    /// The words typed are another code.
-    #[error("the words typed are not the code shown: compare them with the words shown")]
-    Other,
-    /// The words typed are no code at all.
-    #[error("{0}")]
-    Unread(Refusal),
+atomos_error::error! {
+    /// A wrong confirmation, and what to do about it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Mistake {
+        /// The ceremony asks for no confirmation now.
+        #[error("no confirmation is asked for now: the words are written first")]
+        NotAsked,
+        /// So many words were typed where others were asked for.
+        #[error("{asked} words are asked for, and {typed} were typed")]
+        Count {
+            /// How many were asked for.
+            asked: usize,
+            /// How many were typed.
+            typed: usize,
+        },
+        /// The word at this position is not the code's.
+        #[error(
+            "word {position} on your paper is not the code's: compare it with the words shown and correct it"
+        )]
+        Word {
+            /// Its position, from one.
+            position: usize,
+        },
+        /// The words typed are another code.
+        #[error("the words typed are not the code shown: compare them with the words shown")]
+        Other,
+        /// The words typed are no code at all.
+        #[error("{0}")]
+        Unread(Refusal),
+    }
 }
 
 /// What a confirmation came to.

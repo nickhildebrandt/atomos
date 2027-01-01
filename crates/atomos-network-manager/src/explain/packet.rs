@@ -178,46 +178,48 @@ pub struct Fate {
     pub assuming: Vec<String>,
 }
 
-/// Why a packet cannot be explained.
-#[derive(Debug, thiserror::Error)]
-pub enum Unexplained {
-    /// The image carries no ruleset.
-    #[error("the image carries no ruleset at {}", .0.display())]
-    NoRuleset(PathBuf),
-    /// A file of the ruleset could not be read.
-    #[error("{} cannot be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// The ruleset does not read.
-    #[error("the ruleset does not read")]
-    Unreadable(#[source] rules::Error),
-    /// A file the ruleset includes after its tables, which fills its sets,
-    /// does not read.
-    #[error("{}, which the ruleset includes after its tables, does not read", path.display())]
-    Filling {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: rules::Error,
-    },
-    /// A file the ruleset includes by a pattern of a form the explanation
-    /// does not expand: every one but `<directory>/*<ending>`, the one form
-    /// atomos writes.
-    #[error("the ruleset includes {0}, a pattern the explanation does not expand")]
-    Pattern(String),
-    /// The ruleset cannot be evaluated.
-    #[error("the ruleset cannot be evaluated")]
-    Unmodelled(#[source] evaluation::Unmodelled),
-    /// A packet the machine takes in -- to one of its own addresses, a
-    /// broadcast or a multicast group --, said to leave by an interface.
-    #[error("a packet to {0} is the machine's to take in, and leaves by no interface")]
-    Addressed(Ipv4Addr),
+atomos_error::error! {
+    /// Why a packet cannot be explained.
+    #[derive(Debug)]
+    pub enum Unexplained {
+        /// The image carries no ruleset.
+        #[error("the image carries no ruleset at {}", .0.display())]
+        NoRuleset(PathBuf),
+        /// A file of the ruleset could not be read.
+        #[error("{} cannot be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// The ruleset does not read.
+        #[error("the ruleset does not read")]
+        Unreadable(#[source] rules::Error),
+        /// A file the ruleset includes after its tables, which fills its sets,
+        /// does not read.
+        #[error("{}, which the ruleset includes after its tables, does not read", path.display())]
+        Filling {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: rules::Error,
+        },
+        /// A file the ruleset includes by a pattern of a form the explanation
+        /// does not expand: every one but `<directory>/*<ending>`, the one form
+        /// atomos writes.
+        #[error("the ruleset includes {0}, a pattern the explanation does not expand")]
+        Pattern(String),
+        /// The ruleset cannot be evaluated.
+        #[error("the ruleset cannot be evaluated")]
+        Unmodelled(#[source] evaluation::Unmodelled),
+        /// A packet the machine takes in -- to one of its own addresses, a
+        /// broadcast or a multicast group --, said to leave by an interface.
+        #[error("a packet to {0} is the machine's to take in, and leaves by no interface")]
+        Addressed(Ipv4Addr),
+    }
 }
 
 /// The version's ruleset, as the image carries it: the file, and the text

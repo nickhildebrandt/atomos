@@ -62,58 +62,60 @@ const SEALED_WHAT: &str = "the sealed seed, 60 bytes in base64 without padding";
 /// that no other seal of atomos's is one of a seed.
 const SEALED_AS: &[u8] = b"atomos administrator seed sealed\n";
 
-/// Why a seed file was not read, made or opened.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not a seed file's form: said at its line.
-    #[error("line {line} of the seed file is not what a seed file has there: {what}")]
-    Damaged {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected.
-        what: &'static str,
-    },
-    /// Longer than any seed file.
-    #[error("a seed file is at most {LONGEST} bytes, and this one is {bytes}: it is not read")]
-    Long {
-        /// How long it is.
-        bytes: usize,
-    },
-    /// A cost below the floor.
-    #[error(
-        "the seed file asks Argon2id for m={}, t={}, p={}, below the floor of m={}, t={}, \
-         p={}: a seed under it is one a stolen file gives up, so it is refused (decision 0001)",
-        asked.memory(), asked.passes(), asked.lanes(),
-        Cost::FLOOR.memory(), Cost::FLOOR.passes(), Cost::FLOOR.lanes()
-    )]
-    Weak {
-        /// What the file asks for.
-        asked: Cost,
-    },
-    /// A cost above the ceiling.
-    #[error(
-        "the seed file asks Argon2id for m={}, t={}, p={}, above the most atomos derives with, \
-         m={}, t={}, p={}: it is refused before any derivation runs, so that a rewritten file \
-         holds nothing for hours",
-        asked.memory(), asked.passes(), asked.lanes(),
-        Cost::CEILING.memory(), Cost::CEILING.passes(), Cost::CEILING.lanes()
-    )]
-    Excessive {
-        /// What the file asks for.
-        asked: Cost,
-    },
-    /// The passphrase does not open it, or the file was changed.
-    #[error(
-        "this passphrase does not open the seed file. Whether the passphrase or the file is \
-         wrong, the file cannot tell"
-    )]
-    Passphrase,
-    /// The machine could not do something this needs.
-    #[error("{what}")]
-    Unusable {
-        /// What it could not do.
-        what: String,
-    },
+atomos_error::error! {
+    /// Why a seed file was not read, made or opened.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not a seed file's form: said at its line.
+        #[error("line {line} of the seed file is not what a seed file has there: {what}")]
+        Damaged {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected.
+            what: &'static str,
+        },
+        /// Longer than any seed file.
+        #[error("a seed file is at most {LONGEST} bytes, and this one is {bytes}: it is not read")]
+        Long {
+            /// How long it is.
+            bytes: usize,
+        },
+        /// A cost below the floor.
+        #[error(
+            "the seed file asks Argon2id for m={}, t={}, p={}, below the floor of m={}, t={}, \
+             p={}: a seed under it is one a stolen file gives up, so it is refused (decision 0001)",
+            asked.memory(), asked.passes(), asked.lanes(),
+            Cost::FLOOR.memory(), Cost::FLOOR.passes(), Cost::FLOOR.lanes()
+        )]
+        Weak {
+            /// What the file asks for.
+            asked: Cost,
+        },
+        /// A cost above the ceiling.
+        #[error(
+            "the seed file asks Argon2id for m={}, t={}, p={}, above the most atomos derives with, \
+             m={}, t={}, p={}: it is refused before any derivation runs, so that a rewritten file \
+             holds nothing for hours",
+            asked.memory(), asked.passes(), asked.lanes(),
+            Cost::CEILING.memory(), Cost::CEILING.passes(), Cost::CEILING.lanes()
+        )]
+        Excessive {
+            /// What the file asks for.
+            asked: Cost,
+        },
+        /// The passphrase does not open it, or the file was changed.
+        #[error(
+            "this passphrase does not open the seed file. Whether the passphrase or the file is \
+             wrong, the file cannot tell"
+        )]
+        Passphrase,
+        /// The machine could not do something this needs.
+        #[error("{what}")]
+        Unusable {
+            /// What it could not do.
+            what: String,
+        },
+    }
 }
 
 /// An administrator's seed, open: never printed, wiped when it goes.

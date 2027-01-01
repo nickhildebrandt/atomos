@@ -15,7 +15,7 @@
 //!   optional `[key:]` columns, its figure, and a debt's and a grant's
 //!   columns, which a form of named columns alone cannot read.
 //!
-//! A leaf, on `thiserror` alone.
+//! A leaf, on `atomos-error` alone.
 //!
 //! A reader declares its table's form once, reads each row into its own
 //! row type, and refuses a line by the line it is on:

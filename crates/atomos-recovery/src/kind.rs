@@ -83,24 +83,28 @@ pub trait Kind: sealed::Sealed + Sized + 'static {
     }
 }
 
-/// A code shown where its kind is never shown.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{kind} is never shown on {surface}")]
-pub struct Unshown {
-    /// The kind.
-    pub kind: KindName,
-    /// Where it was to be shown.
-    pub surface: Surface,
+atomos_error::error! {
+    /// A code shown where its kind is never shown.
+    #[error("{kind} is never shown on {surface}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unshown {
+        /// The kind.
+        pub kind: KindName,
+        /// Where it was to be shown.
+        pub surface: Surface,
+    }
 }
 
-/// A code printed in a way its kind never is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{kind} never reaches paper by {print}")]
-pub struct Unprinted {
-    /// The kind.
-    pub kind: KindName,
-    /// How it was to be printed.
-    pub print: Print,
+atomos_error::error! {
+    /// A code printed in a way its kind never is.
+    #[error("{kind} never reaches paper by {print}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unprinted {
+        /// The kind.
+        pub kind: KindName,
+        /// How it was to be printed.
+        pub print: Print,
+    }
 }
 
 /// The kind of a recovery code, as a value.

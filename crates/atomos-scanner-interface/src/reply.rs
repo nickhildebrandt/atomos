@@ -54,19 +54,30 @@ pub fn scan(request: &Request) -> Call {
     call
 }
 
-/// A reply the app cannot take.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The service refused.
-    #[error("the scan service refused the call")]
-    Refused(Refusal),
-    /// The reply breaks the interface: `field` is missing or not of its
-    /// type.
-    #[error("the scan service's reply has no valid {field}")]
-    Malformed {
-        /// The field.
-        field: &'static str,
-    },
+atomos_error::error! {
+    /// A reply the app cannot take.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The service refused.
+        Refused(Refusal),
+        /// The reply breaks the interface: `field` is missing or not of its
+        /// type.
+        Malformed {
+            /// The field.
+            field: &'static str,
+        },
+    }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Refused(..) => formatter.write_str("the scan service refused the call"),
+            Self::Malformed { field } => {
+                write!(formatter, "the scan service's reply has no valid {field}")
+            }
+        }
+    }
 }
 
 /// The scanners a `ListScanners` reply names.

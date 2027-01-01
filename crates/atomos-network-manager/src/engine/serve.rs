@@ -96,24 +96,26 @@ pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: 
     ));
 }
 
-/// Why an engine has no call to serve.
-#[derive(Debug, thiserror::Error)]
-enum Unserved {
-    /// A reply came where the call was awaited.
-    #[error("a reply came where the reconciler's call was awaited")]
-    Reply,
-    /// The call cannot be served; the reconciler was answered why.
-    #[error("the reconciler's call is refused")]
-    Refused(#[source] Failure),
-    /// None came in time.
-    #[error("no call came within {CALL_WAITED:?}")]
-    Late,
-    /// The connection ended first.
-    #[error("the connection ended before a call")]
-    Ended,
-    /// The connection failed.
-    #[error("the connection failed")]
-    Connection(#[source] atomos_varlink::connection::Error),
+atomos_error::error! {
+    /// Why an engine has no call to serve.
+    #[derive(Debug)]
+    enum Unserved {
+        /// A reply came where the call was awaited.
+        #[error("a reply came where the reconciler's call was awaited")]
+        Reply,
+        /// The call cannot be served; the reconciler was answered why.
+        #[error("the reconciler's call is refused")]
+        Refused(#[source] Failure),
+        /// None came in time.
+        #[error("no call came within {CALL_WAITED:?}")]
+        Late,
+        /// The connection ended first.
+        #[error("the connection ended before a call")]
+        Ended,
+        /// The connection failed.
+        #[error("the connection failed")]
+        Connection(#[source] atomos_varlink::connection::Error),
+    }
 }
 
 /// The call read from `connection` within [`CALL_WAITED`], with its
@@ -251,21 +253,23 @@ pub fn serve(connection: OwnedFd, journal: &mut dyn atomos_journal::Journal) -> 
     })
 }
 
-/// Why a line cannot be dialled: what its call is refused for.
-#[derive(Debug, thiserror::Error)]
-enum Undialled {
-    /// Its password could not be read from the engine's credentials.
-    #[error("the line's password cannot be read")]
-    Password(#[source] atomos_secret::credential::Error),
-    /// The client refuses its settings.
-    #[error("the line cannot be dialled")]
-    Settings(#[source] atomos_network_pppoe::Error),
-    /// No descriptor came at the unit's slot.
-    #[error("the line's unit was not handed over")]
-    NoUnit,
-    /// What came at the unit's slot is no PPP unit.
-    #[error("the descriptor of the slot unit is no PPP unit")]
-    NotAUnit(#[source] Errno),
+atomos_error::error! {
+    /// Why a line cannot be dialled: what its call is refused for.
+    #[derive(Debug)]
+    enum Undialled {
+        /// Its password could not be read from the engine's credentials.
+        #[error("the line's password cannot be read")]
+        Password(#[source] atomos_secret::credential::Error),
+        /// The client refuses its settings.
+        #[error("the line cannot be dialled")]
+        Settings(#[source] atomos_network_pppoe::Error),
+        /// No descriptor came at the unit's slot.
+        #[error("the line's unit was not handed over")]
+        NoUnit,
+        /// What came at the unit's slot is no PPP unit.
+        #[error("the descriptor of the slot unit is no PPP unit")]
+        NotAUnit(#[source] Errno),
+    }
 }
 
 /// The unit handed at its slot, taken from `slots` as the unit it is.

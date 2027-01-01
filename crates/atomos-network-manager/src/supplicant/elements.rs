@@ -61,30 +61,32 @@ const PROTECTION_REQUIRED: u16 = 1 << 6;
 /// The RSN extension's bit: SAE hash-to-element.
 const HASH_TO_ELEMENT: u8 = 1 << 5;
 
-/// Why an announcement was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An element whose length runs past the announcement's end.
-    #[error("element {id} at byte {at} is {length} bytes long, past the announcement's end")]
-    Truncated {
-        /// Its identifier.
-        id: u8,
-        /// Where it starts.
-        at: usize,
-        /// The length it claims.
-        length: usize,
-    },
-    /// An element of a kind atomos reads that breaks that kind's grammar.
-    #[error("the {element} breaks its grammar: {why}")]
-    Malformed {
-        /// Which element.
-        element: &'static str,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// An element of a kind that may come once, twice.
-    #[error("the {0} comes twice")]
-    Twice(&'static str),
+atomos_error::error! {
+    /// Why an announcement was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An element whose length runs past the announcement's end.
+        #[error("element {id} at byte {at} is {length} bytes long, past the announcement's end")]
+        Truncated {
+            /// Its identifier.
+            id: u8,
+            /// Where it starts.
+            at: usize,
+            /// The length it claims.
+            length: usize,
+        },
+        /// An element of a kind atomos reads that breaks that kind's grammar.
+        #[error("the {element} breaks its grammar: {why}")]
+        Malformed {
+            /// Which element.
+            element: &'static str,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// An element of a kind that may come once, twice.
+        #[error("the {0} comes twice")]
+        Twice(&'static str),
+    }
 }
 
 /// A cipher suite (section 9.4.2.24.2, table 9-149).

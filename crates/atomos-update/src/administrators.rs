@@ -28,32 +28,34 @@ pub const FILE: &str = "etc/atomos/administrators";
 /// (decision 0097). A line, the key as OpenSSH writes it, after the header.
 pub const RECOVERY: &str = "etc/atomos/recovery";
 
-/// Why the list does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A line that is no administrator of the list.
-    #[error("line {line} is refused at its `{field}`")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// The field refused: [`Refused::field`] of `refused`.
-        field: Field,
-        /// What about it.
-        #[source]
-        refused: Refused,
-    },
-    /// The recovery key's file names no key, or more than one.
-    #[error(
-        "the recovery key the image carries is not one key as OpenSSH writes it, a line after \
-         the header"
-    )]
-    Recovery,
-    /// No administrator at all: nobody could sign an update.
-    #[error(
-        "the list carries no administrator, so no update can be signed under it: the project's \
-         file lists its administrators (decision 0057)"
-    )]
-    Nobody,
+atomos_error::error! {
+    /// Why the list does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A line that is no administrator of the list.
+        #[error("line {line} is refused at its `{field}`")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// The field refused: [`Refused::field`] of `refused`.
+            field: Field,
+            /// What about it.
+            #[source]
+            refused: Refused,
+        },
+        /// The recovery key's file names no key, or more than one.
+        #[error(
+            "the recovery key the image carries is not one key as OpenSSH writes it, a line after \
+             the header"
+        )]
+        Recovery,
+        /// No administrator at all: nobody could sign an update.
+        #[error(
+            "the list carries no administrator, so no update can be signed under it: the project's \
+             file lists its administrators (decision 0057)"
+        )]
+        Nobody,
+    }
 }
 
 /// A field of an administrator's line, by the name the line's grammar and
@@ -81,58 +83,60 @@ impl std::fmt::Display for Field {
     }
 }
 
-/// Why a line is no administrator of the list: each refusal of one field,
-/// [`Refused::field`].
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The line ends before the field.
-    #[error(
-        "the line ends before it: a line is the name, the day the key was made, the day it \
-         expires and the key, a single space between each"
-    )]
-    Missing {
-        /// The first field the line lacks.
-        field: Field,
-    },
-    /// Not a name of the project's.
-    #[error(
-        "{written:?} is not a name of the project's: lowercase letters, digits and hyphens, a \
-         letter first, no hyphen last, 63 at most"
-    )]
-    Name {
-        /// What stands there.
-        written: String,
-    },
-    /// A name an earlier line lists.
-    #[error("{name} is listed on line {first} already: each administrator is listed once")]
-    NamedTwice {
-        /// The name.
-        name: String,
-        /// The line that lists it first.
-        first: usize,
-    },
-    /// The day the key was made, which is no day of the calendar.
-    #[error(transparent)]
-    Created(administrator::Error),
-    /// The day the key expires, which is no day of the calendar.
-    #[error(transparent)]
-    Expires(administrator::Error),
-    /// Days no key has ([`Administrator::bounded`]): an expiry on or before
-    /// the day the key was made, or more than a year after it.
-    #[error(transparent)]
-    Days(administrator::Error),
-    /// Not an administrator's key.
-    #[error(transparent)]
-    Key(administrator::Error),
-    /// A key in another form than the one OpenSSH writes.
-    #[error("the key is not written as OpenSSH writes it: `ssh-ed25519 <base64>`, alone")]
-    KeyForm,
-    /// A key an earlier line lists.
-    #[error("the key is listed on line {first} already: a key is one person's")]
-    KeyTwice {
-        /// The line that lists it first.
-        first: usize,
-    },
+atomos_error::error! {
+    /// Why a line is no administrator of the list: each refusal of one field,
+    /// [`Refused::field`].
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The line ends before the field.
+        #[error(
+            "the line ends before it: a line is the name, the day the key was made, the day it \
+             expires and the key, a single space between each"
+        )]
+        Missing {
+            /// The first field the line lacks.
+            field: Field,
+        },
+        /// Not a name of the project's.
+        #[error(
+            "{written:?} is not a name of the project's: lowercase letters, digits and hyphens, a \
+             letter first, no hyphen last, 63 at most"
+        )]
+        Name {
+            /// What stands there.
+            written: String,
+        },
+        /// A name an earlier line lists.
+        #[error("{name} is listed on line {first} already: each administrator is listed once")]
+        NamedTwice {
+            /// The name.
+            name: String,
+            /// The line that lists it first.
+            first: usize,
+        },
+        /// The day the key was made, which is no day of the calendar.
+        #[error(transparent)]
+        Created(administrator::Error),
+        /// The day the key expires, which is no day of the calendar.
+        #[error(transparent)]
+        Expires(administrator::Error),
+        /// Days no key has ([`Administrator::bounded`]): an expiry on or before
+        /// the day the key was made, or more than a year after it.
+        #[error(transparent)]
+        Days(administrator::Error),
+        /// Not an administrator's key.
+        #[error(transparent)]
+        Key(administrator::Error),
+        /// A key in another form than the one OpenSSH writes.
+        #[error("the key is not written as OpenSSH writes it: `ssh-ed25519 <base64>`, alone")]
+        KeyForm,
+        /// A key an earlier line lists.
+        #[error("the key is listed on line {first} already: a key is one person's")]
+        KeyTwice {
+            /// The line that lists it first.
+            first: usize,
+        },
+    }
 }
 
 impl Refused {

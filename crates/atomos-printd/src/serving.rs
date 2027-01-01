@@ -119,21 +119,23 @@ struct Open {
 /// or all users no account names, together.
 type Holder = Option<u32>;
 
-/// Why a connection is not answered.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-enum Crowded {
-    /// The service answers [`CONNECTIONS`] already.
-    #[error("{CONNECTIONS} connections are answered already")]
-    Service,
-    /// The user's programs hold [`CONNECTIONS_A_USER`] already.
-    #[error("the user {0}'s programs hold {CONNECTIONS_A_USER} connections already")]
-    User(u32),
-    /// The users no account names hold [`CONNECTIONS_A_USER`] already.
-    #[error("users no account names hold {CONNECTIONS_A_USER} connections already")]
-    Unnamed,
-    /// The kernel could not say who connected.
-    #[error("the kernel could not say who connected")]
-    Unknown,
+atomos_error::error! {
+    /// Why a connection is not answered.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Crowded {
+        /// The service answers [`CONNECTIONS`] already.
+        #[error("{CONNECTIONS} connections are answered already")]
+        Service,
+        /// The user's programs hold [`CONNECTIONS_A_USER`] already.
+        #[error("the user {0}'s programs hold {CONNECTIONS_A_USER} connections already")]
+        User(u32),
+        /// The users no account names hold [`CONNECTIONS_A_USER`] already.
+        #[error("users no account names hold {CONNECTIONS_A_USER} connections already")]
+        Unnamed,
+        /// The kernel could not say who connected.
+        #[error("the kernel could not say who connected")]
+        Unknown,
+    }
 }
 
 /// A connection of `user`, as the kernel named it and `accounts` name its

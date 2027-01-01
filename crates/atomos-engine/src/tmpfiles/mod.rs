@@ -484,89 +484,93 @@ impl Line {
     }
 }
 
-/// Why a line does not read as systemd reads it, at its number.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Refused {
-    /// The line's number, from 1.
-    pub line: usize,
-    /// Why.
-    pub why: Unread,
+atomos_error::error! {
+    /// Why a line does not read as systemd reads it, at its number.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refused {
+        /// The line's number, from 1.
+        pub line: usize,
+        /// Why.
+        pub why: Unread,
+    }
 }
 
-/// What of a line `parse_line` refuses.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// Its words do not split: a quote never closed, an escape systemd
-    /// does not decode.
-    #[error("{why}")]
-    Words {
-        /// Why, as the words' reader says it.
-        why: String,
-    },
-    /// Fewer than two fields.
-    #[error("a line names a type and a path at least")]
-    TooFewFields,
-    /// A type character systemd does not know.
-    #[error("{character:?} is no type systemd knows")]
-    Type {
-        /// The character.
-        character: char,
-    },
-    /// A modifier systemd does not know.
-    #[error("{action:?} holds a modifier systemd does not know")]
-    Modifier {
-        /// The type field.
-        action: String,
-    },
-    /// A modifier said twice.
-    #[error("{action:?} says a modifier twice")]
-    ModifierTwice {
-        /// The type field.
-        action: String,
-    },
-    /// No argument where the type needs one.
-    #[error("the type needs an argument")]
-    ArgumentMissing,
-    /// `~` with a type whose argument is never base64.
-    #[error("the type's argument is never base64 (~)")]
-    NeverBase64,
-    /// `$` with a type that is not purged.
-    #[error("the type is not purged ($)")]
-    NotPurged,
-    /// `?` with a type other than a link's.
-    #[error("only a link's line takes ?")]
-    TargetPresentOffLink,
-    /// A device's argument that is not its numbers.
-    #[error("a device's argument is its major and minor number")]
-    DeviceNumbers,
-    /// A path that is not absolute once its specifiers are resolved.
-    #[error("the path {written:?} is not absolute")]
-    NotAbsolute {
-        /// The path, as written.
-        written: String,
-    },
-    /// A specifier systemd does not know.
-    #[error("{word:?} holds a specifier systemd does not know")]
-    Specifier {
-        /// The word.
-        word: String,
-    },
-    /// A mode field that is no mode.
-    #[error("{field:?} is no mode")]
-    Mode {
-        /// The field.
-        field: String,
-    },
-    /// An age field that is no age.
-    #[error("{field:?} is no age")]
-    Age {
-        /// The field.
-        field: String,
-    },
-    /// `~` in the age of an `r` line.
-    #[error("an r line's age keeps no first level (~)")]
-    FirstLevelOnRemove,
+atomos_error::error! {
+    /// What of a line `parse_line` refuses.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// Its words do not split: a quote never closed, an escape systemd
+        /// does not decode.
+        #[error("{why}")]
+        Words {
+            /// Why, as the words' reader says it.
+            why: String,
+        },
+        /// Fewer than two fields.
+        #[error("a line names a type and a path at least")]
+        TooFewFields,
+        /// A type character systemd does not know.
+        #[error("{character:?} is no type systemd knows")]
+        Type {
+            /// The character.
+            character: char,
+        },
+        /// A modifier systemd does not know.
+        #[error("{action:?} holds a modifier systemd does not know")]
+        Modifier {
+            /// The type field.
+            action: String,
+        },
+        /// A modifier said twice.
+        #[error("{action:?} says a modifier twice")]
+        ModifierTwice {
+            /// The type field.
+            action: String,
+        },
+        /// No argument where the type needs one.
+        #[error("the type needs an argument")]
+        ArgumentMissing,
+        /// `~` with a type whose argument is never base64.
+        #[error("the type's argument is never base64 (~)")]
+        NeverBase64,
+        /// `$` with a type that is not purged.
+        #[error("the type is not purged ($)")]
+        NotPurged,
+        /// `?` with a type other than a link's.
+        #[error("only a link's line takes ?")]
+        TargetPresentOffLink,
+        /// A device's argument that is not its numbers.
+        #[error("a device's argument is its major and minor number")]
+        DeviceNumbers,
+        /// A path that is not absolute once its specifiers are resolved.
+        #[error("the path {written:?} is not absolute")]
+        NotAbsolute {
+            /// The path, as written.
+            written: String,
+        },
+        /// A specifier systemd does not know.
+        #[error("{word:?} holds a specifier systemd does not know")]
+        Specifier {
+            /// The word.
+            word: String,
+        },
+        /// A mode field that is no mode.
+        #[error("{field:?} is no mode")]
+        Mode {
+            /// The field.
+            field: String,
+        },
+        /// An age field that is no age.
+        #[error("{field:?} is no age")]
+        Age {
+            /// The field.
+            field: String,
+        },
+        /// `~` in the age of an `r` line.
+        #[error("an r line's age keeps no first level (~)")]
+        FirstLevelOnRemove,
+    }
 }
 
 /// Every line of `text`, a `tmpfiles.d` file of `manager`'s, as its

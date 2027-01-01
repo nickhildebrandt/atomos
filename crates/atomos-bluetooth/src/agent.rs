@@ -68,28 +68,30 @@ pub const REJECTED: ReverseDomainName =
 /// The highest passkey: six decimal digits.
 pub const HIGHEST_PASSKEY: u32 = 999_999;
 
-/// Why a call could not be answered.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The answer could not be made.
-    #[error("the agent's answer could not be made")]
-    Message(#[from] atomos_dbus::message::Error),
-    /// An answer, and no question to answer.
-    #[error("the person answered, and nothing was asked")]
-    Unasked,
-    /// An answer of another kind than the question asks, or a comparison
-    /// confirmed with other digits than the ones it shows.
-    #[error("the answer does not answer the question asked")]
-    Unanswerable,
-    /// An answer to another question than the one asked now: one the
-    /// person saw before it was withdrawn and another asked.
-    #[error("the answer is to question {answered}, and question {asked} is asked")]
-    Stale {
-        /// The question answered.
-        answered: u64,
-        /// The question asked.
-        asked: u64,
-    },
+atomos_error::error! {
+    /// Why a call could not be answered.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The answer could not be made.
+        #[error("the agent's answer could not be made")]
+        Message(#[from] atomos_dbus::message::Error),
+        /// An answer, and no question to answer.
+        #[error("the person answered, and nothing was asked")]
+        Unasked,
+        /// An answer of another kind than the question asks, or a comparison
+        /// confirmed with other digits than the ones it shows.
+        #[error("the answer does not answer the question asked")]
+        Unanswerable,
+        /// An answer to another question than the one asked now: one the
+        /// person saw before it was withdrawn and another asked.
+        #[error("the answer is to question {answered}, and question {asked} is asked")]
+        Stale {
+            /// The question answered.
+            answered: u64,
+            /// The question asked.
+            asked: u64,
+        },
+    }
 }
 
 /// What the person is asked while the device they chose pairs.

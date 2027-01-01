@@ -132,15 +132,17 @@ pub fn run(
     }
 }
 
-/// Why the change could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// It has no base to compare with.
-    #[error("the change has no base to compare with")]
-    Baseless(#[source] crate::base::Baseless),
-    /// Git could not compare the tree with its base.
-    #[error("Git cannot compare the tree with its base")]
-    Uncompared(#[source] crate::repository::Error),
+atomos_error::error! {
+    /// Why the change could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// It has no base to compare with.
+        #[error("the change has no base to compare with")]
+        Baseless(#[source] crate::base::Baseless),
+        /// Git could not compare the tree with its base.
+        #[error("Git cannot compare the tree with its base")]
+        Uncompared(#[source] crate::repository::Error),
+    }
 }
 
 /// The base the change of the repository at `root` is judged since, as

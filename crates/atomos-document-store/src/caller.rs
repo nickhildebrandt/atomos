@@ -25,23 +25,25 @@ use atomos_peer::{PersonService, Refusal, Roots, Rule};
 /// ([`PersonService`]), told then as an app or the host.
 pub const CALLERS: [Rule<'static>; 1] = [Rule::AnyUser];
 
-/// Why a caller could not be told; the caller's name is the asker's to
-/// say beside it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus did not say who the sender is.
-    #[error("the bus did not say who it is")]
-    Unanswered(#[source] atomos_dbus::connection::Error),
-    /// The sender is not admitted: of another user than the store's
-    /// person ([`CALLERS`]).
-    #[error("it may not ask the store")]
-    Unadmitted(#[source] Refusal),
-    /// Where the process runs could not be read.
-    #[error("where it runs could not be read")]
-    Unplaced(#[source] Refusal),
-    /// The process runs where an app runs, and as no app.
-    #[error("it runs as no app where apps run")]
-    Unrecognised(#[source] unit::Error),
+atomos_error::error! {
+    /// Why a caller could not be told; the caller's name is the asker's to
+    /// say beside it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus did not say who the sender is.
+        #[error("the bus did not say who it is")]
+        Unanswered(#[source] atomos_dbus::connection::Error),
+        /// The sender is not admitted: of another user than the store's
+        /// person ([`CALLERS`]).
+        #[error("it may not ask the store")]
+        Unadmitted(#[source] Refusal),
+        /// Where the process runs could not be read.
+        #[error("where it runs could not be read")]
+        Unplaced(#[source] Refusal),
+        /// The process runs where an app runs, and as no app.
+        #[error("it runs as no app where apps run")]
+        Unrecognised(#[source] unit::Error),
+    }
 }
 
 /// The caller `sender` is, asked of the bus on `connection` within

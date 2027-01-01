@@ -61,22 +61,24 @@ impl<K: Kind> std::fmt::Debug for Recipient<K> {
     }
 }
 
-/// Why a code opened no key wrapped to its recovery key.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwrapped {
-    /// The code's key pair could not be derived.
-    #[error("the recovery code's key could not be derived")]
-    Refused(#[source] Refused),
-    /// The wrap does not open with this code: another code, kind, scope or
-    /// purpose made it, or it was changed.
-    #[error(
-        "this {kind} does not open the key: it was wrapped to another code, for another scope or \
-         another use, or changed since"
-    )]
-    Unopened {
-        /// The code's kind.
-        kind: KindName,
-    },
+atomos_error::error! {
+    /// Why a code opened no key wrapped to its recovery key.
+    #[derive(Debug)]
+    pub enum Unwrapped {
+        /// The code's key pair could not be derived.
+        #[error("the recovery code's key could not be derived")]
+        Refused(#[source] Refused),
+        /// The wrap does not open with this code: another code, kind, scope or
+        /// purpose made it, or it was changed.
+        #[error(
+            "this {kind} does not open the key: it was wrapped to another code, for another scope or \
+             another use, or changed since"
+        )]
+        Unopened {
+            /// The code's kind.
+            kind: KindName,
+        },
+    }
 }
 
 impl<K: Kind> Recipient<K> {

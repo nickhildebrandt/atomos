@@ -7,24 +7,26 @@
 
 use crate::pod::{Text, Value};
 
-/// Why a struct is not a dictionary.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not a struct whose first field is an `Int`.
-    #[error("a dictionary is a struct that begins with the count of its items")]
-    Shape,
-    /// A count that is not the number of the pairs after it.
-    #[error("a dictionary counts {counted} items and holds {held} fields after the count")]
-    Count {
-        /// The count.
-        counted: i32,
-        /// The fields after it.
-        held: usize,
-    },
-    /// A key that is no string, or a value that is neither a string nor
-    /// none.
-    #[error("item {0} of a dictionary is not a string and its value")]
-    Item(usize),
+atomos_error::error! {
+    /// Why a struct is not a dictionary.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Not a struct whose first field is an `Int`.
+        #[error("a dictionary is a struct that begins with the count of its items")]
+        Shape,
+        /// A count that is not the number of the pairs after it.
+        #[error("a dictionary counts {counted} items and holds {held} fields after the count")]
+        Count {
+            /// The count.
+            counted: i32,
+            /// The fields after it.
+            held: usize,
+        },
+        /// A key that is no string, or a value that is neither a string nor
+        /// none.
+        #[error("item {0} of a dictionary is not a string and its value")]
+        Item(usize),
+    }
 }
 
 /// An object's properties.

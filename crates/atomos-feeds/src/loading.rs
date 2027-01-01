@@ -442,30 +442,32 @@ fn tables(context: &Context, journal: &mut dyn atomos_journal::Journal) -> Table
     Tables { believed, floor }
 }
 
-/// Why a table of DB-IP's countries -- the version kept, or the image's
-/// floor -- cannot be loaded.
-#[derive(Debug, thiserror::Error)]
-pub enum Untabled {
-    /// It is not there.
-    #[error("is not there")]
-    Missing,
-    /// It is there, and cannot be read.
-    #[error("cannot be read")]
-    Unreadable(#[source] std::io::Error),
-    /// It does not unpack.
-    #[error("does not unpack")]
-    Unpacked(#[source] crate::fetch::Unpacking),
-    /// It is no table of countries.
-    #[error("does not read")]
-    Unread(#[source] countries::Error),
-    /// It holds more ranges than DB-IP ever publishes.
-    #[error("holds {held} ranges, more than the {most} it ever has")]
-    TooLarge {
-        /// The ranges it holds.
-        held: usize,
-        /// The most a version of it may hold.
-        most: usize,
-    },
+atomos_error::error! {
+    /// Why a table of DB-IP's countries -- the version kept, or the image's
+    /// floor -- cannot be loaded.
+    #[derive(Debug)]
+    pub enum Untabled {
+        /// It is not there.
+        #[error("is not there")]
+        Missing,
+        /// It is there, and cannot be read.
+        #[error("cannot be read")]
+        Unreadable(#[source] std::io::Error),
+        /// It does not unpack.
+        #[error("does not unpack")]
+        Unpacked(#[source] crate::fetch::Unpacking),
+        /// It is no table of countries.
+        #[error("does not read")]
+        Unread(#[source] countries::Error),
+        /// It holds more ranges than DB-IP ever publishes.
+        #[error("holds {held} ranges, more than the {most} it ever has")]
+        TooLarge {
+            /// The ranges it holds.
+            held: usize,
+            /// The most a version of it may hold.
+            most: usize,
+        },
+    }
 }
 
 /// `text` as a table of countries within its feed's bound, or why not.

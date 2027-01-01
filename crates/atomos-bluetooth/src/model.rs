@@ -49,42 +49,44 @@ pub const BATTERY: ReverseDomainName =
 /// Part E, 7.3.12): what a label is cut to, at a character's boundary.
 const NAME_BYTES: usize = 248;
 
-/// Why what BlueZ said could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A message whose body could not be read.
-    #[error("BlueZ's message could not be read")]
-    Message(#[from] atomos_dbus::message::Error),
-    /// A message or a value of another shape than BlueZ's API gives it.
-    #[error("BlueZ's {what} is not {expected}")]
-    Shape {
-        /// What was read.
-        what: &'static str,
-        /// The shape it should have.
-        expected: &'static str,
-    },
-    /// A property of another type than BlueZ's API gives it.
-    #[error("{property} of {interface} on {path} is not {expected}")]
-    Property {
-        /// The object.
-        path: String,
-        /// The interface.
-        interface: ReverseDomainName,
-        /// The property.
-        property: &'static str,
-        /// The type it should have.
-        expected: &'static str,
-    },
-    /// An object without a property BlueZ always gives it.
-    #[error("{interface} on {path} has no {property}")]
-    Missing {
-        /// The object.
-        path: String,
-        /// The interface.
-        interface: ReverseDomainName,
-        /// The property.
-        property: &'static str,
-    },
+atomos_error::error! {
+    /// Why what BlueZ said could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A message whose body could not be read.
+        #[error("BlueZ's message could not be read")]
+        Message(#[from] atomos_dbus::message::Error),
+        /// A message or a value of another shape than BlueZ's API gives it.
+        #[error("BlueZ's {what} is not {expected}")]
+        Shape {
+            /// What was read.
+            what: &'static str,
+            /// The shape it should have.
+            expected: &'static str,
+        },
+        /// A property of another type than BlueZ's API gives it.
+        #[error("{property} of {interface} on {path} is not {expected}")]
+        Property {
+            /// The object.
+            path: String,
+            /// The interface.
+            interface: ReverseDomainName,
+            /// The property.
+            property: &'static str,
+            /// The type it should have.
+            expected: &'static str,
+        },
+        /// An object without a property BlueZ always gives it.
+        #[error("{interface} on {path} has no {property}")]
+        Missing {
+            /// The object.
+            path: String,
+            /// The interface.
+            interface: ReverseDomainName,
+            /// The property.
+            property: &'static str,
+        },
+    }
 }
 
 /// A Bluetooth controller of the machine (`org.bluez.Adapter1`).

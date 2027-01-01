@@ -30,22 +30,26 @@ use std::num::NonZero;
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 pub struct WireString(Cow<'static, str>);
 
-/// Why a text is no [`WireString`]: it holds a NUL, which the wire ends a
-/// string at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the text holds a NUL at byte {at}, which no Wayland string can carry")]
-pub struct InteriorNul {
-    /// The byte of the text the first NUL is at.
-    pub at: usize,
+atomos_error::error! {
+    /// Why a text is no [`WireString`]: it holds a NUL, which the wire ends a
+    /// string at.
+    #[error("the text holds a NUL at byte {at}, which no Wayland string can carry")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct InteriorNul {
+        /// The byte of the text the first NUL is at.
+        pub at: usize,
+    }
 }
 
-/// Why a string the wire delivered is no [`WireString`]: its bytes are no
-/// UTF-8, which every Wayland string is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the string holds a byte that is no UTF-8 at byte {at}")]
-pub struct NotUtf8 {
-    /// The first byte that is no part of a UTF-8 character.
-    pub at: usize,
+atomos_error::error! {
+    /// Why a string the wire delivered is no [`WireString`]: its bytes are no
+    /// UTF-8, which every Wayland string is.
+    #[error("the string holds a byte that is no UTF-8 at byte {at}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NotUtf8 {
+        /// The first byte that is no part of a UTF-8 character.
+        pub at: usize,
+    }
 }
 
 impl WireString {

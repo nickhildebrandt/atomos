@@ -86,12 +86,14 @@ impl fmt::Display for Program {
     }
 }
 
-/// A word that names no program whose data atomos-feeds fetches.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} is no program atomos-feeds fetches data for: web, revocation")]
-pub struct Unknown {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that names no program whose data atomos-feeds fetches.
+    #[error("{word:?} is no program atomos-feeds fetches data for: web, revocation")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl FromStr for Program {

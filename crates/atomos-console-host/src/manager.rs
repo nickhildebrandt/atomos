@@ -25,25 +25,27 @@ use atomos_systemd_client::{Call, Property, service};
 /// milliseconds; ten seconds hold a machine under load.
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
-/// What the manager did not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The manager refused a call, or could not be asked.
-    #[error("the service manager could not be asked")]
-    Manager(#[from] atomos_systemd_client::Error),
-    /// The bus refused a match rule, or failed.
-    #[error("the session bus failed")]
-    Bus(#[from] connection::Error),
-    /// An answer that names no sender, which a bus names on every message
-    /// it routes.
-    #[error("the service manager's answer to {0} names no sender")]
-    Unsent(&'static str),
-    /// The start job ended otherwise than `done`.
-    #[error("the shell's unit did not start: its job ended as {0}")]
-    Job(String),
-    /// The start job's end did not come in time.
-    #[error("the shell's unit did not start within {PATIENCE:?}")]
-    TimedOut,
+atomos_error::error! {
+    /// What the manager did not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The manager refused a call, or could not be asked.
+        #[error("the service manager could not be asked")]
+        Manager(#[from] atomos_systemd_client::Error),
+        /// The bus refused a match rule, or failed.
+        #[error("the session bus failed")]
+        Bus(#[from] connection::Error),
+        /// An answer that names no sender, which a bus names on every message
+        /// it routes.
+        #[error("the service manager's answer to {0} names no sender")]
+        Unsent(&'static str),
+        /// The start job ended otherwise than `done`.
+        #[error("the shell's unit did not start: its job ended as {0}")]
+        Job(String),
+        /// The start job's end did not come in time.
+        #[error("the shell's unit did not start within {PATIENCE:?}")]
+        TimedOut,
+    }
 }
 
 impl Error {

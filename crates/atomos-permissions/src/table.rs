@@ -136,125 +136,129 @@ pub struct Lasting(Key);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Coarsenable(Key);
 
-/// A grant's key or answer that cannot be.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A resource per object without one.
-    #[error("{0} is granted per object, and none is named")]
-    NoObject(Resource),
-    /// An object for a resource granted whole.
-    #[error("{0} is granted whole, and names no object")]
-    Object(Resource),
-    /// An object whose name cannot be.
-    #[error(
-        "{0:?} is no object: for secrets an app or a unit of the person's, else \
-         letters, digits and `._:@+-`, 255 bytes at most"
-    )]
-    ObjectName(String),
-    /// An answer the resource does not take.
-    #[error("{resource} is never {answer}")]
-    Answer {
-        /// The resource.
-        resource: Resource,
-        /// The answer it does not take.
-        answer: Answer,
-    },
-    /// A subject whose table it may not be in.
-    #[error("{subject} is granted nothing in {origin}")]
-    Subject {
-        /// The subject.
-        subject: Subject,
-        /// Whose table.
-        origin: Origin,
-    },
-    /// A subject nothing names again -- a unit whose name systemd made up,
-    /// a session, a terminal's tab, an app told by a unit the image did not
-    /// install --, in a table.
-    #[error("{0} is named by nothing that names it again, and is asked only this time: never kept")]
-    Unremembered(Subject),
-    /// A person's privacy in the project's table of a machine with
-    /// persons: anything of an app's, a sensor of anybody's.
-    #[error(
-        "{subject} {resource} is the person's privacy, which the person at the machine alone \
-         allows: no project grants or denies it on a machine with persons"
-    )]
-    Privacy {
-        /// The subject.
-        subject: Subject,
-        /// The resource.
-        resource: Resource,
-    },
-    /// A denial in the project's table.
-    #[error("{origin} grants, and denies nothing: what it does not grant is asked for")]
-    Denial {
-        /// Whose table.
-        origin: Origin,
-    },
+atomos_error::error! {
+    /// A grant's key or answer that cannot be.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A resource per object without one.
+        #[error("{0} is granted per object, and none is named")]
+        NoObject(Resource),
+        /// An object for a resource granted whole.
+        #[error("{0} is granted whole, and names no object")]
+        Object(Resource),
+        /// An object whose name cannot be.
+        #[error(
+            "{0:?} is no object: for secrets an app or a unit of the person's, else \
+             letters, digits and `._:@+-`, 255 bytes at most"
+        )]
+        ObjectName(String),
+        /// An answer the resource does not take.
+        #[error("{resource} is never {answer}")]
+        Answer {
+            /// The resource.
+            resource: Resource,
+            /// The answer it does not take.
+            answer: Answer,
+        },
+        /// A subject whose table it may not be in.
+        #[error("{subject} is granted nothing in {origin}")]
+        Subject {
+            /// The subject.
+            subject: Subject,
+            /// Whose table.
+            origin: Origin,
+        },
+        /// A subject nothing names again -- a unit whose name systemd made up,
+        /// a session, a terminal's tab, an app told by a unit the image did not
+        /// install --, in a table.
+        #[error("{0} is named by nothing that names it again, and is asked only this time: never kept")]
+        Unremembered(Subject),
+        /// A person's privacy in the project's table of a machine with
+        /// persons: anything of an app's, a sensor of anybody's.
+        #[error(
+            "{subject} {resource} is the person's privacy, which the person at the machine alone \
+             allows: no project grants or denies it on a machine with persons"
+        )]
+        Privacy {
+            /// The subject.
+            subject: Subject,
+            /// The resource.
+            resource: Resource,
+        },
+        /// A denial in the project's table.
+        #[error("{origin} grants, and denies nothing: what it does not grant is asked for")]
+        Denial {
+            /// Whose table.
+            origin: Origin,
+        },
+    }
 }
 
-/// A table that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Larger than [`SIZE`].
-    #[error("the table is {0} bytes, more than the {SIZE} it may be")]
-    Size(usize),
-    /// Not UTF-8.
-    #[error("the table is not UTF-8")]
-    Encoding,
-    /// The last line without its line feed.
-    #[error("the last line ends without a line feed")]
-    Unterminated,
-    /// A line of too few or too many fields.
-    #[error("line {line}: {fields} fields, where a grant has three, or four with its object")]
-    Fields {
-        /// The line, from 1.
-        line: usize,
-        /// How many it has.
-        fields: usize,
-    },
-    /// A subject that does not read.
-    #[error("line {line}")]
-    Subject {
-        /// The line, from 1.
-        line: usize,
-        /// Why.
-        #[source]
-        source: subject::Error,
-    },
-    /// A resource that does not read.
-    #[error("line {line}")]
-    Resource {
-        /// The line, from 1.
-        line: usize,
-        /// Why.
-        #[source]
-        source: resource::Unknown,
-    },
-    /// An answer that does not read.
-    #[error("line {line}: {word:?} is no answer: precise, approximate, allowed or denied")]
-    Answer {
-        /// The line, from 1.
-        line: usize,
-        /// The word.
-        word: String,
-    },
-    /// A grant that cannot be.
-    #[error("line {line}")]
-    Refused {
-        /// The line, from 1.
-        line: usize,
-        /// Why.
-        #[source]
-        source: Refused,
-    },
-    /// A key out of order, or twice.
-    #[error("line {line}: {key} comes after the line before it, and only once")]
-    Order {
-        /// The line, from 1.
-        line: usize,
-        /// The key.
-        key: Key,
-    },
+atomos_error::error! {
+    /// A table that does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Larger than [`SIZE`].
+        #[error("the table is {0} bytes, more than the {SIZE} it may be")]
+        Size(usize),
+        /// Not UTF-8.
+        #[error("the table is not UTF-8")]
+        Encoding,
+        /// The last line without its line feed.
+        #[error("the last line ends without a line feed")]
+        Unterminated,
+        /// A line of too few or too many fields.
+        #[error("line {line}: {fields} fields, where a grant has three, or four with its object")]
+        Fields {
+            /// The line, from 1.
+            line: usize,
+            /// How many it has.
+            fields: usize,
+        },
+        /// A subject that does not read.
+        #[error("line {line}")]
+        Subject {
+            /// The line, from 1.
+            line: usize,
+            /// Why.
+            #[source]
+            source: subject::Error,
+        },
+        /// A resource that does not read.
+        #[error("line {line}")]
+        Resource {
+            /// The line, from 1.
+            line: usize,
+            /// Why.
+            #[source]
+            source: resource::Unknown,
+        },
+        /// An answer that does not read.
+        #[error("line {line}: {word:?} is no answer: precise, approximate, allowed or denied")]
+        Answer {
+            /// The line, from 1.
+            line: usize,
+            /// The word.
+            word: String,
+        },
+        /// A grant that cannot be.
+        #[error("line {line}")]
+        Refused {
+            /// The line, from 1.
+            line: usize,
+            /// Why.
+            #[source]
+            source: Refused,
+        },
+        /// A key out of order, or twice.
+        #[error("line {line}: {key} comes after the line before it, and only once")]
+        Order {
+            /// The line, from 1.
+            line: usize,
+            /// The key.
+            key: Key,
+        },
+    }
 }
 
 /// A table of grants.

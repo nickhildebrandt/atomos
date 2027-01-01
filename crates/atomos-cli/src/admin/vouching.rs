@@ -13,7 +13,7 @@
 //! admitted, `atomos admin add` and `atomos admin add --recovery` alike,
 //! hands on a key nobody vouched for.
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_output::Output;
 use atomos_vault::administrator::Administrator;
 
@@ -130,7 +130,9 @@ pub(crate) fn verdict(
             "{act} {said}: give each fingerprint with --fingerprint, as its holder read it to \
              you from their own computer, where nobody is asked on a terminal"
         );
-        anyhow::ensure!(!yes, unattended);
+        if yes {
+            return Err(Error::message(unattended));
+        }
         return Ok(Verdict::Asked {
             question: format!("{act} {said}. Is each fingerprint the one its holder has?"),
             unattended,
@@ -146,7 +148,9 @@ pub(crate) fn verdict(
              key came, and use only the key whose fingerprint it is",
             each.name
         );
-        anyhow::ensure!(fingerprints.contains(&fingerprint), missing);
+        if !fingerprints.contains(&fingerprint) {
+            return Err(Error::message(missing));
+        }
     }
     for given in fingerprints {
         let stray = format!(
@@ -155,10 +159,9 @@ pub(crate) fn verdict(
              their fingerprint to you again, by another way than the key came, and give those \
              alone"
         );
-        anyhow::ensure!(
-            listed.iter().any(|each| each.key.fingerprint() == *given),
-            stray
-        );
+        if !listed.iter().any(|each| each.key.fingerprint() == *given) {
+            return Err(Error::message(stray));
+        }
     }
     Ok(Verdict::Given)
 }

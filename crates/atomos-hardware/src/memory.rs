@@ -16,10 +16,12 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Share(u8);
 
-/// Why a file holds no share.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a share is a whole number from 1 to 100 alone, not {0:?}")]
-pub struct Unshared(pub String);
+atomos_error::error! {
+    /// Why a file holds no share.
+    #[error("a share is a whole number from 1 to 100 alone, not {0:?}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unshared(pub String);
+}
 
 impl Share {
     /// The share `written` -- the text of the image's file -- holds: its

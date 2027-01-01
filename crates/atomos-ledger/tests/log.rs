@@ -18,7 +18,7 @@ use atomos_ledger::checkpoint::{self, Checkpoint};
 use atomos_ledger::hash;
 use atomos_ledger::key::{Composite, Refused, Signer, Verifier};
 use atomos_ledger::log::{Error, Log, MOST, Reader, Verified};
-use atomos_ledger::proof::{verify_consistency, verify_inclusion};
+use atomos_ledger::proof::{Error as Unproven, Made, verify_consistency, verify_inclusion};
 use atomos_ledger::store::{Created, Directory, Store, Swapped};
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
@@ -1814,4 +1814,23 @@ fn a_reader_without_the_keys_reads_the_tree_the_head_names_and_nothing_else() {
         Reader::unsigned(Directory::read_only(&root).expect("opened to read")),
         Err(Error::Head(checkpoint::Error::Note(_)))
     ));
+}
+
+/// A proof that cannot be made says why, its cause beneath it: the sizes
+/// take none, or a hash of the tree could not be read. Oracle: the words,
+/// and the cause each holds.
+#[test]
+fn a_proof_not_made_says_why_with_its_cause_beneath() {
+    let sizes: Made<io::Error> = Made::Proof(Unproven::Empty);
+    assert_eq!(sizes.to_string(), "no proof of those sizes");
+    assert_eq!(
+        std::error::Error::source(&sizes).map(ToString::to_string),
+        Some("a consistency proof from the empty tree proves nothing".to_owned())
+    );
+    let unread: Made<io::Error> = Made::Source(io::Error::other("the store is gone"));
+    assert_eq!(unread.to_string(), "a hash of the tree could not be read");
+    assert_eq!(
+        std::error::Error::source(&unread).map(ToString::to_string),
+        Some("the store is gone".to_owned())
+    );
 }

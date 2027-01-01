@@ -39,30 +39,32 @@ pub struct Package {
     pub directory: String,
 }
 
-/// Why the workspace's packages could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A manifest could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The manifest.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A manifest is no manifest Cargo reads.
-    #[error("{} is no manifest the driver reads", path.display())]
-    Unmanifested {
-        /// The manifest.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_cargo_workspace::Error,
-    },
-    /// The workspace's members could not be found.
-    #[error("the workspace's members could not be found")]
-    Members(#[from] atomos_cargo_workspace::members::Error),
+atomos_error::error! {
+    /// Why the workspace's packages could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A manifest could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The manifest.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A manifest is no manifest Cargo reads.
+        #[error("{} is no manifest the driver reads", path.display())]
+        Unmanifested {
+            /// The manifest.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_cargo_workspace::Error,
+        },
+        /// The workspace's members could not be found.
+        #[error("the workspace's members could not be found")]
+        Members(#[from] atomos_cargo_workspace::members::Error),
+    }
 }
 
 /// Every member of the workspace whose root `root` is, by the manifests in
@@ -160,23 +162,25 @@ pub enum Reading {
     WorkingTree,
 }
 
-/// Why what a change touched could not be read: every package is judged.
-#[derive(Debug, thiserror::Error)]
-enum Unjudged {
-    /// No commit of develop is an ancestor of HEAD.
-    #[error(
-        "the tree has no ancestor on develop -- no branch develop, no commit, or no history shared with it"
-    )]
-    Baseless,
-    /// Git could not say what was asked.
-    #[error("{what} could not be read")]
-    Unread {
-        /// What was asked.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: repository::Error,
-    },
+atomos_error::error! {
+    /// Why what a change touched could not be read: every package is judged.
+    #[derive(Debug)]
+    enum Unjudged {
+        /// No commit of develop is an ancestor of HEAD.
+        #[error(
+            "the tree has no ancestor on develop -- no branch develop, no commit, or no history shared with it"
+        )]
+        Baseless,
+        /// Git could not say what was asked.
+        #[error("{what} could not be read")]
+        Unread {
+            /// What was asked.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: repository::Error,
+        },
+    }
 }
 
 /// What the commit tier judges of `packages` of the repository at `root`,

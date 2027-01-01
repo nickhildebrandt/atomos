@@ -78,7 +78,6 @@ atomos-varlink = { features = ["serving"], workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068), and what its service interface says it is.
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The case of a stop signal listed and run with libtest's arguments and

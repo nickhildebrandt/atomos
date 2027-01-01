@@ -215,6 +215,15 @@ const SAID_AT: &[Planted] = &[
         ],
     ),
     (
+        "an error atomos-error's macro declares, whatever its name",
+        &[(
+            "crates/atomos-dyndns/src/tsig.rs",
+            9,
+            27,
+            "an exposed secret is carried into the error Unkeyed::Short, whose",
+        )],
+    ),
+    (
         "errors built by Self within their own impls",
         &[
             (

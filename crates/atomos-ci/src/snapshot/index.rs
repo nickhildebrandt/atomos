@@ -26,25 +26,27 @@ use std::path::{Path, PathBuf};
 /// never guessed at.
 pub const LAYOUT: u8 = 3;
 
-/// An entry that is not in the layout cargo writes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Its header -- the layout's byte and the index format's four -- is
-    /// cut short.
-    #[error("its header ends after {0} of its 5 bytes")]
-    Short(usize),
-    /// It is written in another layout.
-    #[error("it is written in layout {0}, not {LAYOUT}")]
-    Layout(u8),
-    /// A field is not ended by a NUL.
-    #[error("its field at byte {0} is not ended")]
-    Unended(usize),
-    /// A version's number is empty or no text.
-    #[error("its version at byte {0} is no number")]
-    Unnumbered(usize),
-    /// A version's number is not followed by its record.
-    #[error("its version {0} has no record")]
-    Unrecorded(String),
+atomos_error::error! {
+    /// An entry that is not in the layout cargo writes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Its header -- the layout's byte and the index format's four -- is
+        /// cut short.
+        #[error("its header ends after {0} of its 5 bytes")]
+        Short(usize),
+        /// It is written in another layout.
+        #[error("it is written in layout {0}, not {LAYOUT}")]
+        Layout(u8),
+        /// A field is not ended by a NUL.
+        #[error("its field at byte {0} is not ended")]
+        Unended(usize),
+        /// A version's number is empty or no text.
+        #[error("its version at byte {0} is no number")]
+        Unnumbered(usize),
+        /// A version's number is not followed by its record.
+        #[error("its version {0} has no record")]
+        Unrecorded(String),
+    }
 }
 
 /// The versions the entry `entry` holds, read in cargo's layout.

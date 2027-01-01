@@ -69,10 +69,12 @@ impl std::str::FromStr for Digest {
     }
 }
 
-/// Why a text is no SHA-256.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("`{0}` is no SHA-256: 64 hexadecimal digits")]
-pub struct Unwritten(pub String);
+atomos_error::error! {
+    /// Why a text is no SHA-256.
+    #[error("`{0}` is no SHA-256: 64 hexadecimal digits")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unwritten(pub String);
+}
 
 /// Lowercase hexadecimal, as atomos writes every digest (decision 0053).
 impl fmt::Display for Digest {

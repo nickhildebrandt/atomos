@@ -26,35 +26,37 @@ pub struct Kept {
     pub line: usize,
 }
 
-/// Why a `.sha256` could not be read: the first line out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is no SHA-256, two spaces and a path.
-    #[error("line {line} is no SHA-256, two spaces and a path")]
-    Form {
-        /// The line, from one.
-        line: usize,
-    },
-    /// A line whose path leaves the upstream's root, or names no file in
-    /// it.
-    #[error(
-        "line {line} keeps {file}, which is no file beneath the upstream's root: no / before it, \
-         no segment .., . or empty"
-    )]
-    Outside {
-        /// The line, from one.
-        line: usize,
-        /// The path.
-        file: String,
-    },
-    /// A line that names a path a line before it named.
-    #[error("line {line} names {file} a second time")]
-    Twice {
-        /// The line, from one.
-        line: usize,
-        /// The path.
-        file: String,
-    },
+atomos_error::error! {
+    /// Why a `.sha256` could not be read: the first line out of its form.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is no SHA-256, two spaces and a path.
+        #[error("line {line} is no SHA-256, two spaces and a path")]
+        Form {
+            /// The line, from one.
+            line: usize,
+        },
+        /// A line whose path leaves the upstream's root, or names no file in
+        /// it.
+        #[error(
+            "line {line} keeps {file}, which is no file beneath the upstream's root: no / before it, \
+             no segment .., . or empty"
+        )]
+        Outside {
+            /// The line, from one.
+            line: usize,
+            /// The path.
+            file: String,
+        },
+        /// A line that names a path a line before it named.
+        #[error("line {line} names {file} a second time")]
+        Twice {
+            /// The line, from one.
+            line: usize,
+            /// The path.
+            file: String,
+        },
+    }
 }
 
 impl Error {

@@ -452,25 +452,27 @@ fn held(last: &LastTree<'_>) -> Vec<Finding> {
     findings
 }
 
-/// Why the table could not be read for its lapses: a gate refuses each of
-/// these as C-SPEC-2's or C-SPEC-6's, so that a release meets one only
-/// where its commit was never gated.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// The inventory is not there.
-    #[error("{SOURCES} is not there (C-SPEC-2)")]
-    Absent,
-    /// The table is out of its form.
-    #[error("{SOURCES}:{line}: {said} (C-SPEC-6)")]
-    Unformed {
-        /// The line, from one; nought for the page.
-        line: usize,
-        /// What is wrong there.
-        said: String,
-    },
-    /// The table holds no row.
-    #[error("{SOURCES} holds no row of its table of cited standards (C-SPEC-6)")]
-    Empty,
+atomos_error::error! {
+    /// Why the table could not be read for its lapses: a gate refuses each of
+    /// these as C-SPEC-2's or C-SPEC-6's, so that a release meets one only
+    /// where its commit was never gated.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// The inventory is not there.
+        #[error("{SOURCES} is not there (C-SPEC-2)")]
+        Absent,
+        /// The table is out of its form.
+        #[error("{SOURCES}:{line}: {said} (C-SPEC-6)")]
+        Unformed {
+            /// The line, from one; nought for the page.
+            line: usize,
+            /// What is wrong there.
+            said: String,
+        },
+        /// The table holds no row.
+        #[error("{SOURCES} holds no row of its table of cited standards (C-SPEC-6)")]
+        Empty,
+    }
 }
 
 /// What a release should look at again among the rows of the table `page`

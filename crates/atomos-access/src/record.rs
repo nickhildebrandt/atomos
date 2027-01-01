@@ -131,27 +131,29 @@ pub struct Mediator<'a> {
     pub uid: u32,
 }
 
-/// Why an entry is no record.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A field of the record's, or a trusted one, is missing.
-    #[error("the entry has no {0}")]
-    Missing(&'static str),
-    /// A field is there twice.
-    #[error("the entry has {0} twice")]
-    Repeated(&'static str),
-    /// A field's value is not one it takes.
-    #[error("the entry's {0} is none of its values")]
-    Malformed(&'static str),
-    /// The entry did not come through the native protocol.
-    #[error("the entry did not come through journald's native protocol")]
-    Transport,
-    /// A person's own unit wrote it.
-    #[error("a person's own unit wrote the entry")]
-    UserUnit,
-    /// No mediator wrote it: another unit, or another user.
-    #[error("no mediator's system unit wrote the entry")]
-    Stranger,
+atomos_error::error! {
+    /// Why an entry is no record.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A field of the record's, or a trusted one, is missing.
+        #[error("the entry has no {0}")]
+        Missing(&'static str),
+        /// A field is there twice.
+        #[error("the entry has {0} twice")]
+        Repeated(&'static str),
+        /// A field's value is not one it takes.
+        #[error("the entry's {0} is none of its values")]
+        Malformed(&'static str),
+        /// The entry did not come through the native protocol.
+        #[error("the entry did not come through journald's native protocol")]
+        Transport,
+        /// A person's own unit wrote it.
+        #[error("a person's own unit wrote the entry")]
+        UserUnit,
+        /// No mediator wrote it: another unit, or another user.
+        #[error("no mediator's system unit wrote the entry")]
+        Stranger,
+    }
 }
 
 impl Record {

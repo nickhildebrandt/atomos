@@ -82,13 +82,15 @@ pub struct Resolved {
     pub unread: Option<Unread>,
 }
 
-/// Why a setting has no value: a machine's setting the image gives
-/// neither a lock, a preset nor an offer of one entry, and the machine no
-/// selection within its bound -- an image whose settings file was not
-/// read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the machine's setting has no value: the image's settings file gives none")]
-pub struct Unresolved;
+atomos_error::error! {
+    /// Why a setting has no value: a machine's setting the image gives
+    /// neither a lock, a preset nor an offer of one entry, and the machine no
+    /// selection within its bound -- an image whose settings file was not
+    /// read.
+    #[error("the machine's setting has no value: the image's settings file gives none")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unresolved;
+}
 
 /// The value of `definition`: what the project decided of it in `image`,
 /// and `own` -- the person's value of a person's setting, the machine's

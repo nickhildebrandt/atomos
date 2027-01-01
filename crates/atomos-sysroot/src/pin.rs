@@ -74,54 +74,56 @@ pub struct Pin {
     pub entries: BTreeMap<String, Entry>,
 }
 
-/// Why a pin does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Larger than [`LARGEST`].
-    #[error("{0} bytes, more than a pin holds ({LARGEST})")]
-    Large(usize),
-    /// Not ended by a newline, as every line of it is.
-    #[error("a pin ends with a newline, as each of its lines does")]
-    Unended,
-    /// Its first line that is not said for a reader is not the component's.
-    #[error("line {0}: a pin begins with `component <name> <version>`")]
-    Unnamed(usize),
-    /// The line after the component's is not the step key's.
-    #[error(
-        "line {0}: a pin's component is followed by `key <step key>`, the key it was built under"
-    )]
-    Unkeyed(usize),
-    /// A line of no form this file has.
-    #[error("line {line}: {said:?} is no line of a pin")]
-    Line {
-        /// Where.
-        line: usize,
-        /// What it says.
-        said: String,
-    },
-    /// A name, a version, a path or a target of a form not taken.
-    #[error("line {line}: {said:?} is not {what}")]
-    Word {
-        /// Where.
-        line: usize,
-        /// What it says.
-        said: String,
-        /// What was expected.
-        what: &'static str,
-    },
-    /// A path after one that sorts after it, or the same path again.
-    #[error("line {line}: {path} follows {before}: a pin names its paths once, in order")]
-    Unordered {
-        /// Where.
-        line: usize,
-        /// The path out of order.
-        path: String,
-        /// The one before it.
-        before: String,
-    },
-    /// No entry at all.
-    #[error("the component {0} pins nothing")]
-    Empty(String),
+atomos_error::error! {
+    /// Why a pin does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Larger than [`LARGEST`].
+        #[error("{0} bytes, more than a pin holds ({LARGEST})")]
+        Large(usize),
+        /// Not ended by a newline, as every line of it is.
+        #[error("a pin ends with a newline, as each of its lines does")]
+        Unended,
+        /// Its first line that is not said for a reader is not the component's.
+        #[error("line {0}: a pin begins with `component <name> <version>`")]
+        Unnamed(usize),
+        /// The line after the component's is not the step key's.
+        #[error(
+            "line {0}: a pin's component is followed by `key <step key>`, the key it was built under"
+        )]
+        Unkeyed(usize),
+        /// A line of no form this file has.
+        #[error("line {line}: {said:?} is no line of a pin")]
+        Line {
+            /// Where.
+            line: usize,
+            /// What it says.
+            said: String,
+        },
+        /// A name, a version, a path or a target of a form not taken.
+        #[error("line {line}: {said:?} is not {what}")]
+        Word {
+            /// Where.
+            line: usize,
+            /// What it says.
+            said: String,
+            /// What was expected.
+            what: &'static str,
+        },
+        /// A path after one that sorts after it, or the same path again.
+        #[error("line {line}: {path} follows {before}: a pin names its paths once, in order")]
+        Unordered {
+            /// Where.
+            line: usize,
+            /// The path out of order.
+            path: String,
+            /// The one before it.
+            before: String,
+        },
+        /// No entry at all.
+        #[error("the component {0} pins nothing")]
+        Empty(String),
+    }
 }
 
 impl Pin {

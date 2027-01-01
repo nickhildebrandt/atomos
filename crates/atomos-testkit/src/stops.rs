@@ -454,44 +454,46 @@ pub fn stopped_on(console: &str) -> usize {
         .count()
 }
 
-/// What a machine's own journal lacks of what its console shows: the
-/// journal was cut, by the stop of the machine or of its hand-over.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unhanded {
-    /// Its console shows `shown` stops ended, and its journal holds
-    /// `handed`: a start's end, at least, was not handed over.
-    #[error("the console shows {shown} stop(s) ended, and the journal holds {handed} of them")]
-    Stops {
-        /// The stops its console shows ended ([`stopped_on`]).
-        shown: usize,
-        /// The stops its journal holds ([`stops`]).
-        handed: usize,
-    },
-    /// Its console shows `shown` stops ended, so it runs its start after
-    /// them, and its journal holds entries of `starts` starts.
-    #[error(
-        "the console shows {shown} stop(s) ended and a start after them, and the journal \
-         holds entries of {starts} start(s)"
-    )]
-    Starts {
-        /// The stops its console shows ended.
-        shown: usize,
-        /// The starts its journal holds entries of, by `_BOOT_ID`.
-        starts: usize,
-    },
-    /// `entries` of its entries do not end in their time since the boot,
-    /// more than one a start of its `starts`: cut elsewhere than where a
-    /// start ended.
-    #[error(
-        "{entries} entries do not end in their time since the boot, more than one for each \
-         of {starts} start(s)"
-    )]
-    Unaddressed {
-        /// The entries that do not end in their time since the boot.
-        entries: usize,
-        /// The starts its journal holds entries of.
-        starts: usize,
-    },
+atomos_error::error! {
+    /// What a machine's own journal lacks of what its console shows: the
+    /// journal was cut, by the stop of the machine or of its hand-over.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unhanded {
+        /// Its console shows `shown` stops ended, and its journal holds
+        /// `handed`: a start's end, at least, was not handed over.
+        #[error("the console shows {shown} stop(s) ended, and the journal holds {handed} of them")]
+        Stops {
+            /// The stops its console shows ended ([`stopped_on`]).
+            shown: usize,
+            /// The stops its journal holds ([`stops`]).
+            handed: usize,
+        },
+        /// Its console shows `shown` stops ended, so it runs its start after
+        /// them, and its journal holds entries of `starts` starts.
+        #[error(
+            "the console shows {shown} stop(s) ended and a start after them, and the journal \
+             holds entries of {starts} start(s)"
+        )]
+        Starts {
+            /// The stops its console shows ended.
+            shown: usize,
+            /// The starts its journal holds entries of, by `_BOOT_ID`.
+            starts: usize,
+        },
+        /// `entries` of its entries do not end in their time since the boot,
+        /// more than one a start of its `starts`: cut elsewhere than where a
+        /// start ended.
+        #[error(
+            "{entries} entries do not end in their time since the boot, more than one for each \
+             of {starts} start(s)"
+        )]
+        Unaddressed {
+            /// The entries that do not end in their time since the boot.
+            entries: usize,
+            /// The starts its journal holds entries of.
+            starts: usize,
+        },
+    }
 }
 
 /// Whether a machine's own journal `own` -- what it handed out itself, in

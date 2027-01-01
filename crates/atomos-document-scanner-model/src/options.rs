@@ -155,15 +155,17 @@ pub struct Choices {
     pub paper: Option<(u32, u32)>,
 }
 
-/// What the scanner does not offer for a choice.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unoffered {
-    /// It has no such input.
-    #[error("the scanner has no {} to scan from", .0.word())]
-    Input(Input),
-    /// The source names no mode or no resolution.
-    #[error("the scanner names no colour mode or resolution for its {}", .0.word())]
-    Settings(Input),
+atomos_error::error! {
+    /// What the scanner does not offer for a choice.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unoffered {
+        /// It has no such input.
+        #[error("the scanner has no {} to scan from", .0.word())]
+        Input(Input),
+        /// The source names no mode or no resolution.
+        #[error("the scanner names no colour mode or resolution for its {}", .0.word())]
+        Settings(Input),
+    }
 }
 
 /// The scan `choices` ask of the scanner `scanner`, which `capabilities`

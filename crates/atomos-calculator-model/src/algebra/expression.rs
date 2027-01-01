@@ -288,27 +288,29 @@ impl Function {
 /// unchecked and never makes it wrong.
 pub const LARGEST_MAGNITUDE_BITS: u64 = 4096;
 
-/// Why an expression has no value.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unevaluable {
-    /// It names what has no number: a symbol beyond the values given, an
-    /// infinity, the undefined, a list, a function the Calculator does not
-    /// compute.
-    #[error("the expression holds {what}, which has no number")]
-    NoNumber {
-        /// What it holds.
-        what: &'static str,
-    },
-    /// An operation of it failed: a division by zero, a logarithm of zero,
-    /// a domain left, the budget spent.
-    #[error("the expression could not be computed: {0}")]
-    Failed(String),
-    /// A value on the way has a part of 2^`LARGEST_MAGNITUDE_BITS` or more
-    /// in size, or less than its inverse.
-    #[error(
-        "the expression reaches a value of 2^{LARGEST_MAGNITUDE_BITS} or more, or less than 2^-{LARGEST_MAGNITUDE_BITS}"
-    )]
-    Magnitude,
+atomos_error::error! {
+    /// Why an expression has no value.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unevaluable {
+        /// It names what has no number: a symbol beyond the values given, an
+        /// infinity, the undefined, a list, a function the Calculator does not
+        /// compute.
+        #[error("the expression holds {what}, which has no number")]
+        NoNumber {
+            /// What it holds.
+            what: &'static str,
+        },
+        /// An operation of it failed: a division by zero, a logarithm of zero,
+        /// a domain left, the budget spent.
+        #[error("the expression could not be computed: {0}")]
+        Failed(String),
+        /// A value on the way has a part of 2^`LARGEST_MAGNITUDE_BITS` or more
+        /// in size, or less than its inverse.
+        #[error(
+            "the expression reaches a value of 2^{LARGEST_MAGNITUDE_BITS} or more, or less than 2^-{LARGEST_MAGNITUDE_BITS}"
+        )]
+        Magnitude,
+    }
 }
 
 /// The value, if each of its parts is less than 2^[`LARGEST_MAGNITUDE_BITS`]

@@ -47,22 +47,24 @@ pub const SCREEN: &str = "Screen";
 /// The method that takes an area of it.
 pub const AREA: &str = "Area";
 
-/// Why a call is not one of the interface's.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The interface has no such method.
-    #[error("the interface {INTERFACE} has no method {0}")]
-    UnknownMethod(String),
-    /// The method's arguments are not of its signature.
-    #[error("{member} takes ({expected}), not ({given})")]
-    InvalidArgs {
-        /// The method.
-        member: &'static str,
-        /// Its signature.
-        expected: &'static str,
-        /// The signature it was given.
-        given: String,
-    },
+atomos_error::error! {
+    /// Why a call is not one of the interface's.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The interface has no such method.
+        #[error("the interface {INTERFACE} has no method {0}")]
+        UnknownMethod(String),
+        /// The method's arguments are not of its signature.
+        #[error("{member} takes ({expected}), not ({given})")]
+        InvalidArgs {
+            /// The method.
+            member: &'static str,
+            /// Its signature.
+            expected: &'static str,
+            /// The signature it was given.
+            given: String,
+        },
+    }
 }
 
 /// What the call of `member` with `signature` and `body` asks for.
@@ -130,15 +132,17 @@ pub fn answer(call: &Message, picture: &Picture) -> Result<Message, Unanswerable
     Ok(answer.with_fds(vec![pixels]))
 }
 
-/// Why a picture taken could not be handed over.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswerable {
-    /// The memory file could not be made, written or sealed.
-    #[error("the picture could not be handed over in sealed memory")]
-    Sealed(#[source] Unsealed),
-    /// The answer could not be made.
-    #[error("the answer could not be made")]
-    Message(#[from] message::Error),
+atomos_error::error! {
+    /// Why a picture taken could not be handed over.
+    #[derive(Debug)]
+    pub enum Unanswerable {
+        /// The memory file could not be made, written or sealed.
+        #[error("the picture could not be handed over in sealed memory")]
+        Sealed(#[source] Unsealed),
+        /// The answer could not be made.
+        #[error("the answer could not be made")]
+        Message(#[from] message::Error),
+    }
 }
 
 #[cfg(test)]

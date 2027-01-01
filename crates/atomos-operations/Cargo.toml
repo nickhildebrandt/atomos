@@ -77,7 +77,6 @@ atomos-syscall-process = { workspace = true }
 atomos-systemd-client = { workspace = true }
 # The version --version says (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The helper's channel and the service manager's socket read within a

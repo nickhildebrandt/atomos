@@ -111,122 +111,124 @@ const PRIVATE: u32 = 0o600;
 /// The mode of every directory the store makes: the person's alone.
 const PRIVATE_DIRECTORY: u32 = 0o700;
 
-/// Why the store did not do what it was asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A name its caller made is refused.
-    #[error("a name is refused")]
-    Name(#[from] crate::names::Unnamed),
-    /// The store's directory, or its lock, could not be made or opened.
-    #[error("the drafts' directory {} could not be made or locked", path.display())]
-    Place {
-        /// The path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// The store's directory could not be listed.
-    #[error("the drafts' directory {} could not be listed", path.display())]
-    Listing {
-        /// The directory.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// A version of the draft could not be written: a read gives the
-    /// version before it, or this one whole when only the sync after its
-    /// index was named failed. Either is whole; neither is mixed.
-    #[error("the draft {draft} could not be written")]
-    Write {
-        /// The draft.
-        draft: DraftName,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// The draft could not be read.
-    #[error("the draft {draft} could not be read")]
-    Read {
-        /// The draft.
-        draft: DraftName,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// The draft's index is no index, or a version would make none.
-    #[error("the index of the draft {draft} is refused")]
-    Index {
-        /// The draft.
-        draft: DraftName,
-        /// Why.
-        #[source]
-        source: index::Error,
-    },
-    /// A version keeps a part its draft's index does not name.
-    #[error("the draft {draft} has no part {part} to keep")]
-    NotKept {
-        /// The draft.
-        draft: DraftName,
-        /// The part.
-        part: Part,
-    },
-    /// A version holds more parts than a draft holds.
-    #[error("a version of {count} parts is more than the {MOST_PARTS} a draft holds")]
-    TooManyParts {
-        /// How many it holds.
-        count: usize,
-    },
-    /// A part is longer than its reader takes.
-    #[error("part {part} of the draft {draft} is longer than the {largest} bytes it may be")]
-    TooLong {
-        /// The draft.
-        draft: DraftName,
-        /// The part.
-        part: Part,
-        /// The most bytes its reader takes.
-        largest: u64,
-    },
-    /// The draft has given every number a part can have.
-    #[error("the draft {draft} has no number left to give a part")]
-    Numbers {
-        /// The draft.
-        draft: DraftName,
-    },
-    /// What an ending that was stopped set aside could not be taken away.
-    #[error("what an ending set aside could not be taken away")]
-    Aside(#[source] atomos_removal::Error),
-    /// A file no draft needs could not be removed.
-    #[error("{} could not be removed", path.display())]
-    Unremoved {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
-    /// The store has no place: the person has no state directory.
-    #[error(
-        "there is no state directory to keep drafts in (no absolute XDG_STATE_HOME and no \
-         absolute home)"
-    )]
-    Unplaced,
-    /// A draft is ended as superseded by a file of no address.
-    #[error("the draft {draft} is not ended: the file that supersedes it has no address")]
-    Unaddressed {
-        /// The draft.
-        draft: DraftName,
-    },
-    /// The draft could not be taken away: it is kept, whole or set aside.
-    #[error("the draft {draft} could not be taken away")]
-    Removal {
-        /// The draft.
-        draft: DraftName,
-        /// Why.
-        #[source]
-        source: atomos_removal::Error,
-    },
+atomos_error::error! {
+    /// Why the store did not do what it was asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A name its caller made is refused.
+        #[error("a name is refused")]
+        Name(#[from] crate::names::Unnamed),
+        /// The store's directory, or its lock, could not be made or opened.
+        #[error("the drafts' directory {} could not be made or locked", path.display())]
+        Place {
+            /// The path.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// The store's directory could not be listed.
+        #[error("the drafts' directory {} could not be listed", path.display())]
+        Listing {
+            /// The directory.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// A version of the draft could not be written: a read gives the
+        /// version before it, or this one whole when only the sync after its
+        /// index was named failed. Either is whole; neither is mixed.
+        #[error("the draft {draft} could not be written")]
+        Write {
+            /// The draft.
+            draft: DraftName,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// The draft could not be read.
+        #[error("the draft {draft} could not be read")]
+        Read {
+            /// The draft.
+            draft: DraftName,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// The draft's index is no index, or a version would make none.
+        #[error("the index of the draft {draft} is refused")]
+        Index {
+            /// The draft.
+            draft: DraftName,
+            /// Why.
+            #[source]
+            source: index::Error,
+        },
+        /// A version keeps a part its draft's index does not name.
+        #[error("the draft {draft} has no part {part} to keep")]
+        NotKept {
+            /// The draft.
+            draft: DraftName,
+            /// The part.
+            part: Part,
+        },
+        /// A version holds more parts than a draft holds.
+        #[error("a version of {count} parts is more than the {MOST_PARTS} a draft holds")]
+        TooManyParts {
+            /// How many it holds.
+            count: usize,
+        },
+        /// A part is longer than its reader takes.
+        #[error("part {part} of the draft {draft} is longer than the {largest} bytes it may be")]
+        TooLong {
+            /// The draft.
+            draft: DraftName,
+            /// The part.
+            part: Part,
+            /// The most bytes its reader takes.
+            largest: u64,
+        },
+        /// The draft has given every number a part can have.
+        #[error("the draft {draft} has no number left to give a part")]
+        Numbers {
+            /// The draft.
+            draft: DraftName,
+        },
+        /// What an ending that was stopped set aside could not be taken away.
+        #[error("what an ending set aside could not be taken away")]
+        Aside(#[source] atomos_removal::Error),
+        /// A file no draft needs could not be removed.
+        #[error("{} could not be removed", path.display())]
+        Unremoved {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+        /// The store has no place: the person has no state directory.
+        #[error(
+            "there is no state directory to keep drafts in (no absolute XDG_STATE_HOME and no \
+             absolute home)"
+        )]
+        Unplaced,
+        /// A draft is ended as superseded by a file of no address.
+        #[error("the draft {draft} is not ended: the file that supersedes it has no address")]
+        Unaddressed {
+            /// The draft.
+            draft: DraftName,
+        },
+        /// The draft could not be taken away: it is kept, whole or set aside.
+        #[error("the draft {draft} could not be taken away")]
+        Removal {
+            /// The draft.
+            draft: DraftName,
+            /// Why.
+            #[source]
+            source: atomos_removal::Error,
+        },
+    }
 }
 
 /// What a part of a new version holds.

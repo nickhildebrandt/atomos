@@ -41,203 +41,207 @@ use crate::gpt::{self, Guid, Kind};
 use crate::load_option::{HardDrive, LoadOption};
 use crate::sector;
 
-/// What could not be read, and of which file.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read.
-    #[error("{}", path.display())]
-    Io {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It is not what it would have to be.
-    #[error("{}: {why}", path.display())]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// What is wrong with it.
-        why: Unreadable,
-    },
+atomos_error::error! {
+    /// What could not be read, and of which file.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read.
+        #[error("{}", path.display())]
+        Io {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It is not what it would have to be.
+        #[error("{}: {why}", path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// What is wrong with it.
+            why: Unreadable,
+        },
+    }
 }
 
-/// What is wrong with a file, or with the disk or the EFI System Partition
-/// in it, that it holds no UKI this reads.
-#[derive(Debug, thiserror::Error)]
-pub enum Unreadable {
-    /// A read past the end of what is read from.
-    #[error("{length} bytes at {at} are past the end of {what}")]
-    PastEnd {
-        /// How many bytes.
-        length: usize,
-        /// Where.
-        at: u64,
-        /// What they would have been read from.
-        what: &'static str,
-    },
-    /// A part of the file could not be read.
-    #[error("{what}: {why}")]
-    Unread {
-        /// Which part.
-        what: &'static str,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// A VMDK descriptor, which describes a disk held in another file.
-    #[error(
-        "a VMDK descriptor, which holds no disk: name the raw disk it describes, the file \
-         its extent names beside it"
-    )]
-    Descriptor,
-    /// A qcow2 of a version this does not read.
-    #[error("qcow2 version {version}, and 2 and 3 are read")]
-    Qcow2Version {
-        /// The version it says.
-        version: u32,
-    },
-    /// A qcow2 asking for features this does not read.
-    #[error(
-        "a qcow2 with features this does not read ({features:#x}): an external data file, \
-         another compression, or entries of another size"
-    )]
-    Qcow2Features {
-        /// Its incompatible features.
-        features: u64,
-    },
-    /// A qcow2 with a backing file.
-    #[error("a qcow2 with a backing file, whose disk is partly elsewhere")]
-    Qcow2Backed,
-    /// What is read as an overlay that is none: no qcow2, or one with no
-    /// backing file.
-    #[error("no qcow2 over another file: not the disk a test starts a disk image from")]
-    NotAnOverlay,
-    /// An overlay over another file than the one it is read over.
-    #[error("an overlay of {named}, not of the disk it is read over")]
-    OverlayOfAnother {
-        /// The backing file it names.
-        named: String,
-    },
-    /// An overlay that reads its backing file in another format than it
-    /// has, or in one it does not name.
-    #[error(
-        "an overlay that names {said:?} as its backing file's format, which is {is}: QEMU \
-         would read the disk otherwise than this does"
-    )]
-    OverlayFormat {
-        /// The format it names, empty where it names none.
-        said: String,
-        /// The format the backing file has.
-        is: &'static str,
-    },
-    /// An encrypted qcow2.
-    #[error("an encrypted qcow2")]
-    Qcow2Encrypted,
-    /// A qcow2 of a cluster size no qcow2 has.
-    #[error("qcow2 clusters of 2^{bits} bytes, which no qcow2 has")]
-    Qcow2Clusters {
-        /// The size, as a power of two.
-        bits: u32,
-    },
-    /// A qcow2 whose first table is larger than any disk needs.
-    #[error("a qcow2 first table of {bytes} bytes")]
-    Qcow2Table {
-        /// Its size.
-        bytes: u64,
-    },
-    /// A qcow2 cluster that is compressed.
-    #[error("a compressed qcow2 cluster, which this does not read")]
-    Qcow2Compressed,
-    /// Something larger than this machine addresses.
-    #[error("{what} too large")]
-    Oversized {
-        /// What.
-        what: &'static str,
-    },
-    /// A place past what this machine addresses.
-    #[error("past the {what}")]
-    Unaddressed {
-        /// Past what.
-        what: &'static str,
-    },
-    /// A disk without a GPT.
-    #[error("no GPT partition table: not a disk an image is on")]
-    Unpartitioned,
-    /// A partition table of entries no GPT has.
-    #[error("a partition table of {count} entries of {size} bytes, which no GPT is")]
-    GptEntries {
-        /// How many entries.
-        count: u32,
-        /// How large each.
-        size: u32,
-    },
-    /// An entry of the partition table that is no partition a disk can
-    /// hold, by the one check of a table's partitions (`gpt::checked`):
-    /// outside the header's usable sectors, ending before it begins, or on
-    /// another's sectors.
-    #[error("the partition table's entry {number} is no partition a disk can hold: {error}")]
-    GptPartition {
-        /// Its number, as the kernel numbers a partition.
-        number: u32,
-        /// What is wrong with it.
-        error: crate::gpt::Error,
-    },
-    /// An EFI System Partition that ends past the disk's last sector, in a
-    /// table whose usable sectors say the disk is larger than it is.
-    #[error(
-        "an EFI System Partition from sector {first} to {last}, and the disk's last sector is \
-         {disk_last}"
-    )]
-    EspPastEnd {
-        /// Its first sector, as its entry says.
-        first: u64,
-        /// Its last.
-        last: u64,
-        /// The disk's last.
-        disk_last: u64,
-    },
-    /// A disk without an EFI System Partition.
-    #[error("no EFI System Partition on the disk")]
-    NoEsp,
-    /// An EFI System Partition whose FAT could not be read: why said in the
-    /// message, as the reason of a disk this reads is.
-    #[error("the EFI System Partition: {0}")]
-    Fat(atomos_fat::read::Error),
-    /// No file where the firmware looks.
-    #[error("no {BOOT_FILE} on the EFI System Partition")]
-    NoBootFile,
-    /// Files under `EFI/Linux` or `loader/entries` of which systemd-boot
-    /// makes no entry -- a UKI that is no PE image of this machine's or
-    /// names the system in no `.osrel` ([`crate::boot_entries::of_uki`]),
-    /// an entry whose program is not there
-    /// ([`crate::boot_entries::of_conf`]) -- and no other: the boot loader
-    /// starts none of them.
-    #[error(
-        "systemd-boot makes no entry of {}: no UKI under {} names the system in an .osrel, and \
-         no entry under {} names a program that is there",
-        files.join(", "),
-        crate::boot_entries::UNIFIED,
-        crate::boot_entries::DESCRIBED
-    )]
-    NoEntry {
-        /// Their paths from the ESP's root.
-        files: Vec<String>,
-    },
-    /// Two entries systemd-boot ranks the same, first in its menu, of two
-    /// files of different bytes.
-    #[error(transparent)]
-    Tie(#[from] crate::boot_entries::Error),
-    /// systemd-boot starts an entry that names a kernel (`linux`), not a
-    /// UKI (`efi`): what starts is no UKI a test's image is laid over.
-    #[error(
-        "systemd-boot starts {}/{file}, an entry that names a kernel to start, not a UKI",
-        crate::boot_entries::DESCRIBED
-    )]
-    Kernel {
-        /// Its file.
-        file: String,
-    },
+atomos_error::error! {
+    /// What is wrong with a file, or with the disk or the EFI System Partition
+    /// in it, that it holds no UKI this reads.
+    #[derive(Debug)]
+    pub enum Unreadable {
+        /// A read past the end of what is read from.
+        #[error("{length} bytes at {at} are past the end of {what}")]
+        PastEnd {
+            /// How many bytes.
+            length: usize,
+            /// Where.
+            at: u64,
+            /// What they would have been read from.
+            what: &'static str,
+        },
+        /// A part of the file could not be read.
+        #[error("{what}: {why}")]
+        Unread {
+            /// Which part.
+            what: &'static str,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// A VMDK descriptor, which describes a disk held in another file.
+        #[error(
+            "a VMDK descriptor, which holds no disk: name the raw disk it describes, the file \
+             its extent names beside it"
+        )]
+        Descriptor,
+        /// A qcow2 of a version this does not read.
+        #[error("qcow2 version {version}, and 2 and 3 are read")]
+        Qcow2Version {
+            /// The version it says.
+            version: u32,
+        },
+        /// A qcow2 asking for features this does not read.
+        #[error(
+            "a qcow2 with features this does not read ({features:#x}): an external data file, \
+             another compression, or entries of another size"
+        )]
+        Qcow2Features {
+            /// Its incompatible features.
+            features: u64,
+        },
+        /// A qcow2 with a backing file.
+        #[error("a qcow2 with a backing file, whose disk is partly elsewhere")]
+        Qcow2Backed,
+        /// What is read as an overlay that is none: no qcow2, or one with no
+        /// backing file.
+        #[error("no qcow2 over another file: not the disk a test starts a disk image from")]
+        NotAnOverlay,
+        /// An overlay over another file than the one it is read over.
+        #[error("an overlay of {named}, not of the disk it is read over")]
+        OverlayOfAnother {
+            /// The backing file it names.
+            named: String,
+        },
+        /// An overlay that reads its backing file in another format than it
+        /// has, or in one it does not name.
+        #[error(
+            "an overlay that names {said:?} as its backing file's format, which is {is}: QEMU \
+             would read the disk otherwise than this does"
+        )]
+        OverlayFormat {
+            /// The format it names, empty where it names none.
+            said: String,
+            /// The format the backing file has.
+            is: &'static str,
+        },
+        /// An encrypted qcow2.
+        #[error("an encrypted qcow2")]
+        Qcow2Encrypted,
+        /// A qcow2 of a cluster size no qcow2 has.
+        #[error("qcow2 clusters of 2^{bits} bytes, which no qcow2 has")]
+        Qcow2Clusters {
+            /// The size, as a power of two.
+            bits: u32,
+        },
+        /// A qcow2 whose first table is larger than any disk needs.
+        #[error("a qcow2 first table of {bytes} bytes")]
+        Qcow2Table {
+            /// Its size.
+            bytes: u64,
+        },
+        /// A qcow2 cluster that is compressed.
+        #[error("a compressed qcow2 cluster, which this does not read")]
+        Qcow2Compressed,
+        /// Something larger than this machine addresses.
+        #[error("{what} too large")]
+        Oversized {
+            /// What.
+            what: &'static str,
+        },
+        /// A place past what this machine addresses.
+        #[error("past the {what}")]
+        Unaddressed {
+            /// Past what.
+            what: &'static str,
+        },
+        /// A disk without a GPT.
+        #[error("no GPT partition table: not a disk an image is on")]
+        Unpartitioned,
+        /// A partition table of entries no GPT has.
+        #[error("a partition table of {count} entries of {size} bytes, which no GPT is")]
+        GptEntries {
+            /// How many entries.
+            count: u32,
+            /// How large each.
+            size: u32,
+        },
+        /// An entry of the partition table that is no partition a disk can
+        /// hold, by the one check of a table's partitions (`gpt::checked`):
+        /// outside the header's usable sectors, ending before it begins, or on
+        /// another's sectors.
+        #[error("the partition table's entry {number} is no partition a disk can hold: {error}")]
+        GptPartition {
+            /// Its number, as the kernel numbers a partition.
+            number: u32,
+            /// What is wrong with it.
+            error: crate::gpt::Error,
+        },
+        /// An EFI System Partition that ends past the disk's last sector, in a
+        /// table whose usable sectors say the disk is larger than it is.
+        #[error(
+            "an EFI System Partition from sector {first} to {last}, and the disk's last sector is \
+             {disk_last}"
+        )]
+        EspPastEnd {
+            /// Its first sector, as its entry says.
+            first: u64,
+            /// Its last.
+            last: u64,
+            /// The disk's last.
+            disk_last: u64,
+        },
+        /// A disk without an EFI System Partition.
+        #[error("no EFI System Partition on the disk")]
+        NoEsp,
+        /// An EFI System Partition whose FAT could not be read: why said in the
+        /// message, as the reason of a disk this reads is.
+        #[error("the EFI System Partition: {0}")]
+        Fat(atomos_fat::read::Error),
+        /// No file where the firmware looks.
+        #[error("no {BOOT_FILE} on the EFI System Partition")]
+        NoBootFile,
+        /// Files under `EFI/Linux` or `loader/entries` of which systemd-boot
+        /// makes no entry -- a UKI that is no PE image of this machine's or
+        /// names the system in no `.osrel` ([`crate::boot_entries::of_uki`]),
+        /// an entry whose program is not there
+        /// ([`crate::boot_entries::of_conf`]) -- and no other: the boot loader
+        /// starts none of them.
+        #[error(
+            "systemd-boot makes no entry of {}: no UKI under {} names the system in an .osrel, and \
+             no entry under {} names a program that is there",
+            files.join(", "),
+            crate::boot_entries::UNIFIED,
+            crate::boot_entries::DESCRIBED
+        )]
+        NoEntry {
+            /// Their paths from the ESP's root.
+            files: Vec<String>,
+        },
+        /// Two entries systemd-boot ranks the same, first in its menu, of two
+        /// files of different bytes.
+        #[error(transparent)]
+        Tie(#[from] crate::boot_entries::Error),
+        /// systemd-boot starts an entry that names a kernel (`linux`), not a
+        /// UKI (`efi`): what starts is no UKI a test's image is laid over.
+        #[error(
+            "systemd-boot starts {}/{file}, an entry that names a kernel to start, not a UKI",
+            crate::boot_entries::DESCRIBED
+        )]
+        Kernel {
+            /// Its file.
+            file: String,
+        },
+    }
 }
 
 impl From<atomos_fat::read::Error> for Unreadable {

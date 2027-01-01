@@ -106,21 +106,23 @@ impl fmt::Display for Notice {
     }
 }
 
-/// Why no page can be written for a printer.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Unprintable {
-    /// It takes neither raster format.
-    #[error("{}", no_format(formats))]
-    NoRasterFormat {
-        /// The formats it takes.
-        formats: Vec<String>,
-    },
-    /// It takes raster only in types atomos does not write.
-    #[error("{}", no_type(types))]
-    NoRasterType {
-        /// The types it states, of the raster formats it takes.
-        types: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why no page can be written for a printer.
+    #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+    pub enum Unprintable {
+        /// It takes neither raster format.
+        #[error("{}", no_format(formats))]
+        NoRasterFormat {
+            /// The formats it takes.
+            formats: Vec<String>,
+        },
+        /// It takes raster only in types atomos does not write.
+        #[error("{}", no_type(types))]
+        NoRasterType {
+            /// The types it states, of the raster formats it takes.
+            types: Vec<String>,
+        },
+    }
 }
 
 impl Unprintable {

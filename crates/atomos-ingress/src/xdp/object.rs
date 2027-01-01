@@ -63,53 +63,55 @@ const MAPS: &str = "maps";
 /// The section of the licence, by the name libbpf gave it.
 const LICENCE: &str = "license";
 
-/// What is no object the loader can load.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not an ELF-64 relocatable file of little-endian BPF, or one whose
-    /// sections cannot be read, as the one reader of ELF says.
-    #[error(
-        "the object is no little-endian ELF-64 relocatable file for BPF whose sections can be read"
-    )]
-    Elf(#[source] atomos_elf::Error),
-    /// A header, section, symbol or string past the file's end, or out of
-    /// its own section.
-    #[error("the object's {0} lies outside the file")]
-    Bounds(&'static str),
-    /// A section of a kind the loader does not load.
-    #[error(
-        "the object's section `{0}` is of a kind no loader here reads: global data, BTF and debugging information are not loaded"
-    )]
-    Section(String),
-    /// Not one symbol table, or one whose strings are no string table.
-    #[error("the object has no one symbol table with its strings")]
-    Symbols,
-    /// A program section that is not one function.
-    #[error("the object's program section `{0}` is not one function of its whole length")]
-    Program(String),
-    /// A map definition that is none.
-    #[error("the object's map `{0}` is no `struct bpf_map_def` of the `maps` section")]
-    Map(String),
-    /// Two maps, or two programs, of one name.
-    #[error("the object names `{0}` twice")]
-    Twice(String),
-    /// A relocation of another kind than a map's reference, or one that
-    /// is not on a 64-bit immediate load of its program.
-    #[error(
-        "the object's relocation at byte {offset} of `{section}` is no map's reference the loader resolves"
-    )]
-    Relocation {
-        /// The program section it is in.
-        section: String,
-        /// Its byte in the section.
-        offset: u64,
-    },
-    /// A licence that is no string ended by its NUL.
-    #[error("the object's licence is no string ended by its NUL")]
-    Licence,
-    /// A name that is no UTF-8, or longer than the kernel keeps one.
-    #[error("the object's {0} has a name that is no UTF-8 or longer than 511 bytes")]
-    Name(&'static str),
+atomos_error::error! {
+    /// What is no object the loader can load.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Not an ELF-64 relocatable file of little-endian BPF, or one whose
+        /// sections cannot be read, as the one reader of ELF says.
+        #[error(
+            "the object is no little-endian ELF-64 relocatable file for BPF whose sections can be read"
+        )]
+        Elf(#[source] atomos_elf::Error),
+        /// A header, section, symbol or string past the file's end, or out of
+        /// its own section.
+        #[error("the object's {0} lies outside the file")]
+        Bounds(&'static str),
+        /// A section of a kind the loader does not load.
+        #[error(
+            "the object's section `{0}` is of a kind no loader here reads: global data, BTF and debugging information are not loaded"
+        )]
+        Section(String),
+        /// Not one symbol table, or one whose strings are no string table.
+        #[error("the object has no one symbol table with its strings")]
+        Symbols,
+        /// A program section that is not one function.
+        #[error("the object's program section `{0}` is not one function of its whole length")]
+        Program(String),
+        /// A map definition that is none.
+        #[error("the object's map `{0}` is no `struct bpf_map_def` of the `maps` section")]
+        Map(String),
+        /// Two maps, or two programs, of one name.
+        #[error("the object names `{0}` twice")]
+        Twice(String),
+        /// A relocation of another kind than a map's reference, or one that
+        /// is not on a 64-bit immediate load of its program.
+        #[error(
+            "the object's relocation at byte {offset} of `{section}` is no map's reference the loader resolves"
+        )]
+        Relocation {
+            /// The program section it is in.
+            section: String,
+            /// Its byte in the section.
+            offset: u64,
+        },
+        /// A licence that is no string ended by its NUL.
+        #[error("the object's licence is no string ended by its NUL")]
+        Licence,
+        /// A name that is no UTF-8, or longer than the kernel keeps one.
+        #[error("the object's {0} has a name that is no UTF-8 or longer than 511 bytes")]
+        Name(&'static str),
+    }
 }
 
 /// A map as the object defines it, `struct bpf_map_def`.
@@ -163,11 +165,13 @@ pub struct Object {
     pub licence: String,
 }
 
-/// A map's reference that is none: no map of the name was given a
-/// descriptor, or no load of 64 bits is where the reference is.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the program's reference to the map `{0}` is to no descriptor or no load of 64 bits")]
-pub struct Unresolved(pub String);
+atomos_error::error! {
+    /// A map's reference that is none: no map of the name was given a
+    /// descriptor, or no load of 64 bits is where the reference is.
+    #[error("the program's reference to the map `{0}` is to no descriptor or no load of 64 bits")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unresolved(pub String);
+}
 
 impl Program {
     /// Its instructions with each map reference made the map's descriptor,

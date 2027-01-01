@@ -47,38 +47,42 @@ pub struct Condition<'a> {
 /// property over its partitions, not by every combination.
 pub const MOST: usize = 1 << 24;
 
-/// Why a table could not be judged, or was judged wrong.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A condition with no level: a table of no rule.
-    #[error("the condition {0} has no level")]
-    Empty(String),
-    /// More rules than [`MOST`].
-    #[error("the conditions make more than {MOST} rules")]
-    TooMany,
-    /// Rules on which the verdict and the specification disagree.
-    #[error(
-        "the verdict disagrees with the specification on {count} of {rules} rules, the first: \
-         {rule}: the verdict {verdict}, the specification {specification}"
-    )]
-    Disagrees {
-        /// How many rules disagree.
-        count: usize,
-        /// How many rules the table has.
-        rules: usize,
-        /// The first that disagrees, by its conditions' levels.
-        rule: String,
-        /// What the verdict answered it.
-        verdict: String,
-        /// What the specification answers it.
-        specification: String,
-    },
+atomos_error::error! {
+    /// Why a table could not be judged, or was judged wrong.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A condition with no level: a table of no rule.
+        #[error("the condition {0} has no level")]
+        Empty(String),
+        /// More rules than [`MOST`].
+        #[error("the conditions make more than {MOST} rules")]
+        TooMany,
+        /// Rules on which the verdict and the specification disagree.
+        #[error(
+            "the verdict disagrees with the specification on {count} of {rules} rules, the first: \
+             {rule}: the verdict {verdict}, the specification {specification}"
+        )]
+        Disagrees {
+            /// How many rules disagree.
+            count: usize,
+            /// How many rules the table has.
+            rules: usize,
+            /// The first that disagrees, by its conditions' levels.
+            rule: String,
+            /// What the verdict answered it.
+            verdict: String,
+            /// What the specification answers it.
+            specification: String,
+        },
+    }
 }
 
-/// A condition no pair of rules turns on.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no pair of rules that differ in {0} alone differs in the outcome and the answer")]
-pub struct Undecided(pub String);
+atomos_error::error! {
+    /// A condition no pair of rules turns on.
+    #[error("no pair of rules that differ in {0} alone differs in the outcome and the answer")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Undecided(pub String);
+}
 
 /// A pair of rules that differ in one condition alone, in the
 /// specification's outcome and in the code's answer.
@@ -102,10 +106,12 @@ pub struct Judged<A, O> {
     outcomes: Vec<O>,
 }
 
-/// A condition a table does not have, asked for by its name.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the table has no condition {0}")]
-pub struct Unknown(pub String);
+atomos_error::error! {
+    /// A condition a table does not have, asked for by its name.
+    #[error("the table has no condition {0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown(pub String);
+}
 
 /// Every rule of `conditions` decided by `verdict`, the code under test,
 /// and by `specification`, the oracle written from the requirement, the

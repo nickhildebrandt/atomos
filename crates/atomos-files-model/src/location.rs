@@ -66,40 +66,42 @@ pub enum Location {
     Trash,
 }
 
-/// Why a text names no location.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is empty, or white space alone: it names nothing, and
-    /// upstream's entry does nothing.
-    #[error("the text is empty")]
-    Empty,
-    /// The text holds a zero character, which no path can.
-    #[error("the text holds a zero character")]
-    Zero,
-    /// The text, or the path it names, is longer than a path may be.
-    #[error("the location is longer than {PATH_MAX} bytes")]
-    TooLong,
-    /// A URI of a scheme Files does not open.
-    #[error("{scheme:?} locations are not opened")]
-    Scheme {
-        /// The scheme, in lower case.
-        scheme: String,
-    },
-    /// A `file:` URI of another machine.
-    #[error("the file URI names the host {host:?}, not this machine")]
-    Host {
-        /// The host named.
-        host: String,
-    },
-    /// A URI that is not written as its scheme is.
-    #[error("the URI is malformed: {why}")]
-    Malformed {
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A `file:` URI that the one reader of one refuses.
-    #[error("the file URI is malformed")]
-    File(#[source] file::Error),
+atomos_error::error! {
+    /// Why a text names no location.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is empty, or white space alone: it names nothing, and
+        /// upstream's entry does nothing.
+        #[error("the text is empty")]
+        Empty,
+        /// The text holds a zero character, which no path can.
+        #[error("the text holds a zero character")]
+        Zero,
+        /// The text, or the path it names, is longer than a path may be.
+        #[error("the location is longer than {PATH_MAX} bytes")]
+        TooLong,
+        /// A URI of a scheme Files does not open.
+        #[error("{scheme:?} locations are not opened")]
+        Scheme {
+            /// The scheme, in lower case.
+            scheme: String,
+        },
+        /// A `file:` URI of another machine.
+        #[error("the file URI names the host {host:?}, not this machine")]
+        Host {
+            /// The host named.
+            host: String,
+        },
+        /// A URI that is not written as its scheme is.
+        #[error("the URI is malformed: {why}")]
+        Malformed {
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A `file:` URI that the one reader of one refuses.
+        #[error("the file URI is malformed")]
+        File(#[source] file::Error),
+    }
 }
 
 impl Error {

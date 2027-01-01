@@ -145,12 +145,14 @@ impl Given {
     }
 }
 
-/// Text handed over for a run's room that is no room.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the room the programs may write was handed over as {written:?}, which is none")]
-pub(super) struct Unhanded {
-    /// The text.
-    written: String,
+atomos_error::error! {
+    /// Text handed over for a run's room that is no room.
+    #[error("the room the programs may write was handed over as {written:?}, which is none")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(super) struct Unhanded {
+        /// The text.
+        written: String,
+    }
 }
 
 /// A tmpfs's options for so many bytes and files, its root the sandbox's
@@ -224,21 +226,23 @@ impl Machine {
     }
 }
 
-/// A room larger than the build machine's memory and swap together.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a step's programs may write {room}{}, which this machine cannot hold: it has {} of memory \
-     and {} of swap, and what they write is held in those (Q-308). A build machine needs \
-     memory and swap together of at least the largest room a step of its build may write",
-    because(.room.why()),
-    sized(.machine.memory),
-    sized(.machine.swap)
-)]
-pub struct Short {
-    /// The room.
-    pub room: Room,
-    /// What the machine has.
-    pub machine: Machine,
+atomos_error::error! {
+    /// A room larger than the build machine's memory and swap together.
+    #[error(
+        "a step's programs may write {room}{}, which this machine cannot hold: it has {} of memory \
+         and {} of swap, and what they write is held in those (Q-308). A build machine needs \
+         memory and swap together of at least the largest room a step of its build may write",
+        because(room.why()),
+        sized(machine.memory),
+        sized(machine.swap)
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Short {
+        /// The room.
+        pub room: Room,
+        /// What the machine has.
+        pub machine: Machine,
+    }
 }
 
 /// Where the kernel's control groups are, its version 2 hierarchy.
@@ -328,22 +332,24 @@ impl Free {
     }
 }
 
-/// A room larger than what the build machine has free as its run starts.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a step's programs may write {room}{}, more than this machine has free for them now: {} of \
-     memory available and {} of swap free{}, and what they write is held in those (Q-308). \
-     End what else holds the machine's memory, or build where more of it is free",
-    because(.room.why()),
-    sized(.free.memory),
-    sized(.free.swap),
-    bound(.free.group.as_ref())
-)]
-pub struct Crowded {
-    /// The room.
-    pub room: Room,
-    /// What there was.
-    pub free: Free,
+atomos_error::error! {
+    /// A room larger than what the build machine has free as its run starts.
+    #[error(
+        "a step's programs may write {room}{}, more than this machine has free for them now: {} of \
+         memory available and {} of swap free{}, and what they write is held in those (Q-308). \
+         End what else holds the machine's memory, or build where more of it is free",
+        because(room.why()),
+        sized(free.memory),
+        sized(free.swap),
+        bound(free.group.as_ref())
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Crowded {
+        /// The room.
+        pub room: Room,
+        /// What there was.
+        pub free: Free,
+    }
 }
 
 /// A control group's limit, as a message says it after what is free.

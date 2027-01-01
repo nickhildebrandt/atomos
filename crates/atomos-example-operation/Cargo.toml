@@ -15,11 +15,9 @@ domain = "test"
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# An operator's error said with every cause under it (§5d rule 16).
-atomos-error = { workspace = true }
 # Each operated project a directory of the test's own.
 tempfile = { workspace = true }
 

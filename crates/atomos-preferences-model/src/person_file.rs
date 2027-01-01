@@ -108,33 +108,37 @@ pub struct Dropped {
     pub why: Why,
 }
 
-/// Why an entry was left out of use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Why {
-    /// Its key is no text.
-    #[error("its key is no name")]
-    NoName,
-    /// The program has no setting of that name: a newer version's, or one
-    /// taken away.
-    #[error("the program has no setting of that name")]
-    Unknown,
-    /// The setting is no person's: the file holds no other.
-    #[error("the setting is no person's")]
-    NotThePersons,
-    /// Its value is no value of the setting's kind.
-    #[error(transparent)]
-    Value(Refusal),
+atomos_error::error! {
+    /// Why an entry was left out of use.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Why {
+        /// Its key is no text.
+        #[error("its key is no name")]
+        NoName,
+        /// The program has no setting of that name: a newer version's, or one
+        /// taken away.
+        #[error("the program has no setting of that name")]
+        Unknown,
+        /// The setting is no person's: the file holds no other.
+        #[error("the setting is no person's")]
+        NotThePersons,
+        /// Its value is no value of the setting's kind.
+        #[error(transparent)]
+        Value(Refusal),
+    }
 }
 
-/// Why a file is refused whole: it is no CBOR map.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It is no well-formed CBOR within the bounds.
-    #[error("the file is no CBOR within the bounds")]
-    Cbor(#[from] atomos_cbor::Error),
-    /// It is CBOR, but no map.
-    #[error("the file is no map")]
-    NoMap,
+atomos_error::error! {
+    /// Why a file is refused whole: it is no CBOR map.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It is no well-formed CBOR within the bounds.
+        #[error("the file is no CBOR within the bounds")]
+        Cbor(#[from] atomos_cbor::Error),
+        /// It is CBOR, but no map.
+        #[error("the file is no map")]
+        NoMap,
+    }
 }
 
 /// The file `bytes` held, read against `definitions`.
@@ -192,16 +196,18 @@ fn understood(
         .map_err(|refusal| dropped(Why::Value(refusal)))
 }
 
-/// Why a file is not written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritten {
-    /// It would pass the file's bound.
-    #[error("the preferences would take {0} bytes, more than the file's 1 MiB")]
-    TooLarge(usize),
-    /// The codec refused it: no value of a setting holds a tag, so it never
-    /// does.
-    #[error("the preferences could not be written as CBOR")]
-    Cbor(#[from] atomos_cbor::Error),
+atomos_error::error! {
+    /// Why a file is not written.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unwritten {
+        /// It would pass the file's bound.
+        #[error("the preferences would take {0} bytes, more than the file's 1 MiB")]
+        TooLarge(usize),
+        /// The codec refused it: no value of a setting holds a tag, so it never
+        /// does.
+        #[error("the preferences could not be written as CBOR")]
+        Cbor(#[from] atomos_cbor::Error),
+    }
 }
 
 /// The file of `values` and the entries `kept`, in the deterministic form.

@@ -90,29 +90,31 @@ pub struct Record {
     pub services: Vec<Measured>,
 }
 
-/// Why a record could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is not the record's JSON.
-    #[error("not a record of a run of atomos test: {why}")]
-    Malformed {
-        /// What `atomos-json` says, at which line and column.
-        why: String,
-    },
-    /// A member's value is not of its kind.
-    #[error("the record's {list} {index} has {found:?} as its {member}, which is {expected}")]
-    Unfit {
-        /// Whose: `connection` or `service`.
-        list: &'static str,
-        /// Which of them, counted from 1.
-        index: usize,
-        /// Its member.
-        member: &'static str,
-        /// What it holds.
-        found: String,
-        /// What it is to be.
-        expected: &'static str,
-    },
+atomos_error::error! {
+    /// Why a record could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is not the record's JSON.
+        #[error("not a record of a run of atomos test: {why}")]
+        Malformed {
+            /// What `atomos-json` says, at which line and column.
+            why: String,
+        },
+        /// A member's value is not of its kind.
+        #[error("the record's {list} {index} has {found:?} as its {member}, which is {expected}")]
+        Unfit {
+            /// Whose: `connection` or `service`.
+            list: &'static str,
+            /// Which of them, counted from 1.
+            index: usize,
+            /// Its member.
+            member: &'static str,
+            /// What it holds.
+            found: String,
+            /// What it is to be.
+            expected: &'static str,
+        },
+    }
 }
 
 /// A connection as the file holds it, before its values are read.

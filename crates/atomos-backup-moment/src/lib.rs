@@ -70,10 +70,12 @@ pub struct Moment {
     seconds: i64,
 }
 
-/// A text that is no moment of the calendar in the backup's form.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("expected {EXPECTED}")]
-pub struct Malformed;
+atomos_error::error! {
+    /// A text that is no moment of the calendar in the backup's form.
+    #[error("expected {EXPECTED}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed;
+}
 
 impl Moment {
     /// The name of the backup's snapshot, or of its bookmark, taken at it:

@@ -79,7 +79,6 @@ atomos-uri = { workspace = true }
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against, how long a test waits, and the

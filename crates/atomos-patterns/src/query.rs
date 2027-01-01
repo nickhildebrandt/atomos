@@ -55,35 +55,37 @@ pub const CACHE_BYTES: usize = 2 << 20;
 /// The deepest an expression nests: regex-syntax's own default.
 const NEST: u32 = 250;
 
-/// Why a text cannot be searched for.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Nothing was typed.
-    #[error("there is nothing to search for")]
-    Empty,
-    /// The expression breaks its grammar.
-    #[error("the expression is malformed at bytes {}..{}: {why}", at.start, at.end)]
-    Malformed {
-        /// Where in the text typed, in bytes.
-        at: Range<usize>,
-        /// What its grammar says.
-        why: String,
-    },
-    /// The expression asks for a word boundary by Unicode's words, which
-    /// no runner follows over a text beyond ASCII.
-    #[error(
-        "the expression asks for a word boundary of Unicode's words, which is not searched for: \
-         write (?-u:\\b) for one of ASCII's words"
-    )]
-    WordBoundary,
-    /// The expression compiles to more than a search may hold.
-    #[error(
-        "the expression compiles to more than a search may hold: {} bytes of its automaton, {} of \
-         its states each way",
-        PROGRAM_BYTES,
-        CACHE_BYTES
-    )]
-    TooLarge,
+atomos_error::error! {
+    /// Why a text cannot be searched for.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Nothing was typed.
+        #[error("there is nothing to search for")]
+        Empty,
+        /// The expression breaks its grammar.
+        #[error("the expression is malformed at bytes {}..{}: {why}", at.start, at.end)]
+        Malformed {
+            /// Where in the text typed, in bytes.
+            at: Range<usize>,
+            /// What its grammar says.
+            why: String,
+        },
+        /// The expression asks for a word boundary by Unicode's words, which
+        /// no runner follows over a text beyond ASCII.
+        #[error(
+            "the expression asks for a word boundary of Unicode's words, which is not searched for: \
+             write (?-u:\\b) for one of ASCII's words"
+        )]
+        WordBoundary,
+        /// The expression compiles to more than a search may hold.
+        #[error(
+            "the expression compiles to more than a search may hold: {} bytes of its automaton, {} of \
+             its states each way",
+            PROGRAM_BYTES,
+            CACHE_BYTES
+        )]
+        TooLarge,
+    }
 }
 
 /// A query read: its expression, and what a search of it may use beside --

@@ -391,179 +391,181 @@ pub(crate) fn files(rootfs: &Rootfs, program: &str, directories: &[&str]) -> Vec
         .collect()
 }
 
-/// What a file of the tree does not say, which no edge is drawn for.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undrawn {
-    /// An ELF file the one reader refuses.
-    #[error("{path} is no program or library the loader reads")]
-    Unreadable {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        why: atomos_elf::Error,
-    },
-    /// A path a file names that is no path in its one spelling.
-    #[error("{path} names {named}, which is no absolute path in its one spelling")]
-    Unspelled {
-        /// The file.
-        path: String,
-        /// What it names.
-        named: String,
-    },
-    /// A plugin a registry names by a name no slot's key can carry: empty,
-    /// with a control character, or a role's own key.
-    #[error("{path} names {named}, which no slot's key can carry")]
-    Unkeyed {
-        /// The registry.
-        path: String,
-        /// What it names.
-        named: String,
-    },
-    /// A program a script or a unit starts by a name that no directory of
-    /// the search holds.
-    #[error("{path} starts {program}, which no directory searched for it holds")]
-    Unfound {
-        /// The file.
-        path: String,
-        /// The name.
-        program: String,
-    },
-    /// A unit file or a drop-in holding a line systemd refuses: past it,
-    /// systemd reads nothing of a drop-in, and of a unit's own file it loads
-    /// nothing at all, so that nothing there starts.
-    #[error("{path} holds a line systemd refuses, past which it starts nothing")]
-    Refused {
-        /// The file.
-        path: String,
-        /// The line, and why.
-        #[source]
-        why: atomos_unit_file::Refused,
-    },
-    /// A unit's line that only the machine decides.
-    #[error("{path} starts what only the machine decides: {line}")]
-    Undecided {
-        /// The unit.
-        path: String,
-        /// Its line.
-        line: String,
-    },
-    /// A file's feature of several dlopen notes, one of which names
-    /// several libraries: the feature requires each note (decision 0264 as
-    /// amended 2026-12-24), and a note of alternatives is met by one of
-    /// them, which needs a group of its own the grammar does not have.
-    #[error(
-        "{path}'s feature {feature} is several dlopen notes, one with several alternatives, \
-         which the composition's grammar cannot say"
-    )]
-    Alternatives {
-        /// The file.
-        path: String,
-        /// The feature, as the notes name it.
-        feature: String,
-    },
-    /// A file's dlopen note of several libraries that names no feature:
-    /// alternatives no interface groups.
-    #[error(
-        "{path} has a dlopen note of the alternatives {} that names no feature, which no \
-         interface groups",
-        sonames.join(", ")
-    )]
-    Ungrouped {
-        /// The file.
-        path: String,
-        /// The note's libraries, in the order they are tried.
-        sonames: Vec<String>,
-    },
-    /// A file's feature of dlopen notes that differ in priority, which one
-    /// edge to the feature cannot say.
-    #[error(
-        "{path}'s feature {feature} is dlopen notes of different priorities, which one edge to \
-         the feature cannot say"
-    )]
-    Priorities {
-        /// The file.
-        path: String,
-        /// The feature, as the notes name it.
-        feature: String,
-    },
-    /// A file with dlopen notes that belongs to no package, whose project
-    /// a feature is owned by.
-    #[error("{path} has dlopen notes and belongs to no package, whose project owns its features")]
-    Unowned {
-        /// The file.
-        path: String,
-    },
-    /// A plugin registry its reader refuses.
-    #[error("{path} is no registry its program reads as it is written")]
-    Registry {
-        /// The registry.
-        path: String,
-        /// Why.
-        #[source]
-        why: Refused,
-    },
-    /// A plugin a cache lists that the tree lacks: a cache made for
-    /// another tree.
-    #[error("{registry} lists {plugin}, which the tree lacks")]
-    Unfilled {
-        /// The cache.
-        registry: String,
-        /// The plugin.
-        plugin: String,
-    },
-    /// A plugin of a cache's directory that the cache does not list, or a
-    /// directory with plugins and no cache: what its program loads the tree
-    /// does not say.
-    #[error("{plugin} is not in {registry}")]
-    Unlisted {
-        /// The cache.
-        registry: String,
-        /// The plugin.
-        plugin: String,
-    },
-    /// An extension point a module of GTK's media directory implements
-    /// other than GTK's own, met only in GTK's processes after their scan,
-    /// which no slot holds.
-    #[error(
-        "{registry} lists the extension point {point}, which only GTK's own scan of its \
-         directory loads and no slot holds"
-    )]
-    Unloaded {
-        /// The cache.
-        registry: String,
-        /// The extension point.
-        point: String,
-    },
-    /// A plugin a registry names, a manifest that makes its package a
-    /// role's member, or a catalogue whose place makes its package a text
-    /// domain's member, that belongs to no package, which a slot's member is.
-    #[error("{file} is a plugin, a manifest or a catalogue and belongs to no package")]
-    Unpackaged {
-        /// The file, where it really is.
-        file: String,
-    },
-    /// A fragment of WirePlumber's configuration, which merges into its
-    /// sections and is not read here.
-    #[error("{path} is a fragment of WirePlumber's configuration, which is not read here")]
-    Fragment {
-        /// The fragment.
-        path: String,
-    },
-    /// A p11-kit module of a name another directory's module has too,
-    /// whose keys p11-kit merges, which is not read here.
-    #[error("{path} is a p11-kit module of a name another one has, whose keys p11-kit merges")]
-    Merged {
-        /// The module's file.
-        path: String,
-    },
-    /// A p11-kit module whose file's name p11-kit warns of and reads under
-    /// its whole name.
-    #[error("{path} is no name p11-kit reads a module by")]
-    Misnamed {
-        /// The module's file.
-        path: String,
-    },
+atomos_error::error! {
+    /// What a file of the tree does not say, which no edge is drawn for.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undrawn {
+        /// An ELF file the one reader refuses.
+        #[error("{path} is no program or library the loader reads")]
+        Unreadable {
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            why: atomos_elf::Error,
+        },
+        /// A path a file names that is no path in its one spelling.
+        #[error("{path} names {named}, which is no absolute path in its one spelling")]
+        Unspelled {
+            /// The file.
+            path: String,
+            /// What it names.
+            named: String,
+        },
+        /// A plugin a registry names by a name no slot's key can carry: empty,
+        /// with a control character, or a role's own key.
+        #[error("{path} names {named}, which no slot's key can carry")]
+        Unkeyed {
+            /// The registry.
+            path: String,
+            /// What it names.
+            named: String,
+        },
+        /// A program a script or a unit starts by a name that no directory of
+        /// the search holds.
+        #[error("{path} starts {program}, which no directory searched for it holds")]
+        Unfound {
+            /// The file.
+            path: String,
+            /// The name.
+            program: String,
+        },
+        /// A unit file or a drop-in holding a line systemd refuses: past it,
+        /// systemd reads nothing of a drop-in, and of a unit's own file it loads
+        /// nothing at all, so that nothing there starts.
+        #[error("{path} holds a line systemd refuses, past which it starts nothing")]
+        Refused {
+            /// The file.
+            path: String,
+            /// The line, and why.
+            #[source]
+            why: atomos_unit_file::Refused,
+        },
+        /// A unit's line that only the machine decides.
+        #[error("{path} starts what only the machine decides: {line}")]
+        Undecided {
+            /// The unit.
+            path: String,
+            /// Its line.
+            line: String,
+        },
+        /// A file's feature of several dlopen notes, one of which names
+        /// several libraries: the feature requires each note (decision 0264 as
+        /// amended 2026-12-24), and a note of alternatives is met by one of
+        /// them, which needs a group of its own the grammar does not have.
+        #[error(
+            "{path}'s feature {feature} is several dlopen notes, one with several alternatives, \
+             which the composition's grammar cannot say"
+        )]
+        Alternatives {
+            /// The file.
+            path: String,
+            /// The feature, as the notes name it.
+            feature: String,
+        },
+        /// A file's dlopen note of several libraries that names no feature:
+        /// alternatives no interface groups.
+        #[error(
+            "{path} has a dlopen note of the alternatives {} that names no feature, which no \
+             interface groups",
+            sonames.join(", ")
+        )]
+        Ungrouped {
+            /// The file.
+            path: String,
+            /// The note's libraries, in the order they are tried.
+            sonames: Vec<String>,
+        },
+        /// A file's feature of dlopen notes that differ in priority, which one
+        /// edge to the feature cannot say.
+        #[error(
+            "{path}'s feature {feature} is dlopen notes of different priorities, which one edge to \
+             the feature cannot say"
+        )]
+        Priorities {
+            /// The file.
+            path: String,
+            /// The feature, as the notes name it.
+            feature: String,
+        },
+        /// A file with dlopen notes that belongs to no package, whose project
+        /// a feature is owned by.
+        #[error("{path} has dlopen notes and belongs to no package, whose project owns its features")]
+        Unowned {
+            /// The file.
+            path: String,
+        },
+        /// A plugin registry its reader refuses.
+        #[error("{path} is no registry its program reads as it is written")]
+        Registry {
+            /// The registry.
+            path: String,
+            /// Why.
+            #[source]
+            why: Refused,
+        },
+        /// A plugin a cache lists that the tree lacks: a cache made for
+        /// another tree.
+        #[error("{registry} lists {plugin}, which the tree lacks")]
+        Unfilled {
+            /// The cache.
+            registry: String,
+            /// The plugin.
+            plugin: String,
+        },
+        /// A plugin of a cache's directory that the cache does not list, or a
+        /// directory with plugins and no cache: what its program loads the tree
+        /// does not say.
+        #[error("{plugin} is not in {registry}")]
+        Unlisted {
+            /// The cache.
+            registry: String,
+            /// The plugin.
+            plugin: String,
+        },
+        /// An extension point a module of GTK's media directory implements
+        /// other than GTK's own, met only in GTK's processes after their scan,
+        /// which no slot holds.
+        #[error(
+            "{registry} lists the extension point {point}, which only GTK's own scan of its \
+             directory loads and no slot holds"
+        )]
+        Unloaded {
+            /// The cache.
+            registry: String,
+            /// The extension point.
+            point: String,
+        },
+        /// A plugin a registry names, a manifest that makes its package a
+        /// role's member, or a catalogue whose place makes its package a text
+        /// domain's member, that belongs to no package, which a slot's member is.
+        #[error("{file} is a plugin, a manifest or a catalogue and belongs to no package")]
+        Unpackaged {
+            /// The file, where it really is.
+            file: String,
+        },
+        /// A fragment of WirePlumber's configuration, which merges into its
+        /// sections and is not read here.
+        #[error("{path} is a fragment of WirePlumber's configuration, which is not read here")]
+        Fragment {
+            /// The fragment.
+            path: String,
+        },
+        /// A p11-kit module of a name another directory's module has too,
+        /// whose keys p11-kit merges, which is not read here.
+        #[error("{path} is a p11-kit module of a name another one has, whose keys p11-kit merges")]
+        Merged {
+            /// The module's file.
+            path: String,
+        },
+        /// A p11-kit module whose file's name p11-kit warns of and reads under
+        /// its whole name.
+        #[error("{path} is no name p11-kit reads a module by")]
+        Misnamed {
+            /// The module's file.
+            path: String,
+        },
+    }
 }
 
 /// What a file of a tree belongs to: the component that ships it, which a

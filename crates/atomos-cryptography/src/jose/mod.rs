@@ -131,84 +131,90 @@ impl std::str::FromStr for Algorithm {
     }
 }
 
-/// A JSON text that is no JSON of the object it was read as, at the place
-/// the reader stood when it refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what}, at {at}: {why}")]
-pub struct Malformed {
-    /// What was read: "a JWK", "a protected header".
-    pub what: &'static str,
-    /// Where the reader stood when it refused.
-    pub at: Location,
-    /// The kind of fault, in the one wording of every reader of JSON
-    /// ([`atomos_json::Error::fault`]), which names nothing read: the text
-    /// is another party's.
-    pub why: &'static str,
+atomos_error::error! {
+    /// A JSON text that is no JSON of the object it was read as, at the place
+    /// the reader stood when it refused.
+    #[error("{what}, at {at}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// What was read: "a JWK", "a protected header".
+        pub what: &'static str,
+        /// Where the reader stood when it refused.
+        pub at: Location,
+        /// The kind of fault, in the one wording of every reader of JSON
+        /// ([`atomos_json::Error::fault`]), which names nothing read: the text
+        /// is another party's.
+        pub why: &'static str,
+    }
 }
 
-/// Why a JSON Web Key is no key atomos verifies by.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unusable {
-    /// Its `kty` is not `EC`: no key of an algorithm here. Said without
-    /// the word read, as every refusal of what a party sent (C-SECRET-1),
-    /// and so are the curve, the algorithm and a key's `kid`.
-    #[error("the key's type is not EC, the one type of ES384 and ES256")]
-    Type,
-    /// Its `crv` is not P-384 or P-256.
-    #[error("the curve is not P-384 or P-256")]
-    Curve,
-    /// A coordinate is not base64url.
-    #[error("the coordinate `{0}` is not base64url")]
-    Coordinate(&'static str),
-    /// The point is not one on the curve: a coordinate of another length
-    /// than the curve's, or a point off it.
-    #[error("the point is not one on the curve")]
-    Point,
-    /// Its members are not those of a JWK of an elliptic curve.
-    #[error("the key's members are not a JWK's of an elliptic curve")]
-    Members,
-    /// It holds the private half, `d`, which no key read here may carry.
-    #[error("the key holds its private half, which no key read here may carry")]
-    Private,
-    /// Its `alg` names another algorithm than its curve's.
-    #[error("the key's `alg` names another algorithm than its curve's")]
-    Algorithm,
-    /// Its scheme is one the policy verifies only under a standing
-    /// exception the place it is read in does not have: P-256, EX-3's, from
-    /// a party that is no TPM.
-    #[error("the policy verifies `{}` keys only under its standing exception", .0.word())]
-    Scheme(SignatureScheme),
-    /// Its `use` is not `sig`, or its `key_ops` do not hold `verify`: it
-    /// is published for another use than verifying signatures (RFC 7517
-    /// sections 4.2 and 4.3).
-    #[error("the key is published for another use than verifying signatures")]
-    Use,
+atomos_error::error! {
+    /// Why a JSON Web Key is no key atomos verifies by.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unusable {
+        /// Its `kty` is not `EC`: no key of an algorithm here. Said without
+        /// the word read, as every refusal of what a party sent (C-SECRET-1),
+        /// and so are the curve, the algorithm and a key's `kid`.
+        #[error("the key's type is not EC, the one type of ES384 and ES256")]
+        Type,
+        /// Its `crv` is not P-384 or P-256.
+        #[error("the curve is not P-384 or P-256")]
+        Curve,
+        /// A coordinate is not base64url.
+        #[error("the coordinate `{0}` is not base64url")]
+        Coordinate(&'static str),
+        /// The point is not one on the curve: a coordinate of another length
+        /// than the curve's, or a point off it.
+        #[error("the point is not one on the curve")]
+        Point,
+        /// Its members are not those of a JWK of an elliptic curve.
+        #[error("the key's members are not a JWK's of an elliptic curve")]
+        Members,
+        /// It holds the private half, `d`, which no key read here may carry.
+        #[error("the key holds its private half, which no key read here may carry")]
+        Private,
+        /// Its `alg` names another algorithm than its curve's.
+        #[error("the key's `alg` names another algorithm than its curve's")]
+        Algorithm,
+        /// Its scheme is one the policy verifies only under a standing
+        /// exception the place it is read in does not have: P-256, EX-3's, from
+        /// a party that is no TPM.
+        #[error("the policy verifies `{}` keys only under its standing exception", .0.word())]
+        Scheme(SignatureScheme),
+        /// Its `use` is not `sig`, or its `key_ops` do not hold `verify`: it
+        /// is published for another use than verifying signatures (RFC 7517
+        /// sections 4.2 and 4.3).
+        #[error("the key is published for another use than verifying signatures")]
+        Use,
+    }
 }
 
-/// Why a JWS, a JWK or a JWK Set is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is no JSON of its form.
-    #[error("the JOSE object is no JSON of its form")]
-    Json(#[source] Malformed),
-    /// A compact JWS is not three parts joined by full stops.
-    #[error("the compact JWS is not three parts joined by full stops")]
-    Parts,
-    /// A part is not base64url.
-    #[error("the JWS's {0} is not base64url")]
-    Encoding(&'static str),
-    /// The algorithm is none of [`Algorithm::ALL`].
-    #[error("the algorithm is none of ES384, ES256 and HS256")]
-    Algorithm,
-    /// The protected header names extensions that must be understood.
-    #[error("the protected header names extensions that must be understood")]
-    Critical,
-    /// A key is no key atomos verifies by.
-    #[error("the key is unusable")]
-    Key(#[source] Unusable),
-    /// Two keys of a set share their `kid`.
-    #[error("two keys of the set are named alike")]
-    Duplicate,
+atomos_error::error! {
+    /// Why a JWS, a JWK or a JWK Set is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is no JSON of its form.
+        #[error("the JOSE object is no JSON of its form")]
+        Json(#[source] Malformed),
+        /// A compact JWS is not three parts joined by full stops.
+        #[error("the compact JWS is not three parts joined by full stops")]
+        Parts,
+        /// A part is not base64url.
+        #[error("the JWS's {0} is not base64url")]
+        Encoding(&'static str),
+        /// The algorithm is none of [`Algorithm::ALL`].
+        #[error("the algorithm is none of ES384, ES256 and HS256")]
+        Algorithm,
+        /// The protected header names extensions that must be understood.
+        #[error("the protected header names extensions that must be understood")]
+        Critical,
+        /// A key is no key atomos verifies by.
+        #[error("the key is unusable")]
+        Key(#[source] Unusable),
+        /// Two keys of a set share their `kid`.
+        #[error("two keys of the set are named alike")]
+        Duplicate,
+    }
 }
 
 /// `bytes`, which must be UTF-8 (RFC 8259 section 8.1), read as the JSON

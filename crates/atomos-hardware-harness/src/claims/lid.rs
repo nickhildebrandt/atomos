@@ -405,33 +405,35 @@ fn kept(machine: &Machine, slept: &Closed, text: Option<&str>) -> String {
     }
 }
 
-/// Why a closing of the lid was not measured as a sleep.
-#[derive(Debug, thiserror::Error)]
-enum Unslept {
-    /// The kernel's sleep statistics could not be read.
-    #[error("the kernel's sleep statistics were not read")]
-    Statistics(#[source] machine::Error),
-    /// The wake alarm could not be armed.
-    #[error("the wake alarm was not armed")]
-    Armed(#[source] sleep::Error),
-    /// The virtual lid did not close.
-    #[error("the lid was not closed")]
-    Shut(#[source] input::Error),
-    /// The alarm was nearer than logind's holdoff and the lead when the lid
-    /// was to close: it was cleared, and the lid not closed.
-    #[error(
-        "the alarm was {0} ms away when the lid was to close, nearer than logind's holdoff and the lead"
-    )]
-    Near(i64),
-    /// logind did not sleep the machine in time.
-    #[error("logind did not sleep the machine by {0:?} after the alarm was due")]
-    Unanswered(Duration),
-    /// The machine slept, and its alarm could not be cleared after.
-    #[error("the alarm stayed set after the sleep")]
-    Disarmed(#[source] machine::Error),
-    /// The virtual lid did not open again.
-    #[error("the lid was not opened again")]
-    Opened(#[source] input::Error),
+atomos_error::error! {
+    /// Why a closing of the lid was not measured as a sleep.
+    #[derive(Debug)]
+    enum Unslept {
+        /// The kernel's sleep statistics could not be read.
+        #[error("the kernel's sleep statistics were not read")]
+        Statistics(#[source] machine::Error),
+        /// The wake alarm could not be armed.
+        #[error("the wake alarm was not armed")]
+        Armed(#[source] sleep::Error),
+        /// The virtual lid did not close.
+        #[error("the lid was not closed")]
+        Shut(#[source] input::Error),
+        /// The alarm was nearer than logind's holdoff and the lead when the lid
+        /// was to close: it was cleared, and the lid not closed.
+        #[error(
+            "the alarm was {0} ms away when the lid was to close, nearer than logind's holdoff and the lead"
+        )]
+        Near(i64),
+        /// logind did not sleep the machine in time.
+        #[error("logind did not sleep the machine by {0:?} after the alarm was due")]
+        Unanswered(Duration),
+        /// The machine slept, and its alarm could not be cleared after.
+        #[error("the alarm stayed set after the sleep")]
+        Disarmed(#[source] machine::Error),
+        /// The virtual lid did not open again.
+        #[error("the lid was not opened again")]
+        Opened(#[source] input::Error),
+    }
 }
 
 /// A sleep the lid's closing began.

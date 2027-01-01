@@ -35,52 +35,54 @@ pub const LONGEST_LINE: usize = location::LONGEST_TEXT;
 /// The longest file read, in bytes.
 pub const LONGEST_TEXT: usize = 64 << 20;
 
-/// Why the starred files could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A line is no `file:` URI of this machine.
-    #[error("line {line} names no file")]
-    Line {
-        /// The line, from one.
-        line: usize,
-        /// Why the line names no file.
-        #[source]
-        source: location::Error,
-    },
-    /// A line is longer than [`LONGEST_LINE`].
-    #[error("line {line} is longer than {LONGEST_LINE} bytes")]
-    LongLine {
-        /// The line, from one.
-        line: usize,
-    },
-    /// The text names more than [`MOST_STARRED`] files, or is longer than
-    /// [`LONGEST_TEXT`].
-    #[error("the list is longer than {MOST_STARRED} files or {LONGEST_TEXT} bytes")]
-    TooLong,
-    /// The file is not text.
-    #[error("the list is not UTF-8 text")]
-    NotText,
-    /// The path to save the list at is not absolute, or is the root: kept
-    /// for the caller, never said, as it lies in the person's home
-    /// (CONTRIBUTING §12d).
-    #[error("the place given the starred list names no folder to write it in")]
-    NoFolder {
-        /// The path.
-        path: PathBuf,
-    },
-    /// A starred path is relative, which no `file:` URI names.
-    #[error(transparent)]
-    Unnamed(#[from] atomos_uri::file::NotAbsolute),
-    /// The file could not be read or written: its path kept for the
-    /// caller, never said (CONTRIBUTING §12d).
-    #[error("the starred list could not be read or written")]
-    Io {
-        /// The file, or the folder it is written in.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: io::Error,
-    },
+atomos_error::error! {
+    /// Why the starred files could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A line is no `file:` URI of this machine.
+        #[error("line {line} names no file")]
+        Line {
+            /// The line, from one.
+            line: usize,
+            /// Why the line names no file.
+            #[source]
+            source: location::Error,
+        },
+        /// A line is longer than [`LONGEST_LINE`].
+        #[error("line {line} is longer than {LONGEST_LINE} bytes")]
+        LongLine {
+            /// The line, from one.
+            line: usize,
+        },
+        /// The text names more than [`MOST_STARRED`] files, or is longer than
+        /// [`LONGEST_TEXT`].
+        #[error("the list is longer than {MOST_STARRED} files or {LONGEST_TEXT} bytes")]
+        TooLong,
+        /// The file is not text.
+        #[error("the list is not UTF-8 text")]
+        NotText,
+        /// The path to save the list at is not absolute, or is the root: kept
+        /// for the caller, never said, as it lies in the person's home
+        /// (CONTRIBUTING §12d).
+        #[error("the place given the starred list names no folder to write it in")]
+        NoFolder {
+            /// The path.
+            path: PathBuf,
+        },
+        /// A starred path is relative, which no `file:` URI names.
+        #[error(transparent)]
+        Unnamed(#[from] atomos_uri::file::NotAbsolute),
+        /// The file could not be read or written: its path kept for the
+        /// caller, never said (CONTRIBUTING §12d).
+        #[error("the starred list could not be read or written")]
+        Io {
+            /// The file, or the folder it is written in.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: io::Error,
+        },
+    }
 }
 
 /// The one change of the list kept at a time in this process: two changes

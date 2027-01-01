@@ -38,7 +38,6 @@ atomos-syscall-process = { workspace = true }
 # The captive portal's API read by the one reader of URI references (RFC
 # 3986).
 atomos-uri = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The oracle's packet socket read with its timeout through

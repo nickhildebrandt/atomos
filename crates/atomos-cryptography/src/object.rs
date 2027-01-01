@@ -90,33 +90,35 @@ const TAG_BYTES: u64 = TAG as u64;
 /// [`SEALED_SEGMENT`], as an object's lengths are counted.
 const SEALED_BYTES: u64 = SEALED_SEGMENT as u64;
 
-/// Why an object was not sealed, or no opener was made for it: this
-/// machine's failures, never the object's. An object that does not open is
-/// refused by the opener as it reads ([`Opener`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The OpenSSL linked has not the policy's cipher.
-    #[error("this OpenSSL has no {cipher}: {why}", cipher = CIPHER)]
-    Uncipherable {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// No key could be drawn for the object.
-    #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
-    /// The object's key could not be wrapped under the caller's.
-    #[error("the object's key could not be wrapped")]
-    Wrap(#[from] seal::Error),
-    /// OpenSSL would not ready its cipher under the object's key.
-    #[error("the cipher could not be keyed with the object's key")]
-    Unkeyed,
-    /// The cipher refused a segment.
-    #[error("the object could not be sealed")]
-    Unsealed,
-    /// An earlier write failed, so what was written is not the object whole,
-    /// and nothing more is sealed.
-    #[error("an earlier write failed, and the object is not sealed whole")]
-    Broken,
+atomos_error::error! {
+    /// Why an object was not sealed, or no opener was made for it: this
+    /// machine's failures, never the object's. An object that does not open is
+    /// refused by the opener as it reads ([`Opener`]).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The OpenSSL linked has not the policy's cipher.
+        #[error("this OpenSSL has no {cipher}: {why}", cipher = CIPHER)]
+        Uncipherable {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// No key could be drawn for the object.
+        #[error(transparent)]
+        Unrandom(#[from] random::Unavailable),
+        /// The object's key could not be wrapped under the caller's.
+        #[error("the object's key could not be wrapped")]
+        Wrap(#[from] seal::Error),
+        /// OpenSSL would not ready its cipher under the object's key.
+        #[error("the cipher could not be keyed with the object's key")]
+        Unkeyed,
+        /// The cipher refused a segment.
+        #[error("the object could not be sealed")]
+        Unsealed,
+        /// An earlier write failed, so what was written is not the object whole,
+        /// and nothing more is sealed.
+        #[error("an earlier write failed, and the object is not sealed whole")]
+        Broken,
+    }
 }
 
 /// The nonce of the segment `number`: the number, big-endian in the

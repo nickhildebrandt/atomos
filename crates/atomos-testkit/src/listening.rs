@@ -164,33 +164,35 @@ pub enum Transport {
     Udp,
 }
 
-/// A server that did not come to listen on a port of its own.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum NotListening {
-    /// It could not be started, ended on every candidate, found another's
-    /// socket there, or did not listen in time: each attempt, its port and
-    /// how it went, with its cause.
-    #[error("the server listened on no port of its own: {}", .attempts.join("; "))]
-    Attempts {
-        /// Each attempt, its port and how it went.
-        attempts: Vec<String>,
-    },
-    /// What the kernel says of its process or of the port could not be
-    /// read, so whose the port is cannot be proven.
-    #[error("the sockets of process {pid} cannot be read: {why}")]
-    Unreadable {
-        /// The process.
-        pid: u32,
-        /// What the kernel said.
-        why: String,
-    },
-    /// Its process is in a network namespace other than the test's: a port
-    /// it holds is not the one the test reaches.
-    #[error("process {pid} is in a network namespace other than the test's")]
-    Elsewhere {
-        /// The process.
-        pid: u32,
-    },
+atomos_error::error! {
+    /// A server that did not come to listen on a port of its own.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum NotListening {
+        /// It could not be started, ended on every candidate, found another's
+        /// socket there, or did not listen in time: each attempt, its port and
+        /// how it went, with its cause.
+        #[error("the server listened on no port of its own: {}", attempts.join("; "))]
+        Attempts {
+            /// Each attempt, its port and how it went.
+            attempts: Vec<String>,
+        },
+        /// What the kernel says of its process or of the port could not be
+        /// read, so whose the port is cannot be proven.
+        #[error("the sockets of process {pid} cannot be read: {why}")]
+        Unreadable {
+            /// The process.
+            pid: u32,
+            /// What the kernel said.
+            why: String,
+        },
+        /// Its process is in a network namespace other than the test's: a port
+        /// it holds is not the one the test reaches.
+        #[error("process {pid} is in a network namespace other than the test's")]
+        Elsewhere {
+            /// The process.
+            pid: u32,
+        },
+    }
 }
 
 /// What the kernel says of a server and a port.

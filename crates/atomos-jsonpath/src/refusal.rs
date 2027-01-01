@@ -29,22 +29,24 @@ impl fmt::Display for Found {
     }
 }
 
-/// A query or a regexp refused: where, what was expected there, and what
-/// was found instead. Its `Display` is one English line, such as "at
-/// character 4: expected a name or a wildcard after a dot, found '['".
-///
-/// A character is said by itself where it is printable ASCII and by its
-/// code point otherwise (`U+000A`), so that a refusal never writes a
-/// control character to a terminal.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("at character {at}: expected {expected}, found {found}")]
-pub struct Refusal {
-    /// The character refused at, counted from 1 in the text read.
-    at: usize,
-    /// What was expected there.
-    expected: &'static str,
-    /// What was found there.
-    found: Found,
+atomos_error::error! {
+    /// A query or a regexp refused: where, what was expected there, and what
+    /// was found instead. Its `Display` is one English line, such as "at
+    /// character 4: expected a name or a wildcard after a dot, found '['".
+    ///
+    /// A character is said by itself where it is printable ASCII and by its
+    /// code point otherwise (`U+000A`), so that a refusal never writes a
+    /// control character to a terminal.
+    #[error("at character {at}: expected {expected}, found {found}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusal {
+        /// The character refused at, counted from 1 in the text read.
+        at: usize,
+        /// What was expected there.
+        expected: &'static str,
+        /// What was found there.
+        found: Found,
+    }
 }
 
 impl Refusal {

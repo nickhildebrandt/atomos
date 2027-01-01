@@ -59,33 +59,35 @@ pub struct Exchange {
     pub answer: Option<u32>,
 }
 
-/// A log of the emulator's that is not of the form it writes.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that names no message and is no message's bytes.
-    #[error("line {number} of the TPM's commands is not one swtpm writes: {line:?}")]
-    Unformed {
-        /// The line's number, from 1.
-        number: usize,
-        /// The line as it stands.
-        line: String,
-    },
-    /// A command or answer shorter than its ten bytes of header.
-    #[error(
-        "the message ending at line {number} of the TPM's commands has {length} bytes, shorter than a header's ten"
-    )]
-    Short {
-        /// The number of the message's last line, from 1.
-        number: usize,
-        /// The bytes it has.
-        length: usize,
-    },
-    /// An answer with no command before it to answer.
-    #[error("line {number} of the TPM's commands is an answer to no command")]
-    Unasked {
-        /// The line's number, from 1.
-        number: usize,
-    },
+atomos_error::error! {
+    /// A log of the emulator's that is not of the form it writes.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that names no message and is no message's bytes.
+        #[error("line {number} of the TPM's commands is not one swtpm writes: {line:?}")]
+        Unformed {
+            /// The line's number, from 1.
+            number: usize,
+            /// The line as it stands.
+            line: String,
+        },
+        /// A command or answer shorter than its ten bytes of header.
+        #[error(
+            "the message ending at line {number} of the TPM's commands has {length} bytes, shorter than a header's ten"
+        )]
+        Short {
+            /// The number of the message's last line, from 1.
+            number: usize,
+            /// The bytes it has.
+            length: usize,
+        },
+        /// An answer with no command before it to answer.
+        #[error("line {number} of the TPM's commands is an answer to no command")]
+        Unasked {
+            /// The line's number, from 1.
+            number: usize,
+        },
+    }
 }
 
 /// Which channel a message being read belongs to.

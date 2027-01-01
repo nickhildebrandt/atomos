@@ -11,8 +11,8 @@
 use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error, anyhow};
 use atomos_config::expectations::wire::Members;
+use atomos_error::{Context as _, Error};
 
 /// How large each disk of a pool is at the least: as large as a disk of
 /// atomos's is held to be (decision 0099), so that the machine under test
@@ -159,7 +159,7 @@ pub(crate) fn made(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<
             (pool, *number),
             (bytes / sector.bytes(), sector),
         )
-        .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
+        .map_err(|why| Error::message(format!("the disk {number} of the pool {pool}: {why}")))?;
         let path = run.join(format!("{machine}.member-{pool}-{number}.raw"));
         member_placed(&path, &written, *bytes)
             .with_context(|| format!("writing {}", path.display()))?;

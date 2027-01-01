@@ -115,23 +115,25 @@ pub trait Signer {
     fn sign(&mut self, namespace: Namespace, text: &[u8]) -> Result<Vec<u8>, Refused>;
 }
 
-/// A signer could not sign.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The composite's software key did not sign: OpenSSL refused.
-    #[error("the composite key did not sign the note")]
-    Composite(#[source] signature::Unsigned),
-    /// A signer whose key lies out of the process -- a TPM's -- could not
-    /// reach it.
-    #[error("the note's signer could not reach its key")]
-    Unreached(#[source] std::io::Error),
-    /// A key inside a device -- a TPM's usage key -- did not sign: the
-    /// device refused, or the state its policy asks for does not hold.
-    #[error("the device's key did not sign the note: {why}")]
-    Device {
-        /// What the device said.
-        why: String,
-    },
+atomos_error::error! {
+    /// A signer could not sign.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The composite's software key did not sign: OpenSSL refused.
+        #[error("the composite key did not sign the note")]
+        Composite(#[source] signature::Unsigned),
+        /// A signer whose key lies out of the process -- a TPM's -- could not
+        /// reach it.
+        #[error("the note's signer could not reach its key")]
+        Unreached(#[source] std::io::Error),
+        /// A key inside a device -- a TPM's usage key -- did not sign: the
+        /// device refused, or the state its policy asks for does not hold.
+        #[error("the device's key did not sign the note: {why}")]
+        Device {
+            /// What the device said.
+            why: String,
+        },
+    }
 }
 
 /// A software key of RFC 10073's composite, made from its seed.
@@ -179,62 +181,64 @@ impl Signer for Composite {
     }
 }
 
-/// Why a verifier key cannot be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The name cannot name a key.
-    #[error("{name:?} cannot name a key: it is empty or holds a space or a plus")]
-    Name {
-        /// The name.
-        name: String,
-    },
-    /// The text is not `<name>+<hex ID>+<base64>`.
-    #[error("{text:?} is not a verifier key, <name>+<eight hex digits>+<base64>")]
-    Form {
-        /// The text.
-        text: String,
-    },
-    /// The signature type is neither the composite's nor ECDSA's.
-    #[error("the verifier key {name} is of a signature type atomos does not verify")]
-    Type {
-        /// The key's name.
-        name: String,
-    },
-    /// The public key does not read.
-    #[error("the verifier key {name} holds no public key of the composite")]
-    Public {
-        /// The key's name.
-        name: String,
-        /// Why it does not read.
-        #[source]
-        cause: signature::Unreadable,
-    },
-    /// The ECDSA key does not read, or is not on its type's curve.
-    #[error("the verifier key {name} holds no ECDSA key on {curve:?}")]
-    Ecdsa {
-        /// The key's name.
-        name: String,
-        /// The curve its type names.
-        curve: Curve,
-        /// Why it does not read.
-        #[source]
-        cause: atomos_cryptography::Refused,
-    },
-    /// The ID is not the one the name and the key make.
-    #[error(
-        "the verifier key {name} names the ID {written:08x}, and its name and key make {made:08x}"
-    )]
-    Id {
-        /// The key's name.
-        name: String,
-        /// The ID it names.
-        written: u32,
-        /// The ID its name and key make.
-        made: u32,
-    },
-    /// The seed makes no key.
-    #[error("the seed makes no composite key")]
-    Seed(#[source] signature::Unmade),
+atomos_error::error! {
+    /// Why a verifier key cannot be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The name cannot name a key.
+        #[error("{name:?} cannot name a key: it is empty or holds a space or a plus")]
+        Name {
+            /// The name.
+            name: String,
+        },
+        /// The text is not `<name>+<hex ID>+<base64>`.
+        #[error("{text:?} is not a verifier key, <name>+<eight hex digits>+<base64>")]
+        Form {
+            /// The text.
+            text: String,
+        },
+        /// The signature type is neither the composite's nor ECDSA's.
+        #[error("the verifier key {name} is of a signature type atomos does not verify")]
+        Type {
+            /// The key's name.
+            name: String,
+        },
+        /// The public key does not read.
+        #[error("the verifier key {name} holds no public key of the composite")]
+        Public {
+            /// The key's name.
+            name: String,
+            /// Why it does not read.
+            #[source]
+            cause: signature::Unreadable,
+        },
+        /// The ECDSA key does not read, or is not on its type's curve.
+        #[error("the verifier key {name} holds no ECDSA key on {curve:?}")]
+        Ecdsa {
+            /// The key's name.
+            name: String,
+            /// The curve its type names.
+            curve: Curve,
+            /// Why it does not read.
+            #[source]
+            cause: atomos_cryptography::Refused,
+        },
+        /// The ID is not the one the name and the key make.
+        #[error(
+            "the verifier key {name} names the ID {written:08x}, and its name and key make {made:08x}"
+        )]
+        Id {
+            /// The key's name.
+            name: String,
+            /// The ID it names.
+            written: u32,
+            /// The ID its name and key make.
+            made: u32,
+        },
+        /// The seed makes no key.
+        #[error("the seed makes no composite key")]
+        Seed(#[source] signature::Unmade),
+    }
 }
 
 /// The note of `text`, signed by `signer` under the `namespace` of what
@@ -261,18 +265,20 @@ pub fn signed(
     .write())
 }
 
-/// Why a note is not one its reader trusts.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Distrusted {
-    /// A trusted key's signature does not verify.
-    #[error("the signature of {name} over the note does not verify")]
-    Forged {
-        /// The key's name.
-        name: String,
-    },
-    /// No trusted key signed it.
-    #[error("no key the reader trusts signed the note")]
-    Untrusted,
+atomos_error::error! {
+    /// Why a note is not one its reader trusts.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Distrusted {
+        /// A trusted key's signature does not verify.
+        #[error("the signature of {name} over the note does not verify")]
+        Forged {
+            /// The key's name.
+            name: String,
+        },
+        /// No trusted key signed it.
+        #[error("no key the reader trusts signed the note")]
+        Untrusted,
+    }
 }
 
 /// Whether `note`, signed under `namespace`, is one a reader trusting the

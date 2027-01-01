@@ -26,7 +26,6 @@ atomos-pools-model = { workspace = true }
 # packed name-value lists, the vdev tree, a pool's state and history, the
 # pin.
 atomos-zfs-model = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A record of a disk's writes, in the dm-log-writes format the hypervisor

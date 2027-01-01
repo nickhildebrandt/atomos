@@ -297,27 +297,29 @@ impl History {
     }
 }
 
-/// Why an undo or redo failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A copy, move, rename, new folder or deletion failed.
-    #[error("a file could not be copied, moved, renamed, made or deleted")]
-    Operation {
-        /// Which.
-        operation: Operation,
-        /// The display name of the file it was done to.
-        name: String,
-        /// Why; boxed, so that a stop stays small to return.
-        #[source]
-        source: Box<operation::Error>,
-    },
-    /// The trash could not put a file in or give it back.
-    #[error("a file could not be put in the trash or restored from it")]
-    Trash {
-        /// Why; boxed, so that a stop stays small to return.
-        #[source]
-        source: Box<atomos_trash::Error>,
-    },
+atomos_error::error! {
+    /// Why an undo or redo failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A copy, move, rename, new folder or deletion failed.
+        #[error("a file could not be copied, moved, renamed, made or deleted")]
+        Operation {
+            /// Which.
+            operation: Operation,
+            /// The display name of the file it was done to.
+            name: String,
+            /// Why; boxed, so that a stop stays small to return.
+            #[source]
+            source: Box<operation::Error>,
+        },
+        /// The trash could not put a file in or give it back.
+        #[error("a file could not be put in the trash or restored from it")]
+        Trash {
+            /// Why; boxed, so that a stop stays small to return.
+            #[source]
+            source: Box<atomos_trash::Error>,
+        },
+    }
 }
 
 impl Error {
@@ -343,18 +345,20 @@ impl Error {
     }
 }
 
-/// An undo or redo that stopped part way.
-#[derive(Debug, thiserror::Error)]
-#[error("undoing or redoing stopped part way")]
-pub struct Stopped {
-    /// The record that reverses what it did before it stopped -- an
-    /// undo's redoes it, a redo's undoes it --: nothing where it did
-    /// nothing.
-    pub done: Option<Record>,
-    /// Why it stopped, and with it what it did not reach where that is
-    /// kept.
-    #[source]
-    pub cause: Cause,
+atomos_error::error! {
+    /// An undo or redo that stopped part way.
+    #[error("undoing or redoing stopped part way")]
+    #[derive(Debug)]
+    pub struct Stopped {
+        /// The record that reverses what it did before it stopped -- an
+        /// undo's redoes it, a redo's undoes it --: nothing where it did
+        /// nothing.
+        pub done: Option<Record>,
+        /// Why it stopped, and with it what it did not reach where that is
+        /// kept.
+        #[source]
+        pub cause: Cause,
+    }
 }
 
 impl Stopped {
@@ -388,28 +392,30 @@ impl Stopped {
     }
 }
 
-/// Why an undo or redo stopped part way.
-#[derive(Debug, thiserror::Error)]
-pub enum Cause {
-    /// The person cancelled it: what it did not reach is kept where it
-    /// was taken from, to be tried again.
-    #[error("the person cancelled it")]
-    Cancelled {
-        /// What it did not reach: nothing where it reached everything.
-        remaining: Option<Record>,
-    },
-    /// The folder made, undone unasked, holds something now: it stays,
-    /// to be undone again once the person agreed to delete it for good
-    /// with everything in it.
-    #[error("the folder made holds something now")]
-    NotEmpty {
-        /// The folder.
-        folder: PathBuf,
-    },
-    /// The system refused: what it did not reach is dropped, as upstream
-    /// drops an undo whose application failed.
-    #[error("the system refused it")]
-    Failed(#[source] Error),
+atomos_error::error! {
+    /// Why an undo or redo stopped part way.
+    #[derive(Debug)]
+    pub enum Cause {
+        /// The person cancelled it: what it did not reach is kept where it
+        /// was taken from, to be tried again.
+        #[error("the person cancelled it")]
+        Cancelled {
+            /// What it did not reach: nothing where it reached everything.
+            remaining: Option<Record>,
+        },
+        /// The folder made, undone unasked, holds something now: it stays,
+        /// to be undone again once the person agreed to delete it for good
+        /// with everything in it.
+        #[error("the folder made holds something now")]
+        NotEmpty {
+            /// The folder.
+            folder: PathBuf,
+        },
+        /// The system refused: what it did not reach is dropped, as upstream
+        /// drops an undo whose application failed.
+        #[error("the system refused it")]
+        Failed(#[source] Error),
+    }
 }
 
 /// What the history keeps of an undo or redo that stopped part way.

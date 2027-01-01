@@ -116,54 +116,56 @@ impl std::fmt::Display for Correction {
     }
 }
 
-/// Why what was typed is no code of the kind asked for.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A word that is none of the list, nor of either list where the
-    /// language is not known yet.
-    #[error("word {position} is no word of {}", listed(*.language))]
-    NoWord {
-        /// Its position, from one.
-        position: usize,
-        /// The list it was looked up in; none where both were.
-        language: Option<Language>,
-    },
-    /// A word of fewer than four letters that begins several.
-    #[error("word {position} is unfinished: type at least four letters of it")]
-    Unfinished {
-        /// Its position, from one.
-        position: usize,
-    },
-    /// Not 27 words.
-    #[error("a recovery code is 27 words, and {found} were typed")]
-    Count {
-        /// How many were.
-        found: usize,
-    },
-    /// Every word is on both lists, so the language cannot be told.
-    #[error(
-        "every word is on the English list and the German alike: choose the language the paper \
-         names"
-    )]
-    Undetermined,
-    /// A code, whole, of another kind than the one asked for.
-    #[error("these words are {found}, not {expected}: {}", .found.opens())]
-    OtherKind {
-        /// The kind asked for.
-        expected: KindName,
-        /// The kind the words are.
-        found: KindName,
-    },
-    /// The check does not hold: more than one word differs from the paper.
-    #[error(
-        "the words do not hold together: more than one of them differs from the paper -- \
-         compare it word by word"
-    )]
-    Broken,
-    /// The check holds, and the words carry another kind or version than
-    /// they are written as: a paper atomos did not write.
-    #[error("these words hold together but are no recovery code atomos writes")]
-    Foreign,
+atomos_error::error! {
+    /// Why what was typed is no code of the kind asked for.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A word that is none of the list, nor of either list where the
+        /// language is not known yet.
+        #[error("word {position} is no word of {}", listed(*language))]
+        NoWord {
+            /// Its position, from one.
+            position: usize,
+            /// The list it was looked up in; none where both were.
+            language: Option<Language>,
+        },
+        /// A word of fewer than four letters that begins several.
+        #[error("word {position} is unfinished: type at least four letters of it")]
+        Unfinished {
+            /// Its position, from one.
+            position: usize,
+        },
+        /// Not 27 words.
+        #[error("a recovery code is 27 words, and {found} were typed")]
+        Count {
+            /// How many were.
+            found: usize,
+        },
+        /// Every word is on both lists, so the language cannot be told.
+        #[error(
+            "every word is on the English list and the German alike: choose the language the paper \
+             names"
+        )]
+        Undetermined,
+        /// A code, whole, of another kind than the one asked for.
+        #[error("these words are {found}, not {expected}: {}", found.opens())]
+        OtherKind {
+            /// The kind asked for.
+            expected: KindName,
+            /// The kind the words are.
+            found: KindName,
+        },
+        /// The check does not hold: more than one word differs from the paper.
+        #[error(
+            "the words do not hold together: more than one of them differs from the paper -- \
+             compare it word by word"
+        )]
+        Broken,
+        /// The check holds, and the words carry another kind or version than
+        /// they are written as: a paper atomos did not write.
+        #[error("these words hold together but are no recovery code atomos writes")]
+        Foreign,
+    }
 }
 
 /// The list `language` names, or both, for a refusal's words.

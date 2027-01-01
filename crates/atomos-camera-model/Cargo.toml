@@ -28,6 +28,7 @@ atomos-arguments = { workspace = true }
 # The one catalogue of encodings: who works on a frame, and the frames a
 # recording of a mode is fed (decision 0296, M22.213).
 atomos-encoding = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one message type, which the program names and fills
 # translations with too: Apache-licensed and GTK-free, so the model stays
 # free of GTK.
@@ -41,11 +42,8 @@ atomos-matching = { workspace = true }
 # A code's text read as a URI reference by the one reader of them (RFC
 # 3986) before it is offered as a link to open.
 atomos-uri = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

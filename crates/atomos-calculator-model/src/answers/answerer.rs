@@ -168,23 +168,25 @@ impl Bounds {
     }
 }
 
-/// Why a question was not answered.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The question's wait ran out before it was asked: it waited its time
-    /// behind others, and the helper was not asked it.
-    #[error("the question's time ran out before the answers helper was asked it")]
-    Late,
-    /// The helper was still starting when an answer's wait could no longer
-    /// end within what is shown: the question was not asked, and the helper
-    /// is kept for the next.
-    #[error("the answers helper was still starting when the question's time ran out")]
-    Starting,
-    /// The helper failed: it could not be started, its channel failed, it
-    /// had not answered by the deadline once ready, it ended, or its
-    /// answer, or its word that it is ready, does not read. It was ended.
-    #[error(transparent)]
-    Helper(#[from] parent::Failure<answer::Malformed>),
+atomos_error::error! {
+    /// Why a question was not answered.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The question's wait ran out before it was asked: it waited its time
+        /// behind others, and the helper was not asked it.
+        #[error("the question's time ran out before the answers helper was asked it")]
+        Late,
+        /// The helper was still starting when an answer's wait could no longer
+        /// end within what is shown: the question was not asked, and the helper
+        /// is kept for the next.
+        #[error("the answers helper was still starting when the question's time ran out")]
+        Starting,
+        /// The helper failed: it could not be started, its channel failed, it
+        /// had not answered by the deadline once ready, it ended, or its
+        /// answer, or its word that it is ready, does not read. It was ended.
+        #[error(transparent)]
+        Helper(#[from] parent::Failure<answer::Malformed>),
+    }
 }
 
 impl Failure {

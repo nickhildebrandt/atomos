@@ -295,53 +295,55 @@ fn word(payload: &[u8], at: usize) -> u32 {
     u32::from_be_bytes(bytes.unwrap_or_default())
 }
 
-/// Why a frame does not read: a connection error of `FRAME_SIZE_ERROR` or
-/// `PROTOCOL_ERROR`, or a stream error of `PROTOCOL_ERROR`, each as the
-/// section defining the frame says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// A frame whose payload's length its type does not allow.
-    #[error(
-        "a {kind} frame of {length} bytes, a length its type does not have (RFC 9113 section 6)"
-    )]
-    Size {
-        /// The frame's type, as RFC 9113 names it.
-        kind: &'static str,
-        /// Its payload's length.
-        length: u32,
-    },
-    /// A frame larger than the frame size announced.
-    #[error(
-        "a frame of {length} bytes, past the {most} this endpoint announced (RFC 9113 section 4.2)"
-    )]
-    Large {
-        /// Its payload's length.
-        length: u32,
-        /// The frame size announced.
-        most: u32,
-    },
-    /// Padding as long as the payload or longer.
-    #[error("a frame's padding is as long as its payload or longer (RFC 9113 section 6.1)")]
-    Padding,
-    /// A frame on the connection's stream that only a stream carries, or
-    /// on a stream that only the connection carries.
-    #[error("a {kind} frame on {stream}, where its type is not sent (RFC 9113 section 6)")]
-    Stream {
-        /// The frame's type.
-        kind: &'static str,
-        /// The stream it came on.
-        stream: StreamId,
-    },
-    /// A setting of a value it may not take.
-    #[error(
-        "the setting {setting:#x} of {value}, a value it does not take (RFC 9113 section 6.5.2)"
-    )]
-    Setting {
-        /// The setting's identifier.
-        setting: u16,
-        /// Its value.
-        value: u32,
-    },
+atomos_error::error! {
+    /// Why a frame does not read: a connection error of `FRAME_SIZE_ERROR` or
+    /// `PROTOCOL_ERROR`, or a stream error of `PROTOCOL_ERROR`, each as the
+    /// section defining the frame says.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// A frame whose payload's length its type does not allow.
+        #[error(
+            "a {kind} frame of {length} bytes, a length its type does not have (RFC 9113 section 6)"
+        )]
+        Size {
+            /// The frame's type, as RFC 9113 names it.
+            kind: &'static str,
+            /// Its payload's length.
+            length: u32,
+        },
+        /// A frame larger than the frame size announced.
+        #[error(
+            "a frame of {length} bytes, past the {most} this endpoint announced (RFC 9113 section 4.2)"
+        )]
+        Large {
+            /// Its payload's length.
+            length: u32,
+            /// The frame size announced.
+            most: u32,
+        },
+        /// Padding as long as the payload or longer.
+        #[error("a frame's padding is as long as its payload or longer (RFC 9113 section 6.1)")]
+        Padding,
+        /// A frame on the connection's stream that only a stream carries, or
+        /// on a stream that only the connection carries.
+        #[error("a {kind} frame on {stream}, where its type is not sent (RFC 9113 section 6)")]
+        Stream {
+            /// The frame's type.
+            kind: &'static str,
+            /// The stream it came on.
+            stream: StreamId,
+        },
+        /// A setting of a value it may not take.
+        #[error(
+            "the setting {setting:#x} of {value}, a value it does not take (RFC 9113 section 6.5.2)"
+        )]
+        Setting {
+            /// The setting's identifier.
+            setting: u16,
+            /// Its value.
+            value: u32,
+        },
+    }
 }
 
 impl Unreadable {

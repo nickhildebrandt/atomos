@@ -127,82 +127,84 @@ use super::Recipe;
 use super::reason::{Decision, Reason, Row};
 use super::value::{Name, Sha256};
 
-/// Why a text is not a value of the list: each a sentence that names the
-/// text and what the value takes, for the reader to place at its line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// No [`Source`] or [`Package`]: no name Debian Policy 5.6.1 allows.
-    #[error(
-        "{0:?} is no package's name: lower-case letters, digits, + - and ., beginning with a \
-         letter or a digit, at least two characters (Debian Policy 5.6.1)"
-    )]
-    Package(String),
-    /// No [`Library`].
-    #[error(
-        "{0:?} is no library's file name: a stem of letters, digits and _ + . -, then .so, \
-         then its version's numbers each after a dot, as DT_NEEDED names a library"
-    )]
-    Library(String),
-    /// An entry of none, or more than one, of the kinds.
-    #[error(
-        "an entry says what becomes of its source by exactly one of recipe, planned, replaced, \
-         module, finished, host or left_out"
-    )]
-    NotOneKind,
-    /// A recipe entry that names no recipe.
-    #[error("a recipe entry names the recipes that build its source: one at least")]
-    NoRecipe,
-    /// A module entry that names no library: what its recipe ships is what
-    /// it is in the list for.
-    #[error("a module entry names the libraries its module's recipe ships: one at least")]
-    NoLibrary,
-    /// A source left out for a departure from a decision its owner has
-    /// not ruled: no disposition until the owner does.
-    #[error(
-        "a source is left out by a decision, a roadmap row or a measurement: a departure from \
-         {0}, still open, leaves nothing out until its owner rules"
-    )]
-    Undecided(String),
-    /// A source left out by an upstream's citation, which names a line of
-    /// a release: the list names no release to read it at.
-    #[error(
-        "a source is left out by a decision, a roadmap row or a measurement: an upstream's \
-         citation names a line of a release, and the list names none"
-    )]
-    Uncited,
-    /// A left-out entry that names development packages of the hosts: a
-    /// program is built against those, so an image laid from the recipes
-    /// needs what it links -- a plan.
-    #[error(
-        "a left_out entry names no development package: a program is built against the hosts' \
-         development files, so the source is planned, with its row"
-    )]
-    LeftOutOnHosts,
-    /// A finished entry that names development packages of the hosts:
-    /// those are Debian's build of the source, not its project's, so its
-    /// move to its project's release is still to come -- a plan.
-    #[error(
-        "a finished entry names no development package: the hosts' packages are Debian's build, \
-         so the move to the project's release is planned, with its row"
-    )]
-    FinishedOnHosts,
-    /// A planned entry that says it is kept for the sources that link it,
-    /// and names none.
-    #[error(
-        "a planned entry's linked_by names the sources that link it, one at least: with the last \
-         of them it leaves"
-    )]
-    NoLinker,
-    /// An entry that says which examples still ask for it, where none can
-    /// contradict it -- or that names none.
-    #[error(
-        "asked names, for a source left out or replaced, the examples that still ask for it, one \
-         at least, and the brief that changes them"
-    )]
-    Asked,
-    /// A recipe, a library or a development package an entry names twice.
-    #[error("{0} is named twice in one entry: an entry names each once")]
-    Repeated(String),
+atomos_error::error! {
+    /// Why a text is not a value of the list: each a sentence that names the
+    /// text and what the value takes, for the reader to place at its line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// No [`Source`] or [`Package`]: no name Debian Policy 5.6.1 allows.
+        #[error(
+            "{0:?} is no package's name: lower-case letters, digits, + - and ., beginning with a \
+             letter or a digit, at least two characters (Debian Policy 5.6.1)"
+        )]
+        Package(String),
+        /// No [`Library`].
+        #[error(
+            "{0:?} is no library's file name: a stem of letters, digits and _ + . -, then .so, \
+             then its version's numbers each after a dot, as DT_NEEDED names a library"
+        )]
+        Library(String),
+        /// An entry of none, or more than one, of the kinds.
+        #[error(
+            "an entry says what becomes of its source by exactly one of recipe, planned, replaced, \
+             module, finished, host or left_out"
+        )]
+        NotOneKind,
+        /// A recipe entry that names no recipe.
+        #[error("a recipe entry names the recipes that build its source: one at least")]
+        NoRecipe,
+        /// A module entry that names no library: what its recipe ships is what
+        /// it is in the list for.
+        #[error("a module entry names the libraries its module's recipe ships: one at least")]
+        NoLibrary,
+        /// A source left out for a departure from a decision its owner has
+        /// not ruled: no disposition until the owner does.
+        #[error(
+            "a source is left out by a decision, a roadmap row or a measurement: a departure from \
+             {0}, still open, leaves nothing out until its owner rules"
+        )]
+        Undecided(String),
+        /// A source left out by an upstream's citation, which names a line of
+        /// a release: the list names no release to read it at.
+        #[error(
+            "a source is left out by a decision, a roadmap row or a measurement: an upstream's \
+             citation names a line of a release, and the list names none"
+        )]
+        Uncited,
+        /// A left-out entry that names development packages of the hosts: a
+        /// program is built against those, so an image laid from the recipes
+        /// needs what it links -- a plan.
+        #[error(
+            "a left_out entry names no development package: a program is built against the hosts' \
+             development files, so the source is planned, with its row"
+        )]
+        LeftOutOnHosts,
+        /// A finished entry that names development packages of the hosts:
+        /// those are Debian's build of the source, not its project's, so its
+        /// move to its project's release is still to come -- a plan.
+        #[error(
+            "a finished entry names no development package: the hosts' packages are Debian's build, \
+             so the move to the project's release is planned, with its row"
+        )]
+        FinishedOnHosts,
+        /// A planned entry that says it is kept for the sources that link it,
+        /// and names none.
+        #[error(
+            "a planned entry's linked_by names the sources that link it, one at least: with the last \
+             of them it leaves"
+        )]
+        NoLinker,
+        /// An entry that says which examples still ask for it, where none can
+        /// contradict it -- or that names none.
+        #[error(
+            "asked names, for a source left out or replaced, the examples that still ask for it, one \
+             at least, and the brief that changes them"
+        )]
+        Asked,
+        /// A recipe, a library or a development package an entry names twice.
+        #[error("{0} is named twice in one entry: an entry names each once")]
+        Repeated(String),
+    }
 }
 
 /// A package's name, as Debian Policy 5.6.1 allows one: a source's, or a
@@ -544,106 +546,110 @@ fn first_repeated<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     names.into_iter().find(|name| !seen.insert(*name))
 }
 
-/// Why the list contradicts the line it is read against: each a sentence
-/// that names the entries.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Contradiction {
-    /// An entry names a recipe the line does not have.
-    #[error("{entry}: the line has no recipe {recipe}")]
-    NoSuchRecipe {
-        /// The entry's source.
-        entry: Source,
-        /// The recipe it names.
-        recipe: Name,
-    },
-    /// Two sources whose entries name one recipe: a recipe builds one
-    /// source.
-    #[error("the recipe {recipe} is named by {first} and by {second}: a recipe is one source's")]
-    RecipeTwice {
-        /// The recipe.
-        recipe: Name,
-        /// The source that names it first, in the order of the sources'
-        /// names.
-        first: Source,
-        /// The other.
-        second: Source,
-    },
-    /// A module entry names a recipe the build registers none of: no recipe
-    /// of a module, pinned by its release's content and built in the build
-    /// sandbox -- a Debian package, say, which is no module's recipe.
-    #[error(
-        "{entry}: {recipe} is no module's recipe the build registers, built from a release \
-         pinned by its content in the build sandbox: a Debian package is none"
-    )]
-    NoSuchModuleRecipe {
-        /// The entry's source.
-        entry: Source,
-        /// The recipe it names.
-        recipe: Name,
-    },
-    /// A recipe of the line that no entry names: a source the list lacks.
-    #[error("the line's recipe {0} is no source's of the list: an entry says recipe: {0}")]
-    RecipeUnlisted(Name),
-    /// Two sources name one library, or ship it.
-    #[error("{library} is named by {first} and by {second}: a library is one source's")]
-    LibraryTwice {
-        /// The library.
-        library: Library,
-        /// The source that provides it first, in the order of the sources'
-        /// names.
-        first: Source,
-        /// The other.
-        second: Source,
-    },
-    /// A planned entry kept for the sources that link it names one the
-    /// base does not keep: a source with no entry, or one left out,
-    /// replaced, finished or kept on the hosts, which links nothing of an
-    /// image laid from the recipes.
-    #[error(
-        "{entry} is planned for the sources that link it, and {linker} is none the base keeps: \
-         {entry} stays for {still}, and leaves with the last of them"
-    )]
-    LinkerLeaves {
-        /// The planned entry's source.
-        entry: Source,
-        /// The source that leaves.
-        linker: Source,
-        /// Those of its linkers the base keeps, a comma apart: none where
-        /// it leaves.
-        still: String,
-    },
-    /// Two sources name one development package.
-    #[error(
-        "the development package {package} is named by {first} and by {second}: a package is \
-         one source's"
-    )]
-    DevelopmentTwice {
-        /// The package.
-        package: Package,
-        /// The source that names it first, in the order of the sources'
-        /// names.
-        first: Source,
-        /// The other.
-        second: Source,
-    },
+atomos_error::error! {
+    /// Why the list contradicts the line it is read against: each a sentence
+    /// that names the entries.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Contradiction {
+        /// An entry names a recipe the line does not have.
+        #[error("{entry}: the line has no recipe {recipe}")]
+        NoSuchRecipe {
+            /// The entry's source.
+            entry: Source,
+            /// The recipe it names.
+            recipe: Name,
+        },
+        /// Two sources whose entries name one recipe: a recipe builds one
+        /// source.
+        #[error("the recipe {recipe} is named by {first} and by {second}: a recipe is one source's")]
+        RecipeTwice {
+            /// The recipe.
+            recipe: Name,
+            /// The source that names it first, in the order of the sources'
+            /// names.
+            first: Source,
+            /// The other.
+            second: Source,
+        },
+        /// A module entry names a recipe the build registers none of: no recipe
+        /// of a module, pinned by its release's content and built in the build
+        /// sandbox -- a Debian package, say, which is no module's recipe.
+        #[error(
+            "{entry}: {recipe} is no module's recipe the build registers, built from a release \
+             pinned by its content in the build sandbox: a Debian package is none"
+        )]
+        NoSuchModuleRecipe {
+            /// The entry's source.
+            entry: Source,
+            /// The recipe it names.
+            recipe: Name,
+        },
+        /// A recipe of the line that no entry names: a source the list lacks.
+        #[error("the line's recipe {0} is no source's of the list: an entry says recipe: {0}")]
+        RecipeUnlisted(Name),
+        /// Two sources name one library, or ship it.
+        #[error("{library} is named by {first} and by {second}: a library is one source's")]
+        LibraryTwice {
+            /// The library.
+            library: Library,
+            /// The source that provides it first, in the order of the sources'
+            /// names.
+            first: Source,
+            /// The other.
+            second: Source,
+        },
+        /// A planned entry kept for the sources that link it names one the
+        /// base does not keep: a source with no entry, or one left out,
+        /// replaced, finished or kept on the hosts, which links nothing of an
+        /// image laid from the recipes.
+        #[error(
+            "{entry} is planned for the sources that link it, and {linker} is none the base keeps: \
+             {entry} stays for {still}, and leaves with the last of them"
+        )]
+        LinkerLeaves {
+            /// The planned entry's source.
+            entry: Source,
+            /// The source that leaves.
+            linker: Source,
+            /// Those of its linkers the base keeps, a comma apart: none where
+            /// it leaves.
+            still: String,
+        },
+        /// Two sources name one development package.
+        #[error(
+            "the development package {package} is named by {first} and by {second}: a package is \
+             one source's"
+        )]
+        DevelopmentTwice {
+            /// The package.
+            package: Package,
+            /// The source that names it first, in the order of the sources'
+            /// names.
+            first: Source,
+            /// The other.
+            second: Source,
+        },
+    }
 }
 
-/// Why the list is refused: the line's recipes or its modules' are, its
-/// text is no list, or it contradicts the line.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// A recipe of the line it is held to is refused.
-    #[error(transparent)]
-    Line(#[from] super::Refused),
-    /// A module's recipe it is held to is none: no name, or no pin.
-    #[error("a module's recipe of the line is refused")]
-    Module(#[from] super::value::Malformed),
-    /// Its text is no list.
-    #[error("the recipe list is refused")]
-    Read(#[source] Box<atomos_yaml::Error>),
-    /// It contradicts the line.
-    #[error("the recipe list contradicts the line")]
-    Contradiction(#[from] Contradiction),
+atomos_error::error! {
+    /// Why the list is refused: the line's recipes or its modules' are, its
+    /// text is no list, or it contradicts the line.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// A recipe of the line it is held to is refused.
+        #[error(transparent)]
+        Line(#[from] super::Refused),
+        /// A module's recipe it is held to is none: no name, or no pin.
+        #[error("a module's recipe of the line is refused")]
+        Module(#[from] super::value::Malformed),
+        /// Its text is no list.
+        #[error("the recipe list is refused")]
+        Read(#[source] Box<atomos_yaml::Error>),
+        /// It contradicts the line.
+        #[error("the recipe list contradicts the line")]
+        Contradiction(#[from] Contradiction),
+    }
 }
 
 /// The recipe list, read and held to the line's recipes.

@@ -63,16 +63,18 @@ pub trait Word: Copy + Eq + 'static {
     }
 }
 
-/// A word no value of an attribute is written with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{word}\" is no {attribute} of the vocabulary (one of: {expected})")]
-pub struct Unknown {
-    /// The attribute, as [`Word::ATTRIBUTE`] names it.
-    pub attribute: &'static str,
-    /// The word as written.
-    pub word: String,
-    /// Every word the attribute has, as [`Word::words`] joins them.
-    pub expected: String,
+atomos_error::error! {
+    /// A word no value of an attribute is written with.
+    #[error("\"{word}\" is no {attribute} of the vocabulary (one of: {expected})")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The attribute, as [`Word::ATTRIBUTE`] names it.
+        pub attribute: &'static str,
+        /// The word as written.
+        pub word: String,
+        /// Every word the attribute has, as [`Word::words`] joins them.
+        pub expected: String,
+    }
 }
 
 /// The value of `T` that `word` writes, or why there is none.

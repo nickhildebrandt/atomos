@@ -33,27 +33,29 @@ use crate::framing::{self, Delimitation, Framing, Method, Unframed};
 use crate::grammar::Unended;
 use crate::{Error, Fields, Head, Invalid, MessageLimits, Request, Response};
 
-/// Why a client gives an exchange up, and closes its connection.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Failed {
-    /// An answer's head does not read.
-    #[error("the answer's head does not read")]
-    Head(#[source] Error),
-    /// An answer's content is not framed as one reading allows.
-    #[error("the answer's content is not framed as one reading allows")]
-    Unframed(#[source] Unframed),
-    /// An answer's content does not read.
-    #[error("the answer's content does not read")]
-    Content(#[source] Malformed),
-    /// More interim answers than the limit.
-    #[error("the server sent more than {most} interim answers")]
-    Interim {
-        /// The limit.
-        most: usize,
-    },
-    /// A `101` to a request that offered no switch.
-    #[error("the server switched protocols where the request offered no switch")]
-    Unoffered,
+atomos_error::error! {
+    /// Why a client gives an exchange up, and closes its connection.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Failed {
+        /// An answer's head does not read.
+        #[error("the answer's head does not read")]
+        Head(#[source] Error),
+        /// An answer's content is not framed as one reading allows.
+        #[error("the answer's content is not framed as one reading allows")]
+        Unframed(#[source] Unframed),
+        /// An answer's content does not read.
+        #[error("the answer's content does not read")]
+        Content(#[source] Malformed),
+        /// More interim answers than the limit.
+        #[error("the server sent more than {most} interim answers")]
+        Interim {
+            /// The limit.
+            most: usize,
+        },
+        /// A `101` to a request that offered no switch.
+        #[error("the server switched protocols where the request offered no switch")]
+        Unoffered,
+    }
 }
 
 /// Why a client's connection closes after an exchange.

@@ -101,130 +101,132 @@ impl Value {
 /// A record: its keys with their values, in the order given.
 pub type Record = Vec<(String, Value)>;
 
-/// A record refused, and the key that refused it.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// A key the record needs is not there.
-    #[error("the record has no {key}")]
-    Missing {
-        /// The key.
-        key: &'static str,
-    },
-    /// A key given twice.
-    #[error("the record gives {key} twice")]
-    Repeated {
-        /// The key.
-        key: &'static str,
-    },
-    /// A key whose value is of another type.
-    #[error("the {key} of the record is of the type {found}, not {expected}")]
-    WrongType {
-        /// The key.
-        key: &'static str,
-        /// The type the key takes.
-        expected: &'static str,
-        /// The value's type string, its first characters.
-        found: String,
-    },
-    /// A number outside the key's range.
-    #[error("the {key} of the record, {value}, is out of its range")]
-    OutOfRange {
-        /// The key.
-        key: &'static str,
-        /// The number.
-        value: i64,
-    },
-    /// A day number outside 1 to 7.
-    #[error("the days of the record name {day}, which is no ISO weekday")]
-    UnknownDay {
-        /// The number.
-        day: i64,
-    },
-    /// A sound no word of [`Sound`] names.
-    #[error("the sound of the record, {word:?}, is no sound of the Clocks")]
-    UnknownSound {
-        /// The word, its first characters.
-        word: String,
-    },
-    /// A colour no word of [`Accent`] names.
-    #[error("the colour of the record, {word:?}, is no colour of the Clocks")]
-    UnknownColour {
-        /// The word, its first characters.
-        word: String,
-    },
-    /// An instant that is no RFC 3339 instant.
-    #[error("the {key} of the record, {value:?}, is no instant")]
-    BadInstant {
-        /// The key.
-        key: &'static str,
-        /// The value, its first characters.
-        value: String,
-        /// Why jiff reads no instant in it.
-        #[source]
-        source: jiff::Error,
-    },
-    /// An identifier that is not 32 lowercase hexadecimal digits.
-    #[error("the id of the record, {value:?}, is not 32 hexadecimal digits")]
-    MalformedId {
-        /// The value, its first characters.
-        value: String,
-    },
-    /// A state no word of the record's kind names.
-    #[error("the state of the record, {word:?}, is no state of {kind}")]
-    UnknownState {
-        /// What the record is of, with its article: "an alarm", "a timer",
-        /// "a stopwatch".
-        kind: &'static str,
-        /// The word, its first characters.
-        word: String,
-    },
-    /// A boot's identity that is not a UUID as the kernel writes one.
-    #[error("the {key} of the record, {value:?}, is no boot's identity")]
-    MalformedBoot {
-        /// The key.
-        key: &'static str,
-        /// The value, its first characters.
-        value: String,
-    },
-    /// A key that does not go with the record's state: a moment where
-    /// nothing runs, what remains where a timer does not pause, time
-    /// counted or laps where a stopwatch is reset, laps longer than what it
-    /// counted, a state other than ready where an alarm is off.
-    #[error("the {key} of the record does not go with {kind} that is {state}")]
-    Inconsistent {
-        /// What the record is of, with its article.
-        kind: &'static str,
-        /// The key.
-        key: &'static str,
-        /// The state's word.
-        state: &'static str,
-    },
-    /// A list of more items than are kept.
-    #[error("the {key} of the record are {count}, beyond the {limit} kept")]
-    TooMany {
-        /// The key.
-        key: &'static str,
-        /// How many the record gives.
-        count: usize,
-        /// How many are kept at most.
-        limit: usize,
-    },
-    /// A name longer than [`NAME_LIMIT`].
-    #[error("the {key} of the record is {length} characters long, beyond the 1,000 kept")]
-    TooLong {
-        /// The key.
-        key: &'static str,
-        /// Its length in characters.
-        length: usize,
-    },
-    /// A moment that lies further from now than a record's number of
-    /// nanoseconds holds (`i64::MAX`, some 292 years), so it could not be
-    /// written back as it was read.
-    #[error("the {key} of the record lies beyond the nanoseconds a record holds")]
-    Unrepresentable {
-        /// The key.
-        key: &'static str,
-    },
+atomos_error::error! {
+    /// A record refused, and the key that refused it.
+    #[derive(Debug, Clone)]
+    pub enum Error {
+        /// A key the record needs is not there.
+        #[error("the record has no {key}")]
+        Missing {
+            /// The key.
+            key: &'static str,
+        },
+        /// A key given twice.
+        #[error("the record gives {key} twice")]
+        Repeated {
+            /// The key.
+            key: &'static str,
+        },
+        /// A key whose value is of another type.
+        #[error("the {key} of the record is of the type {found}, not {expected}")]
+        WrongType {
+            /// The key.
+            key: &'static str,
+            /// The type the key takes.
+            expected: &'static str,
+            /// The value's type string, its first characters.
+            found: String,
+        },
+        /// A number outside the key's range.
+        #[error("the {key} of the record, {value}, is out of its range")]
+        OutOfRange {
+            /// The key.
+            key: &'static str,
+            /// The number.
+            value: i64,
+        },
+        /// A day number outside 1 to 7.
+        #[error("the days of the record name {day}, which is no ISO weekday")]
+        UnknownDay {
+            /// The number.
+            day: i64,
+        },
+        /// A sound no word of [`Sound`] names.
+        #[error("the sound of the record, {word:?}, is no sound of the Clocks")]
+        UnknownSound {
+            /// The word, its first characters.
+            word: String,
+        },
+        /// A colour no word of [`Accent`] names.
+        #[error("the colour of the record, {word:?}, is no colour of the Clocks")]
+        UnknownColour {
+            /// The word, its first characters.
+            word: String,
+        },
+        /// An instant that is no RFC 3339 instant.
+        #[error("the {key} of the record, {value:?}, is no instant")]
+        BadInstant {
+            /// The key.
+            key: &'static str,
+            /// The value, its first characters.
+            value: String,
+            /// Why jiff reads no instant in it.
+            #[source]
+            source: jiff::Error,
+        },
+        /// An identifier that is not 32 lowercase hexadecimal digits.
+        #[error("the id of the record, {value:?}, is not 32 hexadecimal digits")]
+        MalformedId {
+            /// The value, its first characters.
+            value: String,
+        },
+        /// A state no word of the record's kind names.
+        #[error("the state of the record, {word:?}, is no state of {kind}")]
+        UnknownState {
+            /// What the record is of, with its article: "an alarm", "a timer",
+            /// "a stopwatch".
+            kind: &'static str,
+            /// The word, its first characters.
+            word: String,
+        },
+        /// A boot's identity that is not a UUID as the kernel writes one.
+        #[error("the {key} of the record, {value:?}, is no boot's identity")]
+        MalformedBoot {
+            /// The key.
+            key: &'static str,
+            /// The value, its first characters.
+            value: String,
+        },
+        /// A key that does not go with the record's state: a moment where
+        /// nothing runs, what remains where a timer does not pause, time
+        /// counted or laps where a stopwatch is reset, laps longer than what it
+        /// counted, a state other than ready where an alarm is off.
+        #[error("the {key} of the record does not go with {kind} that is {state}")]
+        Inconsistent {
+            /// What the record is of, with its article.
+            kind: &'static str,
+            /// The key.
+            key: &'static str,
+            /// The state's word.
+            state: &'static str,
+        },
+        /// A list of more items than are kept.
+        #[error("the {key} of the record are {count}, beyond the {limit} kept")]
+        TooMany {
+            /// The key.
+            key: &'static str,
+            /// How many the record gives.
+            count: usize,
+            /// How many are kept at most.
+            limit: usize,
+        },
+        /// A name longer than [`NAME_LIMIT`].
+        #[error("the {key} of the record is {length} characters long, beyond the 1,000 kept")]
+        TooLong {
+            /// The key.
+            key: &'static str,
+            /// Its length in characters.
+            length: usize,
+        },
+        /// A moment that lies further from now than a record's number of
+        /// nanoseconds holds (`i64::MAX`, some 292 years), so it could not be
+        /// written back as it was read.
+        #[error("the {key} of the record lies beyond the nanoseconds a record holds")]
+        Unrepresentable {
+            /// The key.
+            key: &'static str,
+        },
+    }
 }
 
 /// A record's known keys, each found once at most.

@@ -145,7 +145,6 @@ atomos-tpm = { workspace = true }
 atomos-varlink = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Fields compressed as journald compresses them, with XZ and Zstandard, and

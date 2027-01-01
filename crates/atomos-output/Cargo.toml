@@ -47,8 +47,6 @@ atomos-terminal-text = { workspace = true }
 # The one envelope of every `--json` answer (roadmap M3.19): its findings
 # and its result written as JSON, a failure to write it returned.
 serde = { features = ["derive"], workspace = true }
-# The timeline's error, each condition a variant (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

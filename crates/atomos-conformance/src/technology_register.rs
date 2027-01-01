@@ -190,25 +190,27 @@ pub(crate) fn register(text: &str) -> Register<'_> {
     register
 }
 
-/// Why the register could not be read for its looks: a gate refuses each
-/// of these as C-TECHNOLOGY-1's, so that the watch meets one only where the
-/// checkout it reads was never gated.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// The page is not there.
-    #[error("{REGISTER} is not there (C-TECHNOLOGY-1)")]
-    Absent,
-    /// The register is out of its form.
-    #[error("{REGISTER}:{line}: {said} (C-TECHNOLOGY-1)")]
-    Unformed {
-        /// The line, from one; nought for the page.
-        line: usize,
-        /// What is wrong there.
-        said: String,
-    },
-    /// The register holds no row.
-    #[error("{REGISTER} holds no row of its register of technology choices (C-TECHNOLOGY-1)")]
-    Empty,
+atomos_error::error! {
+    /// Why the register could not be read for its looks: a gate refuses each
+    /// of these as C-TECHNOLOGY-1's, so that the watch meets one only where the
+    /// checkout it reads was never gated.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// The page is not there.
+        #[error("{REGISTER} is not there (C-TECHNOLOGY-1)")]
+        Absent,
+        /// The register is out of its form.
+        #[error("{REGISTER}:{line}: {said} (C-TECHNOLOGY-1)")]
+        Unformed {
+            /// The line, from one; nought for the page.
+            line: usize,
+            /// What is wrong there.
+            said: String,
+        },
+        /// The register holds no row.
+        #[error("{REGISTER} holds no row of its register of technology choices (C-TECHNOLOGY-1)")]
+        Empty,
+    }
 }
 
 /// A row's look: where the row stands, what it names, and the day it was

@@ -38,12 +38,14 @@ pub struct Ledger {
     actions: Vec<Word>,
 }
 
-/// A ledger without a kind or an action an entry could name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a ledger names at least one {list}: a CHECK of no value admits no entry")]
-pub struct Unlisted {
-    /// The list that is empty: `kind` or `action`.
-    pub list: &'static str,
+atomos_error::error! {
+    /// A ledger without a kind or an action an entry could name.
+    #[error("a ledger names at least one {list}: a CHECK of no value admits no entry")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unlisted {
+        /// The list that is empty: `kind` or `action`.
+        pub list: &'static str,
+    }
 }
 
 impl Ledger {

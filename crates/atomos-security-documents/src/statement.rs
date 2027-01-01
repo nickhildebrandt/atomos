@@ -98,10 +98,12 @@ impl std::str::FromStr for Justification {
     }
 }
 
-/// Why a word is no justification of CISA's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("`{0}` is none of CISA's five justifications")]
-pub struct Unjustified(pub String);
+atomos_error::error! {
+    /// Why a word is no justification of CISA's.
+    #[error("`{0}` is none of CISA's five justifications")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unjustified(pub String);
+}
 
 /// A statement on a vulnerability: CISA's status and justification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

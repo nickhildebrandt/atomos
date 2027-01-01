@@ -107,79 +107,80 @@ const BLOBS_WRITTEN: &str = "acceptance-blobs.held";
 /// The blob store of the downloads every test shares, below [`DOWNLOADS`].
 const BLOBS: &str = "blobs";
 
-/// What the job could not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file or folder could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file or folder could not be made or written.
-    #[error("{} could not be made or written", path.display())]
-    Unmade {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// `atomos` could not be run.
-    #[error("{program} could not be run")]
-    Unrun {
-        /// The command, as a person would type it.
-        program: String,
-        /// Why.
-        #[source]
-        source: crate::process::Error,
-    },
-    /// A project's recipes were not built.
-    #[error("the recipes of {} could not be built: {program} ended with {status}", project.display())]
-    Unbuilt {
-        /// The project.
-        project: PathBuf,
-        /// The command, as a person would type it.
-        program: String,
-        /// What it ended with.
-        status: i32,
-    },
-    /// A held lock list's folder names no example project.
-    #[error(
-        "{} names no example project: a held lock list's folder is named for the example it is \
-         held for",
-        path.display()
-    )]
-    Unexampled {
-        /// The folder.
-        path: PathBuf,
-    },
-    /// A project's build ended in a panic of the thread that ran it.
-    #[error("a project's build ended in a panic")]
-    Panicked,
-    /// The run's time could not be written down.
-    #[error("the time of the run could not be written down")]
-    Unkept(#[source] history::Error),
-    /// An entry of the store is no line of the entries written down.
-    #[error("the store's entry {key:?} could not be written down")]
-    Unlisted {
-        /// The entry's key.
-        key: String,
-        /// Its column no line may hold.
-        #[source]
-        source: atomos_tsv::Unwritable,
-    },
-    /// The stores are not as the job left them.
-    #[error(
-        "the stores of recipes and blobs are not as the recipes job left them -- a recipe the \
-         tests needed and no example project's build reached, or a file a recipe kept that \
-         went:\n{}",
-        .0.join("\n")
-    )]
-    Changed(Vec<String>),
+atomos_error::error! {
+    /// What the job could not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file or folder could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file or folder could not be made or written.
+        #[error("{} could not be made or written", path.display())]
+        Unmade {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// `atomos` could not be run.
+        #[error("{program} could not be run")]
+        Unrun {
+            /// The command, as a person would type it.
+            program: String,
+            /// Why.
+            #[source]
+            source: crate::process::Error,
+        },
+        /// A project's recipes were not built.
+        #[error("the recipes of {} could not be built: {program} ended with {status}", project.display())]
+        Unbuilt {
+            /// The project.
+            project: PathBuf,
+            /// The command, as a person would type it.
+            program: String,
+            /// What it ended with.
+            status: i32,
+        },
+        /// A held lock list's folder names no example project.
+        #[error(
+            "{} names no example project: a held lock list's folder is named for the example it is \
+             held for",
+            path.display()
+        )]
+        Unexampled {
+            /// The folder.
+            path: PathBuf,
+        },
+        /// A project's build ended in a panic of the thread that ran it.
+        #[error("a project's build ended in a panic")]
+        Panicked,
+        /// The run's time could not be written down.
+        #[error("the time of the run could not be written down")]
+        Unkept(#[source] history::Error),
+        /// An entry of the store is no line of the entries written down.
+        #[error("the store's entry {key:?} could not be written down")]
+        Unlisted {
+            /// The entry's key.
+            key: String,
+            /// Its column no line may hold.
+            #[source]
+            source: atomos_tsv::Unwritable,
+        },
+        /// The stores are not as the job left them.
+        #[error(
+            "the stores of recipes and blobs are not as the recipes job left them -- a recipe the \
+             tests needed and no example project's build reached, or a file a recipe kept that \
+             went:\n{}", .0.join("\n")
+        )]
+        Changed(Vec<String>),
+    }
 }
 
 /// A command of `__recipes`, as the tree read it.

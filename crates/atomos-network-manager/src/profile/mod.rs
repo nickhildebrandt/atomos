@@ -63,70 +63,74 @@ pub const MOST_PREFIXES: usize = 64;
 /// name's 253 bytes, a colon and five digits.
 pub const LONGEST_ENDPOINT: usize = 259;
 
-/// Why a profile cannot be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file is longer than any profile.
-    #[error("the profile is longer than {LONGEST_FILE} bytes")]
-    TooLong,
-    /// The bytes are no profile: said by where they break, never by what
-    /// was found there.
-    #[error(
-        "the profile is not one: it is no JSON of a profile's form, from line {line}, column {column}"
-    )]
-    Malformed {
-        /// The line, counted from 1.
-        line: usize,
-        /// The column, counted from 1.
-        column: usize,
-    },
-    /// A field out of its bounds.
-    #[error("the profile's {field} {why}")]
-    Unbounded {
-        /// The field.
-        field: &'static str,
-        /// Why it cannot be.
-        why: &'static str,
-    },
-    /// A secret in a person's own profile, which the person's Secret
-    /// Service keeps.
-    #[error(
-        "the profile is a person's own and holds its {field}: a person's secret is kept by their \
-         Secret Service, never here"
-    )]
-    PersonsSecret {
-        /// The secret's field.
-        field: &'static str,
-    },
+atomos_error::error! {
+    /// Why a profile cannot be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file is longer than any profile.
+        #[error("the profile is longer than {LONGEST_FILE} bytes")]
+        TooLong,
+        /// The bytes are no profile: said by where they break, never by what
+        /// was found there.
+        #[error(
+            "the profile is not one: it is no JSON of a profile's form, from line {line}, column {column}"
+        )]
+        Malformed {
+            /// The line, counted from 1.
+            line: usize,
+            /// The column, counted from 1.
+            column: usize,
+        },
+        /// A field out of its bounds.
+        #[error("the profile's {field} {why}")]
+        Unbounded {
+            /// The field.
+            field: &'static str,
+            /// Why it cannot be.
+            why: &'static str,
+        },
+        /// A secret in a person's own profile, which the person's Secret
+        /// Service keeps.
+        #[error(
+            "the profile is a person's own and holds its {field}: a person's secret is kept by their \
+             Secret Service, never here"
+        )]
+        PersonsSecret {
+            /// The secret's field.
+            field: &'static str,
+        },
+    }
 }
 
-/// Why the plan leaves a profile to nobody (T0).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The plan declares the wireless network.
-    #[error("the plan declares the wireless network {ssid}: it is joined as the plan says")]
-    DeclaredNetwork {
-        /// Its SSID, as the plan names it.
-        ssid: String,
-    },
-    /// The plan declares the link.
-    #[error("the plan declares the link {link}: what is on it is the plan's")]
-    DeclaredLink {
-        /// The link.
-        link: String,
-    },
-    /// A tunnel's address in a network the plan declares an address of,
-    /// or a route to -- one it is on, serves or reaches.
-    #[error(
-        "the tunnel's address {address} overlaps {declared}, which the plan declares: what is in \
-         it is the plan's"
-    )]
-    DeclaredPrefix {
-        /// The tunnel's address.
-        address: Prefix,
-        /// The plan's network it overlaps.
-        declared: Prefix,
-    },
+atomos_error::error! {
+    /// Why the plan leaves a profile to nobody (T0).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The plan declares the wireless network.
+        #[error("the plan declares the wireless network {ssid}: it is joined as the plan says")]
+        DeclaredNetwork {
+            /// Its SSID, as the plan names it.
+            ssid: String,
+        },
+        /// The plan declares the link.
+        #[error("the plan declares the link {link}: what is on it is the plan's")]
+        DeclaredLink {
+            /// The link.
+            link: String,
+        },
+        /// A tunnel's address in a network the plan declares an address of,
+        /// or a route to -- one it is on, serves or reaches.
+        #[error(
+            "the tunnel's address {address} overlaps {declared}, which the plan declares: what is in \
+             it is the plan's"
+        )]
+        DeclaredPrefix {
+            /// The tunnel's address.
+            address: Prefix,
+            /// The plan's network it overlaps.
+            declared: Prefix,
+        },
+    }
 }
 
 /// Whose a profile is.

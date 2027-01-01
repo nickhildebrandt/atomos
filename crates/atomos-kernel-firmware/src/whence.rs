@@ -247,42 +247,44 @@ pub const FREE: [&str; 10] = [
     "MPL-1.1",
 ];
 
-/// Why a licence is not free (decision 0118): known not to be, a file the
-/// consent withholds; or not known to be, which refuses the build, as
-/// nobody can say whether a project that takes nothing proprietary may
-/// take it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum NotFree {
-    /// Every alternative holds a vendor's own terms.
-    #[error("{expression} is no free licence: {} its vendor's own terms", identifiers.join(", "))]
-    Proprietary {
-        /// The expression, as read.
-        expression: String,
-        /// Of each alternative, a vendor's terms it holds.
-        identifiers: Vec<String>,
-    },
-    /// An alternative holds an identifier [`FREE`] does not name, and no
-    /// vendor's terms: `NOASSERTION`, `NONE`, or one atomos does not know.
-    #[error(
-        "{expression} is not known to be free: {} is none of the free licences atomos knows",
-        identifiers.join(", ")
-    )]
-    Unknown {
-        /// The expression, as read.
-        expression: String,
-        /// The identifiers not known.
-        identifiers: Vec<String>,
-    },
-    /// No SPDX expression, its `Licence:` line alone: a vendor's text
-    /// (`Redistributable. See LICENSE.awinic for details.`), its own terms.
-    #[error("no SPDX expression, its vendor's text alone: its vendor's own terms")]
-    Unlicensed,
-    /// An expression that does not read as one.
-    #[error("{expression:?} is no SPDX expression atomos reads, so it is not known to be free")]
-    Unreadable {
-        /// The text, as written.
-        expression: String,
-    },
+atomos_error::error! {
+    /// Why a licence is not free (decision 0118): known not to be, a file the
+    /// consent withholds; or not known to be, which refuses the build, as
+    /// nobody can say whether a project that takes nothing proprietary may
+    /// take it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum NotFree {
+        /// Every alternative holds a vendor's own terms.
+        #[error("{expression} is no free licence: {} its vendor's own terms", identifiers.join(", "))]
+        Proprietary {
+            /// The expression, as read.
+            expression: String,
+            /// Of each alternative, a vendor's terms it holds.
+            identifiers: Vec<String>,
+        },
+        /// An alternative holds an identifier [`FREE`] does not name, and no
+        /// vendor's terms: `NOASSERTION`, `NONE`, or one atomos does not know.
+        #[error(
+            "{expression} is not known to be free: {} is none of the free licences atomos knows",
+            identifiers.join(", ")
+        )]
+        Unknown {
+            /// The expression, as read.
+            expression: String,
+            /// The identifiers not known.
+            identifiers: Vec<String>,
+        },
+        /// No SPDX expression, its `Licence:` line alone: a vendor's text
+        /// (`Redistributable. See LICENSE.awinic for details.`), its own terms.
+        #[error("no SPDX expression, its vendor's text alone: its vendor's own terms")]
+        Unlicensed,
+        /// An expression that does not read as one.
+        #[error("{expression:?} is no SPDX expression atomos reads, so it is not known to be free")]
+        Unreadable {
+            /// The text, as written.
+            expression: String,
+        },
+    }
 }
 
 impl NotFree {
@@ -348,71 +350,75 @@ impl Catalogue {
     }
 }
 
-/// Why a `WHENCE` is refused: what, and on which line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("WHENCE, line {line}: {problem}")]
-pub struct Error {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong there.
-    pub problem: Malformed,
+atomos_error::error! {
+    /// Why a `WHENCE` is refused: what, and on which line.
+    #[error("WHENCE, line {line}: {problem}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong there.
+        pub problem: Malformed,
+    }
 }
 
-/// What a line of `WHENCE` is not.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A file listed as a directory (`check_whence.py`).
-    #[error("{0} is listed as a file and names a directory")]
-    Directory(String),
-    /// A path listed twice, as a file or a link (`check_whence.py`).
-    #[error("{0} is listed twice")]
-    Twice(String),
-    /// A link whose target is a link (`check_whence.py`).
-    #[error("the link {link} names {target}, which is a link itself")]
-    Chained {
-        /// The link.
-        link: String,
-        /// Its target, a link.
-        target: String,
-    },
-    /// A link whose target names nothing listed: no file, and no
-    /// directory of one.
-    #[error("the link {link} names {target}, which no file or directory of the list is")]
-    Dangling {
-        /// The link.
-        link: String,
-        /// What it names.
-        target: String,
-    },
-    /// A link whose target leaves the tree.
-    #[error("the link {link} names {written}, which leaves the firmware's tree")]
-    Escapes {
-        /// The link.
-        link: String,
-        /// Its target, as written.
-        written: String,
-    },
-    /// A path that is no relative path of the tree's own.
-    #[error(
-        "{0:?} is no path below the firmware's tree: empty, absolute, or with an empty, a `.` or \
-         a `..` part, or a character no file name of it has"
-    )]
-    Path(String),
-    /// A link without its arrow.
-    #[error("{0:?} is a link without `->` between its name and its target")]
-    Arrowless(String),
-    /// Files or links that no licence closes before their stanza ends.
-    #[error("{0} is listed with no licence after it in its stanza")]
-    Unlicensed(String),
-    /// A second licence line for the same files.
-    #[error("a second licence for the files before it: {0}")]
-    Relicensed(String),
-    /// An SPDX expression of a form `WHENCE` does not write.
-    #[error("{0:?} is no SPDX expression of the forms WHENCE writes")]
-    Expression(String),
-    /// Nothing listed at all.
-    #[error("no file is listed")]
-    Empty,
+atomos_error::error! {
+    /// What a line of `WHENCE` is not.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A file listed as a directory (`check_whence.py`).
+        #[error("{0} is listed as a file and names a directory")]
+        Directory(String),
+        /// A path listed twice, as a file or a link (`check_whence.py`).
+        #[error("{0} is listed twice")]
+        Twice(String),
+        /// A link whose target is a link (`check_whence.py`).
+        #[error("the link {link} names {target}, which is a link itself")]
+        Chained {
+            /// The link.
+            link: String,
+            /// Its target, a link.
+            target: String,
+        },
+        /// A link whose target names nothing listed: no file, and no
+        /// directory of one.
+        #[error("the link {link} names {target}, which no file or directory of the list is")]
+        Dangling {
+            /// The link.
+            link: String,
+            /// What it names.
+            target: String,
+        },
+        /// A link whose target leaves the tree.
+        #[error("the link {link} names {written}, which leaves the firmware's tree")]
+        Escapes {
+            /// The link.
+            link: String,
+            /// Its target, as written.
+            written: String,
+        },
+        /// A path that is no relative path of the tree's own.
+        #[error(
+            "{0:?} is no path below the firmware's tree: empty, absolute, or with an empty, a `.` or \
+             a `..` part, or a character no file name of it has"
+        )]
+        Path(String),
+        /// A link without its arrow.
+        #[error("{0:?} is a link without `->` between its name and its target")]
+        Arrowless(String),
+        /// Files or links that no licence closes before their stanza ends.
+        #[error("{0} is listed with no licence after it in its stanza")]
+        Unlicensed(String),
+        /// A second licence line for the same files.
+        #[error("a second licence for the files before it: {0}")]
+        Relicensed(String),
+        /// An SPDX expression of a form `WHENCE` does not write.
+        #[error("{0:?} is no SPDX expression of the forms WHENCE writes")]
+        Expression(String),
+        /// Nothing listed at all.
+        #[error("no file is listed")]
+        Empty,
+    }
 }
 
 /// What a line of `WHENCE` is to the reader.

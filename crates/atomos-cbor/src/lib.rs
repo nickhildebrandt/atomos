@@ -146,16 +146,18 @@ mod read;
 mod value;
 mod write;
 
-/// Why bytes are no CBOR item a reader admits, or a value has no writing
-/// in a form: the rule broken, and the byte it was found at -- of the input
-/// read, or of the encoding being written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{fault} at byte {at}")]
-pub struct Error {
-    /// Where.
-    pub at: usize,
-    /// What.
-    pub fault: Fault,
+atomos_error::error! {
+    /// Why bytes are no CBOR item a reader admits, or a value has no writing
+    /// in a form: the rule broken, and the byte it was found at -- of the input
+    /// read, or of the encoding being written.
+    #[error("{fault} at byte {at}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// Where.
+        pub at: usize,
+        /// What.
+        pub fault: Fault,
+    }
 }
 
 impl Error {
@@ -166,70 +168,72 @@ impl Error {
     }
 }
 
-/// A rule of CBOR, or of what a caller admits, broken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// The input ends inside a head, or before the bytes or the items a
-    /// head says follow it (RFC 8949 appendix F, "too little data"); the
-    /// error is at the input's end.
-    #[error("an item cut short")]
-    CutShort,
-    /// The input, where it is to be one item, or the item, where it is
-    /// the first of a longer input, takes more bytes than the caller
-    /// admits; the error is at the first byte past the bound.
-    #[error("an item longer than admitted")]
-    TooLong,
-    /// Bytes after the item, where the input is to be one item alone (RFC
-    /// 8949 appendix F, "too much data").
-    #[error("bytes after the item")]
-    TrailingBytes,
-    /// Additional information 28, 29 or 30, which RFC 8949 reserves
-    /// (section 3; appendix F, subkind 1).
-    #[error("additional information RFC 8949 reserves")]
-    ReservedAdditionalInformation,
-    /// An indefinite-length byte string, text string, array or map (RFC
-    /// 8949 section 3.2), which no item read here may have: see the crate's
-    /// page.
-    #[error("an indefinite length")]
-    IndefiniteLength,
-    /// An integer or a tag with additional information 31, which RFC 8949
-    /// gives no meaning (appendix F, subkind 5).
-    #[error("an integer or a tag of indefinite length")]
-    IndefiniteIntegerOrTag,
-    /// A "break" where no indefinite-length item is open (RFC 8949
-    /// appendix F, subkind 4).
-    #[error("a break with nothing to end")]
-    StrayBreak,
-    /// A simple value below 32 written in two bytes (RFC 8949 section 3.3;
-    /// appendix F, subkind 2).
-    #[error("a simple value below 32 in two bytes")]
-    SimpleValueInTwoBytes,
-    /// A text string whose bytes are not UTF-8 (RFC 8949 section 5.3.1);
-    /// the error is at the first byte that is not.
-    #[error("a text string that is not UTF-8")]
-    TextNotUtf8,
-    /// A map key equivalent to another key of the same map (RFC 8949
-    /// section 5.6.1); the error is at the later of the two.
-    #[error("a map key twice")]
-    DuplicateKey,
-    /// Arrays, maps and tags nested deeper than the caller admits.
-    #[error("items nested deeper than admitted")]
-    TooDeep,
-    /// A tag whose number the caller does not admit.
-    #[error("tag {0}, which is not admitted")]
-    TagNotAdmitted(u64),
-    /// A floating-point value, where the caller admits none.
-    #[error("a floating-point value, where none is admitted")]
-    FloatNotAdmitted,
-    /// A departure from a form, where the input was to be in it or the
-    /// value written in it.
-    #[error("{departure}, which the {form} form does not allow")]
-    NotInForm {
-        /// The form.
-        form: Form,
-        /// How the input or the value departs from it.
-        departure: Departure,
-    },
+atomos_error::error! {
+    /// A rule of CBOR, or of what a caller admits, broken.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Fault {
+        /// The input ends inside a head, or before the bytes or the items a
+        /// head says follow it (RFC 8949 appendix F, "too little data"); the
+        /// error is at the input's end.
+        #[error("an item cut short")]
+        CutShort,
+        /// The input, where it is to be one item, or the item, where it is
+        /// the first of a longer input, takes more bytes than the caller
+        /// admits; the error is at the first byte past the bound.
+        #[error("an item longer than admitted")]
+        TooLong,
+        /// Bytes after the item, where the input is to be one item alone (RFC
+        /// 8949 appendix F, "too much data").
+        #[error("bytes after the item")]
+        TrailingBytes,
+        /// Additional information 28, 29 or 30, which RFC 8949 reserves
+        /// (section 3; appendix F, subkind 1).
+        #[error("additional information RFC 8949 reserves")]
+        ReservedAdditionalInformation,
+        /// An indefinite-length byte string, text string, array or map (RFC
+        /// 8949 section 3.2), which no item read here may have: see the crate's
+        /// page.
+        #[error("an indefinite length")]
+        IndefiniteLength,
+        /// An integer or a tag with additional information 31, which RFC 8949
+        /// gives no meaning (appendix F, subkind 5).
+        #[error("an integer or a tag of indefinite length")]
+        IndefiniteIntegerOrTag,
+        /// A "break" where no indefinite-length item is open (RFC 8949
+        /// appendix F, subkind 4).
+        #[error("a break with nothing to end")]
+        StrayBreak,
+        /// A simple value below 32 written in two bytes (RFC 8949 section 3.3;
+        /// appendix F, subkind 2).
+        #[error("a simple value below 32 in two bytes")]
+        SimpleValueInTwoBytes,
+        /// A text string whose bytes are not UTF-8 (RFC 8949 section 5.3.1);
+        /// the error is at the first byte that is not.
+        #[error("a text string that is not UTF-8")]
+        TextNotUtf8,
+        /// A map key equivalent to another key of the same map (RFC 8949
+        /// section 5.6.1); the error is at the later of the two.
+        #[error("a map key twice")]
+        DuplicateKey,
+        /// Arrays, maps and tags nested deeper than the caller admits.
+        #[error("items nested deeper than admitted")]
+        TooDeep,
+        /// A tag whose number the caller does not admit.
+        #[error("tag {0}, which is not admitted")]
+        TagNotAdmitted(u64),
+        /// A floating-point value, where the caller admits none.
+        #[error("a floating-point value, where none is admitted")]
+        FloatNotAdmitted,
+        /// A departure from a form, where the input was to be in it or the
+        /// value written in it.
+        #[error("{departure}, which the {form} form does not allow")]
+        NotInForm {
+            /// The form.
+            form: Form,
+            /// How the input or the value departs from it.
+            departure: Departure,
+        },
+    }
 }
 
 /// How an encoding departs from a [`Form`].

@@ -40,21 +40,23 @@ const DEEPEST: usize = 64;
 /// every column, so a statement of more would make every row large.
 pub(crate) const MOST_COLUMNS: usize = 2000;
 
-/// Why bytes are no SQLite database this reader reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No SQLite header.
-    #[error("no SQLite database: its header is not SQLite's")]
-    Header,
-    /// Text not in UTF-8.
-    #[error("the database keeps its text in UTF-16, which is not read")]
-    Encoding,
-    /// A page, a cell or a record out of its bounds, or a B-tree's cycle.
-    #[error("the database is damaged at page {0}")]
-    Damaged(u32),
-    /// No table of that name.
-    #[error("the database has no table {0}")]
-    NoTable(String),
+atomos_error::error! {
+    /// Why bytes are no SQLite database this reader reads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No SQLite header.
+        #[error("no SQLite database: its header is not SQLite's")]
+        Header,
+        /// Text not in UTF-8.
+        #[error("the database keeps its text in UTF-16, which is not read")]
+        Encoding,
+        /// A page, a cell or a record out of its bounds, or a B-tree's cycle.
+        #[error("the database is damaged at page {0}")]
+        Damaged(u32),
+        /// No table of that name.
+        #[error("the database has no table {0}")]
+        NoTable(String),
+    }
 }
 
 /// A value of a column.

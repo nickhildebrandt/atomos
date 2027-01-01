@@ -34,7 +34,6 @@ atomos-statement = { workspace = true }
 # one rename, synced with its directory: the one way a file is replaced
 # (`replacement`).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The framed SHA-512 an object's name is checked against (decision 0074).

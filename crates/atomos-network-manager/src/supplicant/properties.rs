@@ -31,28 +31,30 @@ pub const MOST_BSSS: usize = 1024;
 /// The longest text a property is read with.
 pub const LONGEST_TEXT: usize = 256;
 
-/// Why a map was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// What should be a map of properties is not one.
-    #[error("the properties are not a map of names to variants (a{{sv}})")]
-    NotAMap,
-    /// A property atomos reads is of another type than its API's.
-    #[error("the property {key} is not {expected}")]
-    Type {
-        /// The property.
-        key: &'static str,
-        /// What it should be.
-        expected: &'static str,
-    },
-    /// A property atomos reads holds a value outside its bounds.
-    #[error("the property {key} is out of its bounds: {why}")]
-    Bounds {
-        /// The property.
-        key: &'static str,
-        /// What bound it breaks.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a map was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// What should be a map of properties is not one.
+        #[error("the properties are not a map of names to variants (a{{sv}})")]
+        NotAMap,
+        /// A property atomos reads is of another type than its API's.
+        #[error("the property {key} is not {expected}")]
+        Type {
+            /// The property.
+            key: &'static str,
+            /// What it should be.
+            expected: &'static str,
+        },
+        /// A property atomos reads holds a value outside its bounds.
+        #[error("the property {key} is out of its bounds: {why}")]
+        Bounds {
+            /// The property.
+            key: &'static str,
+            /// What bound it breaks.
+            why: &'static str,
+        },
+    }
 }
 
 /// An interface's state (`wpa_supplicant`'s `enum wpa_states`, lowercase on

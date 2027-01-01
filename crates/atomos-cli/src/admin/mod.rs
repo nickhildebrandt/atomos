@@ -36,8 +36,8 @@ pub(crate) mod vouching;
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_config::schema::administrators::change::{self, Admission, Change};
+use atomos_error::{Context as _, Error};
 use atomos_gettext::Message;
 use atomos_output::{Output, Summary, Verbatim};
 use atomos_secret::SecretBox;
@@ -131,7 +131,7 @@ pub(crate) fn authorised<'a>(
     act: impl FnOnce() -> String,
 ) -> Result<&'a Administrator, Error> {
     administrator::signing_administrator(public, admitted, right, day)
-        .map_err(|refusal| anyhow::Error::new(refusal).context(act()))
+        .map_err(|refusal| atomos_error::Error::new(refusal).context(act()))
 }
 
 /// The administrators the project whose file is `project` admits, with the
@@ -230,24 +230,28 @@ fn own_key(asking: &Asking) -> Result<(PrivateKey, Seed, PathBuf, bool), Error> 
     }
     // A seed with no key beside it is one of a key taken away: no key is
     // made over it, nor a passphrase asked for one.
-    anyhow::ensure!(
-        !seed_file.exists(),
-        "{} is there, and no key beside it: it is the seed of a key taken away -- move it away \
+    if seed_file.exists() {
+        return Err(Error::message(format!(
+            "{} is there, and no key beside it: it is the seed of a key taken away -- move it away \
          and run this again; no key was made",
-        seed_file.display()
-    );
+            seed_file.display()
+        )));
+    }
     let passphrase = vault::Asking::new_passphrase("a passphrase for your new administrator key")?;
     vault::strong(&passphrase)?;
     let again = Asking::secret("the same passphrase again")?;
-    anyhow::ensure!(
-        atomos_cryptography::secret::equal_held(&passphrase, &again),
-        "the two passphrases are not the same; no key was made"
-    );
+    if !atomos_cryptography::secret::equal_held(&passphrase, &again) {
+        return Err(Error::message(
+            "the two passphrases are not the same; no key was made",
+        ));
+    }
     let key = PrivateKey::generate().context("making the key")?;
     let written = key.written(&passphrase).context("encrypting the key")?;
     let kept = keep_key(&file, written.expose_secret(), &key.public()?)?;
     let meanwhile = format!("{} was made meanwhile; run this again", file.display());
-    anyhow::ensure!(kept, meanwhile);
+    if !kept {
+        return Err(Error::message(meanwhile));
+    }
     asking.holding_key(key.clone());
     // The key first: a seed that could not be kept is made beside it by
     // the next run, under the passphrase that opens it.
@@ -278,12 +282,13 @@ fn made_seed(file: &Path, passphrase: &SecretBox<str>) -> Result<Seed, Error> {
         .written(passphrase, atomos_cryptography::password::Cost::DEFAULT)
         .context("sealing the seed")?;
     let kept = keep_private(file, &written)?;
-    anyhow::ensure!(
-        kept,
-        "{} is there already, and no key beside it opens with this passphrase: it was made \
+    if !kept {
+        return Err(Error::message(format!(
+            "{} is there already, and no key beside it opens with this passphrase: it was made \
          meanwhile, or is a seed of a key taken away -- move it away and run this again",
-        file.display()
-    );
+            file.display()
+        )));
+    }
     Ok(seed)
 }
 
@@ -367,11 +372,12 @@ pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str, Error> {
         "an administrator is listed with their mail address: --mail <address>, as \
          `nick@example.org` (decision 0096)",
     )?;
-    anyhow::ensure!(
-        atomos_config::schema::units::is_mail(mail),
-        "--mail {mail:?} is no mail address: the address alone, as `nick@example.org`, with no \
+    if !atomos_config::schema::units::is_mail(mail) {
+        return Err(Error::message(format!(
+            "--mail {mail:?} is no mail address: the address alone, as `nick@example.org`, with no \
          name around it"
-    );
+        )));
+    }
     Ok(mail)
 }
 
@@ -397,26 +403,28 @@ pub(crate) fn init(
 ) -> Result<(), Error> {
     let display = project.display().to_string();
     let before = read(project)?;
-    anyhow::ensure!(
-        !before
-            .administrators
-            .iter()
-            .any(|entry| entry.name.value == name),
-        "{display} lists an administrator called {name:?} already"
-    );
+    if before
+        .administrators
+        .iter()
+        .any(|entry| entry.name.value == name)
+    {
+        return Err(Error::message(format!(
+            "{display} lists an administrator called {name:?} already"
+        )));
+    }
     let mail = mail_of(mail)?;
     let founding =
         atomos_config::schema::administrators::admitted(&display, &before.administrators)
             .is_empty();
     let vault_path = vault::beside(project);
     if founding && vault_path.exists() {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} is there and {display} admits no administrator to open it: put back the list \
              the vault was encrypted with, as the repository's history has it -- or, where it is \
              no vault this atomos wrote, which is not read (decision 0082), move it away and run \
              this again",
             vault_path.display()
-        );
+        )));
     }
     asking.ready(&init_asks(&vault::key_file()?))?;
     let (key, seed, file, made) = own_key(asking)?;
@@ -835,14 +843,13 @@ pub(crate) fn admittee(
         .iter()
         .find(|entry| entry.name.value == name);
     match (listed_entry, key) {
-        (Some(_), Some(_)) => anyhow::bail!(
+        (Some(_), Some(_)) => Err(Error::message(format!(
             "{display} lists {name:?} already, with their key: leave --key out to admit them"
-        ),
+        ))),
         (Some(listed), None) => {
-            anyhow::ensure!(
-                listed.admitted.is_none(),
-                "{display} admits {name:?} already"
-            );
+            if listed.admitted.is_some() {
+                return Err(Error::message(format!("{display} admits {name:?} already")));
+            }
             // The key the file says is anyone's who can write to it: said,
             // and vouched for, before it is signed and the vault encrypted
             // to it -- with the keys of their seed, which it vouched for,
@@ -897,10 +904,10 @@ pub(crate) fn admittee(
             )?;
             Ok((vouched, mail.to_owned(), changed))
         }
-        (None, None) => anyhow::bail!(
+        (None, None) => Err(Error::message(format!(
             "{display} lists nobody called {name:?}: they run `atomos admin init {name}` on \
              their copy of the project, or their public key is given here with --key"
-        ),
+        ))),
     }
 }
 
@@ -912,7 +919,9 @@ pub(crate) fn confirmation(
     unattended: String,
 ) -> Result<(), Error> {
     let confirmed = asked.context(unattended)?;
-    anyhow::ensure!(confirmed, "not confirmed, and nothing was changed");
+    if !confirmed {
+        return Err(Error::message("not confirmed, and nothing was changed"));
+    }
     Ok(())
 }
 
@@ -937,15 +946,16 @@ fn same_recipients(
     }
     let now = read(project).and_then(|now| recipients(project, &now));
     let changed = now.is_ok_and(|now| unmatched(vault, &now) == (Vec::new(), Vec::new()));
-    anyhow::ensure!(
-        !changed,
-        "{} was changed by another command while this one ran -- an administrator added, \
+    if changed {
+        return Err(Error::message(format!(
+            "{} was changed by another command while this one ran -- an administrator added, \
          removed or appointed anew, or a recovery key made -- so that the administrators this \
          command read are not those the vault is encrypted to now. Nothing was written: run \
          the command again",
-        project.display()
-    );
-    anyhow::bail!(
+            project.display()
+        )));
+    }
+    Err(Error::message(format!(
         "{} and the administrators {} admits differ -- the file lists, and the vault is not \
          encrypted to: {}; the vault is encrypted to, and the file does not list: {}. Whom the \
          vault is encrypted to changes with `atomos admin add` and `remove` alone: put back the \
@@ -961,8 +971,8 @@ fn same_recipients(
             "nobody".to_owned()
         } else {
             unlisted.join(", ")
-        },
-    )
+        }
+    )))
 }
 
 /// Who of `listed` the vault is not encrypted to, by name and fingerprint,
@@ -1135,7 +1145,9 @@ pub(crate) fn remove(
     let entries = listings(&display, &read_before);
     let Some((_, leaving, leaving_admitter, _)) = entries.iter().find(|(each, ..)| each == name)
     else {
-        anyhow::bail!("{display} lists nobody called {name:?}");
+        return Err(Error::message(format!(
+            "{display} lists nobody called {name:?}"
+        )));
     };
     let rotations = before_leaving(
         project,
@@ -1181,11 +1193,12 @@ pub(crate) fn remove(
         .iter()
         .find(|(each, ..)| *each == remover.name)
         .and_then(|(_, _, by, _)| by.as_deref());
-    anyhow::ensure!(
-        founder || admitter_of_remover != Some(name),
-        "{name} admitted you, and an administrator admitted otherwise removes them: your \
+    if !(founder || admitter_of_remover != Some(name)) {
+        return Err(Error::message(format!(
+            "{name} admitted you, and an administrator admitted otherwise removes them: your \
          admission would be nobody's"
-    );
+        )));
+    }
     if rotate_recovery {
         recovery::rotated_with(project, (&own, &rotations), writing, (asking, output))?;
         // The recovery key named anew is an act of the register's: the
@@ -1263,22 +1276,24 @@ fn before_leaving(
         ("--recovery-key-file", writing.0),
         ("--blank-sheet-output", writing.1),
     ];
-    if let Some((flag, _)) = given.iter().find(|(_, path)| path.is_some()) {
-        anyhow::ensure!(
-            rotate_recovery,
+    if let Some((flag, _)) = given.iter().find(|(_, path)| path.is_some())
+        && !rotate_recovery
+    {
+        return Err(Error::message(format!(
             "{flag} writes the new recovery key `--rotate-recovery` makes, and is given only with \
-             it"
-        );
+         it"
+        )));
     }
     let vouched = read_before
         .recovery
         .as_ref()
         .is_some_and(|recovery| recovery.made.by.value == name);
-    anyhow::ensure!(
-        rotate_recovery || !vouched,
-        "{name} vouched for the recovery key, and may hold its paper: `--rotate-recovery` \
+    if !rotate_recovery && vouched {
+        return Err(Error::message(format!(
+            "{name} vouched for the recovery key, and may hold its paper: `--rotate-recovery` \
          replaces it as they leave"
-    );
+        )));
+    }
     if rotate_recovery {
         recovery::replaceable(project, writing, output)?;
     }
@@ -1321,11 +1336,12 @@ fn themselves_alone(
     let admitted = entries
         .iter()
         .any(|(_, _, by, _)| by.as_deref() == Some(name));
-    anyhow::ensure!(
-        !admitted && !signed_of_the_recovery_key(recovery, name),
-        "you admitted others or signed of the recovery key, and one who removes themselves \
-         would leave that signed by nobody: another owner removes you, and signs it again"
-    );
+    if !(!admitted && !signed_of_the_recovery_key(recovery, name)) {
+        return Err(Error::message(
+            "you admitted others or signed of the recovery key, and one who removes themselves \
+         would leave that signed by nobody: another owner removes you, and signs it again",
+        ));
+    }
     Ok(())
 }
 
@@ -1650,13 +1666,13 @@ pub(crate) fn applied(replacements: &[Replacement], undoing: Undoing) -> Result<
 /// `error`, of files that could not all be written, said as `undoing` says
 /// it: how to go on where not every file was put back, what was not done
 /// otherwise.
-fn undone(error: edit::Error, undoing: Undoing) -> anyhow::Error {
+fn undone(error: edit::Error, undoing: Undoing) -> atomos_error::Error {
     let said = match &error {
         edit::Error::Unrestored { .. } => undoing.again,
         edit::Error::Undurable { .. } => UNSYNCED,
         _ => undoing.nothing,
     };
-    anyhow::Error::new(error).context(said)
+    atomos_error::Error::new(error).context(said)
 }
 
 /// The project's file at `project` changed from `original` to `changed`,

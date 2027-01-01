@@ -50,92 +50,94 @@ use atomos_config::schema::desktop::SCHEMAS;
 use atomos_output::{Output, Summary};
 use atomos_programs::{Datum, Program};
 
-/// Why the bundle could not be made.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A file that could not be read or written.
-    #[error("{doing} {}", path.display())]
-    File {
-        /// What was being done: `reading`, `writing`.
-        doing: &'static str,
-        /// The file.
-        path: PathBuf,
-        /// Why it could not be.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program of the bundle that the release has not built: built by
-    /// the one entry point, with every program of the set, each with its
-    /// profile (decision 0318).
-    #[error(
-        "{program} is not built at {}: `{}` builds it with the programs a release ships, \
-         with its profile, {profile}",
-        path.display(),
-        atomos_programs::BUILT_BY
-    )]
-    Unbuilt {
-        /// The program.
-        program: String,
-        /// The cargo profile it is built with.
-        profile: &'static str,
-        /// Where it is looked for.
-        path: PathBuf,
-    },
-    /// A message catalogue that could not be read.
-    #[error("reading the catalogue {}", path.display())]
-    Catalogue {
-        /// The catalogue.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_gettext::Error,
-    },
-    /// An app's desktop entry whose translations could not be merged in.
-    #[error("merging the translations into {}", path.display())]
-    Entry {
-        /// The entry's template.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: entry::Error,
-    },
-    /// A destination the build would empty that is not its own to empty.
-    #[error("the desktop is not built into {}: {why}", path.display())]
-    Destination {
-        /// The destination, as it was named.
-        path: PathBuf,
-        /// Why not.
-        why: &'static str,
-    },
-    /// The earlier bundle could not be taken away.
-    #[error("taking the earlier desktop away")]
-    Removed(#[source] atomos_removal::Error),
-    /// A program whose package is no crate of the workspace's, where its
-    /// data is read from.
-    #[error(
-        "{program}'s package {package} is no crate under {}: its data is read from its crate",
-        crates.display()
-    )]
-    Uncrated {
-        /// The program.
-        program: &'static str,
-        /// Its package.
-        package: &'static str,
-        /// The workspace's directory of crates.
-        crates: PathBuf,
-    },
-    /// A library with a message domain of its own that is no crate of the
-    /// workspace's, where its catalogues are read from.
-    #[error(
-        "the library {library} is no crate under {}: its catalogues are read from its crate",
-        crates.display()
-    )]
-    Unlaid {
-        /// The library.
-        library: &'static str,
-        /// The workspace's directory of crates.
-        crates: PathBuf,
-    },
+atomos_error::error! {
+    /// Why the bundle could not be made.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A file that could not be read or written.
+        #[error("{doing} {}", path.display())]
+        File {
+            /// What was being done: `reading`, `writing`.
+            doing: &'static str,
+            /// The file.
+            path: PathBuf,
+            /// Why it could not be.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program of the bundle that the release has not built: built by
+        /// the one entry point, with every program of the set, each with its
+        /// profile (decision 0318).
+        #[error(
+            "{program} is not built at {}: `{}` builds it with the programs a release ships, \
+             with its profile, {profile}",
+            path.display(),
+            atomos_programs::BUILT_BY
+        )]
+        Unbuilt {
+            /// The program.
+            program: String,
+            /// The cargo profile it is built with.
+            profile: &'static str,
+            /// Where it is looked for.
+            path: PathBuf,
+        },
+        /// A message catalogue that could not be read.
+        #[error("reading the catalogue {}", path.display())]
+        Catalogue {
+            /// The catalogue.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_gettext::Error,
+        },
+        /// An app's desktop entry whose translations could not be merged in.
+        #[error("merging the translations into {}", path.display())]
+        Entry {
+            /// The entry's template.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: entry::Error,
+        },
+        /// A destination the build would empty that is not its own to empty.
+        #[error("the desktop is not built into {}: {why}", path.display())]
+        Destination {
+            /// The destination, as it was named.
+            path: PathBuf,
+            /// Why not.
+            why: &'static str,
+        },
+        /// The earlier bundle could not be taken away.
+        #[error("taking the earlier desktop away")]
+        Removed(#[source] atomos_removal::Error),
+        /// A program whose package is no crate of the workspace's, where its
+        /// data is read from.
+        #[error(
+            "{program}'s package {package} is no crate under {}: its data is read from its crate",
+            crates.display()
+        )]
+        Uncrated {
+            /// The program.
+            program: &'static str,
+            /// Its package.
+            package: &'static str,
+            /// The workspace's directory of crates.
+            crates: PathBuf,
+        },
+        /// A library with a message domain of its own that is no crate of the
+        /// workspace's, where its catalogues are read from.
+        #[error(
+            "the library {library} is no crate under {}: its catalogues are read from its crate",
+            crates.display()
+        )]
+        Unlaid {
+            /// The library.
+            library: &'static str,
+            /// The workspace's directory of crates.
+            crates: PathBuf,
+        },
+    }
 }
 
 /// One file of the bundle: its mode and what it holds.

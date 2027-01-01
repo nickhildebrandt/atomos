@@ -262,15 +262,17 @@ fn unescaped(escaped: &str) -> Option<String> {
     String::from_utf8(bytes).ok()
 }
 
-/// A text that is no app's ID ([`AppId`]): it is said as the text it is,
-/// with what an app's ID is.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0:?} is no app's ID: two or more elements of ASCII letters, digits, `_` and `-`, \
-     separated by `.`, none empty and none beginning with a digit, and every name of its unit \
-     255 bytes at most"
-)]
-pub struct NoAppId(String);
+atomos_error::error! {
+    /// A text that is no app's ID ([`AppId`]): it is said as the text it is,
+    /// with what an app's ID is.
+    #[error(
+        "{0:?} is no app's ID: two or more elements of ASCII letters, digits, `_` and `-`, \
+         separated by `.`, none empty and none beginning with a digit, and every name of its unit \
+         255 bytes at most"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoAppId(String);
+}
 
 #[cfg(test)]
 mod tests {

@@ -18,6 +18,7 @@ kind = "own"
 # Both files are one CBOR map in RFC 8949's deterministic form, read and
 # written by the workspace's one codec (decision 0322).
 atomos-cbor = { workspace = true }
+atomos-error = { workspace = true }
 # A definition's one-line summary is a message of the catalogue a program
 # is translated by, its English source the command line's and the
 # documentation's (D-20261227-1936-3).
@@ -25,11 +26,8 @@ atomos-gettext = { workspace = true }
 # A picture's object is named by its digest in lower-case hexadecimal, and
 # the golden files hold the bytes so (decision 0053).
 atomos-hexadecimal = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, as a program reports it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), the goldens compared and blessed by one
 # function (§5d rule 32), and a float drawn within its bounds (§5d rule 34).

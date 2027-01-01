@@ -82,39 +82,41 @@ pub fn program(name: &str) -> PathBuf {
     located(name, &programs()).unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)))
 }
 
-/// Why a test cannot take a program of atomos's as the effect stage builds
-/// it.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-enum Untaken {
-    /// The name is neither a program of the table nor a tool of it.
-    #[error(
-        "{0} is no program of atomos's table (crates/atomos-programs), and no tool of the \
-         host's there: a tool a machine's test runs declares `tested_on_machines = true` \
-         beside `host = \"tool\"` in its crate's [package.metadata.atomos]"
-    )]
-    Unknown(String),
-    /// The program is carried by no image and declares no machine's test.
-    #[error(
-        "{0} is carried by no image and its crate's [package.metadata.atomos] does not declare \
-         `tested_on_machines = true`: the effect stage builds it only so"
-    )]
-    BuiltForNoTest(&'static str),
-    /// The effect stage builds it, and it is not there.
-    #[error(
-        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
-         {built_by}",
-        path.display()
-    )]
-    NotBuilt {
-        /// Where it was looked for.
-        path: PathBuf,
-        /// The command that builds it: the release's one entry point
-        /// ([`atomos_programs::BUILT_BY`]), which builds a program an image
-        /// carries with the rest of the release, and with `--tested` one a
-        /// machine's test alone runs, with the release's flags, as the
-        /// effect stage builds it.
-        built_by: String,
-    },
+atomos_error::error! {
+    /// Why a test cannot take a program of atomos's as the effect stage builds
+    /// it.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Untaken {
+        /// The name is neither a program of the table nor a tool of it.
+        #[error(
+            "{0} is no program of atomos's table (crates/atomos-programs), and no tool of the \
+             host's there: a tool a machine's test runs declares `tested_on_machines = true` \
+             beside `host = \"tool\"` in its crate's [package.metadata.atomos]"
+        )]
+        Unknown(String),
+        /// The program is carried by no image and declares no machine's test.
+        #[error(
+            "{0} is carried by no image and its crate's [package.metadata.atomos] does not declare \
+             `tested_on_machines = true`: the effect stage builds it only so"
+        )]
+        BuiltForNoTest(&'static str),
+        /// The effect stage builds it, and it is not there.
+        #[error(
+            "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+             {built_by}",
+            path.display()
+        )]
+        NotBuilt {
+            /// Where it was looked for.
+            path: PathBuf,
+            /// The command that builds it: the release's one entry point
+            /// ([`atomos_programs::BUILT_BY`]), which builds a program an image
+            /// carries with the rest of the release, and with `--tested` one a
+            /// machine's test alone runs, with the release's flags, as the
+            /// effect stage builds it.
+            built_by: String,
+        },
+    }
 }
 
 /// [`program`] `name` in `directory`, or why it cannot be taken.

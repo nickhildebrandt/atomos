@@ -77,109 +77,111 @@ use sparse::{Map, Version};
 
 pub use pax::Record;
 
-/// Why a tar archive could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The stream underneath could not be read.
-    #[error("the tar archive could not be read")]
-    Read(#[from] io::Error),
-    /// The stream ended inside a header or a member.
-    #[error("the tar archive ends in the middle of {0}")]
-    Truncated(&'static str),
-    /// A pax header or a long name with no member after it.
-    #[error("the tar archive ends after a header that describes a member")]
-    Dangling,
-    /// A second header of one kind for one member -- a pax header, a long
-    /// name, a long link: GNU tar takes the last, bsdtar fails on a second
-    /// pax header and lays no link of a second long link's target.
-    #[error("the tar archive has a second {0} for one member")]
-    Repeated(&'static str),
-    /// A member's name or link's target said by a pax record and by a GNU
-    /// long name or long link both: GNU tar takes the record, bsdtar the
-    /// name of the header that came first and no link at all.
-    #[error("the tar archive says one member's {0} in a pax header and a GNU header both")]
-    Both(&'static str),
-    /// A header that describes a member before a global header, which is
-    /// none: GNU tar carries it over the global header to the member after
-    /// it, bsdtar a pax header and a long name but not a long link.
-    #[error("the tar archive has a {0} before a global header, which describes no member")]
-    BeforeGlobal(&'static str),
-    /// A size not nought for a member of a kind that has no data -- a
-    /// link, a device, a FIFO, an old archive's directory -- where readers
-    /// part ways over it. GNU tar 1.35, listing an archive, passes such a
-    /// size over as data but for a hard link's size field (its extraction
-    /// does not, nor does its newest, Go's `archive/tar` or Python's
-    /// `tarfile`); libarchive reads a hard link's as data in an archive it
-    /// takes for pax, and an old archive's directory's in 3.8; GNU tar
-    /// applies a pax `size` record after the header's field. A directory's
-    /// size every reader takes for no data. Refused rather than read as
-    /// nought, as POSIX would have it and the newest GNU tar does
-    /// (decision 0135, amended 2026-12-28): an archive that extractors read
-    /// differently is none to trust.
-    #[error(
-        "the tar archive gives the {kind} {name} a size of {size} bytes, though a {kind} has no data"
-    )]
-    SizedWithoutData {
-        /// The member.
-        name: String,
-        /// Its kind.
-        kind: Kind,
-        /// The size its header or a pax `size` record states.
-        size: u64,
-    },
-    /// A member of a kind with data -- a regular or contiguous file, a
-    /// sparse one, a flag this reader does not know -- whose name ends in a
-    /// slash: GNU tar and libarchive read a regular or contiguous one, and
-    /// libarchive every one, as a directory -- GNU tar's newest with no
-    /// data after it, libarchive 3.8 with as much as its size says -- Go's
-    /// `archive/tar` and Python's `tarfile` as a member with its data. Not
-    /// GNU's dump directory (`D`), which every reader takes for a directory
-    /// with its list of names as data, nor a global header.
-    #[error("the tar archive has a member {0} whose name ends in a slash but that is no directory")]
-    Slashed(String),
-    /// A header whose checksum is not its sum.
-    #[error("the tar archive has a header whose checksum is wrong")]
-    Checksum,
-    /// A numeric field that is not a number, or not one that fits.
-    #[error("the tar archive has a header whose {0} is not a number")]
-    Number(&'static str),
-    /// A pax record that is not one.
-    #[error("the tar archive has a pax record that is not one")]
-    Record,
-    /// A pax record that should hold a number and does not.
-    #[error("the tar archive has a pax {0} record that is not a number")]
-    RecordNumber(String),
-    /// A sparse file's map that is not one.
-    #[error("the tar archive has a sparse file whose map {0}")]
-    Sparse(&'static str),
-    /// Metadata larger than the reader holds in memory.
-    #[error("the tar archive has a {what} larger than the {limit} bytes it may have")]
-    Metadata {
-        /// What it was.
-        what: &'static str,
-        /// The bound.
-        limit: u64,
-    },
-    /// More members than the reader counts.
-    #[error("the tar archive holds more than the {limit} members it may hold")]
-    Entries {
-        /// The bound.
-        limit: usize,
-    },
-    /// A name or a link longer than the reader takes.
-    #[error("the tar archive has a {what} longer than the {limit} bytes it may have")]
-    Name {
-        /// A name or a link's target.
-        what: &'static str,
-        /// The bound.
-        limit: usize,
-    },
-    /// Members whose data is larger than the reader hands on.
-    #[error("the tar archive's members are larger than the {limit} bytes they may be")]
-    Expanded {
-        /// The bound that was passed: of one member, or of all.
-        limit: u64,
-    },
+atomos_error::error! {
+    /// Why a tar archive could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The stream underneath could not be read.
+        #[error("the tar archive could not be read")]
+        Read(#[from] io::Error),
+        /// The stream ended inside a header or a member.
+        #[error("the tar archive ends in the middle of {0}")]
+        Truncated(&'static str),
+        /// A pax header or a long name with no member after it.
+        #[error("the tar archive ends after a header that describes a member")]
+        Dangling,
+        /// A second header of one kind for one member -- a pax header, a long
+        /// name, a long link: GNU tar takes the last, bsdtar fails on a second
+        /// pax header and lays no link of a second long link's target.
+        #[error("the tar archive has a second {0} for one member")]
+        Repeated(&'static str),
+        /// A member's name or link's target said by a pax record and by a GNU
+        /// long name or long link both: GNU tar takes the record, bsdtar the
+        /// name of the header that came first and no link at all.
+        #[error("the tar archive says one member's {0} in a pax header and a GNU header both")]
+        Both(&'static str),
+        /// A header that describes a member before a global header, which is
+        /// none: GNU tar carries it over the global header to the member after
+        /// it, bsdtar a pax header and a long name but not a long link.
+        #[error("the tar archive has a {0} before a global header, which describes no member")]
+        BeforeGlobal(&'static str),
+        /// A size not nought for a member of a kind that has no data -- a
+        /// link, a device, a FIFO, an old archive's directory -- where readers
+        /// part ways over it. GNU tar 1.35, listing an archive, passes such a
+        /// size over as data but for a hard link's size field (its extraction
+        /// does not, nor does its newest, Go's `archive/tar` or Python's
+        /// `tarfile`); libarchive reads a hard link's as data in an archive it
+        /// takes for pax, and an old archive's directory's in 3.8; GNU tar
+        /// applies a pax `size` record after the header's field. A directory's
+        /// size every reader takes for no data. Refused rather than read as
+        /// nought, as POSIX would have it and the newest GNU tar does
+        /// (decision 0135, amended 2026-12-28): an archive that extractors read
+        /// differently is none to trust.
+        #[error(
+            "the tar archive gives the {kind} {name} a size of {size} bytes, though a {kind} has no data"
+        )]
+        SizedWithoutData {
+            /// The member.
+            name: String,
+            /// Its kind.
+            kind: Kind,
+            /// The size its header or a pax `size` record states.
+            size: u64,
+        },
+        /// A member of a kind with data -- a regular or contiguous file, a
+        /// sparse one, a flag this reader does not know -- whose name ends in a
+        /// slash: GNU tar and libarchive read a regular or contiguous one, and
+        /// libarchive every one, as a directory -- GNU tar's newest with no
+        /// data after it, libarchive 3.8 with as much as its size says -- Go's
+        /// `archive/tar` and Python's `tarfile` as a member with its data. Not
+        /// GNU's dump directory (`D`), which every reader takes for a directory
+        /// with its list of names as data, nor a global header.
+        #[error("the tar archive has a member {0} whose name ends in a slash but that is no directory")]
+        Slashed(String),
+        /// A header whose checksum is not its sum.
+        #[error("the tar archive has a header whose checksum is wrong")]
+        Checksum,
+        /// A numeric field that is not a number, or not one that fits.
+        #[error("the tar archive has a header whose {0} is not a number")]
+        Number(&'static str),
+        /// A pax record that is not one.
+        #[error("the tar archive has a pax record that is not one")]
+        Record,
+        /// A pax record that should hold a number and does not.
+        #[error("the tar archive has a pax {0} record that is not a number")]
+        RecordNumber(String),
+        /// A sparse file's map that is not one.
+        #[error("the tar archive has a sparse file whose map {0}")]
+        Sparse(&'static str),
+        /// Metadata larger than the reader holds in memory.
+        #[error("the tar archive has a {what} larger than the {limit} bytes it may have")]
+        Metadata {
+            /// What it was.
+            what: &'static str,
+            /// The bound.
+            limit: u64,
+        },
+        /// More members than the reader counts.
+        #[error("the tar archive holds more than the {limit} members it may hold")]
+        Entries {
+            /// The bound.
+            limit: usize,
+        },
+        /// A name or a link longer than the reader takes.
+        #[error("the tar archive has a {what} longer than the {limit} bytes it may have")]
+        Name {
+            /// A name or a link's target.
+            what: &'static str,
+            /// The bound.
+            limit: usize,
+        },
+        /// Members whose data is larger than the reader hands on.
+        #[error("the tar archive's members are larger than the {limit} bytes they may be")]
+        Expanded {
+            /// The bound that was passed: of one member, or of all.
+            limit: u64,
+        },
+    }
 }
 
 /// One member: its header, as the formats say to read it.

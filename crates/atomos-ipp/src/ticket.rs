@@ -38,41 +38,43 @@ pub struct Ticket {
     pub media: Option<String>,
 }
 
-/// Why a ticket would not be printed as asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsupported {
-    /// A name longer than a name may be.
-    #[error("the {attribute} is longer than 255 bytes")]
-    Long {
-        /// Which name.
-        attribute: &'static str,
-    },
-    /// A document format the printer does not take.
-    #[error("the printer takes no documents of {format}")]
-    Format {
-        /// The format asked.
-        format: String,
-    },
-    /// More or fewer copies than the printer makes.
-    #[error("the printer makes no {copies} copies")]
-    Copies {
-        /// The number asked.
-        copies: i32,
-    },
-    /// A value the printer does not list for its attribute.
-    #[error("the printer supports no {attribute} {value}")]
-    Value {
-        /// The attribute.
-        attribute: &'static str,
-        /// The value asked.
-        value: String,
-    },
-    /// An attribute the printer does not honour where a job is created.
-    #[error("the printer does not honour {attribute} where a job is created")]
-    Unhonoured {
-        /// The attribute.
-        attribute: &'static str,
-    },
+atomos_error::error! {
+    /// Why a ticket would not be printed as asked.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsupported {
+        /// A name longer than a name may be.
+        #[error("the {attribute} is longer than 255 bytes")]
+        Long {
+            /// Which name.
+            attribute: &'static str,
+        },
+        /// A document format the printer does not take.
+        #[error("the printer takes no documents of {format}")]
+        Format {
+            /// The format asked.
+            format: String,
+        },
+        /// More or fewer copies than the printer makes.
+        #[error("the printer makes no {copies} copies")]
+        Copies {
+            /// The number asked.
+            copies: i32,
+        },
+        /// A value the printer does not list for its attribute.
+        #[error("the printer supports no {attribute} {value}")]
+        Value {
+            /// The attribute.
+            attribute: &'static str,
+            /// The value asked.
+            value: String,
+        },
+        /// An attribute the printer does not honour where a job is created.
+        #[error("the printer does not honour {attribute} where a job is created")]
+        Unhonoured {
+            /// The attribute.
+            attribute: &'static str,
+        },
+    }
 }
 
 impl Ticket {

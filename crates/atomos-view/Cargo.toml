@@ -15,6 +15,8 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The runtime's refusal, which says its cause once (§5d rule 22).
+atomos-error = { workspace = true }
 # The loop a window's turn waits on (decision 0149): its timers are the
 # loop's one store of deadlines, its wakeups from the workers a ping.
 atomos-event-loop = { workspace = true }
@@ -35,8 +37,6 @@ atomos-terminal-text = { workspace = true }
 # The watchdog of the main loop (R16.5), which the loop marks at each step
 # of its turn: the one the desktop kit marks too.
 atomos-watchdog = { workspace = true }
-# The runtime's refusal, which says its cause once (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

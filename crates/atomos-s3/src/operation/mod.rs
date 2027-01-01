@@ -184,14 +184,16 @@ pub enum Disposition {
     Refused(&'static str),
 }
 
-/// A word that is no value of the enumeration it is read as.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} is no {shape} S3 knows")]
-pub struct Unknown {
-    /// The enumeration, as the model names it.
-    pub shape: &'static str,
-    /// The word, its first 64 characters.
-    pub word: String,
+atomos_error::error! {
+    /// A word that is no value of the enumeration it is read as.
+    #[error("{word:?} is no {shape} S3 knows")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The enumeration, as the model names it.
+        pub shape: &'static str,
+        /// The word, its first 64 characters.
+        pub word: String,
+    }
 }
 
 impl Unknown {

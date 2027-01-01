@@ -57,22 +57,24 @@ pub const QUEUE: usize = 64 * 1024;
 /// The name the client gives itself, as the server lists its clients.
 pub const NAME: &str = "atomos-settingsd";
 
-/// Why the session ended.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// What came breaks the protocol.
-    #[error("the sound server's packet breaks the protocol")]
-    Protocol(#[from] pulse::Error),
-    /// The server answered a request of the session's own with an error:
-    /// [`pulse::ACCESS`] where it refuses the client.
-    #[error("the sound server answered error {0}")]
-    Failed(u32),
-    /// A reply, or an error, to a request never sent or answered already.
-    #[error("the sound server answered tag {0}, which nothing waits for")]
-    Unexpected(u32),
-    /// More than [`QUEUE`] bytes waited to be sent.
-    #[error("more than {QUEUE} bytes waited for the sound server to read them")]
-    Flooded,
+atomos_error::error! {
+    /// Why the session ended.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// What came breaks the protocol.
+        #[error("the sound server's packet breaks the protocol")]
+        Protocol(#[from] pulse::Error),
+        /// The server answered a request of the session's own with an error:
+        /// [`pulse::ACCESS`] where it refuses the client.
+        #[error("the sound server answered error {0}")]
+        Failed(u32),
+        /// A reply, or an error, to a request never sent or answered already.
+        #[error("the sound server answered tag {0}, which nothing waits for")]
+        Unexpected(u32),
+        /// More than [`QUEUE`] bytes waited to be sent.
+        #[error("more than {QUEUE} bytes waited for the sound server to read them")]
+        Flooded,
+    }
 }
 
 /// What a request waits for.

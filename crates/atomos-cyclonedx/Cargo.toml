@@ -31,7 +31,6 @@ atomos-uri = { workspace = true }
 # The one calendar (decision 0107): a `date` or `date-time` is a day it
 # has, with no month table here.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The SHA-256 the schema's and the examples' pins are taken with (decision

@@ -38,8 +38,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_error::said;
+use atomos_error::{Context as _, Error};
 use atomos_qemu::launch::{self, Commands, Launched, Unsaid, Wall, said_last};
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, End, Format,
@@ -163,7 +163,9 @@ impl Firmware {
     pub(crate) fn of(variables: Vec<u8>) -> Result<Self, Error> {
         let secure_boot = Verdict::of(
             atomos_qemu::variables::read(&variables)
-                .map_err(|error| anyhow!("the firmware's variables: {}", said(&error)))?
+                .map_err(|error| {
+                    Error::message(format!("the firmware's variables: {}", said(&error)))
+                })?
                 .secure_boot(),
         );
         Ok(Self {
@@ -449,7 +451,7 @@ impl Machine<'_> {
             Commands::Unrecorded,
             &Wall(MANUFACTURING),
         )
-        .map_err(|error| anyhow!("{}: {}", self.name, said(&error)))?;
+        .map_err(|error| Error::message(format!("{}: {}", self.name, said(&error))))?;
         self.timekept(directory, &described)?;
         let launched = Arc::new(launched);
         let transcript = (transcript, transcribed_from);
@@ -749,7 +751,7 @@ impl Running {
     ) -> Result<String, Error> {
         let found = |since: &str| since.lines().find(|line| answered(line)).map(str::to_owned);
         let since = self.told_through(line, patience, &|since| found(since).is_some())?;
-        found(&since).ok_or_else(|| anyhow::anyhow!("{line:?} was answered and then not"))
+        found(&since).ok_or_else(|| Error::message(format!("{line:?} was answered and then not")))
     }
 
     /// Say `line` to its daemon, and wait until the whole lines it says
@@ -814,7 +816,10 @@ impl Running {
             Some(within) => self.launched.tell_within(line, within),
         };
         match told {
-            Err(launch::Error::Undaemoned) => bail!("{} has no line to its daemon", self.name),
+            Err(launch::Error::Undaemoned) => Err(Error::message(format!(
+                "{} has no line to its daemon",
+                self.name
+            ))),
             told => told.with_context(|| format!("saying {line:?} to {}'s daemon", self.name)),
         }
     }
@@ -1010,7 +1015,7 @@ impl Running {
     /// Why a wait for `waiting_for` ended with `patience` over, what it read
     /// last `said`: what it said last, and where all of it is.
     fn waited_out(&self, waiting_for: &str, patience: Duration, said: &str) -> Error {
-        anyhow!(
+        Error::message(format!(
             "{} did not get as far as {waiting_for} in {}{}\nall it said is in {}, and its \
              daemon's transcript in {}",
             self.name,
@@ -1018,7 +1023,7 @@ impl Running {
             said_last(said, "it said last"),
             self.launched.serial().display(),
             self.transcript.0.display()
-        )
+        ))
     }
 
     /// Watch what `of` holds -- what its daemon says, or its console --
@@ -1079,13 +1084,13 @@ impl Running {
                         .map_err(|torn| atomos_error::said(torn.as_ref()))
                 };
                 if let Some(ended) = daemon_ended(&console, &self.ordered.borrow(), daemon) {
-                    bail!(
+                    return Err(Error::message(format!(
                         "{}'s test daemon ended before {waiting_for}: {ended}{}\nall it said is in \
                          {}",
                         self.name,
                         said_last(&console, "it said last"),
                         self.launched.serial().display()
-                    );
+                    )));
                 }
                 Ok(ControlFlow::Continue(due))
             },
@@ -1169,18 +1174,18 @@ pub(super) fn gone(
                 .map_or_else(String::new, |cut| {
                     format!("\n{}", atomos_error::said(cut.as_ref()))
                 });
-            Some(anyhow!(
+            Some(Error::message(format!(
                 "{name} stopped ({status}) before {waiting_for}{}{}{cut}\nall it said is in {}",
                 said_last(&launched.qemu_said(), "QEMU said"),
                 said_last(&console, "it said last"),
                 launched.serial().display()
-            ))
+            )))
         }
-        Unsaid::Halted { .. } => Some(anyhow!(
+        Unsaid::Halted { .. } => Some(Error::message(format!(
             "{name} halted before {waiting_for}{}\nall it said is in {}",
             said_last(&console, "it said last"),
             launched.serial().display()
-        )),
+        ))),
         Unsaid::Spent { .. } => None,
     }
 }
@@ -1197,7 +1202,10 @@ pub(super) fn gone(
 fn held(name: &str, said: String, secure_boot: &(Verdict, PathBuf)) -> Result<String, Error> {
     let (expected, variables) = secure_boot;
     if let Some(breach) = verdict::breach(*expected, &said) {
-        bail!("{name}: {}", verdict::refusal(*expected, breach, variables));
+        return Err(Error::message(format!(
+            "{name}: {}",
+            verdict::refusal(*expected, breach, variables)
+        )));
     }
     Ok(said)
 }
@@ -1262,11 +1270,11 @@ fn torn_said(
     torn: &atomos_test_world::transcript::Torn,
 ) -> Error {
     let (file, from) = transcript;
-    anyhow!(
+    Error::message(format!(
         "{name}: {}, its test daemon's transcript from byte {from}: {}",
         file.display(),
         said(torn)
-    )
+    ))
 }
 
 /// Which of what a machine says a wait reads ([`Running::until`]).
@@ -1387,8 +1395,13 @@ fn hypervisor(
     (name, qmp): (&str, &Path),
     asking: impl FnOnce(&Path) -> Result<(), monitor::Error>,
 ) -> Result<(), Error> {
-    asking(launched.monitor())
-        .map_err(|error| anyhow!("{name}'s hypervisor at {}: {}", qmp.display(), said(&error)))
+    asking(launched.monitor()).map_err(|error| {
+        Error::message(format!(
+            "{name}'s hypervisor at {}: {}",
+            qmp.display(),
+            said(&error)
+        ))
+    })
 }
 
 /// Have a reboot the machine `launched`, called `name` and asked on `qmp`,
