@@ -151,10 +151,10 @@ complete as the certainty that no other copy of the key exists.
 
 ## Where atomos uses it
 
-- Every pool atomos makes is encrypted by ZFS's native encryption,
-  AES-256-GCM, each dataset its own encryption root, unless the project
-  writes otherwise and acknowledges it; atomos never puts dm-crypt under a
-  pool, as [Add a ZFS pool](../../guides/storage/add-a-zfs-pool.md) shows.
+- A pool is encrypted where the project writes `encrypted: true` for it,
+  by ZFS's native encryption, AES-256-GCM, each dataset its own encryption
+  root; a pool without it holds its data in the clear. atomos never puts
+  dm-crypt under a pool.
 - What is encrypted is the datasets of a pool written `encrypted: true`:
   a machine's and its services' under keys from the machine's vault, which
   its TPM opens. A person's data has no key of its own yet: it opens with
@@ -212,7 +212,7 @@ on, is planned (roadmap M22.16).
 - [IEEE 1619-2018](https://standards.ieee.org/standard/1619-2018.html),
   *Cryptographic Protection of Data on Block-Oriented Storage Devices* (XTS)
 - [The Linux kernel's dm-crypt documentation](https://docs.kernel.org/admin-guide/device-mapper/dm-crypt.html)
-- [NIST SP 800-88 Rev. 2](https://doi.org/10.6028/NIST.SP.800-88r2),
+- [NIST SP 800-88 Rev. 2](https://csrc.nist.gov/pubs/sp/800/88/r2/final),
   *Guidelines for Media Sanitization*, cryptographic erase among them
 - [C. Meijer and B. van Gastel, *Self-encrypting deception*](https://doi.org/10.1109/SP.2019.00088),
   IEEE Symposium on Security and Privacy 2019
