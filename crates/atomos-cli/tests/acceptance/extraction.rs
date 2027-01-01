@@ -24,6 +24,7 @@
 use std::path::Path;
 
 use atomos_archive::tar::{Format, Header, Writer};
+use atomos_test_world::refusal::Borne;
 use atomos_testkit::timeout::Timeout;
 
 use super::desktop::as_ada;
@@ -217,8 +218,24 @@ fn beneath(port: u16, key: &Path, folder: &str) -> String {
     )
 }
 
+/// The refusal the breaker of
+/// [`the_archive_manager_extracts_beneath_its_destination_in_her_session`]
+/// provokes, which the kernel records as every filter's of a person's unit:
+/// the Archive Manager's `openat2(2)` answered `ENOSYS`, its program's
+/// alone, declared to the machine's judge and wanted at its end.
+pub(crate) fn openat2_refused_to_the_archive_manager() -> Borne {
+    Borne::of(
+        atomos_programs::ARCHIVE_MANAGER.path,
+        "seccomp",
+        "errno",
+        "openat2",
+    )
+    .expect("a declaration of an enforcer's")
+}
+
 /// The step: the extraction beneath a folder of hers, each member as
-/// decision 0114 says; then the breaker.
+/// decision 0114 says; then the breaker
+/// ([`openat2_refused_to_the_archive_manager`]).
 pub(crate) fn the_archive_manager_extracts_beneath_its_destination_in_her_session(
     port: u16,
     key: &Path,

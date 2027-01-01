@@ -580,9 +580,13 @@ fn unwaited(at: &Path, update: &Updated, (name, refused): (&str, bool)) -> Unwai
     readied(&machine, (ssh, &root), Restart::Unheld);
     if refused {
         // The kernel records a refused start's change to a profile it does
-        // not hold only at times: excused, never wanted.
+        // not hold at every start systemd spawns: declared with the program
+        // that asks, systemd's child in the unit's process-ID namespace of
+        // its own, and wanted (the judge fails a declared refusal that never
+        // came).
         machine.excusing(
-            atomos_test_world::refusal::Provoked::of(
+            atomos_test_world::refusal::Borne::of(
+                "(sd-pidns-child",
                 "apparmor",
                 "unconfined",
                 &format!("change_onexec {UNLOADED}"),
