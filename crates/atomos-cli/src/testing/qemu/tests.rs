@@ -561,6 +561,44 @@ pub(in crate::testing) fn unaskable(at: &Path) -> Running {
     running
 }
 
+/// The hypervisor of `running` stood in for on its QMP socket: each of
+/// `connections` greeted as QEMU greets, and each command on it answered
+/// as done once `then` was told it -- what the command does to the
+/// machine, a line on its console. The stand-in's thread gives back every
+/// command it heard once the last connection ended.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+pub(in crate::testing) fn hypervisor_on_a_stand_in(
+    running: &Running,
+    connections: usize,
+    mut then: impl FnMut(&str) + Send + 'static,
+) -> std::thread::JoinHandle<Vec<String>> {
+    use std::io::{BufRead as _, Write as _};
+    let listener = std::os::unix::net::UnixListener::bind(
+        running.directory.address(&running.qmp).expect("an address"),
+    )
+    .expect("bound");
+    std::thread::spawn(move || {
+        let mut heard = Vec::new();
+        for _ in 0..connections {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            for command in std::io::BufReader::new(stream).lines() {
+                let command = command.expect("a command");
+                then(&command);
+                writer.write_all(b"{\"return\": {}}\n").expect("answered");
+                heard.push(command);
+            }
+        }
+        heard
+    })
+}
+
 #[test]
 fn a_firmware_whose_variables_are_no_store_is_refused_for_what_its_kernel_would_say() {
     // Boundary: bytes that are no OVMF variable store say nothing of
@@ -705,13 +743,7 @@ fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
 }
 
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
 fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_way() {
-    use std::io::{BufRead as _, BufReader, Write as _};
-
     let installed = atomos_test_image::fitting::setup_installed();
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = deep_run(&temporary);
@@ -733,26 +765,7 @@ fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_w
     assert!(said.contains(&installed));
     assert!(running.sealing, "still to start again");
     // The start after it: told over QMP that a reboot ends it again, once.
-    let listener = std::os::unix::net::UnixListener::bind(
-        running.directory.address(&running.qmp).expect("an address"),
-    )
-    .expect("bound");
-    let qemu = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("connected");
-        let mut writer = stream.try_clone().expect("cloned");
-        let mut reader = BufReader::new(stream);
-        writer
-            .write_all(b"{\"QMP\": {\"version\": {}}}\n")
-            .expect("greeted");
-        let mut heard = Vec::new();
-        for _ in 0..2 {
-            let mut line = String::new();
-            reader.read_line(&mut line).expect("heard");
-            heard.push(line.trim().to_owned());
-            writer.write_all(b"{\"return\": {}}\n").expect("answered");
-        }
-        heard
-    });
+    let qemu = hypervisor_on_a_stand_in(&running, 1, |_| {});
     said_on(
         &serial,
         format!(

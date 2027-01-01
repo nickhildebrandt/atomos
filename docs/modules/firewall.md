@@ -371,7 +371,9 @@ The baseline, and why each line is in it:
 | --- | --- |
 | `policy drop` on input and forward | The default is closed, and opening something is an explicit act |
 | `ip daddr { <prefixes> } oifname != "<tunnel>" counter drop`, first in `output` and in `forward`, for each tunnel of the project that carries prefixes | What a tunnel carries -- a link's other site, an access's network, a peer's address beside a wire -- leaves by the tunnel alone (attack-r7-1, TunnelVision). Its routes are asked before `main` and every lease while it is up ([networks](networks.md#hardening)); while it is down they are gone, and a route a DHCP server named by option 121, 249 or 33 would answer. First, before the tracker's own accept, so that a conversation begun through the tunnel does not go on by the way out once the tunnel is gone. The proof's intent holds the same: no crossing to another interface reaches those prefixes. In `output`, `lo` too: a network of the machine's own holds its own address |
-| `ip daddr { 10.42.0.0/16 } oifname != { "cni0", "flannel-wg" } oifname != "veth*" counter drop`, first in `output` (with `lo`) and in `forward`, on a member of a cluster | The pods' range leaves by flannel's tunnel, the pods' bridge and the pods' own interfaces alone. Flannel routes the range in `main` itself, where a lease's narrower route would take a pod's traffic out in the clear: the firewall turns that leak into a refusal (the coordinator's ruling of 2026-12-30 on attack-r7-1's flannel finding, form (c)), claimed as `k3s:sealed`. `veth*` is a term of its own, as nftables matches no name's start in a set |
+| `ip daddr { 10.42.0.0/16 } oifname != { "cni0", "flannel-wg" } counter drop`, first in `output` (with `lo`) and in `forward`, on a member of a cluster | The pods' range leaves by flannel's tunnel and the pods' bridge alone. Flannel routes the range in `main` itself, where a lease's narrower route would take a pod's traffic out in the clear: the firewall turns that leak into a refusal (the coordinator's ruling of 2026-12-30 on attack-r7-1's flannel finding, form (c)), claimed as `k3s:sealed` |
+| `table bridge atomos`, in `/etc/atomos/pod-ports.nft`: on `cni0`'s ports, at the bridge's `prerouting` and `input` hooks, `ether type != { ip, arp } counter drop`, then an IPv4 frame's `iifname . ether saddr . ip saddr` and an ARP frame's `iifname . ether saddr . arp saddr ip` and `iifname . arp saddr ether . arp saddr ip` each held to the set `pod_ports`, on a member of a cluster | A pod sends, and answers ARP, as itself alone: not as another pod, another member's pod or the member, not with another pod's hardware address, not for the gateway, and not inside a VLAN tag -- which `br_netfilter` would hand to `inet atomos` with the bridge as its interface, where no rule can tell the ports apart (attack-r26's T1, T3, T5). The CNI plugin `atomos-pod-ports` records each pod's element at its start, in the set and in a file the table includes at every load; claimed as `k3s:pod_ports` |
+| `chain pods_share`, on the forward hook at priority 10: a pod's new connections to the other members' API servers over 60 a minute (20 at once), and the pods' together over 300 (100), dropped, on a member of a cluster with others | The member masquerades its pods as itself, and each other member admits 600 a minute from it: a pod's flood leaves the member half of that as its own (attack-r26's T2), counted after the forward chain and the cluster's policies; claimed as `k3s:pods_share` |
 | `ct state established,related accept` | A reply to something this machine asked for. nftables has to be told this; a system that does it invisibly is one where nobody knows it is happening |
 | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 | `iif lo accept` | The machine talking to itself, which is most of what a service does |
@@ -551,44 +553,88 @@ bridged modem or a provider's private gateway passes; and a flood of forged
 bogons is a flood of SYNs, which the SYN proxy keeps out of the table above
 the threshold anyway.
 
-**Bridged frames, ahead of k3s and KubeVirt.** k3s turns on
-`br_netfilter`, which shows frames a bridge forwards to `inet` prerouting
-with the bridge's port as their interface; the strict reverse-path rule
-would then drop a guest's traffic on a subnet the host does not route.
-Exempting them by `meta ibrname` is not to be had: Linux 6.12 refuses it in
-an `inet` table (`Operation not supported`, tried in a network namespace).
-The exemption is due with the block that brings bridges (roadmap M4.55).
-On a member of a site's cluster (decision 0148) the pods' frames arrive on
-their `veth` ports: the strict rule of the member's own networks passes
-over `iifname "veth*"`, and in its place a frame from a `veth` whose source
-is outside the member's own subnet of the pods' range is dropped -- so
-that no pod sends as an address of the machine's networks, nor as another
-member's pod. The subnet is flannel's to give at k3s's start and never
-known to the build: the ruleset declares the set `pods_own` and includes
-`/run/atomos-k3s-pods/*.nft` after its table, which k3s's unit writes once
-flannel has said the subnet and loads at once; until k3s's first start
-the set is empty, and no pod exists to send. What a pod sends up through
-the bridge arrives on `cni0` and is held by the strict check: another
-member's subnet routes by the pods' tunnel. A pod reaches its own API
-server on 6443 from the pods' range on `cni0`, and its member's resolver
-on 53 there, where the member runs one (roadmap M5.245), and pod to pod is
-forwarded -- from the pods' range to it, in and out by the pods'
-interfaces alone: their bridge `cni0`, their own `veth` ports and the
-pods' tunnel `flannel-wg`, so that the proof before the version holds
-every such crossing to the plan (decision 0309, amended 2026-12-24); anything
-else a pod sends waits for NetworkPolicies (M5.13).
-A pod sending as another pod of the same member still passes; each pod's
-interface held to its pod's own address is roadmap M5.157. The restricted
-standard takes `NET_RAW` from every container, and WireGuard's allowed
-addresses refuse such a frame between members. kube-proxy and flannel
-write tables of their own beside `atomos`; `flush ruleset` at a restart of
-`nftables.service` takes them away, and both write them again within
-their own periods (kube-proxy's check, flannel's), as they do after any
-other loss of them. A claim's breaker saves and puts back atomos's table
-alone, never the whole ruleset: nft lists the tables kube-proxy writes
-through iptables-nft in words it cannot load again, and a ruleset put back
-whole failed on a member and left it with none (the QEMU test of a
-cluster, 2026-12-21).
+**Bridged frames, ahead of k3s and KubeVirt.** k3s turns on `br_netfilter`,
+which shows the IPv4 frames a bridge forwards to `inet` prerouting with the
+bridge itself as their interface, never the port they came by (measured on
+a cluster's member, the block podbridge, 2026-12-31: every pod's packet on
+`cni0`, none on a `veth`); ARP, a tagged frame and any other kind it never
+shows there. The strict reverse-path rule therefore judges a frame of a
+bridge member by the bridge: it must not drop one whose source is a host
+behind the bridge, and it keeps dropping a source that does not route back
+by the bridge -- a forged one (T1). Where the machine has the bridge's own
+subnet on it, as a member has `cni0`'s, that source routes back by the
+bridge and passes, and no exemption is needed (measured: pod to pod, pod to
+the member and the member to a pod all pass, the strict check unexcepted).
+A bridge that carries a subnet the machine does not route -- a switch's
+(roadmap M5.42) -- needs one, by the bridge as the input interface (`meta
+ibrname` is refused in an `inet` table on Linux 6.12, `Operation not
+supported`), built and tested with the block that brings such a bridge
+(roadmap M4.55, as amended 2026-12-31).
+
+A member of a site's cluster (decision 0148, as amended 2026-12-31) holds
+each pod to its port where the bridge still sees the port: a table of the
+`bridge` family, `atomos`, in a file of its own,
+`/etc/atomos/pod-ports.nft`, which the ruleset includes after its table, so
+that every load of the ruleset loads both. On each port of `cni0`, at the
+bridge's prerouting hook (priority `filter`, before `br_netfilter` hands the
+frame on) and at its input hook, only IPv4 and ARP pass -- a VLAN tag reads
+as `8021q` there even where the kernel moved it into the frame's metadata
+(measured), so a frame tagged with VLAN 0 is dropped --, an IPv4 frame
+passes only where its port, Ethernet source and IPv4 source are one element
+of the set `pod_ports`, and an ARP frame only where its port, Ethernet
+source and sender's IPv4 address are one, and its port, sender's hardware
+address and sender's IPv4 address are one: so no pod sends as another pod,
+another member's pod or the member, teaches the bridge another pod's
+hardware address, or answers ARP for another pod or for the gateway, whose
+address no element holds (attack-r26's T1, T3 and T5; each measured
+dropped). The elements are the CNI plugin `atomos-pod-ports`'s, last in
+k3s's chain: it adds each pod's at the pod's start and writes it in a file
+under `/run/atomos-k3s-pods`, which the table includes again at every load,
+and takes both away at the pod's end. Each of its changes and each load of
+the ruleset hold that directory in turn (`flock(2)`; on a member,
+`nftables.service`'s start and reload run `nft -f` under util-linux's `flock
+--wait 30` by a drop-in of their own): `nft -f` reads the included files and
+then commits the ruleset whole, and an element added between the two would
+stand in the old table alone and be gone with it. The directory is
+`nftables.service`'s runtime directory, made by systemd before the first
+load, root's alone (0700) and kept across a stop: no other user can open it
+to hold it, which would stop every pod's start and every load (the block's
+second review, 2026-12-31), and the plugin makes none. A frame to one of
+802.1D's reserved group addresses passes neither bridge hook where the
+bridge hands it up on the port itself (`01:80:c2:00:00:0e`, measured): the
+strict reverse-path check drops it, as no route leads back by a port, and
+the bridge learns nothing of its source, as the plugin turns its learning
+from link-local frames off at every pod's start (`no_linklocal_learn`; the
+kernel learns that source before any hook). The table stands outside the
+proof before the version (decision 0309, as amended 2026-12-31): it only
+drops, so every fate the proof says of an IPv4 packet is the fate of what
+the table lets pass.
+
+A pod reaches its own API server on 6443 from the pods' range on `cni0`,
+and its member's resolver on 53 there, where the member runs one (roadmap
+M5.245), and pod to pod is forwarded -- from the pods' range to it, in and
+out by the pods' interfaces alone: their bridge `cni0` and the pods' tunnel
+`flannel-wg`, so that the proof before the version holds every such
+crossing to the plan; anything else a pod sends waits for NetworkPolicies
+(M5.13). The member masquerades a pod's connection to another member's API
+server as its own, and that member admits 600 a minute, 200 at once, from
+it (`CLUSTER_OVER_TCP`): a chain of its own, `pods_share`, on the forward
+hook at priority 10 -- after the forward chain and the cluster's policies,
+so that what they refuse counts nothing -- holds the pods' new connections
+there to 60 a minute, 20 at once, from each pod, and 300 a minute, 100 at
+once, from all of them (`PODS_TO_A_SERVER`), and the other half is the
+member's own (attack-r26's T2; measured: the member's 20 of 20 made while a
+pod flooded, where it made 5 of 20 without). The restricted standard takes
+`NET_RAW` from every container, and WireGuard's allowed addresses refuse a
+forged frame between members. kube-proxy and flannel write tables of their
+own beside `atomos`; `flush ruleset` at a restart of `nftables.service`
+takes them away, and both write them again within their own periods
+(kube-proxy's check, flannel's), as they do after any other loss of them --
+about 14 s without flannel's masquerade, measured. A claim's breaker saves
+and puts back atomos's table alone, never the whole ruleset: nft lists the
+tables kube-proxy writes through iptables-nft in words it cannot load
+again, and a ruleset put back whole failed on a member and left it with
+none (the QEMU test of a cluster, 2026-12-21).
 
 **What it cannot do.** A flood larger than the line fills the line before
 it reaches the machine: only the provider can take it away. Below that,

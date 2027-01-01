@@ -1,3 +1,46 @@
+== /etc/atomos/pod-ports.nft  file, 0644, 0:0
+# Written by atomos: the pods' bridge, each pod's port held to its pod (decision 0148).
+# Changes here are replaced on the next build; change the configuration instead.
+table bridge atomos {
+	# Each pod's port on the bridge cni0, with its pod's hardware and IPv4
+	# address, as the CNI plugin atomos-pod-ports recorded them at the pod's
+	# start, and wrote in /run/atomos-k3s-pods for every load of
+	# this table to include again.
+	set pod_ports {
+		type ifname . ether_addr . ipv4_addr
+	}
+
+	chain pod_port {
+		# IPv4 and ARP alone: no tag, which reads as 8021q here where the
+		# kernel moved it into the frame's metadata too, no IPv6, nothing else.
+		ether type != { ip, arp } counter drop
+		# An IPv4 frame from the pod's own hardware and IPv4 address.
+		ether type ip iifname . ether saddr . ip saddr != @pod_ports counter drop
+		# ARP over Ethernet for IPv4, as the fields below are read.
+		ether type arp arp htype != 1 counter drop
+		ether type arp arp ptype != ip counter drop
+		ether type arp arp hlen != 6 counter drop
+		ether type arp arp plen != 4 counter drop
+		# Its sender the pod, by its frame's source and by what it says.
+		ether type arp iifname . ether saddr . arp saddr ip != @pod_ports counter drop
+		ether type arp iifname . arp saddr ether . arp saddr ip != @pod_ports counter drop
+	}
+
+	chain prerouting {
+		type filter hook prerouting priority filter; policy accept;
+		meta ibrname "cni0" jump pod_port
+	}
+
+	# What reaches the bridge itself by a reserved group address passes no
+	# prerouting hook.
+	chain input {
+		type filter hook input priority filter; policy accept;
+		meta ibrname "cni0" jump pod_port
+	}
+}
+
+# Each pod's element, as its plugin last wrote it; none before the first pod.
+include "/run/atomos-k3s-pods/*.nft"
 == /etc/modules-load.d/atomos-conntrack.conf  file, 0644, 0:0
 # Written by atomos: the connection table is the image's to size, before anything is connected.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -208,15 +251,6 @@ table inet atomos {
 		elements = { ::-64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff, 64:ff9b::1:0:0-1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff, 2001:1::, 2001:1::4-2001:2:ffff:ffff:ffff:ffff:ffff:ffff, 2001:4::-2001:4:111:ffff:ffff:ffff:ffff:ffff, 2001:4:113::-2001:1f:ffff:ffff:ffff:ffff:ffff:ffff, 2001:40::-2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff, 2001:db8::/32, 3fff::/20, 4000::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff }
 	}
 
-	# The addresses this member's own pods send from: its subnet of the
-	# pods' range, as k3s's flannel says it at every start. k3s's unit
-	# writes it to /run/atomos-k3s-pods/own.nft and loads it, and every
-	# load of the ruleset includes it.
-	set pods_own {
-		type ipv4_addr
-		flags interval
-	}
-
 	# Each client's forwarded connections, counted (Q-156).
 	set atomos_concurrent {
 		type ipv4_addr
@@ -231,6 +265,16 @@ table inet atomos {
 		timeout 1m
 		gc-interval 6s
 	}
+	# Each of this member's pods, by its address, as it begins connections
+	# to the other members' API servers.
+	set pods.share {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
 
 	chain boundary {
 		# IPv6 where this machine joins a network somebody else runs, as a
@@ -281,17 +325,11 @@ table inet atomos {
 		tcp flags & (psh|ack) == psh counter drop
 		tcp flags & (urg|ack) == urg counter drop
 
-		# A pod's own interface, which a frame bridged from it to another pod
-		# arrives by: no route leads back through it, so its source is held
-		# to this member's own pods' addresses rather than to the routes --
-		# not another member's pods', nor any other (decision 0148).
-		iifname "veth*" ip saddr != @pods_own counter drop
-
 		# A source this machine would not answer through the interface the
 		# packet came in on: strict reverse-path filtering. The unspecified
 		# source, a client asking for an address, the kernel's lookup lets
 		# through itself.
-		iifname != "veth*" meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop
+		meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop
 		# And over IPv6, strict wherever it is on, as no tunnel carries it;
 		# the unspecified source of a neighbour's duplicate address
 		# detection the kernel's lookup lets through itself.
@@ -379,7 +417,7 @@ table inet atomos {
 	chain forward {
 		type filter hook forward priority filter; policy drop;
 		# What the tunnel flannel-wg carries leaves by it alone.
-		ip daddr { 10.42.0.0/16 } oifname != { "cni0", "flannel-wg" } oifname != "veth*" counter drop
+		ip daddr { 10.42.0.0/16 } oifname != { "cni0", "flannel-wg" } counter drop
 
 		ct state established,related accept
 		ct state invalid drop
@@ -394,9 +432,6 @@ table inet atomos {
 
 		# The cluster lab's pods, to each other.
 		iifname { "cni0", "flannel-wg" } oifname { "cni0", "flannel-wg" } ip saddr 10.42.0.0/16 ip daddr 10.42.0.0/16 accept
-		iifname { "cni0", "flannel-wg" } oifname "veth*" ip saddr 10.42.0.0/16 ip daddr 10.42.0.0/16 accept
-		iifname "veth*" oifname { "cni0", "flannel-wg" } ip saddr 10.42.0.0/16 ip daddr 10.42.0.0/16 accept
-		iifname "veth*" oifname "veth*" ip saddr 10.42.0.0/16 ip daddr 10.42.0.0/16 accept
 		# And to the other members' API servers.
 		iifname "cni0" oifname "lab" ip saddr 10.42.0.0/16 ip daddr { 10.9.1.12, 10.9.1.13 } tcp dport 6443 accept
 	}
@@ -406,13 +441,23 @@ table inet atomos {
 		# what reaches it is not.
 		type filter hook output priority filter; policy accept;
 		# What the tunnel flannel-wg carries leaves by it alone.
-		ip daddr { 10.42.0.0/16 } oifname != { "lo", "cni0", "flannel-wg" } oifname != "veth*" counter drop
+		ip daddr { 10.42.0.0/16 } oifname != { "lo", "cni0", "flannel-wg" } counter drop
+	}
+
+	chain pods_share {
+		# The pods' new connections to the other members' API servers, once the
+		# forward chain and the cluster's policies let them through: each
+		# pod's, then all of theirs together, half of what each other member
+		# admits from this one -- the other half is the member's own.
+		type filter hook forward priority 10; policy accept;
+		iifname "cni0" oifname "lab" ip daddr { 10.9.1.12, 10.9.1.13 } tcp dport 6443 ct state new update @pods.share { ip saddr limit rate over 60/minute burst 20 packets } counter drop	# connections from one pod
+		iifname "cni0" oifname "lab" ip daddr { 10.9.1.12, 10.9.1.13 } tcp dport 6443 ct state new limit rate over 300/minute burst 100 packets counter drop	# connections from the member's pods together
 	}
 }
 
-# The addresses this member's own pods send from, as k3s's unit last
-# wrote them (decision 0148); none before its first start.
-include "/run/atomos-k3s-pods/*.nft"
+# The pods' bridge, each pod's port held to its pod where the bridge
+# sees it (decision 0148 as amended 2026-12-31).
+include "/etc/atomos/pod-ports.nft"
 == /etc/sysctl.d/80-atomos-connections.conf  file, 0644, 0:0
 # Written by atomos: the connection table's size, which every client's ceiling is a share of (the least where the machine sizes it for its memory), how the SYN proxy has it track (measurements 0051 and 0097), and what it counts of each connection for a PPPoE session's renewal (roadmap M21.33).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -439,6 +484,21 @@ Before=boot-complete.target
 Documentation=file:///etc/systemd/system/%n.d/10-atomos-kept-on.conf
 RefuseManualStop=yes
 IgnoreOnIsolate=yes
+== /etc/systemd/system/nftables.service.d/15-atomos-ruleset-held.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of nftables.service.
+# Changes here are replaced on the next build; change the configuration instead.
+# A load of the ruleset holds the pods' directory, as the CNI plugin
+# atomos-pod-ports holds it while it adds or takes away a pod's element:
+# never between nft's reading of the pods' files and its commit. The
+# directory is root's alone, made here before the first load (decision 0148).
+[Service]
+ExecStart=
+ExecStart=/usr/bin/flock --wait 30 /run/atomos-k3s-pods /usr/sbin/nft -f /etc/nftables.conf
+RuntimeDirectory=atomos-k3s-pods
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecReload=
+ExecReload=/usr/bin/flock --wait 30 /run/atomos-k3s-pods /usr/sbin/nft -f /etc/nftables.conf
 == /etc/systemd/system/nftables.service.d/40-atomos-layer.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of nftables.service.
 # Changes here are replaced on the next build; change the configuration instead.

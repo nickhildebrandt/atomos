@@ -84,16 +84,12 @@ pub const POD_RANGE: &str = "10.42.0.0/16";
 /// file writes its own (as [`crate::choices::COUNT`] is).
 const NETWORK: &str = "<network>";
 
-/// What the name of each pod's interface on a member begins with: the host's
-/// end of the pod's link, which flannel's bridge plugin names `veth` and
-/// eight random hexadecimal digits and puts on the pods' bridge. A member's
-/// firewall holds every interface so named to the member's own pods'
-/// addresses (decision 0309, amended 2026-12-24), and so no interface the
-/// configuration names begins so, on any machine
-/// ([`crate::schema::units::not_a_pod_s`]).
-pub const POD_INTERFACE_PREFIX: &str = "veth";
-
-/// The bridge a member's own pods are on: flannel's.
+/// The bridge a member's own pods are on: flannel's. A member's firewall
+/// holds the frames of every port of a bridge so named to the pods' own
+/// addresses, and lets what arrives on an interface so named cross to the
+/// pods (decision 0148 as amended 2026-12-31), and so no interface the
+/// configuration names is named so, on any machine
+/// ([`crate::schema::units::not_the_pods_bridge`]).
 pub const POD_BRIDGE: &str = "cni0";
 
 /// The tunnel the pods' packets cross between members by: flannel's
@@ -222,15 +218,6 @@ pub const POLICY_MANIFEST: &str = "server/manifests/atomos-pod-security-labels.y
 /// for k3s to apply at its start (roadmap M5.88): among the manifests its
 /// deploy controller applies.
 pub const WORKLOAD_OBJECTS_MANIFEST: &str = "server/manifests/atomos-workload-objects.yaml";
-
-/// The set of atomos's table that a frame from a pod's interface is held
-/// to: the member's own subnet of [`POD_RANGE`], as flannel gives it at
-/// k3s's start (decision 0148).
-pub const PODS_SET: &str = "pods_own";
-
-/// Where k3s's unit writes that set's element once flannel has said it,
-/// and loads it from -- as every load of the ruleset includes it.
-pub const PODS_FILE: &str = "/run/atomos-k3s-pods/own.nft";
 
 /// The dataset [`CLUSTER_DATA`] is, below the pool's root: a name with a
 /// hyphen, which no dataset a configuration declares can have.

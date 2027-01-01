@@ -567,12 +567,13 @@ fn a_link_is_refused_at_its_line_where_it_cannot_be_one() {
 }
 
 #[test]
-fn a_link_named_as_a_pod_s_interface_is_refused_at_its_name() {
-    // Requirement (decision 0309, amended 2026-12-24): every interface whose
-    // name begins `veth` is a pod's to a cluster member's firewall, so a
-    // link's tunnel -- an interface of that name on both ends -- never is.
+fn a_link_named_as_the_pods_bridge_is_refused_at_its_name() {
+    // Requirement (decision 0148, amended 2026-12-31): a cluster member's
+    // firewall holds every port of the bridge `cni0` to the pods' own
+    // addresses and lets what arrives on it cross to the pods, so a link's
+    // tunnel -- an interface of that name on both ends -- never is it.
     let Err(Error::Invalid(invalid)) = two_sites(
-        &LINKED.replace("ber-ham", "veth-ber"),
+        &LINKED.replace("ber-ham", "cni0"),
         &router("lan-ber", "uplink-ber", "dhcp"),
         &router(
             "lan-ham",
@@ -580,11 +581,13 @@ fn a_link_named_as_a_pod_s_interface_is_refused_at_its_name() {
             "198.51.100.20/24\n    gateway: 198.51.100.1",
         ),
     ) else {
-        panic!("a link named as a pod's interface");
+        panic!("a link named as the pods' bridge");
     };
     assert_eq!(invalid.field, "links.name", "{invalid}");
     assert!(
-        invalid.problem.contains("as a pod's interface's name does"),
+        invalid
+            .problem
+            .contains("the bridge a cluster member's pods are on"),
         "{invalid}"
     );
 }

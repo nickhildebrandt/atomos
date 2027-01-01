@@ -2657,6 +2657,8 @@ can test.
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
 | `atomos-web-model` | The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile |
+| `atomos-pod-ports-definition` | The pods' bridge's binding, defined once (roadmap M5.157), as the firewall and k3s modules and the plugin share it: the table of the bridge's family and its set each pod's port is held to its pod's hardware and IPv4 address in, the directory of the files that put each element back at every load of the ruleset and their suffix, the plugin's name and place, and the one line of nft that adds an element -- data and one pure function |
+| `atomos-pod-ports` | The CNI plugin chained last for a cluster member's pods (roadmap M5.157): each pod's port on the pods' bridge held to the pod's own hardware and IPv4 address, derived from the chain's previous result, as one element of the firewall's set of the bridge's family, written over netlink and as a line of nft in a file every load of the ruleset includes -- the file first at ADD and DEL, every element read back, and what the runtime no longer holds taken away at GC |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -3372,35 +3374,34 @@ inherited from the workspace, each by the crate it is:
   network not there.
 - `atomos-node` depends on `atomos-https`, which it ships over with the
   machine's certificate, and `atomos-http-agent`, the policy, bounded read
-  and failures it ships with (decision 0405), each request's body coded by its one table of
-  content codings -- Zstandard to the project's own stores, gzip to a
-  receiver outside the project's domain, as its settings say (roadmap
-  M7.72) -- on `atomos-http`, that table and the one reader of a
+  and failures it ships with (decision 0405), each request's body coded by
+  its one table of content codings -- Zstandard to the project's own stores,
+  gzip to a receiver outside the project's domain, as its settings say
+  (roadmap M7.72) -- on `atomos-http`, that table and the one reader of a
   `Retry-After`, which reads a receiver's, on `atomos-archive-encoder`,
-  whose types of the two methods, at the levels it sends, it names, so
-  that it links their encoders and no other, on `atomos-cryptography`, whose TLS holds that
-  certificate and its key, on `atomos-journal`, whose reader of journald's
-  files it reads the journal with, on `atomos-secret`, the one reader of
-  the credential that key comes as, on `atomos-setting-lines`, the one
-  reader and writer of the line form its settings are in (decision 0367),
-  on `atomos-syscall` and `atomos-syscall-process`, which watch the
+  whose types of the two methods, at the levels it sends, it names, so that
+  it links their encoders and no other, on `atomos-cryptography`, whose TLS
+  holds that certificate and its key, on `atomos-journal`, whose reader of
+  journald's files it reads the journal with, on `atomos-secret`, the one
+  reader of the credential that key comes as, on `atomos-setting-lines`, the
+  one reader and writer of the line form its settings are in (decision
+  0367), on `atomos-syscall` and `atomos-syscall-process`, which watch the
   journal's directory and wait, on `atomos-error` and `atomos-version`, on
-  `atomos-accounts`, whose published range of a person's ids its own
-  account of a session's processes counts by, on `atomos-vault`, whose
-  reader of the project's vault reads the cluster's entry, on
-  `atomos-init-interface`, whose reader of what the image's other slices
-  keep of the memory PID 1 reads them by, on `atomos-layer-memory`, whose
-  arithmetic of the layers' bounds (decision 0152) the kubelet's
-  reservation of a cluster member is worked out by, and on `atomos-netlink`, with `netlink-packet-core` and
+  `atomos-accounts`, whose published range of a person's ids its own account
+  of a session's processes counts by, on `atomos-vault`, whose reader of the
+  project's vault reads the cluster's entry, on `atomos-init-interface`,
+  whose reader of what the image's other slices keep of the memory PID 1
+  reads them by, on `atomos-layer-memory`, whose arithmetic of the layers'
+  bounds (decision 0152) the kubelet's reservation of a cluster member is
+  worked out by, and on `atomos-netlink`, with `netlink-packet-core` and
   `netlink-packet-route`, by which the observer of the networks kept apart
-  reads the kernel's neighbour table (decision 0312, roadmap M5.74). It
-  runs on the target, as the units of the `telemetry` and `networks`
-  modules ask it (roadmap M7.5) and as k3s's units ask it on a member of a
-  cluster (`cluster-authorities`, `cluster-join`, `cluster-pods`; decision
-  0148). `atomos-modules` reads its writers of the shipper's and the
-  observer's settings and the name of its credential -- pure functions and
-  data -- so that what the build writes and what the program reads are one
-  format. It depends on
+  reads the kernel's neighbour table (decision 0312, roadmap M5.74). It runs
+  on the target, as the units of the `telemetry` and `networks` modules ask
+  it (roadmap M7.5) and as k3s's units ask it on a member of a cluster
+  (`cluster-authorities`, `cluster-join`; decision 0148). `atomos-modules`
+  reads its writers of the shipper's and the observer's settings and the
+  name of its credential -- pure functions and data -- so that what the
+  build writes and what the program reads are one format. It depends on
   `atomos-metrics` and `atomos-varlink`, by which it reads the providers of
   the machine's metrics, on `atomos-catalogue`, whose measure of a family it
   writes as its metric's unit, and on `atomos-power`, whose reader of the

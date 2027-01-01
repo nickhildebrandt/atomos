@@ -498,6 +498,8 @@ fn messages_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
                 groups: &[],
                 stop: &[],
                 reloaded: &[],
+                reload: &[],
+                runtime_directory: None,
             },
         )?;
     }

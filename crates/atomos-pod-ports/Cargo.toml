@@ -1,0 +1,66 @@
+[package]
+name = "atomos-pod-ports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The CNI plugin chained last for a cluster member's pods (roadmap M5.157): each pod's port on the pods' bridge held to the pod's own hardware and IPv4 address, derived from the chain's previous result, as one element of the firewall's set of the bridge's family, written over netlink and as a line of nft in a file every load of the ruleset includes -- the file first at ADD and DEL, every element read back, and what the runtime no longer holds taken away at GC"
+
+[package.metadata.atomos]
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): started by containerd on k3s's unit's
+# behalf, so a service; carried, as the k3s module lays it on a cluster
+# member and chains it last into k3s's CNI configuration (roadmap M5.157).
+carried = true
+domain = "network"
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# The plugin against the kernel's own set and links, in a user and a
+# network namespace the target enters on its one thread
+# (atomos_testkit::network_namespace::administered).
+[[test]]
+harness = false
+name = "kernel"
+
+[dependencies]
+# An error said whole in the error object's message (§5d rule 39).
+atomos-error = { workspace = true }
+# The packet filter's one sender: a transaction of nf_tables committed and
+# a dump read (§5d rule 28).
+atomos-firewall = { workspace = true }
+# The network configuration and the results, by the workspace's one JSON
+# (decision 0007).
+atomos-json = { workspace = true }
+# The set's key, its elements, the batch and the link dump (decisions 0312,
+# 0360).
+atomos-netlink = { workspace = true }
+# The table, the set, the directory and the line of nft, defined once with
+# the modules that declare and chain them (roadmap M5.157).
+atomos-pod-ports-definition = { workspace = true }
+# The protocols of the two netlink sockets (decision 0125).
+atomos-syscall = { workspace = true }
+# A file replaced whole, the one way (§5d rule 52), and the kernel's errno.
+atomos-syscall-process = { workspace = true }
+# The one answer to `--version` (decision 0068).
+atomos-version = { workspace = true }
+# The configuration and the results read and written as their types.
+serde = { features = ["derive"], workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The kernel's network of the tests' own, and the configuration every
+# property test runs by.
+atomos-testkit = { workspace = true }
+# The configuration's reader held to any JSON (§7); the afl target is
+# fuzz/targets/read_cni_request.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

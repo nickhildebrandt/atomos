@@ -47,7 +47,7 @@ use atomos_ruleset::reach::Question;
 use atomos_ruleset::rules::{self, Interval, protocols};
 
 use super::reach::{self, Reach};
-use super::{Carriage, ID, PODS_BRIDGE, administrators, devices, once, pairs, pods_crossings};
+use super::{Carriage, ID, PODS_BRIDGE, PODS_INTERFACES, administrators, devices, once, pairs};
 
 /// Prove the ruleset `step` writes for `config`, and hold it to every
 /// claim of who reaches what the image makes: the claims, each answered.
@@ -115,11 +115,11 @@ pub(super) fn read(text: &str) -> Result<rules::Ruleset, Error> {
 /// What the files the ruleset includes hold, as their writers say: the
 /// limits of the handshakes the step writes for the least table, the
 /// start's for the table it sized where it wrote them, the sets of
-/// countries the feeds fill, and on a member of a cluster its pods' own
-/// addresses, which
-/// k3s's unit writes as the one element of their set after the table
-/// (decision 0148). What the proof and every question of who reaches what
-/// read the ruleset with, one list.
+/// countries the feeds fill, and on a member of a cluster the table of its
+/// pods' bridge, which holds each pod's port to its pod and stands outside
+/// the evaluation (decisions 0148 and 0309 as amended 2026-12-31). What the
+/// proof and every question of who reaches what read the ruleset with, one
+/// list.
 pub(super) struct Includes {
     /// The handshakes' limits, the step's own text.
     handshakes: String,
@@ -128,8 +128,9 @@ pub(super) struct Includes {
     start: String,
     /// The sets of countries the feeds fill.
     countries: Vec<String>,
-    /// Where the pods' addresses are written, on a member of a cluster.
-    pods: Option<String>,
+    /// Whether the ruleset includes the table of the pods' bridge: on a
+    /// member of a cluster.
+    pods: bool,
 }
 
 impl Includes {
@@ -142,10 +143,7 @@ impl Includes {
                 .iter()
                 .map(|countries| atomos_config::threats::country_set(countries))
                 .collect(),
-            pods: config
-                .cluster
-                .as_ref()
-                .map(|_| format!("{}/*.nft", atomos_node::pods::DIRECTORY)),
+            pods: config.cluster.is_some(),
         }
     }
 
@@ -161,7 +159,7 @@ impl Includes {
             handshakes: self.handshakes.clone(),
             start: filtering::sized_handshake_limits(entries, &limits),
             countries: self.countries.clone(),
-            pods: self.pods.clone(),
+            pods: self.pods,
         }
     }
 
@@ -181,11 +179,8 @@ impl Includes {
                 Included::Elements(self.countries.clone()),
             ),
         ];
-        if let Some(pods) = &self.pods {
-            included.push((
-                pods.as_str(),
-                Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
-            ));
+        if self.pods {
+            included.push((super::POD_PORTS_FILE, Included::Bridged));
         }
         included
     }
@@ -461,14 +456,11 @@ fn clustered(config: &Config) -> Vec<Crossing> {
         .into_iter()
         .collect();
     let mut crossings = Vec::new();
-    for (from, to) in pods_crossings() {
-        for (from, to) in from
-            .iter()
-            .flat_map(|from| to.iter().map(move |to| (from, to)))
-        {
+    for from in PODS_INTERFACES {
+        for to in PODS_INTERFACES {
             crossings.push(Crossing {
-                from: from.clone(),
-                to: to.clone(),
+                from: from.to_owned(),
+                to: to.to_owned(),
                 carried: Carried::Everything,
                 sources: Some(pods.clone()),
                 destinations: Some(pods.clone()),

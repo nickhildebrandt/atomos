@@ -317,6 +317,7 @@ pub const WORDS: &[&str] = &[
     "manager",
     "manual",
     "materials",
+    "measure",
     "memory",
     "module",
     "network",

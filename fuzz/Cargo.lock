@@ -1415,6 +1415,7 @@ dependencies = [
  "atomos-pki",
  "atomos-places",
  "atomos-png",
+ "atomos-pod-ports",
  "atomos-polkit-agent-model",
  "atomos-pooler",
  "atomos-pools-model",
@@ -2310,6 +2311,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-pod-ports-definition",
  "atomos-power",
  "atomos-protobuf",
  "atomos-secret",
@@ -2716,6 +2718,30 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-checksum",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-pod-ports"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-firewall",
+ "atomos-json",
+ "atomos-netlink",
+ "atomos-pod-ports-definition",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
+ "serde",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pod-ports-definition"
+version = "0.1.0"
+dependencies = [
+ "atomos-hexadecimal",
+ "atomos-programs",
 ]
 
 [[package]]

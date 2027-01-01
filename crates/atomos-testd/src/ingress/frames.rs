@@ -89,7 +89,8 @@ pub(crate) fn segment(source: Address, (from, to): (Ipv4Addr, Ipv4Addr), flags: 
 
 /// A frame of a UDP datagram from `from` to `to`, ports and payload as
 /// given, its checksum none -- which IPv4 allows.
-fn datagram(
+#[must_use]
+pub(crate) fn datagram(
     (destination, source): (Address, Address),
     (from, to): (Ipv4Addr, Ipv4Addr),
     (from_port, to_port): (u16, u16),

@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f46b81e41941e644
+inputs	2a5ec3c83887cbc8
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -237,6 +237,8 @@ workspace	atomos-pipewire 0.1.0	-
 workspace	atomos-pki 0.1.0	-
 workspace	atomos-places 0.1.0	-
 workspace	atomos-png 0.1.0	-
+workspace	atomos-pod-ports 0.1.0	-
+workspace	atomos-pod-ports-definition 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
 workspace	atomos-polkit-agent-model 0.1.0	-
 workspace	atomos-pooler 0.1.0	-
@@ -926,6 +928,8 @@ workspace-tests	atomos-pipewire 0.1.0	-
 workspace-tests	atomos-pki 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
+workspace-tests	atomos-pod-ports 0.1.0	-
+workspace-tests	atomos-pod-ports-definition 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
 workspace-tests	atomos-polkit-agent-model 0.1.0	-
 workspace-tests	atomos-pooler 0.1.0	-
@@ -1479,6 +1483,8 @@ release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
 release	atomos-files-thumbnailer-interface 0.1.0	-
+release	atomos-firewall 0.1.0	-
+release	atomos-firewall-interface 0.1.0	-
 release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
 release	atomos-gettext 0.1.0	-
@@ -1557,6 +1563,8 @@ release	atomos-picture-loader 0.1.0	-
 release	atomos-pki 0.1.0	-
 release	atomos-places 0.1.0	-
 release	atomos-png 0.1.0	-
+release	atomos-pod-ports 0.1.0	-
+release	atomos-pod-ports-definition 0.1.0	-
 release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
 release	atomos-power 0.1.0	-
@@ -2022,6 +2030,7 @@ atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
 atomos-cli	atomos-pki 0.1.0	-
+atomos-cli	atomos-pod-ports-definition 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -2293,6 +2302,7 @@ atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
 atomos-manual-build	atomos-pki 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
+atomos-manual-build	atomos-pod-ports-definition 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-

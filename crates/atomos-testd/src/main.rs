@@ -50,7 +50,12 @@
 //! and the memory each unit holds -- which the bench's image scenarios
 //! compare ([`measured`]). And, run by the desktop session's QEMU test as
 //! root, it traces a rest of the desktop's through the kernel, its wakeups
-//! and its frames, as `trace-rest` ([`rest_trace`]).
+//! and its frames, as `trace-rest` ([`rest_trace`]). On a cluster's member
+//! it makes a pod's network by the cluster's own chain of CNI plugins, as
+//! `pod-network`, and sends from inside one what a pod's process sends --
+//! a frame written whole, a datagram, connections counted and a flood of
+//! them -- as `send-frame`, `send-datagram`, `connections` and
+//! `flood-connections` ([`pods`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -98,6 +103,7 @@ mod network_state;
 mod nts;
 mod opened_beneath;
 mod page;
+mod pods;
 mod pool_services;
 mod probe;
 mod profiles;
@@ -439,6 +445,19 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // another member that was stopped goes on, waited for whole
         // (decision 0148, amended 2026-12-26).
         asked::Command::Quorum => reply("quorum", "whole", quorum::whole(), line.transcript),
+        // The SYNs to the API servers' port the member sends and receives,
+        // counted around a disturbance and read a while after; and a pod
+        // containerd does not hold, made and read a while after.
+        asked::Command::Reconnects(counted) => {
+            for said in pods::reconnects::answered(counted, &pods::reconnects::nft) {
+                line.transcript.say(&said);
+            }
+        }
+        asked::Command::Stale(stale) => {
+            for said in pods::stale::answered(stale, &pods::stale::MACHINE) {
+                line.transcript.say(&said);
+            }
+        }
         // A unit's state, and its start waited for: what is read of k3s
         // while its cluster's other members are gone, and once one is back
         // (decision 0148, amended 2026-12-27).
@@ -557,6 +576,12 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // A device granted to a container as KubeVirt's virt-handler grants
         // a hotplugged volume (roadmap M11.22).
         Some("grant-device") => exited("grant-device", devices::grant(rest)),
+        // A cluster member's pods made by its own chain of CNI plugins, and
+        // what a pod's process sends from inside one (decision 0148 as
+        // amended 2026-12-31, roadmap M5.157).
+        Some(verb) if pods::VERBS.contains(&verb) => {
+            exited(verb, pods::verb(verb, rest, &mut std::io::stdout().lock()))
+        }
         // The world's time servers' requests, handed on to them once the
         // world's clock was set (decision 0132).
         Some("serve-time") => probe::clock::serve_time(rest),
@@ -1335,6 +1360,10 @@ mod tests {
             crate::asked::Command::Break("links:carries/ber-muc".to_owned()),
             crate::asked::Command::Mend("links:carries/ber-ham".to_owned()),
             crate::asked::Command::Ask("links:carries/ber-muc".to_owned()),
+            // nft and ip as a build machine's user runs them: refused, and
+            // said so on the line, with nothing laid.
+            crate::asked::Command::Reconnects(crate::pods::reconnects::Reconnects::Read(0)),
+            crate::asked::Command::Stale(crate::pods::stale::Stale::Read(0)),
         ] {
             super::on_the_line(command, &mut line);
         }
@@ -1986,6 +2015,11 @@ mod tests {
             "ask-scanner",
             "weighed",
             "grant-device",
+            "pod-network",
+            "send-frame",
+            "send-datagram",
+            "connections",
+            "flood-connections",
         ] {
             assert_eq!(
                 super::subcommand(&arguments(&["atomos-testd", command])).map(exit),

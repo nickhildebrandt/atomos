@@ -3334,6 +3334,7 @@ dependencies = [
  "atomos-pdf-font",
  "atomos-peer",
  "atomos-pki",
+ "atomos-pod-ports-definition",
  "atomos-pools-model",
  "atomos-power",
  "atomos-program-manifest",
@@ -3556,6 +3557,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-pod-ports-definition",
  "atomos-power",
  "atomos-protobuf",
  "atomos-secret",
@@ -4098,6 +4100,35 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-pod-ports"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-firewall",
+ "atomos-json",
+ "atomos-netlink",
+ "atomos-pod-ports-definition",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-pod-ports-definition"
+version = "0.1.0"
+dependencies = [
+ "atomos-hexadecimal",
+ "atomos-programs",
+ "atomos-testkit",
+ "proptest",
 ]
 
 [[package]]

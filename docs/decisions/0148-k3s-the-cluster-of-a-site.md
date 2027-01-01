@@ -480,6 +480,36 @@ member but for its name and address:
   kubelet, and no pod. Traefik "as k3s ships it" (0047) is therefore not
   run yet; the ingress waits for the image path.
 - **The admin kubeconfig 0600**, root's alone.
+- **The pods' chain** (*amended 2026-12-31, block podbridge, roadmap
+  M5.157*): `flannel-cni-conf: /etc/rancher/k3s/flannel-cni.conflist`, a
+  list the module writes -- k3s's own chain, `cbr0` of CNI 1.1.0, flannel
+  delegating to the bridge plugin, then `portmap` and `bandwidth`, with
+  `atomos-pod-ports` last, told the bridge `cni0`. k3s lays the file
+  verbatim as its network's list, and containerd finds the plugin in k3s's
+  directory of plugins, `/var/lib/rancher/k3s/data/cni` (containerd's
+  `bin_dirs`, a fixed path), by a link `atomos-node cluster-join` lays
+  there at every start, which k3s leaves as it is (the lab of the block
+  podbridge on k3s v1.37.4+k3s1: the list laid verbatim, the link kept
+  through k3s's start, stop and start again, every plugin of k3s's at CNI
+  1.1.0). At a pod's start the plugin records the pod's port with its
+  hardware and IPv4 address, as the chain's result says them, in the
+  firewall's table of the pods' bridge and in a file under
+  `/run/atomos-k3s-pods`; at its end it takes both away; a missed end is
+  taken away at CNI's `GC`, which names the attachments that still stand,
+  never by a watch of its own. Each plugin of the chain answered `GC` in
+  the lab, sent by hand; k3s's containerd sent none within 180 s of its
+  start, with no sandbox of its own (the cluster's QEMU test, 2026-12-31:
+  a pod it did not hold kept its file and element) -- whether it sends one
+  once sandboxes stand is measured with the first pods (roadmap M5.9); a
+  stale element binds a port no pod has and passes nothing, and `/run`
+  goes at every start ([below](#the-firewall)). The plugin turns the
+  bridge's learning from link-local frames off at every ADD
+  (`no_linklocal_learn`): a frame to 802.1D's LLDP group passes no hook of
+  the bridge, and the bridge would learn its source on the port. The
+  bridge plugin's gratuitous ARP for a pod's address, sent before the last
+  plugin records the pod, is dropped: where a new pod is given an address
+  a pod just gave back, its neighbours hold the old hardware address until
+  their entry is probed again, a few seconds.
 
 ### The unit, and the container host's exception
 
@@ -800,22 +830,59 @@ kubelet), UDP 51820 (flannel's WireGuard). Each is rate-limited per source
 (600 a minute, bursts of 200), never answered to the network's scanner,
 and not SYN-proxied (the members are known). Pods reach their own API
 server on 6443 from the pod range on `cni0`, pod to pod is forwarded, and
-a pod reaches the other members' API servers. The bridged frames of pods
-arrive on their `veth` ports (the firewall's
-[bridged frames](../modules/firewall.md)): the reverse-path rule drops a
-frame from a `veth` whose source is outside the member's own subnet of the
-pod range, and the strict reverse-path check of the member's own networks
-skips the `veth` ports. That subnet is flannel's to give at k3s's start
-(`/run/flannel/subnet.env`), never the build's to know: k3s's unit, once
-flannel has said it, writes it as the one element of the set `pods_own` in
-atomos's table (`atomos-node cluster-pods`, a file under
-`/run/atomos-k3s-pods`) and loads it, and every load of the ruleset
-includes that file again. Until k3s's first start the set is empty and no
-pod exists to send. The whole pod range would let a pod send as another
-member's pod (the security review of 2026-12-21); a pod sending as another
-pod of the same member is held only when each pod's interface is bound to
-its pod's own address, by a hook in k3s's CNI chain (roadmap M5.157).
-Pods' egress to anything else is NetworkPolicies' (M5.13).
+a pod reaches the other members' API servers. Pods' egress to anything
+else is NetworkPolicies' (M5.13).
+
+*Amended 2026-12-31 (block podbridge, roadmap M5.157; attack-r26's T1 to
+T5):* what held a pod to its own addresses before -- a rule of `iifname
+"veth*"` holding a frame's source to the member's own subnet, the strict
+reverse-path check excepting the `veth` ports, and `atomos-node
+cluster-pods` writing the subnet into the set `pods_own` -- matched no
+pod's packet: `br_netfilter` hands a bridged frame to the IPv4 hooks with
+the bridge `cni0` as its interface, never its port (measured: 0 packets on
+`veth*`, every one on `cni0`), so a pod could send as another pod or
+member, answer ARP for another pod or the gateway, teach the bridge
+another pod's hardware address, and pass a forged source in a frame tagged
+with VLAN 0. All of that is gone. In its place the firewall writes a table
+of the `bridge` family beside `inet atomos`, loaded with it
+(`/etc/atomos/pod-ports.nft`; the firewall's [bridged
+frames](../modules/firewall.md)): on each port of `cni0`, at the bridge's
+prerouting and input hooks, only IPv4 and ARP pass, and each frame is held
+by one set keyed `port . hardware address . IPv4 address` -- an IPv4 frame
+by its Ethernet and IPv4 source, an ARP frame by its Ethernet source and
+its sender's hardware and IPv4 address, so no port says the gateway's
+address. The CNI plugin `atomos-pod-ports`, last in k3s's chain
+([above](#what-k3s-is-told)), records each pair, and every load of the
+table includes the plugin's files again -- each load under the lock of the
+pods' directory the plugin's every change holds (`flock(2)`;
+`nftables.service`'s start and reload by a drop-in of their own, which
+makes the directory the unit's runtime directory, root's alone, so that no
+other user can hold it), since `nft -f` reads the files before it commits,
+and a change between the two would be lost with the old table (the block's
+reviews, 2026-12-31). A frame to one of 802.1D's reserved group addresses
+that the bridge hands up on the port itself never meets the bridge's
+hooks; the strict reverse-path check, no longer excepting any port, drops
+it (measured, 36 of 36).
+
+*Amended 2026-12-31 (the same block; attack-r26's T2):* the member
+masquerades its pods' connections as its own, and each other member admits
+600 new connections a minute, 200 at once, from the member's address
+(`CLUSTER_OVER_TCP`): a pod flooding another member's API server took the
+member's own share (attack-r26: 5 of 20 of the member's connections made).
+A chain `pods_share` of the forward hook, at priority 10 -- after the
+forward chain and kube-router's policies, so that what they refuse counts
+nothing -- holds the pods' new connections to the other members' API
+servers to 60 a minute, 20 at once, from each pod, and 300 a minute, 100 at
+once, from all of them together
+(`atomos_config::openings::PODS_TO_A_SERVER`): the other half of what each
+member admits is the member's own (measured in the lab: 20 of 20 of the
+member's connections made during a pod's flood, another pod 10 of 10). Half
+is the member's as its own reconnects allow, measured on the cluster's QEMU
+test with every SYN counted at both ends (the block's review, 2026-12-31):
+at most 7 SYNs in ten seconds from a member to a server that started again,
+4 from a member started again to a server it did not join through, 1 each
+way after a restart of k3s (`MEMBER_RECONNECTS`); the pods' own watches are
+measured once pods run (roadmap M5.9).
 
 ### The claims
 
@@ -854,9 +921,13 @@ before k3s answers; broken by giving k3s its default dependencies back --
 amended 2026-12-27), `k3s:pod_security_labels`
 ([above](#professional-operation-kubevirt-on-the-container-host)),
 `k3s:workload_objects` ([below](#a-workloads-objects-amended-2026-12-25)),
-`k3s:pod_sources` (the firewall's set `pods_own` holds this member's
-subnet alone, as the cluster gave it to its node, `.spec.podCIDR`; broken
-by emptying the set, mended by loading the unit's file again);
+`k3s:pod_ports` and `k3s:pods_share` (amended 2026-12-31, in place of
+`k3s:pod_sources`: a pod made by k3s's own chain sends and answers ARP as
+itself, also after the firewall is loaded again, and each forgery of
+attack-r26 is dropped at the bridge, by its counter -- broken by the
+bridge's table taken away; the member's own connections to another
+member's API server all made while a pod floods it -- broken by the pods'
+share taken out);
 `hardening:<key>` for each kernel setting the kubelet needs. The breaker
 of the cluster's claims stops k3s and starts it again; each policy's
 binds it to warn alone and to refuse again; the granted

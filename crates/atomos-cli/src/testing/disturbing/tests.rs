@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use atomos_output::Summary;
 
 use super::super::impairment::Impairment;
-use super::{Disturbance, Disturbed, Held, LeftOut, Meanwhile, World, summary};
+use super::{Disturbance, Disturbed, Held, LeftOut, Meanwhile, Measurement, World, summary};
 
 /// Verifies: REQ-ZFS-19. Technique: partition. Oracle: specification.
 #[test]
@@ -323,6 +323,7 @@ fn each_disturbance_is_a_step_of_its_own_said_as_done_and_left_out_by_its_own_wo
                 beyond: Vec::new(),
             }),
             took: None,
+            measured: Vec::new(),
             said: "TESTD ok tests:a [tests.a:1:3]\n".to_owned(),
         };
         assert_eq!(done.word().parse::<LeftOut>(), Ok(what.left_out_by()));
@@ -431,6 +432,7 @@ fn each_round_after_a_disturbance_is_its_entries_by_its_word() {
         lost: vec![("a:one".to_owned(), "a.one:1".to_owned())],
         meanwhile: None,
         took: None,
+        measured: Vec::new(),
         said: "TESTD failed a:one [a.one:1]\t/a holds \"0\"\nTESTD ok a:two [a.two:2]\n".to_owned(),
     }];
     let after: Vec<(String, Phase, Outcome, String)> = super::after_each(&done, &subject, &first)
@@ -466,8 +468,11 @@ fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_ow
     // Nothing to bring back after any other disturbance, or where none
     // was stopped.
     let mut image = Scripted::saying(&[]);
-    super::member_back(Disturbance::Disk, None, &mut image).expect("nothing to do");
-    super::member_back(Disturbance::Member, None, &mut image).expect("none was stopped");
+    for counting in [None, Some(std::time::Duration::ZERO)] {
+        super::member_back(Disturbance::Disk, None, &mut image, counting).expect("nothing to do");
+        super::member_back(Disturbance::Member, None, &mut image, counting)
+            .expect("none was stopped");
+    }
     assert!(image.told.is_empty(), "nothing asked: {:?}", image.told);
     // A member beside it whose hypervisor cannot be asked: neither
     // stopped nor brought back, and said so by its name.
@@ -475,7 +480,7 @@ fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_ow
     let member = crate::testing::qemu::tests::unaskable(temporary.path());
     for refused in [
         super::member_stopped(Some(&member)),
-        super::member_back(Disturbance::Member, Some(&member), &mut image),
+        super::member_back(Disturbance::Member, Some(&member), &mut image, None).map(drop),
     ] {
         let said = atomos_error::said(refused.expect_err("not asked").as_ref());
         assert!(said.starts_with("gw's hypervisor: "), "{said}");
@@ -743,6 +748,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             lost: Vec::new(),
             meanwhile: None,
             took: None,
+            measured: Vec::new(),
             said: String::new(),
         },
         Disturbed {
@@ -753,6 +759,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             )],
             meanwhile: None,
             took: None,
+            measured: Vec::new(),
             said: String::new(),
         },
         Disturbed {
@@ -760,6 +767,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             lost: Vec::new(),
             meanwhile: None,
             took: Some("out by lte in 2.1 s, back by fibre in 1.0 s".to_owned()),
+            measured: Vec::new(),
             said: String::new(),
         },
     ];
@@ -851,6 +859,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
                 )],
             }),
             took: Some("812 frames held 75 to 124 ms, 100 ms on average".to_owned()),
+            measured: Vec::new(),
             said: String::new(),
         },
         Disturbed {
@@ -861,6 +870,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
                 beyond: Vec::new(),
             }),
             took: Some("9 of 900 frames lost, 1.00 %".to_owned()),
+            measured: Vec::new(),
             said: String::new(),
         },
     ];
@@ -936,6 +946,106 @@ fn a_member_back_is_waited_for_until_the_quorum_is_whole_again() {
         "quorum: not answered"
     );
     assert!(super::WHOLE_AGAIN > atomos_test_world::answer::VOTER_WAITED);
+}
+
+/// Verifies: M5.157. Technique: partition. Oracle: specification.
+/// Inputs: measured or not. Decided by: the daemon's own lines
+/// (docs/boot/testd.md). The reconnects are measured only where `atomos test
+/// --measure reconnects` asks (docs/boot/testd.md, `reconnects`) -- without it
+/// the member goes on and the quorum is asked, nothing counted and nothing
+/// waited for; with it the count is begun before the member goes on and read
+/// after.
+#[test]
+fn a_member_s_reconnects_are_counted_only_where_the_run_measures_them() {
+    let done = Done::default();
+    let [member, _] = members(&done, false);
+    let mut plain = Scripted::saying(&["TESTD quorum whole\n"]);
+    let measured = super::member_back(Disturbance::Member, Some(&member), &mut plain, None);
+    assert_eq!(measured.expect("back"), Vec::<String>::new());
+    assert_eq!(plain.told, ["quorum"]);
+    let mut counting = Scripted::saying(&[
+        "TESTD reconnects start\n",
+        "TESTD podbridge: SYNs sent to port 6443 of any address within 0 s: 3\n\
+         TESTD reconnects read\n",
+        "TESTD quorum whole\n",
+    ]);
+    let zero = Some(std::time::Duration::ZERO);
+    let measured = super::member_back(Disturbance::Member, Some(&member), &mut counting, zero);
+    assert_eq!(
+        measured.expect("back"),
+        [
+            "measured once another member went on: SYNs sent to port 6443 of any address within 0 s: 3"
+        ]
+    );
+    assert_eq!(
+        counting.told,
+        ["reconnects start", "reconnects read 0", "quorum"]
+    );
+    assert_eq!(*done.borrow(), ["b goes on", "b goes on"]);
+}
+
+/// Verifies: M5.157. Technique: partition. Oracle: specification.
+/// Inputs: asked or not. Decided by: the flag's one value. The reconnects are
+/// measured only where `atomos test --measure reconnects` asks
+/// (docs/boot/testd.md, `reconnects`): the one predicate the member's line, its
+/// pause and the reboot read.
+#[test]
+fn the_reconnects_are_counted_over_their_while_only_where_the_run_measures_them() {
+    let (minute, asked) = (super::reconnects::RECONNECTING, [Measurement::Reconnects]);
+    assert!(!super::reconnects_measured(&[]));
+    assert_eq!(super::counted_over(&[], minute), None);
+    assert!(super::reconnects_measured(&asked));
+    assert_eq!(super::counted_over(&asked, minute), Some(minute));
+}
+
+/// Verifies: M5.157. Technique: partition. Oracle: specification.
+/// Inputs: measured or not, with daemons that answer nothing. Decided by: the
+/// daemon's own lines (docs/boot/testd.md, `reboot`, `reconnects`, `stale`,
+/// `restart`). Like the member's pause: without `--measure reconnects` a clean
+/// reboot, nothing asked of the daemons of the image or of its cluster's other
+/// members; with it, the counts begun on every member and k3s restarted on the
+/// image before it reboots.
+#[test]
+fn a_reboot_is_measured_around_only_where_the_run_measures_the_reconnects() {
+    let done = Done::default();
+    let rebooted = |collecting| {
+        let mut image = Restarted {
+            line: Scripted::saying(&[]),
+            done: &done,
+            within: Vec::new(),
+        };
+        let mut member = Scripted::saying(&[]);
+        let members = &mut [("node1".to_owned(), &mut member as &mut dyn super::Asked)];
+        let (noted, begun) =
+            super::cleanly_rebooted(("node2", &mut image), members, collecting).expect("rebooted");
+        (noted, begun.is_some(), member.told, done.take())
+    };
+    let (noted, begun, told, asked) = rebooted(None);
+    assert!(
+        noted.is_empty() && !begun && told.is_empty(),
+        "{noted:?} {told:?}"
+    );
+    assert_eq!(asked, ["image reboots in place", "told reboot"]);
+    let (noted, begun, told, asked) = rebooted(Some(std::time::Duration::ZERO));
+    assert_eq!(
+        noted.last().map(String::as_str),
+        Some(
+            "measured around the reboot of node2, until its daemon began again, before its \
+             round: its daemon did not begin again within 300 s; read after its round"
+        )
+    );
+    assert!(begun);
+    assert_eq!(told, ["reconnects start"; 2]);
+    assert_eq!(
+        asked,
+        [
+            "told reconnects start",
+            "told stale attach",
+            "told restart k3s.service",
+            "image reboots in place",
+            "told reboot"
+        ]
+    );
 }
 
 #[test]
@@ -2029,17 +2139,19 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
     // (`Running::said`), then its daemon's summary.
     let said = "[ 0.0] Secure boot enabled\n[ 1.0] TESTD summary 0 answered, 0 failed\n";
     crate::testing::qemu::tests::said_on(&serial, said).expect("said");
-    let mut image = crate::testing::qemu::tests::running_on_a_stand_in(run.path(), serial);
+    // Its hypervisor's socket outside its directory: never asked.
+    let mut image = crate::testing::qemu::tests::unaskable(run.path());
     let links = Conditions::default();
     let mut machines = super::Machines {
         image: &mut image,
         cards: 1,
         prober: None,
         dialled: &[],
-        members: &[],
+        members: &mut [],
         failover: None,
         links: &links,
         claims: "",
+        measurements: &[],
     };
     let asked = machines.lines();
     assert_eq!(
@@ -2071,6 +2183,279 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
             "{what:?}"
         );
     }
+    // A reboot, the reconnects measured or not, with no member beside it:
+    // refused where its hypervisor cannot be told to start it again in
+    // place, before it is told to reboot.
+    for measurements in [&[][..], &[Measurement::Reconnects][..]] {
+        machines.measurements = measurements;
+        let refused = machines
+            .disturbed(Disturbance::Reboot, &Held::derived("", "", ""))
+            .expect_err("its hypervisor not asked");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.starts_with("gw's hypervisor: "), "{said}");
+    }
+}
+
+/// Verifies: Q-272. Technique: partition. Oracle: specification.
+/// Inputs: two ways out, and a networks line of another form. Decided by: the
+/// plan's failover, and its refusal.
+/// The machines of a booted test as its first boot and its steps take them:
+/// the way out its test fails read from the image's networks on its wires,
+/// its claims and what the run measures as given; networks that cannot be
+/// read refuse them, said by the image's name.
+#[test]
+fn a_booted_test_s_machines_fail_the_first_of_its_ways_out_or_are_refused_by_its_networks() {
+    use crate::testing::tests::{wire, wired};
+    let run = tempfile::tempdir().expect("a run");
+    let mut image = crate::testing::qemu::tests::unaskable(run.path());
+    let networks = "fibre\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:41:01\tuntagged\t-\t1\n\
+                    lte\tconsumer\tdhcp\t-\toutbound\t-\t52:54:00:00:41:02\tuntagged\t-\t2\n";
+    let on = vec![
+        wire("52:54:00:00:42:01", "fibre"),
+        wire("52:54:00:00:42:02", "lte"),
+    ];
+    let mut carried = wired(networks, "the claims", on);
+    carried.world = "resolver\t9.9.9.9\tdns.quad9.net\n".to_owned();
+    let links = super::super::impairment::Conditions::default();
+    let measured = [Measurement::Reconnects];
+    let machines = super::Machines::of(
+        (&mut image, 2, None),
+        (&[], &links, &mut [], &measured),
+        (&carried, "gw.efi"),
+    )
+    .expect("its ways out read");
+    let failover = machines
+        .failover
+        .as_ref()
+        .map(|it| (it.card, &*it.first, &*it.next, it.world));
+    assert_eq!(
+        failover,
+        Some((0, "fibre", "lte", std::net::Ipv4Addr::new(9, 9, 9, 9)))
+    );
+    assert_eq!((machines.cards, machines.claims), (2, "the claims"));
+    assert_eq!(machines.measurements, measured);
+    carried.networks = "lte\tconsumer\n".to_owned();
+    let refused = super::Machines::of(
+        (&mut image, 2, None),
+        (&[], &links, &mut [], &[]),
+        (&carried, "gw.efi"),
+    )
+    .map(drop)
+    .expect_err("its networks unread");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.starts_with("gw.efi: its networks, line 1 has no column `address`"),
+        "{said}"
+    );
+}
+
+/// Verifies: REQ-TEST-214, M5.157. Technique: scenario, fault-injection. Oracle: reference.
+/// Inputs: a stand-in hypervisor whose reset starts the stand-in's next boot.
+/// Decided by: QMP's own commands (`set-action`, `system_reset`), and the
+/// daemon's lines.
+/// A reset done as the run does each disturbance (decision 0277 §3), a step
+/// of its route: a reboot told to start the machine again in place, its
+/// reset button pressed over QEMU's monitor protocol, the first round of the
+/// boot after it read, and a reboot told to end it again (REQ-TEST-214); and
+/// nothing measured of a machine with no member beside it, though the run
+/// measures the reconnects (M5.157).
+#[test]
+fn a_reset_is_pressed_on_its_hypervisor_and_the_round_of_the_boot_after_it_is_held_again() {
+    use crate::testing::qemu::tests::{BOOTED, said_after, said_on};
+    let run = tempfile::tempdir().expect("a run");
+    let serial = run.path().join("serial.log");
+    let round = "TESTD ok system:hostname [hostname:2]\nTESTD summary 1 answered, 0 failed\n";
+    said_on(&serial, format!("{BOOTED}{round}")).expect("said");
+    let mut image = crate::testing::qemu::tests::running_on_a_stand_in(run.path(), serial.clone());
+    let hypervisor =
+        crate::testing::qemu::tests::hypervisor_on_a_stand_in(&image, 3, move |command| {
+            if command.contains("system_reset") {
+                said_after(&serial, &format!("{BOOTED}{round}")).expect("its next boot");
+            }
+        });
+    let links = super::super::impairment::Conditions::default();
+    let mut machines = super::Machines {
+        image: &mut image,
+        cards: 1,
+        prober: None,
+        dialled: &[],
+        members: &mut [],
+        failover: None,
+        links: &links,
+        claims: "",
+        measurements: &[Measurement::Reconnects],
+    };
+    let (output, kept) = atomos_output::Output::kept(false);
+    let done = super::disturbed(
+        &output,
+        "gw.efi",
+        &mut machines,
+        &Held::of(round, "", ""),
+        &[Disturbance::Reset],
+    )
+    .expect("reset");
+    drop(machines);
+    drop(image);
+    let done = done.first().expect("the reset done");
+    assert!(done.recovered(), "{:?}", done.lost);
+    assert_eq!(done.word(), "reset");
+    assert!(done.measured.is_empty(), "{:?}", done.measured);
+    assert!(!kept.status().contains("note:"), "{}", kept.status());
+    let set =
+        |action: &str| format!(r#"{{"execute":"set-action","arguments":{{"reboot":"{action}"}}}}"#);
+    let greeted = r#"{"execute":"qmp_capabilities"}"#.to_owned();
+    assert_eq!(
+        hypervisor.join().expect("asked"),
+        [
+            greeted.clone(),
+            set("reset"),
+            greeted.clone(),
+            r#"{"execute":"system_reset"}"#.to_owned(),
+            greeted,
+            set("shutdown"),
+        ]
+    );
+}
+
+/// Verifies: M5.157. Technique: scenario. Oracle: specification.
+/// Inputs: a member's daemon on its line answering the read. Decided by: the
+/// daemon's own lines (docs/boot/testd.md, `reconnects`).
+/// After a rebooted server's first round, the counts begun on the other
+/// members for that round read, and a member whose count did not begin
+/// noted with why and not asked.
+#[test]
+fn after_a_reboot_the_other_members_counts_are_read_once_its_round_was_answered() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let (image_at, member_at) = (
+        temporary.path().join("image"),
+        temporary.path().join("member"),
+    );
+    for at in [&image_at, &member_at] {
+        std::fs::create_dir(at).expect("made");
+    }
+    let mut image = crate::testing::qemu::tests::unaskable(&image_at);
+    // Its daemon answers the one line it is told, the read, as it counted.
+    let (member, daemon) = crate::testing::qemu::tests::answering_on_a_stand_in(&member_at, |_| {
+        "TESTD podbridge: SYNs sent to 10.9.1.12:6443 within 0 s: 9\nTESTD reconnects read"
+            .to_owned()
+    });
+    let mut members = [member];
+    let links = super::super::impairment::Conditions::default();
+    let mut machines = super::Machines {
+        image: &mut image,
+        cards: 1,
+        prober: None,
+        dialled: &[],
+        members: &mut members,
+        failover: None,
+        links: &links,
+        claims: "",
+        measurements: &[Measurement::Reconnects],
+    };
+    let round = "measured during the first round of gw after its reboot, and a minute after";
+    let not_begun = format!("{round}, on gw: reconnects start: no nft");
+    let begun = (
+        std::time::Instant::now(),
+        vec![true],
+        vec![not_begun.clone()],
+    );
+    let measured = super::afterwards(
+        Disturbance::Reboot,
+        &mut machines,
+        Some(begun),
+        std::time::Duration::ZERO,
+    )
+    .expect("read");
+    assert_eq!(
+        measured,
+        [
+            not_begun,
+            format!("{round}, on gw: SYNs sent to 10.9.1.12:6443 within 0 s: 9"),
+        ]
+    );
+    drop(machines);
+    drop(members);
+    let heard = daemon.join().expect("heard");
+    assert!(
+        heard.len() == 1
+            && heard
+                .iter()
+                .all(|line| line.starts_with("reconnects read ")),
+        "{heard:?}"
+    );
+}
+
+/// Verifies: M5.157. Technique: fault-injection. Oracle: specification.
+/// Inputs: a breaker, a disturbance that fails before another. Decided by: the
+/// log's notes, in the order measured.
+/// What `atomos test --measure reconnects` measured around each disturbance
+/// is noted as it ends, judged by nothing; the disturbances are done one
+/// after the other, the first that fails ending them (decision 0277 §3).
+#[test]
+fn what_was_measured_around_each_disturbance_is_noted_as_it_ends_and_the_first_failure_ends_them() {
+    let measuring = |what: Disturbance| -> Result<Disturbed, anyhow::Error> {
+        if what == Disturbance::Reset {
+            anyhow::bail!("gw's hypervisor: refused");
+        }
+        Ok(Disturbed {
+            what,
+            lost: Vec::new(),
+            meanwhile: None,
+            took: None,
+            measured: vec![
+                format!("measured around {what:?}: 1"),
+                format!("measured around {what:?}: 2"),
+            ],
+            said: String::new(),
+        })
+    };
+    let (output, kept) = atomos_output::Output::kept(false);
+    let mut done = Vec::new();
+    let disturbed = super::disturbed_by(
+        &output,
+        "gw.efi",
+        &[Disturbance::Member, Disturbance::Reboot],
+        |what| {
+            done.push(what);
+            measuring(what)
+        },
+    )
+    .expect("disturbed");
+    assert_eq!(
+        disturbed.iter().map(|done| done.what).collect::<Vec<_>>(),
+        [Disturbance::Member, Disturbance::Reboot]
+    );
+    let notes = || -> Vec<String> {
+        kept.status()
+            .lines()
+            .filter_map(|line| line.strip_prefix("note: ").map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(
+        notes(),
+        [
+            "measured around Member: 1",
+            "measured around Member: 2",
+            "measured around Reboot: 1",
+            "measured around Reboot: 2",
+        ]
+    );
+    let refused = super::disturbed_by(
+        &output,
+        "gw.efi",
+        &[Disturbance::Reset, Disturbance::Member],
+        |what| {
+            done.push(what);
+            measuring(what)
+        },
+    )
+    .expect_err("the reset refused");
+    assert_eq!(refused.to_string(), "gw's hypervisor: refused");
+    assert_eq!(
+        done,
+        [Disturbance::Member, Disturbance::Reboot, Disturbance::Reset]
+    );
+    assert_eq!(notes().len(), 4, "nothing more noted");
 }
 
 #[test]
@@ -2093,15 +2478,15 @@ fn a_round_asked_again_without_a_prober_is_the_image_s_alone() {
 /// What the machines of a start alone were asked to do, in the order
 /// they were: what each member's hypervisor did, and what the image's
 /// did and its daemon was told.
-type Done = std::cell::RefCell<Vec<String>>;
+pub(super) type Done = std::cell::RefCell<Vec<String>>;
 
 /// The image at a start alone: its daemon on its line [`Scripted`], each
 /// line it is told and what its hypervisor does written in `done`, and
 /// how long each answer it was told for was waited for, `within`.
-struct Restarted<'d> {
-    line: Scripted,
-    done: &'d Done,
-    within: Vec<std::time::Duration>,
+pub(super) struct Restarted<'d> {
+    pub(super) line: Scripted,
+    pub(super) done: &'d Done,
+    pub(super) within: Vec<std::time::Duration>,
 }
 
 impl super::Asked for Restarted<'_> {

@@ -466,6 +466,9 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("browse_answers", "")
         .with("walled", "")
         .with("walled_counted", "")
+        .with("pods_share", "")
+        .with("pods_share_set", "")
+        .with("pod_ports", "")
 }
 
 #[test]
@@ -525,6 +528,38 @@ fn a_step_that_does_not_say_what_brings_the_networks_up_is_refused() {
     };
     assert!(
         error.to_string().contains("brings the networks up"),
+        "{}",
+        said(&error)
+    );
+}
+
+/// Verifies: M5.157. Technique: partition. Oracle: specification.
+///
+/// Every slot of the ruleset filled, and nothing said of the pods' bridge --
+/// not even that the machine has none, which is what the planner says for a
+/// machine of no cluster: the step is refused.
+#[test]
+fn a_step_that_does_not_say_the_table_of_the_pods_bridge_is_refused() {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Legacy as _;
+
+    let mut step = closing();
+    step.inputs.remove("pod_ports");
+    let mut image = common::image();
+    let sandbox = Recording::default();
+    let Err(error) = atomos_modules::firewall::Firewall.run(
+        &step,
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    ) else {
+        panic!("a step that does not say the table of the pods' bridge");
+    };
+    assert!(
+        error.to_string().contains("the table of the pods' bridge"),
         "{}",
         said(&error)
     );

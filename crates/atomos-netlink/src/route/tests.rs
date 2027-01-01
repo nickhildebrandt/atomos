@@ -40,7 +40,7 @@ use super::{
     KernelRule, LONGEST_CONGESTION_NAME, Medium, ObservedRule, TUNNELS, UNICAST, VlanMembership,
     WiderRule, add_vlans, add_vxlan, address, bridge_vlans, link, link_in, neighbour, observed,
     port_vlans, remove_link, remove_vlans, route, route_message, rule, set_bridge, set_bridge_port,
-    set_inet,
+    set_inet, set_link_local_learning,
 };
 use crate::attributes::Malformed;
 use crate::{Heard, Requests};
@@ -1630,6 +1630,47 @@ fn the_vlans_are_dumped_added_and_taken_away_in_the_bridge_family() {
             (9, VlanMembership::default())
         ])))
     );
+}
+
+/// Verifies: REQ-NETLINK-26. Technique: partition. Oracle: specification.
+/// Decided by: `rtnetlink.h`, the bridge's `br_changelink`. A bridge's learning
+/// of link-local sources set alone -- `IFLA_BR_MULTI_BOOLOPT` with
+/// `BR_BOOLOPT_NO_LL_LEARN` alone in its mask, no filtering by VLAN said, so
+/// that the bridge keeps its own -- and read back as the bridge's kind says it.
+#[test]
+fn a_bridge_s_link_local_learning_is_set_alone() {
+    let no_learning = BridgeBooleanOptionFlags::NoLinkLocalLearn;
+    for learning in [false, true] {
+        let mut message = LinkMessage::default();
+        message.header.index = 4;
+        message.attributes = vec![LinkAttribute::LinkInfo(vec![
+            LinkInfo::Kind(InfoKind::Bridge),
+            LinkInfo::Data(InfoData::Bridge(vec![InfoBridge::MultiBoolOpt(
+                BridgeBooleanOptions {
+                    value: if learning {
+                        BridgeBooleanOptionFlags::empty()
+                    } else {
+                        no_learning
+                    },
+                    mask: no_learning,
+                },
+            )])),
+        ])];
+        assert_eq!(
+            set_link_local_learning(4, learning),
+            RouteNetlinkMessage::NewLink(message.clone())
+        );
+        message
+            .attributes
+            .push(LinkAttribute::IfName("lab".to_owned()));
+        assert_eq!(
+            link(&message).expect("a link").kind,
+            KernelKind::Bridge {
+                vlan_filtering: None,
+                link_local_learning: Some(learning),
+            }
+        );
+    }
 }
 
 /// Verifies: REQ-NETLINK-26. Technique: partition. Oracle: specification

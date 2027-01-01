@@ -188,6 +188,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   that load the program the `ingress` module compiled, attach it in front
   of the network stack, tell it the clients that hold a lease, and judge
   at every boot whether each network is protected and served (decision 0086).
+- **`atomos-pod-ports`**, as `/usr/lib/atomos/atomos-pod-ports`, on a
+  member of a site's cluster: the CNI plugin last in k3s's chain, which
+  records each pod's port with its hardware and IPv4 address for the
+  firewall's table of the pods' bridge (decision 0148, amended 2026-12-31).
 
 ## What a block brings beyond its fields
 

@@ -674,6 +674,10 @@ atomos-feeds = { path = "../crates/atomos-feeds" }
 # (`read_firewall_requests`, roadmap M21.19).
 atomos-firewall = { path = "../crates/atomos-firewall" }
 atomos-firewall-interface = { path = "../crates/atomos-firewall-interface" }
+# The network configuration the pods' bridge's plugin reads on its
+# standard input and the binding of its previous result
+# (`read_cni_request`, roadmap M5.157).
+atomos-pod-ports = { path = "../crates/atomos-pod-ports" }
 # Unbound's answer over its control socket, as the threat feeds' loader
 # reads it (`read_unbound_control_reply`, decision 0313).
 atomos-unbound-control = { path = "../crates/atomos-unbound-control" }
@@ -3689,6 +3693,10 @@ path = "targets/read_nftables_sets.rs"
 [[bin]]
 name = "read_nftables_commit"
 path = "targets/read_nftables_commit.rs"
+
+[[bin]]
+name = "read_cni_request"
+path = "targets/read_cni_request.rs"
 
 [[bin]]
 name = "read_wireguard_device"

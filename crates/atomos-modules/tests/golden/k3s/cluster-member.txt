@@ -107,6 +107,7 @@ cluster-cidr: 10.42.0.0/16
 service-cidr: 10.43.0.0/16
 cluster-dns: 10.43.0.10
 resolv-conf: /etc/rancher/k3s/resolv.conf
+flannel-cni-conf: /etc/rancher/k3s/flannel-cni.conflist
 token-file: /run/atomos-k3s/token
 write-kubeconfig: /run/k3s/k3s.yaml
 write-kubeconfig-mode: "0600"
@@ -145,6 +146,37 @@ kubelet-arg:
 kube-proxy-arg:
   - oom-score-adj=-998
 == /etc/rancher/k3s/config.yaml.d  link to /run/atomos-k3s/config.yaml.d, 0777, 0:0
+== /etc/rancher/k3s/flannel-cni.conflist  file, 0644, 0:0
+{
+  "name": "cbr0",
+  "cniVersion": "1.1.0",
+  "plugins": [
+    {
+      "type": "flannel",
+      "delegate": {
+        "hairpinMode": true,
+        "forceAddress": true,
+        "isDefaultGateway": true
+      }
+    },
+    {
+      "type": "portmap",
+      "capabilities": {
+        "portMappings": true
+      }
+    },
+    {
+      "type": "bandwidth",
+      "capabilities": {
+        "bandwidth": true
+      }
+    },
+    {
+      "type": "atomos-pod-ports",
+      "bridge": "cni0"
+    }
+  ]
+}
 == /etc/rancher/k3s/pod-security-labels.yaml  file, 0644, 0:0
 # Written by atomos: no namespace labelled with less than the restricted standard (decision 0148).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -359,8 +391,6 @@ Slice=workload.slice
 UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/usr/lib/atomos/atomos-node cluster-join founder 10.9.1.12 10.9.1.13
 ExecStart=/usr/bin/k3s server
-ExecStartPost=/usr/lib/atomos/atomos-node cluster-pods 10.42.0.0/16 120
-ExecStartPost=/usr/sbin/nft -f /run/atomos-k3s-pods/own.nft
 Restart=on-failure
 RestartSec=5s
 RestartSteps=4

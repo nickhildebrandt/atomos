@@ -15,6 +15,10 @@
 //! followed by a round of every claim on both machines, which has to hold
 //! again as it held before. Every disturbance by default where the machine
 //! depends on what it disturbs; an option leaves out one, or all of them.
+//! Beside the verdict, where `atomos test --measure reconnects` asks, what
+//! [`reconnects`] measures around another member's pause and a reboot.
+
+mod reconnects;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -30,7 +34,7 @@ use super::impairment::{Conditions, Impairment};
 use super::plan::World;
 use super::qemu::{self, Asked, Running};
 use super::{DISTURBED, report};
-use crate::command_line::arguments::LeftOut;
+use crate::command_line::arguments::{LeftOut, Measurement};
 
 /// One thing done to a machine, in the order they are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -338,6 +342,11 @@ pub(crate) struct Disturbed {
     /// degraded link did to the frames it was handed; or, of the disk, each
     /// place filled.
     took: Option<String>,
+    /// What was measured around it and is judged by nothing, each line as
+    /// the run's log notes it: the SYNs to and from the API servers of a
+    /// cluster counted on its members, and whether a `GC` of the container
+    /// runtime's took a pod it does not hold away (the block podbridge).
+    measured: Vec<String>,
     /// What both machines said while it held, where they were asked then,
     /// and in the round after it: each claim's answer again, which the
     /// run's record reads.
@@ -585,7 +594,7 @@ pub(crate) struct Machines<'a> {
     pub(crate) dialled: &'a [(&'a str, &'a Concentrator)],
     /// The other members of its cluster booted beside it, where it is one:
     /// the first taken away a while, every one gone at its start alone.
-    pub(crate) members: &'a [Running],
+    pub(crate) members: &'a mut [Running],
     /// What is failed of several ways out, where it has them (Q-272).
     pub(crate) failover: Option<super::plan::Failover>,
     /// The links of every wired segment the image is on, which a delay or a loss
@@ -594,6 +603,41 @@ pub(crate) struct Machines<'a> {
     /// The image's claims, as the claims file says them: what a degraded
     /// link lets hold is read from their kinds.
     pub(crate) claims: &'a str,
+    /// What the run measures beside its verdicts, judged by nothing
+    /// (`atomos test --measure`): nothing, unless told.
+    pub(crate) measurements: &'a [Measurement],
+}
+
+impl<'a> Machines<'a> {
+    /// The machines of a booted test: its `image` running with its `cards`,
+    /// the prober where there is one, what it is handed `alongside`, and of
+    /// what the image `carried` its claims and the way out its test fails
+    /// where it has several -- `display`'s networks, said by that name,
+    /// where they cannot be read.
+    ///
+    /// # Errors
+    ///
+    /// The image's networks file cannot be read for its ways out.
+    pub(crate) fn of(
+        (image, cards, prober): (&'a mut Running, usize, Option<&'a mut Running>),
+        alongside: super::booting::Alongside<'a>,
+        (carried, display): (&'a super::Carried, &str),
+    ) -> Result<Self, Error> {
+        let (dialled, links, members, measurements) = alongside;
+        let failover = super::plan::failover(&carried.networks, &carried.wires, &carried.world)
+            .map_err(|why| anyhow::anyhow!("{display}: its networks, {why}"))?;
+        Ok(Self {
+            image,
+            cards,
+            prober,
+            dialled,
+            members,
+            failover,
+            links,
+            claims: &carried.claims,
+            measurements,
+        })
+    }
 }
 
 /// The machines of a test's world, as its steps ask and disturb them
@@ -628,12 +672,33 @@ pub(crate) fn disturbed(
     held: &Held,
     chosen: &[Disturbance],
 ) -> Result<Vec<Disturbed>, Error> {
+    disturbed_by(output, display, chosen, |what| once(what, machines, held))
+}
+
+/// Each of `chosen` done by `once`, one after the other, each a step of
+/// the route that says them: what was measured around each noted in the
+/// run's log as it ends, judged by nothing -- the first that fails ends
+/// them.
+///
+/// # Errors
+///
+/// As `once`.
+fn disturbed_by(
+    output: &Output,
+    display: &str,
+    chosen: &[Disturbance],
+    mut once: impl FnMut(Disturbance) -> Result<Disturbed, Error>,
+) -> Result<Vec<Disturbed>, Error> {
     let route = output.route_timed(format!("Disturb {display}"), DISTURBED);
     let steps: Vec<usize> = chosen.iter().map(|what| route.add(what.step())).collect();
     route.plan();
     let mut out = Vec::with_capacity(chosen.len());
     for (what, step) in chosen.iter().zip(steps) {
-        out.push(route.run(step, || once(*what, machines, held))?);
+        let done = route.run(step, || once(*what))?;
+        for line in &done.measured {
+            output.note(line);
+        }
+        out.push(done);
     }
     Ok(out)
 }
@@ -664,19 +729,128 @@ fn member_stopped(member: Option<&Running>) -> Result<(), Error> {
 }
 
 /// The member [`member_stopped`] stopped, for `what` stopped it, going on
-/// where it was -- and `image` asked to say its cluster's quorum is whole
-/// again ([`whole_again`]) before anything else is done to it.
+/// where it was -- where the reconnects are measured, the SYNs `image`
+/// sends to the API servers' port and receives at its own counted from
+/// just before over `counting` ([`reconnects::counted_back`]) -- and
+/// `image` asked to say its cluster's quorum is whole again
+/// ([`whole_again`]) before anything else is done to it: what was
+/// measured, as the run's log notes it, nothing where nothing is.
 fn member_back(
     what: Disturbance,
-    member: Option<&Running>,
+    member: Option<&dyn Pausing>,
     image: &mut dyn Asked,
-) -> Result<(), Error> {
+    counting: Option<Duration>,
+) -> Result<Vec<String>, Error> {
     match (what, member) {
         (Disturbance::Member, Some(member)) => {
-            member.paused(false).and_then(|()| whole_again(image))
+            let back = || member.paused(false);
+            let measured = if let Some(window) = counting {
+                reconnects::counted_back(image, &back, window)?
+            } else {
+                back()?;
+                Vec::new()
+            };
+            whole_again(image)?;
+            Ok(measured)
         }
-        _ => Ok(()),
+        _ => Ok(Vec::new()),
     }
+}
+
+/// After the round that followed `what`, done to the image of
+/// `machines`: the member that was stopped back ([`member_back`], the
+/// reconnects counted over `reconnecting` -- [`reconnects::RECONNECTING`]
+/// -- where the run measures them), or, of a reboot, the counts begun on
+/// the other members before it read `reconnecting` after its round
+/// ([`reconnects::rebooted_read`]) -- what was measured, as the run's log
+/// notes it.
+///
+/// # Errors
+///
+/// As [`member_back`] and [`reconnects::rebooted_read`].
+fn afterwards(
+    what: Disturbance,
+    machines: &mut Machines<'_>,
+    rebooting: Option<reconnects::Begun>,
+    reconnecting: Duration,
+) -> Result<Vec<String>, Error> {
+    let counting = counted_over(machines.measurements, reconnecting);
+    let member = machines
+        .members
+        .first()
+        .map(|member| member as &dyn Pausing);
+    let mut measured = member_back(what, member, machines.image, counting)?;
+    if let Some(begun) = rebooting {
+        measured.extend(reconnects::rebooted_read(
+            &reconnects::its_round(machines.image.name()),
+            &mut reconnects::named(machines.members.iter_mut()),
+            begun,
+            reconnecting,
+        )?);
+    }
+    Ok(measured)
+}
+
+/// A machine that reboots in place, as the disturbance that reboots a
+/// server of a cluster asks it.
+trait Server: Asked + Rebooting {}
+
+impl<T: Asked + Rebooting> Server for T {}
+
+/// The image, `name`, rebooted cleanly -- and where the reconnects are
+/// measured, as [`reconnects::rebooted`] measures them beside the other
+/// `members` of its cluster, `collecting` after a restart of its k3s: what
+/// was measured, as the run's log notes it, and the counts begun on the
+/// members, nothing of either where nothing is.
+///
+/// # Errors
+///
+/// Where the image cannot be told to reboot, its hypervisor cannot be
+/// asked, or as [`reconnects::rebooted`].
+fn cleanly_rebooted(
+    (name, image): (&str, &mut dyn Server),
+    members: &mut [reconnects::Named<'_>],
+    collecting: Option<Duration>,
+) -> Result<(Vec<String>, Option<reconnects::Begun>), Error> {
+    if let Some(collecting) = collecting {
+        return reconnects::rebooted((name, image), members, collecting);
+    }
+    image.reboots_in_place(true)?;
+    image.tell("reboot")?;
+    Ok((Vec::new(), None))
+}
+
+/// `image` rebooted beside the other `members` of its cluster, none where
+/// it is of none ([`cleanly_rebooted`]): the reconnects measured around it
+/// where `measurements` ask for them, [`reconnects::COLLECTING`] after a
+/// restart of its k3s.
+///
+/// # Errors
+///
+/// As [`cleanly_rebooted`].
+fn rebooted_among(
+    image: &mut Running,
+    members: &mut [Running],
+    measurements: &[Measurement],
+) -> Result<(Vec<String>, Option<reconnects::Begun>), Error> {
+    let name = image.name().to_owned();
+    let members = &mut reconnects::named(members.iter_mut());
+    let collecting = counted_over(measurements, reconnects::COLLECTING);
+    cleanly_rebooted((&name, image), members, collecting)
+}
+
+/// Whether `measurements` ask for the reconnects (`atomos test --measure
+/// reconnects`): what opens a line to the daemon of each other member of
+/// the image's cluster, and counts around a member's pause and a reboot.
+pub(crate) fn reconnects_measured(measurements: &[Measurement]) -> bool {
+    measurements.contains(&Measurement::Reconnects)
+}
+
+/// `window`, a while the reconnects are counted over around a disturbance,
+/// where `measurements` ask for them ([`reconnects_measured`]); none where
+/// they do not.
+fn counted_over(measurements: &[Measurement], window: Duration) -> Option<Duration> {
+    reconnects_measured(measurements).then_some(window)
 }
 
 /// How long `image`'s daemon is given to say its cluster's quorum is whole
@@ -720,7 +894,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         .iter()
         .map(|(_, provider)| provider.machine_at())
         .collect();
-    let mut took = None;
+    let (mut took, mut measured, mut rebooting) = (None, Vec::new(), None);
     match what {
         // A degraded link: every claim of both machines asked while it is,
         // and again once it is clear.
@@ -784,9 +958,12 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
             image.reboots_in_place(true)?;
             image.reset()?;
         }
+        // A clean reboot; of a server of a cluster where the reconnects are
+        // measured, the SYNs to and from the API servers counted on it and
+        // its cluster's other members around a restart of its k3s, and
+        // around the reboot on the others.
         Disturbance::Reboot => {
-            image.reboots_in_place(true)?;
-            image.tell("reboot")?;
+            (measured, rebooting) = rebooted_among(image, machines.members, machines.measurements)?;
         }
         Disturbance::Member => {
             member_stopped(machines.members.first())?;
@@ -809,7 +986,12 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     if what != Disturbance::Cables {
         image.reboots_in_place(false)?;
     }
-    member_back(what, machines.members.first(), image)?;
+    measured.extend(afterwards(
+        what,
+        machines,
+        rebooting,
+        reconnects::RECONNECTING,
+    )?);
     let round = said.get(from..).unwrap_or_default();
     let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
     Ok(Disturbed {
@@ -817,6 +999,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         lost: lost(held, &again),
         meanwhile: None,
         took,
+        measured,
         said: again,
     })
 }
@@ -1012,6 +1195,7 @@ fn alone_and_joined<I: Asked + Rebooting, M: Pausing>(
              after a member was back, by the end of the start's round or after it",
             joined.as_secs()
         )),
+        measured: Vec::new(),
         said: again,
     })
 }
@@ -1204,6 +1388,7 @@ impl Degraded {
             lost: self.lost,
             meanwhile: Some(self.meanwhile),
             took: Some(self.counted),
+            measured: Vec::new(),
             said: self.said,
         }
     }
@@ -1525,6 +1710,7 @@ fn routed(
             beyond: Vec::new(),
         }),
         took: Some(took.join("; ")),
+        measured: Vec::new(),
         said,
     })
 }

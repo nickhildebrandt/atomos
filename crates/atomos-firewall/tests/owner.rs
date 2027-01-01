@@ -16,13 +16,15 @@ use std::process::ExitCode;
 use atomos_firewall::admission::{Denied, admitted};
 use atomos_firewall::declaration::{Declaration, Declared};
 use atomos_firewall::owner::{Drift, Failed, Owner};
+use atomos_firewall::socket;
 use atomos_firewall_interface::call::{Change, Element};
 use atomos_firewall_interface::reply::Refusal;
 use atomos_netlink::nftables::batch::{Batch, Ownership, Refused};
 use atomos_netlink::nftables::sets::{Field, Flags, Key, Set};
 use atomos_netlink::nftables::{NfTables, TableFamily, TableName, Tables};
-use atomos_netlink::{Heard, NLM_F_DUMP, Requests};
-use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
+use atomos_netlink::route::{self, KernelKind};
+use atomos_netlink::{Heard, InfoKind, LinkMessage, NLM_F_DUMP, Requests, RouteNetlinkMessage};
+use atomos_syscall::net::netlink::{NETFILTER, ROUTE, SocketAddrNetlink, Switch};
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_testkit::namespaces::Test;
 
@@ -64,6 +66,10 @@ fn main() -> ExitCode {
             name: "a_take_widens_its_buffers_and_is_refused_beyond_the_ceilings_without_the_privilege",
             body:
                 a_take_widens_its_buffers_and_is_refused_beyond_the_ceilings_without_the_privilege,
+        },
+        Test {
+            name: "a_request_is_answered_by_its_acknowledgement_or_its_refusal",
+            body: a_request_is_answered_by_its_acknowledgement_or_its_refusal,
         },
     ])
 }
@@ -320,11 +326,11 @@ fn an_owner_started_again_adopts_the_table_with_its_elements() {
     assert!(
         matches!(
             &refused,
-            Failed::Refused(Refused::At {
+            Failed::Kernel(socket::Error::Refused(Refused::At {
                 change: atomos_netlink::nftables::batch::Change::Set(set),
                 error,
                 ..
-            })
+            }))
                 if set == "admin" && error.errno() == Some(libc::EEXIST)
         ),
         "{refused:?}"
@@ -411,7 +417,7 @@ fn an_orphan_taken_by_another_socket_is_refused_the_owner_with_its_port() {
     .expect("created");
     let refused = Owner::take(declaration("shared")).expect_err("never owned");
     assert!(
-        matches!(&refused, Failed::Refused(refused) if refused.error().errno() == Some(libc::EOPNOTSUPP)),
+        matches!(&refused, Failed::Kernel(socket::Error::Refused(refused)) if refused.error().errno() == Some(libc::EOPNOTSUPP)),
         "{refused:?}"
     );
 }
@@ -441,7 +447,7 @@ fn a_set_holds_its_size_and_no_more() {
         .apply(&admitted(&change_of(5..7), AGENT, &declared).expect("admitted"))
         .expect_err("full");
     assert!(
-        matches!(&refused, Failed::Refused(refused) if refused.error().errno() == Some(libc::ENFILE)),
+        matches!(&refused, Failed::Kernel(socket::Error::Refused(refused)) if refused.error().errno() == Some(libc::ENFILE)),
         "{refused:?}"
     );
     assert_eq!(owner.elements("steer").expect("read").len(), 4);
@@ -588,7 +594,7 @@ fn a_take_widens_its_buffers_and_is_refused_beyond_the_ceilings_without_the_priv
     for (name, count) in [("answers", 700), ("batch", 1400)] {
         let refused = Owner::take(with_sets(name, count)).expect_err("beyond the ceilings");
         assert!(
-            matches!(refused, Failed::Room(errno) if errno.raw_os_error() == libc::EPERM),
+            matches!(refused, Failed::Kernel(socket::Error::Room(errno)) if errno.raw_os_error() == libc::EPERM),
             "{name}: {refused:?}"
         );
         assert!(tables().iter().all(|held| held.name != name), "{name}");
@@ -642,4 +648,42 @@ fn declaration_with_admin_of(field: Field, name: &str) -> Declaration {
             .collect(),
     )
     .expect("a declaration")
+}
+
+/// Verifies: REQ-FIREWALL-234. Technique: partition. Oracle: observation.
+/// Decided by: the kernel's own link, read back. A request of the route family
+/// sent on the sender's socket is answered once the kernel acknowledges it -- a
+/// bridge then learns no link-local source, as its dump says -- and a request
+/// the kernel refuses, of a link that is not there, is said with the kernel's
+/// refusal.
+fn a_request_is_answered_by_its_acknowledgement_or_its_refusal() {
+    atomos_testkit::card::made("br-asked", InfoKind::Bridge).expect("a bridge");
+    let mut socket = socket::Socket::open(ROUTE).expect("a socket");
+    let bridge = |socket: &mut socket::Socket| {
+        socket
+            .dumped::<_, RouteNetlinkMessage>(&RouteNetlinkMessage::GetLink(LinkMessage::default()))
+            .expect("the links")
+            .iter()
+            .filter_map(route::link_in)
+            .find(|link| link.name == "br-asked")
+            .expect("the bridge")
+    };
+    let made = bridge(&mut socket);
+    socket
+        .asked(route::set_link_local_learning(made.index, false))
+        .expect("acknowledged");
+    assert!(matches!(
+        bridge(&mut socket).kind,
+        KernelKind::Bridge {
+            link_local_learning: Some(false),
+            ..
+        }
+    ));
+    let refused = socket
+        .asked(route::set_link_local_learning(made.index + 1000, false))
+        .expect_err("no such link");
+    assert!(matches!(
+        refused,
+        socket::Error::Answer(atomos_netlink::Error::Refused { .. })
+    ));
 }

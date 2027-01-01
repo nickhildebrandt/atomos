@@ -844,7 +844,9 @@ pub enum Direction {
 }
 
 /// How often another member of the cluster may begin a connection to one
-/// of its ports (decision 0148), the one address each admits.
+/// of its ports (decision 0148), the one address each admits -- the
+/// member's own connections and its pods', which it masquerades as itself
+/// (flannel's `ipMasq`) and holds to their share ([`PODS_TO_A_SERVER`]).
 ///
 /// etcd's peers and the API servers keep their connections open; what
 /// begins many at once is a member that started again, whose kubelet,
@@ -867,6 +869,96 @@ pub const CLUSTER_OVER_TCP: Limit = Limit {
 pub const CLUSTER_OVER_UDP: Limit = Limit {
     counts: "flows started from one member",
     ..CLUSTER_OVER_TCP
+};
+
+/// What a member's pods may begin towards another member's API server
+/// (decision 0148 as amended 2026-12-31; attack-r26's T2): counted on the
+/// member as each connection leaves it, before it is masqueraded as the
+/// member's own, and after the forward chain and the cluster's policies
+/// have judged it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PodsShare {
+    /// What one pod may begin, by its address: so that one pod starves
+    /// neither the member nor the other pods -- `KubeVirt`'s controllers, a
+    /// sidecar -- whose watches reconnect after a server started again.
+    pub each: Limit,
+    /// What the member's pods may begin together: the share of what the
+    /// other member admits from this one ([`CLUSTER_OVER_TCP`]), the rest
+    /// the member's own reserve ([`PodsShare::reserve`]).
+    pub together: Limit,
+}
+
+impl PodsShare {
+    /// What the other member admits from this one that its pods cannot
+    /// take: the member's own reserve, as `(rate, burst)` over the
+    /// admitted limit's interval -- none where the share is no part of it.
+    #[must_use]
+    pub const fn reserve(&self, admitted: &Limit) -> Option<(u32, u32)> {
+        if !matches!(
+            (admitted.per, self.together.per),
+            (Interval::Minute, Interval::Minute) | (Interval::Second, Interval::Second)
+        ) {
+            return None;
+        }
+        let (Some(rate), Some(burst)) = (
+            admitted.rate.get().checked_sub(self.together.rate.get()),
+            admitted.burst.get().checked_sub(self.together.burst.get()),
+        ) else {
+            return None;
+        };
+        Some((rate, burst))
+    }
+}
+
+/// The most SYNs a member sent to another member's API server in any ten
+/// seconds, measured -- each a packet the other member counts against
+/// [`CLUSTER_OVER_TCP`] until its connection is answered, a retransmission
+/// as much as a new connection -- and so what [`PODS_TO_A_SERVER`] leaves
+/// the member must hold at once ([`PodsShare::reserve`]). The cluster's
+/// QEMU test of 2026-12-31 (block podbridge's fix round 1; every SYN to
+/// port 6443 counted at the sender's output and the receiver's input, the
+/// claims' own traffic kept out of the windows): a member whose server
+/// started again was sent 14 SYNs by each other member, 7 of them in ten
+/// seconds, one connection retrying each second while it was down; a
+/// member started again sent 4 to the server it did not join through
+/// within 212 s, one at a time (where it joined, its count shares a window
+/// with a claim's own 40 connections and one pod's flood: 109, 71 in ten
+/// seconds, an upper bound); a k3s started again sent and received 1 from
+/// each other server; a member whose server held still for a minute sent 3
+/// in the minute after. The pods' own watches reconnect once pods run
+/// (roadmap M5.9), which sets the share anew.
+pub const MEMBER_RECONNECTS: u32 = 7;
+
+/// The pods' share of another member's API server ([`PodsShare`]): half of
+/// what that member admits from this one, and the other half the member's
+/// own -- its tunnels to the servers, its supervisor's requests, its
+/// start's join --, a pod a tenth of it. Half is the member's as the
+/// measurement allows: its reserve, 100 at once and five a second, holds
+/// the most SYNs a member was measured to send a server in ten seconds
+/// ([`MEMBER_RECONNECTS`], 7) many times over, and even the upper bound
+/// of a member's start at the server it joins through, 71, which shared
+/// its window with a claim's deliberate connections.
+pub const PODS_TO_A_SERVER: PodsShare = PodsShare {
+    each: Limit {
+        by: Source::Address,
+        counting: Counting::NewConnection,
+        rate: count(60),
+        per: Interval::Minute,
+        burst: count(20),
+        counts: "connections from one pod",
+        reason: "one pod's watches begin anew together after a server started again, and one \
+                 pod's flood leaves the other pods their share",
+    },
+    together: Limit {
+        by: Source::Address,
+        counting: Counting::NewConnection,
+        rate: count(300),
+        per: Interval::Minute,
+        burst: count(100),
+        counts: "connections from the member's pods together",
+        reason: "the pods' flood leaves the member its own half of what each other member \
+                 admits from it",
+    },
 };
 
 /// Every limit a machine can have, with what it guards as a person names
@@ -1407,7 +1499,10 @@ fn cluster(config: &Config, out: &mut Vec<Opening>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Counting, Limit, Of, Protocol, carried, kinds, table, table_markdown};
+    use super::{
+        Counting, Interval, Limit, MEMBER_RECONNECTS, Of, PODS_TO_A_SERVER, PodsShare, Protocol,
+        carried, kinds, table, table_markdown,
+    };
     use crate::schema::firewall::Route;
 
     #[test]
@@ -1589,6 +1684,80 @@ mod tests {
         // and zero (oracle: a limit of no packet is none).
         assert_eq!(super::count(1).get(), 1);
         assert!(std::panic::catch_unwind(|| super::count(0)).is_err());
+    }
+
+    /// Verifies: M5.157. Technique: exhaustive. Oracle: specification.
+    /// Inputs: every limit the openings derive.
+    ///
+    /// The pods' share (decision 0148 as amended 2026-12-31, attack-r26's
+    /// T2): what a member's pods may begin towards another member's API
+    /// server is below what that member admits from it, each pod's below
+    /// all of theirs, and what is left the member's own holds its
+    /// reconnects.
+    #[test]
+    fn the_pods_share_leaves_every_server_s_limit_the_member_s_reconnects() {
+        let share = PODS_TO_A_SERVER;
+        let mut asked = 0;
+        for (of, protocol) in kinds() {
+            if !matches!((&of, protocol), (Of::Cluster(_), Protocol::Tcp)) {
+                continue;
+            }
+            asked += 1;
+            let admitted = Limit::of(&of, protocol);
+            assert!(share.together.rate < admitted.rate, "{of:?}");
+            assert!(share.together.burst < admitted.burst, "{of:?}");
+            let (rate, burst) = share.reserve(&admitted).expect("a share of the limit");
+            // The member's reconnects come at once: its reserve holds them
+            // as a burst, and refills.
+            assert!(burst >= MEMBER_RECONNECTS, "{of:?}: {burst}");
+            assert!(rate > 0, "{of:?}");
+        }
+        assert_eq!(asked, 1);
+        assert!(share.each.rate < share.together.rate);
+        assert!(share.each.burst < share.together.burst);
+        assert_eq!(share.each.counting, Counting::NewConnection);
+        assert_eq!(share.together.counting, Counting::NewConnection);
+    }
+
+    /// Verifies: M5.157. Technique: partition. Oracle: specification.
+    /// Inputs: [`PodsShare::reserve`]'s -- the same interval, by the
+    /// minute and by the second; intervals apart; a share above the limit by
+    /// its rate, and by its burst. Decided by: its contract (no reserve where
+    /// the share is no part of the limit).
+    #[test]
+    fn a_reserve_is_what_a_share_of_the_same_interval_leaves() {
+        let limit = |rate: u32, per: Interval, burst: u32| Limit {
+            rate: super::count(rate),
+            per,
+            burst: super::count(burst),
+            ..super::CLUSTER_OVER_TCP
+        };
+        let share = |together: Limit| PodsShare {
+            each: together,
+            together,
+        };
+        let minute = limit(600, Interval::Minute, 200);
+        assert_eq!(
+            share(limit(300, Interval::Minute, 100)).reserve(&minute),
+            Some((300, 100))
+        );
+        assert_eq!(
+            share(limit(5, Interval::Second, 3)).reserve(&limit(10, Interval::Second, 4)),
+            Some((5, 1))
+        );
+        assert_eq!(share(limit(5, Interval::Second, 3)).reserve(&minute), None);
+        assert_eq!(
+            share(limit(300, Interval::Minute, 100)).reserve(&limit(10, Interval::Second, 400)),
+            None
+        );
+        assert_eq!(
+            share(limit(601, Interval::Minute, 100)).reserve(&minute),
+            None
+        );
+        assert_eq!(
+            share(limit(300, Interval::Minute, 201)).reserve(&minute),
+            None
+        );
     }
 
     #[test]

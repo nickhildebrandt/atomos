@@ -247,10 +247,9 @@ pub struct Carried {
     pub interface: String,
     /// The prefixes it carries, each its network's.
     pub prefixes: Vec<Prefix>,
-    /// The other links what it carries may leave by, each as nftables
-    /// names an interface -- a name, or the start of names and a `*`:
-    /// none for a tunnel of the project's; for the pods' tunnel, the
-    /// bridge a member's own pods are on and their own interfaces.
+    /// The other links what it carries may leave by, each an interface's
+    /// name: none for a tunnel of the project's; for the pods' tunnel, the
+    /// bridge a member's own pods are on.
     pub beside: Vec<String>,
 }
 
@@ -1230,8 +1229,8 @@ fn validate_pppoe_authentication(path: &str, pppoe: &Pppoe) -> Result<(), Error>
 }
 
 /// A name by the one grammar, at most fifteen characters: it becomes an
-/// interface's alias, which the kernel holds to fifteen. Not one beginning
-/// as a pod's interface's ([`super::units::not_a_pod_s`]), nor one ending in
+/// interface's alias, which the kernel holds to fifteen. Not the pods'
+/// bridge's ([`super::units::not_the_pods_bridge`]), nor one ending in
 /// `-wg`, which is the name another network's `WireGuard` interface takes
 /// ([`atomos_network_plan::beside_the_wire`]).
 fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
@@ -1243,7 +1242,7 @@ fn validate_name(path: &str, name: &Spanned<String>) -> Result<(), Error> {
         "becomes an interface's name; name the network by what it is -- private, \
          external, guests -- not by the socket it will end up on",
     )?;
-    super::units::not_a_pod_s(path, "networks.name", name)?;
+    super::units::not_the_pods_bridge(path, "networks.name", name)?;
     if !name.value.ends_with("-wg") {
         return Ok(());
     }

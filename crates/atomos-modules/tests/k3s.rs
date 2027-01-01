@@ -287,108 +287,311 @@ fn a_machine_of_no_cluster_carries_nothing_of_k3s() {
     );
     assert_eq!(built.image.read(atomos_modules::k3s::PATH), None);
     let rules = built.text("/etc/nftables.conf");
-    assert!(!rules.contains(atomos_node::pods::SET), "{rules}");
-    assert!(!rules.contains(atomos_node::pods::DIRECTORY), "{rules}");
+    assert!(
+        !rules.contains(atomos_modules::firewall::POD_PORTS_FILE),
+        "{rules}"
+    );
+    assert_eq!(
+        built.image.read(atomos_modules::firewall::POD_PORTS_FILE),
+        None
+    );
+    assert!(!rules.contains("chain pods_share"), "{rules}");
+    assert_eq!(built.image.read(HELD_WHILE_LOADING), None);
+}
+
+/// The drop-in by which a member's ruleset loads holding the file its pods'
+/// plugin holds.
+const HELD_WHILE_LOADING: &str =
+    "/etc/systemd/system/nftables.service.d/15-atomos-ruleset-held.conf";
+
+/// Verifies: REQ-FIREWALL-234. Technique: scenario. Oracle: specification.
+/// Inputs: a member of a cluster. Decided by: decision 0148 as amended
+/// 2026-12-31, systemd.service(5)'s `ExecStart=` and `ExecReload=`,
+/// systemd.exec(5)'s `RuntimeDirectory=`, flock(1). A member's
+/// `nftables.service` starts and reloads its ruleset with `nft -f` under
+/// util-linux's flock of the pods' directory -- the directory the plugin
+/// `atomos-pod-ports` locks for each of its commands --, each package's command
+/// reset first; the directory is the unit's runtime directory, made by systemd
+/// before the first load, root's alone and kept across a stop, so that no other
+/// user opens it to hold it. Its drop-in is read before the feeds' sets'
+/// (`20-atomos-feeds-sets`), whose reload then runs after its own.
+#[test]
+fn a_member_s_ruleset_loads_holding_the_directory_its_pods_plugin_holds() {
+    let member = common::built_assembled(common::cluster().swap_remove(0));
+    let held = member.text(HELD_WHILE_LOADING);
+    let directives: Vec<&str> = held
+        .lines()
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    let load = "/usr/bin/flock --wait 30 /run/atomos-k3s-pods /usr/sbin/nft -f /etc/nftables.conf";
+    assert_eq!(
+        directives,
+        [
+            "[Service]",
+            "ExecStart=",
+            &format!("ExecStart={load}"),
+            "RuntimeDirectory=atomos-k3s-pods",
+            "RuntimeDirectoryMode=0700",
+            "RuntimeDirectoryPreserve=yes",
+            "ExecReload=",
+            &format!("ExecReload={load}"),
+        ],
+        "{held}"
+    );
+    assert_eq!(
+        format!("/run/{}", atomos_pod_ports_definition::RUNTIME),
+        atomos_pod_ports_definition::DIRECTORY
+    );
 }
 
 #[test]
-fn on_a_member_no_interface_but_a_pod_s_begins_as_a_pod_s_does() {
-    // Requirement (decision 0309, amended 2026-12-24): the member's
-    // ruleset holds every interface whose name begins `veth` to its own
-    // pods -- which rests on no other interface of the member being named
-    // so. Every interface its ruleset names -- the networks', the pods'
-    // bridge and tunnel, flannel's network -- is another name, and `veth*`
-    // the one pattern of that beginning; the configuration refuses a
-    // network, bond or link named so (`atomos-config`'s schema tests).
-    use atomos_config::project::POD_INTERFACE_PREFIX;
+fn on_a_member_no_interface_but_the_pods_bridge_is_named_as_it_is() {
+    // Requirement (decision 0148 as amended 2026-12-31): the table of the
+    // pods' bridge holds the ports of the bridge `cni0` to their pods, and
+    // the member's networks pass the strict reverse-path check where the
+    // bridge's own routes lead back -- which rests on no other interface of
+    // the member being named so. Every interface its ruleset names -- the
+    // networks', the pods' tunnel, flannel's network -- is another name, and
+    // no name in it a pattern; the configuration refuses a network, bond or
+    // link named `cni0` (`atomos-config`'s schema tests).
+    use atomos_config::project::POD_BRIDGE;
     for config in common::cluster() {
         let member = common::built_assembled(config);
         let rules = member.text("/etc/nftables.conf");
-        let named: Vec<&str> = rules
-            .lines()
+        let bridged = member.text(atomos_modules::firewall::POD_PORTS_FILE);
+        let named: Vec<&str> = [rules.as_str(), bridged.as_str()]
+            .iter()
+            .flat_map(|text| text.lines())
             .filter(|line| !line.trim_start().starts_with('#') && !line.contains("include "))
             .flat_map(|line| line.split('"').skip(1).step_by(2))
             .collect();
-        assert!(named.contains(&"cni0"), "{rules}");
-        let pods = format!("{POD_INTERFACE_PREFIX}*");
-        assert!(named.contains(&pods.as_str()), "{rules}");
-        let beginning: Vec<&&str> = named
-            .iter()
-            .filter(|name| name.starts_with(POD_INTERFACE_PREFIX) && **name != pods)
-            .collect();
-        assert_eq!(beginning, [] as [&&str; 0], "{rules}");
+        assert!(named.contains(&POD_BRIDGE), "{rules}");
+        let patterns: Vec<&&str> = named.iter().filter(|name| name.ends_with('*')).collect();
+        assert_eq!(patterns, [] as [&&str; 0], "{rules}");
         let settings = member.text(atomos_modules::k3s::SETTINGS);
         let flannel = settings
             .lines()
             .find_map(|line| line.strip_prefix("flannel-iface: "))
             .unwrap_or_else(|| panic!("{settings}"));
-        assert!(!flannel.starts_with(POD_INTERFACE_PREFIX), "{settings}");
+        assert_ne!(flannel, POD_BRIDGE, "{settings}");
     }
 }
 
 #[test]
-fn a_members_pods_are_held_to_its_own_subnet_which_k3s_lays_at_its_start() {
-    use atomos_node::pods::{DIRECTORY, FILE, SET, WAIT_SECONDS};
+fn a_members_pods_are_held_to_their_ports_by_the_table_of_their_bridge() {
+    use atomos_pod_ports_definition::{DIRECTORY, SET, TABLE};
     let member = common::built_assembled(common::cluster().swap_remove(0));
     let rules = member.text("/etc/nftables.conf");
-    // The set, the check of a pod's own interface against it -- never the
-    // whole pods' range, which another member's pods are in -- and what
-    // fills it at every load of the ruleset.
+    let bridged = member.text(atomos_modules::firewall::POD_PORTS_FILE);
+    // The ruleset loads the bridge's table with its own, last, and the
+    // table every pod's element after it.
     assert!(
-        rules.contains(&format!(
-            "\tset {SET} {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}}\n"
+        rules.ends_with(&format!(
+            "include \"{}\"\n",
+            atomos_modules::firewall::POD_PORTS_FILE
         )),
         "{rules}"
     );
+    assert!(rules.contains("\nflush ruleset\n"), "{rules}");
     assert!(
-        rules.contains(&format!(
-            "\t\tiifname \"veth*\" ip saddr != @{SET} counter drop\n"
+        bridged.contains(&format!("\ntable bridge {TABLE} {{\n")),
+        "{bridged}"
+    );
+    assert!(
+        bridged.ends_with(&format!("include \"{DIRECTORY}/*.nft\"\n")),
+        "{bridged}"
+    );
+    // One set keyed by the port, the hardware and the IPv4 address, and
+    // every frame of the bridge's ports held to it at both hooks the
+    // bridge hands a pod's frame to.
+    assert!(
+        bridged.contains(&format!(
+            "\tset {SET} {{\n\t\ttype ifname . ether_addr . ipv4_addr\n\t}}\n"
         )),
-        "{rules}"
+        "{bridged}"
     );
-    assert!(
-        !rules.contains(&format!(
-            "ip saddr != {}",
-            atomos_config::project::POD_RANGE
-        )),
-        "{rules}"
-    );
-    assert!(
-        rules.ends_with(&format!("include \"{DIRECTORY}/*.nft\"\n")),
-        "{rules}"
-    );
-    assert_eq!(
-        FILE,
-        format!("{DIRECTORY}/own.nft"),
-        "what the include finds"
-    );
-    // k3s's unit lays it once flannel says the subnet, and loads it.
-    let written = member.text(&service_unit(atomos_modules::k3s::UNIT));
-    let posts: Vec<&str> = written
+    for hook in ["prerouting", "input"] {
+        assert!(
+            bridged.contains(&format!(
+                "\t\ttype filter hook {hook} priority filter; policy accept;\n\
+                 \t\tmeta ibrname \"cni0\" jump pod_port\n"
+            )),
+            "{hook}: {bridged}"
+        );
+    }
+    let checks: Vec<&str> = bridged
         .lines()
-        .filter_map(|line| line.strip_prefix("ExecStartPost="))
+        .map(str::trim)
+        .filter(|line| line.ends_with("counter drop"))
         .collect();
     assert_eq!(
-        posts,
+        checks,
         [
+            "ether type != { ip, arp } counter drop".to_owned(),
+            format!("ether type ip iifname . ether saddr . ip saddr != @{SET} counter drop"),
+            "ether type arp arp htype != 1 counter drop".to_owned(),
+            "ether type arp arp ptype != ip counter drop".to_owned(),
+            "ether type arp arp hlen != 6 counter drop".to_owned(),
+            "ether type arp arp plen != 4 counter drop".to_owned(),
+            format!("ether type arp iifname . ether saddr . arp saddr ip != @{SET} counter drop"),
             format!(
-                "{PROGRAM} cluster-pods {} {WAIT_SECONDS}",
-                atomos_config::project::POD_RANGE
+                "ether type arp iifname . arp saddr ether . arp saddr ip != @{SET} counter drop"
             ),
-            format!("/usr/sbin/nft -f {FILE}"),
         ]
     );
+    // Nothing of a pod's interfaces in the table of the machine's own: no
+    // exception of the strict check, no port's set.
+    assert!(!rules.contains("veth"), "{rules}");
+    // k3s is told of the plugin, last in the pods' chain, by its own
+    // conflist, which it lays verbatim.
+    let settings = member.text(atomos_modules::k3s::SETTINGS);
+    assert!(
+        settings.contains(&format!(
+            "flannel-cni-conf: {}\n",
+            atomos_modules::k3s::PODS_NETWORK
+        )),
+        "{settings}"
+    );
+    assert_eq!(
+        member.text(atomos_modules::k3s::PODS_NETWORK),
+        atomos_modules::k3s::pods_network()
+    );
+    // And k3s's unit no longer lays nor loads anything after its start.
+    let written = member.text(&service_unit(atomos_modules::k3s::UNIT));
+    assert!(!written.contains("ExecStartPost="), "{written}");
+}
+
+/// A member of a cluster of `size` servers on `lab`, `node1` at
+/// 10.9.1.11 and each next one at the next address, the first of them
+/// built.
+fn first_of_a_cluster_of(size: usize) -> common::Built {
+    let names: Vec<String> = (1..=size).map(|index| format!("node{index}")).collect();
+    let mut project = common::CLUSTERED.replace(
+        "machines: [node1, node2, node3]",
+        &format!("machines: [{}]", names.join(", ")),
+    );
+    let machines = project
+        .find("machines:\n  - name: node1")
+        .expect("the fixture's machines");
+    project.truncate(machines);
+    project.push_str("machines:\n");
+    for name in &names {
+        project.push_str("  - name: ");
+        project.push_str(name);
+        project.push_str("\n    instances: one\n");
+    }
+    let files: Vec<String> = (1..=size)
+        .map(|index| common::member(&format!("10.9.1.{}", 10 + index)))
+        .collect();
+    let read: Vec<&str> = files.iter().map(String::as_str).collect();
+    let mut members = common::projects::every(&project, &read)
+        .unwrap_or_else(|error| panic!("assembled: {}", atomos_error::said(&error)));
+    common::built_assembled(members.swap_remove(0))
+}
+
+/// Verifies: REQ-FIREWALL-165. Technique: boundary. Oracle: specification.
+/// As amended 2026-12-31. Inputs: a cluster of one server, the smallest, of
+/// three, the fixture's, and of seven. Decided by: attack-r26's T1 and T2: the
+/// bridge's table the same on every member whatever its cluster's size, the
+/// pods' share counted towards each other member's API server and towards no
+/// other address.
+#[test]
+fn the_pods_bridge_and_their_share_are_written_for_clusters_of_one_three_and_seven() {
+    let mut tables = Vec::new();
+    for size in [1, 3, 7] {
+        let member = first_of_a_cluster_of(size);
+        let rules = member.text("/etc/nftables.conf");
+        tables.push(member.text(atomos_modules::firewall::POD_PORTS_FILE));
+        let others: Vec<String> = (2..=size)
+            .map(|index| format!("10.9.1.{}", 10 + index))
+            .collect();
+        if others.is_empty() {
+            assert!(!rules.contains("chain pods_share"), "{rules}");
+            assert!(!rules.contains("pods.share"), "{rules}");
+            continue;
+        }
+        let share = atomos_config::openings::PODS_TO_A_SERVER;
+        let asked = format!(
+            "iifname \"cni0\" oifname \"lab\" ip daddr {{ {} }} tcp dport 6443 ct state new",
+            others.join(", ")
+        );
+        let chain = rules
+            .split("\tchain pods_share {\n")
+            .nth(1)
+            .and_then(|after| after.split("\n\t}").next())
+            .unwrap_or_else(|| panic!("no chain of the pods' share:\n{rules}"));
+        let counted: Vec<&str> = chain
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        assert_eq!(
+            counted,
+            [
+                "type filter hook forward priority 10; policy accept;".to_owned(),
+                format!(
+                    "{asked} update @pods.share {{ ip saddr limit rate over {} }} counter drop\t# {}",
+                    share.each.nft(),
+                    share.each.counts
+                ),
+                format!(
+                    "{asked} limit rate over {} counter drop\t# {}",
+                    share.together.nft(),
+                    share.together.counts
+                ),
+            ],
+            "{size}"
+        );
+        assert!(
+            rules.contains("\tset pods.share {\n\t\ttype ipv4_addr\n\t\tsize 65535\n"),
+            "{rules}"
+        );
+    }
+    // The bridge's table names no member: the same for every size.
+    assert_eq!(tables[0], tables[1]);
+    assert_eq!(tables[1], tables[2]);
+}
+
+/// Verifies: M5.157. Technique: partition. Oracle: specification.
+///
+/// The list of CNI plugins k3s is told of is flannel's, as k3s writes it,
+/// with the pods' ports' plugin last: it records a pod's pair once the
+/// others gave the pod its address.
+#[test]
+fn the_pods_chain_is_flannel_s_with_the_ports_plugin_last() {
+    let listed = atomos_modules::k3s::pods_network();
+    let read: atomos_json::Value = atomos_json::from_str(&listed).expect("the conflist reads");
+    assert_eq!(read["name"], "cbr0");
+    assert_eq!(read["cniVersion"], "1.1.0");
+    let plugins: Vec<&str> = read["plugins"]
+        .as_array()
+        .expect("a list of plugins")
+        .iter()
+        .map(|plugin| plugin["type"].as_str().expect("a type"))
+        .collect();
+    assert_eq!(
+        plugins,
+        [
+            "flannel",
+            "portmap",
+            "bandwidth",
+            atomos_pod_ports_definition::PLUGIN
+        ]
+    );
+    let ours = &read["plugins"][3];
+    assert_eq!(ours["bridge"], atomos_config::project::POD_BRIDGE);
+    assert!(listed.ends_with("}\n"), "{listed}");
 }
 
 /// Verifies: REQ-NET-849 -- the pods' range leaves a member by the pods'
-/// tunnel, their bridge and their own interfaces alone, sent or forwarded,
+/// tunnel and their bridge alone, sent or forwarded,
 /// first in both chains (the coordinator's ruling of 2026-12-30 on
 /// attack-r7-1's flannel finding, form (c)): flannel routes the range in
 /// `main`, where a lease's narrower route would take it out in the clear.
 /// Technique: scenario (a member of the cluster fixture). Oracle:
 /// specification (the rule's text, and its place before every accept).
 #[test]
-fn a_member_s_pods_range_leaves_by_their_tunnel_bridge_and_interfaces_alone() {
+fn a_member_s_pods_range_leaves_by_their_tunnel_and_bridge_alone() {
     let member = common::built_assembled(common::cluster().swap_remove(0));
     let rules = member.text("/etc/nftables.conf");
     let range = atomos_config::project::POD_RANGE;
@@ -396,9 +599,7 @@ fn a_member_s_pods_range_leaves_by_their_tunnel_bridge_and_interfaces_alone() {
         ("forward", "{ \"cni0\", \"flannel-wg\" }"),
         ("output", "{ \"lo\", \"cni0\", \"flannel-wg\" }"),
     ] {
-        let rule = format!(
-            "\t\tip daddr {{ {range} }} oifname != {links} oifname != \"veth*\" counter drop"
-        );
+        let rule = format!("\t\tip daddr {{ {range} }} oifname != {links} counter drop");
         let chain = rules
             .split(&format!("type filter hook {hook} priority filter;"))
             .nth(1)
@@ -415,16 +616,18 @@ fn a_member_s_pods_range_leaves_by_their_tunnel_bridge_and_interfaces_alone() {
                 .any(|line| line.contains(" accept")),
             "{hook}: an accept before the pods' range is held:\n{chain}"
         );
-        // The one rule of the chain that names the pods' interfaces as a
-        // way out, which `k3s:sealed`'s breaker takes out by it.
-        assert_eq!(
-            chain
-                .lines()
-                .filter(|line| line.contains("oifname != \"veth*\""))
-                .count(),
-            1,
-            "{chain}"
-        );
+        // In `output`, the one rule that names the pods' tunnel, which
+        // `k3s:sealed`'s breaker takes out by it.
+        if hook == "output" {
+            assert_eq!(
+                chain
+                    .lines()
+                    .filter(|line| line.contains("\"flannel-wg\""))
+                    .count(),
+                1,
+                "{chain}"
+            );
+        }
     }
 }
 
@@ -440,10 +643,6 @@ fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
         atomos_node::cluster::API_PORT,
         atomos_config::project::API_PORT
     );
-    // The set the agent lays the pods' subnet into, and its file, are
-    // what the claim of the pods' sources asks and its mend loads.
-    assert_eq!(atomos_node::pods::SET, atomos_config::project::PODS_SET);
-    assert_eq!(atomos_node::pods::FILE, atomos_config::project::PODS_FILE);
     // Where the agent lays the labels' policy is where its breaker keeps
     // k3s from applying it again.
     assert_eq!(
@@ -503,29 +702,28 @@ fn a_cluster_of_one_server_lets_its_pods_reach_each_other_and_no_other_member() 
 
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
-fn a_pod_sends_only_from_its_own_members_subnet() {
-    // A member's ruleset, loaded where a router is, with its own pods' set
-    // as k3s's unit writes it for the subnet flannel gave it.
-    let pods = PodsMember::new();
-    let (written, laid) = (&pods.written, pods.laid.as_str());
-    // As itself it passes; as another member's pod, or as an address of
-    // no pod's, it is dropped at its own interface.
-    let said = pods.asked(written, &[("PODS_OWN", laid)]);
+fn a_pod_sends_only_as_itself_through_its_bridge() {
+    // A member's ruleset, loaded where a router is, with the table of its
+    // pods' bridge and the pod's element as the CNI plugin writes it.
+    let pods = PodsMember::new(true);
+    // As itself it passes; as another pod of the member, as another
+    // member's pod, or as an address of no pod's, it is dropped at its
+    // port.
+    let said = pods.asked(&pods.bridged);
     assert!(said.contains("from 10.42.0.7: dropped 0\n"), "{said}");
-    assert!(said.contains("from 10.42.1.7: dropped 1\n"), "{said}");
-    assert!(said.contains("from 5.1.0.99: dropped 2\n"), "{said}");
-    // Held to the whole pods' range, as the check was, a pod sends as
-    // another member's pod.
-    let ranged = written.replace(
-        &format!("ip saddr != @{}", atomos_node::pods::SET),
-        &format!("ip saddr != {}", atomos_config::project::POD_RANGE),
-    );
-    assert_ne!(&ranged, written, "the check names the set");
-    let said = pods.asked(&ranged, &[("PODS_OWN", laid)]);
-    assert!(said.contains("from 10.42.1.7: dropped 0\n"), "{said}");
-    assert!(said.contains("from 5.1.0.99: dropped 1\n"), "{said}");
-    // Before k3s says the subnet, nothing passes: the set is empty.
-    let said = pods.asked(written, &[]);
+    assert!(said.contains("from 10.42.0.8: dropped 1\n"), "{said}");
+    assert!(said.contains("from 10.42.1.7: dropped 2\n"), "{said}");
+    assert!(said.contains("from 5.1.0.99: dropped 3\n"), "{said}");
+    // Without the check of a frame's IPv4 source, the pod sends as another
+    // pod of its member: nothing of the member's own table sees its port.
+    let unchecked = common::oracle::without(&pods.bridged, "ip saddr != @");
+    assert_ne!(unchecked, pods.bridged, "the check is there");
+    let said = pods.asked(&unchecked);
+    assert!(said.contains("from 10.42.0.8: dropped 0\n"), "{said}");
+    assert!(said.contains("from 5.1.0.99: dropped 0\n"), "{said}");
+    // Before the plugin recorded the pod, nothing of it passes.
+    let unrecorded = PodsMember::new(false);
+    let said = unrecorded.asked(&unrecorded.bridged);
     assert!(said.contains("from 10.42.0.7: dropped 1\n"), "{said}");
 }
 
@@ -542,72 +740,105 @@ fn a_pod_whose_namespace_comes_late_is_given_its_card_once_it_is_there() {
         format!("sleep 1\nexec '{unshare}' \"$@\"")
     });
     assert!(said.contains("from 10.42.0.7: dropped 0\n"), "{said}");
-    assert!(said.contains("from 10.42.1.7: dropped 1\n"), "{said}");
-    assert!(said.contains("from 5.1.0.99: dropped 2\n"), "{said}");
+    assert!(said.contains("from 10.42.0.8: dropped 1\n"), "{said}");
+    assert!(said.contains("from 5.1.0.99: dropped 3\n"), "{said}");
 }
 
 #[test]
 #[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_pod_s_packet_is_counted_once_the_ruleset_has_judged_it_however_late() {
     // The pod's sender returning a second before its packet is sent: as
-    // a packet waits, after its `sendto` returned, for the router's answer
-    // of the gateway's address or in a loaded CPU's queue. Each count is
-    // read once the ruleset has judged the packet, never a pause after it
-    // was handed over.
+    // a packet waits, after its `sendto` returned, in a loaded CPU's queue.
+    // Each count is read once the ruleset has judged the packet, never a
+    // pause after it was handed over.
     let said = pods_judged_with_a_stand_in("python3", |python| {
         format!("(sleep 1; exec '{python}' \"$@\") &")
     });
     assert!(said.contains("from 10.42.0.7: dropped 0\n"), "{said}");
-    assert!(said.contains("from 10.42.1.7: dropped 1\n"), "{said}");
-    assert!(said.contains("from 5.1.0.99: dropped 2\n"), "{said}");
+    assert!(said.contains("from 10.42.0.8: dropped 1\n"), "{said}");
+    assert!(said.contains("from 5.1.0.99: dropped 3\n"), "{said}");
 }
 
-/// A member of the cluster, as the pods' oracle asks of it: its ruleset as
-/// written, and its own pods' set as k3s's unit writes it for the subnet
-/// flannel gave it, `10.42.0.0/24`.
+/// A member of the cluster, as the pods' oracle asks of it: its ruleset,
+/// including the table of its pods' bridge from a directory of the test's
+/// own, which includes the pod's element from there in turn.
 struct PodsMember {
     /// The member, built.
     member: common::Built,
-    /// The member's ruleset.
+    /// The member's ruleset, which includes [`Self::bridged`]'s file.
     written: String,
-    /// The directory the set's file is laid in, kept while it is read.
-    _own: tempfile::TempDir,
-    /// The set's file.
-    laid: String,
+    /// The table of the pods' bridge, which includes the pod's element.
+    bridged: String,
+    /// The directory the table's file and the pod's element are laid in,
+    /// kept while they are read.
+    own: tempfile::TempDir,
 }
 
 impl PodsMember {
-    /// The cluster's founder, its set's file laid.
-    fn new() -> Self {
+    /// The cluster's founder; the element of its pod `vethpod0`,
+    /// `02:00:00:2a:00:07`, 10.42.0.7, laid where `recorded`, as the CNI
+    /// plugin lays it at the pod's start.
+    fn new(recorded: bool) -> Self {
         let member = common::built_assembled(common::cluster().swap_remove(0));
-        let written = member.text("/etc/nftables.conf");
         let own = common::oracle::scratch("atomos-k3s-pods");
-        let laid = own.path().join("own.nft");
-        let subnet = atomos_node::pods::Network::read("10.42.0.0/24").expect("a subnet");
-        std::fs::write(&laid, atomos_node::pods::file(subnet)).expect("written");
-        let laid = laid.to_str().expect("a path in UTF-8").to_owned();
+        let elements = own.path().join("elements");
+        std::fs::create_dir(&elements).expect("made");
+        if recorded {
+            std::fs::write(
+                elements.join(format!(
+                    "pod.vethpod0{}",
+                    atomos_pod_ports_definition::SUFFIX
+                )),
+                format!(
+                    "{}\n",
+                    atomos_pod_ports_definition::line(
+                        "vethpod0",
+                        [0x02, 0, 0, 0x2a, 0, 0x07],
+                        std::net::Ipv4Addr::new(10, 42, 0, 7)
+                    )
+                ),
+            )
+            .expect("written");
+        }
+        let laid = |path: &std::path::Path| path.to_str().expect("a path in UTF-8").to_owned();
+        let bridged = member
+            .text(atomos_modules::firewall::POD_PORTS_FILE)
+            .replace(atomos_pod_ports_definition::DIRECTORY, &laid(&elements));
+        let written = member.text("/etc/nftables.conf").replace(
+            atomos_modules::firewall::POD_PORTS_FILE,
+            &laid(&own.path().join("pod-ports.nft")),
+        );
         Self {
             member,
             written,
-            _own: own,
-            laid,
+            bridged,
+            own,
         }
     }
 
-    /// What the oracle's `pods` says of `ruleset`, loaded where a router
-    /// is, with `environment`.
-    fn asked(&self, ruleset: &str, environment: &[(&str, &str)]) -> String {
-        common::oracle::behaviour(&self.member.image, ruleset, "pods", environment)
+    /// What the oracle's `pods` says of the ruleset, `bridged` the table
+    /// of the pods' bridge it includes, loaded where a router is, with
+    /// `environment` beside the table's name.
+    fn asked_with(&self, bridged: &str, environment: &[(&str, &str)]) -> String {
+        std::fs::write(self.own.path().join("pod-ports.nft"), bridged).expect("written");
+        let mut environment = environment.to_vec();
+        environment.push(("PODS_TABLE", atomos_pod_ports_definition::TABLE));
+        common::oracle::behaviour(&self.member.image, &self.written, "pods", &environment)
+    }
+
+    /// The same, with no other environment.
+    fn asked(&self, bridged: &str) -> String {
+        self.asked_with(bridged, &[])
     }
 }
 
 /// What the oracle says of the member's pods, as
-/// [`a_pod_sends_only_from_its_own_members_subnet`] asks it first, with
+/// [`a_pod_sends_only_as_itself_through_its_bridge`] asks it first, with
 /// `program` found first on its `PATH` as a stand-in whose shell lines
 /// `run` makes of the program's own path: the program held back as a
 /// loaded machine may hold it back.
 fn pods_judged_with_a_stand_in(program: &str, run: impl FnOnce(&str) -> String) -> String {
-    let pods = PodsMember::new();
+    let pods = PodsMember::new(true);
     let searched = std::env::var_os("PATH").expect("a PATH");
     let found = std::env::split_paths(&searched)
         .map(|directory| directory.join(program))
@@ -627,12 +858,9 @@ fn pods_judged_with_a_stand_in(program: &str, run: impl FnOnce(&str) -> String) 
         std::iter::once(held.path().to_owned()).chain(std::env::split_paths(&searched)),
     )
     .expect("a PATH");
-    pods.asked(
-        &pods.written,
-        &[
-            ("PODS_OWN", &pods.laid),
-            ("PATH", path.to_str().expect("a PATH in UTF-8")),
-        ],
+    pods.asked_with(
+        &pods.bridged,
+        &[("PATH", path.to_str().expect("a PATH in UTF-8"))],
     )
 }
 
@@ -789,7 +1017,7 @@ fn a_step_short_of_an_input_or_of_its_download_or_its_places_is_refused() {
 /// on another interface than the one it came in on, as a member's address
 /// on the cluster's network is to its pods' bridge -- under `ruleset`, as
 /// `atomos_ruleset`'s evaluation says it: every fate the question may
-/// meet, whatever the pods' set holds, below every limit.
+/// meet, whatever the bridge's table lets pass, below every limit.
 fn fates_of_a_question(
     ruleset: &str,
     (interface, source): (&str, &str),
@@ -803,13 +1031,9 @@ fn fates_of_a_question(
         Interval::of(u32::from(text.parse::<std::net::Ipv4Addr>().expect("an address")).into())
     };
     let read = rules::read(ruleset).expect("the ruleset reads");
-    let pods = format!("{}/*.nft", atomos_node::pods::DIRECTORY);
     let evaluation = Evaluation::new(
         &read,
-        &[(
-            pods.as_str(),
-            Included::Elements(vec![atomos_node::pods::SET.to_owned()]),
-        )],
+        &[(atomos_modules::firewall::POD_PORTS_FILE, Included::Bridged)],
         &[],
         &Boundaries {
             accounts: Vec::new(),
@@ -1007,7 +1231,7 @@ fn a_member_that_runs_no_resolver_gives_its_pods_nobody_to_ask() {
     assert!(
         rules
             .lines()
-            .filter(|line| line.contains("iifname \"cni0\""))
+            .filter(|line| line.contains("iifname \"cni0\"") && line.ends_with(" accept"))
             .all(|line| line.contains("tcp dport 6443 accept")),
         "{rules}"
     );

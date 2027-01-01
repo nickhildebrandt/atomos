@@ -39,6 +39,7 @@ use super::{
     MACHINE_STARTED, Neighbour, PROBER_MEMORY, PROBER_PROCESSORS, PROBER_STARTED, PROBING,
     STANDING, Shadow, Wiring, disturbing, measuring, plan, pulling, qemu, report, steps, switch,
 };
+use crate::command_line::arguments::Measurement;
 
 /// The machine `name` of the project, which `carried` describes, as its
 /// own test boots it beside the image: in `firmware`, from its disk `disk`
@@ -157,12 +158,13 @@ fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
 
 /// What a booted image's test is handed beside the machines: the providers
 /// it dials, each with the network it is in front of, the links of its
-/// wires, and the other members of its cluster booted beside it, none where
-/// there are none (decision 0148).
+/// wires, the other members of its cluster booted beside it, none where
+/// there are none (decision 0148), and what the run measures beside.
 pub(super) type Alongside<'a> = (
     &'a [(&'a str, &'a atomos_provider_simulator::Concentrator)],
     &'a Conditions,
-    &'a [qemu::Running],
+    &'a mut [qemu::Running],
+    &'a [Measurement],
 );
 
 /// Of the machines started beside the image, in the order of their
@@ -530,8 +532,8 @@ impl Boot<'_> {
         // between them with them, and those on the image's other wires; the
         // other members of its cluster beside it, which a disturbance takes
         // away a while (decision 0148).
-        let wait = |members: &[qemu::Running]| {
-            let alongside: Alongside<'_> = (&dialled, &conditions, members);
+        let wait = |members: &mut [qemu::Running]| {
+            let alongside: Alongside<'_> = (&dialled, &conditions, members, self.measurements);
             waited(&image, prober.as_ref(), alongside, begun)
         };
         let waited = self.pulled_meanwhile(neighbours, super::pulling::LINE, wait);
@@ -674,8 +676,10 @@ impl Boot<'_> {
                 cards.clone(),
                 (vault, beside),
             );
-            // Its lines to the hub that pulls it, where the image is one.
-            machine.lines = pulling::lines(self.carried.hub.as_ref(), &neighbour.name);
+            // Its lines to the hub that pulls it, where the image is one;
+            // and to its daemon where it is a member of the image's cluster
+            // whose reconnects are measured.
+            machine.lines = pulling::lines_of(self.carried, &neighbour.name, self.measurements);
             running.push(
                 machine
                     .start(run, at)
@@ -1181,7 +1185,7 @@ impl super::steps::Boots for Boot<'_> {
         self.booted(
             at,
             (false, Some(main)),
-            |image, prober, (dialled, links, members), begun| {
+            |image, prober, alongside, begun| {
                 let Started {
                     mut running,
                     prober: mut prober_running,
@@ -1195,21 +1199,11 @@ impl super::steps::Boots for Boot<'_> {
                 )?;
                 let (held, unasked) =
                     held_in_its_world(begun.held, (&image_said, &prober_said), &carried.claims);
-                let mut machines = Machines {
-                    image: &mut running,
-                    cards: image.cards.len(),
-                    prober: prober_running.as_mut(),
-                    dialled,
-                    members,
-                    failover: super::plan::failover(
-                        &carried.networks,
-                        &carried.wires,
-                        &carried.world,
-                    )
-                    .map_err(|why| anyhow!("{}: its networks, {why}", self.display))?,
-                    links,
-                    claims: &carried.claims,
-                };
+                let mut machines = Machines::of(
+                    (&mut running, image.cards.len(), prober_running.as_mut()),
+                    alongside,
+                    (carried, self.display),
+                )?;
                 taken(&mut super::steps::Booted {
                     machines: &mut machines,
                     held,
@@ -1280,7 +1274,7 @@ pub(super) fn asked_by_both(
     carried: &Carried,
     (run, windows): (&Path, &mut Windows),
     (image, prober): (&qemu::Machine<'_>, Option<&qemu::Machine<'_>>),
-    (dialled, links, members): Alongside<'_>,
+    alongside: Alongside<'_>,
     listening: Option<Listening<'_>>,
 ) -> Result<Said, Error> {
     let route = output.route(format!("Test {display}"));
@@ -1357,17 +1351,11 @@ pub(super) fn asked_by_both(
         disturbing::disturbed(
             output,
             display,
-            &mut Machines {
-                image: &mut running,
-                cards: image.cards.len(),
-                prober: prober_running.as_mut(),
-                dialled,
-                members,
-                failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world)
-                    .map_err(|why| anyhow!("{display}: its networks, {why}"))?,
-                links,
-                claims: &carried.claims,
-            },
+            &mut Machines::of(
+                (&mut running, image.cards.len(), prober_running.as_mut()),
+                alongside,
+                (carried, display),
+            )?,
             &disturbing::Held::of(&image_said, &prober_said, &carried.claims),
             disturbing,
         )?
@@ -2094,7 +2082,8 @@ mod tests {
         asked: (bool, Option<&super::steps::Main>),
     ) -> (Vec<String>, Vec<&'static str>, super::Begun) {
         std::fs::create_dir(at).expect("made");
-        boot.booted(at, asked, |image, prober, (dialled, _, members), begun| {
+        boot.booted(at, asked, |image, prober, alongside, begun| {
+            let (dialled, _, members, _) = alongside;
             assert!(dialled.is_empty() && members.is_empty(), "nothing beside");
             let credentials = image
                 .credentials
@@ -2107,6 +2096,38 @@ mod tests {
             Ok((credentials, given, begun))
         })
         .expect("booted")
+    }
+
+    /// The boot of the image `carried` at `path`, in the run at `root`,
+    /// called `gw.efi`, under the firmware that trusts `own`, with nothing
+    /// else named: no prober, daemon's files, vault, Setup, neighbours,
+    /// memory, captures or measurements -- the claims left `unbroken` as
+    /// given.
+    fn plainly<'a>(
+        path: &'a Path,
+        (carried, root): (&'a super::super::Carried, &'a Path),
+        own: &'a super::super::enrolling::Enrolled,
+        unbroken: &'a std::collections::BTreeMap<String, String>,
+    ) -> super::Boot<'a> {
+        super::Boot {
+            path,
+            display: "gw.efi",
+            carried,
+            root,
+            testd: super::super::fixtures::Daemon::of(&[], &[]),
+            shadow: None,
+            setup: None,
+            prober: None,
+            keys: super::Beside::default(),
+            enrolled: own,
+            memory: None,
+            capture: false,
+            neighbours: &[],
+            found: super::super::Found::default(),
+            unbroken,
+            measurements: &[],
+            kept: super::super::Kept::began(),
+        }
     }
 
     /// Requirement decision 0277 §3 with the coordinator's ruling of
@@ -2140,22 +2161,8 @@ mod tests {
         let own = crate::testing::enrolling::enrolled(Some(&keys), "gw").expect("enrolled");
         let unbroken = std::collections::BTreeMap::new();
         let boot = super::Boot {
-            path: &path,
-            display: "gw.efi",
-            carried: &carried,
-            root,
-            testd: super::super::fixtures::Daemon::of(&[], &[]),
-            shadow: None,
-            setup: None,
             prober: Some(&prober),
-            keys: super::Beside::default(),
-            enrolled: &own,
-            memory: None,
-            capture: false,
-            neighbours: &[],
-            found: super::super::Found::default(),
-            unbroken: &unbroken,
-            kept: super::super::Kept::began(),
+            ..plainly(&path, (&carried, root), &own, &unbroken)
         };
         let attacks = "io.systemd.credential:atomos.attacks=asked";
         let unasked = "io.systemd.credential:atomos.unasked=main";
@@ -2678,22 +2685,8 @@ mod tests {
         let unbroken = std::collections::BTreeMap::new();
         let own = enrolled();
         let boot = super::Boot {
-            path: &path,
-            display: "gw.efi",
-            carried: &image,
-            root: run,
-            testd: super::super::fixtures::Daemon::of(&[], &[]),
-            shadow: None,
-            setup: None,
-            prober: None,
-            keys: super::Beside::default(),
-            enrolled: &own,
-            memory: None,
-            capture: false,
             neighbours: &neighbours,
-            found: super::super::Found::default(),
-            unbroken: &unbroken,
-            kept: super::super::Kept::began(),
+            ..plainly(&path, (&image, run), &own, &unbroken)
         };
         let at = super::beside(run).expect("made");
         let besides = super::Besides {
@@ -2820,24 +2813,7 @@ mod tests {
         image.memory = atomos_qemu::machine::mebibytes(4096);
         let unbroken = std::collections::BTreeMap::new();
         let own = enrolled();
-        let alone = super::Boot {
-            path: &path,
-            display: "gw.efi",
-            carried: &image,
-            root: run,
-            testd: super::super::fixtures::Daemon::of(&[], &[]),
-            shadow: None,
-            setup: None,
-            prober: None,
-            keys: super::Beside::default(),
-            enrolled: &own,
-            memory: None,
-            capture: false,
-            neighbours: &[],
-            found: super::super::Found::default(),
-            unbroken: &unbroken,
-            kept: super::super::Kept::began(),
-        };
+        let alone = plainly(&path, (&image, run), &own, &unbroken);
         // The image alone, as it carries its memory, and its QEMU's own,
         // its screen's among it: every machine of the project's has one
         // (REQ-TESTIMAGE-13).

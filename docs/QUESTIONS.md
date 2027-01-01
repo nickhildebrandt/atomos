@@ -215,6 +215,36 @@ machine of its site could carry it.
 Recommended: (a). Until it is answered, REQ-PLANE-12 and REQ-PLANE-13,
 the finding and the manual's step "Off the perimeter" stand as they are.
 
+## Q-737 -- May the firewall's owner admit the pods' ports' plugin by its caller's control group?
+
+The coordinator's, open (2026-12-31, the block podbridge's review, its
+finding 2), carried by roadmap M21.59 as a condition of 1.0. The CNI
+plugin `atomos-pod-ports` (M5.157) adds and takes away each pod's element
+of the set `pod_ports` of the table `bridge atomos`. Until M21.59 serves
+`de.ts13.atomos.Firewall`'s `Change`, it writes the set itself over
+netlink, as root, by the owner's own sender -- as the feeds' loader fills
+its sets itself -- because the holes it closes stand open without it
+(attack-r26's T1, T3 and T5; the coordinator's ruling 1 of 2026-12-31,
+(a), no new exception). With M21.59 it asks the owner, as every writer
+does ([decision
+0450](decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md),
+point 4 and "Consequences"). Point 4 admits a request by the caller's
+user and makes root no set's writer; containerd, inside k3s's unit, runs
+every CNI plugin as root.
+
+- **(a) Admit `pod_ports` by the caller's control group** -- k3s's unit,
+  whose containerd starts the plugin --, read from the connection's peer
+  as the kernel names it (`SO_PEERPIDFD`, the process's group read by
+  that descriptor), in place of the user for this set alone. Nothing else
+  of root's is admitted; a process of another unit is refused.
+- **(b) The plugin a client of a service of its own** -- a unit under an
+  account of its own, admitted by its user as point 4 has it, which the
+  plugin hands each change to: containerd runs no plugin under another
+  account, so this is a second process on every pod's start.
+
+Recommended: (a). Until it is answered, the plugin writes as it does
+today, and M21.59 does not end without the answer built.
+
 ## Settled
 
 | | Decision, and where it now lives |
@@ -912,3 +942,4 @@ the finding and the manual's step "Off the perimeter" stand as they are.
 | Q-720 | **Tools that are not shipped may use regex: its row in `ci/dependencies.tsv` is decided by [decision 0437](decisions/0437-tools-that-are-not-shipped-may-use-what-large-projects-use.md), and its debt there is dropped.** Settled 2026-12-27 by the owner (dictated in the chat, 19:53; D-20261227-1953-7): "Tools that are not shipped may use what large projects use: mdbook and its followers, regex, toml, syn, quote, proc-macro2, afl stay; proptest stays in tests." Recorded 2026-12-28 (doubledebts2; the coordinator's ruling of 2026-12-28): regex's debt of M3.272 in `ci/dependencies.tsv`, kept beside decision 0200, which names regex without deciding it, is the owner's to drop, and these words drop it; regex is decided by 0437 for the tools that are not shipped, nothing wider. Owner, 2026-12-27 |
 | Q-725 | **`netlink-packet-core` and `netlink-packet-route` stay in `ci/dependencies.tsv` without a last day: their debts of M3.272 are dropped.** Settled 2026-12-29 by the owner (dictated in the chat, 13:36-13:45; D-20261229-1348-7): "Sonst sind sie aber freigegeben" -- the two crates are released without a last day; whether they are taken in as atomos's own is the coordinator's to say. Recorded 2026-12-29 (foldtrainmends; the coordinator's word of 13:4x): both are kept beneath atomos-netlink (decisions 0121 and 0312, in force since 2026-12-25) and read again when their 1.0 is out. The grant is for these two rows of `ci/dependencies.tsv` alone. Owner, 2026-12-29 |
 | Q-726 | **The TPM context's five lines Q-662 excepts from line coverage keep their exception at their new places, 109, 171-173 and 180 of `crates/atomos-cryptography/src/tpm/context.rs`, in `ci/coverage-exceptions.tsv`.** Settled 2026-12-29, 19:40, by the coordinator, as Q-662 leaves further cases of its kind to it after an independent confirmation, continuing Q-662 as Q-695 did: the block tpmemulatorout (roadmap M4.302) put the tests' TPM emulator behind the feature `tpm-emulator`, nine lines above them, and the coordinator found the five lines byte for byte those at 100, 162-164 and 171 of the base (the same checksum). Q-662's exception goes on for these five lines alone under their new numbers, not one line more, and it ends with `tss-esapi` (10-tssbinding, roadmap M3.309, 2027-02-28). |
+| Q-737 | **Open -- may the firewall's owner admit the pods' ports' plugin by its caller's control group?** (the coordinator's; block podbridge's review, finding 2, 2026-12-31; roadmap M21.59, a condition of 1.0; [decision 0450](decisions/0450-atomos-firewall-the-kernel-owner-of-the-packet-filter.md) point 4) |

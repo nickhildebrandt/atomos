@@ -290,6 +290,7 @@ fn boot<'a>(
             ..Beside::default()
         },
         unbroken,
+        measurements: asked.measurements,
         enrolled: made.enrolled,
         memory: asked.memory,
         capture: made.capture,

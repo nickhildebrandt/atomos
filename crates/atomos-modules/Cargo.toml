@@ -214,6 +214,11 @@ atomos-objects = { workspace = true }
 # An app's unit's name, written by the one function every service that
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
+# The table, set and directory of the pods' ports the CNI plugin fills,
+# which the firewall's table of the pods' bridge declares and includes
+# (decision 0148 as amended 2026-12-31): one name each between the module
+# and the plugin.
+atomos-pod-ports-definition = { workspace = true }
 # Where the program that writes the ARC's most reads the share the storage
 # module writes: the place its model names, one name (decision 0367); and
 # how the machine finds a pool's member by its partition's name, held to the

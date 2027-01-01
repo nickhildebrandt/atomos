@@ -149,11 +149,11 @@ fn a_bond_is_named_once_and_bundles_sockets() {
             "bonds.sockets",
             "not a socket",
         ),
-        // A pod's interface's beginning (decision 0309, amended 2026-12-24).
+        // The pods' bridge's name (decision 0148, amended 2026-12-31).
         (
-            "bonds:\n  - name: veth0\n    mode: lacp\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
+            "bonds:\n  - name: cni0\n    mode: lacp\n    sockets: [a4:bb:6d:00:1f:01, a4:bb:6d:00:1f:02]\n",
             "bonds.name",
-            "as a pod's interface's name does",
+            "the bridge a cluster member's pods are on",
         ),
     ] {
         let invalid = expect_invalid(bonds);

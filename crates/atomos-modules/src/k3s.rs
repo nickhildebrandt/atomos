@@ -36,7 +36,10 @@
 //!   kubelet's and the controller manager's `FlexVolume` directory below
 //!   `/var` (`/var/lib/kubelet/volumeplugins`), where a start writes
 //!   (STD-STRUCT-27), its pods told of a resolver file of atomos's own
-//!   ([`PODS_RESOLVER`]), and
+//!   ([`PODS_RESOLVER`]), its pods' network listed by atomos
+//!   ([`PODS_NETWORK`]: k3s's own, and last the plugin that holds each
+//!   pod's port on the pods' bridge to the pod, which `atomos-node
+//!   cluster-join` links where containerd finds it), and
 //!   none of k3s's bundled components -- Traefik, its load balancer, its
 //!   local storage, its metrics, `CoreDNS`, the Helm controller and the
 //!   Gateway API's definitions, a chart of the Helm controller's -- whose
@@ -78,8 +81,8 @@ use std::fmt::Write as _;
 use atomos_config::layers::AGENT_OOM_SCORE_ADJUST;
 use atomos_config::project::{
     CLUSTER_DATA, CLUSTER_RESOLVER, K3S_KUBECONFIG, K3S_PROGRAM, K3S_SETTINGS,
-    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_RESOLVER,
-    PODS_ROOT, SERVICE_RANGE,
+    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SIZE, K3S_VERSION, POD_BRIDGE, POD_PREFIX, POD_RANGE,
+    PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
 use atomos_config::schema::networks::Served;
@@ -94,7 +97,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_node::cluster::{CREDENTIAL, DROP_INS, RUNTIME, TOKEN};
 use atomos_program_manifest::{
@@ -155,6 +158,11 @@ const NODE_PASSWORD: &str = "/etc/rancher/node";
 
 /// The registries it may pull from: none.
 pub const REGISTRIES: &str = "/etc/rancher/k3s/registries.yaml";
+
+/// The configuration list of the pods' network, which k3s is told by
+/// `flannel-cni-conf` and writes as its own for containerd
+/// ([`pods_network`]).
+pub const PODS_NETWORK: &str = "/etc/rancher/k3s/flannel-cni.conflist";
 
 /// What the API server audits.
 pub const AUDIT: &str = "/etc/rancher/k3s/audit-policy.yaml";
@@ -236,6 +244,21 @@ impl Module for K3s {
         &[systemfile::ID, systemd::ID, unbound::ID]
     }
 
+    /// `atomos-pod-ports`, the plugin last in the pods' chain, which
+    /// records each pod's port with its addresses for the firewall's table
+    /// of the pods' bridge (decision 0148 as amended 2026-12-31).
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::POD_PORTS,
+            mode: 0o755,
+        }]
+    }
+
+    /// On a member of a site's cluster, where k3s runs pods.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        config.cluster.is_some()
+    }
+
     fn legacy(&self) -> Option<&dyn Legacy> {
         Some(self)
     }
@@ -287,6 +310,7 @@ impl Legacy for K3s {
             LINKED_DROP_INS,
             NODE_PASSWORD,
             REGISTRIES,
+            PODS_NETWORK,
             AUDIT,
             ADMISSION,
             POLICY,
@@ -341,6 +365,16 @@ impl Legacy for K3s {
                 },
             )?;
         }
+        // JSON, which has no comments: no header of the build's.
+        systemfile::install_value(
+            build.image,
+            &SystemFile {
+                path: PODS_NETWORK.to_owned(),
+                contents: pods_network(),
+                because: "the pods' network, each pod's port held to its pod (decision 0148)"
+                    .to_owned(),
+            },
+        )?;
         if let Some(address) = step.inputs.get(PODS_ASK) {
             unbound::answer_pods(
                 build,
@@ -496,10 +530,7 @@ fn authorities() -> systemd::Service {
 /// the authorities and starts after them: with its token, or not at all --
 /// where they could not be laid down, its start fails as a dependency's,
 /// said, and nothing starts it again by itself; and a stop or a start again
-/// of theirs is one of k3s's as well (systemd.unit(5), `Requires=`). Once
-/// started, the addresses its pods send from -- the member's subnet, as
-/// flannel says it -- are written and loaded into the firewall's set
-/// ([`atomos_node::pods`]); a start that cannot is a failed one.
+/// of theirs is one of k3s's as well (systemd.unit(5), `Requires=`).
 ///
 /// Wanted by `multi-user.target` and waited for by nothing of the
 /// machine's start: its start ends once its cluster answers, which takes as
@@ -524,19 +555,6 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
         restart: Restart::Recovering(RECOVERY),
         user: User::Root(Root::ContainerHost),
         start_before: vec![joining],
-        start_after: vec![
-            vec![
-                PROGRAM.to_owned(),
-                "cluster-pods".to_owned(),
-                POD_RANGE.to_owned(),
-                atomos_node::pods::WAIT_SECONDS.to_string(),
-            ],
-            vec![
-                crate::threats::NFT.to_owned(),
-                "-f".to_owned(),
-                atomos_node::pods::FILE.to_owned(),
-            ],
-        ],
         // Its start ends once its cluster answers (decision 0148).
         start_patience: Some(Patience::ItsReadiness),
         // A file for every container's every socket and log it holds open,
@@ -605,6 +623,7 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          service-cidr: {SERVICE_RANGE}\n\
          cluster-dns: {CLUSTER_RESOLVER}\n\
          resolv-conf: {PODS_RESOLVER}\n\
+         flannel-cni-conf: {PODS_NETWORK}\n\
          token-file: {TOKEN}\n\
          write-kubeconfig: {K3S_KUBECONFIG}\n\
          write-kubeconfig-mode: \"0600\"\n\
@@ -644,6 +663,55 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          \x20 - oom-score-adj={AGENT_OOM_SCORE_ADJUST}\n"
     );
     out
+}
+
+/// The configuration list of the pods' network ([`PODS_NETWORK`]): k3s's
+/// own as it writes it where it is told none -- flannel, which delegates
+/// each pod's interface to the bridge plugin on [`POD_BRIDGE`], then
+/// portmap and bandwidth (measured on k3s v1.37.4+k3s1, the lab of
+/// attack-r26) -- in version 1.1.0 of CNI, which each of them speaks and
+/// which brings the runtime's collection of what it no longer holds
+/// (`GC`), and the plugin that holds each pod's port on the bridge to the
+/// pod's own hardware and IPv4 address last, after every plugin that makes
+/// or changes its interface (decision 0148 as amended 2026-12-31).
+#[must_use]
+pub fn pods_network() -> String {
+    // Written whole, as the browser's policy is: two names of atomos's own
+    // in it, each a JSON string as it stands.
+    let plugin = atomos_pod_ports_definition::PLUGIN;
+    format!(
+        "{{
+  \"name\": \"cbr0\",
+  \"cniVersion\": \"1.1.0\",
+  \"plugins\": [
+    {{
+      \"type\": \"flannel\",
+      \"delegate\": {{
+        \"hairpinMode\": true,
+        \"forceAddress\": true,
+        \"isDefaultGateway\": true
+      }}
+    }},
+    {{
+      \"type\": \"portmap\",
+      \"capabilities\": {{
+        \"portMappings\": true
+      }}
+    }},
+    {{
+      \"type\": \"bandwidth\",
+      \"capabilities\": {{
+        \"bandwidth\": true
+      }}
+    }},
+    {{
+      \"type\": \"{plugin}\",
+      \"bridge\": \"{POD_BRIDGE}\"
+    }}
+  ]
+}}
+"
+    )
 }
 
 /// The resolver file the kubelet tells the pods of ([`PODS_RESOLVER`]):

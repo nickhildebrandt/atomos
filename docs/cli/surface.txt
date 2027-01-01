@@ -309,6 +309,7 @@ atomos test
     --coverage
     --leave-out <WHAT>...
     --unbroken <CLAIMS>...
+    --measure <WHAT>...  one of reconnects
     --vault <VAULT>
     --keys <KEYS>
     --field-version

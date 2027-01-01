@@ -6,14 +6,16 @@
 //! [`super::batch`] and read back from a dump.
 //!
 //! **A key is a sequence of fields** ([`Field`]): an IPv4 or IPv6 address,
-//! a hardware address, a port. One field is its own length; a key of
+//! a hardware address, a port, an interface's name. One field is its own
+//! length; a key of
 //! several (nft's concatenation, `ipv4_addr . inet_service`) gives each
 //! field a whole number of the kernel's 32-bit registers, its value first
 //! and nought after it, as `nft_set_desc_concat` and nft's `concat` write
 //! them. The kernel stores the key's type for its readers and never
 //! interprets it: nft's numbers (`TYPE_IPADDR` and the like, six bits a
 //! field, the first field highest) are written, so that `nft list` names
-//! each field as atomos declared it.
+//! each field as atomos declared it. A field's value is read from its text
+//! by one reader ([`Field::read`]), whoever hands the text.
 //!
 //! **An interval set holds ranges** as the kernel's interval sets do: a
 //! range's first value as an element, and the value after its last as an
@@ -102,6 +104,10 @@ const MOST_FIELDS: usize = 5;
 /// The bits nft gives one field of a concatenation's type (`TYPE_BITS`).
 const TYPE_BITS: u32 = 6;
 
+/// The bytes the kernel holds an interface's name in, its NUL among them
+/// (`IFNAMSIZ`).
+pub const IFNAME_LENGTH: usize = 16;
+
 /// A field of a set's key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Field {
@@ -113,9 +119,22 @@ pub enum Field {
     Ether,
     /// A transport protocol's port, nft's `inet_service`.
     Port,
+    /// An interface's name, nft's `ifname`: what `meta iifname` and
+    /// `oifname` compare, the name's bytes and NULs after them to
+    /// [`IFNAME_LENGTH`].
+    Ifname,
 }
 
 impl Field {
+    /// Every field, in the order they are declared.
+    pub const ALL: [Self; 5] = [
+        Self::Ipv4,
+        Self::Ipv6,
+        Self::Ether,
+        Self::Port,
+        Self::Ifname,
+    ];
+
     /// Its word in nft's language.
     #[must_use]
     pub fn word(self) -> &'static str {
@@ -124,6 +143,7 @@ impl Field {
             Self::Ipv6 => "ipv6_addr",
             Self::Ether => "ether_addr",
             Self::Port => "inet_service",
+            Self::Ifname => "ifname",
         }
     }
 
@@ -132,7 +152,7 @@ impl Field {
     pub fn length(self) -> usize {
         match self {
             Self::Ipv4 => 4,
-            Self::Ipv6 => 16,
+            Self::Ipv6 | Self::Ifname => 16,
             Self::Ether => 6,
             Self::Port => 2,
         }
@@ -146,7 +166,30 @@ impl Field {
             Self::Ipv6 => 8,
             Self::Ether => 9,
             Self::Port => 13,
+            Self::Ifname => 41,
         }
+    }
+
+    /// Its value that `text` says: an IPv4 or IPv6 address as the standard
+    /// library reads one -- dotted decimal without leading noughts, RFC
+    /// 5952's forms and every other RFC 4291 allows --; a hardware address
+    /// as six pairs of hexadecimal digits of either case joined by colons;
+    /// a port as decimal digits with no sign and no leading nought, at most
+    /// 65535; an interface's name as between 1 and 15 bytes, none a NUL --
+    /// what the kernel's `IFNAMSIZ` holds with its NUL.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Text`] for a text that is no value of the field.
+    pub fn read(self, text: &str) -> Result<Value, Refusal> {
+        match self {
+            Self::Ipv4 => text.parse::<Ipv4Addr>().ok().map(Value::Ipv4),
+            Self::Ipv6 => text.parse::<Ipv6Addr>().ok().map(Value::Ipv6),
+            Self::Ether => hardware(text).map(Value::Ether),
+            Self::Port => port(text).map(Value::Port),
+            Self::Ifname => interface(text.as_bytes()).map(|name| Value::Ifname(Ifname(name))),
+        }
+        .ok_or(Refusal::Text)
     }
 
     /// Its value of `bytes`, which are its length.
@@ -156,8 +199,47 @@ impl Field {
             Self::Ipv6 => Value::Ipv6(Ipv6Addr::from(<[u8; 16]>::try_from(bytes).ok()?)),
             Self::Ether => Value::Ether(<[u8; 6]>::try_from(bytes).ok()?),
             Self::Port => Value::Port(u16::from_be_bytes(<[u8; 2]>::try_from(bytes).ok()?)),
+            Self::Ifname => {
+                let held = <[u8; IFNAME_LENGTH]>::try_from(bytes).ok()?;
+                let name = held.split(|byte| *byte == 0).next().unwrap_or_default();
+                // The name, then NULs alone: the form `interface` writes.
+                Value::Ifname(Ifname(interface(name).filter(|read| *read == held)?))
+            }
         })
     }
+}
+
+/// A hardware address of six pairs of hexadecimal digits joined by colons.
+fn hardware(text: &str) -> Option<[u8; 6]> {
+    let mut address = [0; 6];
+    let mut pairs = text.split(':');
+    for byte in &mut address {
+        let pair = pairs.next()?;
+        if pair.len() != 2 || !pair.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+            return None;
+        }
+        *byte = u8::from_str_radix(pair, 16).ok()?;
+    }
+    pairs.next().is_none().then_some(address)
+}
+
+/// A port of decimal digits, with no sign and no leading nought.
+fn port(text: &str) -> Option<u16> {
+    let digits = text.bytes().all(|digit| digit.is_ascii_digit());
+    let leading = text.len() > 1 && text.starts_with('0');
+    (digits && !leading).then(|| text.parse().ok()).flatten()
+}
+
+/// An interface's `name` as the kernel holds it: its bytes and NULs after
+/// them to [`IFNAME_LENGTH`]; none for a name empty, of more than 15
+/// bytes, or holding a NUL.
+fn interface(name: &[u8]) -> Option<[u8; IFNAME_LENGTH]> {
+    if name.is_empty() || name.len() >= IFNAME_LENGTH || name.contains(&0) {
+        return None;
+    }
+    let mut held = [0; IFNAME_LENGTH];
+    held[..name.len()].copy_from_slice(name);
+    Some(held)
 }
 
 /// The value of one field.
@@ -171,6 +253,23 @@ pub enum Value {
     Ether([u8; 6]),
     /// A port.
     Port(u16),
+    /// An interface's name.
+    Ifname(Ifname),
+}
+
+/// An interface's name as the kernel holds it: between 1 and 15 bytes,
+/// none a NUL, and NULs after them to [`IFNAME_LENGTH`]. It is made only by
+/// [`Field::read`] and read back only from such bytes, so that no other
+/// form is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Ifname([u8; IFNAME_LENGTH]);
+
+impl Ifname {
+    /// The name's bytes, the NULs after them left out.
+    #[must_use]
+    pub fn name(&self) -> &[u8] {
+        self.0.split(|byte| *byte == 0).next().unwrap_or_default()
+    }
 }
 
 impl Value {
@@ -182,6 +281,7 @@ impl Value {
             Self::Ipv6(_) => Field::Ipv6,
             Self::Ether(_) => Field::Ether,
             Self::Port(_) => Field::Port,
+            Self::Ifname(_) => Field::Ifname,
         }
     }
 
@@ -192,6 +292,7 @@ impl Value {
             Self::Ipv6(address) => address.octets().to_vec(),
             Self::Ether(address) => address.to_vec(),
             Self::Port(port) => port.to_be_bytes().to_vec(),
+            Self::Ifname(name) => name.0.to_vec(),
         }
     }
 }
@@ -217,6 +318,9 @@ pub enum Refusal {
     /// A set's name empty, longer than 255 bytes or holding a NUL.
     #[error("a set's name has between 1 and 255 bytes and no NUL")]
     Name,
+    /// A text that is no value of its field.
+    #[error("the text is no value of its field")]
+    Text,
 }
 
 /// A set's key: its fields, in order.
@@ -633,7 +737,7 @@ fn request(table: &TableName, writer: Writer) -> Vec<u8> {
 fn key_of(mut number: u32, length: u32) -> Option<Key> {
     let mut fields = Vec::new();
     while number != 0 {
-        let field = [Field::Ipv4, Field::Ipv6, Field::Ether, Field::Port]
+        let field = Field::ALL
             .into_iter()
             .find(|field| field.type_number() == number & ((1 << TYPE_BITS) - 1))?;
         fields.insert(0, field);
@@ -1043,6 +1147,125 @@ mod tests {
         assert_eq!(
             words,
             ["ipv4_addr", "ipv6_addr", "ether_addr", "inet_service"]
+        );
+    }
+
+    /// Verifies: REQ-NETLINK-47. Technique: partition. Oracle: specification.
+    /// Decided by: nft's `ifname` (`TYPE_IFNAME`, 41) and `IFNAMSIZ`. A key of
+    /// a port's name, a hardware address and an IPv4 address -- the pods'
+    /// bridge's -- gives the name its sixteen bytes, NUL-padded, the hardware
+    /// address two registers, the address one: 28 bytes, of nft's number for
+    /// the three; and its bytes read back as its values.
+    #[test]
+    fn an_interface_s_name_is_sixteen_bytes_padded_with_nul_in_a_key() {
+        let key = Key::new(vec![Field::Ifname, Field::Ether, Field::Ipv4]).expect("a key");
+        assert_eq!(key.length(), 28);
+        assert_eq!(key.type_number(), (41 << 12) | (9 << 6) | 7);
+        assert_eq!(key_of(key.type_number(), 28), Some(key.clone()));
+        assert_eq!(Key::of(Field::Ifname).length(), 16);
+        assert_eq!(Field::Ifname.word(), "ifname");
+        let port = Field::Ifname.read("veth59fa7aa1").expect("a name");
+        let values = [
+            port,
+            Value::Ether([0xc2, 0x0b, 0x28, 0x57, 0x6a, 0x8f]),
+            Value::Ipv4(Ipv4Addr::new(10, 42, 0, 2)),
+        ];
+        let bytes = key.bytes(&values).expect("its fields");
+        assert_eq!(&bytes[..12], b"veth59fa7aa1");
+        assert_eq!(&bytes[12..16], [0; 4]);
+        assert_eq!(&bytes[16..24], [0xc2, 0x0b, 0x28, 0x57, 0x6a, 0x8f, 0, 0]);
+        assert_eq!(&bytes[24..], [10, 42, 0, 2]);
+        assert_eq!(key.values(&bytes), Some(values.to_vec()));
+        assert!(
+            matches!(&port, Value::Ifname(name) if name.name() == b"veth59fa7aa1"),
+            "{port:?}"
+        );
+        assert_eq!(port.field(), Field::Ifname);
+        // Sixteen bytes that are no name the kernel holds -- none at all,
+        // no NUL, a byte after the NUL -- read as no value.
+        let name_key = Key::of(Field::Ifname);
+        assert_eq!(name_key.values(&[0; 16]), None);
+        assert_eq!(name_key.values(&[b'a'; 16]), None);
+        let mut after = [0; 16];
+        after[0] = b'a';
+        after[5] = b'b';
+        assert_eq!(name_key.values(&after), None);
+        let mut longest = [b'e'; 16];
+        longest[15] = 0;
+        assert!(name_key.values(&longest).is_some());
+    }
+
+    /// Verifies: REQ-NETLINK-47. Technique: boundary. Oracle: specification.
+    /// Decided by: each field's text. Each field's text is read by its one
+    /// form: an address as the standard library reads one; a port decimal
+    /// digits with no sign and no leading nought, up to 65535; a hardware
+    /// address six pairs of hexadecimal digits of either case joined by colons;
+    /// an interface's name between 1 and 15 bytes without a NUL.
+    #[test]
+    fn a_field_s_text_is_read_by_its_one_form() {
+        let read = |field: Field, text: &str| field.read(text).ok();
+        assert_eq!(
+            read(Field::Ipv4, "192.0.2.7"),
+            Some(Value::Ipv4(Ipv4Addr::new(192, 0, 2, 7)))
+        );
+        assert_eq!(read(Field::Ipv4, "192.0.2.07"), None);
+        assert_eq!(read(Field::Ipv4, "10.42.0.2/24"), None);
+        assert_eq!(
+            read(Field::Ipv6, "2001:db8::1"),
+            Some(Value::Ipv6(Ipv6Addr::new(0x2001, 0xdb8, 0, 0, 0, 0, 0, 1)))
+        );
+        assert_eq!(read(Field::Ipv6, "192.0.2.7"), None);
+        for (text, port) in [
+            ("0", Some(0)),
+            ("443", Some(443)),
+            ("65535", Some(65535)),
+            ("65536", None),
+            ("0443", None),
+            ("+443", None),
+            ("-1", None),
+            ("", None),
+            ("4 43", None),
+        ] {
+            assert_eq!(read(Field::Port, text), port.map(Value::Port), "{text:?}");
+        }
+        for (text, hardware) in [
+            ("02:00:5e:10:00:01", Some([2, 0, 0x5e, 0x10, 0, 1])),
+            ("02:00:5E:10:00:01", Some([2, 0, 0x5e, 0x10, 0, 1])),
+            ("02:00:5e:10:00", None),
+            ("02:00:5e:10:00:01:02", None),
+            ("2:00:5e:10:00:01", None),
+            ("02-00-5e-10-00-01", None),
+            ("0g:00:5e:10:00:01", None),
+            ("+2:00:5e:10:00:01", None),
+        ] {
+            assert_eq!(
+                read(Field::Ether, text),
+                hardware.map(Value::Ether),
+                "{text:?}"
+            );
+        }
+        for (text, held) in [
+            ("eth0", true),
+            ("cni0", true),
+            ("abcdefghijklmno", true),
+            ("abcdefghijklmnop", false),
+            ("", false),
+            ("eth\u{0}0", false),
+        ] {
+            assert_eq!(read(Field::Ifname, text).is_some(), held, "{text:?}");
+        }
+        assert_eq!(Field::Ipv4.read("nothing"), Err(Refusal::Text));
+        assert_ne!(Refusal::Text.to_string(), "");
+        let words = Field::ALL.map(Field::word);
+        assert_eq!(
+            words,
+            [
+                "ipv4_addr",
+                "ipv6_addr",
+                "ether_addr",
+                "inet_service",
+                "ifname"
+            ]
         );
     }
 

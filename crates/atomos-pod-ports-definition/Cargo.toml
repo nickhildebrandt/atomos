@@ -1,0 +1,33 @@
+[package]
+name = "atomos-pod-ports-definition"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The pods' bridge's binding, defined once (roadmap M5.157), as the firewall and k3s modules and the plugin share it: the table of the bridge's family and its set each pod's port is held to its pod's hardware and IPv4 address in, the directory of the files that put each element back at every load of the ruleset and their suffix, the plugin's name and place, and the one line of nft that adds an element -- data and one pure function"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A hardware address written as two digits a byte, by the one encoder
+# (decision 0053).
+atomos-hexadecimal = { workspace = true }
+# Where the plugin lies, from atomos's one table of programs (decision
+# 0264).
+atomos-programs = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any hardware and IPv4 address written as texts that read back (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

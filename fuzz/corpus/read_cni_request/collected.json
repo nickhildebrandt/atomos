@@ -1,0 +1,1 @@
+{"cniVersion": "1.1.0", "name": "cbr0", "type": "atomos-pod-ports", "bridge": "cni0", "cni.dev/valid-attachments": [{"containerID": "4f1c0e9a", "ifname": "eth0"}, {"containerID": "77ab01c2", "ifname": "eth0"}]}

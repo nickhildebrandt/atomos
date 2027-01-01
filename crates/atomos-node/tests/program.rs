@@ -41,11 +41,6 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
         &["cluster-join"],
         &["cluster-join", "leader"],
         &["cluster-join", "member", "nowhere"],
-        &["cluster-pods"],
-        &["cluster-pods", "10.42.0.0/16"],
-        &["cluster-pods", "10.42.0.0", "0"],
-        &["cluster-pods", "10.42.0.0/16", "soon"],
-        &["cluster-pods", "10.42.0.0/16", "0", "more"],
     ] {
         let out = run(arguments);
         assert_eq!(out.status.code(), Some(2), "{arguments:?}");
@@ -53,7 +48,7 @@ fn the_program_asked_anything_else_says_how_it_is_run() {
             String::from_utf8_lossy(&out.stderr),
             "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
              observe-overlap | cluster-authorities | cluster-join \
-             founder|member <address>... | cluster-pods <range> <seconds>\n"
+             founder|member <address>...\n"
         );
     }
 }
@@ -86,14 +81,6 @@ fn the_cluster_s_commands_outside_a_member_do_nothing_and_say_why() {
     assert!(
         said.starts_with("<3>atomos-node: the cluster's token, /run/atomos-k3s/token, "),
         "{said}"
-    );
-    // No subnet flannel wrote, given no time to: nothing laid, and said.
-    let out = run(&["cluster-pods", "10.42.0.0/16", "0"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-node: /run/flannel/subnet.env was not written within 0 s: k3s's flannel \
-         gives it once the member's node has a subnet\n"
     );
 }
 

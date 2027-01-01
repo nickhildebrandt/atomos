@@ -746,6 +746,26 @@ pub const PICTURE_LOADER: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-pod-ports`, built by `crates/atomos-pod-ports`.
+pub const POD_PORTS: Program = Program {
+    name: "atomos-pod-ports",
+    package: "atomos-pod-ports",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-pod-ports",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    preview: None,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+};
+
 /// `atomos-polkit-agent`, built by `crates/atomos-polkit-agent`.
 pub const POLKIT_AGENT: Program = Program {
     name: "atomos-polkit-agent",
@@ -1305,6 +1325,7 @@ pub const PROGRAMS: &[Program] = &[
     NOTIFICATIONS,
     OPERATIONS,
     PICTURE_LOADER,
+    POD_PORTS,
     POLKIT_AGENT,
     POOLS,
     PORTAL,

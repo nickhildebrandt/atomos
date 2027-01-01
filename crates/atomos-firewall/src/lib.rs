@@ -20,6 +20,10 @@
 //! - [`owner`]: the table taken -- created or adopted, its sets declared
 //!   in the same transaction -- and each admitted change applied as one
 //!   transaction, both read back from the kernel.
+//! - [`socket`]: the netlink socket the owner speaks on, the one sender of
+//!   every writer of the packet filter -- a transaction committed whole or
+//!   refused, a dump read to its end --, which the pods' bridge's plugin
+//!   (`atomos-pod-ports`) writes its set with too.
 //!
 //! The ruleset's chains and rules (M21.57), the feeds' sets and the
 //! connection tracker's settle (M21.58), the program that serves the
@@ -76,3 +80,4 @@
 pub mod admission;
 pub mod declaration;
 pub mod owner;
+pub mod socket;

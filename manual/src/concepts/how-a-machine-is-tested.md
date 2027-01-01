@@ -979,6 +979,20 @@ refused before anything boots: a mistyped id would otherwise leave out
 nothing. The same holds for an `--unbroken` that names no claim the image
 makes, and `--unbroken` beside `--leave-out breaking` is refused.
 
+## Measuring beside the verdict
+
+`--measure` asks the test to measure something beside its verdict, which
+nothing judges; nothing is measured without it. Its one value,
+`reconnects`, is for a member of a cluster: the connections each member
+begins towards the cluster's API servers are counted around the
+disturbances that stop another member and reboot the machine, a restart
+of k3s is made before the reboot, and the test says whether k3s's
+container runtime ever collects a pod network it does not hold. It makes
+those disturbances longer by minutes, and each count is a line of the
+run's output. Its one user is the running of PostgreSQL in a cluster
+(roadmap M5.9), whose pods watch the API servers and reconnect to them;
+if that does not need it, `--measure` goes with it.
+
 ## The machines' consoles
 
 With the environment variable `ATOMOS_TEST_CONSOLES` set to a directory,

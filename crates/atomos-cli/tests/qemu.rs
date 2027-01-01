@@ -377,6 +377,10 @@ mod networks_read;
 // (decision 0338).
 #[path = "qemu/previewed.rs"]
 mod previewed;
+// What a cluster's member's claims said as their breakers took away what
+// they claim (roadmap M11.22, M5.157).
+#[path = "qemu/cluster_broken.rs"]
+mod cluster_broken;
 
 use std::path::Path;
 
@@ -441,6 +445,9 @@ use acceptance::slots::{after_the_last, on_the_esp, on_the_esp_making};
 use acceptance::threats::{refused_and_let_through, step_taken};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
 use acceptance::vm::changed_in_its_project;
+use cluster_broken::{
+    the_grant_was_lost_where_systemd_applied_the_scope, the_pods_were_held_by_what_was_broken,
+};
 use common::fixtures::edited;
 
 /// The parts the gateway the prober asks runs, each of which its readout
@@ -2764,27 +2771,6 @@ fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
     }
 }
 
-/// The device claim, in `said`'s round of claims broken, failed under
-/// systemd's driver because the grant was lost when systemd applied the
-/// container's scope again -- not at the driver's change, the container's
-/// start or k3s's readiness: the claim prints why it failed, alone, after
-/// its one-line command (roadmap M11.22).
-fn the_grant_was_lost_where_systemd_applied_the_scope(said: &str) {
-    let broken = said
-        .split_once("each said as it is broken")
-        .map_or("", |(_, broken)| broken);
-    let granted = broken
-        .lines()
-        .find(|line| line.contains("\u{2713} k3s:granted_devices ["))
-        .unwrap_or_default();
-    assert!(
-        granted.contains(
-            "exited with exit status: 1: the grant was lost after a property of its own unit set"
-        ),
-        "{granted}"
-    );
-}
-
 #[test]
 fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone() {
     // M5.1 (decision 0148): three servers of one site, each a member of the
@@ -2799,8 +2785,14 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // restart of k3s the breakers make and after the reboot -- no
     // namespace labelled below the restricted standard, no object written
     // by hand into a workload's namespace (M5.88), a workload's autoscaler
-    // holding its copies within its bounds (M5.272), its pods held to its
-    // own subnet, its kubelet telling them of atomos's resolver file --
+    // holding its copies within its bounds (M5.272), each frame of a pod's
+    // port on the pods' bridge held to the pod -- pods made by k3s's own
+    // chain of CNI plugins, with no image, each forged source, ARP reply,
+    // borrowed hardware address and priority tag dropped at the bridge, the
+    // pods' own traffic passing, also after nftables.service reloads
+    // -- and its own connections to another member's API server all made
+    // under one pod's flood of it (roadmap M5.157), its kubelet telling
+    // them of atomos's resolver file --
     // naming nobody, as the member asks nobody -- never one k3s's agent
     // writes (roadmap M5.245), a device granted to a container as KubeVirt
     // grants a hotplugged volume kept through what makes systemd apply its
@@ -2848,7 +2840,13 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // delayed and lossy, which the gateway's test does to a wired machine,
     // and the catalogue of exhaustion attacks, which the flagship's tests
     // ask once for every image -- each a round of every claim again, k3s's
-    // among them, past the time a member's test is given.
+    // among them, past the time a member's test is given. The reconnects
+    // are not measured: `"--measure", "reconnects"` added here asks for
+    // them -- the SYNs to and from the API servers counted on it around
+    // the founder's pause and on every member around a restart of k3s and
+    // the reboot, a pod containerd does not hold read after that -- noted
+    // in the run's log and judged by nothing (docs/boot/testd.md,
+    // `reconnects` and `stale`).
     let arguments = [
         "--yes",
         "--leave-out",
@@ -2880,14 +2878,16 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     every_claim_of_the_member_held(&said);
     // Each claim of the running cluster broken -- k3s stopped, the labels'
     // or the workload objects' policy bound to warn alone, the autoscaler's
-    // scale refused, the pods' set emptied, the kubelet started without
+    // scale refused, the pods' bridge's drops emptied, the pods' share taken
+    // out of the firewall, the kubelet started without
     // atomos's resolver file, k3s put back on systemd's driver, the
     // authorities' credential one the keyring gives nothing for (k3s's start
     // refused at once and never tried again), or k3s's default dependencies
     // given back (a target that wants it waiting for its readiness) -- asked
     // failing, and mended: k3s started again, from etcd's data, the policy
-    // bound to refuse or taken away, the set loaded again, the configuration
-    // put back, k3s on its own driver again, or the drop-in taken away.
+    // bound to refuse or taken away, the bridge's table loaded again, atomos's
+    // table put back, the configuration put back, k3s on its own driver
+    // again, or the drop-in taken away.
     broken_and_mended(
         &said,
         &[
@@ -2904,12 +2904,14 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:pod_security_labels",
             "k3s:workload_objects",
             "k3s:workload_bounds",
-            "k3s:pod_sources",
+            "k3s:pod_ports",
+            "k3s:pods_share",
             "k3s:pods_resolver",
             "k3s:granted_devices",
         ],
     );
     the_grant_was_lost_where_systemd_applied_the_scope(&said);
+    the_pods_were_held_by_what_was_broken(&said);
     // Started again with both other members stopped (decision 0148,
     // amended 2026-12-27): its start reaches its own targets and holds
     // every claim but its cluster's, left and said, while k3s waits; k3s

@@ -737,6 +737,11 @@ impl Running {
         self.hypervisor(|qmp| monitor::cable(qmp, &format!("card{index}"), plugged))
     }
 
+    /// Its name, as the project names the machine.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// Press its reset button: started again at once, nothing shut down.
     ///
     /// # Errors

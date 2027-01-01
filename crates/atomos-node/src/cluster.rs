@@ -38,6 +38,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_pod_ports_definition::{PLUGIN, PROGRAM};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::authority::{Cluster, ClusterFile};
 
@@ -105,6 +106,13 @@ pub const WORKLOAD_OBJECTS: &str = "/etc/rancher/k3s/workload-objects.yaml";
 /// Below [`DATA`], where that policy is laid for k3s to apply at its
 /// start: among the manifests its deploy controller applies.
 pub const WORKLOAD_OBJECTS_MANIFEST: &str = "server/manifests/atomos-workload-objects.yaml";
+
+/// Below [`DATA`], where containerd finds the plugins that give a pod its
+/// network (k3s v1.37.4+k3s1 writes it as containerd's `bin_dirs`): k3s
+/// lays a link to each of its own there at every start and leaves every
+/// other link as it is (the lab of the block podbridge, 2026-12-31: one of
+/// another's kept through k3s's start, stop and start again).
+pub const PLUGINS: &str = "data/cni";
 
 /// The credential the keyring gives the authorities' unit: the cluster's
 /// entry of the project's vault.
@@ -435,6 +443,7 @@ pub fn join(
         policy,
         workloads,
         workload_objects,
+        plugin,
     } = *places;
     if !token.is_file() {
         return Err(Error::NoToken {
@@ -468,8 +477,25 @@ pub fn join(
         }
         written(path, &contents, 0o600)?;
     }
+    linked(&data.join(PLUGINS), PLUGIN, plugin)?;
     crate::supervised::enabled(cgroups)?;
     Ok(joining)
+}
+
+/// The link `name` in `directory` to `program`, laid at every start where it
+/// is not there or names another, as k3s lays its own beside it; anything
+/// else of that name -- a file, a directory -- is refused rather than taken
+/// away.
+fn linked(directory: &Path, name: &str, program: &Path) -> Result<(), Error> {
+    made(directory)?;
+    let link = directory.join(name);
+    match std::fs::read_link(&link) {
+        Ok(named) if named == program => return Ok(()),
+        Ok(_) => std::fs::remove_file(&link).map_err(failed("removing", &link))?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(failed("reading the link", &link)(error)),
+    }
+    std::os::unix::fs::symlink(program, &link).map_err(failed("linking", &link))
 }
 
 /// Where `atomos-node cluster-join` reads and writes.
@@ -498,6 +524,9 @@ pub struct Places<'a> {
     /// The policy of a workload's objects the image ships
     /// ([`WORKLOAD_OBJECTS`]).
     pub workload_objects: &'a Path,
+    /// The pods' ports' plugin's program, which its link in [`PLUGINS`]
+    /// names ([`PROGRAM`]).
+    pub plugin: &'a Path,
 }
 
 impl Places<'static> {
@@ -515,6 +544,7 @@ impl Places<'static> {
             policy: Path::new(POLICY),
             workloads: Path::new(WORKLOADS),
             workload_objects: Path::new(WORKLOAD_OBJECTS),
+            plugin: Path::new(PROGRAM),
         }
     }
 }
@@ -595,12 +625,13 @@ mod tests {
     use std::path::Path;
     use std::time::SystemTime;
 
+    use atomos_pod_ports_definition::{PLUGIN, PROGRAM};
     use atomos_syscall_process::replacement::{Step, injected};
     use atomos_vault::authority::{Cluster, ClusterFile};
 
     use super::{
         Error, Joining, KERNEL, Laid, Places, Told, authorities, join, joined, joining, lay_down,
-        told,
+        linked, told,
     };
 
     fn scratch() -> tempfile::TempDir {
@@ -725,6 +756,7 @@ mod tests {
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
+            plugin: Path::new(PROGRAM),
         };
         let founder = Told {
             founder: true,
@@ -1057,6 +1089,7 @@ mod tests {
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
+            plugin: Path::new(PROGRAM),
         };
         // Each refused, and said, before k3s starts.
         let blocked = directory.path().join("run-file");
@@ -1138,6 +1171,51 @@ mod tests {
             .expect("written")
     }
 
+    /// Verifies: M5.157. Technique: state-transition. Oracle: specification.
+    /// Inputs: nothing there, a link to another program, a link to this one, a
+    /// file.
+    ///
+    /// The plugin's link in k3s's directory of CNI programs is laid where
+    /// nothing is, laid anew over one naming another program, kept where it
+    /// names this one, and never laid over a file.
+    #[test]
+    fn the_plugin_s_link_is_laid_anew_kept_and_never_over_a_file() {
+        let directory = scratch();
+        let plugins = directory.path().join("data/cni");
+        let plugin = plugins.join(PLUGIN);
+        // Laid where nothing is, its directory made.
+        linked(&plugins, PLUGIN, Path::new(PROGRAM)).expect("linked");
+        assert_eq!(
+            std::fs::read_link(&plugin).expect("linked"),
+            Path::new(PROGRAM)
+        );
+        // One naming another program is laid anew; one naming this one is
+        // kept.
+        std::fs::remove_file(&plugin).expect("removed");
+        std::os::unix::fs::symlink("/usr/lib/atomos/another", &plugin).expect("linked");
+        linked(&plugins, PLUGIN, Path::new(PROGRAM)).expect("linked");
+        assert_eq!(
+            std::fs::read_link(&plugin).expect("linked"),
+            Path::new(PROGRAM)
+        );
+        linked(&plugins, PLUGIN, Path::new(PROGRAM)).expect("linked");
+        assert_eq!(
+            std::fs::read_link(&plugin).expect("linked"),
+            Path::new(PROGRAM)
+        );
+        // A file of the plugin's name in its place is refused, and kept.
+        std::fs::remove_file(&plugin).expect("removed");
+        std::fs::write(&plugin, "a file").expect("written");
+        let refused = linked(&plugins, PLUGIN, Path::new(PROGRAM)).expect_err("refused");
+        assert!(
+            atomos_error::said(&refused)
+                .starts_with(&format!("reading the link {}", plugin.display())),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(std::fs::read_to_string(&plugin).expect("kept"), "a file");
+    }
+
     #[test]
     fn joining_asks_with_the_servers_authority_and_writes_the_drop_in() {
         let directory = scratch();
@@ -1167,6 +1245,7 @@ mod tests {
             policy: &policy,
             workloads: &workloads,
             workload_objects: &workload_objects,
+            plugin: Path::new(PROGRAM),
         };
         // Before the authorities' unit laid the token down: k3s does not
         // start, and is started again until it has.
@@ -1235,6 +1314,13 @@ mod tests {
         assert_eq!(
             enabled_below(cgroups.path(), crate::supervised::GROUP),
             "+cpu +memory +pids"
+        );
+        // And the pods' ports' plugin linked where containerd finds k3s's
+        // own ([`the_plugin_s_link_is_laid_anew_kept_and_never_over_a_file`]).
+        let plugin = data.join(super::PLUGINS).join(PLUGIN);
+        assert_eq!(
+            std::fs::read_link(&plugin).expect("linked"),
+            Path::new(PROGRAM)
         );
         // Nobody answers, and it does not found: nothing written.
         std::fs::remove_file(&joined).expect("removed");

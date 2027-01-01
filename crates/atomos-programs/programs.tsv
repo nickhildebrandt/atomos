@@ -41,6 +41,7 @@ atomos-node-health	atomos-node-health	usr/lib/atomos	release	beside
 atomos-notifications	atomos-notifications	usr/lib/atomos	release	none
 atomos-operations	atomos-operations	usr/lib/atomos	release	desktop
 atomos-picture-loader	atomos-picture-loader	usr/libexec/atomos	release	desktop
+atomos-pod-ports	atomos-pod-ports	usr/lib/atomos	release	beside
 atomos-polkit-agent	atomos-polkit-agent	usr/lib/atomos	release	none
 atomos-pools	atomos-pools	usr/lib/atomos	release	beside
 atomos-portal	atomos-portal	usr/lib/atomos	release	none

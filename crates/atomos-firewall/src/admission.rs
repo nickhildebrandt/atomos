@@ -8,20 +8,21 @@
 //! field, each timeout one the set takes -- and made the kernel's elements
 //! ([`Admitted`]). Nothing reaches the kernel that was not admitted.
 //!
-//! **The texts of the values.** An IPv4 or IPv6 address as the standard
-//! library reads one -- dotted decimal without leading zeros, RFC 5952's
-//! forms and every other RFC 4291 allows --; a hardware address as six
-//! pairs of hexadecimal digits joined by colons; a port as decimal digits
-//! with no sign and no leading nought, at most 65535. A timeout is between
-//! one second and [`LONGEST_TIMEOUT`], and only in a set that takes
-//! timeouts.
+//! **The texts of the values** are read by the one reader of a field's
+//! text ([`atomos_netlink::nftables::sets::Field::read`]): an IPv4 or IPv6
+//! address as the standard library reads one -- dotted decimal without
+//! leading zeros, RFC 5952's forms and every other RFC 4291 allows --; a
+//! hardware address as six pairs of hexadecimal digits joined by colons; a
+//! port as decimal digits with no sign and no leading nought, at most
+//! 65535; an interface's name as between 1 and 15 bytes, none a NUL. A
+//! timeout is between one second and [`LONGEST_TIMEOUT`], and only in a set
+//! that takes timeouts.
 
-use std::net::{Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
 use atomos_firewall_interface::call::{self, Change};
 use atomos_firewall_interface::reply::Refusal;
-use atomos_netlink::nftables::sets::{Element, Field, Key, Value};
+use atomos_netlink::nftables::sets::{Element, Key, Value};
 
 use crate::declaration::Declaration;
 
@@ -150,39 +151,8 @@ fn values(key: &Key, texts: &[String]) -> Result<Vec<Value>, usize> {
         .iter()
         .zip(texts)
         .enumerate()
-        .map(|(place, (field, text))| value(*field, text).ok_or(place))
+        .map(|(place, (field, text))| field.read(text).map_err(|_| place))
         .collect()
-}
-
-/// The value of `field` that `text` says.
-fn value(field: Field, text: &str) -> Option<Value> {
-    match field {
-        Field::Ipv4 => text.parse::<Ipv4Addr>().ok().map(Value::Ipv4),
-        Field::Ipv6 => text.parse::<Ipv6Addr>().ok().map(Value::Ipv6),
-        Field::Ether => hardware(text).map(Value::Ether),
-        Field::Port => port(text).map(Value::Port),
-    }
-}
-
-/// A hardware address of six pairs of hexadecimal digits joined by colons.
-fn hardware(text: &str) -> Option<[u8; 6]> {
-    let mut address = [0; 6];
-    let mut pairs = text.split(':');
-    for byte in &mut address {
-        let pair = pairs.next()?;
-        if pair.len() != 2 || !pair.bytes().all(|digit| digit.is_ascii_hexdigit()) {
-            return None;
-        }
-        *byte = u8::from_str_radix(pair, 16).ok()?;
-    }
-    pairs.next().is_none().then_some(address)
-}
-
-/// A port of decimal digits, with no sign and no leading nought.
-fn port(text: &str) -> Option<u16> {
-    let digits = text.bytes().all(|digit| digit.is_ascii_digit());
-    let leading = text.len() > 1 && text.starts_with('0');
-    (digits && !leading).then(|| text.parse().ok()).flatten()
 }
 
 #[cfg(test)]
@@ -197,7 +167,7 @@ mod tests {
     use atomos_netlink::nftables::{TableFamily, TableName};
     use proptest::prelude::{any, proptest};
 
-    use super::{Admitted, Denied, LONGEST_TIMEOUT, admitted, hardware, port};
+    use super::{Admitted, Denied, LONGEST_TIMEOUT, admitted};
     use crate::declaration::{Declaration, Declared};
 
     /// The link agent's user.
@@ -409,40 +379,6 @@ mod tests {
             refused("pods_own", asked(&["192.0.2.1"], None), false),
             value_refused(0, Some(0))
         );
-    }
-
-    /// Verifies: REQ-FIREWALL-230. Technique: boundary. Oracle:
-    /// specification, each field's text.
-    /// A port is decimal digits with no sign and no leading nought, up to
-    /// 65535; a hardware address six pairs of hexadecimal digits joined by
-    /// colons.
-    #[test]
-    fn a_port_and_a_hardware_address_are_read_by_their_one_form() {
-        for (text, read) in [
-            ("0", Some(0)),
-            ("443", Some(443)),
-            ("65535", Some(65535)),
-            ("65536", None),
-            ("0443", None),
-            ("+443", None),
-            ("-1", None),
-            ("", None),
-            ("4 43", None),
-        ] {
-            assert_eq!(port(text), read, "{text:?}");
-        }
-        for (text, read) in [
-            ("02:00:5e:10:00:01", Some([2, 0, 0x5e, 0x10, 0, 1])),
-            ("02:00:5E:10:00:01", Some([2, 0, 0x5e, 0x10, 0, 1])),
-            ("02:00:5e:10:00", None),
-            ("02:00:5e:10:00:01:02", None),
-            ("2:00:5e:10:00:01", None),
-            ("02-00-5e-10-00-01", None),
-            ("0g:00:5e:10:00:01", None),
-            ("+2:00:5e:10:00:01", None),
-        ] {
-            assert_eq!(hardware(text), read, "{text:?}");
-        }
     }
 
     /// The fuzz target's seed `name`: a message of the owner's socket.

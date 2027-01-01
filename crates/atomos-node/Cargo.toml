@@ -82,6 +82,10 @@ atomos-namespace = { workspace = true }
 # The kernel's neighbour table dumped over route netlink and its entries
 # read, by the one reading of netlink (decision 0312).
 atomos-netlink = { workspace = true }
+# The name of the plugin that holds each pod's port to its pod and where
+# the image holds it, which cluster-join links into k3s's plugins
+# (decision 0148 as amended 2026-12-31).
+atomos-pod-ports-definition = { workspace = true }
 # Whether the machine runs on its battery, which doubles the interval its
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).

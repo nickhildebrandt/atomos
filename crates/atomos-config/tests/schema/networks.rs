@@ -54,11 +54,10 @@ fn network_names_that_cannot_be_interface_aliases_are_rejected() {
         "lan.1",
         // The name another network's WireGuard interface takes.
         "lan-wg",
-        // The beginning of a pod's interface's name, which a cluster
-        // member's firewall holds to its own pods (decision 0309, amended
-        // 2026-12-24).
-        "veth0",
-        "vethlan",
+        // The pods' bridge's name, whose every port a cluster member's
+        // firewall holds to the pods' own addresses (decision 0148,
+        // amended 2026-12-31).
+        "cni0",
     ] {
         let invalid = expect_invalid_on(
             &theirs(&format!("{bad:?}"), ""),

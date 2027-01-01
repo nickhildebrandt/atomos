@@ -464,6 +464,7 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
         neighbours: &neighbours,
         found: super::Found::default(),
         unbroken: &unbroken,
+        measurements: &[],
         kept: super::Kept {
             since: Ok(super::admission::Spent::default()),
             images: super::kept::MadeOnce::default(),
@@ -1089,6 +1090,7 @@ pub(super) fn asked_plainly(asking: &crate::vault::Asking) -> super::Asked<'_> {
         breaking: true,
         left_out: &[],
         unbroken: &[],
+        measurements: &[],
         borrowed: &[],
         root: None,
         project_keys: None,
@@ -1219,6 +1221,44 @@ fn the_network_manager_s_preview_is_what_the_test_s_arguments_say() {
     };
     assert_eq!(super::Preview::of(&parsed(&[])), None);
     assert!(super::Preview::of(&parsed(&["--network-manager-preview"])).is_some());
+}
+
+/// Verifies: M5.157. Technique: partition. Oracle: specification.
+/// Inputs: none, the word, the word twice, an unknown word. Decided by: the
+/// standard's rule and the command line's model.
+///
+/// The reconnects are measured only under `atomos test --measure reconnects`,
+/// off by default (docs/boot/testd.md, `reconnects`); a word it does not know
+/// is refused, naming the ones it knows (docs/cli/standard.md, CLI-027).
+#[test]
+fn a_test_measures_the_reconnects_only_where_its_arguments_ask_and_refuses_an_unknown_word() {
+    use crate::command_line::arguments::{Cli, Command, Measurement};
+    let parsed = |words: &[&str]| {
+        let mut line = vec!["atomos", "test", "gw.atomos.yaml"];
+        line.extend_from_slice(words);
+        Cli::try_parse_from(line).map(|given| match given.command {
+            Command::Test(arguments) => arguments.measure,
+            other => panic!("a test, not {other:?}"),
+        })
+    };
+    assert_eq!(parsed(&[]).expect("parsed"), []);
+    let reconnects = ["--measure", "reconnects"];
+    assert_eq!(
+        parsed(&reconnects).expect("parsed"),
+        [Measurement::Reconnects]
+    );
+    assert_eq!(
+        parsed(&[reconnects, reconnects].concat()).expect("parsed"),
+        [Measurement::Reconnects; 2]
+    );
+    let refused = parsed(&["--measure", "syns"]).expect_err("refused");
+    assert_eq!(refused.kind(), clap::error::ErrorKind::InvalidValue);
+    assert_eq!(
+        refused.get(clap::error::ContextKind::ValidValue),
+        Some(&clap::error::ContextValue::Strings(vec![
+            "reconnects".to_owned()
+        ]))
+    );
 }
 
 #[test]

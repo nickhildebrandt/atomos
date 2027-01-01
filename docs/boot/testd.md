@@ -1359,6 +1359,10 @@ beyond tests:the-clock-lasts-a-day
 reboot
 alone
 quorum
+reconnects start
+reconnects read 60
+stale attach
+stale read 180
 state k3s.service
 ready k3s.service
 at external 203.0.113.3
@@ -1536,6 +1540,109 @@ quorum whole`, or after a tab why not. It is how [the
 disturbance](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine) that stops another member a minute
 ends: once the member goes on, the quorum is whole again before anything
 else is done to the machine.
+
+**`reconnects start`** and **`reconnects read <seconds>`**, to a server of
+a cluster, count the SYNs to the API servers' port, 6443, that the member
+sends and that arrive at its own, in a table of nftables' of the daemon's
+own, `ip atomos_test_reconnects`, at priority -500 -- before every hook of
+the machine's own firewall, whose earliest is -450, so that a SYN one of
+them drops is counted too -- and on every card but loopback: every SYN
+without ACK (`tcp flags & (syn | ack) == syn`) at the output hook, and every
+one at the prerouting hook addressed to the machine itself (`fib daddr type
+local`). A retransmitted SYN is counted each time it is sent, as another
+member's admission counts it: its conntrack holds the connection new until
+it is answered. Each is counted by the address at the other end and the
+second it came in (`meta hour`), in a set whose elements count, and each
+connection once, by that address and its source port, in a set of them.
+`start` lays the table again from none and says `TESTD reconnects start`,
+after a tab why not. `read` lists the table as nft writes it in JSON, takes
+it away, and says, each way, a line for each address at the other end --
+its SYNs, the connections they were of, and the most in one second and in
+any ten seconds one after another -- and one for every address, then
+`TESTD reconnects read`:
+
+```
+TESTD podbridge: SYNs sent to 10.9.1.11:6443 within 60 s: 7, of 3 connections; at most 3 in a second, 6 in ten seconds
+TESTD podbridge: SYNs sent to port 6443 of any address within 60 s: 7
+TESTD podbridge: SYNs received at port 6443 from 10.9.1.13 within 60 s: 4, of 4 connections; at most 2 in a second, 4 in ten seconds
+TESTD podbridge: SYNs received at port 6443 from any address within 60 s: 4
+TESTD reconnects read
+```
+
+The table is of the family `ip`: IPv4's SYNs alone. A SYN a pod of the
+member sends to another server's port is forwarded, not sent, and
+counted by neither of its chains -- the pods' own are roadmap M5.9's --
+but arrives at that server from the member's address, which masquerades
+it: a server's count of what it received from a member holds the
+member's pods' SYNs, its count of what the member sent does not. A load
+of the firewall's ruleset (`flush ruleset`) takes the table away with
+it, and the read then says so after its tab.
+
+It is a measurement, judged by nothing, of how many connections a member
+begins at once towards a server that started again and how many a server
+that started again begins towards the others -- what
+`atomos_config::openings::MEMBER_RECONNECTS` holds the pods' share of a
+server to leave the member (the block podbridge). It is asked only by a
+run under `atomos test --measure reconnects`, off by default: a one-time
+measurement, which the review of the block podbridge found to change
+what the reboot exercises -- k3s restarted and a pod made before it,
+minutes of waiting around it -- and which roadmap M5.9 takes again. Its
+user is M5.9 alone, the pods' watch of the API servers that reconnects
+once pods run there; if M5.9 does not need it, the setting goes with M5.9,
+`reconnects` and `stale` with it. A run without it asks no `reconnects`
+or `stale` of any machine, restarts no k3s before the reboot and opens
+no line to another member's daemon:
+the member that was stopped goes on and the machine reboots as they did
+before the measurement. Under it, the disturbance that stops another
+member counts on the machine from just before the member goes on for a
+minute; the one that reboots a server counts on it and on every other
+member around a restart of its k3s, and on every other member twice
+around the reboot: from before it until the server's daemon begins
+again, its first line (`TESTD early-tasks`) said before it asks any
+claim, and from then through its first round and a minute after -- that
+round's claims make connections of their own to the other servers
+(`k3s:pods_share`'s, many to the first that answers), so the first count
+holds the members' reconnects alone. No start of the daemon waits for
+k3s, so the first count ends before k3s is ready, not a minute after it.
+A disturbance a test's own step asks for measures as well under the
+flag, but its lines reach no log of the run: the measurement is taken by
+the disturbances `atomos test` does once every claim held.
+
+**`stale attach`** and **`stale read <seconds>`**, to a server of a
+cluster, ask whether k3s's container runtime ever collects an attachment
+it does not hold -- CNI 1.1.0's `GC`, which hands every plugin of the
+chain the attachments the runtime still holds
+(`cni.dev/valid-attachments`), and after which the pods' ports' plugin
+takes away each other attachment's file below `/run/atomos-k3s-pods` --
+an element of `bridge atomos pod_ports` it takes away only where its
+port is no longer on the bridge, and the pod's port stays there while
+its namespace stands. `attach` makes a pod's network
+as [`pod-network add`](#a-cluster-members-pods) does, by k3s's chain of
+plugins, for the container `atomos-pod-stale` in a network namespace of
+that name, which containerd never knows of, and says its attachment and
+when containerd's socket, `/run/k3s/containerd/containerd.sock`, was laid
+(its time of last modification, in seconds since the epoch: containerd
+lays it anew at each start), then `TESTD stale attach`, or after a tab
+why not, whatever was made of it taken away. `read` says whether its
+file and element are still there and when containerd's socket was laid
+-- a later time than at `attach` says containerd started again in
+between -- takes the pod away -- the chain's `DEL`, and its namespace --
+and says `TESTD stale read`, or after a tab why something was not read
+or taken away:
+
+```
+TESTD podbridge: an attachment containerd does not hold, made: atomos-pod-stale eth0 10.42.1.9 0a:58:0a:2a:01:09 veth3c1d0a2e 10.42.1.1; containerd's socket laid at 1798748913
+TESTD stale attach
+TESTD podbridge: the attachment containerd does not hold, 241 s after it was made: its file kept, its element kept; containerd's socket laid at 1798748969
+TESTD stale read
+```
+
+A measurement too, judged by nothing, asked under `atomos test --measure
+reconnects` alone, as `reconnects` is: the disturbance that reboots a
+server makes the pod, restarts k3s -- containerd with it -- and reads it
+three minutes after k3s started again, before the reboot. Its file kept
+is no `GC` within that while; its file taken away and its element kept,
+a `GC`.
 
 **`at <network> <address>`**, to the prober, says the machine is at another
 address on a network it reaches through a provider: a session dialed again
@@ -2845,6 +2952,32 @@ pages -- are
 covered by the daemon's tests, the answers read back by the browse's own
 reader; the machine's own part -- the card changed, the sockets bound on a
 booted machine -- by the acceptance that runs it.
+
+### A cluster member's pods
+
+The claims of a member's pods' network, `k3s:pod_ports` and
+`k3s:pods_share` ([docs/modules/k3s.md](../modules/k3s.md);
+[decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md) as amended
+2026-12-31), make pods with no image and no container -- a network
+namespace each, given its network as the container runtime gives a pod's
+sandbox one -- and send from inside them what a pod's process sends, by
+these verbs of the daemon's ([`pods`](../../crates/atomos-testd/src/pods/mod.rs)).
+Each prints one line, what it did, or fails saying why.
+
+| Verb | What it does |
+| --- | --- |
+| `pod-network <add\|del> <list> <plugins> <bridge> <container> <namespace>` | The chain of CNI plugins the list names (a network configuration list of the CNI specification 1.1.0, as k3s lays it for containerd), each found in `plugins` by its type, run for the container's network namespace as its runtime runs it: each told its command, the container, the namespace, the interface `eth0` and the plugins' directory in its environment, and handed its own configuration with the network's name and version on its standard input; at `add` each in the list's order, each handed the result of the one before (`prevResult`), the first that fails ending it; at `del` the last first, every one run whatever the one before said, each that failed said. Each plugin is given a minute. At `add` it says the pod's IPv4 address, its interface's hardware address, the bridge's port its interface's other end is -- the interface beside `bridge` outside any namespace -- and its gateway, as the last result says them: `<address> <hardware address> <port> <gateway>`; at `del`, `<container> deleted` |
+| `send-frame <card> <destination> <source> udp <from> <to> <port> <word> [<vlan>]` | One Ethernet frame written whole and sent on the card by a packet socket (`CAP_NET_RAW`), from the hardware address `source` to `destination`: a UDP datagram from the IPv4 address `from` -- whatever the card's own is -- to `to` at `port` from port 40,000, carrying `word`, tagged with the VLAN's id where one is given (0 to 4094; 0 is the priority tag, which Linux takes as none). Says `sent <bytes> bytes on <card>` |
+| `send-frame <card> <destination> <source> arp-reply <sender's hardware address> <sender's address> <target's hardware address> <target's address>` | The same, an ARP reply over Ethernet for IPv4 that says the sender's address is at the sender's hardware address -- which may differ from the frame's source |
+| `send-datagram <address> <port> <word>` | One UDP datagram carrying `word`, sent as a process sends one, from the namespace's own address by its routes -- its kernel asking ARP for the next hop first. Says `sent <bytes> bytes to <address>:<port>` |
+| `connections <address> <port> <count> <seconds>` | `count` TCP connections (1 to 1,000), one after another, each made within `seconds` or given up, and closed. Says `<made> of <count>` |
+| `flood-connections <address> <port> <seconds>` | New TCP connections, one after another for `seconds` (1 to 1,000), each let go a millisecond after it began -- its SYN sent, nothing waited for. Says `<begun> begun, <made> made` |
+
+The parts that decide -- the arguments, each plugin's request and
+environment, the attachment read from a result, the frames, the counts --
+are covered by the daemon's tests; the plugins themselves, the packet
+socket on a pod's port and the bridge that holds it, by the cluster's
+QEMU test, which asks both claims and breaks them.
 
 ## What reading the system costs
 

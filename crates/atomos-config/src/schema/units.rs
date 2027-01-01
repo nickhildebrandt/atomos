@@ -806,36 +806,37 @@ pub fn named(
     .at())
 }
 
-/// That `name`, which becomes an interface's, does not begin as a pod's
-/// interface's does ([`crate::project::POD_INTERFACE_PREFIX`]): a cluster
-/// member's firewall holds every interface so named to its own pods'
-/// addresses (decision 0309, amended 2026-12-24), and a network, bond or
-/// link so named would be held as a pod -- on whatever machine, as any can
-/// join a cluster as it is.
+/// That `name`, which becomes an interface's, is not the name of the
+/// bridge a cluster member's pods are on ([`crate::project::POD_BRIDGE`]):
+/// a member's firewall holds the frames of that bridge's every port to the
+/// pods' own addresses and lets what arrives on it cross to the pods
+/// (decision 0148 as amended 2026-12-31), and a network, bond or link so
+/// named would be taken for the pods' bridge -- on whatever machine, as any
+/// can join a cluster as it is.
 ///
 /// # Errors
 ///
-/// [`crate::error::Error::Invalid`] where it begins so.
-pub fn not_a_pod_s(
+/// [`crate::error::Error::Invalid`] where it is so named.
+pub fn not_the_pods_bridge(
     path: &str,
     field: &str,
     name: &atomos_yaml::Spanned<String>,
 ) -> Result<(), crate::error::Error> {
-    let prefix = crate::project::POD_INTERFACE_PREFIX;
-    if !name.value.starts_with(prefix) {
+    let bridge = crate::project::POD_BRIDGE;
+    if name.value != bridge {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: super::at(name),
         field: field.to_owned(),
-        problem: format!("begins with {prefix}, as a pod's interface's name does"),
-        expected: format!("a name that does not begin with {prefix}"),
+        problem: format!("the name of the bridge a cluster member's pods are on, {bridge}"),
+        expected: format!("a name other than {bridge}"),
         found: format!("{:?}", name.value),
         remedy: format!(
-            "every interface whose name begins with {prefix} is a pod's on a member of a cluster, \
-             and its firewall holds it to the member's own pods (decision 0148); name the \
-             interface by what it is"
+            "{bridge} is the pods' bridge on a member of a cluster, whose every port its \
+             firewall holds to the pods' own addresses (decision 0148); name the interface by \
+             what it is"
         ),
     }
     .at())

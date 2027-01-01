@@ -262,7 +262,21 @@ pub(crate) fn output_within(argv: &[&str], patience: std::time::Duration) -> Res
 
 /// `argv` run once, within `patience`: how it ended, and what it said.
 pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<Ran, String> {
-    use std::io::Read as _;
+    ran_fed(argv, (&[], None), patience)
+}
+
+/// `argv` run once as [`ran_once`] runs it, its environment given each of
+/// `environment`'s variables besides its own and its standard input
+/// `input` whole, then closed -- none where there is no input: what a
+/// program that reads its request there and is told its context by its
+/// environment takes, a CNI plugin as its runtime runs it
+/// (`crate::pods::network`).
+pub(crate) fn ran_fed(
+    argv: &[&str],
+    (environment, input): (&[(&str, &str)], Option<&[u8]>),
+    patience: std::time::Duration,
+) -> Result<Ran, String> {
+    use std::io::{Read as _, Write as _};
     use std::process::Stdio;
 
     let (program, arguments) = argv
@@ -271,12 +285,23 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
     let mut child = weighed(program, arguments)
         .and_then(|mut command| {
             command
-                .stdin(Stdio::null())
+                .envs(environment.iter().copied())
+                .stdin(input.map_or_else(Stdio::null, |_| Stdio::piped()))
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()
         })
         .map_err(|error| format!("{program} could not be run: {}", said(&error)))?;
+    // Written by a thread of its own, as the output is read: a request
+    // longer than a pipe holds would wait for a program that waits to be
+    // read. A program that ends before it read it all is told so by its
+    // pipe, and the rest is dropped.
+    let feeding = child.stdin.take().zip(input).map(|(mut pipe, input)| {
+        let input = input.to_vec();
+        std::thread::spawn(move || {
+            let _ = pipe.write_all(&input);
+        })
+    });
 
     // Read while it runs: a program that fills a pipe nobody empties waits
     // for ever, and so would this.
@@ -292,29 +317,30 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
     let out = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<_>));
     let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<_>));
 
-    let started = std::time::Instant::now();
-    let status = loop {
-        if let Some(status) = child.try_wait().ok().flatten() {
-            break status;
+    // Its end waited for as the kernel says it, within its patience: one
+    // whose end cannot be waited for is taken as one that did not end.
+    let ending = ending(&child);
+    let ended = ending
+        .as_ref()
+        .is_some_and(|(told, _)| told.recv_timeout(patience).is_ok());
+    let Some(status) = ended.then(|| child.wait().ok()).flatten() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        if let Some((_, waiter)) = ending {
+            let _ = waiter.join();
         }
-        if started.elapsed() > patience {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(format!(
-                "{} did not answer within {} seconds",
-                super::command(argv),
-                patience.as_secs()
-            ));
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/polls.tsv): a poll of the program's end, every 10 ms within its patience; the event \
-                      would be its pidfd turning readable (pidfd_open(2), poll(2) bounded by the \
-                      patience)"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        return Err(format!(
+            "{} did not answer within {} seconds",
+            super::command(argv),
+            patience.as_secs()
+        ));
     };
 
+    // Its waiter, which told it ended, ends with that word: it is not
+    // joined.
+    if let Some(feeding) = feeding {
+        let _ = feeding.join();
+    }
     let printed = String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned();
     let mut said = printed.clone();
     said.push_str(&String::from_utf8_lossy(&stderr.join().unwrap_or_default()));
@@ -325,6 +351,36 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
         said,
         whole: true,
     })
+}
+
+/// Told once `child` has ended: a thread of its own waits for it as the
+/// kernel says a process ended (`waitid(2)` on its pidfd, `WNOWAIT`), and
+/// the caller waits for its word within its patience. The process is left
+/// to be reaped by its `Child`, which may kill it meanwhile: the pidfd names
+/// that process and no other, and once it is reaped the thread is told so
+/// too. `None` where its pidfd cannot be had.
+fn ending(
+    child: &std::process::Child,
+) -> Option<(std::sync::mpsc::Receiver<()>, std::thread::JoinHandle<()>)> {
+    use atomos_syscall_process::process::WaitIdOptions;
+
+    let pid = atomos_syscall_process::process::Pid::from_child(child.id())?;
+    let pidfd =
+        atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+            .ok()?;
+    let (tell, told) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        let waited = atomos_syscall::io::retry_on_intr(|| {
+            atomos_syscall::process::waitid_pidfd(
+                &pidfd,
+                WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+            )
+        });
+        if waited.is_ok() {
+            let _ = tell.send(());
+        }
+    });
+    Some((told, waiter))
 }
 
 /// `date` asked for the offset and the abbreviation of the zone `zone`

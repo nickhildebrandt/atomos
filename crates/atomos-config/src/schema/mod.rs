@@ -920,8 +920,8 @@ impl Config {
     /// being the wire's; a link between sites the networks the other end
     /// provides; the pods' tunnel, flannel's `wireguard-native` between the
     /// members, the cluster's pods' range ([`crate::project::POD_PREFIX`]),
-    /// which also leaves by the member's own pods' bridge and their own
-    /// interfaces. Flannel routes that range in `main` itself, where a
+    /// which also leaves by the member's own pods' bridge. Flannel routes
+    /// that range in `main` itself, where a
     /// lease's narrower route would win: the firewall's refusal is what
     /// holds it (the coordinator's ruling of 2026-12-30, form (c); the switch
     /// to the atomos Network Manager restores the routing). Never a
@@ -934,10 +934,7 @@ impl Config {
             carried.push(networks::Carried {
                 interface: crate::project::POD_TUNNEL.to_owned(),
                 prefixes: vec![crate::project::POD_PREFIX],
-                beside: vec![
-                    crate::project::POD_BRIDGE.to_owned(),
-                    format!("{}*", crate::project::POD_INTERFACE_PREFIX),
-                ],
+                beside: vec![crate::project::POD_BRIDGE.to_owned()],
             });
         }
         carried

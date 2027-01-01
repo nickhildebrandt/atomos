@@ -1668,6 +1668,8 @@ fn keygen_changed() -> Changed<'static> {
             "restart",
             "sets.service",
         ]],
+        reload: &[],
+        runtime_directory: None,
     }
 }
 
@@ -1977,6 +1979,20 @@ fn a_binding_or_a_command_before_that_a_change_cannot_say_is_refused() {
             },
             "does not name its program by its path",
         ),
+        (
+            Changed {
+                runtime_directory: Some("../atomos"),
+                ..keygen_changed()
+            },
+            "is not a runtime directory's name",
+        ),
+        (
+            Changed {
+                runtime_directory: Some(""),
+                ..keygen_changed()
+            },
+            "is not a runtime directory's name",
+        ),
     ] {
         let mut rootfs = Rootfs::new();
         let said = systemd::change(&mut rootfs, &changed)
@@ -2138,12 +2154,19 @@ fn every_command_of_a_change_names_its_program_by_its_path() {
                 },
             ),
         ];
-        // An empty start keeps the package's own.
+        // An empty start or reload keeps the package's own.
         if !argv.is_empty() {
             fields.push((
                 "start",
                 Changed {
                     start: argv,
+                    ..keygen_changed()
+                },
+            ));
+            fields.push((
+                "reload",
+                Changed {
+                    reload: argv,
                     ..keygen_changed()
                 },
             ));

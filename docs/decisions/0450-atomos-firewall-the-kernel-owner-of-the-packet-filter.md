@@ -113,3 +113,16 @@ again and so adopts it with its chains, sets and elements
   which the owner does not see; the owner's drift report reads every table
   and names one it did not declare, once it lists the whole namespace
   (M21.19's drift reports).
+
+## Noted 2026-12-31: the pods' ports' plugin writes its set itself until the owner runs
+
+A second writer stands beside the feeds' loader until roadmap M21.59: the
+CNI plugin `atomos-pod-ports` (M5.157) adds and takes away each pod's
+element of the set `pod_ports` of the table `bridge atomos` over netlink
+itself, as root, by the owner's own sender (`atomos_firewall::socket`; one
+transaction a change, read back: points 2 and 3). The coordinator accepted
+it (ruling 1 on the block podbridge's review, 2026-12-31, (a)), as the
+holes it closes would otherwise stand open, with no new exception. M21.59
+takes both writers away before 1.0; how the owner admits the plugin, which
+containerd runs as root where point 4 makes root no set's writer, is
+[Q-737](../QUESTIONS.md), carried by that row.

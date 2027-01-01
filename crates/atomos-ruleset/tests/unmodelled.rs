@@ -245,12 +245,30 @@ fn a_construct_on_the_way_out_the_evaluation_does_not_follow_is_refused() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-2. Technique: partition. Oracle: specification.
+/// Inputs: a bridge's tables said of a file a table includes. Decided by:
+/// decision 0309 as amended 2026-12-31 (a bridge's tables stand outside every
+/// table, and only there; the file included outside the table is said in
+/// [`an_included_file_is_what_its_writer_says_it_is_and_nothing_else`]).
+#[test]
+fn a_bridge_s_tables_are_said_of_a_file_outside_every_table_alone() {
+    assert_eq!(
+        refused(
+            &table("include \"/declarations\"\n"),
+            &[("/declarations", Included::Bridged)]
+        ),
+        "line 2: a bridge's table included in a table, /declarations, which the evaluation \
+         does not model"
+    );
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: partition, each way a file is
 /// included and said. Oracle: specification (nftables reads an included
 /// file in its place).
 #[test]
 fn an_included_file_is_what_its_writer_says_it_is_and_nothing_else() {
     let outer = "include \"/elements\"\n";
+    let bridged = "include \"/bridged\"\n";
     let inner = "include \"/declarations\"\n";
     assert_eq!(
         refused(outer, &[]),
@@ -302,7 +320,7 @@ fn an_included_file_is_what_its_writer_says_it_is_and_nothing_else() {
     // not: a packet from 10.0.0.1 may be dropped at the first rule and may
     // be accepted.
     let text = format!(
-        "{outer}{}",
+        "{outer}{bridged}{}",
         table(&format!(
             "{inner}set listed {{ type ipv4_addr; flags constant; elements = {{ 10.0.0.1 }} }}\n\
              include \"/fed\"\nset fed {{ type ipv4_addr; flags constant; elements = {{ 10.0.0.2 }} }}\n\
@@ -314,6 +332,7 @@ fn an_included_file_is_what_its_writer_says_it_is_and_nothing_else() {
         &text,
         &[
             ("/elements", Included::Elements(vec!["listed".to_owned()])),
+            ("/bridged", Included::Bridged),
             ("/fed", Included::Elements(vec!["fed".to_owned()])),
             (
                 "/declarations",

@@ -365,12 +365,12 @@ that only joins does not ([`hardening`](hardening.md)).
   narrower route into the pods' range took a member's pods out by the way
   out in that measurement. The pods' range is therefore one more of what
   the firewall holds to its tunnel (the coordinator's ruling of
-  2026-12-30, form (c)): it leaves a member by `flannel-wg`, the pods'
-  bridge `cni0` and the pods' own `veth*` interfaces alone, sent or
-  forwarded, claimed as `k3s:sealed` -- the leak becomes a refusal. The
-  routing itself is restored where the atomos Network Manager takes the
-  links over (12-netswitch's block, with flannel's routes in a table of
-  their own or a lease's asked after `main`, 0137 §6).
+  2026-12-30, form (c)): it leaves a member by `flannel-wg` and the pods'
+  bridge `cni0` alone, sent or forwarded, claimed as `k3s:sealed` -- the
+  leak becomes a refusal. The routing itself is restored where the atomos
+  Network Manager takes the links over (12-netswitch's block, with
+  flannel's routes in a table of their own or a lease's asked after
+  `main`, 0137 §6).
 - **An inward service behind somebody else's router knows its subnet.** On a
   network whose `internet` is `outbound`, an inward service is accepted from
   the network's own subnet alone: behind a router that translates addresses,

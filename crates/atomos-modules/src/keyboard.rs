@@ -242,6 +242,8 @@ fn compiled_once(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
             start_before: &[],
             stop: &[],
             reloaded: &[],
+            reload: &[],
+            runtime_directory: None,
         },
     )
 }

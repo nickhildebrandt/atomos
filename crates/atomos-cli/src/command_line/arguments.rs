@@ -1837,6 +1837,12 @@ pub struct TestArguments {
     #[arg(long = "unbroken", value_name = "CLAIMS")]
     pub unbroken: Vec<Unbroken>,
 
+    /// What the test measures beside its verdict, judged by nothing: of a
+    /// machine of a cluster alone. Given again for each.
+    // Roadmap M5.157: measured once, and again by M5.9.
+    #[arg(long = "measure", value_name = "WHAT", value_enum)]
+    pub measure: Vec<Measurement>,
+
     /// For an image whose vault opens at boot: the vault it was built
     /// with, which the test opens a copy of under a passphrase of its own
     /// -- the vault's own is asked for. A configuration's is the one
@@ -2387,6 +2393,17 @@ impl std::str::FromStr for LeftOut {
                 .join(", ")
         ))
     }
+}
+
+/// What `atomos test --measure` measures beside its verdict, judged by
+/// nothing (docs/boot/testd.md, `reconnects` and `stale`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum Measurement {
+    /// The SYNs to and from the API servers of a cluster, counted on the
+    /// machine around another member's pause and on every member around a
+    /// restart of k3s and a reboot; and whether k3s's containerd sends
+    /// CNI's GC to a pod it does not hold.
+    Reconnects,
 }
 
 /// Claims answered, and not broken again (measurement 0073): an id, or --

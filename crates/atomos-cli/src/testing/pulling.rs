@@ -42,6 +42,21 @@ pub(super) fn lines(hub: Option<&Pulling>, name: &str) -> qemu::Lines {
     }
 }
 
+/// The lines of the neighbour `name` of the image `carried` as it starts
+/// beside it: to its daemon where it is the hub that pulls the image
+/// ([`lines`]), and where it is a member of the image's cluster whose
+/// reconnects `measurements` ask for, which are counted on that line.
+pub(super) fn lines_of(
+    carried: &super::Carried,
+    name: &str,
+    measurements: &[crate::command_line::arguments::Measurement],
+) -> qemu::Lines {
+    let mut lines = lines(carried.hub.as_ref(), name);
+    lines.asked |= super::disturbing::reconnects_measured(measurements)
+        && carried.cluster.iter().any(|member| member == name);
+    lines
+}
+
 /// The hub that pulls the machine under test, of the neighbours `running`,
 /// started in the order `names` names them: its line, and its claim that it
 /// pulled the machine -- none where nothing pulls it.
@@ -286,6 +301,36 @@ mod tests {
         assert!(!lines(Some(&keeper()), "router").asked);
         assert!(!lines(None, "keeper").asked);
         assert_eq!(lines(Some(&keeper()), "keeper").timekeeping, None);
+    }
+
+    /// Verifies: M5.157, Q-454. Technique: partition. Oracle: specification.
+    /// Inputs: a member measured, a member not measured, a neighbour of no
+    /// cluster, the hub, and an image nothing pulls.
+    ///
+    /// A line opens to the daemon of each other member of the image's
+    /// cluster only where `atomos test --measure reconnects` asks, and to the
+    /// hub's as Q-454 has it whatever is measured.
+    #[test]
+    fn a_member_of_the_image_s_cluster_has_a_line_to_its_daemon_where_its_reconnects_are_measured()
+    {
+        use crate::command_line::arguments::Measurement;
+        let measured = [Measurement::Reconnects];
+        let mut image = crate::testing::tests::wired("", "", Vec::new());
+        image.cluster = vec!["node1".to_owned(), "node3".to_owned()];
+        let asked = |image: &crate::testing::Carried, name: &str, measurements: &[Measurement]| {
+            super::lines_of(image, name, measurements).asked
+        };
+        assert!(asked(&image, "node3", &measured));
+        assert!(!asked(&image, "node3", &[]));
+        assert!(!asked(&image, "router", &measured));
+        assert!(!asked(&image, "keeper", &measured), "no hub pulls it");
+        image.hub = Some(keeper());
+        assert!(asked(&image, "keeper", &[]));
+        assert!(asked(&image, "node1", &measured));
+        assert_eq!(
+            super::lines_of(&image, "node1", &measured).timekeeping,
+            None
+        );
     }
 
     #[test]

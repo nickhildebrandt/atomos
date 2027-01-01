@@ -53,7 +53,6 @@ pub mod journal;
 pub mod kubelet;
 pub mod otlp;
 pub mod overlap;
-pub mod pods;
 pub mod program;
 pub mod records;
 pub mod sampling;

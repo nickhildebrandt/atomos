@@ -11,8 +11,7 @@
 //! ([`atomos_node::overlap::program`]); on a member of a site's cluster,
 //! `atomos-node cluster-authorities` lays the cluster's authorities down
 //! and `atomos-node cluster-join` says how k3s joins
-//! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
-//! its pods send from ([`atomos_node::pods`]).
+//! ([`atomos_node::cluster`]).
 
 #![forbid(unsafe_code)]
 
@@ -49,17 +48,6 @@ fn main() -> ExitCode {
             )
         }
         [command] if command == "cluster-authorities" => cluster_authorities(),
-        [command, range, seconds] if command == "cluster-pods" => {
-            match (
-                atomos_node::pods::Network::read(range),
-                seconds.parse::<u64>(),
-            ) {
-                (Some(range), Ok(seconds)) => {
-                    cluster_pods(range, std::time::Duration::from_secs(seconds))
-                }
-                _ => usage(),
-            }
-        }
         [command, rest @ ..] if command == "cluster-join" => {
             match atomos_node::cluster::told(rest) {
                 Some(told) => cluster_join(&told),
@@ -79,7 +67,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
          observe-overlap | cluster-authorities | cluster-join \
-         founder|member <address>... | cluster-pods <range> <seconds>"
+         founder|member <address>..."
     );
     ExitCode::from(2)
 }
@@ -102,19 +90,6 @@ fn cluster_join(told: &atomos_node::cluster::Told) -> ExitCode {
         told,
         &Places::of_a_member(),
         answers,
-        &mut atomos_journal::Process,
-    ))
-}
-
-/// The addresses this member's pods send from, of the pods' `range`, as
-/// flannel says them within `wait`: written where the ruleset includes
-/// them.
-fn cluster_pods(range: atomos_node::pods::Network, wait: std::time::Duration) -> ExitCode {
-    use atomos_node::pods::{FILE, SUBNET, laid};
-    exit(laid(
-        range,
-        (std::path::Path::new(SUBNET), std::path::Path::new(FILE)),
-        wait,
         &mut atomos_journal::Process,
     ))
 }

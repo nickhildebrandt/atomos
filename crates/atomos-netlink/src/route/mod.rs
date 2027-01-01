@@ -356,14 +356,28 @@ pub fn set_bridge(
     vlan_filtering: bool,
     link_local_learning: bool,
 ) -> RouteNetlinkMessage {
+    bridge_changed(index, bridge_options(vlan_filtering, link_local_learning))
+}
+
+/// The request that makes the bridge of index `index` learn the source of a
+/// link-local frame, or not (`link_local_learning`), and changes nothing
+/// else of it -- its filtering by VLAN among the rest: `RTM_NEWLINK` of an
+/// existing link with its kind and `IFLA_BR_MULTI_BOOLOPT` alone, with
+/// `BR_BOOLOPT_NO_LL_LEARN` alone in its mask, as `ip link set ... type
+/// bridge no_linklocal_learn ...` asks it. Sent without `NLM_F_CREATE`.
+#[must_use]
+pub fn set_link_local_learning(index: u32, link_local_learning: bool) -> RouteNetlinkMessage {
+    bridge_changed(index, vec![link_local(link_local_learning)])
+}
+
+/// `RTM_NEWLINK` of the existing bridge of index `index` with its kind and
+/// `options` as its data.
+fn bridge_changed(index: u32, options: Vec<InfoBridge>) -> RouteNetlinkMessage {
     let mut message = LinkMessage::default();
     message.header.index = index;
     message.attributes.push(LinkAttribute::LinkInfo(vec![
         LinkInfo::Kind(InfoKind::Bridge),
-        LinkInfo::Data(InfoData::Bridge(bridge_options(
-            vlan_filtering,
-            link_local_learning,
-        ))),
+        LinkInfo::Data(InfoData::Bridge(options)),
     ]));
     RouteNetlinkMessage::NewLink(message)
 }
@@ -374,18 +388,24 @@ pub fn set_bridge(
 /// left as it is.
 #[must_use]
 pub fn bridge_options(vlan_filtering: bool, link_local_learning: bool) -> Vec<InfoBridge> {
-    let no_learning = BridgeBooleanOptionFlags::NoLinkLocalLearn;
     vec![
         InfoBridge::VlanFiltering(vlan_filtering),
-        InfoBridge::MultiBoolOpt(BridgeBooleanOptions {
-            value: if link_local_learning {
-                BridgeBooleanOptionFlags::empty()
-            } else {
-                no_learning
-            },
-            mask: no_learning,
-        }),
+        link_local(link_local_learning),
     ]
+}
+
+/// `IFLA_BR_MULTI_BOOLOPT` with `BR_BOOLOPT_NO_LL_LEARN` alone in its mask:
+/// the bridge learns the source of a link-local frame, or not.
+fn link_local(link_local_learning: bool) -> InfoBridge {
+    let no_learning = BridgeBooleanOptionFlags::NoLinkLocalLearn;
+    InfoBridge::MultiBoolOpt(BridgeBooleanOptions {
+        value: if link_local_learning {
+            BridgeBooleanOptionFlags::empty()
+        } else {
+            no_learning
+        },
+        mask: no_learning,
+    })
 }
 
 /// The request that sets the flags `port` says of the bridge port of

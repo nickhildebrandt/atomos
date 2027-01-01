@@ -555,6 +555,9 @@ impl Testing<'_> {
                         .contains(&crate::command_line::arguments::LeftOut::Breaking),
                     left_out,
                     unbroken: &[],
+                    // `build --test` is the routine test of what it built,
+                    // measuring nothing beside its verdicts.
+                    measurements: &[],
                     // `build --test` borrows no device: its devices are the
                     // build's own and the test's.
                     borrowed: &[],
@@ -631,6 +634,7 @@ fn tested(
         report,
         leave_out,
         unbroken,
+        measure,
         vault,
         keys,
         settings,
@@ -659,6 +663,7 @@ fn tested(
         breaking,
         left_out: leave_out,
         unbroken,
+        measurements: measure,
         borrowed: peer,
         building: Where {
             output: None,
@@ -1326,6 +1331,46 @@ mod tests {
         let place = crate::reading::Place::File(std::path::PathBuf::from("gw.atomos.yaml"));
         (testing.tested(crate::assignment::Assigned::unbound(&place), &made))
             .expect("nothing to test");
+    }
+
+    /// Verifies: REQ-BUILD-741. Technique: partition. Oracle: specification.
+    ///
+    /// A machine built for a test, its image gone from where the build
+    /// placed it: its test, the routine one that measures nothing beside
+    /// its verdicts, refused by the image's path before anything is
+    /// started.
+    #[test]
+    fn a_machine_built_for_a_test_whose_image_is_gone_is_refused_before_anything_starts() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let asked = super::Where::default();
+        let asking = crate::vault::Asking::new(true);
+        let output = atomos_output::Output::new(false);
+        let testing = super::Testing {
+            asked: &asked,
+            wanted: super::Wanted::ATest(None),
+            recording: None,
+            left_out: &[],
+            asking: &asking,
+            output: &output,
+        };
+        let uki = temporary.path().join("gw.efi");
+        let made = crate::build::Made {
+            measured: crate::testing::measuring::Measured::default(),
+            uki: uki.clone(),
+            warnings: Vec::new(),
+            files: crate::sarif::Files::default(),
+            vault: None,
+            class: None,
+            lock: None,
+            record: temporary.path().join("gw.manifest.json"),
+            cached: std::collections::BTreeSet::new(),
+            sources: Vec::new(),
+        };
+        let place = crate::reading::Place::File(temporary.path().join("gw.atomos.yaml"));
+        let refused = (testing.tested(crate::assignment::Assigned::unbound(&place), &made))
+            .expect_err("no image to test");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains(&uki.display().to_string()), "{said}");
     }
 
     #[test]

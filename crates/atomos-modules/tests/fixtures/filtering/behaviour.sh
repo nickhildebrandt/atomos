@@ -56,13 +56,14 @@
 #              that transaction, which fails at its end, loaded, and
 #              whether the listed address is still in its set
 #   pods       a pod of a cluster's member, in a namespace of its own on
-#              `vethpod0` (its gateway 10.42.0.1, as k3s's bridge is), the
-#              member's own pods' set in "$PODS_OWN" loaded where it is set;
-#              the pod sending as itself (10.42.0.7), as another member's
-#              pod (10.42.1.7) and as an address of no pod's (5.1.0.99),
-#              and after each, once that check has judged it, how many its
-#              interface's source check has dropped: `from <source>:
-#              dropped <n>`
+#              the port `vethpod0` of the bridge `cni0` (10.42.0.1, as
+#              k3s's is), its hardware address 02:00:00:2a:00:07 and its
+#              gateway's known to it; the pod sending as itself
+#              (10.42.0.7), as another pod of the member (10.42.0.8), as
+#              another member's pod (10.42.1.7) and as an address of no
+#              pod's (5.1.0.99), and after each, once the bridge's table
+#              "$PODS_TABLE" has judged it, how many its check of a frame's
+#              IPv4 source has dropped: `from <source>: dropped <n>`
 #
 # The router's namespace runs under the per-interface IPv4 settings the
 # image applies at its start, "$3" -- its /etc/sysctl.d, in the order
@@ -455,32 +456,36 @@ reputation)
 pods)
     namespaced pod unshare --net sleep 60
     nsenter --net="/proc/$pod/ns/net" sh -c "$PRISTINE"
+    $P/ip link add cni0 address 02:00:00:2a:00:01 type bridge
     $P/ip link add vethpod0 type veth peer name eth0
     $P/ip link set eth0 netns "$pod"
-    $P/ip addr add 10.42.0.1/24 dev vethpod0
+    $P/ip link set vethpod0 master cni0
+    $P/ip addr add 10.42.0.1/24 dev cni0
+    $P/ip link set cni0 up
     $P/ip link set vethpod0 up
     D="nsenter --net=/proc/$pod/ns/net"
-    $D sh -c "$P/ip link set lo up; $P/ip addr add 10.42.0.7/24 dev eth0; $P/ip link set eth0 up; $P/ip route add default via 10.42.0.1"
-    [ -z "$PODS_OWN" ] || $P/nft -f "$PODS_OWN"
+    # The gateway's hardware address known to the pod, as ARP would have
+    # told it: each frame the pod sends is IPv4, judged by its source alone.
+    $D sh -c "$P/ip link set lo up; $P/ip link set eth0 address 02:00:00:2a:00:07; $P/ip addr add 10.42.0.7/24 dev eth0; $P/ip link set eth0 up; $P/ip route add default via 10.42.0.1; $P/ip neigh replace 10.42.0.1 lladdr 02:00:00:2a:00:01 dev eth0 nud permanent"
     # A pod's packet is judged when the kernel takes it in, which may be
-    # after the pod's `sendto` returned: once the router has answered the
-    # pod's question for its gateway's address, and once the CPU's queue of
-    # packets taken in -- every namespace's -- reaches it. What passed the
-    # early chain is counted after it, by a table of its own that decides
-    # nothing; what its pods' check dropped, by that rule's counter. Each
+    # after the pod's `sendto` returned: once the CPU's queue of packets
+    # taken in -- every namespace's -- reaches it. What passed the bridge
+    # is counted as the router takes it in, before any chain of its own
+    # ruleset, by a table of its own that decides nothing; what the bridge
+    # dropped, by its rule's counter. Each
     # probe is judged once the two together count every probe sent.
     $P/nft -f - <<'RULES'
 table ip observed {
 	chain passed {
-		type filter hook prerouting priority raw + 1; policy accept;
-		iifname "vethpod0" udp dport 53 counter
+		type filter hook prerouting priority raw - 1; policy accept;
+		iifname "cni0" udp dport 53 counter
 	}
 }
 RULES
     # Each count, 0 where its rule counts nothing or is not there.
     dropped() {
-        counted=$($P/nft list chain inet atomos early |
-            sed -n 's/.*iifname "veth\*" ip saddr .* counter packets \([0-9]*\) .*/\1/p')
+        counted=$($P/nft list chain bridge "$PODS_TABLE" pod_port |
+            sed -n 's/.* ip saddr != @.* counter packets \([0-9]*\) .*/\1/p')
         echo "${counted:-0}"
     }
     passed() {
@@ -502,7 +507,7 @@ RULES
         done
     }
     sent=0
-    for source in 10.42.0.7 10.42.1.7 5.1.0.99; do
+    for source in 10.42.0.7 10.42.0.8 10.42.1.7 5.1.0.99; do
         $D python3 "$H/packets.py" udp "$source" 40053 192.168.10.7 53
         sent=$((sent + 1))
         judged "$sent" "$source"

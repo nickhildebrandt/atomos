@@ -94,6 +94,14 @@ pub enum Included<'t> {
     /// Elements of the named sets of the table and nothing else, which it
     /// fills at run time.
     Elements(Vec<String>),
+    /// Tables of the bridge family and nothing else, outside every table:
+    /// chains that see a bridge's frames before the IPv4 hooks do and only
+    /// drop some of them, changing no frame and accepting none the IPv4
+    /// hooks would not see. The evaluation follows no packet through them,
+    /// so each fate it proves is the fate of what they let pass, and each
+    /// "may arrive" an upper bound (decision 0309 as amended 2026-12-31):
+    /// what they hold, they hold by their own tests.
+    Bridged,
 }
 
 /// What the one program that changes a set at run time may put into it
@@ -322,6 +330,7 @@ impl Evaluation {
         for include in &ruleset.includes {
             match said(&include.path, include.line)? {
                 Included::Elements(sets) => filled.extend(sets.iter().cloned()),
+                Included::Bridged => {}
                 Included::Declarations(_) | Included::Redefinitions(_) => {
                     return Err(Unmodelled::Construct {
                         line: include.line,
@@ -358,6 +367,12 @@ impl Evaluation {
                     }
                     Included::Redefinitions(text) => redefined(text, &include.path, table)?,
                     Included::Elements(sets) => filled.extend(sets.iter().cloned()),
+                    Included::Bridged => {
+                        return Err(Unmodelled::Construct {
+                            line: include.line,
+                            what: format!("a bridge's table included in a table, {}", include.path),
+                        });
+                    }
                 }
             }
             resolved(table)?;

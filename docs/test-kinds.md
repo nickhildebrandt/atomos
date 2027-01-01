@@ -382,3 +382,5 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-hexadecimal | yes | no -- a codec over bytes and text, held against the standard library's formatting and parsing by its unit, property and doc tests, and by the 94 crates that write and read hexadecimal through it | yes | yes |
 | atomos-selinux-policy | yes | yes | yes | yes |
 | atomos-web-model | yes | yes | yes | yes |
+| atomos-pod-ports-definition | yes | no -- constants and one pure writer, held by its unit, property and doc tests where they are, and through the plugin's own integration test, which reads the line it wrote back from the kernel's set | yes | no -- it reads nothing: its one function writes a line from values already read, and the plugin's reader is fuzzed as `read_cni_request` |
+| atomos-pod-ports | yes | yes | yes | yes |

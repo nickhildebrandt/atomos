@@ -631,6 +631,9 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "walled",
         "walled_counted",
         "pods",
+        "pods_share",
+        "pods_share_set",
+        "pod_ports",
         "carried",
         "carried_sent",
     ] {

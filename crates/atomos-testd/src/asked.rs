@@ -62,6 +62,17 @@ pub(crate) enum Command {
     /// (decision 0148, amended 2026-12-26) -- what the disturbance that
     /// stops another member asks once it goes on.
     Quorum,
+    /// `reconnects start` and `reconnects read <seconds>`: the SYNs the
+    /// member sends to the API servers' port and those that arrive at its
+    /// own, counted from now, and read -- what the disturbances that stop
+    /// another member, restart k3s and reboot a member count (the block
+    /// podbridge).
+    Reconnects(crate::pods::reconnects::Reconnects),
+    /// `stale attach` and `stale read <seconds>`: a pod containerd does not
+    /// hold, made by k3s's chain of CNI plugins, and read a while after --
+    /// whether a `GC` took its file away -- and taken away (the block
+    /// podbridge).
+    Stale(crate::pods::stale::Stale),
     /// `at <network> <address>`: the machine is at another address on that
     /// network from now on -- told the prober after a disturbance, as a
     /// session dialled again is handed the next address (Q-187).
@@ -231,6 +242,8 @@ pub(crate) fn answered(
         | Command::State(_)
         | Command::Ready(_)
         | Command::Quorum
+        | Command::Reconnects(_)
+        | Command::Stale(_)
         | Command::At(..)
         | Command::Gone(_)
         | Command::Back(_)
@@ -263,6 +276,10 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
+        Some(("reconnects", words)) => {
+            crate::pods::reconnects::Reconnects::asked(words).map(Command::Reconnects)
+        }
+        Some(("stale", words)) => crate::pods::stale::Stale::asked(words).map(Command::Stale),
         Some(("woken", rest)) => {
             let (unit, seconds) = rest.split_once(' ')?;
             if !crate::woken::named(unit) {
@@ -702,6 +719,14 @@ mod tests {
                 Some(Command::Reboot),
                 Some(Command::Alone),
                 Some(Command::Quorum),
+                Some(Command::Reconnects(
+                    crate::pods::reconnects::Reconnects::Start
+                )),
+                Some(Command::Reconnects(
+                    crate::pods::reconnects::Reconnects::Read(60)
+                )),
+                Some(Command::Stale(crate::pods::stale::Stale::Attach)),
+                Some(Command::Stale(crate::pods::stale::Stale::Read(180))),
                 Some(Command::State("k3s.service".to_owned())),
                 Some(Command::Ready("k3s.service".to_owned())),
                 Some(Command::At(

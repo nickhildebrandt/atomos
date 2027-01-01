@@ -119,6 +119,7 @@
 mod boundary;
 mod browse;
 mod crossing;
+mod ports;
 mod proof;
 mod reach;
 mod resolver;
@@ -152,7 +153,7 @@ use crate::systemd::{self, Changed};
 use crate::systemfile::{self, SystemFile};
 use boundary::{ipv6_boundary, ipv6_links, neighbours};
 use browse::browse;
-use crossing::{forwarding, translation};
+use crossing::{forwarding, pods_share, pods_share_set, translation};
 use reach::Reach;
 
 /// The name the configuration and the build log use.
@@ -252,19 +253,19 @@ struct Flood {
 /// written against. Rendered with a strict context, a name nobody set is a build
 /// that stops.
 ///
-/// One table, three chains -- and a fourth for address translation on a
-/// machine that forwards -- and the sets a route narrows itself to. Nothing in
-/// any of them names an address this machine is *handed*: a rule that named a
-/// public IP would be stale the moment the address moved, and there would be
-/// a window in which it was wrong (master prompt section 12). An address the
-/// configuration gives it on a network it runs is as fixed as the
-/// configuration, and a client's address is the operator's own -- naming those
-/// is the point.
+/// One table, three chains -- a fourth for address translation on a machine
+/// that forwards, and one for the pods' share on a cluster's member -- and the
+/// sets a route narrows itself to. Nothing in any of them names an address
+/// this machine is *handed*: a rule that named a public IP would be stale the
+/// moment the address moved, and there would be a window in which it was wrong
+/// (master prompt section 12). An address the configuration gives it on a
+/// network it runs is as fixed as the configuration, and a client's address is
+/// the operator's own -- naming those is the point.
 const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{{ sets }}{{ browse_sets }}{{ walled_counted }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ boundary }}{{ fragments }}\n\tchain early {
+{{ sets }}{{ browse_sets }}{{ walled_counted }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ pods_share_set }}{{ boundary }}{{ fragments }}\n\tchain early {
 \t\t# What is dropped before the connection tracker looks at it, so that a
 \t\t# flood of it costs no entry in its table and no lookup: sources no
 \t\t# packet has, TCP flags no stack sends, and a source this machine would
@@ -317,8 +318,18 @@ table inet atomos {
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
 {{ carried_sent }}{{ browse_asked }}{{ walled }}\t}
-{{ translation }}}
+{{ translation }}{{ pods_share }}}
 {{ floor }}{{ pods }}";
+
+/// Where the table of the pods' bridge is, on a member of a cluster, as
+/// `ports::pod_ports` writes it: a file of its own, which the ruleset
+/// includes after its table, in the same load.
+pub const POD_PORTS_FILE: &str = "/etc/atomos/pod-ports.nft";
+
+/// The step's slot of the table of the pods' bridge ([`ports::pod_ports`]):
+/// a file of its own, which the ruleset includes, never a slot of the
+/// baseline's.
+const POD_PORTS: &str = "pod_ports";
 
 /// What the baseline expects to be given, and therefore what a step carries.
 ///
@@ -335,6 +346,8 @@ const SLOTS: &[&str] = &[
     "ceilings",
     "forwarding",
     "translation",
+    "pods_share",
+    "pods_share_set",
     "arrival",
     "neighbours",
     "early",
@@ -587,6 +600,7 @@ impl Legacy for Firewall {
         .with("reputation", reputation(config))
         .with("floor", floor(config))
         .with("pods", pods(config))
+        .with(POD_PORTS, ports::pod_ports(config))
         .with("blocked", blocked(config))
         .with("handshakes", handshakes(config))
         .with(
@@ -613,6 +627,8 @@ impl Legacy for Firewall {
         .with("limits", limits(config))
         .with("forwarding", forwarding(config))
         .with("translation", translation(config))
+        .with("pods_share", pods_share(config))
+        .with("pods_share_set", pods_share_set(config))
         // What brings the networks up, which waits for the firewall, on a
         // machine that has a network at all: NetworkManager, or the atomos
         // Network Manager where it owns the links (decision 0338).
@@ -702,6 +718,7 @@ impl Legacy for Firewall {
             })
             .collect::<Result<Vec<_>, _>>()?;
         table::sized(build, connections, &tracking)?;
+        laid_pod_ports(step, build)?;
         let handshakes = step
             .inputs
             .get("handshakes")
@@ -795,6 +812,8 @@ fn held_back_by_the_ruleset(build: &mut Build<'_>, network: &str) -> Result<(), 
             start_before: &[],
             stop: &[],
             reloaded: &[],
+            reload: &[],
+            runtime_directory: None,
         },
     )
 }
@@ -1097,27 +1116,14 @@ fn reverse_paths(config: &Config) -> String {
             Some(format!("iifname {named} ")),
         )
     };
-    // A member of a cluster: a pod's frame bridged to another pod on this
-    // machine is shown with the pod's own interface (`br_netfilter`), which
-    // no route leads back through (docs/modules/firewall.md, bridged
-    // frames). There the source is held to this member's own pods'
-    // addresses instead -- never the whole pods' range, which would let a
-    // pod send as another member's pod (the security review of 2026-12-21).
-    // What a pod sends up through the bridge is held by the strict check
-    // below: another member's subnet routes by the pods' tunnel.
-    let strict = if config.cluster.is_some() {
-        let _ = writeln!(
-            out,
-            "\n\t\t# A pod's own interface, which a frame bridged from it to another pod\n\
-             \t\t# arrives by: no route leads back through it, so its source is held\n\
-             \t\t# to this member's own pods' addresses rather than to the routes --\n\
-             \t\t# not another member's pods', nor any other (decision 0148).\n\
-             \t\tiifname \"{PODS_PREFIX}*\" ip saddr != @{PODS_OWN} counter drop"
-        );
-        format!("{strict}iifname != \"{PODS_PREFIX}*\" ")
-    } else {
-        strict
-    };
+    // A member of a cluster passes this check unexcepted (decision 0148 as
+    // amended 2026-12-31): a pod's frame, bridged to another pod or routed
+    // up, is shown with the bridge as its interface (`br_netfilter`), and
+    // the member's subnet routes back by the bridge; what the bridge hands
+    // up on a pod's port itself -- a frame to a group of IEEE 802.1D's
+    // reserved addresses -- arrives on the port, by which no route leads
+    // back, and is dropped here (docs/modules/firewall.md, bridged frames).
+    // Each pod's port is held to its pod at the bridge ([`pod_ports`]).
     let _ = writeln!(
         out,
         "\n\t\t# A source this machine would not answer through the interface the\n\
@@ -1651,17 +1657,6 @@ fn objects(config: &Config) -> String {
             OWN_KEPT.lines()
         );
     }
-    if config.cluster.is_some() {
-        let _ = writeln!(
-            out,
-            "\t# The addresses this member's own pods send from: its subnet of the\n\
-             \t# pods' range, as k3s's flannel says it at every start. k3s's unit\n\
-             \t# writes it to {} and loads it, and every\n\
-             \t# load of the ruleset includes it.\n\
-             \tset {PODS_OWN} {{\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}}\n",
-            atomos_node::pods::FILE
-        );
-    }
     if !filtering::translated(config).is_empty() {
         let _ = writeln!(
             out,
@@ -2005,46 +2000,60 @@ const PODS_BRIDGE: &str = atomos_config::project::POD_BRIDGE;
 /// The tunnel the pods' packets cross between members by: flannel's.
 const PODS_TUNNEL: &str = atomos_config::project::POD_TUNNEL;
 
-/// The interfaces a pod's packet to another pod crosses a member by, each
-/// as the ruleset names it, and the pairs a pod's packet goes in and out
-/// by: in on its bridge, its own interface -- a frame bridged from it -- or
-/// the tunnel, and out by any of them alike (decision 0148).
-fn pods_crossings() -> Vec<(Vec<String>, Vec<String>)> {
-    let exact = vec![PODS_BRIDGE.to_owned(), PODS_TUNNEL.to_owned()];
-    let own = vec![format!("{PODS_PREFIX}*")];
-    let mut out = Vec::new();
-    for from in [&exact, &own] {
-        for to in [&exact, &own] {
-            out.push((from.clone(), to.clone()));
-        }
-    }
-    out
-}
-
-/// What the names of the interfaces k3s's pods are on begin with, one each,
-/// which nftables matches with a `*` after it: every interface so named is
-/// a pod's, as the configuration names none so.
-const PODS_PREFIX: &str = atomos_config::project::POD_INTERFACE_PREFIX;
+/// The interfaces a pod's packet to another pod crosses a member by, as
+/// the ruleset names them: in and out by the pods' bridge -- a frame bridged
+/// from one pod to another and a packet routed up from a pod alike, which
+/// `br_netfilter` shows with the bridge as its interface -- or by the pods'
+/// tunnel (decision 0148 as amended 2026-12-31).
+const PODS_INTERFACES: [&str; 2] = [PODS_BRIDGE, PODS_TUNNEL];
 
 /// The pods' addresses, as the ruleset says them.
 const POD_RANGE: &str = atomos_config::project::POD_RANGE;
 
-/// The set of the addresses this member's own pods send from, which k3s's
-/// unit fills ([`atomos_node::pods`]).
-const PODS_OWN: &str = atomos_node::pods::SET;
+/// The table of the pods' bridge `step` says, laid in its file where it
+/// says one ([`POD_PORTS_FILE`]), and the ruleset's every load then made to
+/// hold the directory the plugin holds ([`ports::held_while_loading`]).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`]: the step does not say it -- not even that the
+/// machine has none; or the file cannot be written.
+fn laid_pod_ports(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    let pod_ports = step
+        .inputs
+        .get(POD_PORTS)
+        .ok_or_else(|| Error::Unsupported {
+            module: ID,
+            problem: "a step that does not say the table of the pods' bridge -- not even that \
+                  the machine has none"
+                .to_owned(),
+        })?;
+    if !pod_ports.is_empty() {
+        systemfile::install(
+            build.image,
+            &SystemFile {
+                path: POD_PORTS_FILE.to_owned(),
+                contents: pod_ports.clone(),
+                because: "the pods' bridge, each pod's port held to its pod (decision 0148)"
+                    .to_owned(),
+            },
+        )?;
+        ports::held_while_loading(build.image)?;
+    }
+    Ok(())
+}
 
 /// What every load of a member's ruleset includes after its table: the
-/// set's element as k3s's unit last wrote it -- nothing before k3s's first
-/// start, when no pod exists to send. None for any other machine.
+/// table of its pods' bridge ([`ports::pod_ports`]), a file of its own.
+/// None for any other machine.
 fn pods(config: &Config) -> String {
     if config.cluster.is_none() {
         return String::new();
     }
     format!(
-        "\n# The addresses this member's own pods send from, as k3s's unit last\n\
-         # wrote them (decision 0148); none before its first start.\n\
-         include \"{}/*.nft\"\n",
-        atomos_node::pods::DIRECTORY
+        "\n# The pods' bridge, each pod's port held to its pod where the bridge\n\
+         # sees it (decision 0148 as amended 2026-12-31).\n\
+         include \"{POD_PORTS_FILE}\"\n"
     )
 }
 

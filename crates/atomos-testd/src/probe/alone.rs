@@ -149,8 +149,8 @@ pub(crate) fn on_the_wire() -> Result<(OwnedFd, SocketAddrLink), std::io::Error>
 }
 
 /// [`on_the_wire`] on the card of `name`: its address, then the packet
-/// socket.
-fn on_card(name: &str) -> Result<(OwnedFd, SocketAddrLink), std::io::Error> {
+/// socket -- a pod's own card too (`crate::pods`).
+pub(crate) fn on_card(name: &str) -> Result<(OwnedFd, SocketAddrLink), std::io::Error> {
     let asking = net::socket(AddressFamily::INET, SocketType::DGRAM, None)?;
     let index = atomos_syscall_process::netdevice::name_to_index(asking, name)?;
     let card = SocketAddrLink::new(eth::ALL, index, [0xff; 6]);

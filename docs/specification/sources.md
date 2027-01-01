@@ -1715,6 +1715,7 @@ entered by the block that adds it.
 | M7.27 | - | in force | REQ-CLI-244, REQ-FLEET-41, REQ-OBSERVE-186, REQ-OBSERVE-315 |
 | M7.28 | - | in force | REQ-OBSERVE-182, REQ-TEST-602, REQ-TEST-603 |
 | M5.151 | - | in force | REQ-DEP-125, REQ-TIME-2, REQ-TIME-4, REQ-TIME-9, REQ-TIME-10, REQ-TIME-34, REQ-TIME-133, REQ-TIME-134 |
+| M5.157 | amended 2026-12-31 | in force | REQ-FIREWALL-233, REQ-FIREWALL-234, REQ-NET-849, REQ-NETLINK-47 |
 | M7.29 | - | in force | REQ-BOOT-128, REQ-UPDATE-65 |
 | M7.30 | amended 2026-12-20 | superseded by [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | REQ-NET-65, REQ-NET-764 |
 | M7.31 | - | in force | REQ-MODULE-236 |

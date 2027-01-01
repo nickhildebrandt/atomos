@@ -861,6 +861,18 @@ pub struct Changed<'a> {
     /// the package's own: a reload of nftables' ruleset, which empties the
     /// firewall's sets, has them filled again.
     pub reloaded: &'a [&'a [&'a str]],
+    /// The command that replaces the package's reload, word by word
+    /// (`ExecReload=`, the package's reset first): the program by its
+    /// absolute path. Empty keeps the package's. A drop-in read after this
+    /// one adds what it reloads after it ([`Changed::reloaded`]); one read
+    /// before it is reset with the package's.
+    pub reload: &'a [&'a str],
+    /// A directory below `/run` systemd makes for it before its first
+    /// command, by its name there (`RuntimeDirectory=`): root's alone
+    /// (`RuntimeDirectoryMode=0700`) and kept across its stop and restart
+    /// (`RuntimeDirectoryPreserve=yes`), so that it is there, as the right
+    /// kind of file, before anything else asks for it.
+    pub runtime_directory: Option<&'a str>,
 }
 
 /// Whether `unit` is a unit's name as systemd spells one.
@@ -936,6 +948,8 @@ pub fn place(rootfs: &mut Rootfs, unit: &str, layer: Layer) -> Result<(), Error>
             groups: &[],
             stop: &[],
             reloaded: &[],
+            reload: &[],
+            runtime_directory: None,
         },
     )
 }
@@ -963,8 +977,9 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
     {
         return Some(format!("{unit:?} is not a unit's name"));
     }
-    let commands = std::iter::once(changed.start)
-        .filter(|start| !start.is_empty())
+    let commands = [changed.start, changed.reload]
+        .into_iter()
+        .filter(|replaced| !replaced.is_empty())
         .chain(changed.start_before.iter().copied())
         .chain(changed.then.iter().copied())
         .chain(changed.stop.iter().copied())
@@ -989,6 +1004,17 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         return Some(format!(
             "the environment's {name}={value:?} cannot be written: a value of one word without \
              quotes, a backslash, `$` or `%`"
+        ));
+    }
+    if let Some(runtime) = changed.runtime_directory.filter(|runtime| {
+        runtime.is_empty()
+            || !runtime
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    }) {
+        return Some(format!(
+            "{runtime:?} is not a runtime directory's name: lower-case letters, digits and `-`, \
+             one directory below /run"
         ));
     }
     if let Some(group) = changed.groups.iter().find(|group| !group_name(group)) {
@@ -1345,8 +1371,9 @@ fn unit_section(changed: &Changed<'_>) -> Option<Part> {
 /// project's own.
 ///
 /// A command is replaced by resetting the package's first: an empty
-/// `ExecStart=` and then this one -- an empty `ExecStop=` and then the stop's
-/// -- since a drop-in's commands are otherwise added to the unit's.
+/// `ExecStart=` and then this one -- an empty `ExecStop=` and then the stop's,
+/// an empty `ExecReload=` and then the reload's -- since a drop-in's
+/// commands are otherwise added to the unit's.
 ///
 /// # Errors
 ///
@@ -1385,7 +1412,9 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         || !changed.credentials.is_empty()
         || !changed.environment.is_empty()
         || !changed.groups.is_empty()
+        || !changed.reload.is_empty()
         || !changed.reloaded.is_empty()
+        || changed.runtime_directory.is_some()
     {
         let mut service = Part::new("Service");
         if let Some(layer) = changed.slice {
@@ -1418,6 +1447,17 @@ pub fn change(rootfs: &mut Rootfs, changed: &Changed<'_>) -> Result<(), Error> {
         }
         if !changed.groups.is_empty() {
             service.directive("SupplementaryGroups", changed.groups.join(" "));
+        }
+        if let Some(runtime) = changed.runtime_directory {
+            service
+                .directive("RuntimeDirectory", runtime)
+                .directive("RuntimeDirectoryMode", "0700")
+                .directive("RuntimeDirectoryPreserve", "yes");
+        }
+        if !changed.reload.is_empty() {
+            service
+                .directive("ExecReload", "")
+                .directive("ExecReload", command(changed.reload));
         }
         for reloaded in changed.reloaded {
             service.directive("ExecReload", command(reloaded));

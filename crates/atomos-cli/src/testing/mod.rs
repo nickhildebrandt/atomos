@@ -65,7 +65,7 @@ use self::kept::Kept;
 use self::running::tested;
 use crate::assignment::{Assigned, Assignment};
 use crate::build::Afterwards;
-use crate::command_line::arguments::{Borrowed, LeftOut, Report, Unbroken};
+use crate::command_line::arguments::{Borrowed, LeftOut, Measurement, Report, Unbroken};
 use crate::program::{Inputs, Wanted, Where, cache_root};
 
 /// What this machine is as a test machine, which `atomos doctor`'s test
@@ -185,6 +185,9 @@ pub(crate) struct Asked<'a> {
     /// The claims answered and not broken in the breaking run (measurement
     /// 0073): none, unless told.
     pub(crate) unbroken: &'a [Unbroken],
+    /// What the run measures beside its verdicts, judged by nothing
+    /// (`--measure`): nothing, unless told.
+    pub(crate) measurements: &'a [Measurement],
     /// The devices' own files the prober stands on their networks as
     /// (Q-251).
     pub(crate) borrowed: &'a [Borrowed],
@@ -1455,6 +1458,9 @@ struct Boot<'a> {
     /// The claims answered and not broken in the breaking run, each with the
     /// `--unbroken` that said it.
     unbroken: &'a BTreeMap<String, String>,
+    /// What the run measures beside its verdicts: the reconnects ask a line
+    /// to the daemon of each other member of the image's cluster.
+    measurements: &'a [Measurement],
     /// What the run keeps across the image's boots.
     kept: Kept,
 }
@@ -1475,7 +1481,7 @@ impl Boot<'_> {
         &self,
         running: Vec<L>,
         line: pulling::Line<L>,
-        during: impl FnOnce(&[L]) -> Result<T, Error>,
+        during: impl FnOnce(&mut [L]) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let hub = self.carried.hub.as_ref();
         let names: Vec<&str> = self
@@ -1502,7 +1508,7 @@ impl Boot<'_> {
             }
         }
         let hub = pulling::hub(hub, kept, &mut others);
-        pulling::pulled(hub, line, || during(&set_apart))
+        pulling::pulled(hub, line, || during(&mut set_apart))
     }
 }
 

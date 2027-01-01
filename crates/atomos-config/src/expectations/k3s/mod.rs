@@ -14,6 +14,12 @@
 //! as the cluster knows them, a node gone a while among them. The
 //! disturbance that takes one away asks them all again while it is gone
 //! (`atomos test`, a member of its cluster beside it).
+//!
+//! Its pods' network is claimed by pods made as the container runtime
+//! makes a pod's, each frame of a pod's port held to the pod and one pod's
+//! flood of the other members' API servers to the pods' share ([`pods`]).
+
+mod pods;
 
 use atomos_feeds::sets::TABLE;
 
@@ -25,9 +31,8 @@ use crate::layers::WORKLOAD;
 use crate::project::{
     API_PORT, AUTHORITIES_CREDENTIAL, AUTHORITIES_UNIT, CLUSTER_DATA, Cluster,
     DELEGATED_CONTROLLERS, ETCD_CLIENT_PORT, ETCD_PEER_PORT, K3S_PROGRAM, K3S_SETTINGS,
-    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SUBGROUP, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_FILE,
-    PODS_GROUP, PODS_RESOLVER, PODS_ROOT, PODS_SET, POLICY_MANIFEST, UNMANAGED_CONTROLLER,
-    WORKLOAD_OBJECTS_MANIFEST,
+    K3S_SETTINGS_DROP_INS, K3S_SHA256, K3S_SUBGROUP, K3S_TLS, K3S_UNIT, KUBELET_PORT, PODS_GROUP,
+    PODS_RESOLVER, PODS_ROOT, POLICY_MANIFEST, UNMANAGED_CONTROLLER, WORKLOAD_OBJECTS_MANIFEST,
 };
 use crate::requirements::K3S;
 use crate::schema::Config;
@@ -349,10 +354,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         pod_security(origin("sites.cluster")),
         workload_objects(name, origin("sites.cluster")),
         workload_bounds(name, origin("sites.cluster")),
-        pod_sources(name, origin("sites.cluster")),
         pods_resolver(name, config.pods_resolver(), origin("sites.cluster")),
         granted_devices(name, origin("sites.cluster")),
     ])
+    // The share before the ports: the ports' claim starts `nftables.service`
+    // again, which takes k3s's own tables -- flannel's masquerade among
+    // them, which the share's flood crosses -- away until k3s lays them
+    // again.
+    .chain(pods::pods_share(config, origin("sites.cluster")))
+    .chain(pods::pod_ports(config, origin("sites.cluster")))
     .chain(sealed(config, origin("sites.cluster")))
     .collect()
 }
@@ -362,9 +372,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// 2026-12-30, form (c)): flannel routes the range in `main` itself, where a
 /// lease's narrower route would take it out in the clear, so a datagram to
 /// a pod's address, sent out of the way out by force, is dropped by the
-/// firewall's rule that lets the range leave by the pods' tunnel, their
-/// bridge and their own interfaces alone -- the range's last host, no
-/// member's own -- and the sender is told so. Sent by the way out, or by
+/// firewall's rule that lets the range leave by the pods' tunnel and their
+/// bridge alone -- the range's last host, no member's own -- and the sender
+/// is told so. Sent by the way out, or by
 /// the device a dial runs over, which is there while the dial is not
 /// ([`super::networks::sent_by`]). None for a member with no way out.
 /// Broken by that rule taken out of the `output` chain.
@@ -382,11 +392,11 @@ fn sealed(config: &Config, origin: Origin) -> Option<Expectation> {
             link: way_out,
             destination,
         },
-        // The one rule of `output` that names the pods' own interfaces as
-        // a way out: nftables may print the range and the set apart.
+        // The one rule of `output` that names the pods' tunnel as a way
+        // out: nftables may print the range and the set apart.
         breaker: super::firewall::without_rules(
             "output",
-            &format!("oifname != \"{}*\"", crate::project::POD_INTERFACE_PREFIX),
+            &format!("\"{}\"", crate::project::POD_TUNNEL),
         ),
     })
 }
@@ -964,42 +974,6 @@ fn workload_bounds(name: &str, origin: Origin) -> Expectation {
     }
 }
 
-/// A frame from a pod's interface held to this member's own pods' subnet:
-/// the firewall's set holds that one subnet, as the cluster gave it to the
-/// node `$0` (`.spec.podCIDR`, which flannel's subnet is) -- never the
-/// whole pods' range, which another member's pods are in. The node's
-/// subnet is asked until the API server says it.
-const POD_SOURCES: &str = "\
-for i in $(seq 30); do cidr=$(/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get node \"$0\" -o 'jsonpath={.spec.podCIDR}' \
-2>/dev/null) && [ -n \"$cidr\" ] && break; sleep 2; done
-[ -n \"$cidr\" ] || { echo \"no subnet of the node $0's said\"; exit 1; }
-set=$(/usr/sbin/nft list set inet atomos \"$1\") || exit 1
-case $set in *\"elements = { $cidr }\"*) ;; *) echo \"not $cidr alone: $set\"; exit 1 ;; esac";
-
-/// How long the claim of the pods' sources is given: a minute for the
-/// node's subnet, and the set listed.
-const POD_SOURCES_WITHIN: &str = "90";
-
-/// The claim of the pods' sources on the member `name`: broken by emptying
-/// the set, mended by loading again what k3s's unit wrote at its start.
-fn pod_sources(name: &str, origin: Origin) -> Expectation {
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("/usr/sbin/nft flush set inet atomos {PODS_SET}"),
-            mends: format!("/usr/sbin/nft -f {PODS_FILE}"),
-        },
-        id: "k3s:pod_sources".to_owned(),
-        level: Level::Three,
-        origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), POD_SOURCES_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(POD_SOURCES, &[name, PODS_SET]))
-                .collect(),
-        },
-    }
-}
-
 /// Where the pods of the node `$0` ask about names (roadmap M5.245), as its
 /// kubelet says it runs -- its configuration as the API server hands it on
 /// (`configz`), asked for two minutes at most, while k3s may be starting
@@ -1519,9 +1493,9 @@ mod tests {
     /// Technique: partition -- a member with a way out, and one with none.
     /// Oracle: the coordinator's ruling of 2026-12-30 on attack-r7-1's
     /// flannel finding, form (c): the pods' range is carried by the pods'
-    /// tunnel, beside their bridge and their own interfaces, held by the
-    /// firewall alone -- no table of the tunnel's own, so no routing of a
-    /// project tunnel's -- and claimed refused on the way out.
+    /// tunnel, beside their bridge, held by the firewall alone -- no table
+    /// of the tunnel's own, so no routing of a project tunnel's -- and
+    /// claimed refused on the way out.
     #[test]
     fn a_member_s_pods_range_is_carried_by_their_tunnel_and_claimed_refused_on_its_way_out() {
         let member = member_with(
@@ -1534,7 +1508,7 @@ mod tests {
         };
         assert_eq!(pods.interface, crate::project::POD_TUNNEL);
         assert_eq!(pods.prefixes, [crate::project::POD_PREFIX]);
-        assert_eq!(pods.beside, ["cni0", "veth*"]);
+        assert_eq!(pods.beside, ["cni0"]);
         assert!(member.tunnelled().is_empty(), "no project tunnel");
         assert!(member.tunnels().is_empty(), "no reverse path of its own");
         assert_eq!(member.tunnel_routing(crate::project::POD_TUNNEL), None);
@@ -1554,7 +1528,7 @@ mod tests {
             matches!(
                 &sealed.breaker,
                 Breaker::Commands { breaks, .. }
-                    if breaks.contains("oifname != \"veth*\"")
+                    if breaks.contains("\"flannel-wg\"")
                         && breaks.contains("inet atomos output")
             ),
             "{:?}",
@@ -1627,9 +1601,9 @@ mod tests {
                 "k3s:pod_security_labels",
                 "k3s:workload_objects",
                 "k3s:workload_bounds",
-                "k3s:pod_sources",
                 "k3s:pods_resolver",
                 "k3s:granted_devices",
+                "k3s:pod_ports",
             ]
         );
         let argv = |id: &str| argv(&claims, id);
@@ -1764,7 +1738,7 @@ mod tests {
         for (id, takes) in [
             ("k3s:running", true),
             ("k3s:pods_resolver", true),
-            ("k3s:pod_sources", false),
+            ("k3s:pod_ports", false),
             ("k3s:with_its_authorities", true),
             ("k3s:apart_from_the_start", false),
         ] {
@@ -2581,30 +2555,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn the_pods_sources_are_the_nodes_subnet_and_broken_by_emptying_the_set() {
-        let claims = one_member();
-        let sources = argv(&claims, "k3s:pod_sources");
-        assert_eq!(
-            [&sources[..2], &sources[5..]].concat(),
-            ["timeout", "90", "node1", "pods_own"]
-        );
-        for step in [
-            "kubectl --kubeconfig=/run/k3s/k3s.yaml --request-timeout=30s get node \"$0\" -o \
-             'jsonpath={.spec.podCIDR}'",
-            "/usr/sbin/nft list set inet atomos \"$1\"",
-            "*\"elements = { $cidr }\"*) ;;",
-        ] {
-            assert!(sources[4].contains(step), "{step}");
-        }
-        assert!(matches!(
-            &claims.iter().find(|claim| claim.id == "k3s:pod_sources").map(|claim| &claim.breaker),
-            Some(Breaker::Commands { breaks, mends })
-                if breaks == "/usr/sbin/nft flush set inet atomos pods_own"
-                    && mends == "/usr/sbin/nft -f /run/atomos-k3s-pods/own.nft"
-        ));
-    }
-
     /// Verifies: REQ-UNBOUND-17. Technique: partition. Oracle: specification.
     ///
     /// The claim of where a member's pods ask about names reads the file the
@@ -2784,9 +2734,9 @@ mod tests {
         // The client of the readiness, the node, the voters, the layer,
         // the labels' policy's two, the workload objects' policy's one
         // function, the autoscaler's one function, the kubelet's health
-        // and its node after its controllers, the pods' sources and their
-        // resolver, and the granted device's node and kubelet.
-        assert_eq!(asked, 14);
+        // and its node after its controllers, the pods' resolver, and the
+        // granted device's node and kubelet.
+        assert_eq!(asked, 13);
     }
 
     #[test]

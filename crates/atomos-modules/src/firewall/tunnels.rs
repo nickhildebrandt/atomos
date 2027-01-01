@@ -25,10 +25,8 @@ use atomos_config::schema::Config;
 /// the links besides the tunnel a packet may leave by: in `output`, `lo`,
 /// which what the machine sends to its own address on a tunnel's network
 /// leaves by, as a network of its own holds the machine's address. And
-/// each tunnel's own `beside` -- the pods' tunnel's, the bridge a member's
-/// pods are on and their own interfaces --: a name that ends in `*`, the
-/// start of names, is a term of its own, as nftables matches no such name
-/// in a set.
+/// each tunnel's own `beside`: the pods' tunnel's, the bridge a member's
+/// pods are on.
 pub(super) fn carried(config: &Config, also: &[&str]) -> String {
     let mut out = String::new();
     for tunnel in config.carried() {
@@ -36,21 +34,18 @@ pub(super) fn carried(config: &Config, also: &[&str]) -> String {
             continue;
         }
         let prefixes: Vec<String> = tunnel.prefixes.iter().map(ToString::to_string).collect();
-        let (started, named): (Vec<&str>, Vec<&str>) = also
+        let mut links: Vec<String> = also
             .iter()
             .copied()
             .chain(tunnel.beside.iter().map(String::as_str))
-            .partition(|link| link.ends_with('*'));
-        let mut links: Vec<String> = named.iter().map(|link| format!("\"{link}\"")).collect();
+            .map(|link| format!("\"{link}\""))
+            .collect();
         links.push(format!("\"{}\"", tunnel.interface));
-        let mut leaving = if links.len() == 1 {
+        let leaving = if links.len() == 1 {
             format!("oifname != {}", links.join(""))
         } else {
             format!("oifname != {{ {} }}", links.join(", "))
         };
-        for start in started {
-            let _ = write!(leaving, " oifname != \"{start}\"");
-        }
         let _ = writeln!(
             out,
             "\t\t# What the tunnel {name} carries leaves by it alone.\n\

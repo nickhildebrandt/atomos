@@ -13,7 +13,7 @@ use atomos_config::schema::firewall::peer_attempts_set;
 use atomos_config::schema::networks::Role;
 
 use super::{
-    Carriage, POD_RANGE, PODS_BRIDGE, TRANSLATED, interfaces, named, pairs, pods_crossings,
+    Carriage, POD_RANGE, PODS_BRIDGE, PODS_INTERFACES, TRANSLATED, interfaces, named, pairs,
 };
 
 /// What a member of a cluster (decision 0148) forwards, written to `out`:
@@ -24,33 +24,15 @@ use super::{
 /// M5.13). Nothing for a machine of no cluster.
 fn pods_forwarding(config: &Config, out: &mut String) {
     if let Some(cluster) = &config.cluster {
-        let others: Vec<&str> = cluster
-            .others(config.name.value.as_reference())
-            .map(|member| member.address.as_str())
-            .collect();
-        // Across the pods' interfaces alone -- their bridge, their own and
-        // their tunnel -- each pair its rule: a pattern in an anonymous set
-        // is no form every nft of a member reads.
-        let said = |names: &[String]| match names {
-            [one] => format!("\"{one}\""),
-            several => {
-                let several: Vec<&str> = several.iter().map(String::as_str).collect();
-                named(&several)
-            }
-        };
+        let others = others(config);
+        // Across the pods' interfaces alone: their bridge and their tunnel.
         let _ = writeln!(
             out,
-            "\n\t\t# The cluster {}'s pods, to each other.",
-            cluster.name
+            "\n\t\t# The cluster {}'s pods, to each other.\n\
+             \t\tiifname {pods} oifname {pods} ip saddr {POD_RANGE} ip daddr {POD_RANGE} accept",
+            cluster.name,
+            pods = named(&PODS_INTERFACES),
         );
-        for (from, to) in pods_crossings() {
-            let _ = writeln!(
-                out,
-                "\t\tiifname {} oifname {} ip saddr {POD_RANGE} ip daddr {POD_RANGE} accept",
-                said(&from),
-                said(&to)
-            );
-        }
         if !others.is_empty() {
             let _ = writeln!(
                 out,
@@ -219,3 +201,82 @@ pub(super) fn translation(config: &Config) -> String {
     let _ = writeln!(out, "\t}}");
     out
 }
+
+/// The set the pods' share counts each pod's connections in, by its
+/// address ([`pods_share`]).
+const PODS_SHARE: &str = "pods.share";
+
+/// The set [`pods_share`] counts each pod in, declared among the table's
+/// sets; nothing for a machine of no cluster, or a member of one alone.
+pub(super) fn pods_share_set(config: &Config) -> String {
+    if others(config).is_empty() {
+        return String::new();
+    }
+    format!(
+        "\t# Each of this member's pods, by its address, as it begins connections\n\
+         \t# to the other members' API servers.\n\
+         \tset {PODS_SHARE} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n{}\t}}\n\n",
+        super::IDLE.lines()
+    )
+}
+
+/// The other members of `config`'s cluster, by their addresses: none for a
+/// machine of no cluster.
+fn others(config: &Config) -> Vec<&str> {
+    config.cluster.as_ref().map_or_else(Vec::new, |cluster| {
+        cluster
+            .others(config.name.value.as_reference())
+            .map(|member| member.address.as_str())
+            .collect()
+    })
+}
+
+/// The pods' share of the other members' API servers (decision 0148 as
+/// amended 2026-12-31; attack-r26's T2): each pod's new connections to
+/// them, then the member's pods' together, held to
+/// [`atomos_config::openings::PODS_TO_A_SERVER`] -- each pod first, so that
+/// what one pod sends beyond its own share takes nothing of the others'.
+/// The member masquerades its pods' connections as its own, and each other
+/// member admits so many of the member's ([`CLUSTER_OVER_TCP`]): the rest
+/// is the member's own, whatever its pods do. A chain of its own, after
+/// the forward chain and after the cluster's policies -- kube-router's,
+/// which k3s writes at the filter priority --, so that a connection one of
+/// them refuses takes nothing of the share; nothing for a machine of no
+/// cluster, or a member of one alone.
+///
+/// [`CLUSTER_OVER_TCP`]: atomos_config::openings::CLUSTER_OVER_TCP
+pub(super) fn pods_share(config: &Config) -> String {
+    let (Some(cluster), others) = (&config.cluster, others(config)) else {
+        return String::new();
+    };
+    if others.is_empty() {
+        return String::new();
+    }
+    let share = atomos_config::openings::PODS_TO_A_SERVER;
+    let asked = format!(
+        "iifname \"{PODS_BRIDGE}\" oifname \"{}\" ip daddr {{ {} }} tcp dport {} ct state new",
+        cluster.network,
+        others.join(", "),
+        atomos_config::project::API_PORT
+    );
+    format!(
+        "\n\tchain pods_share {{\n\
+         \t\t# The pods' new connections to the other members' API servers, once the\n\
+         \t\t# forward chain and the cluster's policies let them through: each\n\
+         \t\t# pod's, then all of theirs together, half of what each other member\n\
+         \t\t# admits from this one -- the other half is the member's own.\n\
+         \t\ttype filter hook forward priority {PODS_SHARE_PRIORITY}; policy accept;\n\
+         \t\t{asked} update @{PODS_SHARE} {{ ip saddr limit rate over {} }} counter drop\t# {}\n\
+         \t\t{asked} limit rate over {} counter drop\t# {}\n\
+         \t}}\n",
+        share.each.nft(),
+        share.each.counts,
+        share.together.nft(),
+        share.together.counts
+    )
+}
+
+/// The forward hook's priority the pods' share is counted at: after the
+/// filter priority, where the forward chain and the cluster's policies
+/// judge.
+const PODS_SHARE_PRIORITY: i32 = 10;
