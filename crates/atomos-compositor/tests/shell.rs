@@ -2153,7 +2153,7 @@ fn a_caption_is_drawn_with_its_window_at_every_frame_and_its_title_on_the_highli
         held(&world, &first).number.0,
         held(&world, &second).number.0,
     ];
-    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    let (mut overview, shell) = ready::overview_bound_and_drawn(&mut world);
     // The top bar, a surface of the shell's above the overview.
     let (_bar_guest, _bar) = component(&mut world, ShellRole::Panel, 320, 24, 0xff00_0000);
     world.as_guest(&mut overview, |world| {
@@ -2278,7 +2278,7 @@ fn the_icons_are_read_before_the_overview_s_passage_moves_and_drawn_from_its_fir
         .move_window_to_workspace(numbers[2], 1)
         .expect("a workspace there is");
     each_frame(&mut world, |_| {});
-    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    let (mut overview, shell) = ready::overview_bound_and_drawn(&mut world);
     let before = world.as_guest(&mut overview, |world| {
         for number in numbers {
             let icon = world.bare();
@@ -2481,7 +2481,7 @@ fn a_press_on_a_window_s_icon_chooses_the_window() {
     let (_seat, _keyboard, _pointer) = world.seat();
     let window = world.shown(100, 80, 0xffff_0000);
     let number = held(&world, &window).number.0;
-    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    let (mut overview, shell) = ready::overview_bound_and_drawn(&mut world);
     world.as_guest(&mut overview, |world| {
         let icon = world.bare();
         world.committed(&icon, 64, 64, 0xff00_00ff);
@@ -2793,7 +2793,7 @@ fn a_caption_set_while_its_window_is_hidden_is_drawn_when_it_is_shown_again() {
     assert_eq!(held(&world, &window).location, None);
     let never_shown = world.window();
     assert_eq!(held(&world, &never_shown).number.0, 0);
-    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    let (mut overview, shell) = ready::overview_bound_and_drawn(&mut world);
     world.as_guest(&mut overview, |world| {
         for number in [number, 0] {
             let icon = world.bare();
@@ -2845,7 +2845,7 @@ fn a_banner_over_the_title_shown_takes_the_press_and_the_window_is_not_chosen() 
     let window = world.shown(100, 80, 0xffff_0000);
     let other = world.shown(120, 90, 0xff00_ff00);
     let number = held(&world, &window).number.0;
-    let (mut overview, shell, _) = bound_component(&mut world, ShellRole::Overview);
+    let (mut overview, shell) = ready::overview_bound_and_drawn(&mut world);
     world.as_guest(&mut overview, |world| {
         let icon = world.bare();
         world.committed(&icon, 64, 64, 0xff00_00ff);

@@ -85,6 +85,76 @@ pub(crate) struct DesktopMachine {
     pub(crate) told: ClaimsTold,
 }
 
+/// How many entries of a red test's diagnostic record are brought home, the
+/// last ones: some minutes of a session's debug lines.
+const RECORD_KEPT: u32 = 20_000;
+
+/// The file of a red test's workspace its machine's diagnostic record is
+/// kept in, one entry as JSON a line.
+const RECORD_FILE: &str = "record.log";
+
+/// Brings the diagnostic record of a machine whose desktop's detail is
+/// raised (decision 0352) home where the test ends red: what the compositor
+/// and the shell said at debug goes to a namespace of its own, which the
+/// journal handed out of the machine does not hold, and goes with the
+/// machine. Bound after the machine, so that it is dropped before it.
+#[must_use = "the record is brought home as this is dropped: bind it after the machine"]
+pub(crate) struct RecordOnRed {
+    port: u16,
+    root: PathBuf,
+    at: PathBuf,
+}
+
+impl RecordOnRed {
+    /// The record of the machine reached through `port` as root by `root`'s
+    /// key, kept in the workspace `at`.
+    pub(crate) fn of(at: &Path, port: u16, root: &Path) -> Self {
+        Self {
+            port,
+            root: root.to_owned(),
+            at: at.join(RECORD_FILE),
+        }
+    }
+}
+
+impl Drop for RecordOnRed {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            return;
+        }
+        // The machine may be off, or hang: what fails here is said, and is
+        // never a second panic, which would end the run before the first
+        // is told.
+        let read = std::panic::catch_unwind(|| {
+            logged_in_as(
+                "root",
+                self.port,
+                &self.root,
+                &format!(
+                    "timeout {} journalctl --namespace=atomos-record --boot --quiet --no-pager \
+                     --output=json --lines={RECORD_KEPT}",
+                    Timeout::Answer.duration().as_secs()
+                ),
+            )
+        });
+        match read {
+            Ok((true, said)) => match std::fs::write(&self.at, said) {
+                Ok(()) => println!("the diagnostic record is in {}", self.at.display()),
+                Err(why) => println!(
+                    "the diagnostic record could not be written to {}: {}",
+                    self.at.display(),
+                    atomos_error::said(&why)
+                ),
+            },
+            Ok((false, said)) => println!(
+                "the diagnostic record could not be read from the machine: {}",
+                tail(&said)
+            ),
+            Err(_) => println!("the diagnostic record could not be read from the machine"),
+        }
+    }
+}
+
 /// The machine: the bounded fixture -- `ada` a person with a key the test
 /// makes, logged in to over SSH -- with a desktop session for her, and
 /// `socat`, which joins a hostile client the test speaks to the session's

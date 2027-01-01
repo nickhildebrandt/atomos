@@ -293,16 +293,19 @@ pub(crate) fn the_first_overview_of_a_session_opens_whole(
 }
 
 /// The claim of the first overview broken by the preparation left out --
-/// its oracle, [`an_opening`], reads the opening not whole -- twice: the
-/// overview's component stopped, its start held ([`stopped_and_held`]) --
+/// its oracle, [`an_opening`], reads the opening not whole -- three times:
+/// the overview's component stopped and started again, Super pressed at
+/// once, as its unit says it started (`Type=exec`) -- before its first
+/// picture, which takes its toolkit's start, some hundreds of milliseconds
+/// on the machine -- opens the overview with its picture awaited, never
+/// ready; the component stopped, its start held ([`stopped_and_held`]) --
 /// else the compositor's unit, which upholds it, would start it again
-/// before the press --, Super opens the overview with no component to come
-/// with it, said so, and no dock on the screen; and started again, Super
-/// pressed at once, as its unit says it started (`Type=exec`) -- before
-/// its first picture, which takes its toolkit's start, some hundreds of
-/// milliseconds on the machine -- opens the overview with its picture
-/// awaited, or with none yet connected, never ready. Started once more and
-/// held ready, the first press opens it whole again
+/// before the press --, Super opens the overview once the wait for its
+/// component is over, said late, and no dock on the screen; and pressed
+/// again, it opens at once with none to come, said so: a component gone
+/// for good costs one wait, and until one connects again no press awaits
+/// it -- why the start is pressed for before the wait in vain. Started
+/// once more and held ready, the first press opens it whole again
 /// ([`the_first_overview_of_a_session_opens_whole`]).
 pub(crate) fn the_first_overview_breaks_without_its_component_held_ready(
     machine: &Machine,
@@ -310,11 +313,6 @@ pub(crate) fn the_first_overview_breaks_without_its_component_held_ready(
     root: &Path,
 ) {
     component_stopped_and_gone(port, root);
-    // Without its component the compositor answers Escape itself.
-    let stopped = an_opening(machine, (port, root), "the overview without its component");
-    println!("{READ} the overview's component stopped: {stopped:?}");
-    assert_eq!(stopped.said, OPENED_UNCONNECTED);
-    assert!(!stopped.is_whole(), "{stopped:?}");
     released_and_started(port, root, "overview");
     let early = an_opening(
         machine,
@@ -322,15 +320,12 @@ pub(crate) fn the_first_overview_breaks_without_its_component_held_ready(
         "the overview as its component starts",
     );
     println!("{READ} the overview's component pressed for as it starts: {early:?}");
-    assert!(
-        early.said.starts_with(OPENED_AWAITED) || early.said == OPENED_UNCONNECTED,
-        "{early:?}"
-    );
+    assert!(early.said.starts_with(OPENED_AWAITED), "{early:?}");
     assert!(!early.is_whole(), "{early:?}");
     // A first picture an opening awaited and showed is never drawn unseen,
     // nor said held ready: the component started once more, undisturbed,
     // the overview left. Its process before is gone first, as an opening
-    // that finds none connected says: the compositor may say that one's
+    // that awaits one in vain says: the compositor may say that one's
     // picture held ready as late as it sees its end, and its word, which
     // names no process, would be taken for the new one's.
     overview_left(
@@ -338,13 +333,24 @@ pub(crate) fn the_first_overview_breaks_without_its_component_held_ready(
         "the overview opened as its component started, left",
     );
     component_stopped_and_gone(port, root);
-    let gone = an_opening(
+    // Without its component the compositor answers Escape itself.
+    let stopped = an_opening(machine, (port, root), "the overview without its component");
+    println!("{READ} the overview's component stopped: {stopped:?}");
+    assert_eq!(stopped.said, OPENED_LATE, "{stopped:?}");
+    assert!(!stopped.is_whole(), "{stopped:?}");
+    overview_left(machine, "the overview opened without its component, left");
+    let again = an_opening(
         machine,
         (port, root),
-        "the overview with its component stopped again",
+        "the overview without its component, once awaited in vain",
     );
-    assert_eq!(gone.said, OPENED_UNCONNECTED, "{gone:?}");
-    overview_left(machine, "the overview opened without its component, left");
+    println!("{READ} the overview's component stopped, pressed for again: {again:?}");
+    assert_eq!(again.said, OPENED_UNCONNECTED, "{again:?}");
+    assert!(!again.is_whole(), "{again:?}");
+    overview_left(
+        machine,
+        "the overview opened at once without its component, left",
+    );
     let started = machine_now(port, root);
     released_and_started(port, root, "overview");
     the_first_overview_of_a_session_opens_whole(

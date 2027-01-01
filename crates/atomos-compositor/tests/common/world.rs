@@ -606,6 +606,22 @@ impl<S: Screen> World<S> {
         self.introduced(connection, queue)
     }
 
+    /// A component of the shell in `role`, as [`World::shell`] connects
+    /// one, that said nothing on its connection yet.
+    pub(crate) fn shell_silent(&mut self, role: ShellRole) -> Guest {
+        let (connection, queue) = connect(&mut self.session, Some(role));
+        Guest {
+            connection,
+            queue,
+            told: Told::default(),
+        }
+    }
+
+    /// `guest`, silent so far, told the globals.
+    pub(crate) fn introduce_guest(&mut self, guest: &mut Guest) {
+        self.as_guest(guest, Self::introduce);
+    }
+
     /// A client of the app `app`, connected as [`World::placed_guest`]
     /// connects one, in the app's own unit (`app-<app>.service`).
     pub(crate) fn app_guest(&mut self, app: &str) -> (Guest, Held) {

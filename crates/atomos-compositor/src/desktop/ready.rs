@@ -42,15 +42,25 @@
 //!   takes the processor from the top bar's first frame, which the reveal
 //!   waits for. An opening asked meanwhile sends it at once, and awaits
 //!   the picture.
-//! - **Awaited.** An opening whose component has shown no picture yet --
+//! - **Awaited.** An opening that finds no picture of its component --
 //!   asked in the moment between the session's first frame and the
-//!   component's, or after the component was started again -- waits for
-//!   it: the passage starts with the frame that shows its first picture,
-//!   as the session awaits its bar (`bar`), so that no frame shows the
-//!   overview without it. At most [`OVERVIEW_AWAITED_US`]: past it, the
-//!   overview opens without the component and says so
-//!   (`compositor-overview-late`). A component that is not connected at
-//!   all is not awaited, as there is nothing to wait for.
+//!   component's, or after the component ended, until the next one's first
+//!   picture -- waits for it, however far the component has come: not
+//!   started yet, started and not connected, connected and nothing bound,
+//!   its window made and not drawn. Whether a picture is there is the one
+//!   thing asked, never how much of its start the component has done: an
+//!   opening that took a component connected a moment ago for none held
+//!   nothing of what was typed, which reached no one (ESC-107). The
+//!   passage starts with the frame that shows the first picture, as the
+//!   session awaits its bar (`bar`), so that no frame shows the overview
+//!   without it. At most [`OVERVIEW_AWAITED_US`]: past it, the overview
+//!   opens without the component and says so (`compositor-overview-late`).
+//!   None is awaited only where none is to come: in a compositor that is
+//!   no desktop's session and to which none ever connected
+//!   ([`Desktop::await_overview_component`]), and after a whole wait in
+//!   which none bound its windows' interface -- its unit given up or
+//!   stopped --: that costs a person one wait, not one a press. The next
+//!   to connect is awaited again.
 //! - **Held until it is read.** From Super until a frame has read the
 //!   component's picture -- the one that shows its first picture where the
 //!   opening awaited it, or, where its picture came but no frame read it
@@ -136,7 +146,7 @@ use atomos_wayland_server::{ObjectId, Resource as _};
 use xkbcommon::xkb;
 
 use super::handover::REVEAL_DEADLINE_US;
-use super::overview::ANIMATION_US;
+use super::overview::{ANIMATION_US, Drawer};
 use super::shell::ShellSurface;
 use super::{Changed, Desktop};
 use crate::input::keyboard::Resolution;
@@ -228,7 +238,7 @@ pub enum Found {
         /// it.
         typed: bool,
     },
-    /// No component was connected to wait for.
+    /// No component is to draw it: none was waited for.
     Unconnected,
 }
 
@@ -497,7 +507,7 @@ pub(super) enum Opening {
     Awaited(i64, bool),
     /// None came within [`OVERVIEW_AWAITED_US`]: it opened without it.
     Late,
-    /// No component was connected to wait for.
+    /// No component is to draw it: none was waited for.
     Unconnected,
 }
 
@@ -583,7 +593,9 @@ impl Desktop {
                 self.hold_from(asked_us);
             }
             self.opened(Opening::Ready);
-        } else if self.overview_component_connected() {
+        } else if self.management.overview.drawer == Drawer::Coming
+            || self.overview_component_bound()
+        {
             // Its first configure, where it was held, goes now: the
             // person waits for its picture.
             self.configure_held();
@@ -595,6 +607,23 @@ impl Desktop {
         } else {
             self.opened(Opening::Unconnected);
         }
+    }
+
+    /// A component of the shell's draws the overview's search and dock from
+    /// here on, running or still to be started: an opening that finds no
+    /// picture of it awaits one, until one awaited the whole bound in vain.
+    /// Said as a desktop's session starts, by each connection of the
+    /// overview's role, and as its window shows.
+    pub fn await_overview_component(&mut self) {
+        self.management.overview.drawer = Drawer::Coming;
+    }
+
+    /// Whether a client of the overview's role bound its windows'
+    /// interface: its picture may still come, however late.
+    fn overview_component_bound(&self) -> bool {
+        self.xdg.bound_clients().any(|client| {
+            access::role_of(&client).and_then(ShellSurface::of) == Some(ShellSurface::Overview)
+        })
     }
 
     /// What is given from `asked_us` on is held for the opening's
@@ -611,6 +640,7 @@ impl Desktop {
     /// picture, where what was held for it is handed on
     /// ([`Desktop::hand_on_once_read`]).
     pub(super) fn overview_component_shown(&mut self) {
+        self.await_overview_component();
         if let Some(awaited) = self.management.overview.awaited.take() {
             let waited = self.dispatched_us.saturating_sub(awaited.asked_us);
             let typed = self.management.overview.typing.holds_any();
@@ -671,6 +701,9 @@ impl Desktop {
             .is_some()
         {
             self.judge_typed_again(Dropped::Bound);
+            if !self.overview_component_bound() {
+                self.management.overview.drawer = Drawer::NoneComing;
+            }
             self.opened(Opening::Late);
         } else if bound {
             self.judge_typed_again(Dropped::Bound);
@@ -1057,14 +1090,6 @@ impl Desktop {
             .passage
             .go(if shown { 1.0 } else { 0.0 }, at_us, passage_us);
         self.changed = Changed::Places;
-    }
-
-    /// Whether a client of the overview's role is connected, whose window
-    /// is awaited.
-    fn overview_component_connected(&self) -> bool {
-        self.xdg.bound_clients().any(|client| {
-            access::role_of(&client).and_then(ShellSurface::of) == Some(ShellSurface::Overview)
-        })
     }
 
     /// The surfaces held ready though nobody sees them: the overview's

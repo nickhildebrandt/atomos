@@ -1347,6 +1347,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // pattern, so that an app added is held with no line more; a session's
     // target that wants one turns it red, naming the apps it ran.
     let root = at.join("keys/ssh-root");
+    let _record = acceptance::desktop::RecordOnRed::of(&at, port, &root);
     acceptance::desktop_apps::no_app_ran_since_login(&machine, port, (&key, &root));
     // And what does start with it runs (rulebook R22.63), read from the
     // image's units themselves: her session's target, the graphical

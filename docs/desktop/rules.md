@@ -2824,9 +2824,15 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     before a person can press, and keeps it shown; the compositor hides it
     while the overview is left and answers its frames, so that what
     changes meanwhile -- an app installed, a scale, the dock's running
-    apps -- is drawn before it shows. An opening whose component has drawn
-    nothing yet waits for its first picture, at most the handover's three
-    seconds, past which it opens without it and says so.
+    apps -- is drawn before it shows. An opening that finds no picture of
+    the component waits for its first one, at most the handover's three
+    seconds, past which it opens without it and says so -- however far the
+    component has come: not started yet, ended and to be started again,
+    connected, its window made (ESC-107). Where none came within a whole
+    wait, the next openings await none, until one connects again. The cost:
+    after a wait in vain, a press between the component's new start and its
+    connection opens the overview at once, without search and dock, and the
+    keys typed in that gap are not delivered.
   - **The overview's distances are GNOME Shell's** (the owner, 2026-12-30
     00:55, after the laptop's image: the workspace a little too large
     above and below, "the distance there is clearly larger"; roadmap

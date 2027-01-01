@@ -110,6 +110,7 @@ use atomos_wayland::seat::KeymapFile;
 use atomos_wayland::security_context::ContextListenerSource;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::Kind;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{Display, Resource as _};
@@ -1131,8 +1132,12 @@ impl<S: Screen> Session<S> {
     /// (`atomos_wayland::clients`), where the bounds of the connections
     /// allow it.
     fn insert(&mut self, stream: UnixStream, access: ClientAccess) -> Result<(), Unserved> {
+        let overview = *access.access() == Access::Shell(ShellRole::Overview);
         self.clients
             .insert(&mut self.display.handle(), stream, Arc::new(access))?;
+        if overview {
+            self.desktop.await_overview_component();
+        }
         Ok(())
     }
 

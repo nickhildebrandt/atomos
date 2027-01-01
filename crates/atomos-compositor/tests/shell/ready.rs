@@ -14,6 +14,7 @@ use atomos_compositor::input::Event;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE};
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
@@ -26,7 +27,7 @@ use super::common::{
     self,
     world::{Guest, Window, World},
 };
-use super::{BTN_LEFT, KEY_LEFTMETA, component, part};
+use super::{BTN_LEFT, KEY_LEFTMETA, component, each_frame, part};
 
 /// What the session keeps to say at debug of the overview's component
 /// since it was last asked (`OverviewSaid`, decision 0352).
@@ -572,12 +573,13 @@ fn the_overview_s_component_is_configured_once_the_content_is_revealed_or_as_it_
 
 /// Verifies: R21.7, M22.738. Technique: boundary-value (the turn just
 /// before the wait's end and the one at it), partition (a component
-/// connected or none). Oracle: specification ([`OVERVIEW_AWAITED_US`], the
+/// connected, one gone, or none to come). Oracle: specification ([`OVERVIEW_AWAITED_US`], the
 /// passage's progress and the entries said).
 ///
 /// A component that shows no picture holds the overview no longer than
 /// [`OVERVIEW_AWAITED_US`]: at its end the overview opens without it, said
-/// as a warning; and with no component connected at all nothing is awaited
+/// as a warning, and so it does where the component is gone and none comes
+/// after it; and with no component to come at all nothing is awaited
 /// (`desktop::ready`).
 #[test]
 fn an_opening_opens_without_its_component_at_the_wait_s_end_and_awaits_none_unconnected() {
@@ -624,14 +626,40 @@ fn an_opening_opens_without_its_component_at_the_wait_s_end_and_awaits_none_unco
         )),
         "{said:?}"
     );
-    // Left, and no component connected any more: opened at once.
+    // Left, and the component gone: another is awaited, no longer.
     world.session.desktop_mut().set_overview(false);
     drop(overview);
     drop(guest);
     world.until_session(
-        |session| session.desktop().overview_progress() <= 0.0,
-        "the passage back",
+        |session| session.desktop().overview_progress() <= 0.0 && !overview_held(session.desktop()),
+        "the passage back, and the component gone",
     );
+    world.key(KEY_LEFTMETA, true);
+    world.key(KEY_LEFTMETA, false);
+    let due = world
+        .session
+        .desktop()
+        .deadline()
+        .expect("the wait's end due");
+    world.session.advance(due - 1).expect("a turn of the loop");
+    assert!(world.session.desktop().overview_progress() <= 0.0);
+    world.session.advance(due).expect("a turn of the loop");
+    world.until_session(
+        |session| session.desktop().overview_progress() > 0.0,
+        "the passage under way",
+    );
+    let said = common::named(world.session.take_said());
+    assert!(
+        said.iter()
+            .any(|(_, name, _)| *name == COMPOSITOR_OVERVIEW_LATE.id),
+        "{said:?}"
+    );
+    // No component to come at all: opened at once.
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
     world.key(KEY_LEFTMETA, true);
     world.key(KEY_LEFTMETA, false);
     world.until_session(
@@ -643,6 +671,387 @@ fn an_opening_opens_without_its_component_at_the_wait_s_end_and_awaits_none_unco
         said.contains(&OverviewSaid::Opened(Found::Unconnected)),
         "{said:?}"
     );
+}
+
+/// The overview's component bound as [`super::bound_component`] binds one, its
+/// first picture drawn unseen and read, as the desktop's own is before a
+/// person presses Super: an opening awaits none. Its window is clear and
+/// takes no press, as the product's beside its search and its dock.
+pub(crate) fn overview_bound_and_drawn(world: &mut World) -> (Guest, AtomosDesktopShellV1) {
+    let (mut guest, shell, _) = super::bound_component(world, ShellRole::Overview);
+    world.as_guest(&mut guest, |world| {
+        let window = world.window();
+        let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", 6);
+        let nowhere = compositor.create_region(&world.handle(), ());
+        window.surface.set_input_region(Some(&nowhere));
+        world.committed(&window.surface, 320, 240, 0x0000_0000);
+    });
+    each_frame(world, |_| {});
+    world.as_guest(&mut guest, World::pump);
+    (guest, shell)
+}
+
+/// Whether `desktop` holds a window of the overview's component.
+fn overview_held(desktop: &atomos_compositor::desktop::Desktop) -> bool {
+    desktop
+        .windows()
+        .iter()
+        .any(|window| window.part == Some(ShellSurface::Overview))
+}
+
+/// How far the overview's component has come as Super is pressed.
+#[derive(Debug, Clone, Copy)]
+enum Come {
+    /// The session's first was not started yet.
+    NotStarted,
+    /// The one before is gone, the next not started or not connected: the
+    /// compositor is told of neither.
+    Gone,
+    /// Connected, and silent.
+    Connected,
+    /// Told the globals, its windows' interface not bound.
+    Introduced,
+    /// Its windows' interface bound, no window made.
+    Bound,
+    /// Its window made and configured, not drawn.
+    Made,
+}
+
+/// Linux's code of the Return key.
+const RETURN: u32 = 28;
+
+/// A word and Return typed after Super, the component come as far as `come`
+/// says, which goes on from there and draws: both reach it whole.
+fn typed_as_the_component_came(come: Come) {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    // As a desktop's session says at its start.
+    world.session.desktop_mut().await_overview_component();
+    if matches!(come, Come::Gone) {
+        drop(component(world, ShellRole::Overview, 320, 240, 0x0000_0000));
+        world.until_session(
+            |session| !overview_held(session.desktop()),
+            "the component gone",
+        );
+    }
+    let mut early = match come {
+        Come::NotStarted | Come::Gone => None,
+        Come::Connected => Some(world.shell_silent(ShellRole::Overview)),
+        Come::Introduced | Come::Bound | Come::Made => Some(world.shell(ShellRole::Overview)),
+    };
+    let mut made = None;
+    if let Some(guest) = &mut early {
+        world.as_guest(guest, |world| match come {
+            Come::Bound => {
+                let _wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+                world.pump();
+            }
+            Come::Made => {
+                let _seat = world.seat();
+                made = Some(world.window());
+            }
+            Come::NotStarted | Come::Gone | Come::Connected | Come::Introduced => {}
+        });
+    }
+    let _ = overview_said(world);
+    world.key(KEY_LEFTMETA, true);
+    world.key(KEY_LEFTMETA, false);
+    // Super itself is told to the window beneath, what follows is not.
+    world.pump();
+    world.told.take_heard();
+    for (code, pressed) in TYPED_AWAITING
+        .into_iter()
+        .chain([(RETURN, true), (RETURN, false)])
+    {
+        world.key(code, pressed);
+    }
+    world.pump();
+    // Return, as every key, is the component's: it chose no window and
+    // left no overview, and nothing opened yet.
+    assert!(world.session.desktop().is_overview_shown(), "{come:?}");
+    assert!(
+        world.session.desktop().overview_progress() <= 0.0,
+        "{come:?}"
+    );
+    let beneath = world.told.take_heard();
+    assert!(
+        beneath.iter().all(|line| !line.starts_with("key ")),
+        "{come:?}: {beneath:?}"
+    );
+    // The component goes on to its first picture.
+    let mut guest = early.unwrap_or_else(|| world.shell_silent(ShellRole::Overview));
+    if matches!(come, Come::NotStarted | Come::Gone | Come::Connected) {
+        world.introduce_guest(&mut guest);
+    }
+    let overview = world.as_guest(&mut guest, |world| {
+        let window = made.unwrap_or_else(|| {
+            let _seat = world.seat();
+            world.window()
+        });
+        world.show(&window.surface, 320, 240, 0x0000_0000);
+        window
+    });
+    world.until_session(
+        |session| session.desktop().overview_progress() > 0.0,
+        "the passage under way",
+    );
+    let said = overview_said(world);
+    assert!(
+        said.iter().any(|said| matches!(
+            said,
+            OverviewSaid::Opened(Found::Awaited { typed: true, .. })
+        )),
+        "{come:?}: {said:?}"
+    );
+    word_and_return_heard_once(world, &mut guest, &overview, &format!("{come:?}"));
+}
+
+/// Asserts that `guest`, whose window `overview` is, hears
+/// [`TYPED_AWAITING`] and Return, in order and once, and the window
+/// beneath no key.
+fn word_and_return_heard_once(world: &mut World, guest: &mut Guest, overview: &Window, case: &str) {
+    let heard = world.as_guest(guest, |world| {
+        world.until(
+            |told| told.heard.iter().any(|line| line == "key 28 released"),
+            "what was typed handed on",
+        );
+        // Whatever were handed on again comes with the frames after.
+        each_frame(world, |_| {});
+        world.pump();
+        world.told.take_heard()
+    });
+    let entered = heard
+        .iter()
+        .position(|line| line.starts_with("key 28 "))
+        .expect("Return heard");
+    typed_in_order(&heard[..entered], overview.surface.id().protocol_id());
+    let from_return: Vec<&String> = heard[entered..]
+        .iter()
+        .filter(|line| line.starts_with("key "))
+        .collect();
+    assert_eq!(from_return, ["key 28 pressed", "key 28 released"], "{case}");
+    world.pump();
+    let beneath = world.told.take_heard();
+    assert!(!heard_input(&beneath), "{case}: {beneath:?}");
+}
+
+/// Verifies: R21.7, M22.738. Technique: partition (how far the component
+/// has come). Oracle: specification (the input the component hears, and
+/// the opening said).
+///
+/// A word and Return typed right after Super reach the overview's
+/// component whole, however far its start has come: none started yet, the
+/// one before gone, one connected and silent, told the globals, its
+/// windows' interface bound, its window made and not drawn. A component
+/// connected a moment ago was taken for none: the word was held for no
+/// one (the owner, 2026-12-29: a lost key "darf auf gar keinen Fall
+/// sein"). Escape: ESC-107.
+#[test]
+fn a_word_and_return_after_super_reach_the_component_however_far_it_has_come() {
+    for come in [
+        Come::NotStarted,
+        Come::Gone,
+        Come::Connected,
+        Come::Introduced,
+        Come::Bound,
+        Come::Made,
+    ] {
+        typed_as_the_component_came(come);
+    }
+}
+
+/// Verifies: R21.7, M22.738. Technique: state-transition (a key at every
+/// stage of the component's start). Oracle: specification (the input each
+/// client hears). Escape: ESC-107.
+///
+/// Typed on while the component comes -- a key before it connects, one
+/// once it is connected, told the globals, its windows' interface bound,
+/// its window made --, the word and Return reach it in order, each key
+/// once, and the window beneath none.
+#[test]
+fn a_word_typed_while_the_component_comes_reaches_it_in_order_and_once() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.desktop_mut().await_overview_component();
+    world.key(KEY_LEFTMETA, true);
+    world.key(KEY_LEFTMETA, false);
+    world.pump();
+    world.told.take_heard();
+    let mut typed = TYPED_AWAITING
+        .into_iter()
+        .chain([(RETURN, true), (RETURN, false)]);
+    let mut keys = |world: &mut World, how_many: usize| {
+        for (code, pressed) in typed.by_ref().take(how_many) {
+            world.key(code, pressed);
+        }
+    };
+    keys(world, 2);
+    let mut guest = world.shell_silent(ShellRole::Overview);
+    keys(world, 1);
+    world.introduce_guest(&mut guest);
+    keys(world, 1);
+    world.as_guest(&mut guest, |world| {
+        let _wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+        world.pump();
+    });
+    keys(world, 2);
+    let overview = world.as_guest(&mut guest, |world| {
+        let _seat = world.seat();
+        world.window()
+    });
+    keys(world, 2);
+    world.as_guest(&mut guest, |world| {
+        world.show(&overview.surface, 320, 240, 0x0000_0000);
+    });
+    word_and_return_heard_once(world, &mut guest, &overview, "a key at every stage");
+}
+
+/// Super pressed where the overview is closed: whether its opening awaits a
+/// component, to the end of the bound and not a turn less, or opens at
+/// once, as the session says of it. It is closed again.
+fn press_waits(world: &mut World) -> bool {
+    let _ = overview_said(world);
+    world.key(KEY_LEFTMETA, true);
+    world.key(KEY_LEFTMETA, false);
+    world.pump();
+    let at_once = overview_said(world).contains(&OverviewSaid::Opened(Found::Unconnected));
+    if !at_once {
+        let due = world
+            .session
+            .desktop()
+            .deadline()
+            .expect("the wait's end due");
+        let late = |world: &mut World| {
+            common::named(world.session.take_said())
+                .iter()
+                .any(|(_, name, _)| *name == COMPOSITOR_OVERVIEW_LATE.id)
+        };
+        world.session.advance(due - 1).expect("a turn of the loop");
+        assert!(!late(world), "late before the bound");
+        world.session.advance(due).expect("a turn of the loop");
+        assert!(late(world), "neither at once nor late");
+    }
+    world.session.desktop_mut().set_overview(false);
+    each_frame(world, |_| {});
+    !at_once
+}
+
+/// Verifies: R21.7, M22.738. Technique: state-transition (no component
+/// comes, a wait ran out, one connects, one drew and is gone). Oracle:
+/// specification (when the passage starts). Escape: ESC-107.
+///
+/// A component gone for good costs one wait, not one a press: once an
+/// opening awaited one for the whole bound and none bound its windows'
+/// interface, the next opens at once without it. One that connects is
+/// awaited again, one that bound the interface at every press, and so is
+/// the next after one that drew.
+#[test]
+fn a_component_gone_for_good_costs_one_wait_and_one_that_comes_back_is_awaited_again() {
+    let mut world = World::new(60_000);
+    let world = &mut world;
+    let (_seat, _keyboard, _pointer) = world.seat();
+    let _application = world.shown(320, 240, 0xffff_0000);
+    world.session.set_attributing(true);
+    world.session.desktop_mut().await_overview_component();
+    assert!(press_waits(world), "none came yet");
+    assert!(!press_waits(world), "a whole wait ran out");
+    assert!(!press_waits(world), "and the press after");
+    // One that connects and hangs there: awaited once.
+    let silent = world.shell_silent(ShellRole::Overview);
+    assert!(press_waits(world), "one connected");
+    assert!(!press_waits(world), "and bound nothing in a whole wait");
+    drop(silent);
+    // One that binds, and hangs: on its way at every press.
+    let mut guest = world.shell(ShellRole::Overview);
+    world.as_guest(&mut guest, |world| {
+        let _wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+        world.pump();
+    });
+    assert!(press_waits(world), "one bound");
+    assert!(press_waits(world), "and the press after");
+    drop(guest);
+    // One that draws, and is gone: the next is awaited.
+    let drew = component(world, ShellRole::Overview, 320, 240, 0x0000_0000);
+    world.until_session(|session| overview_held(session.desktop()), "its window");
+    drop(drew);
+    world.until_session(
+        |session| !overview_held(session.desktop()),
+        "the component gone",
+    );
+    assert!(press_waits(world), "started again");
+    assert!(!press_waits(world), "and never came");
+}
+
+/// Verifies: R21.7, M22.738. Technique: partition (how far a component that
+/// never draws has come). Oracle: specification (the input each client
+/// hears, and the entries said). Escape: ESC-107.
+///
+/// Where no component ever shows a picture -- none comes, or one hangs
+/// once connected, told the globals, or its windows' interface bound --,
+/// the overview opens at the wait's end, and what was typed until then and
+/// after goes to no one: not to the window beneath, nor to the component.
+#[test]
+fn what_is_typed_where_no_component_ever_draws_goes_to_no_one() {
+    for come in [
+        Come::NotStarted,
+        Come::Connected,
+        Come::Introduced,
+        Come::Bound,
+    ] {
+        let mut world = World::new(60_000);
+        let world = &mut world;
+        let (_seat, _keyboard, _pointer) = world.seat();
+        let _application = world.shown(320, 240, 0xffff_0000);
+        world.session.desktop_mut().await_overview_component();
+        let mut guest = match come {
+            Come::NotStarted | Come::Gone => None,
+            Come::Connected => Some(world.shell_silent(ShellRole::Overview)),
+            Come::Introduced | Come::Bound | Come::Made => Some(world.shell(ShellRole::Overview)),
+        };
+        if let (Come::Bound, Some(guest)) = (come, &mut guest) {
+            world.as_guest(guest, |world| {
+                let _wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+                let _seat = world.seat();
+            });
+        }
+        world.key(KEY_LEFTMETA, true);
+        world.key(KEY_LEFTMETA, false);
+        world.pump();
+        world.told.take_heard();
+        world.session.take_said();
+        world.tap(LETTER_F);
+        world.tap(RETURN);
+        let now = world.now_us();
+        world
+            .session
+            .advance(now + OVERVIEW_AWAITED_US)
+            .expect("a turn of the loop");
+        let said = common::named(world.session.take_said());
+        for wanted in [&COMPOSITOR_OVERVIEW_LATE, &COMPOSITOR_OVERVIEW_HELD] {
+            assert!(
+                said.iter().any(|(_, name, _)| *name == wanted.id),
+                "{come:?}: {said:?}"
+            );
+        }
+        world.tap(LETTER_I);
+        each_frame(world, |_| {});
+        assert!(world.session.desktop().is_overview_shown(), "{come:?}");
+        if let Some(guest) = &mut guest {
+            let heard = world.as_guest(guest, |world| {
+                world.pump();
+                world.told.take_heard()
+            });
+            assert!(!heard_input(&heard), "{come:?}: {heard:?}");
+        }
+        world.pump();
+        let beneath = world.told.take_heard();
+        assert!(!heard_input(&beneath), "{come:?}: {beneath:?}");
+    }
 }
 
 /// The overview's component's dock in [`a_press_while_an_opening_awaits_goes_to_the_component_s_surface_under_it_or_to_no_one`]

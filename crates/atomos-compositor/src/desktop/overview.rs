@@ -196,6 +196,18 @@ pub enum Direction {
     Previous,
 }
 
+/// Whether a component that draws the overview's search and dock is on its
+/// way, as an opening that finds no picture of it asks (`ready`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Drawer {
+    /// None: none was said to come, or an opening awaited one for the whole
+    /// bound and none bound its windows' interface. The overview opens
+    /// without.
+    NoneComing,
+    /// One runs, or is to be started: its picture is awaited.
+    Coming,
+}
+
 /// The overview's state.
 #[derive(Debug)]
 pub(super) struct Overview {
@@ -243,6 +255,8 @@ pub(super) struct Overview {
     /// The windows asked to close from the overview, by their surfaces,
     /// while they fade, or wait for their clients to go.
     pub(super) departures: Vec<(ObjectId, Departure)>,
+    /// Whether a component that draws its search and dock is on its way.
+    pub(super) drawer: Drawer,
     /// The opening that awaits its component's first picture, while one
     /// does (`ready`).
     pub(super) awaited: Option<Awaited>,
@@ -392,6 +406,7 @@ impl Default for Overview {
             lifts: Vec::new(),
             moves: Vec::new(),
             departures: Vec::new(),
+            drawer: Drawer::NoneComing,
             awaited: None,
             held_configure: None,
             typing: Typing::Free,

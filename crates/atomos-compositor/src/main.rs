@@ -646,6 +646,11 @@ fn serve<S: session::Screen + 'static>(
     if let Some(directory) = &state {
         keep_layouts(&mut session, directory);
     }
+    // The shell's overview is a unit of the desktop's session: Super
+    // pressed before it first connects awaits it too.
+    if profile == Profile::Desktop {
+        session.desktop_mut().await_overview_component();
+    }
     let (priority, message, line) = session.serve_dmabuf();
     say(priority, message, line);
     // The screen is taken through the handover frame (decision 0269), which
