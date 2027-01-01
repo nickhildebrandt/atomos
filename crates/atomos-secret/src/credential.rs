@@ -638,7 +638,10 @@ mod tests {
     /// answer has, never a wait for a writer that never comes.
     #[test]
     fn a_named_pipe_or_a_socket_is_refused_without_waiting() {
-        let directory = laid(&[]);
+        // The kit's directory (§5d rule 31), whose path is short wherever it
+        // lies: a socket is bound in it by its path.
+        let directory =
+            atomos_testkit::shallow::directory("secret-credential").expect("a directory");
         atomos_syscall::fs::mknodat(
             atomos_syscall::fs::CWD,
             directory.path().join("pipe"),

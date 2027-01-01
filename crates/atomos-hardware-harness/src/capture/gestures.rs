@@ -970,8 +970,8 @@ mod tests {
 
     #[test]
     fn the_recording_s_start_and_end_are_said_to_the_journal_as_they_happen() {
-        // The journal's socket is under the machine's root: a shallow one
-        // (§5d rule 31).
+        // The journal's socket is under the machine's root: the kit's
+        // directory (§5d rule 31), whose path is short wherever it lies.
         let directory = atomos_testkit::shallow::directory("gestures").expect("a directory");
         let machine = laid_out(directory.path());
         described(&machine, "input5", true);

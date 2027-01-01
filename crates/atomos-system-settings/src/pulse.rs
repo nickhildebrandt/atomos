@@ -610,8 +610,8 @@ mod tests {
         // length, the channel -- all ones for a command -- and three words
         // of nothing here; a reply's payload is its command, its tag and
         // its values, each a tag-struct's `L` and a big-endian word.
-        // A shallow directory, as the connection reaches the socket by its
-        // path (§5d rule 31).
+        // The kit's directory (§5d rule 31), whose path is short wherever
+        // it lies, as the connection reaches the socket by its path.
         let directory = atomos_testkit::shallow::directory("settings")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let path = directory.path().join("socket");

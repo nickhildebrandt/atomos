@@ -539,7 +539,10 @@ mod tests {
             .custom_flags(atomos_syscall::fs::OFlags::NONBLOCK.bits().cast_signed())
             .open(&held)
             .expect("a reader");
-        let socket = directory.path().join("socket");
+        // The socket in a short directory of its own (C-SOCKETS-1): the
+        // temporary directory's path may be too long for its address.
+        let room = atomos_testkit::shallow::directory("saved").expect("a directory");
+        let socket = room.path().join("socket");
         let _listening = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
         for path in [directory.path().to_owned(), unread, held, socket] {
             let before = std::fs::symlink_metadata(&path).expect("there");

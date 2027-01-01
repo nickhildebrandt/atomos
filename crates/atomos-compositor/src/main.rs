@@ -1649,7 +1649,8 @@ mod tests {
     /// is.
     #[test]
     fn the_bus_is_reached_only_where_the_socket_handed_is_the_person_s_own() {
-        let directory = tempfile::tempdir().expect("a test's directory");
+        let directory =
+            atomos_testkit::shallow::directory("compositor-bus").expect("a test's directory");
         let own = atomos_syscall::process::geteuid();
         let socket = directory.path().join("bus");
         let _listening = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
@@ -1659,7 +1660,9 @@ mod tests {
         assert_eq!(handed_bus(at(&socket), own, None), Ok(at(&socket)));
         let absent = directory.path().join("absent");
         assert_eq!(handed_bus(at(&absent), own, None), Ok(at(&absent)));
-        for place in [&link, directory.path()] {
+        // The directory where it lies, another kind: its path is a link,
+        // the case above.
+        for place in [&link, directory.place()] {
             assert!(
                 handed_bus(at(place), own, None).is_err(),
                 "{}",
@@ -1679,7 +1682,8 @@ mod tests {
     /// why the socket is not hers.
     #[test]
     fn a_bus_not_hers_is_said_as_an_error_naming_what_is_not_started_on_it() {
-        let directory = tempfile::tempdir().expect("a test's directory");
+        let directory =
+            atomos_testkit::shallow::directory("compositor-bus").expect("a test's directory");
         let own = atomos_syscall::process::geteuid();
         let place = directory.path().join("bus");
         std::fs::create_dir(&place).expect("a directory where the socket would be");

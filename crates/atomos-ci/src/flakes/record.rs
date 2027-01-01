@@ -45,7 +45,7 @@ pub const WINDOW: i64 = 7;
 /// [`WINDOW`] days before the stage fails: as many as measurement 0154's
 /// rows, a week -- over every row together; which rows they were under
 /// the order of the rows, least run first, sees to, and stage 3's 42
-/// rounds of a run take each of the eleven rows (roadmap M0.100) more than
+/// rounds of a run take each of the twelve rows (roadmap M0.100) more than
 /// three times.
 pub const FLOOR: u32 = 7;
 
@@ -308,7 +308,7 @@ mod tests {
         );
         assert_eq!(Record::read("", today), Ok(Record::begun(today)));
         for (text, line) in [
-            ("2026-12-24\tatomos-a\ttest/a\t12\t1\n", 1),
+            ("2026-12-24\tatomos-a\ttest/a\t13\t1\n", 1),
             ("# c\n2026-12-24\tatomos-a\ttest/a\t0\t1\n", 2),
             ("2026-12-24\tatomos-a\ttest/a\t1\tmany\n", 1),
             ("2026-13-24\tatomos-a\ttest/a\t1\t1\n", 1),
@@ -348,26 +348,26 @@ mod tests {
         };
         assert_eq!(
             record.counts(&units, today),
-            [vec![4, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0], vec![0; 11]]
+            [vec![4, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0], vec![0; 12]]
         );
         let added = record.added(
             &units,
-            &[vec![0; 11], vec![0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
+            &[vec![0; 12], vec![0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
             today,
         );
         assert_eq!(added.kept.len(), 4, "{added:#?}");
         assert_eq!(
             added.counts(&units, today),
             [
-                vec![4, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0],
-                vec![0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+                vec![4, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0],
+                vec![0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
             ]
         );
         assert_eq!(added.judged_from(), today.plus(WINDOW - 1 - 30));
         // A second run the same day adds to the day's line.
         let again = added.added(
             &units,
-            &[vec![1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], vec![0; 11]],
+            &[vec![1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], vec![0; 12]],
             today,
         );
         assert_eq!(again.kept.len(), 4, "{again:#?}");

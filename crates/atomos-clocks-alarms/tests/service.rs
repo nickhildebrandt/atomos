@@ -353,6 +353,13 @@ fn directory() -> tempfile::TempDir {
     tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
+/// A directory of the test's own for a socket: the test kit's, reached by
+/// its short link wherever the temporary directory lies (§5d rule 31).
+fn socket_directory() -> atomos_testkit::shallow::Directory {
+    atomos_testkit::shallow::directory("clocks-broker")
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
 fn an_alarm_rings_at_its_time_and_stops_when_stopped() {
     let (engine, recorded) = engine_on(fixed(), None, None);
     assert_eq!(recorded.taken(), Vec::new(), "nothing held, nothing said");
@@ -999,17 +1006,17 @@ struct Broker {
     /// The connection taken, while one is.
     connection: Option<gio::Socket>,
     /// Keeps the socket's directory.
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
 }
 
 impl Broker {
     /// A broker listening.
     fn new() -> Self {
-        Self::in_directory(directory())
+        Self::in_directory(socket_directory())
     }
 
     /// A broker listening at `socket` in `directory`.
-    fn in_directory(directory: tempfile::TempDir) -> Self {
+    fn in_directory(directory: atomos_testkit::shallow::Directory) -> Self {
         let path = directory.path().join("socket");
         let listener = gio::Socket::new(
             gio::SocketFamily::Unix,
@@ -1171,7 +1178,7 @@ fn a_refused_wake_is_kept_and_one_that_could_not_be_sent_is_asked_again() {
 }
 
 fn a_broker_not_there_yet_is_reached_by_a_later_try_with_the_wake_wanted_then() {
-    let directory = directory();
+    let directory = socket_directory();
     let path = directory.path().join("socket");
     let waker = Waker::new(&path);
     waker.ask(Some(MINUTE));

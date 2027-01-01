@@ -1068,7 +1068,9 @@ mod tests {
     use crate::message::journal::{COMMAND_LINE_REFUSED, ENTRIES_DROPPED, ENTRIES_LEFT_OUT};
 
     /// A socket in `directory` that takes datagrams, as journald's does.
-    fn journald(directory: &tempfile::TempDir) -> (UnixDatagram, std::path::PathBuf) {
+    fn journald(
+        directory: &atomos_testkit::shallow::Directory,
+    ) -> (UnixDatagram, std::path::PathBuf) {
         let path = directory.path().join("socket");
         let socket = UnixDatagram::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -1110,7 +1112,7 @@ mod tests {
 
     /// A directory of the test's own, shallow enough for a socket's path
     /// (§5d rule 31): the coverage build's temporary directory is too deep.
-    fn temporary() -> tempfile::TempDir {
+    fn temporary() -> atomos_testkit::shallow::Directory {
         atomos_testkit::shallow::directory("journal")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
@@ -1831,7 +1833,10 @@ mod tests {
     /// cannot send even one datagram, so that what is full is the queue
     /// (`net.unix.max_dgram_qlen`, systemd's 512), not a sender's own
     /// buffer, which a small datagram's sender fills first.
-    fn far_behind(directory: &tempfile::TempDir, name: &str) -> (UnixDatagram, std::path::PathBuf) {
+    fn far_behind(
+        directory: &atomos_testkit::shallow::Directory,
+        name: &str,
+    ) -> (UnixDatagram, std::path::PathBuf) {
         let path = directory.path().join(name);
         let socket = UnixDatagram::bind(&path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

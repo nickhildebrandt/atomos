@@ -90,7 +90,7 @@ pub(crate) struct Fake {
     /// Whether it has ended: its listener's thread, woken, ends.
     ended: Arc<AtomicBool>,
     /// The socket's directory, removed when it ends.
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
 }
 
 /// The fake of the process, started the first time it is asked for.
@@ -111,8 +111,9 @@ pub(crate) fn own() -> Fake {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn start() -> Fake {
-    // Short, as the app under test connects to the socket by the path it is
-    // given, and that path must fit an address (CONTRIBUTING.md §5d rule 31).
+    // The kit's directory (CONTRIBUTING.md §5d rule 31), whose path is
+    // short wherever it lies, as the app under test connects to the socket
+    // by the path it is given.
     let directory = atomos_testkit::shallow::directory("forecasts")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let path = directory.path().join("de.ts13.atomos.Forecasts");

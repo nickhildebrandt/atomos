@@ -590,7 +590,10 @@ mod tests {
     /// `questions` questions as `answer` says, held to `check`.
     fn asked(answer: Answer, questions: usize, check: &Check) -> super::Captured {
         let bus = Bus::start("capture-wifi");
-        let directory = tempfile::tempdir().expect("a directory");
+        // The kit's directory (§5d rule 31), whose path is short wherever it
+        // lies: the supplicant's bus is reached by the link below it.
+        let directory = atomos_testkit::shallow::directory("harness-wifi")
+            .expect("a directory of the test's own");
         let machine = radio(directory.path());
         let socket = bus
             .address()

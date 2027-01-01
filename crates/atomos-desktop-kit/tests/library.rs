@@ -55,8 +55,8 @@ fn gtk_s_warning() {
 
 #[test]
 fn what_a_library_says_through_glib_is_an_entry_of_the_program_s_journal() {
-    let directory =
-        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let directory = atomos_testkit::shallow::directory("desktop-kit-library")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let path = directory.path().join("socket");
     let socket =
         UnixDatagram::bind(&path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

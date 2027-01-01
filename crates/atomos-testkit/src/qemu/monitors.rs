@@ -205,7 +205,7 @@ pub(super) mod tests {
     /// A directory of the test's own for the monitors' bus and QMP: a
     /// shallow one (§5d rule 31), as the bus, the stand-in of QEMU and the
     /// harness's QMP client each reach a socket there by its path.
-    fn shallow() -> tempfile::TempDir {
+    fn shallow() -> crate::shallow::Directory {
         crate::shallow::directory("monitors").expect("a directory of the test's own")
     }
 

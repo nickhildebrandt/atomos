@@ -46,20 +46,20 @@ const OTHER: UserUnit<'static> = UserUnit {
     name: "atomos-other.service",
 };
 
-/// A test's socket and files. The directory is under the system's
-/// temporary one, not `CARGO_TARGET_TMPDIR`: a child connects to the socket
-/// by its path, which a deeper directory could make longer than an address
-/// holds (`sun_path`, 108 bytes).
+/// A test's socket and files. The directory is the kit's (§5d rule 31),
+/// whose path is short wherever it lies: a child connects to the socket by
+/// its path, which has to fit an address (`sun_path`, 108 bytes).
 struct Place {
     /// The directory.
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
 }
 
 impl Place {
     /// A new place.
     fn new() -> Self {
         Self {
-            directory: tempfile::tempdir().expect("a directory"),
+            directory: atomos_testkit::shallow::directory("peer-judged")
+                .expect("a directory of the test's own"),
         }
     }
 

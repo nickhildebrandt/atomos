@@ -676,7 +676,8 @@ mod tests {
         assert_eq!(behind_in("Host - Guest clock  soon ms"), None);
         assert_eq!(behind_in("Host - Guest clock  12"), None);
         // Asked of QEMU, played: greeted, negotiated, and answered.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            atomos_testkit::shallow::directory("qemu-qmp").expect("a directory of the test's own");
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {
@@ -715,7 +716,8 @@ mod tests {
     fn a_command_is_answered_past_the_events_between_or_refused_or_never_said_to_an_ended_qemu() {
         // QEMU's side, played: its greeting, the negotiation answered, then
         // an event before an answer, a refusal, and the connection ended.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            atomos_testkit::shallow::directory("qemu-qmp").expect("a directory of the test's own");
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {
@@ -815,11 +817,12 @@ mod tests {
     fn qemu_ending(
         ending: Ending,
     ) -> (
-        tempfile::TempDir,
+        atomos_testkit::shallow::Directory,
         std::path::PathBuf,
         std::thread::JoinHandle<String>,
     ) {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            atomos_testkit::shallow::directory("qemu-qmp").expect("a directory of the test's own");
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {
@@ -1001,7 +1004,8 @@ mod tests {
     fn a_machine_is_stopped_where_it_is_and_run_on_from_there() {
         // QEMU's side, played: greeted, negotiated, and each command
         // answered, on a connection of its own.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            atomos_testkit::shallow::directory("qemu-qmp").expect("a directory of the test's own");
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {
@@ -1253,7 +1257,8 @@ mod tests {
         // its list says, in turn.
         let answered = "{\"return\": {}}\n";
         let refused = "{\"error\": {\"class\": \"GenericError\", \"desc\": \"refused\"}}\n";
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            atomos_testkit::shallow::directory("qemu-qmp").expect("a directory of the test's own");
         let socket = directory.path().join("qmp.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let qemu = std::thread::spawn(move || {

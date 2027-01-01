@@ -105,7 +105,8 @@ fn in_its_child(name: &str) -> bool {
     if std::env::var_os(CHILD).is_some() {
         return true;
     }
-    // Shallow (§5d rule 31): the session binds its socket by its path.
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the session binds its socket by its path.
     let runtime = atomos_testkit::shallow::directory("ending").expect("a runtime directory");
     common::child::in_its_child(CHILD, name, Some(runtime.path()))
 }

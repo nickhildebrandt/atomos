@@ -129,15 +129,17 @@ pub(crate) const COMPOSITE: [Kind; 2] = [
     },
 ];
 
-/// A test's machine.
+/// A test's machine, in the kit's directory (§5d rule 31), whose path is
+/// short wherever it lies: systemd's socket is bound in it.
 pub(crate) struct Machine {
-    pub(crate) directory: tempfile::TempDir,
+    pub(crate) directory: atomos_testkit::shallow::Directory,
 }
 
 impl Machine {
     /// A machine whose kernel holds new devices, with its controller.
     pub(crate) fn new() -> Self {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("hotplug-machine")
+            .expect("a directory of the test's own");
         let sys = directory.path().join("sys");
         std::fs::create_dir_all(sys.join("module/usbcore/parameters")).expect("a module");
         std::fs::write(

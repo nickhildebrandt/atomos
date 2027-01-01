@@ -283,9 +283,10 @@ mod tests {
 
     use super::{CHUNK, Call, Connection, Error, LIMIT, PERMISSION_DENIED, Reply, call, framer};
 
-    /// A directory for a test's socket: a shallow one, as the code under
-    /// test connects to it by its path (§5d rule 31).
-    fn shallow() -> tempfile::TempDir {
+    /// A directory for a test's socket: the kit's directory (§5d rule 31),
+    /// whose path is short wherever it lies, as the code under test
+    /// connects to it by its path.
+    fn shallow() -> atomos_testkit::shallow::Directory {
         atomos_testkit::shallow::directory("settings")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }

@@ -180,7 +180,7 @@ mod tests {
     /// failures.
     #[test]
     fn a_taken_over_asking_is_said_request_by_request() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("testd-steer").expect("a directory");
         let path = directory.path().join("steer");
         let listener = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
         bind(&listener, &SocketAddrUnix::new(&path).expect("an address")).expect("bound");

@@ -51,7 +51,8 @@ mod tests {
 
     #[test]
     fn a_socket_listened_on_accepts() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            crate::shallow::directory("accepting").expect("a directory of the test's own");
         let socket = directory.path().join("server");
         let _listening = UnixListener::bind(&socket).expect("bound and listened on");
         assert!(accepts(&socket));
@@ -63,7 +64,8 @@ mod tests {
         // listen(2): bound, its file there, and a stream connection to it
         // refused -- the moment a test that looked for the file connected
         // in, and was refused.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            crate::shallow::directory("accepting").expect("a directory of the test's own");
         let socket = directory.path().join("server");
         let _bound = UnixDatagram::bind(&socket).expect("bound");
         assert!(socket.exists());
@@ -72,7 +74,8 @@ mod tests {
 
     #[test]
     fn nothing_bound_and_no_directory_do_not_accept() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory =
+            crate::shallow::directory("accepting").expect("a directory of the test's own");
         assert!(!accepts(&directory.path().join("server")));
         assert!(!accepts(&directory.path().join("absent/server")));
         assert!(!accepts(std::path::Path::new("/")));

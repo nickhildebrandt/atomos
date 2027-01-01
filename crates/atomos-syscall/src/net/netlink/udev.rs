@@ -911,8 +911,13 @@ mod tests {
         clippy::disallowed_methods,
         reason = "its tests play udev's monitor through a datagram socket connected to the one they judge (ci/datagram-senders.tsv)"
     )]
-    fn restricted() -> (tempfile::TempDir, UnixDatagram, UnixDatagram) {
-        let directory = tempfile::tempdir().expect("a directory");
+    fn restricted() -> (
+        atomos_testkit::shallow::Directory,
+        UnixDatagram,
+        UnixDatagram,
+    ) {
+        let directory = atomos_testkit::shallow::directory("syscall-udev")
+            .expect("a directory of the test's own");
         let reader = UnixDatagram::bind(directory.path().join("udev")).expect("bound");
         restrict(&reader, "net").expect("restricted");
         let writer = UnixDatagram::unbound().expect("a socket");

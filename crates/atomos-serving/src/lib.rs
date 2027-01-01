@@ -54,7 +54,7 @@
 //! use atomos_journal::notify::Systemd;
 //! use atomos_serving::{Caps, Connection, Ended, Served, Service, Serving};
 //!
-//! let directory = tempfile::tempdir()?;
+//! let directory = atomos_testkit::shallow::directory("serving")?;
 //! let path = directory.path().join("socket");
 //! let listener = UnixListener::bind(&path)?;
 //! // One connection at once, of one user.

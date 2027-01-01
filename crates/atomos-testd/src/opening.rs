@@ -619,7 +619,7 @@ mod tests {
 
     #[test]
     fn an_app_is_opened_on_a_machine_its_compositor_tells_and_its_unit_read() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::shallow::directory("opening").expect("a directory");
         let at = |path: &str| root.path().join(path);
         let text = |path: &Path| path.to_string_lossy().into_owned();
         // The keyboard's node, as the session sees it opened, and as sysfs
@@ -704,7 +704,7 @@ mod tests {
 
     #[test]
     fn the_observation_is_read_only_from_the_compositor() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("opening").expect("a directory");
         let path = directory.path().join("observation");
         let processes = std::path::Path::new("/proc");
         let unreached = the_compositor_s(&path, processes, std::path::Path::new("/"))
