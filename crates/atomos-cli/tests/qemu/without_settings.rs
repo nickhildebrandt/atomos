@@ -93,6 +93,8 @@ pub(crate) const UNBOUND: &[(&str, &str)] = &[
     ("hardening:running/atomos-kea@private.service", NO_DEVICE),
     ("time:answers/private", NO_DEVICE),
     ("time:answers/admin", NO_DEVICE),
+    ("dns:answered_over_tls/private", NO_DEVICE),
+    ("dns:answered_over_tls/admin", NO_DEVICE),
     ("dns:reaches/", NO_WORLD),
     ("dns:refuses_rebinding", NO_WORLD),
     ("dns:answers_for_the_world", NO_WORLD),
