@@ -36,7 +36,7 @@ table is generated from the code the firewall writes its rules from:
 | DNS over TLS | `tcp/853` | address, every connection, once its handshake completed | 200 a second, 100 at once | the resolver's own ceiling, counted by connection: a client keeps one open and asks over it, and a new one costs the resolver a handshake |
 | DHCP | `udp/67` | hardware address, every request | 60 a minute, 5 at once | a machine rebooting in a loop is still served, and nowhere near what exhausting a pool takes |
 | NTP, the clock | `udp/123` | address, every packet | 60 a minute, 8 at once | sixty times a client's most eager poll, with the burst of a client starting up (iburst) |
-| NTS key exchange | `tcp/4460` | address, every connection, once its handshake completed | 30 a minute, 10 at once | a machine restarting its clock in a loop is still served, and the eight connections an audit of the exchange opens at once; each exchange is a TLS handshake a flood pays for |
+| NTS key exchange | `tcp/4460` | address, every connection, once its handshake completed | 600 a minute, 32 at once | the clients of an address many share, all starting at once, still served; each exchange is a TLS handshake a flood pays for, four of an address at once in the server |
 | SSH | `tcp/22` | address, every connection, once its handshake completed | 30 a minute, 5 at once | a person's few terminals untouched, a guessing run pointless |
 | Pushed versions | `tcp/7443` | address, every connection, once its handshake completed | 30 a minute, 5 at once | a report every quarter of a minute while a push waits, never a flood |
 | Backup endpoint | `tcp/2022` | address, every connection, once its handshake completed | 30 a minute, 5 at once | a pull is a connection, a dataset and a few listings |

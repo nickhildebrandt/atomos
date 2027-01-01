@@ -188,7 +188,7 @@ project chooses:
 | DNS over TLS | `tcp/853` | each `provider` network | 200 a second, 100 at once | address, every connection, once its handshake completed |
 | DHCP | `udp/67` | each `provider` network with a `dhcp` range | 60 a minute, 5 at once | hardware address, every request |
 | NTP, the clock | `udp/123` | each `provider` network | 60 a minute, 8 at once | address, every packet |
-| NTS key exchange | `tcp/4460` | each `provider` network | 30 a minute, 10 at once | address, every connection, once its handshake completed |
+| NTS key exchange | `tcp/4460` | each `provider` network | 600 a minute, 32 at once | address, every connection, once its handshake completed |
 | SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, 5 at once | address, every connection, once its handshake completed |
 | Pushed versions | `tcp/7443` | each network `updates.reachable_from` names or derives, where the machine receives pushed versions | 30 a minute, 5 at once | address, every connection, once its handshake completed |
 | Backup endpoint | `tcp/2022` | the network of its hub, or of each machine it holds backups of, **from that one address alone** | 30 a minute, 5 at once | address, every connection, once its handshake completed |
@@ -218,11 +218,23 @@ Why each number is what it is, as the module records it:
   and still being served.
 - **The clock**: a client polls every sixty-four seconds at its most eager.
 - **The keys of the clock**: a client agrees them when it starts, and again
-  when it has used up the eight cookies they gave it. Thirty a minute is a
-  machine restarting its NTP client in a loop and still being served.
+  when it has used up the eight cookies they gave it -- and one address is
+  many clients, an office's machines or a carrier's subscribers starting at
+  once after a power cut
+  ([decision 0465](../decisions/0465-a-ceiling-per-address-is-sized-for-an-address-many-share.md)):
+  six hundred a minute and 32 at once, numbers of its own. What bounds one
+  address's share of the server is the server's: `atomos-time` runs at
+  most four key exchanges of one address at once, of 32 in all, and closes
+  one more at once.
 - **SSH**: a person opens one connection, or a few. Thirty a minute leaves that
   untouched and makes a password-guessing run pointless as well as slow — it
-  cannot succeed anyway, since there are no passwords.
+  cannot succeed anyway, since there are no passwords. Where the SYN proxy
+  answers, the ceiling is kept where the checked handshake reaches `sshd`,
+  and SSH is the administrators' way in, which no set the machine fills
+  itself may cut (A-8 (a)): past it each handshake is dropped alone, nobody
+  remembered. An address many people share still meets a person's ceiling
+  here: one sized for it waits with a bound of `sshd`'s per address, asked
+  of the owner (question sshd-1, decision 0465).
 - **A WireGuard access or link** ([`wireguard`](wireguard.md)): its port,
   where the internet reaches it, is kept from the connection tracker, so no
   new conversation can be told of it; the ruleset counts what the datagram
@@ -562,7 +574,7 @@ All of it is derived; there is no field.
 | `chain ways_out`, `output` at `mangle`, `type route`, several ways out | `ip saddr @own.<way out> meta mark set <table>`, the set learnt in `input` from what arrives by the way out asking for an address of the machine's (`update @own.<way out> { ip daddr }`, kept five days) | What this machine sends from its address on one way out leaves by that one, whichever is first: an answer by the way its question came -- the SYN proxy's, the kernel's own and an untracked one alike, as each carries the address. The mark is the way out's table, whose rules ask it ([networks](networks.md)); the address is learnt rather than written, as a way out handed one may be handed another |
 | `chain input`, first, a network the internet reaches into | `ct state { new, untracked } ip saddr @bogons ip daddr != @bogons drop` | A new conversation from an address no internet sender has (RFC 6890), to one of this machine's the internet routes to, is a forgery. A reply is never new: an answer from a bridged modem's 192.168.100.1, a provider's private gateway renewing a lease, an ICMP error from a router of private addresses (RFC 6752) all pass. Where this machine's own address there is itself special-purpose -- a provider's access network, a laboratory -- the filter steps aside |
 | `chain input`, a network the internet reaches into | `meta nfproto ipv4 tcp dport <port> fib daddr . iif type local ct state { invalid, untracked } synproxy mss 1380 wscale 7 timestamp sack-perm` on each TCP opening, its reason beside it | The SYN proxy's second half, for the network's own addresses alone: the proxied handshake reaches the service over the loopback, past the check of where a packet arrived, so a SYN for an address of another network is left to be tracked and dropped there, flood or not. The handshake is answered with a cookie, the sender's answer checked, and only then the connection made to the service over the loopback. `mss` is 1,380, what a path through a `WireGuard` tunnel of its default MTU holds: the proxy answers before it knows the path, and a segment too large for it is lost until path MTU discovery finds out, which a firewall in the way may never let it -- 1,380 is below a PPPoE session's 1,452, DS-Lite's 1,420 and a cloud overlay's 1,410, and costs a few per cent, under a flood alone. The scale is the server's own, derived from the `tcp_rmem` and `rmem_max` the image writes (`atomos_config::filtering::WINDOW_SCALE`): the proxy does not rewrite the server's, and a server announcing more would be sent more than it has room for. A service that sets `SO_RCVBUF` announces less; `firewall:window_scale` finds it |
-| `chain input`, a network the internet reaches into | Its ceiling twice: on the wire as on any network the internet reaches into, for what comes below the threshold; and `iif lo tcp dport <port> ct state new fib saddr type != local update @<set> { ip saddr limit rate over <rate> } drop` | Above the threshold, counted where the checked handshake reaches the service: only senders that answered the cookie, so a forged flood neither fills the set nor uses up a real client's allowance |
+| `chain input`, a network the internet reaches into | Its ceiling twice: on the wire as on any network the internet reaches into, for what comes below the threshold; and, once for the port whatever way it is opened on, `iif lo tcp dport <port> meta nfproto ipv4 ct state new fib saddr type != local ct mark set ct mark \| 0x40000000 counter update @proven.tcp<port> { ip saddr limit rate over <rate> } update @refused.tcp<port> { ip saddr } counter`, then the same `update @proven.tcp<port>.flight { ip saddr limit rate over <rate> burst <256, or the port's own burst where more> } counter drop`; and before the SYN proxy, on each network it answers on, `... tcp dport <port> <a SYN alone> ... ct state { new, untracked } ip saddr @refused.tcp<port> counter reject with tcp reset` | Above the threshold, counted where the checked handshake reaches the service: only senders that answered the cookie, so a forged flood neither fills the set nor uses up a real client's allowance. The connection is marked counted there, and its packets on the wire after the proxy handed it on, of the same entry, count nothing more (attack-r9-1). One rule and one set for the port: on the loopback no rule can tell the way a handshake came by, and a rule for each way's opening drew a token in every way's set for each handshake, one way's handshakes spending the other's allowance ([decision 0465](../decisions/0465-a-ceiling-per-address-is-sized-for-an-address-many-share.md)). Past the ceiling the handshake is still handed on -- a drop would leave a client that has its handshake from the proxy hearing nothing, and a reset of it never reaches the client, whose window waits for the proxy's sequence -- and its address goes into the refused set for as long as the ceiling takes to give its burst back, at least a second (the clock's key exchange's: four seconds; an operator's service's: one): its next SYNs are refused with a reset before the proxy answers them, where its client sees it, and a connection already made is never touched. Only past 256 handshakes in flight from one address at once -- a flood of real handshakes, no crowd of people -- is one dropped, silently. On a port that is an administrators' way in on any network the proxy answers it on -- SSH, a `WireGuard` access into a network SSH is reached from -- nobody is remembered, as no set the machine fills itself may cut that way (A-8 (a)): the one rule `iif lo tcp dport <port> ... counter update @proven.tcp<port> { ip saddr limit rate over <rate> } counter drop`, each handshake past the ceiling dropped alone, and neither the refused set nor the rule on the wire. Its counters say what it took in, what was past the ceiling, what was refused and what dropped, in the ruleset `atomos test` keeps after each flood's claim |
 | `chain fragments`, `prerouting` at -450, before reassembly | A fragment addressed to this machine on a network where nothing it runs or translates needs one: no UDP service of the operator's, no `WireGuard`, no link's port, no TCP port the internet reaches, nothing translated out of it. Over IPv6 one with a fragment header (`exthdr frag exists`), on the same networks, whether IPv6 is on there or not | Reassembly holds every fragment for half a minute waiting for the rest; the resolver's, the clock's and DHCP's questions each fit a packet many times over. A TCP client whose path clears the don't-fragment bit sends fragments, which a public port has to take. The IPv6 boundary in `early` comes after reassembly; this keeps a served network's IPv6 fragments out of it too, where the network is among these -- one with an operator's UDP service is not, and there the image's `disable_ipv6` drops them first |
 
 **Why not `netdev ingress`.** The research proposed a chain on each
@@ -812,10 +824,16 @@ decision, the routing table asked of the interface a packet came in on
 reassembles fragments (at -400) or a port before, a drop in a translation
 chain, a translation of destinations (which the block that forwards a
 service the internet reaches will model), a socket's owner by its number
-rather than its account's name, the SYN proxy outside the input hook, a set
-looked up on an arriving packet's way that a rule writes (the ways out's
-learnt addresses are looked up on the output hook, which no arriving packet
-meets), and one looked up on the output hook that a rule there writes. The
+rather than its account's name, the SYN proxy outside the input hook, a
+`reject` other than `reject with tcp reset` or a reset outside the input,
+forward and output hooks or in a translation chain, and a set looked up on
+the output or the postrouting hook that a rule of the output hook writes.
+On an arriving packet's way a set a rule writes is asked as one filled at
+run time -- what the output hook learnt, which that way never meets, and
+what a rule on that way writes alike -- holding on the packet's own way
+what a write put into it from there on (decision 0465: the set of the
+refused a port's guard writes on the loopback, which the wire's rule looks
+up). The
 module writes none of these; a template change that
 did would stop the build until the proof models it. The scan service's browse is
 one: its sets hold an address and a port (`type ipv4_addr . inet_service`),

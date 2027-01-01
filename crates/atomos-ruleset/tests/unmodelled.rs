@@ -174,10 +174,9 @@ fn a_connection_s_mark_or_a_refusal_the_evaluation_does_not_model_is_refused_at_
 /// `a_construct_on_the_way_out_the_evaluation_does_not_follow_is_refused`.
 /// Oracle: specification (netfilter: the routing decision after
 /// prerouting, fragments reassembled at -400, a translation chain run for a
-/// connection's first packet, the SYN proxy completing what it takes, a set
-/// written and asked on one packet's way; nftables merging a table
-/// declared twice); a set and a reset,
-/// `a_set_or_a_reset_its_chain_does_not_let_the_evaluation_follow_is_refused`.
+/// connection's first packet, the SYN proxy completing what it takes;
+/// nftables merging a table declared twice); a reset,
+/// `a_reset_its_chain_does_not_let_the_evaluation_follow_is_refused`.
 #[test]
 fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
     let cases: Vec<(String, &str)> = vec![
@@ -238,15 +237,6 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
              evaluation does not model",
         ),
         (
-            table(
-                "set s {\ntype ipv4_addr\nsize 16\nflags dynamic\n}\nchain c {\n\
-                 type filter hook input priority 0; policy accept;\n\
-                 update @s { ip saddr } accept\nip saddr @s drop\n}",
-            ),
-            "line 10: a set looked up on an arriving packet's way that a rule of a hook an \
-             arriving packet meets writes, which the evaluation does not model",
-        ),
-        (
             "table inet t {\n}\ntable inet t {\n}\n".to_owned(),
             "line 3: a second table t, which nftables merges into the first, which the \
              evaluation does not model",
@@ -257,31 +247,14 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
     }
 }
 
-/// Verifies: REQ-FIREWALL-2. Technique: partition, a set written on one
-/// hook of an arriving packet's way and looked up on another, and a reset
-/// on each hook and type of chain the evaluation does not follow it on.
-/// Oracle: specification (netfilter: a set written and asked on one
-/// packet's way; a reset followed after the routing decision and before
-/// the way out alone, in no chain run for a connection's first packet
-/// alone).
+/// Verifies: REQ-FIREWALL-2. Technique: partition, a reset on each hook
+/// and type of chain the evaluation does not follow it on. Oracle:
+/// specification (netfilter: a reset followed after the routing decision
+/// and before the way out alone, in no chain run for a connection's first
+/// packet alone).
 #[test]
-fn a_set_or_a_reset_its_chain_does_not_let_the_evaluation_follow_is_refused() {
+fn a_reset_its_chain_does_not_let_the_evaluation_follow_is_refused() {
     let cases: Vec<(String, &str)> = vec![
-        // Written on another hook of an arriving packet's way than where it
-        // is looked up, and on the output hook besides.
-        (
-            table(
-                "set s {\ntype ipv4_addr\nsize 16\nflags dynamic\n}\nchain c {\n\
-                 type filter hook input priority 0; policy accept;\n\
-                 ip saddr @s drop\n}\nchain f {\n\
-                 type filter hook forward priority 0; policy accept;\n\
-                 update @s { ip saddr }\n}\nchain o {\n\
-                 type filter hook output priority 0; policy accept;\n\
-                 update @s { ip daddr }\n}",
-            ),
-            "line 9: a set looked up on an arriving packet's way that a rule of a hook an \
-             arriving packet meets writes, which the evaluation does not model",
-        ),
         (
             chain("prerouting", "0", "tcp dport 22 reject with tcp reset"),
             "line 6: a reset outside the input, forward and output hooks, or in a chain of type \
