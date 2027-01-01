@@ -16,6 +16,10 @@ domain = "machine"
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 role = "service"
+# The features only a test's build turns on, never a program's: gates of
+# tests on what is outside the machine (§5d rule 33), which the `deps`
+# stage's rule C-CRYPTO-3 holds every other build root to leave off.
+testing-only = ["real-world"]
 
 [package.metadata.atomos.origin]
 kind = "own"
