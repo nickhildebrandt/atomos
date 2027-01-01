@@ -16,19 +16,17 @@ mod imp;
 
 use std::time::Duration;
 
-use atomos_desktop_kit::translation;
+use atomos_desktop_kit::calendar;
 use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use atomos_journal::message::shell::{SHELL_CLOCK_TIMER_FAILED, SHELL_ZONE_NOT_FOLLOWED};
 use atomos_journal::{Journal, Priority};
-use atomos_shell_model::clock::{self, Format};
 use atomos_system_clock::{Event, Fault, Period, SystemClock, Wall};
+use atomos_time_notation::clock::{self, Format};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
-
-use crate::messages::DOMAIN;
 
 glib::wrapper! {
     /// The top bar's clock.
@@ -103,6 +101,14 @@ impl WallClock {
         self.imp().system.borrow().clone()
     }
 
+    /// The time since the machine booted, sleep included: the system's, or
+    /// a fixed clock's; none where the kernel will not say it, which no
+    /// kernel atomos runs on does.
+    #[must_use]
+    pub fn since_boot(&self) -> Option<Duration> {
+        self.system_clock().since_boot().ok()
+    }
+
     /// Moves a fixed clock to `wall`, as a setting of the time; a system
     /// clock keeps the system's time.
     pub fn set_time(&self, wall: Timestamp) {
@@ -155,11 +161,13 @@ impl WallClock {
     /// changed.
     pub(crate) fn tick(&self) {
         let imp = self.imp();
-        let message = imp.format.get().message();
-        let translated = translation::message(DOMAIN, &message);
-        let text = local(self.timestamp(), &self.zone())
-            .and_then(|now| now.format(&clock::prepared(&translated)).ok())
-            .map_or_default(|formatted| clock::finished(&formatted));
+        let now = self.timestamp().to_zoned_datetime(self.zone()).datetime();
+        let text = clock::written(
+            imp.format.get(),
+            now,
+            &calendar::Notation,
+            &calendar::words(),
+        );
         if imp.text.replace(text.clone()) != text {
             self.notify_text();
         }
@@ -168,18 +176,6 @@ impl WallClock {
             self.notify_today();
         }
     }
-}
-
-/// `instant` in `zone` as GLib's date and time, which formats in the
-/// locale's words; none where GLib's range ends before it.
-#[must_use]
-pub fn local(instant: Timestamp, zone: &TimeZone) -> Option<glib::DateTime> {
-    let offset = zone.to_offset(instant).seconds();
-    let glib_zone = glib::TimeZone::from_offset(offset);
-    glib::DateTime::from_unix_utc(instant.as_second())
-        .ok()?
-        .to_timezone(&glib_zone)
-        .ok()
 }
 
 /// The time format of `org.gnome.desktop.interface`, as `settings` hold it;
@@ -221,8 +217,8 @@ mod tests {
     use atomos_journal::message::desktop::APP_WORK_PANICKED;
     use atomos_journal::message::shell::{SHELL_CLOCK_TIMER_FAILED, SHELL_ZONE_NOT_FOLLOWED};
     use atomos_journal::{Priority, Recording};
-    use atomos_shell_model::clock::Format;
     use atomos_system_clock::{Event, Fault};
+    use atomos_time_notation::clock::Format;
     use glib::prelude::*;
     use glib::subclass::prelude::*;
     use jiff::Timestamp;

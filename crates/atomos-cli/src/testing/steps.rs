@@ -1610,9 +1610,9 @@ mod tests {
             super::settlings(&test, &ran),
             [
                 "tests:t/2: the settling after it began with the machines' first round of the \
-                 boot, waited for up to 15 min 00 s",
+                 boot, waited for up to 15\u{a0}min",
                 "tests:t/3: the settling after it began with a round after a disturbance, waited \
-                 for up to 5 min 00 s",
+                 for up to 5\u{a0}min",
             ]
         );
     }
@@ -2510,8 +2510,8 @@ mod tests {
         assert_eq!(
             super::timed(&tests, &spans),
             [
-                "tests:t's world began 0.0 s after the first and took 7 min 05 s",
-                "tests:u's world began 1.5 s after the first and took 12.0 s",
+                "tests:t's world began 0.0\u{a0}s after the first and took 7\u{a0}min 5\u{a0}s",
+                "tests:u's world began 1.5\u{a0}s after the first and took 12.0\u{a0}s",
             ]
         );
     }

@@ -22,7 +22,7 @@ Window AtomosClocksWindow [named]
                                       Generic GtkBox
                                         Generic GtkBox
                                           Label GtkLabel "Alarm" [named]
-                                        Label GtkLabel "09\u{200e}\u{2236}05\u{2009}PM" [named]
+                                        Label GtkLabel "9\u{2236}05 PM" [named]
                                       Switch GtkSwitch [named]
                                         None GtkImage
                                         None GtkImage

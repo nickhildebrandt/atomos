@@ -723,8 +723,8 @@ mod tests {
                 now
             ),
             Some(
-                "its last good result ended 2099-02-01T11:59:59Z, 1 d 0 h ago: more than twice \
-                 its period of 12 h 0 min; its newest result, ended 2099-02-01T11:59:59Z: \
+                "its last good result ended 2099-02-01T11:59:59Z, 1\u{a0}d ago: more than twice \
+                 its period of 12\u{a0}h; its newest result, ended 2099-02-01T11:59:59Z: \
                  read_tar: ran its campaign over x"
                     .to_owned()
             )
