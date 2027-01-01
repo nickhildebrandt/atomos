@@ -35,7 +35,10 @@
 //! title changed a thousand times is told once. A component bound is told
 //! the whole state in pieces as it reads, closed by one done; what
 //! changes meanwhile of what it was told already comes in the groups
-//! after.
+//! after. While the session is locked a component is told nothing -- no
+//! window, no title, no focus, nothing of the state -- as nothing of the
+//! desktop is shown: what changed meanwhile is told once the session
+//! unlocks, its newest state alone, as to a component that had not read.
 //!
 //! Windows are named by numbers the compositor gives them, counted from 1
 //! and never given twice in a session; 0 names no window.
