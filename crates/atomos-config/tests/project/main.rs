@@ -16,6 +16,7 @@ mod dns;
 mod guests;
 mod links;
 mod machines;
+mod model;
 mod neighbours;
 mod networks;
 mod operator_tests;
