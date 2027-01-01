@@ -577,6 +577,43 @@ pub fn is_crate_manifest(path: &str) -> bool {
     in_crate(path).is_some_and(|krate| krate.within == "Cargo.toml")
 }
 
+/// Each crate's directory in `tree` by its folder's name, its package's,
+/// as the crate's files lay it ([`in_crate`]): `crates/<folder>` before the
+/// move, `crates/<place>/<folder>` after it -- where a rule finds a crate
+/// it knows by its name alone, `atomos_alpha::` of a path in Rust, to read
+/// its files. A crate is here by any file of it, a rule's case that writes
+/// its sources alone too; [`crate::manifests::crate_directories`] holds
+/// only those whose manifest is there, for a rule that asks whether a
+/// crate is the workspace's.
+#[must_use]
+pub fn directories(tree: &Tree) -> BTreeMap<&str, &str> {
+    tree.under(&[CRATES])
+        .filter_map(|(path, _)| in_crate(path))
+        .map(|krate| (krate.folder, krate.directory))
+        .collect()
+}
+
+/// The places a rule's case lays its crates in, one after the other: flat,
+/// as every crate lies until the move, in a domain alone, and in a
+/// component -- so that a rule is shown to read a placed crate as it reads
+/// a flat one ([`laid`]).
+#[cfg(test)]
+pub(crate) const CASE_PLACES: [&str; 3] = ["", "foundation", "desktop/apps/clocks"];
+
+/// `path` of a rule's case written flat, laid as the move lays it with its
+/// crate in `place`, one of [`CASE_PLACES`]: a crate's
+/// `crates/atomos-<name>/...` under `crates/<place>/`; every other path,
+/// and every path where `place` is empty, as it is.
+#[cfg(test)]
+pub(crate) fn laid(place: &str, path: &str) -> String {
+    match path.strip_prefix(CRATES) {
+        Some(rest) if !place.is_empty() && rest.starts_with(PACKAGE_PREFIX) => {
+            format!("{CRATES}{place}/{rest}")
+        }
+        _ => path.to_owned(),
+    }
+}
+
 /// What a member's declaration of its place cannot be.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {

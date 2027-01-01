@@ -335,11 +335,14 @@ impl Change {
         let crates: BTreeSet<&str> = changed
             .iter()
             .filter_map(|path| {
-                let (krate, within) = path.strip_prefix("crates/")?.split_once('/')?;
+                // A file beneath a crate's directory: a file directly in
+                // `crates/` is no crate's.
+                let krate = atomos_conformance::domains::in_crate(path)
+                    .filter(|krate| !krate.within.is_empty())?;
                 let test = ["tests/", "benches/", "examples/"]
                     .iter()
-                    .any(|beside| within.starts_with(beside));
-                (!test).then_some(krate)
+                    .any(|beside| krate.within.starts_with(beside));
+                (!test).then_some(krate.folder)
             })
             .collect();
         let program = |program: &Program| Sight::Program(program.name.clone());
@@ -528,8 +531,9 @@ fn through_needers(
 
 /// The machine test targets of the repository at `root`, as [`read`] takes
 /// them: each test target of [`Suite::Acceptance`] that cargo's metadata
-/// and its head give it ([`suites::asked`]), its crate's directory with its
-/// name, and its root's file.
+/// and its head give it ([`suites::asked`]), its crate's folder -- its
+/// package's name, flat or in its place -- with its name, and its root's
+/// file.
 ///
 /// # Errors
 ///
@@ -544,10 +548,18 @@ pub fn targets(root: &Path, cargo: &Cargo, index: &Tree) -> Result<Vec<(String, 
             let file = inventory
                 .roots
                 .get(&(unit.package.clone(), unit.name.clone()))?;
-            let directory = file.strip_prefix("crates/")?.split_once('/')?.0;
-            Some((format!("{directory}/{}", unit.name), file.clone()))
+            Some((labelled(file, &unit.name)?, file.clone()))
         })
         .collect())
+}
+
+/// The label of the test target `name` whose root is the file at `root`:
+/// its crate's folder -- its package's name, flat or in its place
+/// ([`atomos_conformance::domains::in_crate`]) -- and its name,
+/// `atomos-cli/qemu`; none for a root of no crate's.
+fn labelled(root: &str, name: &str) -> Option<String> {
+    let krate = atomos_conformance::domains::in_crate(root)?;
+    Some(format!("{}/{name}", krate.folder))
 }
 
 /// Why the machine tests could not be said.
@@ -994,6 +1006,51 @@ mod tests {
                 all[0].test
             )
         );
+    }
+
+    /// Verifies: REQ-CI-6222. Technique: partition over where a crate
+    /// lies: flat, in a domain, in a component. Oracle: the module's rule
+    /// and the domains' layout (roadmap M3.82) -- a change to a program's
+    /// crate names the program wherever the crate lies, a change to its
+    /// tests alone none, a file directly in `crates/` no crate, and a test
+    /// target is labelled by its crate's folder.
+    #[test]
+    fn a_program_s_crate_is_read_flat_or_in_its_place() {
+        let programs = programs();
+        for place in ["", "foundation/", "desktop/apps/files/"] {
+            let source = format!("crates/{place}atomos-files/src/lib.rs");
+            let change = Change::of(&[source], &crates_of(Vec::new()), &programs);
+            assert!(
+                change
+                    .sights
+                    .contains(&Sight::Program("atomos-files".to_owned())),
+                "{place}: {:?}",
+                change.sights
+            );
+            let test = format!("crates/{place}atomos-image/tests/x.rs");
+            let change = Change::of(
+                std::slice::from_ref(&test),
+                &crates_of(Vec::new()),
+                &programs,
+            );
+            assert_eq!(change.sights, [Sight::File(test)], "{place}");
+            assert_eq!(
+                super::labelled(
+                    &format!("crates/{place}atomos-cli/tests/qemu/main.rs"),
+                    "qemu"
+                ),
+                Some("atomos-cli/qemu".to_owned()),
+                "{place}"
+            );
+        }
+        assert_eq!(super::labelled("ci/qemu.rs", "qemu"), None);
+        let beside = "crates/rustfmt.toml".to_owned();
+        let change = Change::of(
+            std::slice::from_ref(&beside),
+            &crates_of(Vec::new()),
+            &programs,
+        );
+        assert_eq!(change.sights, [Sight::File(beside)]);
     }
 
     /// Verifies: REQ-CI-6222. Technique: partition -- a crate's tests alone;

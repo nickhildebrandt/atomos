@@ -95,6 +95,21 @@ pub fn members(root: &Path) -> Result<Vec<Package>, Error> {
     Ok(packages)
 }
 
+/// The package of `packages` whose directory holds the file at `path`, from
+/// the root -- the innermost where one package's lies in another's -- as
+/// the workspace's manifests lay them, flat or in a place after the move
+/// (roadmap M3.82); none for a path of no package's.
+#[must_use]
+pub fn home<'p>(packages: &'p [Package], path: &str) -> Option<&'p Package> {
+    packages
+        .iter()
+        .filter(|package| {
+            path.strip_prefix(package.directory.as_str())
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+        .max_by_key(|package| package.directory.len())
+}
+
 /// What a job reads for every package beside each package's own files,
 /// which, changed, makes it judge every package.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,16 +305,10 @@ fn of_change(
     if changed.is_empty() {
         return Judged::Whole(format!("the tree holds no change since develop's {base}"));
     }
-    let home = |path: &str| {
-        packages
-            .iter()
-            .filter(|package| path.starts_with(&format!("{}/", package.directory)))
-            .max_by_key(|package| package.directory.len())
-    };
     for path in changed {
         let name = path.rsplit('/').next().unwrap_or(path);
         let shared = reads.files.contains(&path.as_str())
-            || (reads.named.contains(&name) && home(path).is_none());
+            || (reads.named.contains(&name) && home(packages, path).is_none());
         if shared {
             return Judged::Whole(format!(
                 "the change touches {path}, which the job reads for every package"
@@ -308,7 +317,7 @@ fn of_change(
     }
     let mut touched: BTreeSet<&str> = changed
         .iter()
-        .filter_map(|path| home(path).map(|package| package.name.as_str()))
+        .filter_map(|path| home(packages, path).map(|package| package.name.as_str()))
         .collect();
     for path in changed {
         let (directory, name) = path.rsplit_once('/').unwrap_or(("", path));
@@ -322,7 +331,7 @@ fn of_change(
         }
     }
     for (file, value) in reaching {
-        let Some(package) = home(file) else {
+        let Some(package) = home(packages, file) else {
             continue;
         };
         let tail = named_by(value);
@@ -548,6 +557,39 @@ pub(crate) mod tests {
         assert_eq!(judged("crates/outer/inner/rustfmt.toml"), ["inner"]);
         assert_eq!(judged("crates/outer/src/lib.rs"), ["outer"]);
         assert_eq!(super::named_by("./../.././x/../y.rs"), "x/../y.rs");
+    }
+
+    /// Verifies: REQ-CI-499 (the package a file lies in). Technique:
+    /// partition over where a package lies: flat, in a domain, in a
+    /// component, and a name another begins with. Oracle: the domains'
+    /// layout (roadmap M3.82) -- a file is its package's wherever the
+    /// manifests lay the package, and no other's.
+    #[test]
+    fn a_file_is_its_package_s_flat_or_in_its_place() {
+        let packages: Vec<Package> = [
+            ("atomos-a", "crates/atomos-a"),
+            ("atomos-b", "crates/foundation/atomos-b"),
+            ("atomos-c", "crates/desktop/apps/clocks/atomos-c"),
+        ]
+        .iter()
+        .map(|(name, directory)| Package {
+            name: (*name).to_owned(),
+            directory: (*directory).to_owned(),
+        })
+        .collect();
+        let home = |path: &str| super::home(&packages, path).map(|package| package.name.as_str());
+        assert_eq!(home("crates/atomos-a/src/lib.rs"), Some("atomos-a"));
+        assert_eq!(
+            home("crates/foundation/atomos-b/Cargo.toml"),
+            Some("atomos-b")
+        );
+        assert_eq!(
+            home("crates/desktop/apps/clocks/atomos-c/tests/window.rs"),
+            Some("atomos-c")
+        );
+        assert_eq!(home("crates/foundation/atomos-bb/src/lib.rs"), None);
+        assert_eq!(home("crates/desktop/apps/clocks/po/LINGUAS"), None);
+        assert_eq!(home("crates/foundation/atomos-b"), None);
     }
 
     /// Verifies: REQ-CI-499. Technique: partition of what `git grep`

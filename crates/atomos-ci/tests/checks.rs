@@ -810,6 +810,47 @@ fn a_slow_acceptance_test_is_run_again_at_once_and_judged_again() {
     );
 }
 
+/// The quoted words of `line` after its first `after`, in their order,
+/// each with its quotes.
+fn quoted_after<'l>(line: &'l str, after: &str) -> Vec<&'l str> {
+    let Some((_, rest)) = line.split_once(after) else {
+        return Vec::new();
+    };
+    rest.split_whitespace()
+        .filter(|word| word.len() > 1 && word.starts_with('"') && word.ends_with('"'))
+        .collect()
+}
+
+/// Verifies: REQ-CI-780. Technique: structural inspection of
+/// `acceptance_tests` in `ci/legacy.sh`. Oracle: decision 0358 -- a slow
+/// test is run again on the same tree, in its crate's directory as its
+/// first run found it (`crate_directory`, flat or in its place after the
+/// move, roadmap M3.82): `acceptance_again` is handed the directory
+/// expression `run_acceptance` is.
+#[test]
+fn a_slow_acceptance_test_runs_again_in_the_directory_of_its_first_run() {
+    let script = std::fs::read_to_string(LEGACY).expect("ci/legacy.sh read");
+    let bodies = bodies(&script);
+    let tests = &bodies["acceptance_tests"];
+    let first: Vec<&str> = tests
+        .iter()
+        .filter(|line| line.trim_start().starts_with("run_acceptance "))
+        .filter_map(|line| quoted_after(line, "run_acceptance ").first().copied())
+        .collect();
+    let again: Vec<&str> = tests
+        .iter()
+        .filter_map(|line| quoted_after(line, "acceptance_again ").get(1).copied())
+        .collect();
+    assert_eq!(first, ["\"$REPO_ROOT/$directory\""], "{tests:#?}");
+    assert_eq!(again, first, "{tests:#?}");
+    assert!(
+        tests
+            .iter()
+            .any(|line| line.contains("if ! directory=\"$(crate_directory \"$crate\")\"; then")),
+        "acceptance_tests no longer finds its crate's directory by its name"
+    );
+}
+
 #[test]
 fn a_listing_is_told_from_a_message_that_names_one() {
     assert!(lists_a_test_program(
