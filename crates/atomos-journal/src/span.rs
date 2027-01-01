@@ -18,9 +18,12 @@
 //! OpenTelemetry component keeps is kept here alike.
 
 use std::num::NonZeroU64;
-use std::time::{Duration, SystemTime};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime};
 
+use crate::Priority;
 use crate::entry::FieldName;
+use crate::event::{self, Listener};
 use crate::field::{Class, Field, FieldValue};
 
 /// The trace a span is part of.
@@ -85,34 +88,153 @@ impl FieldValue for SpanId {
     }
 }
 
-/// One span, ended.
+/// Where a span stands in a trace of work across components: the trace,
+/// its own identity, and the span it is part of, where it is one's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Span {
+pub struct Identity {
     /// The trace it is part of.
     pub trace: TraceId,
     /// Its own identity.
     pub span: SpanId,
     /// The span it is part of, where it is one's.
     pub parent: Option<SpanId>,
-    /// When it started.
-    pub started: SystemTime,
-    /// How long it took.
-    pub took: Duration,
+}
+
+/// A span: a piece of work, timed from when it is begun to when it is
+/// dropped, by its name and the module that does it, told to the listener
+/// that heard it begin ([`span!`](crate::span!), [`Listener`]), and said as
+/// an entry of its own by its [`fields`](Span::fields). The one form of a
+/// span in atomos: the build side's and a machine's alike (roadmap M0.553).
+pub struct Span {
+    /// What the work is: `resolve`, `sign`, `recipe`.
+    name: &'static str,
+    /// The module that does it.
+    module: &'static str,
+    /// How much it matters.
+    priority: Priority,
+    /// Where it stands in a trace, where it is part of one.
+    identity: Option<Identity>,
+    /// When it began, by the clock its duration is measured on.
+    began: Instant,
+    /// When it began, by the wall's clock, as its entry says it.
+    at: SystemTime,
+    /// The listener that heard it begin, which hears it end.
+    listener: Option<Arc<dyn Listener>>,
 }
 
 impl Span {
-    /// Its fields, to be said with the entry whose message names the work:
-    /// the trace, the span, its parent where it has one, its start and its
-    /// duration.
+    /// The span `name` of `module`, at the priority of information, begun
+    /// now: told to the listener of this thread where it hears it. What
+    /// [`span!`](crate::span!) writes for `Info`.
+    #[must_use = "a span ends where it is dropped"]
+    pub fn info(name: &'static str, module: &'static str) -> Self {
+        Self::begin(Priority::Info, name, module)
+    }
+
+    /// [`Span::info`], at the priority of what only whoever looks for a
+    /// fault needs.
+    #[must_use = "a span ends where it is dropped"]
+    pub fn debug(name: &'static str, module: &'static str) -> Self {
+        Self::begin(crate::DEBUG, name, module)
+    }
+
+    /// The span `name` of `module`, at `priority`, begun now.
+    fn begin(priority: Priority, name: &'static str, module: &'static str) -> Self {
+        let mut span = Self {
+            name,
+            module,
+            priority,
+            identity: None,
+            began: Instant::now(),
+            at: SystemTime::now(),
+            listener: None,
+        };
+        if event::heard(priority)
+            && let Some(listener) = event::listener()
+        {
+            listener.begun(&span);
+            span.listener = Some(listener);
+        }
+        span
+    }
+
+    /// The same span, standing at `identity` in a trace.
+    #[must_use = "a span ends where it is dropped"]
+    pub fn traced(mut self, identity: Identity) -> Self {
+        self.identity = Some(identity);
+        self
+    }
+
+    /// What the work is.
+    #[must_use]
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// The module that does it.
+    #[must_use]
+    pub fn module(&self) -> &'static str {
+        self.module
+    }
+
+    /// How much it matters.
+    #[must_use]
+    pub fn priority(&self) -> Priority {
+        self.priority
+    }
+
+    /// Where it stands in a trace, where it is part of one.
+    #[must_use]
+    pub fn identity(&self) -> Option<Identity> {
+        self.identity
+    }
+
+    /// When it began.
+    #[must_use]
+    pub fn started(&self) -> Instant {
+        self.began
+    }
+
+    /// Its fields, to be said with the entry whose message names the work,
+    /// as it ends: the trace, the span and its parent where it stands in a
+    /// trace, its start and how long it took until now.
     #[must_use]
     pub fn fields(&self) -> Vec<Field> {
-        let mut fields = vec![Field::new(TRACE, &self.trace), Field::new(SPAN, &self.span)];
-        if let Some(parent) = &self.parent {
-            fields.push(Field::new(PARENT, parent));
+        self.fields_after(self.began.elapsed())
+    }
+
+    /// Its fields, where it took `took`.
+    fn fields_after(&self, took: Duration) -> Vec<Field> {
+        let mut fields = Vec::new();
+        if let Some(identity) = &self.identity {
+            fields.push(Field::new(TRACE, &identity.trace));
+            fields.push(Field::new(SPAN, &identity.span));
+            if let Some(parent) = &identity.parent {
+                fields.push(Field::new(PARENT, parent));
+            }
         }
-        fields.push(Field::new(STARTED, &self.started));
-        fields.push(Field::new(TOOK, &self.took));
+        fields.push(Field::new(STARTED, &self.at));
+        fields.push(Field::new(TOOK, &took));
         fields
+    }
+}
+
+impl Drop for Span {
+    fn drop(&mut self) {
+        if let Some(listener) = self.listener.take() {
+            listener.ended(self);
+        }
+    }
+}
+
+impl std::fmt::Debug for Span {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("Span")
+            .field("name", &self.name)
+            .field("module", &self.module)
+            .field("priority", &self.priority)
+            .finish_non_exhaustive()
     }
 }
 
@@ -137,34 +259,55 @@ pub fn sampled(trace: TraceId, one_in: NonZeroU64) -> bool {
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU64;
-    use std::time::{Duration, UNIX_EPOCH};
+    use std::time::{Duration, Instant, UNIX_EPOCH};
 
     use proptest::prelude::*;
 
-    use super::{PARENT, RANDOM_BITS, SPAN, STARTED, Span, SpanId, TOOK, TRACE, TraceId, sampled};
+    use super::{
+        Identity, PARENT, RANDOM_BITS, SPAN, STARTED, Span, SpanId, TOOK, TRACE, TraceId, sampled,
+    };
+    use crate::Priority;
     use crate::field::Class;
 
     /// W3C Trace Context's own example of `traceparent`'s identities.
-    fn example() -> Span {
+    fn identity() -> Identity {
         let trace = TraceId::new([
             0x4b, 0xf9, 0x2f, 0x35, 0x77, 0xb3, 0x4d, 0xa6, 0xa3, 0xce, 0x92, 0x9d, 0x0e, 0x0e,
             0x47, 0x36,
         ])
         .expect("a trace");
         let span = SpanId::new([0x00, 0xf0, 0x67, 0xaa, 0x0b, 0xa9, 0x02, 0xb7]).expect("a span");
-        Span {
+        Identity {
             trace,
             span,
             parent: None,
-            started: UNIX_EPOCH + Duration::from_micros(1_766_800_000_000_001),
-            took: Duration::from_micros(2_500),
         }
     }
 
+    /// A span of work begun `since` the epoch by the wall's clock, heard by
+    /// nobody.
+    fn begun_at(since: Duration) -> Span {
+        Span {
+            name: "work",
+            module: module_path!(),
+            priority: Priority::Info,
+            identity: None,
+            began: Instant::now(),
+            at: UNIX_EPOCH + since,
+            listener: None,
+        }
+    }
+
+    /// Verifies: decision 0352 section 10. Technique: example-based.
+    /// Oracle: W3C Trace Context's example of `traceparent` -- the
+    /// identities as it writes them, the start and the duration in
+    /// microseconds, each of the technical class.
     #[test]
     fn a_span_is_said_as_its_identities_its_start_and_its_duration() {
-        let span = example();
-        let fields = span.fields();
+        let start = Duration::from_micros(1_766_800_000_000_001);
+        let took = Duration::from_micros(2_500);
+        let span = begun_at(start).traced(identity());
+        let fields = span.fields_after(took);
         let said: Vec<(&str, &str)> = fields
             .iter()
             .map(|field| (field.name().word(), field.value()))
@@ -179,17 +322,47 @@ mod tests {
             ]
         );
         assert!(fields.iter().all(|field| field.class() == Class::Technical));
-        let child = Span {
-            parent: Some(span.span),
+        let child = begun_at(start).traced(Identity {
+            parent: Some(identity().span),
             span: SpanId::new([1, 2, 3, 4, 5, 6, 7, 8]).expect("a span"),
-            ..span
-        };
+            ..identity()
+        });
         let parent = child
-            .fields()
+            .fields_after(took)
             .into_iter()
             .find(|field| *field.name() == PARENT)
             .expect("the parent said");
         assert_eq!(parent.value(), "00f067aa0ba902b7");
+    }
+
+    /// A span outside any trace -- the build side's -- is said by its start
+    /// and its duration alone, and what it took until now is no less than
+    /// what had passed when it was asked before.
+    #[test]
+    fn a_span_in_no_trace_is_said_by_its_start_and_its_duration_alone() {
+        let span = begun_at(Duration::from_micros(1_766_800_000_000_001));
+        let said: Vec<String> = span
+            .fields_after(Duration::from_micros(2_500))
+            .iter()
+            .map(|field| format!("{}={}", field.name().word(), field.value()))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                format!("{}=1766800000000001", STARTED.word()),
+                format!("{}=2500", TOOK.word())
+            ]
+        );
+        assert_eq!(span.identity(), None);
+        let took = |span: &Span| -> u64 {
+            span.fields()
+                .iter()
+                .find(|field| *field.name() == TOOK)
+                .and_then(|field| field.value().parse().ok())
+                .expect("its duration")
+        };
+        let before = took(&span);
+        assert!(took(&span) >= before);
     }
 
     #[test]

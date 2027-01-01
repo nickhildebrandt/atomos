@@ -19,7 +19,8 @@ use std::sync::Arc;
 
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
-use atomos_journal::event::{Listener, Span};
+use atomos_journal::event::Listener;
+use atomos_journal::span::Span;
 use atomos_output::Output;
 use atomos_output::log::Level;
 
