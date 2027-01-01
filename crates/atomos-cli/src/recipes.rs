@@ -64,7 +64,19 @@ pub(crate) fn built(
 ) -> Result<(), Error> {
     let registry = atomos_modules::registry().context("building the module registry")?;
     let route = output.route(format!("Recipes of {}", place.file().display()));
-    let (display, prebuilt) = made(place, (cache, fresh), (&registry, &opened), &route)?;
+    // What the steps sign is signed by the signer beside the command, by a
+    // key of the run's own it makes and holds (roadmap M15.155): no key is
+    // made or held in this process.
+    let signing = route.step(
+        "Start the signer of the run",
+        crate::signer::beside_a_test_run,
+    )?;
+    let (display, prebuilt) = made(
+        place,
+        (cache, fresh),
+        (&registry, &opened, &signing),
+        &route,
+    )?;
     output.summary(&said(&display, &prebuilt));
     Ok(())
 }
@@ -80,12 +92,12 @@ fn opened(root: &Path) -> Result<Box<dyn Sandbox>, Error> {
 }
 
 /// [`built`], by the modules of `registry` in the sandbox `opening` opens,
-/// its steps said on `route`: the configuration as it is said, and what
-/// was found of its recipes.
+/// what they sign signed through `signing`, its steps said on `route`: the
+/// configuration as it is said, and what was found of its recipes.
 fn made(
     place: &Place,
     (cache, fresh): (Option<&PathBuf>, bool),
-    (registry, opening): (&Registry, Opening<'_>),
+    (registry, opening, signing): (&Registry, Opening<'_>, &atomos_engine::signing::Signing),
     route: &Route,
 ) -> Result<(String, Prebuilt), Error> {
     // The project's lock list, as its build takes it by default; nothing
@@ -118,6 +130,7 @@ fn made(
         let material = atomos_engine::material::Material::produced(
             &wanted,
             &atomos_engine::material::Given::new(),
+            signing,
         )
         .context("making the material the plan is keyed with")?;
         // A command of its own for this machine: no proof made before.
@@ -133,11 +146,6 @@ fn made(
         .with_context(|| format!("{display}: working out what to build"))
     })?;
     let prepared = prepared.reaching(crate::fetching::reaching()?);
-    let signer = route.step("Make a Secure Boot db key for the run", || {
-        let (key, certificate) =
-            atomos_engine::secure_boot::made_for_a_project(&config.name.value.to_string())?;
-        atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
-    })?;
     // Each step through the last that builds from source a step on the
     // route as a build says it -- taken from the cache, the time its result
     // took to be laid into the tree, or run -- and so in the command's
@@ -151,7 +159,7 @@ fn made(
     );
     let prebuilt = atomos_engine::build::recipes(
         (config, registry, &sources),
-        (sandbox.as_ref(), &signer),
+        (sandbox.as_ref(), signing),
         &store,
         prepared.locked(crate::lock::locking(
             taking.as_ref(),
@@ -391,9 +399,17 @@ mod tests {
             let output = atomos_output::Output::new(false);
             output.timed_into(&timeline).expect("a timeline");
             let route = output.route("Recipes of gw");
-            made(&place, (Some(&cache), fresh), (&registry, &opening), &route)
-                .map(|(display, prebuilt)| (said(&display, &prebuilt), display))
-                .map_err(|error| atomos_error::said(error.as_ref()))
+            let keys = atomos_build_signer::Keys::of_a_test_run().expect("a test run's keys");
+            let signing =
+                atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a signer"));
+            made(
+                &place,
+                (Some(&cache), fresh),
+                (&registry, &opening, &signing),
+                &route,
+            )
+            .map(|(display, prebuilt)| (said(&display, &prebuilt), display))
+            .map_err(|error| atomos_error::said(error.as_ref()))
         };
         let rows = |(said, display): (atomos_output::Summary, String), made: &str| {
             let mut summary = atomos_output::Summary::new("Recipes");
@@ -485,10 +501,17 @@ mod tests {
         > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
         let route = atomos_output::Output::new(false).route("Recipes of gw");
         let cache = directory.path().join("cache");
-        let why = made(&place, (Some(&cache), false), (&registry, &opening), &route)
-            .map(|_| ())
-            .map_err(|error| atomos_error::said(error.as_ref()))
-            .expect_err("no lock list");
+        let keys = atomos_build_signer::Keys::of_a_test_run().expect("a test run's keys");
+        let signing = atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a signer"));
+        let why = made(
+            &place,
+            (Some(&cache), false),
+            (&registry, &opening, &signing),
+            &route,
+        )
+        .map(|_| ())
+        .map_err(|error| atomos_error::said(error.as_ref()))
+        .expect_err("no lock list");
         assert!(
             why.contains(&format!("reading the lock list {}", lock.display()))
                 && why.contains("it is not as this atomos writes one"),

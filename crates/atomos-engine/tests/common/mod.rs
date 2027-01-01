@@ -44,26 +44,78 @@ use atomos_modulekit::registry::{Derived, Registry};
 use atomos_modulekit::sources::Sources;
 use atomos_test_harness::{Failed, Trial};
 
-/// The db key every build of a test here signs with (Q-405): a key of a test
-/// run's own, made once for the run, so that every build of one test
-/// binary signs alike and two builds of the same inputs are the same bytes.
-pub(crate) fn db_signer() -> &'static atomos_engine::secure_boot::Signer {
-    static SIGNER: std::sync::OnceLock<atomos_engine::secure_boot::Signer> =
+/// The signer every build of a test here asks (Q-405, decision 0065,
+/// roadmap M15.155): keys of a test run's own -- a db key and a PCR policy
+/// key -- made once for the run and held on a thread of its own, answering
+/// over the signer's protocol as the signer beside a build does. So every
+/// build of one test binary signs alike and two builds of the same inputs
+/// are the same bytes, and no test here holds a key: it asks.
+pub(crate) fn signing() -> &'static atomos_engine::signing::Signing {
+    static SIGNING: std::sync::OnceLock<atomos_engine::signing::Signing> =
         std::sync::OnceLock::new();
-    SIGNER.get_or_init(|| {
-        atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own")
+    SIGNING.get_or_init(|| {
+        signing_by(atomos_build_signer::Keys::of_a_test_run().expect("keys of the run's own"))
     })
 }
 
-/// The PCR policy keys of the test binary's own (decision 0065), made once:
-/// RSA-2048 takes a moment, and every image a test makes signs its policy,
-/// alike in every build of one test binary.
-pub(crate) fn policy_keys() -> &'static atomos_engine::pcr_policy::PolicyKeys {
-    static KEY: std::sync::OnceLock<atomos_engine::pcr_policy::PolicyKeys> =
-        std::sync::OnceLock::new();
-    KEY.get_or_init(|| {
-        atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own")
-    })
+/// A signer of its own, holding a run's own keys and keeping the pairs it
+/// makes in its memory: a build's on a computer of its own, which no other
+/// build shares.
+pub(crate) fn a_signer_of_its_own() -> atomos_engine::signing::Signing {
+    signing_by(atomos_build_signer::Keys::of_a_test_run().expect("keys of the run's own"))
+}
+
+/// A signer holding `keys` alone, on a thread of its own.
+pub(crate) fn signing_by(keys: atomos_build_signer::Keys) -> atomos_engine::signing::Signing {
+    atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a thread of its own"))
+}
+
+/// A signer holding the db key `key` and its certificate `certificate`,
+/// both PEM, and no PCR policy key.
+pub(crate) fn signing_with(key: &str, certificate: &str) -> atomos_engine::signing::Signing {
+    let db = atomos_build_signer::secure_boot::DbKey::new(key, certificate).expect("a db key");
+    signing_by(atomos_build_signer::Keys::new(
+        Ok(db),
+        Err("no PCR policy key: the test holds none".to_owned()),
+    ))
+}
+
+/// A signer of `keys` on a thread of its own that answers `operation` with
+/// `answer` -- a refusal, an answer of another kind, a signature of another
+/// key's -- and every other request as `keys` do: a fault of the signer's
+/// for the build to find.
+pub(crate) fn answering_falsely(
+    keys: atomos_build_signer::Keys,
+    (operation, answer): (
+        atomos_signer::protocol::Operation,
+        atomos_signer::protocol::Answer,
+    ),
+) -> atomos_engine::signing::Signing {
+    use atomos_syscall::net::{AddressFamily, SocketType};
+    let (build, signer) =
+        atomos_syscall::net::socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None)
+            .expect("a pair of sockets");
+    std::thread::spawn(move || {
+        let _served = atomos_signer::session::serve(signer, |request, handed| {
+            if request.operation() == operation {
+                answer.clone()
+            } else {
+                keys.answer_handed(request, handed)
+            }
+        });
+    });
+    atomos_engine::signing::Signing::new(atomos_signer::session::Session::new(build))
+}
+
+/// A signer gone before the build asks it anything: its end of the
+/// connection closed.
+pub(crate) fn gone() -> atomos_engine::signing::Signing {
+    use atomos_syscall::net::{AddressFamily, SocketType};
+    let (build, signer) =
+        atomos_syscall::net::socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None)
+            .expect("a pair of sockets");
+    drop(signer);
+    atomos_engine::signing::Signing::new(atomos_signer::session::Session::new(build))
 }
 
 /// A test of a target: its name, and its body, handed its directory.
@@ -263,49 +315,15 @@ pub(crate) fn init() -> Vec<u8> {
 /// `.sdmagic` naming systemd 257's as Debian's does: enough of one for the
 /// assembler, which is tested on its own in `atomos-image`, and for the
 /// signed PCR policy, which is worked out for systemd 257's stub alone
-/// (decision 0065).
+/// (decision 0065) -- the test kit's, which a signer's tests lay UKIs on
+/// too.
 pub(crate) fn stub() -> Vec<u8> {
-    stub_naming(b"#### LoaderInfo: systemd-stub 257.13-1~deb13u1 ####")
+    atomos_testkit::uki::systemd_stub()
 }
 
 /// [`stub`], its `.sdmagic` holding `magic`: a stub of another release.
 pub(crate) fn stub_naming(magic: &[u8]) -> Vec<u8> {
-    // The assembler is exercised in full by atomos-image's own tests; what
-    // this needs is a file it accepts, so the smallest real one is built by
-    // borrowing the shape from there.
-    // Its headers end where Debian 13's stub's do, at 0x600: room for the
-    // section headers of every image's UKI, its profiles' among them.
-    let mut pe = vec![0u8; 0x800];
-    pe[..2].copy_from_slice(b"MZ");
-    pe[0x3c..0x40].copy_from_slice(&0x80u32.to_le_bytes());
-    pe[0x80..0x84].copy_from_slice(b"PE\0\0");
-    // Machine x86-64, one section, optional header size, characteristics.
-    pe[0x84..0x86].copy_from_slice(&0x8664u16.to_le_bytes());
-    pe[0x86..0x88].copy_from_slice(&1u16.to_le_bytes());
-    pe[0x94..0x96].copy_from_slice(&240u16.to_le_bytes());
-    pe[0x96..0x98].copy_from_slice(&0x0002u16.to_le_bytes());
-    // Optional header: PE32+ magic, then the alignments and sizes the
-    // assembler reads.
-    pe[0x98..0x9a].copy_from_slice(&0x20bu16.to_le_bytes());
-    pe[0x98 + 8..0x98 + 12].copy_from_slice(&0x200u32.to_le_bytes()); // initialised data
-    pe[0x98 + 32..0x98 + 36].copy_from_slice(&0x1000u32.to_le_bytes()); // section alignment
-    pe[0x98 + 36..0x98 + 40].copy_from_slice(&0x200u32.to_le_bytes()); // file alignment
-    pe[0x98 + 56..0x98 + 60].copy_from_slice(&0x2000u32.to_le_bytes()); // size of image
-    pe[0x98 + 60..0x98 + 64].copy_from_slice(&0x600u32.to_le_bytes()); // size of headers
-    // Every data directory, the certificate table among them: what a
-    // signature hangs from, as every build signs (Q-405).
-    pe[0x98 + 108..0x98 + 112].copy_from_slice(&16u32.to_le_bytes());
-    // The one section: its name, its size loaded, where it is loaded, what
-    // the file holds of it and where.
-    let entry = 0x98 + 240;
-    pe[entry..entry + 8].copy_from_slice(b".sdmagic");
-    let loaded = u32::try_from(magic.len()).expect("short");
-    pe[entry + 8..entry + 12].copy_from_slice(&loaded.to_le_bytes());
-    pe[entry + 12..entry + 16].copy_from_slice(&0x1000u32.to_le_bytes());
-    pe[entry + 16..entry + 20].copy_from_slice(&0x200u32.to_le_bytes());
-    pe[entry + 20..entry + 24].copy_from_slice(&0x600u32.to_le_bytes());
-    pe[0x600..0x600 + magic.len()].copy_from_slice(magic);
-    pe
+    atomos_testkit::uki::stub_naming(magic)
 }
 
 /// The inside half of a test binary that is both halves of a sandbox: what

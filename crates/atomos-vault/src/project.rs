@@ -2312,6 +2312,10 @@ mod tests {
         assert!(vault.anchor().is_err());
     }
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     #[test]
     fn each_kind_the_project_s_vault_keeps_reads_back_from_it_as_it_was_made() {
         // Verifies: M4.62 (keykinds' brief, item 3: "per kind, a generated

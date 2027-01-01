@@ -15,6 +15,10 @@ use std::sync::{Arc, RwLock, mpsc};
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::certificate::{self, Certificate};
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::password::Cost;
 use atomos_dbus::message::{Kind, Message};
@@ -196,6 +200,10 @@ fn given(issued: &RwLock<Issued>) -> (Certificate, Vec<u8>) {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn a_server_s_certificate_is_issued_again_before_it_ends_and_its_units_restarted() {
     let bus = systemd_s_bus("watch-renewed");
     let made = SystemTime::now();

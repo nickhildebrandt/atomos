@@ -61,10 +61,48 @@ release build; atomos's own engine replaces it)
 >   administrator's own computer, where the signer is a process of its own
 >   beside the build; on the plane `atomos-signer` answers the build
 >   supervisor, `atomos-builder`, alone (roadmap M9.23; REQ-BUILD-780).
->   **Not built yet:** today `atomos build` reads the db key and the PCR
->   policy key into its own process; the engine's one signing interface is
->   roadmap M15.155 (the block enginesigning; REQ-BUILD-785), the plane's
->   half roadmap M9.23.
+>   Builds that share steps between runs get no Secure Boot db key per run
+>   (D-20261230-0244). **Built for the db and PCR policy keys 2026-12-31**
+>   (roadmap M15.155, the block enginesigning; REQ-BUILD-785): the engine
+>   asks every signature through one interface,
+>   `atomos_engine::signing::Signing`, over `atomos-signer`'s one protocol
+>   -- a UKI and a kernel module each handed whole in a sealed file in
+>   memory, an account's SSH key pair by its name -- and links no crate
+>   that holds a key (`ci/dependency-direction.tsv`). No request carries a
+>   digest: the signer signs nothing it did not build or hash itself -- the
+>   signed attributes naming the Authenticode digest it worked out of the
+>   image, a module it held to an unsigned ELF object and hashed, the
+>   policy of what PCR 11 will hold of the image as it measured it --
+>   signed by each of the machine's two PCR policy keys for its own phase
+>   (decision 0065), the `ready` phase's key under a purpose of its own,
+>   `pcr-policy-ready`, which the build asks naming whether the machine
+>   measures its pools before `sysinit` (roadmap M4.60) (the coordinator's
+>   ruling 1 (a) on the enginesigning review, which holds for every purpose
+>   the signer serves, in place of the digests named above). `atomos build`
+>   starts the signer, `atomos __sign`, as a process of its own program,
+>   which opens the db key and both PCR policy keys where the build read
+>   them, makes and keeps an account's SSH pair in the machine's keys
+>   directory and answers its public half, and ends with the build.
+>   `atomos build --recipes-only` and `atomos test` start it as well, with
+>   `--test-run`: it opens no key of the project and signs with keys it
+>   makes for the run in its own process, which nothing but the run's
+>   firmware and TPM trust. **Left:** the administrator's key, the
+>   project's vault and the machine's vault, with the derived keys, the
+>   generated entries and the SSH host certificates, move into one key
+>   process per command in the brief 01-keyprocess, which follows this
+>   block (the coordinator's ruling of 2026-12-31 17:1x; decisions-r53
+>   R53-2, archreview-r164 R164-3). **Until it lands, `atomos build` still
+>   asks the administrator's passphrase and opens the administrator's key
+>   and the project's vault in its own process.** A `WireGuard` peer's pair
+>   is made in the engine until 01-wireguardpeers; the plane's half is
+>   roadmap M9.23 and the release machine's the owner's command. **On the
+>   plane the driver proxies the session** (the coordinator's ruling 1 (2
+>   a) on the enginesigning review, told to 09-planeparts): the engine
+>   keeps its live session with the signer and asks in the middle of a
+>   step; `atomos-builder` carries that session from the job to
+>   `atomos-signer`, whose allow-list judges each request against the
+>   outputs the job declared, and every signature it makes is one line of
+>   its journal.
 > - Building once stands (Q-660's W-3; D-20261224-0010). Nothing of the
 >   question vm-1 stays open.
 >

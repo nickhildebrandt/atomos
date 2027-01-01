@@ -133,7 +133,7 @@ pub fn tested(shipped: &[u8], fitting: &TestFitting<'_>) -> Result<Vec<u8>, Erro
     // The image's initramfs without its `ready` phase's key: a test image
     // names no key of the machine's (decision 0065).
     let mut initrd =
-        atomos_engine::pcr_policy::unlaid(deliver::section_of(shipped, Section::Initrd)?).to_vec();
+        atomos_image::pcr::unlaid(deliver::section_of(shipped, Section::Initrd)?).to_vec();
     layer.write(&mut initrd)?;
     // Every measured section as the image it is made from carries it, in
     // the order a build lays them out in, but for the command line, which

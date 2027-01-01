@@ -38,7 +38,7 @@ use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, 
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::{FOR_THE_ESP, FOR_THE_INITRAMFS, drivers_of};
-use super::setup::every_image_s_uki;
+use super::setup::{every_image_s_uki, policy_of_the_run};
 use super::{
     GUEST_MEMORY, LOADER_VARIABLES, Parts, VERSION, firmware, handed_over_with, machine, reported,
     slot_disk, the_shipped_init_starting, utf_16,
@@ -579,7 +579,7 @@ fn setup_started_while_a_version_is_on_trial_counts_no_try_and_the_version_is_bl
     ));
     let at = workspace();
     let parts = Parts::fetched();
-    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
+    let policy = policy_of_the_run();
     let acts = [
         cut_while_put_in_place("cut-at-uki", false),
         cut_while_put_in_place("cut-at-setup", true),

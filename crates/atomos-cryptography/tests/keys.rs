@@ -266,6 +266,10 @@ fn roadmap_row(text: &str) -> Option<&str> {
     (milestone.parse::<u32>().is_ok() && number.parse::<u32>().is_ok()).then(|| &after[..row.len()])
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 fn a_signing_kind_s_key_is_made_of_its_algorithm_and_reads_back_as_itself() {
     // Verifies: M4.62 by construction: a key is made by its kind alone,
@@ -340,6 +344,10 @@ fn a_symmetric_kind_s_key_seals_and_opens_what_it_is_for() {
     }
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 fn each_generator_refuses_a_kind_of_another_algorithm_by_the_policy_s_words() {
     // Verifies: M4.62 by construction: no generator makes a key of a kind

@@ -374,7 +374,7 @@ impl Key {
             | KeyKind::BackupPull
             | KeyKind::BackupRestore
             | KeyKind::BackupSigner => {
-                let pair = atomos_engine::material::made(self.kind, &self.entry)
+                let pair = atomos_build_signer::ssh::made(self.kind, &self.entry)
                     .context("making the key")?;
                 Ok((
                     Buffer::from(pair.private().as_bytes()),

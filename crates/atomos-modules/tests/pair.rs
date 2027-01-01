@@ -1085,6 +1085,10 @@ fn a_pair_started_apart_serves_twice_and_comes_back_to_one_server_once_it_meets(
 /// ceremony: a name-constrained intermediate of the project's root, for
 /// the pair's peers, issues each member's, and that intermediate alone --
 /// never the root -- is the anchor Kea is given.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn failover_credentials_of_the_project_root(at: &std::path::Path) {
     use atomos_cryptography::certificate::{Certificate, Issuer};
     use atomos_cryptography::key::PrivateKey;

@@ -1533,7 +1533,7 @@ mod tests {
         let signer = |keys: &Path| {
             std::fs::create_dir_all(keys).expect("made");
             a_db_key(keys);
-            atomos_engine::secure_boot::Signer::new(
+            atomos_build_signer::secure_boot::DbKey::new(
                 &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key"),
                 &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
             )

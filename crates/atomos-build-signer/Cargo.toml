@@ -1,0 +1,53 @@
+[package]
+name = "atomos-build-signer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The signer that answers a build (roadmap M15.155, decision 0056 as amended 2026-12-30): the keys a build never holds -- the project's Secure Boot db key, which also signs kernel modules on an administrator's computer, and a machine's PCR policy key -- made, read and held to what a firmware and a TPM take, each request of atomos-signer's protocol answered by the key it names, the signature built from the typed fields it carries, and no engine crate linking it"
+
+[package.metadata.atomos]
+domain = "build"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Keys made, read and used, certificates issued, digests: the policy's
+# (decision 0074).
+atomos-cryptography = { workspace = true }
+# A kernel module held to an ELF relocatable object of x86-64 before it is
+# signed, by the one reader of ELF, a leaf (the enginesigning review's
+# finding 1).
+atomos-elf = { workspace = true }
+# A refusal said as every error is.
+atomos-error = { workspace = true }
+# What a UKI's Authenticode signs and the PCR policy a value makes: the
+# image format's, built here from the fields a request carries.
+atomos-image = { workspace = true }
+# The db key's certificate made by the Secure Boot signer's profile, as
+# every certificate of atomos's is (decision 0346).
+atomos-pki = { workspace = true }
+# A private key's text held as a secret.
+atomos-secret = { workspace = true }
+# The protocol a build asks by, and the session it answers on.
+atomos-signer = { workspace = true }
+atomos-syscall = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Keys of a kind no register row makes -- an Ed25519 db key -- which a
+# refusal is held to (C-CRYPTO-3).
+atomos-cryptography = { features = ["probe"], workspace = true }
+# The `openssl` and `sbverify` commands, which the keys and signatures are
+# held to, started as a test starts a program (§7).
+atomos-testkit = { workspace = true }
+# Each PCR policy approval held to its phase and its key alone, over any
+# value of PCR 11 (§7 property tests).
+proptest = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

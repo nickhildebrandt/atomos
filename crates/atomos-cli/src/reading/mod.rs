@@ -1955,7 +1955,7 @@ fn public_half(
         }
     }
     if matches!(absent, Absent::MadeForTheRun(_)) {
-        let made = atomos_engine::material::made(kind, "made for the run")
+        let made = atomos_build_signer::ssh::made(kind, "made for the run")
             .context("making a backup's key for the run")?;
         let mut words = made.public().split_whitespace();
         return Ok(format!(
