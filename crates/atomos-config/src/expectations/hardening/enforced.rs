@@ -6,9 +6,13 @@
 //! simpler-r31 E2): its profile loaded and enforcing, its unit ordered
 //! after the one loader of every enforced profile, and the parser run by
 //! that loader and k3s's containerd alone -- each with the breaker that
-//! names what it takes away.
+//! names what it takes away. A unit started on demand alone pulls the
+//! loader in by its own start, and its claims start the loader, never
+//! the unit (the coordinator's ruling of 2027-01-01).
 
-use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE};
+use atomos_program_manifest::facts::{
+    PARSER, PARSER_NAME, POLICY_PROFILES, POLICY_REMOVE, PROFILES,
+};
 
 use super::{enforced_on, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
@@ -23,6 +27,14 @@ const CONTROL: &str = "/run/systemd/system.control";
 /// do happens once a boot and is not undone -- the barrier before the pools
 /// extends PCR 11 by its phase word.
 const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
+
+/// The enforced units nothing starts until the machine asks for them: the
+/// updater's wait for the moment it starts again, which a write's success
+/// starts (M9.63). Its own start pulls the one loader in, just before its
+/// first run, and no boot runs the parser for it (the coordinator's ruling
+/// of 2027-01-01): its claims start the loader themselves, never the unit
+/// ([`on_demand`]).
+const ON_DEMAND: [&str; 1] = [crate::schema::update::RESTARTER];
 
 /// The claims of each unit whose profile is enforced on a machine of
 /// `config` ([`super::ENFORCED`], roadmap M4.9; the coordinator's ruling of
@@ -48,6 +60,8 @@ const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
 ///   what confines it is loaded), as systemd holds it; broken by a copy of
 ///   the unit without that order laid above the image's.
 ///
+/// A unit of [`ON_DEMAND`] is claimed as [`on_demand`] says instead.
+///
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Class P.
 pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
@@ -56,6 +70,10 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     }
     let loader = profiles_loader_unit();
     for unit in enforced_on(config) {
+        if ON_DEMAND.contains(&unit.as_str()) {
+            out.extend(on_demand(&unit, &loader));
+            continue;
+        }
         let profile = unit.strip_suffix(".service").unwrap_or(&unit).to_owned();
         // A unit whose run is not to be repeated keeps its state: the
         // barrier before the pools measures its phase word into PCR 11, and
@@ -113,6 +131,123 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
         });
     }
     out
+}
+
+/// The claims of an enforced unit of [`ON_DEMAND`] (the coordinator's
+/// ruling of 2027-01-01), each asked at every look and each broken by what
+/// its answer names: two of the unit as its laid files say it -- it names
+/// its profile without `-` ([`attached`]), and it wants or requires the one
+/// loader and starts after it ([`pulls_the_loader`]) -- and one of the
+/// kernel's policy, read once the claim started the loader
+/// ([`loaded_enforcing`]). None starts, stops or restarts the unit, which
+/// would wait for the machine's next start where a reason is left.
+///
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9, M9.63. Class P.
+fn on_demand(unit: &str, loader: &str) -> [Expectation; 3] {
+    let profile = unit.strip_suffix(".service").unwrap_or(unit);
+    [
+        attached(unit, profile),
+        pulls_the_loader(unit, loader),
+        loaded_enforcing(profile, loader),
+    ]
+}
+
+/// `hardening:apparmor/attached/<unit>`: the last `AppArmorProfile=` of
+/// the unit's files as systemd reads them (`systemctl cat`) names `profile`
+/// without `-`, so that systemd refuses the unit's start where the profile
+/// is not loaded (`status=231/APPARMOR`) rather than run it unconfined.
+/// Broken by a drop-in that adds the `-`, laid above the image's; the
+/// answer says the line it found.
+fn attached(unit: &str, profile: &str) -> Expectation {
+    let drop_in = format!("{CONTROL}/{unit}.d/50-atomos-unenforced.conf");
+    let script = format!(
+        "said=$(systemctl cat -- {unit} | sed -n 's/^AppArmorProfile=//p' | tail -n 1)\n\
+         [ \"$said\" = {profile} ] || {{ echo \"{unit} says AppArmorProfile=$said, not {profile} \
+         without -\"; exit 1; }}\n"
+    );
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p {CONTROL}/{unit}.d && printf '[Service]\\nAppArmorProfile=-{profile}\\n' \
+                 > {drop_in} && systemctl daemon-reload"
+            ),
+            mends: format!("rm {drop_in} && systemctl daemon-reload"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
+        },
+        id: format!("hardening:apparmor/attached/{unit}"),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    }
+}
+
+/// `hardening:apparmor/loaded_before/<unit>`: the unit wants or requires
+/// `loader` and starts after it, as systemd holds the unit's files
+/// (`systemctl show`), so that its own start pulls the loader in first.
+/// Broken by a copy of the unit without its `Wants=` of the loader, laid
+/// above the image's; the answer says which of the two it lacks.
+fn pulls_the_loader(unit: &str, loader: &str) -> Expectation {
+    let script = format!(
+        "pulled=\" $(systemctl show --property=Wants --value -- {unit}) \
+         $(systemctl show --property=Requires --value -- {unit}) \"\n\
+         case \"$pulled\" in *\" {loader} \"*) ;; *) echo '{unit} neither wants nor requires \
+         {loader}'; exit 1 ;; esac\n\
+         after=\" $(systemctl show --property=After --value -- {unit}) \"\n\
+         case \"$after\" in *\" {loader} \"*) ;; *) echo '{unit} starts after no {loader}'; \
+         exit 1 ;; esac\n"
+    );
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p {CONTROL} && grep -vx 'Wants={loader}' /etc/systemd/system/{unit} > \
+                 {CONTROL}/{unit} && systemctl daemon-reload"
+            ),
+            mends: format!("rm {CONTROL}/{unit} && systemctl daemon-reload"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
+        },
+        id: format!("hardening:apparmor/loaded_before/{unit}"),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    }
+}
+
+/// `hardening:apparmor/enforced/<profile>`: the claim starts `loader` --
+/// at once where it ran already, as a oneshot that remains after its run
+/// -- and then reads the kernel's list of profiles ([`POLICY_PROFILES`]):
+/// `profile` loaded, in enforce mode. Broken by the profile loaded again in
+/// complain mode; mended by the loader, which loads every enforced profile
+/// again, enforced, and restarts none of the units it loads for. The
+/// answer says the mode the kernel holds it in, or that it holds none of
+/// the name.
+fn loaded_enforcing(profile: &str, loader: &str) -> Expectation {
+    let script = format!(
+        "systemctl start {loader} || {{ echo '{loader} did not start'; exit 1; }}\n\
+         mode=$(sed -n 's/^{profile} (\\(.*\\))$/\\1/p' {POLICY_PROFILES})\n\
+         case \"$mode\" in\n\
+         \x20 enforce) echo '{profile} (enforce)' ;;\n\
+         \x20 '') echo \"the kernel's policy holds no profile named {profile}\"; exit 1 ;;\n\
+         \x20 *) echo \"the kernel's policy holds {profile} in $mode mode, not enforcing\"; \
+         exit 1 ;;\n\
+         esac\n"
+    );
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("{PARSER} --replace --complain --skip-cache -- {PROFILES}/{profile}"),
+            mends: format!("systemctl restart {loader}"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
+        },
+        id: format!("hardening:apparmor/enforced/{profile}"),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        },
+    }
 }
 
 /// Where systemd reads the units of the running machine from, of the
