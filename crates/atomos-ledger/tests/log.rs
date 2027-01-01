@@ -491,6 +491,66 @@ fn a_checkpoint_records_the_count_its_anchor_is_asked_for_and_keeps_it_between()
 }
 
 #[test]
+fn writers_among_each_other_append_in_turn_and_a_writer_outside_them_is_refused() {
+    // Verifies: decision 0307 (one engine, one verifier) as a log of several
+    // writers takes it: a person's devices appending to one collection.
+    // Class: C. Technique: state transition over three openings (oracle:
+    // the heads' signers and the entries read back in order).
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("log");
+    let key = |seed| Verifier::of(&common::signer_of(seed)).expect("a verifier");
+    let joined = |seed: u8, others: &[Verifier]| {
+        Log::among(
+            Directory::open(&root).expect("a store"),
+            common::signer_of(seed),
+            ORIGIN,
+            others,
+        )
+    };
+    joined(7, &[key(8)])
+        .expect("begun")
+        .append(&[b"by seven"], None)
+        .expect("appended");
+    joined(8, &[key(7)])
+        .expect("held to seven's head")
+        .append(&[b"by eight"], None)
+        .expect("appended");
+    joined(7, &[key(8)])
+        .expect("held to eight's head")
+        .append(&[b"by seven again"], None)
+        .expect("appended");
+    let reader = Reader::open(
+        Directory::read_only(&root).expect("a store"),
+        ORIGIN,
+        &[key(7), key(8)],
+    )
+    .expect("held to either");
+    assert_eq!(
+        reader.entries(0).expect("read"),
+        [&b"by seven"[..], b"by eight", b"by seven again"]
+    );
+    // A writer that does not hold the key of the last one opens nothing; a
+    // writer whose key the readers do not hold is refused by them.
+    let refused = joined(8, &[key(9)]).expect_err("seven's head is no key it holds");
+    assert!(
+        matches!(refused, Error::Head(checkpoint::Error::Untrusted)),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    joined(9, &[key(7), key(8)])
+        .expect("held to seven's head")
+        .append(&[b"by nine"], None)
+        .expect("appended");
+    let refused = Reader::open(
+        Directory::read_only(&root).expect("a store"),
+        ORIGIN,
+        &[key(7), key(8)],
+    )
+    .expect_err("nine is none of theirs");
+    assert!(matches!(refused, Error::Head(checkpoint::Error::Untrusted)));
+}
+
+#[test]
 fn a_head_that_is_not_the_signer_s_checkpoint_of_the_log_is_refused() {
     let directory = tempfile::tempdir().expect("a directory");
     let root = directory.path().join("log");

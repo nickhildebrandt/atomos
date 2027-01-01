@@ -1,0 +1,49 @@
+[package]
+name = "atomos-collection"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A person's end-to-end collection, generic over its content and without input or output: device-signed batches as the leaves of a log of atomos-ledger, records sealed under keys used once, the collection's key per generation wrapped to the roster's devices and the recovery key with its commitment, the reseal and its pruning statement, and local collections in the same form"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A batch's form: CBOR in the deterministic encoding, by the one codec
+# (decision 0322).
+atomos-cbor = { workspace = true }
+# The seal under a key used once, the one HPKE wrap and its commitment, the
+# composite signature and the randomness: the one place atomos chooses
+# cryptography (decision 0074).
+atomos-cryptography = { workspace = true }
+# An identifier written as hexadecimal (decision 0053).
+atomos-hexadecimal = { workspace = true }
+# The collection's log: its order, rollback and forks, its proofs and its
+# pruning (decision 0307).
+atomos-ledger = { workspace = true }
+# The one wrap to the person's recovery key (23-credentialsync item 7).
+atomos-recovery = { workspace = true }
+# A collection's key and a record's content, held wiped and never printed
+# (decision 0156).
+atomos-secret = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test says of an error, whole (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# A collection's laws over generated histories and an adversarial server,
+# and its batch reader over any input (§7); the afl target is
+# fuzz/targets/read_collection_batch.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

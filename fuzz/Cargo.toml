@@ -127,6 +127,10 @@ atomos-font = { path = "../crates/atomos-font" }
 # CBOR, read once for the project (decision 0322): any item read, written
 # again in either form and read back (`read_cbor`).
 atomos-cbor = { path = "../crates/atomos-cbor" }
+# A batch of a person's collection, its header and its entries, as every
+# device reads it off the server's log (`read_collection_batch`, roadmap
+# M22.270).
+atomos-collection = { path = "../crates/atomos-collection" }
 # The instance channel's frames, as the node's listener reads a guest's
 # and the issuer's (`read_instance_frames`, decision 0374).
 atomos-instance-channel = { path = "../crates/atomos-instance-channel" }
@@ -1691,6 +1695,14 @@ path = "targets/open_hpke_message.rs"
 [[bin]]
 name = "read_administrator_seed"
 path = "targets/read_administrator_seed.rs"
+
+[[bin]]
+name = "read_hpke_wrap"
+path = "targets/read_hpke_wrap.rs"
+
+[[bin]]
+name = "read_collection_batch"
+path = "targets/read_collection_batch.rs"
 
 [[bin]]
 name = "read_vault"
