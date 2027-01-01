@@ -367,9 +367,11 @@ impl Round {
         };
         if let Some(outlived) = outlived {
             *self.gone.borrow_mut() = Some(format!("{} came before it, and {outlived}", claim.id));
-            return Answer::Failed(match answered {
-                Answer::Failed(own) => format!("{own}; and {outlived}"),
-                _ => outlived,
+            // Its own failure first, in its own words, however it failed.
+            return Answer::Failed(if answered.fails() {
+                format!("{}; and {outlived}", answered.detail())
+            } else {
+                outlived
             });
         }
         let waiting = (self.machine.now)();
@@ -746,6 +748,8 @@ mod tests {
                         Answer::Failed("its own failure".to_owned())
                     } else if claim.id.ends_with(UNANSWERED) {
                         Answer::Silent("its own silence".to_owned())
+                    } else if claim.id.ends_with("_refused") {
+                        Answer::Refused("its own refusal".to_owned())
                     } else {
                         Answer::Ok(crate::answer::content(""))
                     }
@@ -1183,15 +1187,22 @@ mod tests {
             1,
             "the machine waited for once, before the attack, never after it: {ran:?}"
         );
-        // Failed of itself: its own failure kept beside.
-        let (answered, _, _) = asked_of(
-            vec![listed, ("systemctl show", true, web)],
-            &[("exhaustion:fork_bomb_outlives_fails", "attack")],
-        );
-        assert_eq!(
-            answered,
-            [Answer::Failed(format!("its own failure; and {outlived}"))]
-        );
+        // Failed of itself, by another answer, a refusal or none: its own
+        // words kept beside.
+        for (id, own) in [
+            ("exhaustion:fork_bomb_outlives_fails", "failure"),
+            ("exhaustion:fork_bomb_outlives_refused", "refusal"),
+            ("exhaustion:fork_bomb_outlives_unanswered", "silence"),
+        ] {
+            let (answered, _, _) = asked_of(
+                vec![listed, ("systemctl show", true, web)],
+                &[(id, "attack")],
+            );
+            assert_eq!(
+                answered,
+                [Answer::Failed(format!("its own {own}; and {outlived}"))]
+            );
+        }
     }
 
     /// Verifies: REQ-BOOT-211. Technique: fault-injection. Oracle: specification.

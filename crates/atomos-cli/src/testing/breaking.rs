@@ -430,7 +430,9 @@ pub(super) fn host_first(taken: Option<Taken>, said: &str, why: &str) -> String 
 /// name the prober is handed with it is asked of the image too each time
 /// the prober holds the claim ([`super::reloading::asked`]). Where it does
 /// not hold again, what the machine's host took from that ask, as its
-/// answer said it.
+/// answer said it. A claim the image says has another fault is broken by
+/// that too once it was shown to fail by the first, and is shown able to
+/// fail only where it fails by both.
 ///
 /// # Errors
 ///
@@ -440,12 +442,44 @@ pub(super) fn broken_and_mended(
     mut prober: Option<(&mut dyn Asked, Option<&str>)>,
     id: &str,
 ) -> Result<Came, Error> {
+    let first = broken_once(
+        image,
+        prober
+            .as_mut()
+            .map(|(prober, reloaded)| (&mut **prober as &mut dyn Asked, *reloaded)),
+        id,
+    )?;
+    let ((Broken::Failed(why), _), true) = first else {
+        return Ok(first.0);
+    };
+    let ((came, taken), _) = broken_once(image, prober, id)?;
+    let other = |why: String| format!("by its other fault: {why}");
+    let came = match came {
+        Broken::Failed(again) => Broken::Failed(format!("{why}; and {}", other(again))),
+        Broken::Held(why) => Broken::Held(other(why)),
+        Broken::Unproven(why) => Broken::Unproven(other(why)),
+        Broken::Unmended(why) | Broken::None(why) => Broken::Unmended(other(why)),
+        Broken::Unheld(why) => Broken::Unheld(other(why)),
+        Broken::Unjudged(why) => Broken::Unjudged(other(why)),
+    };
+    Ok((came, taken))
+}
+
+/// [`broken_and_mended`] by the fault the image plants next, and whether it
+/// said the claim has another.
+fn broken_once(
+    image: &mut dyn Asked,
+    mut prober: Option<(&mut dyn Asked, Option<&str>)>,
+    id: &str,
+) -> Result<(Came, bool), Error> {
     let broke = image.told(&format!("break {id}"), BREAK, &|line| {
         report::broke(line, id).is_some()
     })?;
-    let planted = match planted(report::broke(&broke, id), &broke) {
+    let said = report::broke(&broke, id);
+    let another = matches!(said, Some(Broke::To { another: true, .. }));
+    let planted = match planted(said, &broke) {
         Ok(planted) => planted,
-        Err(came) => return Ok((came, None)),
+        Err(came) => return Ok(((came, None), false)),
     };
     let broken = asked_by(
         image,
@@ -459,10 +493,10 @@ pub(super) fn broken_and_mended(
         report::done(line, "mended", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&mended, "mended", id) {
-        return Ok((of_a_mend(why), None));
+        return Ok(((of_a_mend(why), None), false));
     }
     let again = asked_by(image, prober, id, (ONCE_MENDED, &|seen| seen.is_none()))?;
-    Ok(came(planted, broken, again))
+    Ok((came(planted, broken, again), another))
 }
 
 /// What the image's answer to `break`, `said` of its line `broke`, plants
@@ -472,7 +506,7 @@ pub(super) fn broken_and_mended(
 /// breaker that would not run is wrong, and a claim with none says why.
 fn planted(said: Option<Broke>, broke: &str) -> Result<Result<Planted, String>, Broken> {
     match said {
-        Some(Broke::To(planted)) => Ok(Ok(planted)),
+        Some(Broke::To { outcome, .. }) => Ok(Ok(outcome)),
         Some(Broke::Unsaid(why)) => Ok(Err(why)),
         None => Ok(Err(format!("the image said {broke:?}"))),
         Some(Broke::Not(why)) => Err(match why.strip_prefix(NOT_BROKEN) {
@@ -1384,6 +1418,53 @@ mod tests {
         );
     }
 
+    /// Verifies: M3.226. Technique: partition of a claim of two faults --
+    /// failing by both, holding by the other, and holding by the first,
+    /// where the other is not planted. Oracle: specification
+    /// (docs/boot/testd.md, `break <id>` and `another`).
+    #[test]
+    fn a_claim_of_two_faults_is_shown_able_to_fail_only_by_both() {
+        let id = "tests:clock";
+        let first = "TESTD broke tests:clock refused another\n";
+        let second = "TESTD broke tests:clock otherwise\n";
+        let mended = "TESTD mended tests:clock\n";
+        let held = "TESTD probed ok tests:clock [o]\n";
+        let closed = "TESTD probed failed tests:clock [o]\tclosed\toutcome=refused\n";
+        let clear = "TESTD probed failed tests:clock [o]\tin the clear\toutcome=otherwise\n";
+        // Asked again for ten seconds where it holds while broken.
+        let holds = [held; 32];
+        for (asked, came, breaks) in [
+            (
+                vec![closed, held, clear, held],
+                Broken::Failed("closed; and by its other fault: in the clear".to_owned()),
+                2,
+            ),
+            (
+                [&[closed, held][..], &holds].concat(),
+                Broken::Held("by its other fault: it held while it was broken".to_owned()),
+                2,
+            ),
+            (
+                holds.to_vec(),
+                Broken::Held("it held while it was broken".to_owned()),
+                1,
+            ),
+        ] {
+            let mut image = Scripted::saying(&[first, mended, second, mended]);
+            let mut prober = Scripted::saying(&asked);
+            assert_eq!(
+                super::broken_and_mended(&mut image, Some((&mut prober, None)), id)
+                    .expect("broken")
+                    .0,
+                came
+            );
+            assert_eq!(
+                image.done,
+                ["break tests:clock", "mend tests:clock"].repeat(breaks)
+            );
+        }
+    }
+
     /// Requirement: REQ-TEST-894 -- an ask of a broken or mended claim
     /// keeps what the machine's host took from it: the typed value its
     /// answer said, and its sentence stays first in why the run gives.
@@ -1844,7 +1925,13 @@ mod tests {
     fn a_claim_broken_from_a_network_is_held_to_the_outcome_the_image_planted() {
         let line = "TESTD broke a:b otherwise";
         assert_eq!(
-            planted(Some(Broke::To(Outcome::Refused)), line),
+            planted(
+                Some(Broke::To {
+                    outcome: Outcome::Refused,
+                    another: false
+                }),
+                line
+            ),
             Ok(Ok(Outcome::Refused))
         );
         assert_eq!(
@@ -1908,7 +1995,13 @@ mod tests {
             "TESTD broke networks:answers/lan/desk otherwise",
             "networks:answers/lan/desk",
         );
-        assert_eq!(planted, Some(Broke::To(Outcome::Otherwise)));
+        assert_eq!(
+            planted,
+            Some(Broke::To {
+                outcome: Outcome::Otherwise,
+                another: false
+            })
+        );
         let silence = probed("failed", Some("silent")).replace(
             "[networks.names:7]",
             "[networks.names:7]\tthe resolver at 192.168.30.1 did not answer from lan: ;; \

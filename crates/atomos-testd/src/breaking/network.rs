@@ -85,11 +85,17 @@ fn port(port: &str) -> Result<String, String> {
     }
 }
 
+/// The daemon's listener, each connection taken and closed; and each
+/// answered in plaintext first.
+const LISTENS: &str = "listen";
+const LISTENS_IN_CLEAR: &str = "listen --in-clear";
+
 /// A port that is to be closed, answered after all, whatever else listens
 /// there: what arrives from the network at it turned to one of the
 /// breaker's own, let in, and answered -- a service that holds the port and
-/// answers nobody from there would leave it closed.
-fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
+/// answers nobody from there would leave it closed. What answers is
+/// `listens`, the daemon's own listener ([`LISTENS`]).
+fn answered_after_all(network: &str, asked: &str, listens: &str) -> Result<ByItsKind, String> {
     let device = device(network)?;
     let matched = port(asked)?;
     // An echo, which the kernel answers itself once the ruleset lets it in.
@@ -112,7 +118,7 @@ fn answered_after_all(network: &str, asked: &str) -> Result<ByItsKind, String> {
              && nft add rule {OWN_TABLE} prerouting iifname {device} {matched} redirect \
              to :{ANSWERING} && nft insert rule inet atomos input iifname {device} \
              {protocol} dport {ANSWERING} accept && systemd-run --quiet \
-             --unit=atomos-broken-listen /usr/lib/atomos/atomos-testd listen 0.0.0.0 \
+             --unit=atomos-broken-listen /usr/lib/atomos/atomos-testd {listens} 0.0.0.0 \
              {protocol}/{ANSWERING}"
         ),
         mends: format!(
@@ -170,6 +176,20 @@ fn refused(network: &str, port: u16) -> Result<(ByItsKind, Outcome), String> {
     ))
 }
 
+/// The other fault of a claim that one fault alone does not show able to
+/// fail, planted once the first is mended: a port that is to speak TLS
+/// answered in plaintext, which is another answer, where the first turned
+/// the asker away. None where a kind has one fault.
+pub(super) fn another(kind: &str, fields: &[&str]) -> Option<Result<(ByItsKind, Outcome), String>> {
+    match (kind, fields) {
+        ("encrypted", [network, _, asked]) => Some(
+            answered_after_all(network, asked, LISTENS_IN_CLEAR)
+                .map(|fault| (fault, Outcome::Otherwise)),
+        ),
+        _ => None,
+    }
+}
+
 /// How the prober's kinds are broken, from the claim's own fields: a port
 /// or a route dropped in a table of the breaker's own -- or, where a TLS
 /// handshake or a page is asked for, refused with a reset, which the client
@@ -199,23 +219,30 @@ pub(super) fn by_kind(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome
             &format!("iifname {} {}", device(network)?, port(asked)?),
         ),
         // A port that is to be closed, answered by the breaker's own.
-        ("port-closed", [network, asked, _]) => otherwise(answered_after_all(network, asked)?),
+        ("port-closed", [network, asked, _]) => {
+            otherwise(answered_after_all(network, asked, LISTENS)?)
+        }
         // A port that is to speak TLS, answered by the breaker's own, which
         // takes each connection and closes it with the client's hello
-        // unanswered: the asker turned away, nothing said in the clear.
-        ("encrypted", [network, _, asked]) => {
-            (answered_after_all(network, asked)?, Outcome::Refused)
-        }
+        // unanswered: the asker turned away, nothing said in the clear --
+        // and, as its other fault ([`another`]), answered in plaintext.
+        ("encrypted", [network, _, asked]) => (
+            answered_after_all(network, asked, LISTENS)?,
+            Outcome::Refused,
+        ),
         // What answers: one port more than the test names, answered by the
         // breaker's own -- or, turned round, the first it names.
-        ("exposed", [network, _, _]) => {
-            otherwise(answered_after_all(network, &format!("tcp/{ANSWERING}"))?)
-        }
+        ("exposed", [network, _, _]) => otherwise(answered_after_all(
+            network,
+            &format!("tcp/{ANSWERING}"),
+            LISTENS,
+        )?),
         ("exposed-not", [network, _, ports]) => {
             let first = ports.split(',').next().filter(|port| *port != "-");
             otherwise(answered_after_all(
                 network,
                 first.ok_or("no port is named")?,
+                LISTENS,
             )?)
         }
         ("routes" | "forwards-port", [from, to, ..]) => dropped(
@@ -487,7 +514,8 @@ mod tests {
             "{breaks}"
         );
         assert!(by_its_kind("port-open", &["a b", "udp/67", "a b"]).is_err());
-        // What answers: an answer where none is to be, and one in the clear.
+        // What answers: an answer where none is to be, and a connection
+        // closed with nothing said where TLS is to be spoken.
         for (kind, fields, answered) in [
             (
                 "exposed",
@@ -513,5 +541,43 @@ mod tests {
                 "{kind}: {breaks}"
             );
         }
+    }
+
+    /// Verifies: M3.226. Technique: partition. Oracle: specification
+    /// (docs/boot/testd.md: closed on, a refusal; then answered in
+    /// plaintext, another answer; every other kind has one fault).
+    #[test]
+    fn a_port_that_speaks_tls_is_broken_by_a_close_and_then_by_plaintext() {
+        let fields = ["office", "office", "tcp/8443"];
+        let Ok((ByItsKind::Scripted { breaks, mends }, closed)) = by_its_kind("encrypted", &fields)
+        else {
+            panic!("a script");
+        };
+        let Some(Ok((
+            ByItsKind::Scripted {
+                breaks: clear,
+                mends: cleared,
+            },
+            plaintext,
+        ))) = super::another("encrypted", &fields)
+        else {
+            panic!("another script");
+        };
+        assert_eq!(
+            (closed, plaintext),
+            (super::Outcome::Refused, super::Outcome::Otherwise)
+        );
+        assert!(breaks.contains("atomos-testd listen 0.0.0.0 "), "{breaks}");
+        assert_eq!(
+            clear,
+            breaks.replace("atomos-testd listen ", "atomos-testd listen --in-clear ")
+        );
+        assert_eq!(cleared, mends);
+        assert!(matches!(
+            super::another("encrypted", &["a b", "office", "tcp/8443"]),
+            Some(Err(_))
+        ));
+        assert!(super::another("encrypted-not", &fields).is_none());
+        assert!(super::another("port-closed", &fields).is_none());
     }
 }
