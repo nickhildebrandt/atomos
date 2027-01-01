@@ -721,7 +721,7 @@ mod tests {
                 ..collected(amount(2, 1 << 20), none, none)
             })),
             "1.0\u{a0}MB freed: 2 entries nothing uses; 3.2\u{a0}GB kept, under the build \
-             machine's cap of 4.3\u{a0}GB; the root of a record that is gone taken away"
+             host's cap of 4.3\u{a0}GB; the root of a record that is gone taken away"
         );
         assert_eq!(
             said(Some(&Collected {
