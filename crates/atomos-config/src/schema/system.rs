@@ -70,17 +70,17 @@ impl Sleep {
 pub const COMMAND_LINE_LOCALE: &str = "/etc/security/command-line-locale.conf";
 
 /// [`COMMAND_LINE_LOCALE`]'s rules, `pam_env.conf(5)`'s: `LANG` the command
-/// line's locale ([`atomos_gettext::COMMAND_LINE`]) whatever a module
+/// line's locale ([`atomos_gettext::locale::COMMAND_LINE`]) whatever a module
 /// before it set -- `pam_systemd` from a person's record, Debian's
 /// `/etc/default/locale` --, and every other variable that chooses a locale
-/// ([`atomos_gettext::BESIDE_LANG`]) taken away. `pam_env` takes a variable
+/// ([`atomos_gettext::locale::BESIDE_LANG`]) taken away. `pam_env` takes a variable
 /// away only where the session holds it, and fails the session where it
 /// does not (`PAM_ABORT`, Linux-PAM 1.7.0, measured on Debian 13): so each
 /// is set first and then taken away, which holds whether a module before
 /// set it or not.
 #[must_use]
 pub fn command_line_locale() -> String {
-    let locale = atomos_gettext::COMMAND_LINE;
+    let locale = atomos_gettext::locale::COMMAND_LINE;
     let mut rules = format!(
         "# A command-line session -- an SSH login, run0's -- speaks English, its\n\
          # messages and its formats, in UTF-8, whatever the machine's or a person's\n\
@@ -89,7 +89,7 @@ pub fn command_line_locale() -> String {
          # session holds it, so each is set first and then taken away.\n\
          LANG OVERRIDE={locale}\n"
     );
-    for variable in atomos_gettext::BESIDE_LANG {
+    for variable in atomos_gettext::locale::BESIDE_LANG {
         let _ = writeln!(rules, "{variable} OVERRIDE={locale}\n{variable}");
     }
     rules
@@ -234,38 +234,75 @@ fn validate_keyboard(path: &str, keyboard: &Spanned<String>) -> Result<(), Error
 }
 
 /// `language_TERRITORY.CODESET`, and the codeset must be UTF-8: a system that
-/// is not UTF-8 in 2026 is a bug waiting to be filed.
+/// is not UTF-8 in 2026 is a bug waiting to be filed. The name is read by the
+/// one reader of a locale's name, `atomos_gettext::locale` (coretech-r49).
 fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), Error> {
-    // glibc's order: language_TERRITORY, then the codeset, then a modifier --
-    // sr_RS.UTF-8@latin. The other order reads as a locale nobody has, and
-    // glibc falls back to C without a word.
-    let (value, modifier) = match locale.value.split_once('@') {
-        Some((value, modifier)) => (value, Some(modifier)),
-        None => (locale.value.as_str(), None),
-    };
-    if let Some(modifier) = modifier {
-        if let Some((modifier, codeset)) = modifier.split_once('.') {
-            return Err(invalid_locale(
-                path,
-                locale,
-                "the modifier is before the codeset",
-                &format!(
-                    "glibc writes the modifier last: {value}.{codeset}@{modifier}. In this \
-                     order it names a locale that does not exist, and the system would \
-                     quietly fall back to C"
+    use atomos_gettext::locale::{self, Part};
+    let read = match locale::read(&locale.value) {
+        Ok(read) => read,
+        // glibc's order: language_TERRITORY, then the codeset, then a
+        // modifier -- sr_RS.UTF-8@latin. The other order reads as a locale
+        // nobody has, and glibc falls back to C without a word.
+        Err(locale::Error::Malformed {
+            part: Part::Modifier,
+            ..
+        }) => {
+            let (value, modifier) = locale.value.split_once('@').unwrap_or_default();
+            return Err(match modifier.split_once('.') {
+                Some((modifier, codeset)) => invalid_locale(
+                    path,
+                    locale,
+                    "the modifier is before the codeset",
+                    &format!(
+                        "glibc writes the modifier last: {value}.{codeset}@{modifier}. In this \
+                         order it names a locale that does not exist, and the system would \
+                         quietly fall back to C"
+                    ),
                 ),
-            ));
+                None => invalid_locale(
+                    path,
+                    locale,
+                    "not a modifier",
+                    "a modifier is a word such as latin or valencia, after an @",
+                ),
+            });
         }
-        if modifier.is_empty() || !modifier.chars().all(|c| c.is_ascii_alphanumeric()) {
+        Err(locale::Error::Malformed {
+            part: Part::Codeset,
+            ..
+        }) => {
             return Err(invalid_locale(
                 path,
                 locale,
-                "not a modifier",
-                "a modifier is a word such as latin or valencia, after an @",
+                "codeset is not UTF-8",
+                "only UTF-8 is supported; a non-UTF-8 system is a defect report waiting to happen",
             ));
         }
+        Err(_) => {
+            return Err(invalid_locale(
+                path,
+                locale,
+                "not a language and territory",
+                "write it as language_TERRITORY, such as de_DE",
+            ));
+        }
+    };
+    // A locale's name may hold a hyphen and a letter beyond ASCII in any
+    // part (a desktop entry's `Name[x-test]`); a machine's locale is one
+    // the C library's list of locales names, of ASCII's letters and digits.
+    let ascii = |part: &str| {
+        part.chars()
+            .all(|character| character.is_ascii_alphanumeric())
+    };
+    if !read.modifier().is_none_or(ascii) {
+        return Err(invalid_locale(
+            path,
+            locale,
+            "not a modifier",
+            "a modifier is a word such as latin or valencia, after an @",
+        ));
     }
-    let Some((lang, codeset)) = value.split_once('.') else {
+    let Some(codeset) = read.codeset() else {
         return Err(invalid_locale(
             path,
             locale,
@@ -273,6 +310,14 @@ fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), Error> {
             "a codeset is required, and it must be UTF-8",
         ));
     };
+    if !ascii(read.language()) || !read.territory().is_none_or(ascii) {
+        return Err(invalid_locale(
+            path,
+            locale,
+            "not a language and territory",
+            "write it as language_TERRITORY, such as de_DE",
+        ));
+    }
     // One spelling, the one /etc/locale.gen and the C library's list of the
     // locales it can build use. The C library reads the others as the same
     // codeset, but `C.utf8` is not the `C.UTF-8` every image carries
@@ -297,15 +342,6 @@ fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), Error> {
             } else {
                 "only UTF-8 is supported; a non-UTF-8 system is a defect report waiting to happen"
             },
-        ));
-    }
-    let lang_ok = !lang.is_empty() && lang.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    if !lang_ok {
-        return Err(invalid_locale(
-            path,
-            locale,
-            "not a language and territory",
-            "write it as language_TERRITORY, such as de_DE",
         ));
     }
     Ok(())
