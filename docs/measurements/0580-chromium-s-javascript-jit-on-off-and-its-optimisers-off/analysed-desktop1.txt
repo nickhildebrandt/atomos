@@ -1,0 +1,60 @@
+bench	variant	n	median	least	most	sd	ratio_to_jit_median	ratio_least	ratio_most	pairs	peak_pss_mib_median	busy_run_median	wall_s_median	ended	errors
+load	jit	0	-	-	-	-	-	-	-	0	626	30.5	14	term:0	-
+load	jitless	0	-	-	-	-	-	-	-	0	622	3.0	14	term:0	-
+load	noopt	0	-	-	-	-	-	-	-	0	627	4.7	14	term:0	-
+sp3	jit	1	35.30	35.30	35.30	-	-	-	-	0	1478	2.5	20	term:0	-
+sp3	jitless	1	22.20	22.20	22.20	-	0.629	0.629	0.629	1	1220	2.0	25	term:0	-
+sp3	noopt	1	31.00	31.00	31.00	-	0.878	0.878	0.878	1	1133	2.1	21	term:0	-
+sp3-mdwe	jit-mdwe	0	-	-	-	-	-	-	-	0	334	1.5	150	term:0	no result
+sp3-mdwe	jitless-mdwe	1	21.80	21.80	21.80	-	0.618	0.618	0.618	1	1091	2.2	25	term:0	-
+wasm	jit	0	-	-	-	-	-	-	-	0	428	14.3	0	term:0	-
+wasm	jit-mdwe	0	-	-	-	-	-	-	-	0	335	4.9	90	term:0	no result
+wasm	jitless	0	-	-	-	-	-	-	-	0	427	13.1	0	term:0	-
+wasm	jitless-mdwe	0	-	-	-	-	-	-	-	0	426	4.0	0	term:0	-
+wasm	noopt	0	-	-	-	-	-	-	-	0	430	14.5	0	term:0	-
+
+== JetStream: tests per variant (score median; FAILED counted)
+
+== page loads: median load end (ms) per page, first load (cold cache) and second (warm), per variant
+charts/dist/chartjs.html                                               cold  jit      n=1 median=21.3 least=21.3 most=21.3
+charts/dist/chartjs.html                                               cold  jitless  n=1 median=15.6 least=15.6 most=15.6
+charts/dist/chartjs.html                                               cold  noopt    n=1 median=17.3 least=17.3 most=17.3
+charts/dist/chartjs.html                                               warm  jit      n=1 median=8.6 least=8.6 most=8.6
+charts/dist/chartjs.html                                               warm  jitless  n=1 median=6.8 least=6.8 most=6.8
+charts/dist/chartjs.html                                               warm  noopt    n=1 median=6.7 least=6.7 most=6.7
+editors/dist/codemirror.html                                           cold  jit      n=1 median=43.2 least=43.2 most=43.2
+editors/dist/codemirror.html                                           cold  jitless  n=1 median=43.9 least=43.9 most=43.9
+editors/dist/codemirror.html                                           cold  noopt    n=1 median=42.8 least=42.8 most=42.8
+editors/dist/codemirror.html                                           warm  jit      n=1 median=12.4 least=12.4 most=12.4
+editors/dist/codemirror.html                                           warm  jitless  n=1 median=12.0 least=12.0 most=12.0
+editors/dist/codemirror.html                                           warm  noopt    n=1 median=10.2 least=10.2 most=10.2
+newssite/news-next/dist/index.html                                     cold  jit      n=1 median=50.4 least=50.4 most=50.4
+newssite/news-next/dist/index.html                                     cold  jitless  n=1 median=42.4 least=42.4 most=42.4
+newssite/news-next/dist/index.html                                     cold  noopt    n=1 median=40.2 least=40.2 most=40.2
+newssite/news-next/dist/index.html                                     warm  jit      n=1 median=17.0 least=17.0 most=17.0
+newssite/news-next/dist/index.html                                     warm  jitless  n=1 median=16.3 least=16.3 most=16.3
+newssite/news-next/dist/index.html                                     warm  noopt    n=1 median=15.8 least=15.8 most=15.8
+newssite/news-nuxt/dist/index.html                                     cold  jit      n=1 median=85.4 least=85.4 most=85.4
+newssite/news-nuxt/dist/index.html                                     cold  jitless  n=1 median=105.3 least=105.3 most=105.3
+newssite/news-nuxt/dist/index.html                                     cold  noopt    n=1 median=86.1 least=86.1 most=86.1
+newssite/news-nuxt/dist/index.html                                     warm  jit      n=1 median=78.8 least=78.8 most=78.8
+newssite/news-nuxt/dist/index.html                                     warm  jitless  n=1 median=56.8 least=56.8 most=56.8
+newssite/news-nuxt/dist/index.html                                     warm  noopt    n=1 median=39.2 least=39.2 most=39.2
+todomvc/architecture-examples/preact-complex/dist/index.html           cold  jit      n=1 median=77.9 least=77.9 most=77.9
+todomvc/architecture-examples/preact-complex/dist/index.html           cold  jitless  n=1 median=47.1 least=47.1 most=47.1
+todomvc/architecture-examples/preact-complex/dist/index.html           cold  noopt    n=1 median=48.5 least=48.5 most=48.5
+todomvc/architecture-examples/preact-complex/dist/index.html           warm  jit      n=1 median=75.2 least=75.2 most=75.2
+todomvc/architecture-examples/preact-complex/dist/index.html           warm  jitless  n=1 median=31.0 least=31.0 most=31.0
+todomvc/architecture-examples/preact-complex/dist/index.html           warm  noopt    n=1 median=36.6 least=36.6 most=36.6
+sum of the five pages' medians, cold, jit: 278.2 ms
+sum of the five pages' medians, cold, jitless: 254.3 ms
+sum of the five pages' medians, cold, noopt: 234.9 ms
+sum of the five pages' medians, warm, jit: 192.0 ms
+sum of the five pages' medians, warm, jitless: 122.9 ms
+sum of the five pages' medians, warm, noopt: 108.5 ms
+
+== wasm probe and load runs
+wasm jit 1 {"typeof_WebAssembly":"object","sync_add":5,"async_add":42,"validate":true,"js_loop_ms":87.30000000074506,"js_loop_sum":28665}
+wasm noopt 1 {"typeof_WebAssembly":"object","sync_add":5,"async_add":42,"validate":true,"js_loop_ms":143.39999999850988,"js_loop_sum":28665}
+wasm jitless 1 {"typeof_WebAssembly":"undefined","sync_error":"ReferenceError: WebAssembly is not defined","async_error":"ReferenceError: WebAssembly is not defined","validate_error":"ReferenceError: WebAssembly is not defined","js_loop_ms":306.1000000014901,"js_loop_sum":28665}
+wasm jitless-mdwe 1 {"typeof_WebAssembly":"undefined","sync_error":"ReferenceError: WebAssembly is not defined","async_error":"ReferenceError: WebAssembly is not defined","validate_error":"ReferenceError: WebAssembly is not defined","js_loop_ms":304.8999999985099,"js_loop_sum":28665}

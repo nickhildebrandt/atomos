@@ -1,0 +1,84 @@
+/usr/lib/chromium/chromium --ozone-platform=headless --user-data-dir=/tmp/prof-wasm-jit-mdwe-1-1798725393 --window-size=1920,1080 --enable-logging=stderr --v=0 --no-first-run --no-default-browser-check --password-store=basic http://127.0.0.1:8000/wasm.html?tag=wasm-jit-mdwe-1-1798725393
+== before exec: PR_GET_MDWE 1, NoNewPrivs:	0
+[5761:5777:1231/135638.521789:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[5761:5777:1231/135638.521903:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5777:1231/135638.524177:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[5761:5777:1231/135638.524217:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[5761:5777:1231/135638.524240:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[5761:5777:1231/135638.524247:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5777:1231/135638.529665:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5786:1231/135638.532565:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5786:1231/135638.532637:WARNING:dbus/object_proxy.cc:439] Failed to connect to NameOwnerChanged signal for object: /org/freedesktop/portal/desktop
+[5761:5786:1231/135638.532652:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+Fontconfig error: Cannot load default config file: File not found
+[5761:5786:1231/135638.532749:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5761:1231/135638.554005:WARNING:chrome/browser/signin/account_consistency_mode_manager.cc:74] Desktop Identity Consistency cannot be enabled as no OAuth client ID and client secret have been configured.
+[5761:5777:1231/135638.555771:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+error: XDG_RUNTIME_DIR is invalid or not set in the environment.
+[5835:1:1231/135638.603911:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135638.608157:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.608213:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5761:5761:1231/135638.609654:WARNING:ui/aura/window.cc:1519] StackChildLayerRelativeTo called with unmanaged layer(s). child=WebContentsViewAura child_managed=0 target=WebContentsViewAura target_managed=0
+[5761:5761:1231/135638.609693:WARNING:ui/aura/window.cc:1519] StackChildLayerRelativeTo called with unmanaged layer(s). child=WebContentsViewAura child_managed=0 target=WebContentsViewAura target_managed=0
+[5761:5761:1231/135638.612981:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[5761:5761:1231/135638.613055:WARNING:device/bluetooth/dbus/bluez_dbus_manager.cc:209] Floss manager service not available, cannot set Floss enable/disable.
+[5761:5777:1231/135638.613074:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5761:1231/135638.613092:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[5761:5777:1231/135638.613128:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5761:1231/135638.615619:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[5857:1:1231/135638.619132:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[5761:5761:1231/135638.621503:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[5761:5761:1231/135638.621552:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[5761:5777:1231/135638.621623:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5777:1231/135638.621703:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[5761:5777:1231/135638.621728:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[5892:1:1231/135638.622026:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135638.623002:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.623024:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5761:5761:1231/135638.625332:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[5761:5761:1231/135638.625389:WARNING:dbus/property.cc:94] Failed to connect to PropertiesChangedsignal.
+[5761:5777:1231/135638.625407:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5761:1231/135638.625398:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.Properties.GetAll: object_path= /org/freedesktop/UPower/devices/DisplayDevice: unknown error type:
+[5761:5761:1231/135638.625427:WARNING:dbus/property.cc:174] GetAll request failed for: org.freedesktop.UPower.Device
+[1231/135638.629142:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.629165:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5761:5761:1231/135638.632698:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[5761:5777:1231/135638.632802:ERROR:dbus/bus.cc:405] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[5761:5761:1231/135638.634800:ERROR:dbus/object_proxy.cc:572] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type:
+[5761:5761:1231/135638.634813:WARNING:ui/base/idle/idle_linux.cc:111] None of the known D-Bus ScreenSaver services could be used.
+[5927:1:1231/135638.640710:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135638.644744:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.644767:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5761:5761:1231/135638.646559:ERROR:chrome/browser/component_updater/soda_component_installer.cc:101] On demand update of the SODA component failed with error: 5
+[5761:5761:1231/135638.647658:ERROR:chrome/browser/component_updater/soda_language_pack_component_installer.cc:87] On demand update of the SODA language component failed with error: 5
+[5796:5796:1231/135638.649796:WARNING:media/gpu/vaapi/vaapi_wrapper.cc:1651] drmGetDevices2() has not found any devices
+[5796:5796:1231/135638.654127:WARNING:sandbox/policy/linux/sandbox_linux.cc:406] InitializeSandbox() called with multiple threads in process gpu-process.
+[5935:1:1231/135638.657581:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[5936:1:1231/135638.658414:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135638.661713:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.661739:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5951:1:1231/135638.667345:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135638.667794:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.667815:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[1231/135638.673843:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.673867:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5969:1:1231/135638.696039:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135638.700023:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.700049:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5977:1:1231/135638.724175:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135638.728166:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135638.728190:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5985:1:1231/135738.731467:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135738.736185:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135738.736222:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[5993:1:1231/135738.769534:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135738.775837:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135738.775874:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[6001:1:1231/135738.815231:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135738.822009:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135738.822043:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
+[6009:1:1231/135738.858897:ERROR:third_party/blink/renderer/bindings/core/v8/v8_oom.cc:49] V8 process OOM (Failed to reserve virtual memory for CodeRange).
+[1231/135738.865827:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq: No such file or directory (2)
+[1231/135738.865869:ERROR:third_party/crashpad/crashpad/util/file/file_io_posix.cc:146] open /sys/devices/system/cpu/cpu0/cpufreq/scaling_max_freq: No such file or directory (2)
