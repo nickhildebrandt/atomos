@@ -1476,6 +1476,21 @@ pub(crate) fn declared(manifest: &toml::Table, inherited: Option<&toml::Table>) 
         .collect()
 }
 
+/// The workspace's manifest, [`ROOT`], read for `rule`: none where the
+/// tree holds none.
+///
+/// # Errors
+///
+/// The finding of `rule` that it is no UTF-8 or no TOML ([`toml_of`]).
+pub(crate) fn root_manifest(
+    tree: &Tree,
+    rule: &'static str,
+) -> Result<Option<toml::Table>, Finding> {
+    tree.file(ROOT)
+        .map(|_| toml_of(tree, ROOT, rule))
+        .transpose()
+}
+
 /// The `[workspace.dependencies]` of a manifest, if it has them.
 pub(crate) fn workspace_dependencies(manifest: &toml::Table) -> Option<&toml::Table> {
     manifest

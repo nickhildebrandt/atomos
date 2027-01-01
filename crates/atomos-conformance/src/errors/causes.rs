@@ -253,7 +253,7 @@ fn is_word(character: char) -> bool {
 /// The names of the placeholders of `text`, a message: `{name}` and
 /// `{name:spec}`, each after `{{` and `}}` are taken out, read from left
 /// to right and none within another.
-fn placeholders(text: &str) -> BTreeSet<String> {
+pub(crate) fn placeholders(text: &str) -> BTreeSet<String> {
     let characters: Vec<char> = text.replace("{{", "").replace("}}", "").chars().collect();
     let mut names = BTreeSet::new();
     let mut at = 0;
