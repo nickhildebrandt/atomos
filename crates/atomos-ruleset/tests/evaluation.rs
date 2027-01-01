@@ -239,7 +239,6 @@ const RULES: &[&str] = &[
     "tcp window set 1",
     "tcp dport 22 tcp window set 1 accept",
     "tcp window set 1 drop",
-    "tcp dport 853 reject with tcp reset",
     "ct mark & 0x1 == 0x1 drop",
     "ct mark set ct mark | 0x1",
     "ct mark & 0x3 == 0x2 accept",
@@ -252,6 +251,7 @@ const RULES: &[&str] = &[
     "ct mark & 0x2 == 0x0 update @m { ip saddr limit rate over 1/second } ct mark set ct mark | 0x2",
     "ct state established ct expiration > 2m ct mark & 0x1 == 0x0 accept",
     "ct expiration <= 30s drop",
+    "tcp dport 853 reject with tcp reset",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
