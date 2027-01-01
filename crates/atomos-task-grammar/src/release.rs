@@ -2,7 +2,8 @@
 
 //! The commands of `cargo xtask release`, `build release`, `build programs`
 //! and `__release`: a release built once and signed as that one build,
-//! declared for the tree; the driver runs them (`atomos_ci::release`).
+//! declared for the tree; and of `__store`, the tests' store of built
+//! programs on a build host; the driver runs them (`atomos_ci::release`).
 
 use atomos_arguments::{Argument, Arity, Command, Example, Exit, Flag, Kind, Operand, Relation};
 use atomos_programs::built_by;
@@ -155,6 +156,71 @@ pub static RELEASE_INTERNAL: Command = Command {
     ..Command::named(
         "__release",
         "Do the release's steps its machines' units start",
+    )
+};
+
+/// `__store key`: the key of the checkout's part, as the tests' store
+/// names an entry by it.
+pub static STORE_KEY: Command = Command {
+    flags: &[&built_by::TESTED],
+    exits: TASK_EXITS,
+    ..Command::named("key", "Say the tests' store's key of the checkout's part")
+};
+
+/// `__store write`: the entry of the checkout's part built and written, as
+/// the builder's unit runs the commit's own driver.
+pub static STORE_WRITE: Command = Command {
+    flags: &[&built_by::TESTED, &INTO],
+    relations: &[Relation::AtLeastOne(&[&INTO])],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "write",
+        "Build the checkout's part and write its entry into an empty directory",
+    )
+};
+
+/// `__store run`: one request on the socket the store's unit was started
+/// for.
+pub static STORE_RUN: Command = Command {
+    exits: TASK_EXITS,
+    ..Command::named("run", "Serve one request of the tests' store, as its unit")
+};
+
+/// `__store build`: one build the store's unit asks, on the socket the
+/// builder's unit was started for.
+pub static STORE_BUILD: Command = Command {
+    exits: TASK_EXITS,
+    ..Command::named(
+        "build",
+        "Build one commit the tests' store asks for, as the builder's unit",
+    )
+};
+
+/// `__store verify`: whether the store and its entries are its account's
+/// alone, and the account that runs it can write none of them.
+pub static STORE_VERIFY: Command = Command {
+    exits: TASK_EXITS,
+    ..Command::named(
+        "verify",
+        "Name every place of the tests' store not its account's alone",
+    )
+};
+
+/// `__store`: the tests' store of built programs on a build host, asked by
+/// its units and by the builder's run of a commit's own driver
+/// (`atomos_ci::release::store`).
+pub static STORE: Command = Command {
+    shown: false,
+    commands: &[
+        &STORE_KEY,
+        &STORE_WRITE,
+        &STORE_RUN,
+        &STORE_BUILD,
+        &STORE_VERIFY,
+    ],
+    ..Command::named(
+        "__store",
+        "Do the tests' store's steps its units and builds start",
     )
 };
 

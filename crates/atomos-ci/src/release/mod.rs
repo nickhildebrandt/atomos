@@ -29,7 +29,13 @@
 //!   ([`atomos_task_grammar::release::BUILD_PROGRAMS`]) -- every program a
 //!   release carries, the release set, built the one way the effect stage,
 //!   the release step, the README and every hint build them, and the
-//!   programs a machine's test alone runs ([`programs`], decision 0318).
+//!   programs a machine's test alone runs ([`programs`], decision 0318),
+//!   taken from the tests' store where a run that tests may ([`store`]);
+//! - `cargo xtask __store key|write|run|build|verify`
+//!   ([`atomos_task_grammar::release::STORE`]) -- the tests' store of built
+//!   programs: its key, an entry built, the store's unit's one request, the
+//!   builder's unit's one build, and the check that no other account
+//!   writes it ([`store`]).
 //!
 //! And the job of the driver's own `effect/repeated` ([`repeated`]): the
 //! release set built twice on one machine, the second time in a checkout of
@@ -61,9 +67,11 @@ pub mod compare;
 pub mod evidence;
 pub mod held;
 pub mod lane;
+pub mod places;
 pub mod programs;
 pub mod repeated;
 pub mod set;
+pub mod store;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -73,7 +81,8 @@ use atomos_output::Output;
 use atomos_release_record::provenance::Environment;
 use atomos_release_record::sums::valid_name;
 use atomos_task_grammar::release::{
-    BUILD_RELEASE, ENVIRONMENT, EVIDENCE, KEYS, REQUEST, TESTED_BY, VERIFY,
+    BUILD_RELEASE, ENVIRONMENT, EVIDENCE, KEYS, REQUEST, STORE_BUILD, STORE_KEY, STORE_RUN,
+    STORE_VERIFY, STORE_WRITE, TESTED_BY, VERIFY,
 };
 
 use crate::release::build::Built;
@@ -127,6 +136,8 @@ pub enum Asked {
     },
     /// `build programs`.
     Programs(atomos_programs::built_by::Request),
+    /// `__store`.
+    Store(store::Command),
 }
 
 /// A command line of `build release` its tree takes and the release does
@@ -141,7 +152,7 @@ pub enum Misused {
 }
 
 /// What the command line `invocation` reads asks of `build release`,
-/// `build programs`, `release` or `__release`.
+/// `build programs`, `release`, `__release` or `__store`.
 ///
 /// # Errors
 ///
@@ -180,6 +191,9 @@ pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread>
             second: operand(invocation, 1)?,
         }));
     }
+    if let Some(store) = store_asked(invocation)? {
+        return Ok(Ok(Asked::Store(store)));
+    }
     // The one command left of the tree's four: `__release request`.
     debug_assert!(std::ptr::eq(command, &raw const REQUEST));
     Ok(Ok(Asked::Request {
@@ -190,8 +204,28 @@ pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread>
     }))
 }
 
-/// The command of `build release`, `build programs`, `release` or
-/// `__release` `invocation` names, run, saying what it does on `output`:
+/// What the command line `invocation` reads asks of `__store`, where it
+/// names one of its commands.
+fn store_asked(invocation: &Invocation) -> Result<Option<store::Command>, Misread> {
+    let command = invocation.command();
+    let part = || store::Part::of(invocation.flag(&atomos_programs::built_by::TESTED));
+    Ok(if std::ptr::eq(command, &raw const STORE_KEY) {
+        Some(store::Command::Key(part()))
+    } else if std::ptr::eq(command, &raw const STORE_WRITE) {
+        Some(store::Command::Write(part(), required(invocation, &INTO)?))
+    } else if std::ptr::eq(command, &raw const STORE_RUN) {
+        Some(store::Command::Run)
+    } else if std::ptr::eq(command, &raw const STORE_BUILD) {
+        Some(store::Command::Build)
+    } else if std::ptr::eq(command, &raw const STORE_VERIFY) {
+        Some(store::Command::Verify)
+    } else {
+        None
+    })
+}
+
+/// The command of `build release`, `build programs`, `release`,
+/// `__release` or `__store` `invocation` names, run, saying what it does on `output`:
 /// its status.
 pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
     let asked = match asked(invocation)? {
@@ -259,6 +293,7 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
             Ok(root) => built_programs(output, &root, &request, &programs::stated),
             Err(why) => failed(output, &why),
         },
+        Asked::Store(command) => stored(output, &command, &root),
     })
 }
 
@@ -328,7 +363,13 @@ fn built_programs(
             // As `build release`'s: a signal ends the build with its
             // process group (`supervision::Error::Interrupted`).
             let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-            programs::main(output, root, (&chosen, request), stated)
+            programs::main(
+                output,
+                root,
+                (&chosen, request),
+                (stated, &store::keyed),
+                &store::Places::this(),
+            )
         }
         Err(why) => failed(output, &atomos_error::said(&why)),
     }
@@ -397,6 +438,26 @@ fn said_outcome(output: &Output, outcome: Result<Outcome, lane::Error>) -> ExitC
     }
 }
 
+/// `__store`'s `command`, in the checkout `root` finds where it reads one:
+/// its status.
+fn stored(
+    output: &Output,
+    command: &store::Command,
+    root: &dyn Fn() -> Result<PathBuf, String>,
+) -> ExitCode {
+    match command {
+        // `run`, `build` and `verify` read no checkout: the units run the
+        // installed driver, and an account checks the store from anywhere.
+        store::Command::Run | store::Command::Build | store::Command::Verify => {
+            store::main(output, Path::new("/"), command)
+        }
+        store::Command::Key(_) | store::Command::Write(..) => match root() {
+            Ok(root) => store::main(output, &root, command),
+            Err(why) => failed(output, &why),
+        },
+    }
+}
+
 /// `why` said, and failure.
 fn failed(output: &Output, why: &str) -> ExitCode {
     output.error(why);
@@ -414,7 +475,7 @@ mod tests {
     use atomos_release_record::provenance::Environment;
 
     use super::{
-        Asked, HELD, Misused, PENDING, asked, built_programs, programs, said_outcome, set,
+        Asked, HELD, Misused, PENDING, asked, built_programs, programs, said_outcome, set, store,
     };
     use crate::release::held::Held;
     use crate::release::lane::{Error, Outcome, Refusal as Refused};
@@ -489,6 +550,79 @@ mod tests {
         let error = read(words).map(|_| ()).expect_err("refused");
         assert_eq!(error.status, crate::task::USAGE, "{words:?}");
         error.refusal
+    }
+
+    /// Verifies: REQ-CI-6256. Technique: decision table of `__store`'s
+    /// commands and of a checkout found or none. Oracle: specification --
+    /// `key` and `write` read the checkout the driver runs in, and fail
+    /// where there is none; `verify` reads none.
+    #[test]
+    fn the_store_s_commands_read_the_checkout_only_where_they_key_it() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let (output, kept) = Output::kept(false);
+        let none = || -> Result<PathBuf, String> { Err("no repository here".to_owned()) };
+        let key = store::Command::Key(store::Part::Set);
+        assert_eq!(super::stored(&output, &key, &none), ExitCode::FAILURE);
+        assert!(
+            kept.status().contains("no repository here"),
+            "{}",
+            kept.status()
+        );
+        let asked = std::cell::Cell::new(0);
+        let bare = || -> Result<PathBuf, String> {
+            asked.set(asked.get() + 1);
+            Ok(scratch.path().to_path_buf())
+        };
+        let write = store::Command::Write(store::Part::Set, scratch.path().join("entry"));
+        assert_eq!(super::stored(&output, &write, &bare), ExitCode::FAILURE);
+        let _ = super::stored(&output, &store::Command::Verify, &bare);
+        assert_eq!(asked.get(), 1, "`verify` found no checkout");
+    }
+
+    /// Verifies: REQ-CI-6259. Technique: equivalence partitioning of
+    /// `__store`'s words as the driver's tree reads them. Oracle:
+    /// specification -- `key` and `write` of either part, `write` into the
+    /// directory named, `run`, `build` and `verify` with nothing; any other
+    /// word refused at the usage status.
+    #[test]
+    fn the_store_s_commands_read_their_part_and_directory() {
+        let store = |words: &[&str]| match read(words) {
+            Ok(Ok(Asked::Store(command))) => command,
+            other => panic!("{words:?}: {other:?}"),
+        };
+        assert_eq!(
+            store(&["__store", "key"]),
+            store::Command::Key(store::Part::Set)
+        );
+        assert_eq!(
+            store(&["__store", "key", "--tested"]),
+            store::Command::Key(store::Part::Tested)
+        );
+        assert_eq!(
+            store(&["__store", "write", "--into", "/e"]),
+            store::Command::Write(store::Part::Set, PathBuf::from("/e"))
+        );
+        assert_eq!(
+            store(&["__store", "write", "--tested", "--into", "/e"]),
+            store::Command::Write(store::Part::Tested, PathBuf::from("/e"))
+        );
+        assert_eq!(store(&["__store", "run"]), store::Command::Run);
+        assert_eq!(store(&["__store", "build"]), store::Command::Build);
+        assert_eq!(store(&["__store", "verify"]), store::Command::Verify);
+        for words in [
+            &["__store", "write"][..],
+            &["__store", "write", "--into"],
+            &["__store", "write", "into", "/e"],
+            &["__store", "keys"],
+            &["__store", "key", "--into", "/i"],
+            &["__store", "run", "--tested"],
+            &["__store", "run", "--repository", "/r"],
+            &["__store", "build", "/b"],
+            &["__store", "verify", "--into", "/i"],
+            &["__store", "verify", "now"],
+        ] {
+            let _ = refused(words);
+        }
     }
 
     /// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).

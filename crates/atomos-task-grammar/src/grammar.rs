@@ -957,6 +957,7 @@ pub static ROOT: Command = Command {
         &crate::schedule::RUNS_RECORDED,
         &crate::selection::SELECTION,
         &SHARES,
+        &crate::release::STORE,
         &SUITES,
         &crate::verdict::VERDICT,
     ],

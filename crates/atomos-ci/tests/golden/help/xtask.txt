@@ -4548,6 +4548,96 @@ Exit status:
  1  if it failed, or what was asked does not hold
  3  if the command line is wrong; nothing was done
 
+==> cargo xtask __store <==
+Usage: cargo xtask __store [OPTION]... COMMAND [ARGUMENT]...
+Do the tests' store's steps its units and builds start
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  key                         Say the tests' store's key of the checkout's part
+  write                       Build the checkout's part and write its entry
+                              into an empty directory
+  run                         Serve one request of the tests' store, as its
+                              unit
+  build                       Build one commit the tests' store asks for, as
+                              the builder's unit
+  verify                      Name every place of the tests' store not its
+                              account's alone
+
+==> cargo xtask __store key <==
+Usage: cargo xtask __store key [OPTION]...
+Say the tests' store's key of the checkout's part
+
+      --tested                build the programs a machine's test alone runs,
+                              in place of the release set
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __store write <==
+Usage: cargo xtask __store write [OPTION]...
+Build the checkout's part and write its entry into an empty directory
+
+      --tested                build the programs a machine's test alone runs,
+                              in place of the release set
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __store run <==
+Usage: cargo xtask __store run [OPTION]...
+Serve one request of the tests' store, as its unit
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __store build <==
+Usage: cargo xtask __store build [OPTION]...
+Build one commit the tests' store asks for, as the builder's unit
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __store verify <==
+Usage: cargo xtask __store verify [OPTION]...
+Name every place of the tests' store not its account's alone
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
 ==> cargo xtask __suites <==
 Usage: cargo xtask __suites [OPTION]... SUITE [CRATE]...
 Name the targets of a suite, a crate or a target a line
