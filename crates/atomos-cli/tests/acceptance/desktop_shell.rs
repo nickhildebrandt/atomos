@@ -1486,42 +1486,65 @@ pub(crate) fn said_in_the_journal_of(
 }
 
 /// What `finds` finds first among the lines of `command`, a journalctl that
-/// follows the journal, run by root over one login and ended by the
-/// machine's own `timeout` at `within` should the line not come; else the
-/// last lines it wrote.
+/// follows the journal, run by root in a session on the kept connection
+/// ([`super::login::kept_ssh_as`]) and ended by the machine's own `timeout`
+/// at `within` should the line not come; else the last lines it wrote, and
+/// how the login ended.
+///
+/// On the kept connection, as a killed part is followed several times
+/// within a few seconds: each follow on a connection of its own spent the
+/// firewall's allowance of new ones, and one past it is refused. Once the
+/// line is found the follow's input is closed, at whose end the login ends
+/// the journalctl, so that its session is over on the machine too before
+/// its place is given back.
 fn found_in_the_followed_journal(
     port: u16,
     root: &Path,
     (command, within): (&str, Duration),
     mut finds: impl FnMut(&str) -> Option<f64>,
 ) -> Result<f64, String> {
-    let mut follow = super::login::ssh_as(
+    let (mut ssh, session) = super::login::kept_ssh_as(
         "root",
         port,
         root,
-        &format!("timeout {} {command}", within.as_secs().max(1)),
-    )
-    .stdin(Stdio::null())
-    .stdout(Stdio::piped())
-    .stderr(Stdio::null())
-    .spawn()
-    .expect("ssh runs; the effect stage checks that it is installed");
+        &format!(
+            "exec 3<&0; timeout {} {command} 3<&- & follow=$!; \
+             {{ cat <&3; kill \"$follow\"; }} >/dev/null 2>&1 & exec 3<&-; wait \"$follow\"",
+            within.as_secs().max(1)
+        ),
+    )?;
+    let mut follow = ssh
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("ssh runs; the effect stage checks that it is installed");
+    let input = follow.stdin.take();
     let said = follow.stdout.take().expect("its output");
     let mut last = std::collections::VecDeque::new();
-    let found = std::io::BufReader::new(said)
-        .lines()
-        .map_while(Result::ok)
-        .find_map(|line| {
-            let at = finds(&line);
-            if last.len() == 40 {
-                last.pop_front();
-            }
-            last.push_back(line);
-            at
-        });
-    let _killed = follow.kill();
-    let _ = follow.wait();
-    found.ok_or_else(|| Vec::from(last).join("\n"))
+    let mut lines = std::io::BufReader::new(said).lines().map_while(Result::ok);
+    let found = lines.find_map(|line| {
+        let at = finds(&line);
+        if last.len() == 40 {
+            last.pop_front();
+        }
+        last.push_back(line);
+        at
+    });
+    drop(input);
+    // Read to its end, so that nothing it still writes holds it.
+    lines.for_each(drop);
+    let ended = follow.wait().expect("ssh is waited for");
+    found.ok_or_else(|| {
+        let said = Vec::from(last).join("\n");
+        // How the connection stands is asked only where ssh itself failed:
+        // a follow that ran its time out found nothing, and no more.
+        if ended.code().is_none_or(|code| code == 255) {
+            format!("{said}\n(its login ended with {ended}; {})", session.told())
+        } else {
+            format!("{said}\n(its login ended with {ended})")
+        }
+    })
 }
 
 /// The wait of a part's unit before its `restart`-th restart in a

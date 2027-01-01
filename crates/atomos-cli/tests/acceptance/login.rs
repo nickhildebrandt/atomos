@@ -64,6 +64,31 @@ pub(crate) fn ssh_as(user: &str, port: u16, key: &Path, script: &str) -> Command
     ssh
 }
 
+/// `ssh` as `user` to the machine reached through `port`, by `key`, with
+/// `script` to run, as a session on the connection kept for them
+/// ([`connection::kept_session`]), which spends nothing of the firewall's
+/// allowance where one stands: for a command its caller reads while it
+/// runs. The session's place is the caller's until it drops what comes
+/// with the command, which it does once the command has ended on the
+/// machine: sshd counts a session until then, whether its client is there
+/// or not. Its input and output are the caller's to set.
+///
+/// # Errors
+///
+/// Why no connection could be made ([`connection::kept_session`]).
+pub(crate) fn kept_ssh_as(
+    user: &str,
+    port: u16,
+    key: &Path,
+    script: &str,
+) -> Result<(Command, connection::KeptSession), String> {
+    let session = connection::kept_session(user, port, key)?;
+    let mut ssh = atomos_testkit::run::command("ssh");
+    ssh.args(session.arguments(user, script))
+        .current_dir(session.directory());
+    Ok((ssh, session))
+}
+
 /// How long after its first a dropped SYN is sent again, in seconds, by
 /// slirp -- QEMU's user network, through which every login of a test
 /// reaches its machine, all from the one address 10.0.2.2: its first
