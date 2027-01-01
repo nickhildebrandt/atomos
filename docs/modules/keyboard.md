@@ -62,6 +62,13 @@ stops"). Each gets the pair an early unit of atomos's own has, `Conflicts=`
 and `Before=shutdown.target`, in a drop-in of this module's,
 `15-atomos-stopped.conf`: the stop cancels a start still to come.
 
+`console-setup.service` opens each text console in turn to set its font, and a
+unit that hangs up a console as it starts (`TTYVHangup=`) ends whoever has it
+open. So every such unit -- the one that holds the console of a desktop's, a
+kiosk's or the login screen's session, and a kiosk's program that draws in
+text -- starts after it, an edge the unit builder writes. The session itself
+waits for that only through its console's holder.
+
 The desktop reads the same file and adds one option of its own, a compose key:
 `compose:menu`, the Menu key, so that `Menu a e` types the ligature ae next to
 the layout's own dead keys — or `compose:rctrl`, right Ctrl, where the

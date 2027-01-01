@@ -15,6 +15,12 @@ use super::Service;
 /// root of every machine with a compositor carries.
 pub(super) const HOLD_THE_CONSOLE: &str = "hold-the-console";
 
+/// The unit that sets the consoles' font: what every unit that hangs up a
+/// console starts after ([`after_the_consoles_are_set_up`]). Debian's
+/// console-setup's, which the keyboard module enables under this name; it
+/// goes as the keymap's does ([`super::KEYMAP_LOADED`]).
+pub const CONSOLES_SET_UP: &str = "console-setup.service";
+
 /// How the kernel weighs the holder when it picks what to kill for memory:
 /// never (`oom_score_adj` -1000 of proc(5)), so that root alone can end it
 /// ([`atomos_program_manifest::UNKILLED`]).
@@ -78,6 +84,37 @@ pub(super) fn console_holder(service: &Service) -> Option<Service> {
     holder.part_of = vec![format!("{}.service", service.program.name)];
     holder.on_failure.clone_from(&service.on_failure);
     Some(holder)
+}
+
+/// Whether the unit of `program` hangs up a console as it starts
+/// (`TTYVHangup=`): a console's holder, and a session that draws in text and
+/// holds its console itself.
+fn hangs_up_a_console(program: &ProgramManifest) -> bool {
+    program.console.is_some()
+        || program
+            .session
+            .as_ref()
+            .is_some_and(|session| session.screen == Screen::Text)
+}
+
+/// `after`, a unit's `After=`, with [`CONSOLES_SET_UP`] behind it, once,
+/// where `program`'s unit hangs up a console ([`hangs_up_a_console`]),
+/// whatever its caller said: the hang-up sends `SIGHUP` to whoever has the
+/// console open, and the script that sets the consoles' font has each open
+/// in turn. Started side by side with it, the holder killed it, and the
+/// machine started with a failed unit. The order alone, never a `Wants=`:
+/// where nothing starts that unit, nothing is waited for; and one that
+/// failed holds no session back. The compositor's session waits for it
+/// through its holder alone, whose hang-up is to be over before the session
+/// takes the console.
+pub(super) fn after_the_consoles_are_set_up(
+    program: &ProgramManifest,
+    mut after: Vec<String>,
+) -> Vec<String> {
+    if hangs_up_a_console(program) && !after.iter().any(|unit| unit == CONSOLES_SET_UP) {
+        after.push(CONSOLES_SET_UP.to_owned());
+    }
+    after
 }
 
 /// The name of the unit that holds the console of `session`'s unit.

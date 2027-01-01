@@ -935,6 +935,7 @@ X-AtomosExposure=1.1
 [Unit]
 Description=Hold tty1 for the session of atomos-desktop
 PartOf=atomos-desktop.service
+After=console-setup.service
 OnFailure=atomos-consoles.service
 
 [Service]
@@ -1134,6 +1135,7 @@ X-AtomosExposure=1.3
 [Unit]
 Description=Hold tty1 for the session of atomos-greeter-session
 PartOf=atomos-greeter-session.service
+After=console-setup.service
 OnFailure=atomos-consoles.service
 
 [Service]

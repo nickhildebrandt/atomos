@@ -79,8 +79,9 @@ const APPLIES_IT: &str = "console-setup";
 const KEYMAP_EARLY: &str = systemd::KEYMAP_LOADED;
 
 /// And the one that sets the console's font and layout once the system is
-/// up, for `multi-user.target`.
-const CONSOLE: &str = "console-setup.service";
+/// up, for `multi-user.target`: the unit builder's one name of it, which
+/// every unit that hangs up a console starts after.
+const CONSOLE: &str = systemd::CONSOLES_SET_UP;
 
 /// What console-setup compiled at build time to set the font and UTF-8 on
 /// every console: `setupcon --save-only`, which console-setup's script runs

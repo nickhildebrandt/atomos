@@ -6,7 +6,9 @@
 
 mod common;
 
-use atomos_modulekit::rootfs::Rootfs;
+use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
     COMPOSITOR_OWN, Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, Pids,
@@ -266,6 +268,128 @@ fn a_compositor_s_console_is_held_by_a_unit_of_root_s_that_its_session_is_bound_
     });
     systemd::install(&mut rootfs, atomos_modules::systemd::ID, &text).expect("installed");
     assert!(!rootfs.exists("/etc/systemd/system/atomos-kiosk-console.service"));
+}
+
+/// The units of an image's `entries` that hang up a console as they start
+/// (`TTYVHangup=`), and those of them not ordered after the unit that sets
+/// the consoles' font, in an image that has it -- the keyboard module's
+/// drop-in over it says so --: nothing of an image without it.
+fn hanging_up_a_console(entries: &BTreeMap<String, Entry>) -> (BTreeSet<String>, BTreeSet<String>) {
+    const UNITS: &str = "etc/systemd/system/";
+    let font = systemd::CONSOLES_SET_UP;
+    if !entries.contains_key(&format!("{UNITS}{font}.d/20-atomos-cached.conf")) {
+        return Default::default();
+    }
+    let mut hanging = BTreeSet::new();
+    let mut unordered = BTreeSet::new();
+    for (path, entry) in entries {
+        let Some(unit) = path.strip_prefix(UNITS).filter(|unit| !unit.contains('/')) else {
+            continue;
+        };
+        let Content::File(text) = &entry.content else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(text);
+        if !text.lines().any(|line| line == "TTYVHangup=yes") {
+            continue;
+        }
+        hanging.insert(unit.to_owned());
+        let ordered = text
+            .lines()
+            .filter_map(|line| line.strip_prefix("After="))
+            .flat_map(str::split_whitespace)
+            .any(|after| after == font);
+        if !ordered {
+            unordered.insert(unit.to_owned());
+        }
+    }
+    (hanging, unordered)
+}
+
+/// Verifies: REQ-UPDATE-55. Technique: exhaustive over every example's
+/// every machine, and a breaker. Oracle: systemd.unit(5), `After=`, and
+/// systemd.exec(5), `TTYVHangup=`: the hang-up of a console ends the script
+/// that sets the consoles' font where it runs still, the machine starts
+/// with a failed unit, and a version on trial is not marked good. So every
+/// unit that hangs up a console -- the holder of a desktop's, a kiosk's or
+/// the login screen's console -- starts after it, in every image that has
+/// both. The edge taken out of each is found by the same reading.
+/// Escape: ESC-89.
+#[test]
+fn every_unit_that_hangs_up_a_console_starts_after_the_consoles_font_is_set() {
+    let mut found = BTreeSet::new();
+    for machine in &common::every_example_machine() {
+        let (_, image) = common::example_in(machine, common::with_the_packages_groups());
+        let (hanging, unordered) = hanging_up_a_console(image.entries());
+        assert_eq!(unordered, BTreeSet::new(), "{machine}");
+        // The breaker: the edge taken out of every unit that has it.
+        let edge = format!(" {}", systemd::CONSOLES_SET_UP);
+        let mut entries = image.entries().clone();
+        for unit in &hanging {
+            let path = format!("etc/systemd/system/{unit}");
+            let Content::File(text) = &entries[&path].content else {
+                panic!("{unit} is a file");
+            };
+            let text = String::from_utf8_lossy(text)
+                .replace(&edge, "")
+                .replace(&format!("After={}\n", systemd::CONSOLES_SET_UP), "");
+            entries.insert(path, Entry::file(text, 0o644));
+        }
+        assert_eq!(hanging_up_a_console(&entries).1, hanging, "{machine}");
+        found.extend(hanging);
+    }
+    // Not vacuous: the examples have a desktop, a kiosk and a login screen.
+    for holder in [
+        "atomos-desktop-console.service",
+        "atomos-greeter-session-console.service",
+        "atomos-kiosk-console.service",
+    ] {
+        assert!(found.contains(holder), "{holder} in {found:?}");
+    }
+}
+
+/// Verifies: REQ-UPDATE-55. Technique: partition (a compositor's console's
+/// holder, a session that draws in text, a compositor's session, a program
+/// on no console; the caller's own order without the unit and with it).
+/// Oracle: systemd.exec(5), `TTYVHangup=` -- a unit that hangs up its
+/// console waits for the consoles' font, once, and no other does: the
+/// session waits through its holder alone.
+#[test]
+fn a_unit_waits_for_the_consoles_font_where_it_hangs_up_its_console() {
+    let font = systemd::CONSOLES_SET_UP;
+    let waits = |unit: &str| {
+        unit.lines()
+            .filter_map(|line| line.strip_prefix("After="))
+            .flat_map(str::split_whitespace)
+            .filter(|after| *after == font)
+            .count()
+    };
+    let text = ProgramManifest {
+        session: Some(Session {
+            pam: "atomos-kiosk".to_owned(),
+            console: 1,
+            screen: Screen::Text,
+        }),
+        ..on_the_screen()
+    };
+    for (program, times) in [(text, 1), (on_the_screen(), 0), (plain(), 0)] {
+        let mut service = Service::declared(program);
+        assert_eq!(waits(&unit_of(&service)), times);
+        // Named by its caller as well, it is named once.
+        service.after = vec![font.to_owned()];
+        assert_eq!(waits(&unit_of(&service)), 1);
+    }
+    let mut rootfs = Rootfs::new();
+    systemd::install(
+        &mut rootfs,
+        systemd::ID,
+        &Service::declared(on_the_screen()),
+    )
+    .expect("installed");
+    let holder = rootfs
+        .read("/etc/systemd/system/atomos-kiosk-console.service")
+        .expect("the holder's unit");
+    assert_eq!(waits(&String::from_utf8_lossy(holder)), 1);
 }
 
 /// Requirement: decision 0293, rule 2 -- a console is held by its holder

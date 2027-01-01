@@ -86,6 +86,7 @@ pub(crate) use accepting::interface_name;
 pub use accepting::{Accepting, Address, Answers, Together};
 pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason};
 pub use asking::{AGENT_AFTER_THE_KEYMAP, CONSOLE_AGENT, KEYMAP_LOADED, takes_what_is_typed};
+pub use console::CONSOLES_SET_UP;
 pub use drop_ins::{
     Amount, BOOT_CHECK, BootCheck, Bounded, Carried, Changed, Conditions, Daemon, DaemonUser,
     Failed, PLACED, Prerequisite, Protection, UPHOLDS, boot_check, bound, carried, change,
@@ -555,6 +556,8 @@ fn what_it_is(service: &Service) -> Part {
     // What is typed at a console is read once its keymap is loaded, whatever
     // the caller said ([`asking`]).
     let keyed = |units: &[String]| asking::with_the_keymap(&service.program, units);
+    // A console is hung up once its font is set ([`console`]).
+    let after = console::after_the_consoles_are_set_up(&service.program, keyed(&service.after));
     let conflicts: Vec<String> = match service.at_shutdown {
         AtShutdown::Ended => shutdown,
         AtShutdown::Awaited => Vec::new(),
@@ -569,7 +572,7 @@ fn what_it_is(service: &Service) -> Part {
         ("ReloadPropagatedFrom", &service.reloaded_with),
         ("Wants", &keyed(&service.wants)),
         ("Upholds", &service.upholds),
-        ("After", &keyed(&service.after)),
+        ("After", &after),
         ("Before", &before),
         ("RequiresMountsFor", &service.mounts),
         ("OnFailure", &on_failure),

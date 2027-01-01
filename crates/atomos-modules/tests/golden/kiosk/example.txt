@@ -530,6 +530,7 @@ kiosk:!:::::::
 [Unit]
 Description=Hold tty1 for the session of atomos-kiosk
 PartOf=atomos-kiosk.service
+After=console-setup.service
 
 [Service]
 Type=exec
