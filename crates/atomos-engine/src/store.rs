@@ -1664,8 +1664,11 @@ const NOTED: usize = 32;
 /// A layer with the hash atomos notes for it in front (Q-080): every entry,
 /// not only the large one, because a quiet bit flip in a layer that is served
 /// into an image is otherwise never found, and one check for all is simpler to
-/// justify than an exception.
-fn sealed(name: &str, layer: &[u8]) -> Vec<u8> {
+/// justify than an exception. The one seal of what atomos keeps of its own in a
+/// store -- a step's result, and the records the scan keeps of its feeds
+/// (`atomos-scan`'s `fetch`) -- each read back by [`opened`].
+#[must_use]
+pub fn sealed(name: &str, layer: &[u8]) -> Vec<u8> {
     sealed_as(name, layer.len(), |out| out.extend_from_slice(layer))
 }
 
@@ -1698,8 +1701,11 @@ fn kept_in(store: &Store, under: &str, bytes: &[u8]) -> Result<(), Error> {
     store.put(under, bytes).map_err(|why| Error::Unkept { why })
 }
 
-/// The layer in an entry, if it still matches the hash noted for it.
-fn opened<'b>(name: &str, bytes: &'b [u8]) -> Option<&'b [u8]> {
+/// The layer in an entry, if it still matches the hash noted for it under
+/// `name` ([`sealed`]): none for one whose bytes changed, or that was kept
+/// under another name.
+#[must_use]
+pub fn opened<'b>(name: &str, bytes: &'b [u8]) -> Option<&'b [u8]> {
     let (written, layer) = bytes.split_at_checked(NOTED)?;
     (noted(name, layer) == written).then_some(layer)
 }

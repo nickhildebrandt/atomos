@@ -36,6 +36,15 @@ pub mod nvd;
 pub mod osv;
 pub mod tracker;
 
+/// The most a feed's document may be as it arrives, and as it is kept:
+/// NVD's largest year is tens of megabytes compressed, its tracker's export
+/// a hundred unpacked, OSV's archive of Debian some fifty.
+pub const ARRIVING: u64 = 512 << 20;
+
+/// The most a feed's document may unpack to: NVD's largest year is some
+/// six hundred megabytes of JSON.
+pub const UNPACKED: u64 = 2 << 30;
+
 /// A feed.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Feed {

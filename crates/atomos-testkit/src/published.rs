@@ -67,6 +67,10 @@ pub struct Document {
     /// connection closed halfway through its body, as a connection lost on
     /// the way ends one.
     pub cut: bool,
+    /// The bytes a second an answer of 200 sends its body at, where it is
+    /// paced: a publisher slower than its client, which its client's own
+    /// bound of time ends.
+    pub pace: Option<usize>,
     /// The `Authorization` a request has to say to be answered: one that
     /// says another, or none, is answered 401, as HTTP Basic has it
     /// (RFC 7617). A secret, never printed.
@@ -640,6 +644,73 @@ pub fn archive(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     writer.finish().expect("finished").into_inner()
 }
 
+/// How many CVEs [`nvd_year`] holds where a test reads NVD's largest year:
+/// some three hundred megabytes of JSON, half the real largest, which holds
+/// fewer CVEs with more of each said.
+pub const LARGEST_YEAR: u32 = 120_000;
+
+/// How many records [`osv_whole`] holds where a test reads OSV's whole
+/// archive of Debian: about as many as the real one.
+pub const WHOLE_ARCHIVE: u32 = 50_000;
+
+/// NVD's feed of a year of `count` CVEs, each said at some length as NVD
+/// writes them and assessed by CVSS 3.1, gzip-packed: what the scan's
+/// reader of its feeds is traced on and read by at the size of the real
+/// feed (`atomos-scan`'s and `atomos-cli`'s tests, one document both).
+///
+/// # Panics
+///
+/// If the encoder fails.
+#[must_use]
+pub fn nvd_year(count: u32) -> Vec<u8> {
+    use std::fmt::Write as _;
+    let said = "a description of the kind NVD writes at length. ".repeat(48);
+    let mut text = format!(
+        "{{\"resultsPerPage\": {count}, \"startIndex\": 0, \"totalResults\": {count}, \
+         \"format\": \"NVD_CVE\", \"version\": \"2.0\", \
+         \"timestamp\": \"2026-12-10T03:04:12.000\", \"vulnerabilities\": ["
+    );
+    for at in 0..count {
+        if at > 0 {
+            text.push(',');
+        }
+        let _ = write!(
+            text,
+            "{{\"cve\": {{\"id\": \"CVE-2026-{at}\", \"vulnStatus\": \"Analyzed\", \
+             \"descriptions\": [{{\"lang\": \"en\", \"value\": \"{said}\"}}], \
+             \"metrics\": {{\"cvssMetricV31\": [{{\"source\": \"nvd@nist.gov\", \
+             \"type\": \"Primary\", \"cvssData\": {{\"version\": \"3.1\", \
+             \"vectorString\": \"CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H\", \
+             \"baseScore\": 9.8}}}}]}}}}}}"
+        );
+    }
+    text.push_str("]}");
+    let mut encoder = Encoder::new(Encoding::Gzip(Gzip(1)), Vec::new()).expect("an encoder");
+    encoder.write_all(text.as_bytes()).expect("compressed");
+    encoder.finish().expect("compressed")
+}
+
+/// OSV's archive of Debian of `count` records of the fixtures' form, each
+/// of `openssh` in `Debian:13` ([`archive`]): the reader's work at the
+/// size of OSV's real archive, as [`nvd_year`] is NVD's.
+#[must_use]
+pub fn osv_whole(count: u32) -> Vec<u8> {
+    let records: Vec<(String, Vec<u8>)> = (0..count)
+        .map(|at| {
+            let record = format!(
+                "{{\"affected\": [{{\"package\": {{\"ecosystem\": \"Debian:13\", \
+                 \"name\": \"openssh\"}}, \"ranges\": [{{\"events\": [{{\"introduced\": \
+                 \"0\"}}, {{\"fixed\": \"1:9.7p1-{at}\"}}], \"type\": \"ECOSYSTEM\"}}]}}], \
+                 \"details\": \"A record of OSV's whole archive.\", \
+                 \"id\": \"DEBIAN-CVE-2026-{at}\", \"modified\": \"2026-12-01T00:00:00Z\", \
+                 \"schema_version\": \"1.6.0\", \"upstream\": [\"CVE-2026-{at}\"]}}"
+            );
+            (format!("DEBIAN-CVE-2026-{at}.json"), record.into_bytes())
+        })
+        .collect();
+    archive(&records)
+}
+
 /// `bytes`, gzip-compressed.
 fn gzipped(bytes: &[u8]) -> Vec<u8> {
     let mut encoder = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).expect("an encoder");
@@ -725,8 +796,10 @@ fn takes_gzip(fields: &atomos_http::Fields) -> bool {
 /// published at its path, the status it was published with, `304 Not
 /// Modified` where a validator it names is the document's, 401 or 406 where
 /// it lacks the credentials or the media type the document asks, or the
-/// document -- of its media type and with its headers, gzip-encoded where the request takes it and the document has that
-/// form, and cut short halfway through its body where it is to be.
+/// document -- of its media type and with its headers, gzip-encoded where
+/// the request takes it and the document has that form, sent at its pace
+/// where it has one, and cut short halfway through its body where it is to
+/// be.
 fn answered(request: &Request, published: Option<&Document>) -> Answer {
     let Some(document) = published else {
         return worded(404, &[], Vec::new());
@@ -790,7 +863,10 @@ fn answered(request: &Request, published: Option<&Document>) -> Answer {
         }
         _ => &document.body,
     };
-    let answer = worded(200, &fields, body.clone());
+    let mut answer = worded(200, &fields, body.clone());
+    if let Some(pace) = document.pace {
+        answer = answer.paced(pace);
+    }
     if document.cut {
         answer.cut_after(body.len() - body.len() / 2, Cut::Closed)
     } else {
@@ -865,7 +941,8 @@ mod tests {
     use atomos_secret::SecretString;
 
     use super::{
-        Document, Published, Publisher, Request, SETTINGS, answered, archive, heard, request,
+        Bounds, Decoder, Document, Gzip, PRESET_MEMORY, Published, Publisher, Request, SETTINGS,
+        answered, archive, heard, nvd_year, osv_whole, request,
     };
     use crate::http::Serving;
     use crate::timeout::Timeout;
@@ -976,6 +1053,15 @@ mod tests {
         assert!(
             wire.ends_with(b"\r\n\r\npla"),
             "half of it, the length said whole"
+        );
+        // Paced, it is the same answer, sent at its pace.
+        let paced = Document {
+            pace: Some(3),
+            ..document.clone()
+        };
+        assert_eq!(
+            answered(&asked(false, None, None), Some(&paced)),
+            answered(&asked(false, None, None), Some(&document)).paced(3)
         );
         let moved = Document {
             status: Some(302),
@@ -1154,5 +1240,33 @@ mod tests {
             Some("Basic YTpi")
         );
         assert_eq!(taxii.accept.as_deref(), Some(super::TAXII));
+    }
+
+    /// NVD's year and OSV's whole archive the scan's reader is traced and
+    /// read on, one document for every crate that reads it: as many CVEs
+    /// and records as asked, each of its own name.
+    #[test]
+    fn the_largest_feeds_hold_as_many_as_asked() {
+        let mut text = String::new();
+        let bounds = Bounds {
+            expanded_bytes: 1 << 20,
+            memory_bytes: PRESET_MEMORY,
+        };
+        Decoder::new(Gzip::default(), nvd_year(3).as_slice(), bounds)
+            .read_to_string(&mut text)
+            .expect("NVD's year");
+        assert_eq!(text.matches("\"cve\": {").count(), 3);
+        assert!(text.contains("\"totalResults\": 3"), "{text}");
+        assert!(text.contains("\"id\": \"CVE-2026-2\""), "{text}");
+        let archive = osv_whole(4);
+        for at in 0..4 {
+            let name = format!("DEBIAN-CVE-2026-{at}.json");
+            assert!(
+                archive
+                    .windows(name.len())
+                    .any(|window| window == name.as_bytes()),
+                "{name}"
+            );
+        }
     }
 }
