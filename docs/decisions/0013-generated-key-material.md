@@ -257,3 +257,9 @@ the authority on every machine.
   together, is still needed (roadmap M9.44 is where the project's store
   meets the backup; a place for the copies and the witnesses outside the
   folder is its, by the coordinator's ruling of 2026-12-31 03:25).
+- **Amended 2027-01-01** (putbackremoved, roadmap M4.340, REQ-VAULT-368;
+  [decision 0096](0096-the-administrators-rights.md) as amended that day):
+  beside the copies, in the same write, `<keys>/<vault's file>.taken-out`
+  keeps the fingerprint of every key a write took out of the vault, with
+  its holder, in the clear; it never rotates with the copies, and a vault
+  sealed to one of those keys again is refused as put back.

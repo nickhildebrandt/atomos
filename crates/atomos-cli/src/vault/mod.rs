@@ -617,8 +617,9 @@ impl Guard {
     }
 
     /// Refused where the vault the lock found is not in step with the last
-    /// one this computer wrote ([`written::Standing::held`]): before
-    /// anything is written, as every write but a restore's is held.
+    /// one this computer wrote, or is sealed to a key a write here took out
+    /// of it ([`written::Standing::held`]): before anything is written, as
+    /// every write but a restore's is held.
     ///
     /// # Errors
     ///
@@ -649,10 +650,7 @@ impl Guard {
                       written (REQ-VAULT-287)"
         )]
         let text = vault.written().context("sealing the vault")?;
-        let recipients = vault.recipients().map(str::to_owned).collect();
-        let copies = self
-            .written
-            .keeping(&text, &recipients, self.read.is_none());
+        let copies = self.keeping(&text)?;
         Ok(Prepared {
             guard: self,
             before,
@@ -696,19 +694,29 @@ impl Guard {
     /// A text that is no project's vault, the file changed since the lock
     /// was taken, or one that cannot be written.
     fn put_back(&mut self, text: &str) -> Result<(), Error> {
-        let recipients = project::read(text)
-            .context("reading the vault put back")?
-            .recipients()
-            .map(str::to_owned)
-            .collect();
         let mut replacements = vec![Replacement {
             path: self.path.clone(),
             before: self.read.clone(),
             after: Some(text.to_owned()),
             mode: PRIVATE,
         }];
-        replacements.extend(self.written.keeping(text, &recipients, self.read.is_none()));
+        replacements.extend(self.keeping(text)?);
         self.put_in_place(&replacements)
+    }
+
+    /// The files that keep `text`, the vault about to be written in the
+    /// place of the one the lock found, as the newest vault this computer
+    /// wrote, and the keys it takes out of the vault, each with its holder
+    /// as the project's file names them before the write
+    /// ([`written::Written::keeping`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`written::Written::keeping`], or a project's file that does not
+    /// read where a key is taken out.
+    fn keeping(&self, text: &str) -> Result<Vec<Replacement>, Error> {
+        self.written
+            .keeping(text, self.read.as_deref(), || holders(&self.project))
     }
 
     /// `vault`, made anew, written where there is no vault, as
@@ -801,7 +809,8 @@ pub(crate) struct Prepared<'guard> {
     before: Option<String>,
     /// The vault's text.
     text: String,
-    /// The copies that keep it ([`written::Written::keeping`]).
+    /// The copies that keep it, and the keys it takes out of the vault
+    /// ([`written::Written::keeping`]).
     copies: Vec<Replacement>,
 }
 
@@ -994,6 +1003,41 @@ fn anchor_of(display: &str, read: &atomos_config::project::Project) -> project::
             read.recovery.as_ref(),
         )
     })
+}
+
+/// Who holds each key the project whose file is `project` names, by the
+/// key's fingerprint: each administrator's, and the keys they renewed from,
+/// by their name, and the recovery key's, as [`crate::admin::RECOVERY`] --
+/// read before a write that takes one of them out of the vault, whose
+/// project's file still names it. A key that does not read is nobody's
+/// here: the file's reading says it.
+///
+/// # Errors
+///
+/// A file that cannot be read, or does not read.
+fn holders(project: &Path) -> Result<BTreeMap<String, String>, Error> {
+    use atomos_config::schema::administrators;
+
+    let display = project.display().to_string();
+    let (read, _) =
+        crate::reading::project_read(project, &display, &crate::reading::hand_written(project)?)?;
+    let mut holders = BTreeMap::new();
+    for entry in &read.administrators {
+        let keys = administrators::read(&display, entry).into_iter().chain(
+            administrators::renewed(&display, entry)
+                .into_iter()
+                .flatten(),
+        );
+        for record in keys {
+            holders.insert(record.key.fingerprint(), entry.name.value.clone());
+        }
+    }
+    if let Some(recovery) = &read.recovery
+        && let Ok(key) = PublicKey::read(&recovery.key.value)
+    {
+        holders.insert(key.fingerprint(), crate::admin::RECOVERY.to_owned());
+    }
+    Ok(holders)
 }
 
 /// [`anchor_for`] the project's file as it is.
