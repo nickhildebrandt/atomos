@@ -413,6 +413,9 @@ RestartMaxDelaySec=1min
 WatchdogSec=2min
 DynamicUser=yes
 ReadOnlyPaths=-/run/atomos-time -/sys/class/power_supply /sys/devices
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=5M
+TasksMax=4
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
