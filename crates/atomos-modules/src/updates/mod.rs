@@ -63,6 +63,7 @@ use atomos_config::schema::update::{
     RESTART_ACCOUNT, SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW, receiver_table,
 };
 use atomos_config::schema::vault::receiver_entry;
+use atomos_cryptography::base64;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -74,6 +75,7 @@ use atomos_modulekit::step::Step;
 use atomos_program_manifest::facts::SLOT_LINKS;
 use atomos_update::restart::Policy;
 use atomos_update::settings::{FILE as SETTINGS, Settings};
+use atomos_update::standing::CARRIED;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
@@ -263,6 +265,15 @@ impl Legacy for Updates {
                 .writes(Place::path(ADMINISTRATORS))
                 .writes(Place::path(BRAKE))
                 .writes(Place::path(ENTRIES));
+            // The table of standing its command line compiled from the
+            // project's admission register, which the machine installs at
+            // every start (decision 0379 item 15, as amended on
+            // 2026-12-31).
+            if let Some(table) = &published.standing {
+                step = step
+                    .with(STANDING_TABLE, base64::encode(table))
+                    .writes(Place::path(CARRIED));
+            }
         }
         // The project's recovery key, on every machine of a project that has
         // one, from its `recovery` block alone: the updater's, where it takes
@@ -375,6 +386,9 @@ impl Legacy for Updates {
             }
             _ => Vec::new(),
         };
+        if let Some(table) = step.inputs.get(STANDING_TABLE) {
+            standing_laid(build.image, table)?;
+        }
         if let Some(entry) = step.inputs.get("receiver") {
             account::install(
                 build.image,
@@ -494,6 +508,20 @@ const SETTABLE: &str = "clock";
 /// M5.244). None on any other machine.
 const CLUSTER: &str = "cluster";
 
+/// The input of the step that writes the updater's units where the image
+/// carries a table of standing, and the unit that installs it is written:
+/// where the table is kept -- `pool`, in its own place, a dataset of the
+/// machine's pool (`atomos_config::state::STANDING`), or `esp`, on the ESP
+/// of a machine without one. None elsewhere.
+const REGISTERED: &str = "standing";
+
+/// [`REGISTERED`]'s word for a table kept on the ESP.
+const ON_THE_ESP: &str = "esp";
+
+/// The input of the module's first step that carries the table of
+/// standing ([`Published::standing`]): its bytes in base64.
+const STANDING_TABLE: &str = "standing-table";
+
 /// The input how many days the velocity brake's ledger is kept: the
 /// security evidence's period, `retention.security_evidence` (decision
 /// 0160).
@@ -534,6 +562,11 @@ fn units_step(config: &Config, published: &Published) -> Step {
     if let Some(cluster) = cluster {
         step = step.with(CLUSTER, cluster.name.clone());
     }
+    let registered = published.standing.is_some();
+    let on_the_esp = !config.keeps(atomos_config::state::Keeper::Standing);
+    if registered {
+        step = step.with(REGISTERED, if on_the_esp { ON_THE_ESP } else { "pool" });
+    }
     // The generator's link, which an absolute path of a program always has.
     step = systemd::generator_link(TRIAL_GENERATOR)
         .map(Place::path)
@@ -541,10 +574,11 @@ fn units_step(config: &Config, published: &Published) -> Step {
         .fold(step, Step::writes);
     let kept_by = pushed.then(|| units::brake_keep(kept, settable));
     for service in units::services(&listened, settable, cluster.is_some())
-        .iter()
-        .chain(&kept_by)
+        .into_iter()
+        .chain(registered.then(|| units::standing(on_the_esp)))
+        .chain(kept_by)
     {
-        for place in systemd::written_by(service) {
+        for place in systemd::written_by(&service) {
             step = step.writes(place);
         }
     }
@@ -577,6 +611,7 @@ fn units_written(step: &Step, build: &mut Build<'_>, listened: &[String]) -> Res
     let settable = step.inputs.get(SETTABLE).map(String::as_str) == Some("settable");
     let clustered = step.inputs.contains_key(CLUSTER);
     let pushed = !listened.is_empty();
+    let registered = step.inputs.get(REGISTERED).map(|kept| kept == ON_THE_ESP);
     let kept = step
         .inputs
         .get(KEPT)
@@ -587,7 +622,10 @@ fn units_written(step: &Step, build: &mut Build<'_>, listened: &[String]) -> Res
                       brake's ledger for"
                 .to_owned(),
         })?;
-    for service in units::services(listened, settable, clustered) {
+    for service in units::services(listened, settable, clustered)
+        .into_iter()
+        .chain(registered.map(units::standing))
+    {
         systemd::install(build.image, ID, &service)?;
     }
     if pushed {
@@ -720,6 +758,32 @@ fn administrators(published: &Published) -> String {
             let _ = writeln!(text, "{entry}");
             text
         })
+}
+
+/// The table of standing [`STANDING_TABLE`] carries, laid at [`CARRIED`],
+/// everyone's to read: what the machine installs as its own, and holds no
+/// secret -- and the directory of its own the machine installs it in
+/// (`atomos_config::state::STANDING`), root's as its one writer is: in the
+/// image, so that it is there to write where nothing is mounted over it,
+/// and the dataset of the state model where a pool keeps it (the
+/// coordinator's ruling of 2026-12-29 23:52: the image lays the directory,
+/// owned by the writer's account).
+fn standing_laid(image: &mut atomos_modulekit::rootfs::Rootfs, table: &str) -> Result<(), Error> {
+    let bytes = base64::decode(table).map_err(|_| Error::Unsupported {
+        module: ID,
+        problem: "the table of standing the step carries is no base64".to_owned(),
+    })?;
+    let place = atomos_config::state::STANDING;
+    image
+        .directory(
+            place.path,
+            place.mode,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .map_err(|error| Error::tree(ID, format!("the table's place {}", place.path), error))?;
+    image
+        .write(CARRIED, &bytes, 0o644)
+        .map_err(|error| Error::tree(ID, format!("the table of standing {CARRIED}"), error))
 }
 
 /// The link that makes `boot-complete.target` require `unit`, as

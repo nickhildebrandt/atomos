@@ -16,12 +16,15 @@
 //!   writes the list through [`list::write`]; every program reads it with
 //!   [`list::List::read`] and asks it where it lies.
 //! - **the register's standing** ([`standing`]): the SHA-256 of the
-//!   `SubjectPublicKeyInfo` of every subject the project's admission register
-//!   holds admitted and unlocked (decision 0379), with the moment of the
-//!   last register state that reached the machine. A table of standing, not
-//!   of revocations: a key the register never admitted is refused too. The
-//!   reader keeps what a table carried in by hand takes away apart from
-//!   what it grants ([`standing::Standing::follow`]).
+//!   `SubjectPublicKeyInfo` of every long-lived key the project's admission
+//!   register holds admitted and unlocked (decision 0379) -- devices,
+//!   issuing authorities, plane instances, services -- each with its
+//!   subject's kind and role, and the one list of the leaf keys it holds
+//!   locked, with the moment of the last register state that reached the
+//!   machine. A table of standing, not of revocations: a key the register
+//!   never admitted is refused too. The reader keeps what a table carried
+//!   in by hand takes away apart from what it grants
+//!   ([`standing::Standing::follow`]).
 //!
 //! - **the machine's source** ([`machine`]): the two parts as the machine
 //!   keeps them in its files, read when a program makes its source and
@@ -234,9 +237,9 @@ pub enum Unread {
         /// The format.
         format: &'static str,
     },
-    /// A table of standing of no subject.
+    /// A table of standing of no row and no locked key.
     #[error(
-        "at byte {at}: a table of standing of no subject; a table is never shortened to nothing (decision 0379 item 9)"
+        "at byte {at}: a table of standing of no row and no locked key; a table is never shortened to nothing (decision 0379 item 9)"
     )]
     Nothing {
         /// Where the count lies.
@@ -252,6 +255,16 @@ pub enum Unread {
         field: &'static str,
         /// What the system answered.
         kind: std::io::ErrorKind,
+    },
+    /// A byte that names nothing the format knows.
+    #[error("at byte {at}: {field} is {found}, which names nothing the format knows")]
+    Unnamed {
+        /// Where the byte lies.
+        at: usize,
+        /// What it is.
+        field: &'static str,
+        /// The byte found.
+        found: u8,
     },
     /// A filter of the list that does not read.
     #[error("filter {index} of the list, at byte {at}: {unread}")]
@@ -361,7 +374,15 @@ mod tests {
             ),
             (
                 Unread::Nothing { at: 14 },
-                "at byte 14: a table of standing of no subject; a table is never shortened to nothing (decision 0379 item 9)",
+                "at byte 14: a table of standing of no row and no locked key; a table is never shortened to nothing (decision 0379 item 9)",
+            ),
+            (
+                Unread::Unnamed {
+                    at: 17,
+                    field,
+                    found: 9,
+                },
+                "at byte 17: a field is 9, which names nothing the format knows",
             ),
             (
                 Unread::Filter {

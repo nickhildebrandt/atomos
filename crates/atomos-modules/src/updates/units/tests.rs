@@ -85,6 +85,7 @@ fn pushed_to(config: &mut Config, reachable: bool) {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     let written = atomos_config::project::image(
         "gw.atomos.yaml",
@@ -115,6 +116,26 @@ fn machine(settable: bool, pushed: bool) -> Config {
     pushed_to(&mut config, pushed);
     assert_eq!(atomos_config::schema::time::settable(&config), settable);
     assert_eq!(config.receives_pushes(), pushed);
+    config
+}
+
+/// [`machine`] pushed to, its clock settable, its state kept on a pool.
+fn pooled() -> Config {
+    let mut config = atomos_config::recommended::alone(
+        "gw.atomos.yaml",
+        "gw",
+        "target: vm\npools:\n  - name: data\n    disks: 1\n    capacity: 8GiB\n    datasets:\n      \
+         - name: srv\n        path: /srv\n",
+    )
+    .expect("it reads");
+    pushed_to(&mut config, true);
+    assert!(config.state_holder().is_some());
+    config
+}
+
+/// `config`, its image carrying a table of standing.
+fn carrying(mut config: Config) -> Config {
+    config.published.as_mut().expect("signed for").standing = Some(vec![1]);
     config
 }
 
@@ -1172,7 +1193,8 @@ fn the_writer_waits_for_the_minimum_and_stops_at_once() {
             FLOOR,
             RAISE,
             HARDWARE,
-            BRAKE_CLOCK
+            BRAKE_CLOCK,
+            atomos_config::schema::update::STANDING
         ]
     );
     for line in [
@@ -2286,6 +2308,10 @@ fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_el
         // Where nothing can set the clock as well: the keeper is told so.
         written(false, true),
         written_of(&clustered()),
+        // Where the image carries a table of standing: its installer, the
+        // table kept on the ESP where the machine has no pool.
+        written_of(&carrying(machine(true, true))),
+        written_of(&carrying(pooled())),
         checking,
     ] {
         for (path, entry) in rootfs.entries() {
@@ -2441,4 +2467,69 @@ fn every_unit_the_updater_s_units_require_or_want_is_one_it_writes_or_systemd_s(
             );
         }
     }
+}
+
+/// Verifies: REQ-REVOCATION-35. Technique: partition. Oracle:
+/// specification (0379 items 9 and 15 as amended on 2026-12-31: a project
+/// without a plane carries in its image the table of standing its command
+/// line compiled, and every start installs it before the slots' writers
+/// judge a version by it; the coordinator's ruling 1 (a) on the block's
+/// review: the table lies in a kept place, on the pool, or on the ESP where
+/// a machine has no pool; and that of 2026-12-29 23:52: a directory of its
+/// own, which the image lays, its writer's).
+///
+/// A machine whose project carries a table has it laid at its place as
+/// given, everyone's to read, the table's directory laid root's, and the
+/// unit that installs it at every start writing that directory without
+/// waiting for its mount, the writers ordered after it: on a machine with
+/// a pool, in its place alone; on one without, the ESP too, where it keeps
+/// the table (`standing esp`). One that carries none has neither.
+#[test]
+fn a_table_of_standing_carried_is_laid_and_installed_before_the_writers() {
+    use atomos_config::schema::update::STANDING;
+    use atomos_update::standing::CARRIED;
+    let mut config = machine(true, true);
+    let table = b"atomos-revocation-project\nany bytes the command line compiled".to_vec();
+    config.published.as_mut().expect("signed for").standing = Some(table.clone());
+    let steps = Updates
+        .steps(&config, &Generated::default())
+        .expect("steps");
+    let carried = steps[0]
+        .inputs
+        .get(crate::updates::STANDING_TABLE)
+        .expect("the table carried");
+    let mut image = Rootfs::new();
+    crate::updates::standing_laid(&mut image, carried).expect("laid");
+    assert_eq!(image.read(CARRIED), Some(&table[..]));
+    let place = atomos_config::state::STANDING;
+    assert_eq!(place.path, atomos_revocation::standing::DIRECTORY);
+    assert_eq!(
+        image
+            .entry(place.path)
+            .map(|entry| (entry.owner, entry.mode)),
+        Some((atomos_modulekit::rootfs::Owner::ROOT, 0o755))
+    );
+    let on_the_esp = unit(&written_of(&config), STANDING);
+    assert_eq!(
+        commands(&on_the_esp, "ExecStart"),
+        [inside(words(&[PROGRAM, "standing", "esp"]))]
+    );
+    let kept = unit(&written_of(&carrying(pooled())), STANDING);
+    assert_eq!(
+        commands(&kept, "ExecStart"),
+        [inside(words(&[PROGRAM, "standing"]))]
+    );
+    for (standing, esp) in [(&on_the_esp, true), (&kept, false)] {
+        let writable = listed(standing, "ReadWritePaths");
+        assert!(writable.contains(&format!("-{}", place.path)), "{standing}");
+        assert_eq!(writable.contains(&"/efi".to_owned()), esp, "{standing}");
+        assert!(!standing.contains("StateDirectory="), "{standing}");
+    }
+    let pushed = unit(&written_of(&config), &writer("a"));
+    assert!(pushed.contains(STANDING), "{pushed}");
+    assert!(
+        written(true, true)
+            .read(&format!("{DIRECTORY}/{STANDING}"))
+            .is_none()
+    );
 }

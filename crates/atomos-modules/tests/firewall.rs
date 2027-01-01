@@ -1804,6 +1804,7 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_where_ipv6_is_on() {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     // The network versions are pushed from, as the machine's file writes it.
     config.updates = atomos_config::project::image(

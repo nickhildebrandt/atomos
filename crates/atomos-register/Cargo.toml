@@ -34,6 +34,12 @@ atomos-ledger = { workspace = true }
 # read by its one reader within its one pair of bounds (decision 0349 as
 # amended by onestatement).
 atomos-statement = { workspace = true }
+# The table of standing the register's answers compile, in its one form
+# and by its one reader (decision 0415 item 6).
+atomos-revocation = { workspace = true }
+# The table written whole, the one way a file's content is replaced
+# (CONTRIBUTING §5d rule 52).
+atomos-syscall-process = { workspace = true }
 # The administrators' keys, their signatures in a namespace and the
 # catalogue of rights, as every signature of an administrator is read
 # (decisions 0060 and 0096).

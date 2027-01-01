@@ -3,9 +3,10 @@
 //! A subject of the register and its identity id (decision 0379 item 2):
 //! SHA-256 over the project, the subject's kind and its public identity --
 //! an atomos device's endorsement key's public area, a foreign `WireGuard`
-//! device's key, an administrator's key -- so that one TPM is never linked
-//! across projects, and a relying party that holds an id checks that the
-//! key presented to it is the one the register names for it.
+//! device's key, an administrator's key, a locked key's digest -- so that
+//! one TPM is never linked across projects, and a relying party that holds
+//! an id checks that the key presented to it is the one the register names
+//! for it.
 
 use std::fmt;
 
@@ -29,11 +30,17 @@ pub enum Subject {
     Authority,
     /// A service's certificate.
     Service,
+    /// A leaf key, by its digest alone -- a person's SSH key, an
+    /// administrator's key, a backup's client key --, locked and unlocked
+    /// into the one list of locked keys and naming no one (the
+    /// coordinator's L2 on simpler-r30, 2026-12-30): its public identity is
+    /// the SHA-256 of the key's public encoding in its own form.
+    Key,
 }
 
 impl Subject {
     /// Every kind, in the catalogue's order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Device,
         Self::Guest,
         Self::Foreign,
@@ -41,6 +48,7 @@ impl Subject {
         Self::Plane,
         Self::Authority,
         Self::Service,
+        Self::Key,
     ];
 
     /// The word an act writes it with.
@@ -54,6 +62,7 @@ impl Subject {
             Self::Plane => "plane",
             Self::Authority => "authority",
             Self::Service => "service",
+            Self::Key => "key",
         }
     }
 
@@ -74,6 +83,7 @@ impl Subject {
             Self::Plane => "a plane instance",
             Self::Authority => "an issuing authority",
             Self::Service => "a service's certificate",
+            Self::Key => "a key",
         }
     }
 
