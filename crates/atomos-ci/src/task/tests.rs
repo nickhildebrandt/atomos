@@ -913,16 +913,7 @@ fn the_sanitizers_targets_check_is_a_job_of_the_driver_s_own() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let repository = tempfile::tempdir().expect("a directory of the test's own");
     atomos_testkit::repository::made(repository.path(), &[]);
-    let within = super::Within {
-        tier: Tier::Feature,
-        strict: false,
-        run: directory.path().join("run"),
-        history: directory.path().join("history"),
-        driver: std::path::PathBuf::from("/driver"),
-        base: None,
-        cores: None,
-        record: None,
-    };
+    let within = within_a_directory(directory.path(), Tier::Feature, false);
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
     let (outcome, counted) = super::ran(
         &plan::Work::SanitizerTargets,
@@ -1079,6 +1070,21 @@ fn a_job_says_how_much_work_it_did_where_its_run_asks() {
     );
 }
 
+/// What a job of the driver's own runs within in `directory`: the run's,
+/// the history's and the driver's places in it, no base and no record.
+fn within_a_directory(directory: &std::path::Path, tier: Tier, strict: bool) -> super::Within {
+    super::Within {
+        tier,
+        strict,
+        run: directory.join("run"),
+        history: directory.join("history"),
+        driver: directory.join("driver"),
+        base: None,
+        cores: None,
+        record: None,
+    }
+}
+
 // Requirement: REQ-CI-607 -- the driver's own program runs the job that
 // builds the lists of compromised passwords again. Technique: the one
 // partition that needs no cache, a repository without the record.
@@ -1087,16 +1093,7 @@ fn a_job_says_how_much_work_it_did_where_its_run_asks() {
 fn the_driver_s_own_program_runs_the_lists_job() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
-    let within = super::Within {
-        tier: Tier::Release,
-        strict: false,
-        run: directory.path().join("run"),
-        history: directory.path().join("history"),
-        driver: directory.path().join("driver"),
-        base: None,
-        cores: None,
-        record: None,
-    };
+    let within = within_a_directory(directory.path(), Tier::Release, false);
     let outcome = super::ran(&plan::Work::PasswordLists, directory.path(), log, &within);
     assert!(
         matches!(&outcome, (Outcome::Failed(why), None)
@@ -1105,24 +1102,16 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     );
 }
 
-/// Verifies: REQ-CI-24, REQ-CI-25. Technique: partition -- the one that
-/// needs no repository, a directory that is none, in a strict run. Oracle:
-/// the job's own refusal, naming the index it reads first; a stage's rules
-/// skip nothing, so strictness asks nothing of them.
+/// Verifies: REQ-CI-24, REQ-CI-25, REQ-CI-337. Technique: partition -- the
+/// one that needs no repository, a directory that is none, in a strict run.
+/// Oracle: each job's own refusal -- a stage's rules name the index they
+/// read first and skip nothing, so strictness asks nothing of them; the
+/// outstanding job takes no table it reads as empty.
 #[test]
 fn the_driver_s_own_program_runs_a_stage_s_rules() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
-    let within = super::Within {
-        tier: Tier::Commit,
-        strict: true,
-        run: directory.path().join("run"),
-        history: directory.path().join("history"),
-        driver: directory.path().join("driver"),
-        base: None,
-        cores: None,
-        record: None,
-    };
+    let within = within_a_directory(directory.path(), Tier::Commit, true);
     let outcome = super::ran(
         &plan::Work::Rules(atomos_conformance::Set::Docs),
         directory.path(),
@@ -1132,6 +1121,12 @@ fn the_driver_s_own_program_runs_a_stage_s_rules() {
     assert!(
         matches!(&outcome, (Outcome::Failed(why), None)
             if why.starts_with("the index could not be read")),
+        "{outcome:?}"
+    );
+    let log = std::fs::File::create(directory.path().join("outstanding")).expect("made");
+    let outcome = super::ran(&plan::Work::Outstanding, directory.path(), log, &within);
+    assert!(
+        matches!(&outcome, (Outcome::Failed(why), None) if why.starts_with("1 finding(s)")),
         "{outcome:?}"
     );
 }

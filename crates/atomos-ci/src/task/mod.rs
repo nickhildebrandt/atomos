@@ -2169,6 +2169,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         ),
         // The list judged against the base the run was given, or Git's.
         Work::Obsolete => crate::obsolete::run(root, log, base),
+        // The table and the continuous jobs' tables of the index, judged
+        // now; a strict run refuses its skips.
+        Work::Outstanding => crate::outstanding::run(root, log, within.strict),
         // The flakes stage's rounds, in the scope the run started it in.
         Work::Flakes => crate::flakes::run(root, log, within),
         // The tests of the change's crates, or of every crate.

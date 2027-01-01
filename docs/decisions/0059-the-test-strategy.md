@@ -81,9 +81,10 @@ passed the landing's part before it, the rest proven on `develop` after)
 > newest published version** (0414 point 10): every version, before it is
 > published, is updated from the newest published one, in QEMU and on the
 > test laptop, with its fallback forced and proven reached -- the check
-> stage 3's `outstanding` stage names today as not built
-> (`ci/skips-allowed.tsv`, "the update from the last release, with its
-> fallback"), which leaves that list when it is built (05-lastrelease).
+> stage 3's `outstanding` stage names today as not built (its one table
+> of stage 3's requirements, `atomos_ci::outstanding`, since 2026-12-31;
+> before, a row of `ci/skips-allowed.tsv`), which leaves that table for
+> its job when it is built (05-lastrelease).
 
 ## Context
 

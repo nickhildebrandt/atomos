@@ -2364,7 +2364,12 @@ and why:
   changes with a look older than 60 days, or after the day of the run,
   fails (C-TECHNOLOGY-2), and so does a step that grows `ci/legacy.sh` by
   a line, a shell function or a check, or writes it again once deleted
-  (C-LEGACY-1), or adds or renames a shell file under `ci/` (C-LEGACY-2).
+  (C-LEGACY-1), or adds or renames a shell file under `ci/` (C-LEGACY-2),
+  or makes a requirement of stage 3's table a skip without the owner's
+  grant, a question settled on the base that names `` `outstanding` ``
+  in its backticks and that no table before cites (C-OUTSTANDING-1); the
+  same rule holds the last tree's table to consents the records hold and
+  to roadmap rows still open.
   The table of cited standards of the change's last tree is held on the
   day of the run, its form, each replacement and each day, and no
   requirement in force citing a row replaced (C-SPEC-6).
@@ -3988,8 +3993,12 @@ judges those.
 whoever writes a regression's unit test; each with its kind and columns in
 its header, a row a line, a tab between two columns.
 They are the interface the finds are read by. The watch reads
-`ci/continuous-jobs.tsv` (above); two readers are to come: the dashboard
-(the coordinator's `gen.py`) and a release's `outstanding` (01-cirust7).
+`ci/continuous-jobs.tsv` (above); so does a release's `outstanding`
+(`atomos_ci::outstanding`), which reads all three as the index holds them
+and names, each as a finding of the release tier, every open crash, the
+surviving mutants of each crate and every job without a good run in the
+last day; one reader is to come: the dashboard (the coordinator's
+`gen.py`).
 The lists' rules C-LISTS-1 and C-LISTS-2 hold those the import writes
 as the data their program wrote, and the tables' own readers refuse a row
 out of form.

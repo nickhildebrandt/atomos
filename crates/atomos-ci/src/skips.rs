@@ -155,12 +155,30 @@ pub fn judged(
     strict: bool,
     findings: usize,
 ) -> (Vec<Judged>, Outcome) {
+    let whys: Vec<(String, Option<String>)> = reasons
+        .iter()
+        .map(|reason| (reason.clone(), allowed.why(reason).map(str::to_owned)))
+        .collect();
+    weighed(&whys, strict, findings)
+}
+
+/// The skips `reasons`, each with why it is allowed where something allows
+/// it -- a row of the list ([`judged`]), or the consent a table of its own
+/// holds beside it (`crate::outstanding`) -- judged in a run `strict` or
+/// not, and the job's outcome with `findings` more failures of its own, as
+/// [`judged`] judges them.
+#[must_use]
+pub fn weighed(
+    reasons: &[(String, Option<String>)],
+    strict: bool,
+    findings: usize,
+) -> (Vec<Judged>, Outcome) {
     let said: Vec<Judged> = reasons
         .iter()
-        .map(|reason| match allowed.why(reason) {
+        .map(|(reason, allows)| match allows {
             Some(why) if !strict => Judged::Allowed {
                 reason: reason.clone(),
-                why: why.to_owned(),
+                why: why.clone(),
             },
             allows => Judged::Refused {
                 reason: reason.clone(),
@@ -184,7 +202,7 @@ pub fn judged(
     } else if said.is_empty() {
         Outcome::Passed
     } else {
-        Outcome::Skipped(reasons.to_vec())
+        Outcome::Skipped(reasons.iter().map(|(reason, _)| reason.clone()).collect())
     };
     (said, outcome)
 }
