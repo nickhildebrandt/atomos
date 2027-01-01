@@ -23,8 +23,8 @@ use super::record::{Phase, Recorder};
 use super::report::Answer;
 use super::summary::summary;
 use super::{
-    Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
-    prober_doubts_itself, report,
+    Asked, Beside, Boot, Carried, Declared, Neighbour, disturbing, enrolling, leaving, plan,
+    prober_doubts_itself, qemu, report,
 };
 use crate::command_line::arguments::LeftOut;
 
@@ -42,21 +42,56 @@ fn breaks(asked: &Asked<'_>, carried: &Carried, display: &str, output: &Output) 
     asked.breaking && !carried.fitted
 }
 
-/// Whether the image can be tested as asked: an end of a link between
-/// sites claims the link carries, which only the other end booted beside it
-/// answers (Q-274) -- tested `alone`, with no machine of its project beside
-/// it, it cannot be.
-fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<(), Error> {
+/// Whether the image can be tested as asked, beside its `neighbours` on
+/// `clock`: an end of a link between sites claims the link carries, which
+/// only the other end booted beside it answers (Q-274) -- tested alone, with
+/// no machine of its project beside it, it cannot be; and the machines
+/// booted together keep one time ([`one_time`]).
+fn can_be_tested(
+    display: &str,
+    carried: &Carried,
+    (neighbours, clock): (&[Neighbour], qemu::Clock),
+) -> Result<(), Error> {
     if let Some(link) = carried
         .claims
         .lines()
         .find_map(|line| line.strip_prefix("links:carries/"))
         .and_then(|rest| rest.split('\t').next())
-        .filter(|_| alone)
+        .filter(|_| neighbours.is_empty())
     {
         bail!(
             "{display} is an end of the link {link:?}, whose other end only its project's \
              test boots beside it: test the machine as a machine of its project"
+        );
+    }
+    let beside: Vec<&str> = neighbours
+        .iter()
+        .map(|beside| beside.name.as_str())
+        .collect();
+    one_time(display, &beside, clock)
+}
+
+/// That the machine `display` and the machines booted beside it, named
+/// `neighbours`, keep one time on `clock`. On the virtual clock each QEMU
+/// races on a clock of its own -- leaping to its next timer whenever it
+/// idles, lagging while it works (measurement 0120) -- so two machines that
+/// talk to each other keep no time together: a neighbour's waits for an
+/// answer pass in a moment of the host's, and what one issues for an hour
+/// has ended for the other before it began (the eight-hour router,
+/// open-reds dc3e7067f8; the coordinator's ruling of 2026-12-31). The
+/// virtual clock is a machine's alone; the prober, which stands for the
+/// world, keeps the machine's time already (decision 0132).
+fn one_time(display: &str, neighbours: &[&str], clock: qemu::Clock) -> Result<(), Error> {
+    if clock == qemu::Clock::Virtual && !neighbours.is_empty() {
+        bail!(
+            "ATOMOS_TEST_CLOCK=virtual would race {display} on a clock of its own and {} beside \
+             it on clocks of theirs: machines that talk to each other share one time, which \
+             machines racing on clocks of their own never keep -- a neighbour's waits for an \
+             answer pass in a moment, and what one issues for an hour has ended for the other \
+             before it began. Test it on the real clock, which every machine of a test shares \
+             (ATOMOS_TEST_CLOCK=real, or none), or on the virtual clock a machine with no \
+             neighbour",
+            neighbours.join(", ")
         );
     }
     Ok(())
@@ -131,7 +166,11 @@ fn asked_and_recorded(
     output: &Output,
 ) -> Result<(), Error> {
     let display = display.to_owned();
-    can_be_tested(&display, carried, asked.neighbours.is_empty())?;
+    can_be_tested(
+        &display,
+        carried,
+        (asked.neighbours, qemu::Clock::under_test()),
+    )?;
     let breaking = breaks(asked, carried, &display, output);
     let enrolled = enrolling::told(asked.project_keys, (&display, carried), output)?;
     let root = crate::program::cache_root(asked.building.cache)?;
@@ -1233,18 +1272,69 @@ mod tests {
             "links:carries/berlin-hamburg\tlan\n",
             vec![wire("52:54:00:00:00:02", "lan")],
         );
+        let real = super::qemu::Clock::Real;
         let said = format!(
             "{:#}",
-            super::can_be_tested("gw.atomos.yaml", &end, true).expect_err("alone")
+            super::can_be_tested("gw.atomos.yaml", &end, (&[], real)).expect_err("alone")
         );
         assert_eq!(
             said,
             "gw.atomos.yaml is an end of the link \"berlin-hamburg\", whose other end only its \
              project's test boots beside it: test the machine as a machine of its project"
         );
-        assert!(super::can_be_tested("gw.atomos.yaml", &end, false).is_ok());
+        let project = super::super::tests::a_project_s_directory(&["hamburg"]);
+        let other_end = [super::super::tests::a_machine_beside(
+            &project.path().join("hamburg"),
+            &project.path().join("keys"),
+            "hamburg",
+        )];
+        assert!(super::can_be_tested("gw.atomos.yaml", &end, (&other_end, real)).is_ok());
         let alone = wired("", "base:hostname\tgw\n", Vec::new());
-        assert!(super::can_be_tested("gw.atomos.yaml", &alone, true).is_ok());
+        assert!(super::can_be_tested("gw.atomos.yaml", &alone, (&[], real)).is_ok());
+        // Beside its other end on the virtual clock: refused as the machines'
+        // one time is ([`super::one_time`]), naming the neighbour.
+        let raced = super::can_be_tested(
+            "gw.atomos.yaml",
+            &end,
+            (&other_end, super::qemu::Clock::Virtual),
+        )
+        .expect_err("raced beside its neighbour");
+        let said = atomos_error::said(raced.as_ref());
+        assert!(
+            said.contains("and hamburg beside it on clocks of theirs"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: the coordinator's ruling of 2026-12-31 on the eight-hour
+    /// router (open-reds dc3e7067f8): the virtual clock is a machine's
+    /// alone. Technique: example -- a machine with and without neighbours,
+    /// on either clock. Oracle: the refusal's sentence, naming the machine
+    /// and each neighbour and saying what to do instead; none on the real
+    /// clock, none for a machine alone.
+    #[test]
+    fn a_machine_races_on_the_virtual_clock_only_alone() {
+        let said = format!(
+            "{:#}",
+            super::one_time(
+                "router.atomos.yaml",
+                &["desk", "printer"],
+                super::qemu::Clock::Virtual
+            )
+            .expect_err("neighbours on the virtual clock")
+        );
+        assert_eq!(
+            said,
+            "ATOMOS_TEST_CLOCK=virtual would race router.atomos.yaml on a clock of its own and \
+             desk, printer beside it on clocks of theirs: machines that talk to each other share \
+             one time, which machines racing on clocks of their own never keep -- a neighbour's \
+             waits for an answer pass in a moment, and what one issues for an hour has ended for \
+             the other before it began. Test it on the real clock, which every machine of a test \
+             shares (ATOMOS_TEST_CLOCK=real, or none), or on the virtual clock a machine with no \
+             neighbour"
+        );
+        assert!(super::one_time("router.atomos.yaml", &[], super::qemu::Clock::Virtual).is_ok());
+        assert!(super::one_time("router.atomos.yaml", &["desk"], super::qemu::Clock::Real).is_ok());
     }
 
     /// Verifies: Q-274 (an end of a link between sites is tested only beside
