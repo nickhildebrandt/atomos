@@ -275,13 +275,15 @@ fn benched(asked: &Asked) -> (u8, impl Fn(&str) -> String + use<>) {
 
 /// A stand-in for Valgrind beside the checkout `beside`: it runs nothing,
 /// and says `count` instructions in the file `--callgrind-out-file=` names,
-/// `many` where it is asked of the reference grown by desks.
+/// `many` where it is asked of the reference grown by desks; asked for
+/// DHAT, 1,000 bytes held at once, as its summary says them.
 fn valgrind(beside: &Path, (count, many): (u64, u64)) -> PathBuf {
     let path = beside.with_extension(format!("valgrind-{count}-{many}"));
     atomos_testkit::executable::write(
         &path,
         format!(
-            "#!/bin/sh\ncase \"$5\" in */{}) n={many} ;; *) n={count} ;; esac\n\
+            "#!/bin/sh\n[ \"$1\" != --tool=dhat ] || {{ echo '==1== At t-gmax: 1,000 bytes in 1 blocks' >&2; exit 0; }}\n\
+             case \"$5\" in */{}) n={many} ;; *) n={count} ;; esac\n\
              printf 'summary: %s\\n' \"$n\" > \"${{2#--callgrind-out-file=}}\"\n",
             super::instructions::MANY
         ),
