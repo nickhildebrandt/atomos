@@ -155,6 +155,18 @@ impl Https {
         Reference::read(&self.0).map_or_else(|_| String::new(), |reference| reference.said())
     }
 
+    /// Its host's name in atomos-uri's canonical form -- lower case, its
+    /// trailing dot dropped -- so that no other spelling of a name passes a
+    /// comparison with it; none where the host is an IPv4 address.
+    #[must_use]
+    pub fn host(&self) -> Option<String> {
+        let reference = Reference::read(&self.0).ok()?;
+        match reference.authority()?.host()? {
+            Host::Name(name) => Some(name.as_str().to_owned()),
+            _ => None,
+        }
+    }
+
     /// The last part of its path: the file it names, if it names one.
     #[must_use]
     pub fn file(&self) -> Option<&str> {
@@ -847,6 +859,29 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    /// Requirement: an address says its host in one form, so that a crate's
+    /// tree is known to be fetched from a forge and not from the registry
+    /// that serves the crate, however its name is spelled (M24.116).
+    /// Technique: partition -- a name in lower case, in upper case, with a
+    /// trailing dot, and an IPv4 address. Oracle: RFC 3986's host, case
+    /// insensitive (3.2.2), and DNS's root label (RFC 1034 3.1).
+    #[test]
+    fn an_address_says_its_host_a_name_in_one_form() {
+        let https = |text: &str| Https::try_from(text.to_owned()).expect("an address");
+        for written in [
+            "https://www.kernel.org/pub/a.tar.xz",
+            "https://WWW.Kernel.ORG/pub/a.tar.xz",
+            "https://www.kernel.org./pub/a.tar.xz",
+        ] {
+            assert_eq!(
+                https(written).host().as_deref(),
+                Some("www.kernel.org"),
+                "{written}"
+            );
+        }
+        assert_eq!(https("https://192.0.2.1/a.tar.xz").host(), None);
     }
 
     /// Requirement: a recipe's values are read or refused by their grammar

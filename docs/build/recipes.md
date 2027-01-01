@@ -744,30 +744,34 @@ the file is the source its repository shows under the tag. XZ Utils'
 backdoor (CVE-2024-3094) lived only in the 5.6.0 and 5.6.1 tarballs, which
 their maintainer signed: "That line is *not* in the upstream source of
 build-to-host, nor is build-to-host used by xz in git" (Andres Freund,
-[oss-security, 2024-03-29](https://www.openwall.com/lists/oss-security/2024/03/29/4)).
-So a recipe whose source is a release's file names its tag's tree
-(`tag_tree`, [`atomos_recipe::tag_tree`](../../crates/atomos-recipe/src/tag_tree.rs)),
+[oss-security,
+2024-03-29](https://www.openwall.com/lists/oss-security/2024/03/29/4)). So
+a recipe whose source is a release's file names its tag's tree
+(`tag_tree`,
+[`atomos_recipe::tag_tree`](../../crates/atomos-recipe/src/tag_tree.rs)),
 and `atomos_engine::tagged::held` -- after the verification above --
 compares the two file by file. The build facility runs it for every
-release's file a recipe's build unpacks, its own and each beside it
+release's file a recipe's build unpacks, its own and each beside it, and
+for every crate its cargo build compiles
+([below](#a-crate-a-cargo-build-compiles))
 (`atomos_engine::facility::releases`), before anything of the recipe is
 built, every time it is built. No program builds the line yet: the one
-that will (M24.4) links the engine with its feature `bzip2`, without
-which the facility refuses jemalloc's, libgcrypt's, libva's and PCRE2's
-releases as compressed in no form it reads; until then the engine's
-tests and the line's measurement hold the check. The tag's export comes
-from the source store, where an earlier build kept it by its content once it held
+that will (M24.4) links the engine with its feature `bzip2`, without which
+the facility refuses jemalloc's, libgcrypt's, libva's and PCRE2's releases
+as compressed in no form it reads; until then the engine's tests and the
+line's measurement hold the check. The tag's export comes from the source
+store, where an earlier build kept it by its content once it held
 (`Cache::tree_archive`), or is fetched from `url` by the facility's own
 fetcher, held to `content` and kept; where `url` is the release's own
 address -- a forge's archive of an unsigned tag -- the release is its
 export and nothing more is fetched. The record of the comparison is kept
-with the recipe's result, beside its build's record of its switches
-(the place `tagged`, `line::Made::tagged`), so that a result taken from
-the store says what its release was held to by the build that made it:
-the tag's tree is no part of the recipe's key, but for the files the plan
-removes, so a reason reworded or a tree's address moved changes no key
-and leaves that record as it was. A release's file whose recipe names no
-tree is refused there too, for a recipe made otherwise than read. What a
+with the recipe's result, beside its build's record of its switches (the
+place `tagged`, `line::Made::tagged`), so that a result taken from the
+store says what its release was held to by the build that made it: the
+tag's tree is no part of the recipe's key, but for the files the plan
+removes, so a reason reworded or a tree's address moved changes no key and
+leaves that record as it was. A release's file whose recipe names no tree
+is refused there too, for a recipe made otherwise than read. What a
 recipe's tag's tree says:
 
 | Field | What it is |
@@ -927,6 +931,119 @@ MPFI's tag 1.5.4 names a tree of 2018 that departs from the release in 57
 files; the release is `make dist` of commit 44b3c2313 of 2022-04-01, and
 its recipe pins that commit's tree, the archive taken from the project's
 GitLab.
+
+### A crate a cargo build compiles
+
+A `.crate` is what its publisher uploaded to crates.io, not what its
+repository shows, and the release's `Cargo.lock` records only the
+upload's SHA-256: event-stream's `flatmap-stream` (2018) was published
+code no repository held, and the xz shape -- a file in the upload alone
+-- needs nothing else. The crates the line's cargo recipes compile are in
+neither of atomos's own locks (libc 0.2.172 for zlib-rs, libc 0.2.167 for
+libbz2-rs; atomos's locks hold 0.2.192), so the comparison of those locks'
+crates (03-cratesource) never sees them (attack-r52, finding 1). So each
+`crates:` entry names its tree, in the form a release's `tag_tree` has,
+and the facility holds the crate to it with the one comparison, after
+the lock's SHA-256 and before the build is handed the crate:
+
+```yaml
+crates:
+  - name: libc
+    version: 0.2.172
+    sha256: d750af04...            # the release's Cargo.lock
+    tag: "0.2.172"                 # its project's release tag of the version
+    tag_tree:
+      object: dea39273...          # the tag's object
+      commit: a5eab581...          # the commit .cargo_vcs_info.json names
+      tree: 99f76e43...
+      export_tree: 99f76e43...
+      url: https://github.com/rust-lang/libc/archive/refs/tags/0.2.172.tar.gz
+      content: aad76fb7...
+      trusted:
+        - why: "rewritten and normalized by cargo package ..."
+          row: M24.116
+          files:
+            - {path: Cargo.toml, sha256: 56ad89d6...}
+```
+
+- **The tag.** `tag` names the project's release tag of the crate's
+  version, whose object names the commit the crate's
+  `.cargo_vcs_info.json` names; the link is held where the entry is
+  pinned (`Pinned::linked_as`: the tag object's `tag` header is the tag
+  named, its `object` the commit, the commit's `tree` the tree), and the
+  pinning measurement of the recipes' tests
+  (`every_crate_s_tag_names_its_commit_and_the_commit_its_tree`, run
+  with `ATOMOS_TAG_OBJECTS`) holds it for every crate of the line. The
+  tag is an annotated one: a lightweight tag's name is in no object, so
+  nothing would hold the commit to it, and an entry pinning a tag by its
+  commit does not read. A commit no annotated tag of the repository names
+  -- no tag at all, or a lightweight one alone -- is refused unless the
+  entry says why instead (`untagged: <reason>`, the reason saying which
+  of the two it is, and for a lightweight tag its name), its tree then
+  naming the commit as its object: a forge's archive serves a commit that
+  lives only in a fork as readily as one of the project's own, and the
+  commit comes from the publisher's own file.
+- **The tree.** Pinned as a release's is, never `absent` and never a
+  second holder's: the repository the crate names serves it, and its
+  `url` is the forge's archive of the tag, never an address at
+  crates.io, where the crate would be held to itself. `directory` is the
+  package's place in its repository, the file's `path_in_vcs`, where
+  that is not the top. A crate is unpacked as it is, so its tree
+  regenerates and removes nothing; a file the upload adds or changes
+  against the tree is `trusted` by its SHA-256 where the build reads it,
+  an exception only where the build neither reads nor installs it, or
+  the crate is refused, naming it.
+- **Cargo's own files**, the same rules for every caller of the
+  comparison (`atomos_engine::tagged::Packaging::Crate`), which no entry
+  accounts for: `.cargo_vcs_info.json` must name the commit pinned, at
+  the directory pinned, and no `dirty` working tree (its one reader is
+  `atomos_cargo::packaged`, which the upstream watch reads it by too);
+  `Cargo.toml.orig`, the manifest cargo was given, must be there, as
+  cargo has written it since before it wrote the file naming the commit,
+  and be the tree's `Cargo.toml` at that directory, byte for byte;
+  `Cargo.lock`, which `cargo package` writes, is taken as it is, since no
+  build of the crate as another's dependency reads it. Each is a file,
+  never a link or an executable. The manifest cargo rewrote, which the
+  build reads, is `trusted` by its SHA-256 until M24.116 derives it from
+  the tag's, never an exception and never `regenerated`; the trust ends
+  on 2027-03-22, the row's last day, which the recipes' test
+  `the_trust_of_row_m24_116_ends_on_its_last_day` holds over every crate
+  entry. The comparison holds an entry made otherwise than read to the
+  same rules, by the one check its reading holds
+  (`Pinned::as_a_crate_s`), and each refusal says what can be done:
+  re-pin from what the crate names once its tag is read to name it, or
+  take another version.
+
+What the build keeps beside its result is the crate's record under its
+file's name, after the releases' (`Released::tagged`, `libc-0.2.172.crate`):
+
+```text
+tree swh:1:dir:99f76e4358ac74a24fd5f281b507c2d89a2ca905
+export's tree 99f76e4358ac74a24fd5f281b507c2d89a2ca905
+release swh:1:rel:dea3927321304ad2d85829657bdd359d3d45b379
+adds .cargo_vcs_info.json: written by cargo package, naming the commit a5eab581f9c9c03f29e3edd4a4d4f850d748f2e9, the one pinned
+adds Cargo.lock: written by cargo package, read by no build of the crate as a dependency
+changes Cargo.toml: trusted by its SHA-256 until row M24.116 regenerates it, rewritten and normalized by cargo package ...
+adds Cargo.toml.orig: the tree's Cargo.toml, kept by cargo package byte for byte
+leaves out .cirrus.yml
+...
+```
+
+The two crates were measured on a build VM on 2026-12-31 against
+rust-lang/libc's tags, both annotated, made by its release tool on the
+branch `libc-0.2`: libc 0.2.172 holds 192 of its tree's files byte for
+byte, rewrites `Cargo.toml` and adds `.cargo_vcs_info.json` and
+`Cargo.lock`, and leaves out 143; libc 0.2.167 holds 189, rewrites its
+manifest, adds the file naming its commit and leaves out 138; neither
+tree has a `.gitattributes` or a submodule, so the export is the
+commit's tree, and no file holds a CRLF line end. A copy of libc
+0.2.172 with one line more in its `build.rs` and its own SHA-256 locked
+-- attack-r52's probe -- is refused before the build is handed it:
+"the crate changes build.rs, against its tag's tree". The recipes'
+tests hold each entry to the release's own lock, name, version and
+checksum, the lock nearest the package's directory
+(`every_crate_of_a_cargo_recipe_is_its_release_s_lock_entry_by_entry`,
+run with `ATOMOS_LINE_FILES`).
 
 ## Finished releases
 
@@ -1742,7 +1859,10 @@ its makefile exports for want of a version script and its header does not
 declare. Measured against zlib 1.4 as the one `libz.so.1` ([measurement
 0340](../measurements/0340-zlib-rs-as-libz-against-zlib-1-4.md)):
 deflating two to three and a half times and inflating 1.8 to 2.4 times as
-fast, the same memory, other compressed bytes.
+fast, the same memory, other compressed bytes. The one crate each
+compiles from crates.io, libc, is held to its repository's tree at its
+release tag before the build is handed it, as a release's file is to its
+tag's ([above](#a-crate-a-cargo-build-compiles)).
 
 **What the format says since M24.73, and what still waits.** The
 recipes above that M24.73 laid each needed a form the format lacked: a
