@@ -106,41 +106,79 @@ impl<'de> Deserialize<'de> for Value {
                 Ok(Value::Null)
             }
 
+            /// The values of an array ([`array_read`]).
             #[inline]
-            fn visit_seq<V>(self, mut visitor: V) -> Result<Value, V::Error>
+            fn visit_seq<V>(self, visitor: V) -> Result<Value, V::Error>
             where
                 V: SeqAccess<'de>,
             {
-                let mut vec = Vec::new();
-
-                while let Some(elem) = visitor.next_element()? {
-                    vec.push(elem);
-                }
-
-                Ok(Value::Array(vec))
+                array_read(visitor)
             }
 
-            fn visit_map<V>(self, mut visitor: V) -> Result<Value, V::Error>
+            /// The members of an object ([`object_read`]).
+            fn visit_map<V>(self, visitor: V) -> Result<Value, V::Error>
             where
                 V: MapAccess<'de>,
             {
-                match visitor.next_key_seed(KeyClassifier)? {
-                    Some(KeyClass::Map(first_key)) => {
-                        let mut values = Map::new();
-
-                        values.insert(first_key, visitor.next_value()?);
-                        while let Some((key, value)) = visitor.next_entry()? {
-                            values.insert(key, value);
-                        }
-
-                        Ok(Value::Object(values))
-                    }
-                    None => Ok(Value::Object(Map::new())),
-                }
+                object_read(visitor)
             }
         }
 
         deserializer.deserialize_any(ValueVisitor)
+    }
+}
+
+/// The values of an array; those read before a refusal wiped
+/// ([`crate::wiped`]).
+#[inline]
+fn array_read<'de, V>(mut visitor: V) -> Result<Value, V::Error>
+where
+    V: SeqAccess<'de>,
+{
+    let mut vec = Vec::new();
+    loop {
+        match visitor.next_element() {
+            Ok(Some(elem)) => vec.push(elem),
+            Ok(None) => return Ok(Value::Array(vec)),
+            Err(error) => {
+                crate::wiped(Value::Array(vec));
+                return Err(error);
+            }
+        }
+    }
+}
+
+/// The members of an object, a member named twice the last and the value
+/// it replaces wiped -- its second name, a name and no value, is dropped as
+/// the map drops it, since looking the name up before it is inserted cost
+/// every member a second search; those read before a refusal wiped, the
+/// name of a member whose value was refused with them ([`crate::wiped`]).
+fn object_read<'de, V>(mut visitor: V) -> Result<Value, V::Error>
+where
+    V: MapAccess<'de>,
+{
+    let mut values = Map::new();
+    loop {
+        let key = match visitor.next_key_seed(KeyClassifier) {
+            Ok(Some(KeyClass::Map(key))) => key,
+            Ok(None) => return Ok(Value::Object(values)),
+            Err(error) => {
+                crate::wiped(Value::Object(values));
+                return Err(error);
+            }
+        };
+        match visitor.next_value() {
+            Ok(value) => {
+                if let Some(replaced) = values.insert(key, value) {
+                    crate::wiped(replaced);
+                }
+            }
+            Err(error) => {
+                crate::wiped(Value::String(key));
+                crate::wiped(Value::Object(values));
+                return Err(error);
+            }
+        }
     }
 }
 

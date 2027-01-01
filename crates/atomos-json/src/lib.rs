@@ -310,7 +310,7 @@ pub use crate::ser::{
     to_writer_pretty,
 };
 pub use crate::styled::{Colours, Style, to_writer_styled};
-pub use crate::value::{Value, from_value, to_value};
+pub use crate::value::{Value, from_value, to_value, wiped};
 
 mod macros;
 
@@ -322,6 +322,7 @@ mod lexical;
 mod map;
 mod number;
 mod read;
+mod scratch;
 mod ser;
 mod styled;
 mod value;
