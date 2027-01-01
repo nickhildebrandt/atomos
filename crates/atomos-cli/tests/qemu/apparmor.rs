@@ -51,10 +51,13 @@ use crate::acceptance::building::{laying, output};
 use crate::acceptance::desktop::{
     self, DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started,
 };
-use crate::acceptance::pooled::{ORDINARY, as_root, pooled_built_laying_as, pooled_started_as};
+use crate::acceptance::pooled::{
+    ORDINARY, as_root, line_followed_as, pooled_built_laying_as, pooled_started_as,
+};
 use crate::acceptance::shipped::{
     another_project_s_root, certified_by_the_world, securing_built, shipping_started, taken_until,
 };
+use crate::acceptance::vm::root_logs_in;
 use crate::common::fixtures::PROVIDING;
 use crate::{Timeout, plain, tail};
 
@@ -133,7 +136,10 @@ const ATOMOS_S_OWN: [(&str, &str, &str); 0] = [];
 /// it: every profile the image carries compiled and loaded, what each run
 /// took said; every service's access beyond its profile one the trace
 /// checked in holds; and every path the trace adds to the profile of a
-/// daemon Debian profiles too one Debian's profile allows.
+/// daemon Debian profiles too one Debian's profile allows. A pool's
+/// creation made to wait, under its unit's profile, and told half a rename
+/// in `/dev` as it waits, so that the trace holds what that rare wait reads
+/// ([`a_creation_waits_and_is_told_half_a_rename`]).
 #[test]
 fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
     // A router whose project's plane runs on it: its memory raised to the
@@ -153,16 +159,96 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
         &at.join("pooled.atomos.yaml"),
         &laid_for_the_trace(&profiles),
     );
-    let (mut machine, _) = pooled_started_as(&at, &at, &own, (None, &[]));
+    let (mut machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
     machine.judged_by_its_journal(BY_THE_JOURNAL);
     // Twice a boot's patience: every access a profile does not allow is a
     // line of the kernel's on the serial console, thousands at a router's
     // start, and the console is as slow as its line.
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    a_creation_waits_and_is_told_half_a_rename(port, &root);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    held_to_the_trace(&at, &debian_s, &profiles, &said);
+    held_to_the_trace(&at, &debian_s, &profiles, (&said, &[CREATION_READS_DEV]));
+}
+
+/// The pool a creation is asked for in the router's trace that waits: its
+/// one member listed, on no disk.
+const WAITING_POOL: &str = "traced";
+
+/// The profile of a pool's creating unit, which the router's pool `data`
+/// has.
+const CREATING: &str = "atomos-pool-create-data";
+
+/// The row of the trace a creation's wait makes where it is told half a
+/// rename in `/dev`: the directory itself read, its names alone
+/// (D-20261231-1857-2).
+const CREATION_READS_DEV: &str = "atomos-pool-create-data\tread\t/dev/";
+
+/// A pool's creation made to wait on the router through `port`, by root
+/// with the key `root`: a member of a pool not there listed on the ESP,
+/// and `atomos-pools create` of that pool run under the creating unit's
+/// profile ([`CREATING`]) in a unit of its own, which says by its stream
+/// as the creating unit does (`UnsetEnvironment=JOURNAL_STREAM`, never
+/// journald's socket); once it says it waits, a
+/// name made in `/dev` and moved out of it into a directory beneath, which
+/// the kernel tells its watch of the nodes as the first half of a rename
+/// whose second it never tells. The watch (atomos-event-loop's
+/// `FileWatch`) reads `/dev/` itself to wait that other half out: a read a
+/// machine makes only where a rename's halves are read apart, and which
+/// the trace holds from this run. The creation then refuses the pool at
+/// its patience's end, the member named as missing; the list on the ESP
+/// is put back as it was.
+fn a_creation_waits_and_is_told_half_a_rename(port: u16, root: &Path) {
+    let unit = "atomos-test-waiting-creation";
+    let members = "/efi/EFI/ATOMOS/members.id";
+    let kept = "/run/atomos-test-members.id";
+    as_root(
+        port,
+        root,
+        &format!(
+            "set -e; cp {members} {kept}; \
+             printf '{WAITING_POOL}:1 %s internal\\n' \"$(cat /proc/sys/kernel/random/uuid)\" \
+             >> {members}; \
+             systemd-run --quiet --no-block --unit={unit} \
+             --property=AppArmorProfile={CREATING} --property=UnsetEnvironment=JOURNAL_STREAM \
+             /usr/lib/atomos/atomos-pools create {WAITING_POOL} 1 0 internal"
+        ),
+    );
+    let followed = format!("journalctl --follow --lines=all --output=cat --unit={unit}");
+    let waits = format!("the pool {WAITING_POOL} waits for its member 1");
+    line_followed_as(
+        ("root", port, root),
+        &followed,
+        ("the creation's wait for its member", Timeout::Answer),
+        |line| line.contains(&waits),
+    );
+    as_root(
+        port,
+        root,
+        "set -e; mkdir /dev/atomos-test-aside; : > /dev/atomos-test-half; \
+         mv /dev/atomos-test-half /dev/atomos-test-aside/",
+    );
+    let refused = format!("the member 1 of the pool {WAITING_POOL} is on no disk this machine has");
+    line_followed_as(
+        ("root", port, root),
+        &followed,
+        (
+            "the creation's refusal at its patience's end",
+            Timeout::Scenario,
+        ),
+        |line| line.contains(&refused),
+    );
+    as_root(
+        port,
+        root,
+        &format!(
+            "set -e; cp {kept} {members}; rm {kept}; rm -r /dev/atomos-test-aside; \
+             systemctl reset-failed {unit} || true"
+        ),
+    );
 }
 
 /// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: reference.
@@ -193,7 +279,7 @@ fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    held_to_the_trace(&at, &debian_s, &profiles, &said);
+    held_to_the_trace(&at, &debian_s, &profiles, (&said, &[]));
 }
 
 /// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: reference.
@@ -241,6 +327,7 @@ fn a_halting_desktop_s_consoles_keep_to_the_trace() {
     held_with(
         &trace_rows_of(&console.records, &BTreeSet::from([profile])),
         None,
+        &[],
     );
 }
 
@@ -332,7 +419,7 @@ fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    held_to_the_trace(&at, &debian_s, &profiles, &said);
+    held_to_the_trace(&at, &debian_s, &profiles, (&said, &[]));
 }
 
 /// The pooled machine with its one pool named `system`, not `data`: each
@@ -403,7 +490,7 @@ fn a_machine_whose_pool_is_named_system_keeps_its_pool_s_units_to_the_trace() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    held_to_the_trace(&at, &debian_s, &profiles, &said);
+    held_to_the_trace(&at, &debian_s, &profiles, (&said, &[]));
 }
 
 /// What the machine started in `at` said -- `said`, to its claims' summary
@@ -411,14 +498,20 @@ fn a_machine_whose_pool_is_named_system_keeps_its_pool_s_units_to_the_trace() {
 /// `profiles` loaded, what compiling and loading them took said; every
 /// access of its services beyond their profiles a row of the trace
 /// checked in, a new one said and failing the test (`ATOMOS_BLESS=1`
-/// writes it in); and every path the trace adds to a profile of
-/// [`DEBIAN_S`] one Debian's own allows, its profiles in `debian_s`, the
-/// pinned environment's `/etc/apparmor.d`.
+/// writes it in), and each of `forced`, a row the run made its service
+/// do, among what the kernel recorded of this run; and every path the
+/// trace adds to a profile of [`DEBIAN_S`] one Debian's own allows, its
+/// profiles in `debian_s`, the pinned environment's `/etc/apparmor.d`.
 #[expect(
     clippy::disallowed_macros,
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
-fn held_to_the_trace(at: &Path, debian_s: &Path, profiles: &[String], said: &str) {
+fn held_to_the_trace(
+    at: &Path,
+    debian_s: &Path,
+    profiles: &[String],
+    (said, forced): (&str, &[&str]),
+) {
     let journal = std::fs::read(at.join(atomos_testkit::qemu::JOURNAL)).expect("the journal");
     let journal = atomos_journal_export::forwarded(&journal);
     // What the daemon said as it loaded the profiles, from the journal: on
@@ -444,19 +537,24 @@ fn held_to_the_trace(at: &Path, debian_s: &Path, profiles: &[String], said: &str
         .collect();
     let laid: BTreeSet<&str> = profiles.iter().map(String::as_str).collect();
     assert_eq!(named, laid, "{loaded}");
-    held_with(&rows_the_journal_says(&journal, &laid), Some(debian_s));
+    held_with(
+        &rows_the_journal_says(&journal, &laid),
+        Some(debian_s),
+        forced,
+    );
 }
 
 /// The trace checked in held to `traced`, rows a machine's records say:
 /// each new one said and failing the test (`ATOMOS_BLESS=1` writes it in),
 /// and, where Debian's profiles are given -- `debian_s`, the pinned
 /// environment's --, every path the trace adds to a profile of
-/// [`DEBIAN_S`] one Debian's own allows.
+/// [`DEBIAN_S`] one Debian's own allows; each of `forced`, a row the run
+/// made its service do, among the trace or what the kernel recorded.
 #[expect(
     clippy::disallowed_macros,
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
-fn held_with(traced: &BTreeMap<String, String>, debian_s: Option<&Path>) {
+fn held_with(traced: &BTreeMap<String, String>, debian_s: Option<&Path>, forced: &[&str]) {
     let checked_in = Path::new(env!("CARGO_MANIFEST_DIR")).join(TRACE);
     let kept = std::fs::read_to_string(&checked_in).expect("the trace checked in");
     // Read by the one form it is written by, its writer's and the unit
@@ -472,6 +570,15 @@ fn held_with(traced: &BTreeMap<String, String>, debian_s: Option<&Path>) {
                 .unwrap_or_else(|why| panic!("{}: {why}", checked_in.display()))
         })
         .collect();
+    // A row the run made its service do is one the trace holds already,
+    // or one the kernel recorded as it did it: never one written in by
+    // hand.
+    for row in forced {
+        assert!(
+            kept.contains(*row) || traced.contains_key(*row),
+            "the run made its service do what the kernel did not record: {row:?}"
+        );
+    }
     let mut new = Vec::new();
     for (row, record) in traced.iter().filter(|(row, _)| !kept.contains(*row)) {
         eprintln!("apparmor: a new row of the trace: {row}\n  the kernel's record: {record}");
