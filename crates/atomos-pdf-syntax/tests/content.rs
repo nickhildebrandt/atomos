@@ -14,11 +14,10 @@ use atomos_pdf_syntax::content::{MOST_OPERANDS, Operations, Operator, Stop};
 use atomos_pdf_syntax::object::Object;
 use proptest::prelude::*;
 
-/// An operation as a test compares it: its keyword, its operands shown,
+/// An operation as a test compares it: its operator, its operands shown,
 /// its bytes.
 #[derive(Debug, Clone, PartialEq)]
 struct ReadOperation {
-    keyword: Vec<u8>,
     operator: Operator,
     operands: Vec<String>,
     bytes: std::ops::Range<usize>,
@@ -31,7 +30,6 @@ fn operations_read(stream: &[u8]) -> (Vec<ReadOperation>, Option<Stop>) {
     let mut read = Vec::new();
     while let Some(operation) = operations.next() {
         read.push(ReadOperation {
-            keyword: operation.keyword().to_vec(),
             operator: operation.operator(),
             operands: operation
                 .operands()
@@ -44,12 +42,12 @@ fn operations_read(stream: &[u8]) -> (Vec<ReadOperation>, Option<Stop>) {
     (read, operations.stop())
 }
 
-/// The keywords of `stream`'s operations.
-fn keywords(stream: &[u8]) -> Vec<Vec<u8>> {
+/// The operators of `stream`'s operations.
+fn operators(stream: &[u8]) -> Vec<Operator> {
     operations_read(stream)
         .0
         .into_iter()
-        .map(|read| read.keyword)
+        .map(|read| read.operator)
         .collect()
 }
 
@@ -145,7 +143,7 @@ fn an_operation_is_its_operands_and_its_operator_with_their_bytes() {
         .iter()
         .map(|read| {
             (
-                String::from_utf8_lossy(&read.keyword).into_owned(),
+                read.operator.to_string(),
                 read.operands.join(" "),
                 read.bytes.clone(),
             )
@@ -234,7 +232,10 @@ fn a_token_that_is_no_operand_is_an_unknown_operator() {
         let (read, stop) = operations_read(stream);
         assert_eq!(stop, None);
         assert_eq!(read.len(), 2, "{}", String::from_utf8_lossy(stream));
-        assert_eq!(read[0].keyword, keyword);
+        assert_eq!(
+            stream[read[0].bytes.clone()],
+            [&b"1 "[..], keyword].concat()
+        );
         assert_eq!(read[0].operator, Operator::Unknown);
         assert_eq!(read[0].operands, ["1"]);
         assert_eq!(read[1].operator, Operator::MoveTo);
@@ -378,9 +379,9 @@ fn a_token_that_cannot_be_read_stops_the_reading_where_it_is() {
 /// an empty stream has none).
 #[test]
 fn operands_without_an_operator_are_no_operation() {
-    assert_eq!(keywords(b""), Vec::<Vec<u8>>::new());
-    assert_eq!(keywords(b" % only a comment"), Vec::<Vec<u8>>::new());
-    assert_eq!(keywords(b"q 1 2 3"), [b"q".to_vec()]);
+    assert_eq!(operators(b""), Vec::<Operator>::new());
+    assert_eq!(operators(b" % only a comment"), Vec::<Operator>::new());
+    assert_eq!(operators(b"q 1 2 3"), [Operator::SaveState]);
     assert_eq!(operations_read(b"q 1 2 3").1, None);
 }
 
@@ -417,7 +418,8 @@ proptest! {
 
     /// Verifies: REQ-PDF-239. Technique: property-based testing over any
     /// bytes. Oracle: invariant (a reading ends; operations' bytes rise,
-    /// lie apart and within the stream, each ending at its keyword).
+    /// lie apart and within the stream, each ending at its keyword, an
+    /// unknown operator's at a token of its own, never at white-space).
     #[test]
     fn any_bytes_are_read_to_an_end(stream in prop::collection::vec(any::<u8>(), 0..512)) {
         let (read, stop) = operations_read(&stream);
@@ -428,7 +430,12 @@ proptest! {
             prop_assert!(operation.bytes.end <= stream.len());
             prop_assert!(operation.operands.len() <= MOST_OPERANDS);
             if operation.operator != Operator::InlineImage {
-                prop_assert!(stream[operation.bytes.clone()].ends_with(&operation.keyword));
+                if let Some(keyword) = operation.operator.keyword() {
+                    prop_assert!(stream[operation.bytes.clone()].ends_with(keyword));
+                } else {
+                    let last = stream[operation.bytes.end - 1];
+                    prop_assert!(!b"\0\t\n\x0c\r ".contains(&last));
+                }
             }
             end = operation.bytes.end;
         }
@@ -460,7 +467,7 @@ proptest! {
         prop_assert_eq!(stop, None);
         prop_assert_eq!(read.len(), operations.len());
         for ((read, (operands, keyword)), bytes) in read.iter().zip(&operations).zip(&written) {
-            prop_assert_eq!(&read.keyword, keyword.as_bytes());
+            prop_assert_eq!(read.operator.keyword(), Some(keyword.as_bytes()));
             prop_assert_eq!(read.operands.len(), operands.len());
             prop_assert_eq!(read.bytes.clone(), bytes.clone());
         }

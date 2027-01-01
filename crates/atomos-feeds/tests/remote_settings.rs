@@ -135,7 +135,6 @@ fn the_changesets_mozilla_served_are_taken() {
     assert_eq!(verified.changeset().records().len(), 106);
     let first = &verified.changeset().records()[0];
     assert_eq!(first.id(), "b2861553-486d-4100-a648-a77594208e2a");
-    assert_eq!(first.last_modified(), 1_798_426_622_064);
     assert_eq!(
         first.members().get("channel").and_then(Value::as_str),
         Some("compat")

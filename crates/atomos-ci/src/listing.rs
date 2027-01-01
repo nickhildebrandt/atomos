@@ -228,19 +228,6 @@ pub fn in_module<'listing>(
     Ok(within)
 }
 
-/// [`asked`] for the tests a stage runs by their names alone: every listed
-/// test that is not ignored.
-///
-/// # Errors
-///
-/// As [`asked`].
-pub fn gating<'listing>(
-    listed: &'listing str,
-    ignored: &str,
-) -> Result<Vec<&'listing str>, Unlisted> {
-    asked(Asked::Gating, listed, ignored)
-}
-
 /// What a stage asks `cargo xtask __gating` for of a test program, as the
 /// command's tree read its words (`atomos_ci::task::grammar::GATING`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -317,7 +304,7 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Asked, MEASURED, NAMED, Request, Unlisted, asked, chosen, gating, in_module, named, tests,
+        Asked, MEASURED, NAMED, Request, Unlisted, asked, chosen, in_module, named, tests,
     };
 
     /// What a program of libtest's lists of three tests, the second ignored,
@@ -333,7 +320,7 @@ mod tests {
     #[test]
     fn an_ignored_test_is_none_a_stage_runs_by_its_name() {
         assert_eq!(
-            gating(LISTED, IGNORED),
+            asked(Asked::Gating, LISTED, IGNORED),
             Ok(vec!["routed::a_router_serves", "sealed::a_key_survives"])
         );
     }
@@ -393,14 +380,14 @@ mod tests {
     #[test]
     fn a_program_that_ignores_nothing_has_every_test_run() {
         assert_eq!(
-            gating(LISTED, ""),
+            asked(Asked::Gating, LISTED, ""),
             Ok(vec![
                 "routed::a_router_serves",
                 "real_world::a_router_asks_the_real_quad9",
                 "sealed::a_key_survives",
             ])
         );
-        assert_eq!(gating("", ""), Ok(vec![]));
+        assert_eq!(asked(Asked::Gating, "", ""), Ok(vec![]));
     }
 
     #[test]
@@ -413,7 +400,7 @@ mod tests {
             })
         );
         assert_eq!(
-            gating("a: test\n", "running 1 test\n"),
+            asked(Asked::Gating, "a: test\n", "running 1 test\n"),
             Err(Unlisted::Malformed {
                 line: "running 1 test".to_owned()
             })
@@ -423,7 +410,7 @@ mod tests {
     #[test]
     fn an_ignored_listing_of_another_program_is_refused() {
         assert_eq!(
-            gating(LISTED, "elsewhere::a_test: test\n"),
+            asked(Asked::Gating, LISTED, "elsewhere::a_test: test\n"),
             Err(Unlisted::Unknown {
                 name: "elsewhere::a_test".to_owned()
             })
@@ -583,7 +570,7 @@ mod tests {
         );
         // The other requests choose as they did.
         for (ignored, expected) in [
-            (false, gating(LISTED, IGNORED)),
+            (false, asked(Asked::Gating, LISTED, IGNORED)),
             (true, asked(Asked::Ignored, LISTED, IGNORED)),
         ] {
             let other = Request::listed(ignored);

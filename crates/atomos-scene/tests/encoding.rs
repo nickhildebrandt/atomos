@@ -80,7 +80,7 @@ fn a_border_is_its_outline_its_widths_from_the_top_clockwise_and_its_colour() {
     written_as(
         Item::Border(
             Border::new(
-                Outline::new(sized(0, 0, 10, 6), Radii::SQUARE),
+                Outline::new(sized(0, 0, 10, 6), Radii::uniform(0)),
                 Widths {
                     top: 1,
                     right: 2,
@@ -106,7 +106,7 @@ fn a_border_is_its_outline_its_widths_from_the_top_clockwise_and_its_colour() {
 #[test]
 fn a_shadow_is_its_outline_colour_offset_spread_blur_and_whether_inset() {
     let shadow = |inset| Shadow {
-        outline: Outline::new(sized(0, 0, 10, 6), Radii::SQUARE),
+        outline: Outline::new(sized(0, 0, 10, 6), Radii::uniform(0)),
         colour: red(),
         x: -2,
         y: 3,

@@ -723,11 +723,10 @@ impl Run<'_> {
                             format!("{volume} taken without the former home's newest"),
                         ));
                     }
-                    let one_on = generation::read(&format!(
-                        "{}.{}",
-                        source.generation.site(),
-                        u64::from(source.generation.in_site()) + 1
-                    ));
+                    let written = source.generation.to_string();
+                    let (site, in_site) = written.split_once('.').expect("a written generation");
+                    let in_site: u64 = in_site.parse().expect("a generation in the site");
+                    let one_on = generation::read(&format!("{site}.{}", in_site + 1));
                     if one_on.ok() != Some(generation) {
                         return Err(broken(
                             world,

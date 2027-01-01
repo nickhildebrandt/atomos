@@ -163,7 +163,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{CAUSES, Cause, Refusal, forecast, read, refusal};
-    use crate::DESCRIPTION;
+    use crate::DEFINITION;
     use crate::forecast::tests::sample;
 
     /// What `parameters` are refused with, said.
@@ -207,6 +207,7 @@ mod tests {
     /// interface's errors and their parameters, written and read back.
     #[test]
     fn each_refusal_written_reads_back_as_itself() {
+        let description = DEFINITION.description();
         let mut refusals = vec![Refusal::NotHeld, Refusal::TooMany];
         refusals.extend(CAUSES.map(Refusal::Unavailable));
         for written in refusals {
@@ -217,7 +218,7 @@ mod tests {
             let error = read.error.expect("an error");
             assert_eq!(error, written.error());
             let name = error.rsplit_once('.').expect("a member").1;
-            assert!(DESCRIPTION.contains(&format!("error {name} (")), "{name}");
+            assert!(description.contains(&format!("error {name} (")), "{name}");
             assert_eq!(
                 refusal(&error, &Value::Object(read.parameters)).expect("read"),
                 Some(written)
@@ -316,7 +317,8 @@ mod tests {
             assert_eq!(cause.word(), word);
             assert_eq!(cause.to_string(), said);
         }
-        assert!(DESCRIPTION.contains(&format!(
+        let description = DEFINITION.description();
+        assert!(description.contains(&format!(
             "type Cause ({})",
             CAUSES.map(Cause::word).join(", ")
         )));

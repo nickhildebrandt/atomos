@@ -321,12 +321,6 @@ impl Events {
         self.0 == 0
     }
 
-    /// The events of both sets.
-    #[must_use]
-    pub const fn union(self, other: Self) -> Self {
-        Self(self.0 | other.0)
-    }
-
     /// The events in the set, in the order of [`DecodeEvent::ALL`].
     pub fn iter(self) -> impl Iterator<Item = DecodeEvent> {
         // Each set bit in turn, lowest first: an empty set, a packet's
@@ -506,7 +500,8 @@ mod tests {
             set.iter().collect::<Vec<_>>(),
             [DecodeEvent::TcpTooSmall, DecodeEvent::FragmentTimeout]
         );
-        let more = set.union([DecodeEvent::EthernetTooSmall].into_iter().collect());
+        let mut more = set;
+        more.insert(DecodeEvent::EthernetTooSmall);
         assert!(more.contains(DecodeEvent::EthernetTooSmall));
         assert!(!set.contains(DecodeEvent::EthernetTooSmall));
     }

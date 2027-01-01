@@ -274,18 +274,6 @@ pub trait FromObject<'a>: Sized {
     fn from_object(object: Object<'a>) -> Option<Self>;
 }
 
-/// A type read from bytes on their own, by [`read`].
-pub trait FromBytes<'a>: Sized {
-    /// The object at the start of `bytes` as `Self`, if it is one.
-    fn from_bytes(bytes: &'a [u8]) -> Option<Self>;
-}
-
-impl<'a, T: FromObject<'a>> FromBytes<'a> for T {
-    fn from_bytes(bytes: &'a [u8]) -> Option<Self> {
-        read(bytes).ok()?.cast()
-    }
-}
-
 impl<'a> FromObject<'a> for Object<'a> {
     fn from_object(object: Self) -> Option<Self> {
         Some(object)

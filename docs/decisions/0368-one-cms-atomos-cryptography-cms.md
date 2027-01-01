@@ -47,6 +47,12 @@ every format that carries one builds on it.**
    `atomos_image::authenticode`'s. PKCS #1's RSA public key, which the
    PCR policy key is named by, is `key::PublicKey::rsa_pkcs1`, on the same
    `der`.
+   *Amended 2027-01-01* (testsalonegone3; the coordinator's ruling of
+   2026-12-29 19:05, code comes with what calls it): that method had no
+   caller and is gone; the writer is the function
+   `public_key::rsa_pkcs1`, whose bytes `public_key::rsa_fingerprint`
+   hashes for the engine's and the TPM's PCR policy keys, on the same
+   `der`.
 2. **Its DER is its own; every digest and signature is OpenSSL's.**
    CONTRIBUTING §4 lets a structure around cryptography be written field
    by field, tested against the standard tool that reads it; Q-205 has

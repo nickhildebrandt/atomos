@@ -62,10 +62,6 @@ pub const BOUND: usize = 8 * 1024 * 1024;
 /// by chance with a probability below one in 10^9 for a million values.
 pub const PSEUDONYM: usize = 8;
 
-/// The bytes of the key a snapshot's pseudonyms are made under: a MAC key
-/// of atomos's own, 256 bits.
-pub const KEY: usize = atomos_secret::KEY;
-
 /// The forms of the document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -157,8 +153,8 @@ impl Pseudonyms {
         Self::under(&secret)
     }
 
-    /// Pseudonyms under the key `secret`, of [`KEY`] bytes by its type: a
-    /// MAC key of atomos's own.
+    /// Pseudonyms under the key `secret`, of [`atomos_secret::KEY`] bytes by
+    /// its type: a MAC key of atomos's own.
     ///
     /// # Errors
     ///

@@ -19,7 +19,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::{Machine, Said, Unheard, Unstopped};
+use super::{Machine, Said, Unheard};
 use crate::timeout::Timeout;
 
 /// What a machine's daemon says once the claims it runs at boot are all
@@ -147,18 +147,6 @@ impl<S> PoweredOn<S> {
     #[must_use]
     pub fn powered_on(&self) -> Instant {
         self.started
-    }
-
-    /// The machine shut down by its power button and waited for
-    /// ([`Machine::power_off`]), its session never handed out: a start
-    /// measured to a moment of its boot, nothing of it used after.
-    ///
-    /// # Errors
-    ///
-    /// As [`Machine::power_off`]'s: QEMU could not be asked, or the
-    /// machine did not stop in time.
-    pub fn power_off(mut self, patience: Duration) -> Result<Said, Unstopped> {
-        self.machine.power_off(patience)
     }
 
     /// The session, once the machine has told the claims it runs at boot

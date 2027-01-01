@@ -92,15 +92,6 @@ use crate::unbound;
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("kea");
 
-/// Where what a network's leases may be named is kept, a file per network
-/// ([`atomos_lease_names_definition`], its one writer and its one reader): the
-/// network, the domain its leases are named under, the labels never given
-/// there, the names the network publishes already, and the names of the
-/// project's other machines that take their address there by DHCP -- each
-/// bound to its hardware address, and the names it is answered by besides
-/// (round 15). Root's, read by `atomos-lease-names`.
-pub const NAMES: &str = atomos_config::expectations::LEASE_NAMES;
-
 /// The service that names the leases, as a user of its own.
 pub const NAMING: &str = atomos_config::expectations::NAMING;
 

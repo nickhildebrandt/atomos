@@ -165,12 +165,31 @@ file of quinn-proto it follows and what is atomos's own.
   only the rejection of 0-RTT called; `Streams::state`, of the `fuzzing`
   configuration; `Header::is_1rtt` (its callers ask `is_short`); and
   `VarInt::from_u64_unchecked`, so that no value is made unchecked. What
-  only the ported tests called (decision 0382, point 8 as amended):
+  only the ported tests called (decision 0382, point 8 as amended; a
+  caller is product code or a queued brief):
   `EndpointConfig::get_max_udp_payload_size`; `RetryError::into_incoming`,
-  here `Unretried`'s; and `Connection`'s `path_changed`,
+  here `Unretried`'s; `Connection`'s `path_changed`,
   `set_max_concurrent_streams` with `max_concurrent_streams` and the
   change of the peer's stream limit at run time, and `remote_address`,
-  which stays a view of the tests'.
+  which stays a view of the tests'; `EndpointConfig::cid_lifetime` and the
+  retirement of the local connection IDs by age it drove -- the
+  generator's lifetime, the ID state's retirement times and the
+  `PushNewCid` timer -- so that an ID is retired when the peer retires it;
+  `TransportConfig`'s `pad_to_mtu` and `keep_alive_interval`, with the
+  padding of application data to the MTU and the keep-alive timer they
+  set, a silent connection ending at its idle timeout;
+  `SendStream::set_priority` and the priority of every stream with it, the
+  streams with data taking turns in the order they were queued; the
+  streams' own `max_concurrent`, as a stream limit is the transport's
+  configuration and nothing reads one back; `Connection::set_send_window`
+  and the streams' own, as a send window is the transport's setting;
+  `Streams::send_streams` with its count, as a stream's end is told by
+  `StreamEvent::Finished`; `Endpoint::refuse`, as the link accepts an
+  attempt with a valid token and retries the rest, its pre-filter dropping
+  what is over its budgets; `EndpointEvent::drained`, as a connection
+  hands its endpoint `Drained` itself; `EcnCodepoint::from_bits`, as
+  nothing reads a datagram's traffic class; and `VarInt::MAX_SIZE`, as an
+  encoding's size is `VarInt::size`'s.
 - **Cut along its seams.** `connection/mod.rs` is split into the
   transmission, reception, recovery, handshake and migration of its child
   modules; a directory module holds its tests beside it in `tests.rs`
@@ -203,7 +222,7 @@ arise.
 
 quinn-proto 0.11.19 brings 300 test functions in 26 files (313 cases:
 `range_set/tests.rs`'s 13 run for both sets). Each was read and given a
-verdict: 224 run here, and 76 test what was removed or what no end of
+verdict: 214 run here, and 86 test what was removed or what no end of
 the link can build. A ported test keeps upstream's oracle and is renamed
 for what it holds (CONTRIBUTING §7); its doc comment says `Adapted:` and
 how wherever its body had to change beyond what every test changed alike
@@ -247,6 +266,11 @@ connection's states; the readers' fuzz targets are in `fuzz/targets/`.
 - `quinn-proto:src/connection/streams/state.rs` `stream_limit_grows` -- not ported: tests the stream limit set at run time, which no caller asked and which went (decision 0382, point 8 as amended)
 - `quinn-proto:src/connection/streams/state.rs` `stream_limit_shrinks` -- not ported: tests the stream limit set at run time, which no caller asked and which went (decision 0382, point 8 as amended)
 - `quinn-proto:src/connection/streams/state.rs` -> `src/connection/streams/state/tests.rs`
+- `quinn-proto:src/connection/streams/state.rs` `expand_send_window` -- not ported: a connection's send window set after its start is not taken: the window is the transport's setting
+- `quinn-proto:src/connection/streams/state.rs` `requeue_stream_priority` -- not ported: stream priorities are not taken: the streams with data take turns in the order they were queued
+- `quinn-proto:src/connection/streams/state.rs` `shrink_send_window` -- not ported: a connection's send window set after its start is not taken: the window is the transport's setting
+- `quinn-proto:src/connection/streams/state.rs` `stream_priority` -- not ported: stream priorities are not taken: the streams with data take turns in the order they were queued
+- `quinn-proto:src/connection/streams/state.rs` `unfair_priority_bump` -- not ported: stream priorities are not taken: the streams with data take turns in the order they were queued
 - `quinn-proto:src/frame.rs` -> `src/frame/tests.rs`
 - `quinn-proto:src/frame.rs` `ack_frequency_coding` -- not ported: the ACK frequency draft is not taken
 - `quinn-proto:src/frame.rs` `immediate_ack_coding` -- not ported: the ACK frequency draft is not taken
@@ -260,7 +284,7 @@ connection's states; the readers' fuzz targets are in `fuzz/targets/`.
 - `quinn-proto:src/range_set/btree_range_set.rs` `replace_pred` -- not ported: the B-tree range set's `replace` is gone, nothing calling it
 - `quinn-proto:src/range_set/btree_range_set.rs` `replace_succ` -- not ported: the B-tree range set's `replace` is gone, nothing calling it
 - `quinn-proto:src/range_set/tests.rs` -> `src/range_set/tests.rs` -- its 13 run for both sets
-- `quinn-proto:src/tests/mod.rs` -> `src/tests.rs`, `src/endpoint/tests.rs` -- `draft_version_compat` runs on the project's keyed version, the draft versions being gone; ported again on what stays without the ACK frequency draft, datagrams and the preferred address, each saying `Adapted:`: `loss_probe_requests_immediate_ack` (a probe after a lost `PING` is a `PING`), `mtud_probes_include_immediate_ack` (each probe carries a `PING`), `tail_loss_respect_max_datagrams` and `ack_bundled_with_datagrams` (on stream data), and the migration test whose client answered a challenge with an immediate acknowledgement (it sends a `PING`)
+- `quinn-proto:src/tests/mod.rs` -> `src/tests.rs`, `src/endpoint/tests.rs` -- `draft_version_compat` runs on the project's keyed version, the draft versions being gone; ported again on what stays without the ACK frequency draft, datagrams and the preferred address, each saying `Adapted:`: `loss_probe_requests_immediate_ack` (a probe after a lost `PING` is a `PING`), `mtud_probes_include_immediate_ack` (each probe carries a `PING`), `tail_loss_respect_max_datagrams` and `ack_bundled_with_datagrams` (on stream data), and the migration test whose client answered a challenge with an immediate acknowledgement (it sends a `PING`); and ported again without the parts only tests called, each saying `Adapted:`: `data_blocked_not_sent_for_local_send_window` (on a server's configured send window), `min_mtu_limits_application_loss_probes` (its `PING` not padded to the MTU), and `finish_stream_simple` and `stop_opens_bidi` (without the count of sending streams)
 - `quinn-proto:src/tests/mod.rs` `ack_frequency_ack_delayed_from_first_of_flight` -- not ported: the ACK frequency draft is not taken
 - `quinn-proto:src/tests/mod.rs` `ack_frequency_ack_sent_after_max_ack_delay` -- not ported: the ACK frequency draft is not taken
 - `quinn-proto:src/tests/mod.rs` `ack_frequency_ack_sent_after_packets_above_threshold` -- not ported: the ACK frequency draft is not taken
@@ -268,6 +292,7 @@ connection's states; the readers' fuzz targets are in `fuzz/targets/`.
 - `quinn-proto:src/tests/mod.rs` `ack_frequency_ack_sent_after_reordered_packets_below_threshold` -- not ported: the ACK frequency draft is not taken
 - `quinn-proto:src/tests/mod.rs` `ack_frequency_update_max_delay` -- not ported: the ACK frequency draft is not taken
 - `quinn-proto:src/tests/mod.rs` `alpn_mismatch` -- not ported: ALPN is fixed by the provider's policy, no end can offer another protocol, and the provider's own tests hold the refusal
+- `quinn-proto:src/tests/mod.rs` `cid_rotation` -- not ported: the retirement of connection IDs by age is not taken: an ID is retired when the peer retires it
 - `quinn-proto:src/tests/mod.rs` `client_alpn_unset` -- not ported: ALPN is fixed by the provider's policy, no end can offer another protocol, and the provider's own tests hold the refusal
 - `quinn-proto:src/tests/mod.rs` `datagram_gso` -- not ported: its batches are built of `DATAGRAM` frames of chosen sizes, which are not taken; `stream_gso` holds the batching
 - `quinn-proto:src/tests/mod.rs` `datagram_larger_than_send_buffer_is_too_large` -- not ported: RFC 9221's `DATAGRAM` frames are not taken
@@ -281,14 +306,18 @@ connection's states; the readers' fuzz targets are in `fuzz/targets/`.
 - `quinn-proto:src/tests/mod.rs` `gso_truncation` -- not ported: its batches are built of `DATAGRAM` frames of chosen sizes, which are not taken; `stream_gso` holds the batching
 - `quinn-proto:src/tests/mod.rs` `handshake_anti_deadlock_probe` -- not ported: its case is a server flight larger than three client Initials, which a handshake without a certificate cannot build
 - `quinn-proto:src/tests/mod.rs` `immediate_ack_triggers_ack` -- not ported: the ACK frequency draft is not taken
+- `quinn-proto:src/tests/mod.rs` `keep_alive` -- not ported: the keep-alive timer is not taken: a silent connection ends at its idle timeout
 - `quinn-proto:src/tests/mod.rs` `large_datagram_with_acks` -- not ported: RFC 9221's `DATAGRAM` frames are not taken
 - `quinn-proto:src/tests/mod.rs` `min_mtu_does_not_pad_zero_rtt_batch_tail` -- not ported: 0-RTT and resumption are not taken: the link's provider has no early data
 - `quinn-proto:src/tests/mod.rs` `oversized_datagrams_trigger_unblock` -- not ported: RFC 9221's `DATAGRAM` frames are not taken
+- `quinn-proto:src/tests/mod.rs` `pad_to_mtu` -- not ported: the padding of application data to the MTU is not taken
 - `quinn-proto:src/tests/mod.rs` `path_changes_unblock_oversized_datagrams` -- not ported: RFC 9221's `DATAGRAM` frames are not taken
+- `quinn-proto:src/tests/mod.rs` `reject_manually` -- not ported: `Endpoint::refuse` is not taken: the link accepts an attempt with a valid token and retries the rest
 - `quinn-proto:src/tests/mod.rs` `reject_missing_client_cert` -- not ported: the link is PSK alone, with no certificate
 - `quinn-proto:src/tests/mod.rs` `reject_self_signed_server_cert` -- not ported: the link is PSK alone, with no certificate
 - `quinn-proto:src/tests/mod.rs` `server_alpn_unset` -- not ported: ALPN is fixed by the provider's policy, no end can offer another protocol, and the provider's own tests hold the refusal
 - `quinn-proto:src/tests/mod.rs` `server_can_send_3_inital_packets` -- not ported: its case is a server flight larger than three client Initials, which a handshake without a certificate cannot build
+- `quinn-proto:src/tests/mod.rs` `validate_then_reject_manually` -- not ported: `Endpoint::refuse` is not taken: the link accepts an attempt with a valid token and retries the rest
 - `quinn-proto:src/tests/mod.rs` `voluntary_ack_with_large_datagrams` -- not ported: RFC 9221's `DATAGRAM` frames are not taken
 - `quinn-proto:src/tests/mod.rs` `zero_length_cid` -- not ported: every connection ID is 16 bytes
 - `quinn-proto:src/tests/mod.rs` `zero_rtt_happypath` -- not ported: 0-RTT and resumption are not taken: the link's provider has no early data
@@ -384,7 +413,7 @@ changed`.
 - own -> `src/congestion/tests.rs`
 - `quinn-proto:src/connection/assembler.rs` -> `src/connection/assembler/mod.rs` -- its storage written anew, blocks of 4,096 bytes with arrival bitmaps bounded by the receive window, in place of a heap of chunks bounded by their count: it holds any arrangement of a stream's data within the window granted (REQ-QUIC-4)
 - `quinn-proto:src/connection/assembler.rs` -> `src/connection/assembler/tests.rs` -- the tests of defragmentation and of the count of chunks hold the same reads of the storage written anew, and atomos's own properties of any arrangement and of the memory bound join them: the assembler has no defragmentation, and its bound is the window (REQ-QUIC-4)
-- `quinn-proto:src/connection/cid_state.rs` -> `src/connection/cid_state.rs` -- tracing gone, an ordered set in place of `FxHashSet`: no log line is the caller's view, and the set holds only this endpoint's own few sequence numbers
+- `quinn-proto:src/connection/cid_state.rs` -> `src/connection/cid_state.rs` -- tracing gone, an ordered set in place of `FxHashSet`, the retirement of IDs by age gone: no log line is the caller's view, the set holds only this endpoint's own few sequence numbers, and no ID has a lifetime
 - own -> `src/connection/forged.rs`
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/handshake.rs` -- the handshake and its keys split out, a key the provider could not make ending the connection with INTERNAL_ERROR: the file is cut along its seams, and no panic is reachable (REQ-QUIC-8)
 - `quinn-proto:src/connection/mod.rs` -> `src/connection/migration.rs` -- migration and the connection IDs split out, a path challenge drawn from the system's random source: the file is cut along its seams, and randomness is `atomos-cryptography`'s

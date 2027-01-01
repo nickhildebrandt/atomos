@@ -166,9 +166,6 @@ pub struct Radii {
 }
 
 impl Radii {
-    /// Every corner square.
-    pub const SQUARE: Self = Self::uniform(0);
-
     /// Every corner of the radius `sixty_fourths`.
     #[must_use]
     pub const fn uniform(sixty_fourths: u32) -> Self {
@@ -434,7 +431,7 @@ mod tests {
         let outline = Outline::new(area, radii);
         assert_eq!((outline.area(), outline.radii()), (area, radii));
         assert_eq!(Outline::fitted(area, radii), Ok(outline));
-        assert_eq!(Radii::SQUARE, Radii::default());
+        assert_eq!(Radii::default(), Radii::uniform(0));
         assert_eq!(Radii::uniform(7).clockwise(), [7, 7, 7, 7]);
     }
 
@@ -476,7 +473,7 @@ mod tests {
         );
         assert_eq!(both.radii(), Radii::uniform(20 * 64));
         let empty = Outline::new(Area::new(5, 5, 5, 5).expect("ordered"), Radii::uniform(64));
-        assert_eq!(empty.radii(), Radii::SQUARE);
+        assert_eq!(empty.radii(), Radii::uniform(0));
         let widest = Outline::new(
             Area::new(i32::MIN, 0, i32::MAX, 1).expect("ordered"),
             Radii {

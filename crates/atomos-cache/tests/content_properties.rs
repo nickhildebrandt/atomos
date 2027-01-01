@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime};
 use atomos_cache::Store;
 use atomos_cache::collection::{Domain, Layout, Place, Policy};
 use atomos_cache::content::manifest::{Manifest, Part};
-use atomos_cache::content::outputs::{Action, Namespace, Output, Outputs, Plan, Standing, key};
+use atomos_cache::content::outputs::{Found, Key, Namespace, Output, Outputs, key};
 use atomos_cache::content::tree::{self, Reading, Times};
 use atomos_cache::content::{BLOBS, Contents, Digest, MANIFESTS};
 use atomos_cache::roots::{Anchor, Registration, Root, Roots};
@@ -110,20 +110,6 @@ fn keys(actions: &[Generated], made: &[[u8; 32]]) -> Vec<[u8; 32]> {
         .collect()
 }
 
-/// The plan of `actions`.
-fn plan_of(actions: &[Generated]) -> Plan {
-    Plan::new(
-        actions
-            .iter()
-            .map(|(own, inputs)| Action {
-                own: *own,
-                inputs: inputs.clone(),
-            })
-            .collect(),
-    )
-    .expect("every action after what it reads")
-}
-
 /// What a file of a generated tree is: its bytes and its mode.
 fn files() -> impl Strategy<Value = BTreeMap<&'static str, (Vec<u8>, u32)>> {
     btree_map(
@@ -180,24 +166,26 @@ proptest! {
     ) {
         // Any plan's shape -- a chain, a diamond, an action of several
         // inputs -- and any action edited into the same or other bytes:
-        // after the edited one is made again, an action is recorded
-        // exactly where nothing it depends on made other bytes, runs where
-        // it reads only recorded outputs, and waits otherwise (primitivesplan
-        // §4.3).
+        // after the edited one is made again, an action is keyed as before
+        // and found recorded exactly where nothing it depends on made other
+        // bytes, and one reading the edited action's other bytes alone is
+        // keyed anew and runs (primitivesplan §4.3).
         let directory = case_directory("plan");
         let index = Outputs::new(Store::open(directory.path()).expect("a store"));
         let took = Duration::from_secs(1);
         let first = keys(&actions, &made);
         for (at, digest) in made.iter().enumerate() {
             index
-                .record(Namespace::Local, &atomos_cache::content::outputs::Key(first[at]), &Output { digest: Digest(*digest), took })
+                .record(Namespace::Local, &Key(first[at]), &Output { digest: Digest(*digest), took })
                 .expect("recorded");
         }
-        let all_recorded = index.shallow(Namespace::Local, None, &plan_of(&actions)).expect("looked up");
-        let recorded = all_recorded
-            .iter()
-            .all(|standing| matches!(standing, Standing::Recorded { .. }));
-        prop_assert!(recorded, "a plan recorded whole restores nothing");
+        for (keyed, digest) in first.iter().zip(&made) {
+            prop_assert_eq!(
+                index.found(Namespace::Local, &Key(*keyed), None).expect("looked up"),
+                Found::Recorded(Output { digest: Digest(*digest), took }, Namespace::Local),
+                "a plan recorded whole restores nothing"
+            );
+        }
 
         let edited = edited.index(actions.len());
         let mut changed = actions.clone();
@@ -209,9 +197,8 @@ proptest! {
         }
         let again = keys(&changed, &remade);
         index
-            .record(Namespace::Local, &atomos_cache::content::outputs::Key(again[edited]), &Output { digest: Digest(remade[edited]), took })
+            .record(Namespace::Local, &Key(again[edited]), &Output { digest: Digest(remade[edited]), took })
             .expect("recorded");
-        let standings = index.shallow(Namespace::Local, None, &plan_of(&changed)).expect("looked up");
         // What depends on the edited action through other bytes: nothing
         // where it made the same.
         let mut affected = vec![false; actions.len()];
@@ -219,19 +206,19 @@ proptest! {
             affected[at] = !same
                 && changed[at].1.iter().any(|input| *input == edited || affected[*input]);
         }
-        for (at, standing) in standings.iter().enumerate() {
+        for (at, keyed) in again.iter().enumerate() {
             let reads_affected = changed[at].1.iter().any(|input| affected[*input]);
-            match standing {
-                Standing::Recorded { key, output } => {
-                    prop_assert!(!affected[at] || at == edited);
-                    prop_assert_eq!(output.digest, Digest(remade[at]));
-                    if at != edited {
-                        prop_assert_eq!(key.0, first[at], "a key after an equal output unchanged");
-                    }
+            let found = index.found(Namespace::Local, &Key(*keyed), None).expect("looked up");
+            if !affected[at] {
+                prop_assert_eq!(found, Found::Recorded(Output { digest: Digest(remade[at]), took }, Namespace::Local));
+                if at != edited {
+                    prop_assert_eq!(*keyed, first[at], "a key after an equal output unchanged");
                 }
-                Standing::Runs { .. } => prop_assert!(affected[at] && !reads_affected),
-                Standing::Waits => prop_assert!(affected[at] && reads_affected),
-                Standing::Unvouched { .. } => prop_assert!(false, "no release read"),
+            } else if !reads_affected {
+                // It reads other bytes of the edited action's and no other
+                // action made anew: keyed anew, it runs. One reading an
+                // action made anew is keyed only once that one has run.
+                prop_assert_eq!(found, Found::Unrecorded);
             }
         }
     }

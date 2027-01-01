@@ -78,8 +78,6 @@ pub mod tag {
     pub const HOST_UNIQ: u16 = 0x0103;
     /// AC-Cookie: the concentrator's value, echoed in the request.
     pub const AC_COOKIE: u16 = 0x0104;
-    /// Vendor-Specific.
-    pub const VENDOR_SPECIFIC: u16 = 0x0105;
     /// Relay-Session-Id: a relay's value, echoed in the request.
     pub const RELAY_SESSION_ID: u16 = 0x0110;
     /// PPP-Max-Payload: a PPP payload above 1492 bytes (RFC 4638).

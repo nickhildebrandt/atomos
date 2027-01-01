@@ -23,7 +23,7 @@ use atomos_resample::{Layout, Raster};
 use atomos_testkit::floats::within;
 use proptest::prelude::*;
 
-use common::{Boxes, Pixels, ample, drawn, filled, group, item, list, onto, request, rgb};
+use common::{Boxes, Pixels, ample, drawn, filled, group, item, list, onto, request, rgb, rgba};
 
 /// An item drawn by a test of tilings: one of each kind, placed by the
 /// numbers drawn.
@@ -43,7 +43,7 @@ fn any_item() -> impl Strategy<Value = Item> {
     (place, size, colour, 0_u8..7).prop_map(
         |((x, y), (width, height), (red, green, blue, alpha), kind)| {
             let rect = Rect::new(x, y, x + width, y + height);
-            let colour = rgb(red, green, blue).with_alpha(alpha);
+            let colour = rgba(red, green, blue, alpha);
             match kind {
                 0 => filled(rect, colour),
                 1 => item(
@@ -260,7 +260,7 @@ fn pages_of_different_lists_drawn_together_are_each_as_drawn_alone() {
     )]);
     let blue = list(vec![filled(
         Rect::new(-30.0, 40.75, 200.0, 610.0),
-        rgb(0.0, 0.0, 1.0).with_alpha(0.5),
+        rgba(0.0, 0.0, 1.0, 0.5),
     )]);
     let pages = [
         (&red, request(0, 0, 600, 400)),
@@ -284,10 +284,7 @@ fn pages_of_different_lists_drawn_together_are_each_as_drawn_alone() {
 #[test]
 fn the_same_list_and_region_are_the_same_pixels_on_every_run() {
     let list = list(vec![
-        filled(
-            Rect::new(3.3, 4.7, 400.1, 300.9),
-            rgb(0.2, 0.4, 0.6).with_alpha(0.7),
-        ),
+        filled(Rect::new(3.3, 4.7, 400.1, 300.9), rgba(0.2, 0.4, 0.6, 0.7)),
         item(
             Kind::Group(group(
                 vec![filled(

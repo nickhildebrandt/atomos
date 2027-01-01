@@ -333,7 +333,7 @@ mod tests {
 
     /// A 10 by 6 outline with square corners.
     fn outline() -> Outline {
-        Outline::new(Area::new(0, 0, 10, 6).expect("ordered"), Radii::SQUARE)
+        Outline::new(Area::new(0, 0, 10, 6).expect("ordered"), Radii::uniform(0))
     }
 
     /// Verifies: REQ-SCENE-1. Technique: boundary, partition. Oracle: specification.

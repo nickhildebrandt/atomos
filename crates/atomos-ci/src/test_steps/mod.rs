@@ -1258,7 +1258,8 @@ pub(crate) mod tests {
             "src_path":"/w/a/src/lib.rs"}],"metadata":null,"features":{}}],
             "workspace_members":["b 0.1.0","a 0.1.0"],"workspace_root":"/w",
             "target_directory":"/w/target"}"#;
-        let members = crate::deps::metadata::read_members(answer.as_bytes()).expect("read");
+        let members: crate::deps::metadata::Members =
+            atomos_json::from_slice(answer.as_bytes()).expect("read");
         assert_eq!(
             selection(&Scope::Every, &members),
             ["--workspace", "--lib", "--bins", "--tests"]
@@ -1361,7 +1362,8 @@ pub(crate) mod tests {
             "dependencies":[],"targets":[],"metadata":null,"features":{"other":[]}}],
             "workspace_members":["a 0.1.0","b 0.1.0"],"workspace_root":"/w",
             "target_directory":"/w/target"}"#;
-        let members = crate::deps::metadata::read_members(answer.as_bytes()).expect("read");
+        let members: crate::deps::metadata::Members =
+            atomos_json::from_slice(answer.as_bytes()).expect("read");
         assert_eq!(
             features(&members, &Scope::Every),
             [

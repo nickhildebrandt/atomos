@@ -278,19 +278,9 @@ impl<'a> Table<'a> {
 
     /// The names of its values, in order.
     pub fn values(&self) -> impl Iterator<Item = &str> {
-        self.names(Kind::Value)
-    }
-
-    /// The names of its tables, in order.
-    pub fn tables(&self) -> impl Iterator<Item = &str> {
-        self.names(Kind::Table)
-    }
-
-    /// The names of its items of `kind`, in order.
-    fn names(&self, kind: Kind) -> impl Iterator<Item = &str> {
         self.items
             .iter()
-            .filter(move |(_, item)| item.kind == kind)
+            .filter(|(_, item)| item.kind == Kind::Value)
             .map(|(name, _)| name.as_str())
     }
 }
@@ -392,7 +382,6 @@ pub(crate) mod tests {
         assert_eq!(table.value("/org/"), None);
         assert_eq!(table.value("/nothing"), None);
         assert!(table.table("/org/key").is_none());
-        assert_eq!(table.tables().count(), 0);
     }
 
     #[test]
@@ -415,7 +404,6 @@ pub(crate) mod tests {
         bytes[24 + 12 + 16..24 + 12 + 20].copy_from_slice(&root_start);
         bytes[24 + 12 + 20..24 + 12 + 24].copy_from_slice(&root_end);
         let table = read(&bytes).expect("a file");
-        assert_eq!(table.tables().collect::<Vec<_>>(), [".locks"]);
         let nested = table.table(".locks").expect("there").expect("a table");
         assert!(nested.table(".locks").expect("there").is_ok());
         assert!(table.value(".locks").is_none());
@@ -572,10 +560,7 @@ pub(crate) mod tests {
             signed.extend_from_slice(&bytes);
             for candidate in [&bytes, &signed] {
                 if let Ok(table) = read(candidate) {
-                    let names: Vec<String> = table.tables().map(str::to_owned).collect();
-                    for name in names {
-                        let _ = table.table(&name);
-                    }
+                    let _ = table.table(".locks");
                     for name in table.values() {
                         let _ = table.value(name);
                     }

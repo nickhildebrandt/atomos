@@ -613,10 +613,10 @@ anew.
 **Early cutoff.** What follows an action is keyed by the digests of its
 inputs' outputs, never by their keys: an input made again into the same
 bytes leaves every key after it as it was, and nothing after it runs.
-**Shallow lookups**: the index answers what a build would do without
-restoring anything -- each action's key from the recorded outputs of the
-actions before it, in the plan's order; where the image, the UKI and the
-tests are all recorded, nothing moves.
+**Shallow lookups** -- what a build would do without restoring anything,
+each action's key from the recorded outputs of the actions before it --
+come with the steps in the output index (roadmap M15.78), which brings
+back their code from the patch it names.
 
 **Namespaces, and whom a reader trusts.** Bytes are content-addressed and
 held to their digests on every read; the mapping from a key to an output

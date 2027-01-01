@@ -72,26 +72,6 @@ impl Face {
         }
     }
 
-    /// The SHA-256 of [`Face::program`] as the release publishes the file,
-    /// in lower-case hexadecimal: what the file is pinned by.
-    #[must_use]
-    pub const fn digest(self) -> &'static str {
-        match self {
-            Self::SansRegular => "76d04c18ea243f426b7de1f3ad208e927008f961dc5945e5aad352d0dfde8ee8",
-            Self::SansBold => "788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173",
-            Self::MonoRegular => "f2b83c763e8afd21709333370bed4774337fae82267937e2b5aea7e2fbd922c1",
-        }
-    }
-
-    /// The family the face belongs to, as its name table says it.
-    #[must_use]
-    pub const fn family(self) -> &'static str {
-        match self {
-            Self::SansRegular | Self::SansBold => "Liberation Sans",
-            Self::MonoRegular => "Liberation Mono",
-        }
-    }
-
     /// The face's weight, as CSS names a weight: 400 regular, 700 bold.
     #[must_use]
     pub const fn weight(self) -> u16 {

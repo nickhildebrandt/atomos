@@ -70,7 +70,10 @@ fn feels_like_is_shown_only_where_it_reads_otherwise() {
 
 /// A speed in kilometres per hour, as libgweather's message writes it.
 fn speed(value: &str) -> Text {
-    Text::libgweather(text::KILOMETRES_PER_HOUR, vec![Text::literal(value)])
+    Text::libgweather(
+        text::KILOMETRES_PER_HOUR,
+        vec![Text::Literal(value.to_owned())],
+    )
 }
 
 #[test]
@@ -99,7 +102,10 @@ fn the_wind_says_the_parts_met_gives() {
     assert_eq!(
         Text::with(
             text::WIND_FROM,
-            vec![Text::literal("3.6 km/h"), Text::literal("southwest")]
+            vec![
+                Text::Literal("3.6 km/h".to_owned()),
+                Text::Literal("southwest".to_owned())
+            ]
         )
         .to_string(),
         "3.6 km/h, from the southwest"

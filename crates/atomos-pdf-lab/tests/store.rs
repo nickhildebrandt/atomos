@@ -517,7 +517,6 @@ fn a_laid_store_names_the_lay_for_a_file_not_there_and_refuses_one_damaged() {
     }
     let directory = directory();
     let laid = Laid::named(Some(directory.path().as_os_str().to_owned())).expect("named");
-    assert_eq!(laid.root(), directory.path());
     let one = entry("s/one.pdf", b"%PDF-one", "https://e.org/one.pdf", None);
     let unlaid = laid.read(&one);
     assert!(

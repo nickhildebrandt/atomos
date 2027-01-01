@@ -8,9 +8,9 @@
 //! negotiate (RFC 9000 section 10.1); a peer's frames and packets that break
 //! RFC 9000 and RFC 9001, each written and protected as that peer would send
 //! it; the handshake's packets from elsewhere or out of turn; the keys and
-//! their limits; migration; loss recovery and transmission; and the local
-//! connection IDs' lifetimes. The end-to-end tests that need no more than an
-//! application sees are the crate's (`crate::tests`).
+//! their limits; migration; loss recovery and transmission; and the peer's
+//! retirement of the local connection IDs. The end-to-end tests that need no
+//! more than an application sees are the crate's (`crate::tests`).
 
 mod idle_timeout {
     use crate::{VarInt, connection::negotiate_max_idle_timeout};
@@ -491,8 +491,7 @@ mod frames {
     #[test]
     fn a_connection_id_already_retired_is_retired_again() {
         let (mut pair, client, server) = connected();
-        let now = pair.time;
-        pair.server_connection(server).rotate_local_cid(1, now);
+        pair.server_connection(server).rotate_local_cid(1);
         pair.drive();
         let retired = pair
             .client_connection(client)
@@ -1777,16 +1776,16 @@ mod migration {
 /// persistent congestion, the probe that breaks an amplification deadlock,
 /// the amplification limit, and pacing.
 mod recovery {
-    use std::{mem, sync::Arc};
+    use std::mem;
 
     use super::support::{coalesced, connected, deliver, frame, packet, server_answered, take_in};
     use crate::{
-        ConnectionHandle, Dir, Duration, TransportConfig,
+        ConnectionHandle, Dir, Duration,
         connection::timer::Timer,
         frame::{self, EcnCounts, FrameType},
         packet::SpaceId,
         range_set::ArrayRangeSet,
-        tests::pair::{Pair, client_config, stream_chunks},
+        tests::pair::{Pair, stream_chunks},
     };
 
     /// An acknowledgement of `numbers`, with `ecn`'s counts where given.
@@ -2001,38 +2000,6 @@ mod recovery {
         pair.finish_connect(client, server);
     }
 
-    /// Verifies: REQ-QUIC-6. Technique: example. Oracle: specification.
-    ///
-    /// A client that pads its datagrams to the MTU counts a padded
-    /// acknowledgement in flight, but times its probe from its last
-    /// ack-eliciting packet alone (RFC 9002 section 6.2.1): here its
-    /// Handshake Finished.
-    #[test]
-    fn a_padded_acknowledgement_is_in_flight_but_times_no_probe() {
-        let mut transport = TransportConfig::default();
-        transport.pad_to_mtu(true);
-        let mut config = client_config();
-        config.transport_config(Arc::new(transport));
-        let mut pair = Pair::default();
-        let client = pair.begin_connect(config);
-        pair.drive_client();
-        pair.drive_server();
-        let server = pair.server.assert_accept();
-        let now = pair.time;
-        take_in(&mut pair.client, now, pair.server.address);
-        let connection = pair.client_connection(client);
-        let finished = connection.spaces[SpaceId::Handshake]
-            .time_of_last_ack_eliciting_packet
-            .expect("the Finished is in flight");
-        assert_eq!(
-            connection.timers.get(Timer::LossDetection),
-            Some(finished + connection.path.rtt.pto_base())
-        );
-        assert!(connection.spaces[SpaceId::Data].has_in_flight());
-        pair.drive();
-        pair.finish_connect(client, server);
-    }
-
     /// Verifies: REQ-QUIC-6. Technique: scenario. Oracle: specification.
     ///
     /// RFC 9002 section 7.7: a sender whose congestion window outgrew a
@@ -2070,8 +2037,8 @@ mod recovery {
 }
 
 /// A connection's own state and what the application asks of it: a second
-/// close, the limits it changes, its description, the credit a stopped
-/// stream gives back, and a closed connection asking for no more IDs.
+/// close, the limits it changes, its description, and the credit a stopped
+/// stream gives back.
 mod state {
     use std::{iter, sync::Arc};
 
@@ -2079,12 +2046,9 @@ mod state {
 
     use super::support::{connected, lost, var};
     use crate::{
-        ConnectionEvent, ConnectionId, Dir, Duration, Endpoint, Lost, TransportConfig, VarInt,
-        connection::timer::Timer,
+        Dir, Lost, TransportConfig, VarInt,
         packet::SpaceId,
-        shared::{ConnectionEventInner, EndpointEventInner, IssuedCid},
         tests::pair::{Pair, endpoint_config, server_config, stream_chunks},
-        token::ResetToken,
     };
 
     /// Verifies: REQ-QUIC-5. Technique: state-transition. Oracle: specification.
@@ -2224,49 +2188,6 @@ mod state {
         );
     }
 
-    /// Verifies: REQ-QUIC-5, REQ-QUIC-7. Technique: state-transition. Oracle: specification.
-    ///
-    /// A closed connection whose issued ID runs out of its lifetime asks
-    /// its endpoint for no new IDs: it issues none any more.
-    #[test]
-    fn a_closed_connection_asks_for_no_new_ids_when_one_runs_out() {
-        let mut server_endpoint = endpoint_config();
-        server_endpoint.cid_lifetime(Some(Duration::from_secs(1)));
-        let server = Endpoint::new(
-            Arc::new(server_endpoint),
-            Some(Arc::new(server_config())),
-            true,
-        )
-        .expect("the server endpoint is made");
-        let client = Endpoint::new(Arc::new(endpoint_config()), None, true)
-            .expect("the client endpoint is made");
-        let mut pair = Pair::new_from_endpoint(client, server);
-        let (_, server) = pair.connect();
-        let now = pair.time;
-        let connection = pair.server_connection(server);
-        connection.close(now, VarInt(0), Bytes::new());
-        while connection.poll_endpoint_events().is_some() {}
-
-        // IDs the endpoint issued as the connection closed.
-        let issued = IssuedCid {
-            sequence: 9,
-            id: ConnectionId::new(&[9; 16]),
-            reset_token: ResetToken::from([9; 16]),
-        };
-        connection.handle_event(ConnectionEvent(ConnectionEventInner::NewIdentifiers(
-            vec![issued],
-            now,
-        )));
-        let due = connection
-            .timers
-            .get(Timer::PushNewCid)
-            .expect("the IDs' lifetime is timed");
-        connection.handle_timeout(due);
-        let asked = iter::from_fn(|| connection.poll_endpoint_events())
-            .any(|event| matches!(event.0, EndpointEventInner::NeedIdentifiers(..)));
-        assert!(!asked);
-    }
-
     /// Verifies: REQ-QUIC-8. Technique: example. Oracle: specification.
     ///
     /// A connection describes itself by its handshake ID alone: none of its
@@ -2283,66 +2204,10 @@ mod state {
     }
 }
 
-/// The local connection IDs' state (RFC 9000 section 5.1): their
-/// lifetimes, the retire-prior-to value that asks the peer to retire them,
-/// and the peer's retirements.
+/// The local connection IDs' state (RFC 9000 section 5.1): the peer's
+/// retirements.
 mod cid_state {
-    use crate::{
-        ConnectionId, Duration, Instant, TransportErrorCode, connection::cid_state::CidState,
-        shared::IssuedCid, token::ResetToken,
-    };
-
-    /// The ID of sequence number `sequence`.
-    fn issued(sequence: u64) -> IssuedCid {
-        IssuedCid {
-            sequence,
-            id: ConnectionId::new(&[1; 16]),
-            reset_token: ResetToken::from([1; 16]),
-        }
-    }
-
-    /// Verifies: REQ-QUIC-7. Technique: boundary. Oracle: specification.
-    ///
-    /// An ID's lifetime past what the clock holds never runs out.
-    #[test]
-    fn a_lifetime_past_the_clocks_reach_never_runs_out() {
-        let mut state = CidState::new(16, Some(Duration::MAX), Instant::now(), 2);
-        assert_eq!(state.next_timeout(), None);
-    }
-
-    /// Verifies: REQ-QUIC-7. Technique: state-transition. Oracle: specification.
-    ///
-    /// IDs issued together run out together, later ones later; retire-prior-to
-    /// moves past those that ran out only once the peer retired every one it
-    /// was asked to before (RFC 9000 section 5.1.2), and an empty issue
-    /// changes nothing.
-    #[test]
-    fn retire_prior_to_moves_on_only_once_the_peer_retired_what_it_was_asked_to() {
-        let start = Instant::now();
-        let lifetime = Duration::from_secs(10);
-        let mut state = CidState::new(16, Some(lifetime), start, 2);
-        state.new_cids(&[], start);
-        assert_eq!(state.next_timeout(), Some(start + lifetime));
-        let later = start + Duration::from_secs(1);
-        state.new_cids(&[issued(2), issued(3)], later);
-        assert_eq!(state.next_timeout(), Some(start + lifetime));
-
-        // The handshake's IDs, 0 and 1, run out: the peer is asked to
-        // retire them.
-        assert!(state.on_cid_timeout());
-        assert_eq!(state.retire_prior_to(), 2);
-        assert_eq!(state.next_timeout(), Some(later + lifetime));
-        // 2 and 3 run out before the peer retired 0 and 1: nothing moves.
-        assert!(!state.on_cid_timeout());
-        assert_eq!(state.retire_prior_to(), 2);
-
-        assert_eq!(state.on_cid_retirement(0, 8), Ok(true));
-        assert_eq!(state.on_cid_retirement(1, 8), Ok(true));
-        // Nothing more runs out; the last asked for was retired.
-        assert!(!state.on_cid_timeout());
-        assert_eq!(state.retire_prior_to(), 2);
-        assert_eq!(state.next_timeout(), None);
-    }
+    use crate::{TransportErrorCode, connection::cid_state::CidState};
 
     /// Verifies: REQ-QUIC-1, REQ-QUIC-7. Technique: boundary. Oracle: specification.
     ///
@@ -2351,7 +2216,7 @@ mod cid_state {
     /// and a new ID may be issued where fewer than the limit are active.
     #[test]
     fn retiring_one_past_the_last_issued_id_is_a_protocol_violation() {
-        let mut state = CidState::new(16, None, Instant::now(), 3);
+        let mut state = CidState::new(16, 3);
         assert_eq!(
             state.on_cid_retirement(3, 3).map_err(|error| error.code),
             Err(TransportErrorCode::PROTOCOL_VIOLATION)

@@ -594,12 +594,6 @@ impl Laid {
             .ok_or(Error::Unnamed)
     }
 
-    /// Where it is.
-    #[must_use]
-    pub fn root(&self) -> &Path {
-        &self.store.root
-    }
-
     /// `entry`'s bytes as they were laid, held to its size and digest.
     ///
     /// # Errors

@@ -74,7 +74,8 @@ mod tests {
                     let need = match shape.kind {
                         GroupKind::Replicas => Need::Replicas {
                             minimum_capacity: Proportion::thousandths(share)
-                                .unwrap_or(Proportion::WHOLE),
+                                .or(Proportion::thousandths(1000))
+                                .expect("none past the whole"),
                         },
                         GroupKind::DatabaseCluster => Need::DatabaseCluster,
                         GroupKind::ObjectStore => Need::ObjectStore,

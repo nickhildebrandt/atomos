@@ -110,8 +110,9 @@ mod streams {
     /// Verifies: REQ-QUIC-2. Technique: scenario. Oracle: specification.
     ///
     /// A unidirectional stream written and finished reaches the server whole,
-    /// its end after it; the client is told it finished, and no end keeps a
-    /// sending stream.
+    /// its end after it, and the client is told it finished. Adapted: without
+    /// upstream's count of the streams that may hold data not acknowledged,
+    /// which is not taken.
     #[test]
     fn a_finished_unidirectional_stream_delivers_its_data_and_reports_finished_to_the_sender() {
         let mut pair = Pair::default();
@@ -123,7 +124,6 @@ mod streams {
         pair.client_send(client_handle, stream)
             .write(MESSAGE)
             .expect("the stream takes the write");
-        assert_eq!(pair.client_streams(client_handle).send_streams(), 1);
         pair.client_send(client_handle, stream)
             .finish()
             .expect("the stream finishes");
@@ -134,14 +134,11 @@ mod streams {
             stream,
         );
         assert!(pair.client_connection(client_handle).poll().is_none());
-        assert_eq!(pair.client_streams(client_handle).send_streams(), 0);
-        assert_eq!(pair.server_streams(server_handle).send_streams(), 0);
         assert_opened(
             pair.server_connection(server_handle).poll().as_ref(),
             Dir::Uni,
         );
         // A stream that only receives is told no `Finished`.
-        assert_eq!(pair.server_streams(server_handle).send_streams(), 0);
         assert_eq!(
             pair.server_streams(server_handle).accept(Dir::Uni),
             Some(stream)
@@ -432,27 +429,29 @@ mod streams {
     /// Verifies: REQ-QUIC-3. Technique: partition. Oracle: specification.
     ///
     /// Running out of the sender's own send window is no limit of the peer's,
-    /// and sends no `DATA_BLOCKED`.
+    /// and sends no `DATA_BLOCKED`. Adapted: the window is the server's, set
+    /// in its transport configuration, where upstream set the client
+    /// connection's after the handshake.
     #[test]
     fn running_out_of_the_local_send_window_sends_no_data_blocked_frame() {
-        let mut pair = Pair::default();
-        let (client_handle, _) = pair.connect();
-        pair.client_connection(client_handle).set_send_window(5);
+        let (mut pair, _, server_handle) = connected_where(|transport| {
+            transport.send_window(5);
+        });
         let stream = pair
-            .client_streams(client_handle)
+            .server_streams(server_handle)
             .open(Dir::Uni)
             .expect("a stream opens");
         assert_eq!(
-            pair.client_send(client_handle, stream).write(b"0123456789"),
+            pair.server_send(server_handle, stream).write(b"0123456789"),
             Ok(5)
         );
         assert_eq!(
-            pair.client_send(client_handle, stream).write(b"x"),
+            pair.server_send(server_handle, stream).write(b"x"),
             Err(Unwritten::Blocked)
         );
         pair.drive();
         assert_eq!(
-            pair.client_connection(client_handle)
+            pair.server_connection(server_handle)
                 .stats()
                 .frame_tx
                 .data_blocked,
@@ -646,16 +645,16 @@ mod streams {
     ///
     /// `STOP_SENDING` on a bidirectional stream the client never wrote to opens
     /// it at the server, whose writes then fail with the client's code.
+    /// Adapted: without upstream's count of the streams that may hold data not
+    /// acknowledged, which is not taken.
     #[test]
     fn stop_sending_on_an_unused_bidirectional_stream_opens_it_at_the_peer_and_stops_its_writes() {
         let mut pair = Pair::default();
         let (client_handle, server_handle) = pair.connect();
-        assert_eq!(pair.client_streams(client_handle).send_streams(), 0);
         let stream = pair
             .client_streams(client_handle)
             .open(Dir::Bi)
             .expect("a stream opens");
-        assert_eq!(pair.client_streams(client_handle).send_streams(), 1);
         pair.client_receive(client_handle, stream)
             .stop(ERROR)
             .expect("the stream stops");
@@ -665,12 +664,10 @@ mod streams {
             pair.server_connection(server_handle).poll().as_ref(),
             Dir::Bi,
         );
-        assert_eq!(pair.server_streams(server_handle).send_streams(), 0);
         assert_eq!(
             pair.server_streams(server_handle).accept(Dir::Bi),
             Some(stream)
         );
-        assert_eq!(pair.server_streams(server_handle).send_streams(), 1);
         let mut receiving = pair.server_receive(server_handle, stream);
         let mut chunks = receiving.read(false).expect("the stream is readable");
         assert_eq!(chunks.next(usize::MAX), Err(Unread::Blocked));
@@ -1357,7 +1354,8 @@ mod mtu {
     /// Verifies: REQ-QUIC-15. Technique: boundary. Oracle: specification.
     ///
     /// A loss probe filled with stream data is no larger than the least MTU,
-    /// where the initial MTU is larger.
+    /// where the initial MTU is larger. Adapted: the `PING` before the probe
+    /// is not padded to the MTU, padding to the MTU not being taken.
     #[test]
     fn application_loss_probes_are_no_larger_than_the_minimum_mtu() {
         const MIN_MTU: u16 = 1280;
@@ -1366,8 +1364,7 @@ mod mtu {
         transport
             .initial_mtu(MTU)
             .min_mtu(MIN_MTU)
-            .mtu_discovery_config(None)
-            .pad_to_mtu(true);
+            .mtu_discovery_config(None);
         let mut config = client_config();
         config.transport_config(Arc::new(transport));
         let mut pair = Pair::default();
@@ -1377,7 +1374,6 @@ mod mtu {
         let (now, server_address) = (pair.time, pair.server.address);
         pair.client.drive(now, server_address);
         assert_eq!(pair.client.outbound.len(), 1);
-        assert_eq!(pair.client.outbound[0].0.size, usize::from(MTU));
         pair.client.outbound.clear();
 
         // The probe is filled with stream data, so that the least MTU is what
@@ -1457,60 +1453,6 @@ mod mtu {
         pair.drive();
         let server_handle = pair.server.assert_accept();
         pair.finish_connect(client_handle, server_handle);
-    }
-
-    /// Verifies: REQ-QUIC-15. Technique: partition. Oracle: specification.
-    ///
-    /// With `pad_to_mtu`, a write too large for one packet leaves in two,
-    /// each padded to the MTU, in one segmentation offload batch.
-    #[test]
-    fn with_pad_to_mtu_every_datagram_is_padded_to_the_mtu() {
-        const MTU: u16 = 1333;
-        const WRITE: usize = 1400;
-        let mut config = client_config();
-        config.transport_config(Arc::new(TransportConfig {
-            initial_mtu: MTU,
-            mtu_discovery_config: None,
-            pad_to_mtu: true,
-            ..TransportConfig::default()
-        }));
-        let mut pair = Pair::default();
-        let (client_handle, server_handle) = pair.connect_with(config);
-        let before = pair.client_connection(client_handle).stats().udp_tx.ios;
-        pair.server.capture_inbound_packets = true;
-
-        let stream = pair
-            .client_streams(client_handle)
-            .open(Dir::Uni)
-            .expect("a stream opens");
-        pair.client_send(client_handle, stream)
-            .write(&[0; WRITE])
-            .expect("the stream takes the write");
-        let (now, server_address) = (pair.time, pair.server.address);
-        pair.client.drive(now, server_address);
-        assert_eq!(pair.client.outbound.len(), 2);
-        for (transmit, data) in &pair.client.outbound {
-            assert_eq!(transmit.size, usize::from(MTU));
-            assert_eq!(data.len(), usize::from(MTU));
-        }
-        pair.drive_client();
-        assert_eq!(pair.server.inbound.len(), 2);
-        for (_, _, data) in &pair.server.inbound {
-            assert_eq!(data.len(), usize::from(MTU));
-        }
-        pair.drive();
-
-        assert_eq!(
-            pair.client_connection(client_handle).stats().udp_tx.ios - before,
-            1
-        );
-        assert_eq!(
-            pair.server_connection(server_handle)
-                .stats()
-                .frame_rx
-                .stream,
-            2
-        );
     }
 }
 
@@ -1863,9 +1805,8 @@ mod endpoint_state {
         assert!(pair.client.handle_event(client_handle, drained()).is_none());
         assert_eq!(pair.client.known_connections(), 0);
 
-        let now = pair.time;
-        let asked = EndpointEvent(EndpointEventInner::NeedIdentifiers(now, 3));
-        let Some(ConnectionEvent(ConnectionEventInner::NewIdentifiers(ids, _))) =
+        let asked = EndpointEvent(EndpointEventInner::NeedIdentifiers(3));
+        let Some(ConnectionEvent(ConnectionEventInner::NewIdentifiers(ids))) =
             pair.client.handle_event(client_handle, asked)
         else {
             panic!("identifiers asked for are answered");
@@ -2164,7 +2105,7 @@ mod endpoint_state {
             .expect_err("an attempt is retried once");
         assert_eq!(
             refused.to_string(),
-            "the attempt answers a Retry already, and a server sends one Retry at most; accept or refuse it"
+            "the attempt answers a Retry already, and a server sends one Retry at most; accept it"
         );
         let Unretried::Retried(incoming) = refused else {
             panic!("the attempt that answers a Retry is handed back");

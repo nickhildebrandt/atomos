@@ -117,14 +117,12 @@ pub struct Signature {
     pub signature: String,
 }
 
-/// One record of a changeset: its id, its moment, its attachment where it
-/// has one, and the record whole.
+/// One record of a changeset: its id, its attachment where it has one,
+/// and the record whole.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
     /// Its id.
     id: String,
-    /// Its moment, in milliseconds since 1970.
-    last_modified: u64,
     /// The file it names, where it names one.
     attachment: Option<Attachment>,
     /// The record whole, as it was read.
@@ -213,12 +211,6 @@ impl Record {
     #[must_use]
     pub fn id(&self) -> &str {
         &self.id
-    }
-
-    /// Its moment, in milliseconds since 1970.
-    #[must_use]
-    pub fn last_modified(&self) -> u64 {
-        self.last_modified
     }
 
     /// The file it names, where it names one.
@@ -349,7 +341,8 @@ pub fn read(bytes: &[u8]) -> Result<Changeset, Unread> {
         if !ids.insert(id.clone()) {
             return Err(Unread::Twice { id, pointer });
         }
-        let last_modified = count(
+        // Its moment: held to a count, and kept only in the record whole.
+        count(
             record.get("last_modified"),
             &format!("{pointer}/last_modified"),
         )?;
@@ -359,7 +352,6 @@ pub fn read(bytes: &[u8]) -> Result<Changeset, Unread> {
         };
         records.push(Record {
             id,
-            last_modified,
             attachment,
             members: record.clone(),
         });
