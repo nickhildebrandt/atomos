@@ -1733,6 +1733,7 @@ dependencies = [
 name = "atomos-gettext"
 version = "0.1.0"
 dependencies = [
+ "atomos-tsv",
  "thiserror",
 ]
 
