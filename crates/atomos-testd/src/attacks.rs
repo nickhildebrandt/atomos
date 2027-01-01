@@ -18,7 +18,10 @@
 //! (measurement 0491). The daemon's own lines reach the console all the
 //! same, by its unit's stream.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use atomos_monotonic::{Monotonic, Now as _};
+use atomos_systemd_client::manager;
 
 use crate::answer::{self, Answer, Asking};
 use crate::claim::Claim;
@@ -68,6 +71,21 @@ pub(crate) struct Before {
 /// How a program is run for the round, within a time: whether it ended
 /// well, and what it printed where it did -- what it said, where not.
 pub(crate) type Runner = fn(&[&str], Duration) -> Result<(bool, String), String>;
+
+/// Whether k3s's run whose main process is the one of this ID ended within
+/// a time, as it ends: why not, where that could not be read.
+type RunEnded = fn(u32, Duration) -> Result<bool, String>;
+
+/// What the round asks of the machine, or of a test's stand-in for it.
+#[derive(Clone, Copy)]
+struct Machine {
+    /// What runs systemd's and k3s's programs.
+    run: Runner,
+    /// Waits for a run of k3s's to end.
+    run_ended: RunEnded,
+    /// The time now, by the clock the waits are bounded on.
+    now: fn() -> Instant,
+}
 
 /// The groups of an attack's units under `root` that still hold a process,
 /// by name, in order: each a slice's child or its child's -- the depths the
@@ -158,6 +176,12 @@ fn on_the_machine(argv: &[&str], patience: Duration) -> Result<(bool, String), S
         .map_err(String::from)
 }
 
+/// The machine's own: k3s's run waited for on its manager's private socket,
+/// which says its end as it ends ([`crate::units::run_ended`]).
+fn k3s_ended(main: u32, within: Duration) -> Result<bool, String> {
+    crate::units::run_ended(manager::PRIVATE_SOCKET, (K3S, main), within)
+}
+
 /// The start's claims as the round asks them: an attack once the machine
 /// is back as it was before the round's first, every other claim as it is.
 pub(crate) struct Round {
@@ -170,8 +194,8 @@ pub(crate) struct Round {
     /// wait, not one an attack -- each up to minutes, which would outlast
     /// what the harness waits for the round's summary.
     gone: std::cell::RefCell<Option<String>>,
-    /// What runs systemd's and k3s's programs.
-    run: Runner,
+    /// What it asks of the machine.
+    machine: Machine,
     /// The folder of the machine's control groups, where the attack's
     /// units that still hold a process are read ([`outlived_in`]):
     /// [`GROUPS`], or a test's.
@@ -188,20 +212,28 @@ impl Round {
     /// A round none of whose attacks was made yet, on the machine.
     pub(crate) fn begun() -> Self {
         Self::run_by(
-            on_the_machine,
+            Machine {
+                run: on_the_machine,
+                run_ended: k3s_ended,
+                now: || Monotonic.now(),
+            },
             std::path::PathBuf::from(GROUPS),
             std::path::PathBuf::from("/"),
         )
     }
 
-    /// A round none of whose attacks was made yet, its programs run by
-    /// `run`, the attack's units outliving it read under `groups` and its
+    /// A round none of whose attacks was made yet, asked of `machine`,
+    /// the attack's units outliving it read under `groups` and its
     /// drop-in of journald's laid under `root`.
-    const fn run_by(run: Runner, groups: std::path::PathBuf, root: std::path::PathBuf) -> Self {
+    const fn run_by(
+        machine: Machine,
+        groups: std::path::PathBuf,
+        root: std::path::PathBuf,
+    ) -> Self {
         Self {
             before: std::cell::OnceCell::new(),
             gone: std::cell::RefCell::new(None),
-            run,
+            machine,
             groups,
             root,
             off_the_console: std::cell::OnceCell::new(),
@@ -314,16 +346,13 @@ impl Round {
                 ));
             }
         };
+        let waiting = (self.machine.now)();
         if let Err(why) = self.back(before) {
             *self.gone.borrow_mut() = Some(format!(
                 "the machine has not been back as it was before the attack round since before {}",
                 claim.id
             ));
-            return Answer::Failed(format!(
-                "not made: the machine was not back as it was before the attack round within \
-                 {} s: {why}",
-                BACK_WITHIN.as_secs()
-            ));
+            return Answer::Failed(format!("not made: {}: {why}", self.not_back(waiting, "")));
         }
         let answered = ask(claim);
         let outlived = match outlived_in(&self.groups) {
@@ -343,6 +372,7 @@ impl Round {
                 _ => outlived,
             });
         }
+        let waiting = (self.machine.now)();
         match self.back(before) {
             Ok(()) => answered,
             Err(why) => {
@@ -350,11 +380,7 @@ impl Round {
                     "the machine has not been back as it was before the attack round since {}",
                     claim.id
                 ));
-                let not_back = format!(
-                    "the machine was not back as it was before the attack round within {} s \
-                     after the attack: {why}",
-                    BACK_WITHIN.as_secs()
-                );
+                let not_back = format!("{}: {why}", self.not_back(waiting, " after the attack"));
                 // Its own failure first, failed as it failed.
                 if answered.fails() {
                     answered.reworded(|own| format!("{own}; and {not_back}"))
@@ -405,50 +431,103 @@ impl Round {
         })
     }
 
-    /// Whether the machine is back as it was `before`: each unit that ran
-    /// running again -- started where it is not, `systemctl start`
-    /// returning once its job is done, as systemd says it -- and k3s, where
-    /// it ran, ready: the machine's own node said ready by its API, which
-    /// `kubectl wait` watches.
+    /// That the machine was not back, waited for since `waiting`, which is
+    /// `when`: the time it was really waited for, beside the one it is
+    /// given at most.
+    fn not_back(&self, waiting: Instant, when: &str) -> String {
+        format!(
+            "the machine, waited for {} s of {} s at most{when}, was not back as it was before \
+             the attack round",
+            (self.machine.now)()
+                .saturating_duration_since(waiting)
+                .as_secs(),
+            BACK_WITHIN.as_secs()
+        )
+    }
+
+    /// Whether the machine is back as it was `before`, within
+    /// [`BACK_WITHIN`]: each unit that ran running again -- started where it
+    /// is not, `systemctl start` returning once its job is done, as systemd
+    /// says it -- and k3s, where it ran, ready: the machine's own node said
+    /// ready by its API, which `kubectl wait` watches.
+    ///
+    /// A k3s that an attack refused a thread ends only after the attack
+    /// did, so that systemd still counts it as running at the start, and
+    /// its API resets or refuses the question, which ends `kubectl wait` at
+    /// once. systemd had counted it started, its API answering: one that no
+    /// longer does is on its way down. Its run's end is waited for then, as
+    /// the manager says it, and the units are started and asked again --
+    /// for as long as the time holds: each is given what is left of it.
     fn back(&self, before: &Before) -> Result<(), String> {
         if before.units.is_empty() {
             return Ok(());
         }
-        let mut argv = vec!["systemctl", "start"];
-        argv.extend(before.units.iter().map(String::as_str));
-        self.said(&argv, BACK_WITHIN)
-            .map_err(|why| format!("the workload's units did not start again: {why}"))?;
-        if before.units.iter().any(|unit| unit == K3S) {
-            // Its own node, by the name k3s gives it, the machine's: another
-            // member paused or on its way back is no business of this one's.
-            // k3s lowers a name's capitals; a machine's name holds none
-            // (S-NAME-1, atomos-config's
-            // `machine_names_that_cannot_work_are_rejected`), and a hostname
-            // of its own is refused.
-            let named = self.said(&["uname", "-n"], SAID_WITHIN)?;
-            let node = format!("node/{}", named.trim());
-            let bound = format!("--timeout={}s", BACK_WITHIN.as_secs());
-            self.said(
-                &[
-                    "/usr/bin/k3s",
-                    "kubectl",
-                    KUBECONFIG,
-                    "wait",
-                    "--for=condition=Ready",
-                    &node,
-                    &bound,
-                ],
-                BACK_WITHIN,
-            )
-            .map_err(|why| format!("k3s did not answer ready again: {why}"))?;
+        let deadline = (self.machine.now)() + BACK_WITHIN;
+        let left = || deadline.saturating_duration_since((self.machine.now)());
+        let mut start = vec!["systemctl", "start"];
+        start.extend(before.units.iter().map(String::as_str));
+        loop {
+            self.said(&start, left())
+                .map_err(|why| format!("the workload's units did not start again: {why}"))?;
+            if !before.units.iter().any(|unit| unit == K3S) {
+                return Ok(());
+            }
+            let main = self.said(
+                &["systemctl", "show", "--property=MainPID", "--value", K3S],
+                SAID_WITHIN.min(left()),
+            )?;
+            let main: u32 = main
+                .trim()
+                .parse()
+                .map_err(|_| format!("k3s's main process is {main:?}"))?;
+            let Err(why) = self.ready(&left) else {
+                return Ok(());
+            };
+            let why = format!("k3s did not answer ready again: {why}");
+            match (self.machine.run_ended)(main, left()) {
+                Ok(true) if !left().is_zero() => {}
+                Ok(_) => return Err(why),
+                Err(unread) => {
+                    return Err(format!(
+                        "{why}; and whether that k3s ended could not be read: {unread}"
+                    ));
+                }
+            }
         }
-        Ok(())
+    }
+
+    /// Whether k3s says the machine's own node ready within what is `left`, by
+    /// the name k3s gives it, the machine's: another member paused or on
+    /// its way back is no business of this one's. k3s lowers a name's
+    /// capitals; a machine's name holds none (S-NAME-1, atomos-config's
+    /// `machine_names_that_cannot_work_are_rejected`), and a hostname of
+    /// its own is refused.
+    fn ready(&self, left: &dyn Fn() -> Duration) -> Result<(), String> {
+        let named = self.said(&["uname", "-n"], SAID_WITHIN.min(left()))?;
+        let within = left();
+        let node = format!("node/{}", named.trim());
+        // Whole seconds, as `kubectl` counts them, rounded up: nought asks
+        // once and waits for nothing.
+        let bound = format!("--timeout={}s", within.as_millis().div_ceil(1000));
+        self.said(
+            &[
+                "/usr/bin/k3s",
+                "kubectl",
+                KUBECONFIG,
+                "wait",
+                "--for=condition=Ready",
+                &node,
+                &bound,
+            ],
+            within,
+        )
+        .map(drop)
     }
 
     /// What `argv` printed, where it ended well within `patience`; why not,
     /// where it did not.
     fn said(&self, argv: &[&str], patience: Duration) -> Result<String, String> {
-        match (self.run)(argv, patience)? {
+        match (self.machine.run)(argv, patience)? {
             (true, printed) => Ok(printed),
             (false, said) => Err(said.trim().to_owned()),
         }
@@ -489,8 +568,11 @@ mod tests {
     use std::cell::RefCell;
     use std::time::Duration;
 
+    use atomos_monotonic::{Moved, Now as _};
+
     use super::{
-        BACK_WITHIN, Round, SAID_WITHIN, on_the_machine, outlived_in, running_in_the_workload,
+        BACK_WITHIN, Machine, Round, SAID_WITHIN, on_the_machine, outlived_in,
+        running_in_the_workload,
     };
     use crate::answer::{Answer, Asking};
     use crate::claim::Claim;
@@ -504,8 +586,9 @@ mod tests {
     }
 
     /// How the stand-in answers a program that begins so -- once a claim
-    /// was made, where it begins `after:` -- ended well or not, with what it
-    /// said.
+    /// was made, where it begins `after:`, and until a run of k3s's was
+    /// waited for after it, where it begins `dying:` -- ended well or not,
+    /// with what it said.
     type Answered = (&'static str, bool, &'static str);
 
     /// A program the stand-in was asked to run, with its patience.
@@ -515,6 +598,38 @@ mod tests {
         /// What the stand-in for the machine was asked, and how it answers.
         static ASKED: RefCell<(Vec<Asked>, Vec<Answered>)> =
             const { RefCell::new((Vec::new(), Vec::new())) };
+        /// The stand-in's clock, which only its waits move.
+        static CLOCK: Moved = Moved::new();
+    }
+
+    /// The stand-in for the machine.
+    const STOOD_IN: Machine = Machine {
+        run: stood_in,
+        run_ended: run_ended_stood_in,
+        now: || CLOCK.with(Moved::now),
+    };
+
+    /// What the record of the programs run says where a run of k3s's was
+    /// waited for, its main process after it.
+    const WAITED_FOR: &str = "waited for ";
+
+    /// A run of k3s's waited for on the stand-in, as the answer set for it
+    /// says: ended, a third of the round's bound later; or not
+    /// readable, with why; and one no answer is set for runs on for the
+    /// whole time.
+    fn run_ended_stood_in(main: u32, within: Duration) -> Result<bool, String> {
+        let run = format!("{WAITED_FOR}{main}");
+        let answer = ASKED.with_borrow_mut(|(asked, answers)| {
+            asked.push((run.clone(), within));
+            answers.iter().find(|(begins, ..)| *begins == run).copied()
+        });
+        let (ended, takes) = match answer {
+            Some((_, false, why)) => return Err(why.to_owned()),
+            Some(_) => (true, BACK_WITHIN / 3),
+            None => (false, within),
+        };
+        CLOCK.with(|clock| clock.advance(takes));
+        Ok(ended)
     }
 
     /// The machine stood in for: `argv` recorded with its patience, and
@@ -524,18 +639,27 @@ mod tests {
         ASKED.with_borrow_mut(|(asked, answers)| {
             let run = argv.join(" ");
             let after = asked.iter().any(|(run, _)| run.starts_with(MADE));
+            let waited = asked.iter().any(|(run, _)| run.starts_with(WAITED_FOR));
             asked.push((run.clone(), patience));
+            if run == MAIN && !answers.iter().any(|(begins, ..)| *begins == MAIN) {
+                return Ok((true, "41\n".to_owned()));
+            }
             Ok(answers
                 .iter()
-                .find(|(begins, _, _)| match begins.strip_prefix("after:") {
-                    Some(begins) => after && run.starts_with(begins),
-                    None => run.starts_with(begins),
+                .find(|(begins, _, _)| match begins.split_once(':') {
+                    Some(("after", begins)) => after && run.starts_with(begins),
+                    Some(("dying", begins)) => after && !waited && run.starts_with(begins),
+                    _ => run.starts_with(begins),
                 })
                 .map_or((true, String::new()), |(_, worked, said)| {
                     (*worked, (*said).to_owned())
                 }))
         })
     }
+
+    /// How k3s's main process is asked, which the stand-in says is 41
+    /// where no answer is set for it.
+    const MAIN: &str = "systemctl show --property=MainPID --value k3s.service";
 
     /// What the record of the programs run says where a claim was made.
     const MADE: &str = "made ";
@@ -597,7 +721,7 @@ mod tests {
             folder.path().join("none")
         };
         let root = tempfile::tempdir().expect("a root of the machine's");
-        let round = Round::run_by(stood_in, groups.clone(), root.path().to_owned());
+        let round = Round::run_by(STOOD_IN, groups.clone(), root.path().to_owned());
         let made = RefCell::new(Vec::new());
         let answered = ids
             .iter()
@@ -686,6 +810,7 @@ mod tests {
                 "systemctl start k3s.service web.service".to_owned(),
                 BACK_WITHIN,
             ),
+            (MAIN.to_owned(), SAID_WITHIN),
             ("uname -n".to_owned(), SAID_WITHIN),
             (
                 "/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml wait --for=condition=Ready \
@@ -787,7 +912,8 @@ mod tests {
         );
         not_made(
             &answered,
-            "within 240 s: k3s did not answer ready again: timed out",
+            "the machine, waited for 240 s of 240 s at most, was not back as it was before the \
+             attack round: k3s did not answer ready again: timed out",
         );
         assert_eq!(made, Vec::<String>::new());
         let web = "Id=web.service\nSlice=workload.slice\nActiveState=active\nSubState=running\n";
@@ -853,10 +979,10 @@ mod tests {
             answered,
             [
                 Answer::Failed(
-                    "its own failure; and the machine was not back as it was before the attack \
-                     round within 240 s after the attack: k3s did not answer ready again: timed \
-                     out"
-                    .to_owned()
+                    "its own failure; and the machine, waited for 240 s of 240 s at most after \
+                     the attack, was not back as it was before the attack round: k3s did not \
+                     answer ready again: timed out"
+                        .to_owned()
                 ),
                 Answer::Unjudged(
                     "not made: the machine has not been back as it was before the attack round \
@@ -880,8 +1006,8 @@ mod tests {
         assert_eq!(
             answered,
             [Answer::Failed(
-                "the machine was not back as it was before the attack round within 240 s after \
-                 the attack: k3s did not answer ready again: timed out"
+                "the machine, waited for 240 s of 240 s at most after the attack, was not back \
+                 as it was before the attack round: k3s did not answer ready again: timed out"
                     .to_owned()
             )]
         );
@@ -900,16 +1026,116 @@ mod tests {
         assert_eq!(
             answered,
             [Answer::Silent(
-                "its own silence; and the machine was not back as it was before the attack \
-                 round within 240 s after the attack: k3s did not answer ready again: timed \
-                 out"
-                .to_owned()
+                "its own silence; and the machine, waited for 240 s of 240 s at most after the \
+                 attack, was not back as it was before the attack round: k3s did not answer \
+                 ready again: timed out"
+                    .to_owned()
             )]
         );
         assert!(
             ran.last()
-                .is_some_and(|(run, _)| run.starts_with("/usr/bin/k3s kubectl --kubeconfig=")),
-            "nothing run after the machine stayed gone: {ran:?}"
+                .is_some_and(|(run, _)| *run == format!("{WAITED_FOR}41")),
+            "nothing run after the machine stayed gone, the end of its k3s waited for: {ran:?}"
+        );
+    }
+
+    /// Verifies: decision 0152, amended 2026-12-25: an attack's machine is
+    /// waited for to be back within the round's bound. Technique:
+    /// state-transition. Oracle: specification.
+    /// A k3s an attack refused a thread still counts as running as the
+    /// units are started, and refuses its API's question: its run's end is
+    /// waited for, the units started and k3s asked again, in the time left
+    /// -- and the attack keeps its own answer where that one is ready. One
+    /// that ends over and over costs the bound and no more, and one whose
+    /// end cannot be read the time it took, which the failure names.
+    #[test]
+    fn a_k3s_that_refuses_as_it_ends_is_waited_for_and_asked_again_within_the_bound() {
+        const REFUSED: &str = "dial tcp 127.0.0.1:6443: connect: connection refused\n";
+        let asked = |more: Vec<Answered>| {
+            let mut answers = vec![
+                ("systemctl list-units", true, "k3s.service loaded\n"),
+                (
+                    "systemctl show --property=Id",
+                    true,
+                    "Id=k3s.service\nSlice=workload.slice\nActiveState=active\n\
+                     SubState=running\nTransient=no\n",
+                ),
+                NAMED,
+            ];
+            answers.extend(more);
+            let (answered, _, ran) = asked_of(answers, &[("exhaustion:thread_bomb", "attack")]);
+            let after: Vec<Asked> = ran
+                .into_iter()
+                .skip_while(|(run, _)| !run.starts_with(MADE))
+                .skip(1)
+                .collect();
+            (answered, after)
+        };
+        let round_of = |left: Duration| {
+            [
+                ("systemctl start k3s.service".to_owned(), left),
+                (MAIN.to_owned(), SAID_WITHIN),
+                ("uname -n".to_owned(), SAID_WITHIN),
+                (
+                    format!(
+                        "/usr/bin/k3s kubectl --kubeconfig=/run/k3s/k3s.yaml wait \
+                         --for=condition=Ready node/node2 --timeout={}s",
+                        left.as_secs()
+                    ),
+                    left,
+                ),
+            ]
+        };
+        let waited = |left: Duration| (format!("{WAITED_FOR}41"), left);
+        let (then, last) = (BACK_WITHIN / 3 * 2, BACK_WITHIN / 3);
+        // Refused, then ready once that k3s ended and was started again.
+        let (answered, after) = asked(vec![
+            ("dying:/usr/bin/k3s", false, REFUSED),
+            ("waited for 41", true, ""),
+        ]);
+        assert_eq!(answered, [Answer::Ok(crate::answer::content(""))]);
+        let mut expected = round_of(BACK_WITHIN).to_vec();
+        expected.push(waited(BACK_WITHIN));
+        expected.extend(round_of(then));
+        assert_eq!(after, expected);
+        // Refused by every k3s started: the bound, and no more.
+        let (answered, after) = asked(vec![
+            ("after:/usr/bin/k3s", false, REFUSED),
+            ("waited for 41", true, ""),
+        ]);
+        let failed = |waited: u64, why: &str| {
+            [Answer::Failed(format!(
+                "the machine, waited for {waited} s of 240 s at most after the attack, was not \
+                 back as it was before the attack round: k3s did not answer ready again: dial \
+                 tcp 127.0.0.1:6443: connect: connection refused{why}"
+            ))]
+        };
+        assert_eq!(answered, failed(240, ""));
+        assert_eq!(
+            after
+                .into_iter()
+                .filter(|(run, _)| run.starts_with(WAITED_FOR))
+                .collect::<Vec<_>>(),
+            [waited(BACK_WITHIN), waited(then), waited(last)]
+        );
+        // Its end not read: said, with the time it took, none here.
+        let (answered, _) = asked(vec![
+            ("after:/usr/bin/k3s", false, REFUSED),
+            ("waited for 41", false, "its manager could not be reached"),
+        ]);
+        assert_eq!(
+            answered,
+            failed(
+                0,
+                "; and whether that k3s ended could not be read: its manager could not be reached"
+            )
+        );
+        // No main process said where systemd counts it started: said so.
+        let (answered, _) = asked(vec![(MAIN, true, "none\n")]);
+        assert!(
+            matches!(&answered[..], [Answer::Failed(why)]
+                if why.ends_with(r#"k3s's main process is "none\n""#)),
+            "{answered:?}"
         );
     }
 
@@ -1101,6 +1327,9 @@ mod tests {
             matches!(&failed, Ok((false, said)) if said.contains("/nonexistent/atomos-attack-round")),
             "{failed:?}"
         );
+        // No process has the highest ID a number holds: a run of it has
+        // ended, or its manager could not be asked, whoever runs the test.
+        assert_ne!(super::k3s_ended(u32::MAX, Duration::ZERO), Ok(false));
     }
 
     #[test]
@@ -1165,7 +1394,7 @@ mod tests {
             ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), answers));
             let root = tempfile::tempdir().expect("a root of the machine's");
             let groups = tempfile::tempdir().expect("a folder of the machine's groups");
-            let round = Round::run_by(stood_in, groups.path().to_owned(), root.path().to_owned());
+            let round = Round::run_by(STOOD_IN, groups.path().to_owned(), root.path().to_owned());
             (root, groups, round)
         };
         let laid = |root: &std::path::Path| {
@@ -1242,7 +1471,7 @@ mod tests {
         let made = |root: &std::path::Path| {
             ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), Vec::new()));
             let groups = tempfile::tempdir().expect("a folder of the machine's groups");
-            let round = Round::run_by(stood_in, groups.path().to_owned(), root.to_owned());
+            let round = Round::run_by(STOOD_IN, groups.path().to_owned(), root.to_owned());
             let answered = round.ask(&claim("exhaustion:fork_bomb", "attack"), |_| {
                 Answer::Ok(crate::answer::content(""))
             });
