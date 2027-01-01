@@ -17,7 +17,37 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 [0298](0298-development-environments.md) (2026-12-24: the subject kind
 `environment:<name>`), [0316](0316-a-person-s-credentials.md); the block privacykeys (2026-12-28, roadmap M22.237:
 the kinds `session:` and `terminal:` for `program:` and `unlinked:`, the
-account's identifier, containment, the verdict of `atomos-access`)
+account's identifier, containment, the verdict of `atomos-access`);
+[0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+(2026-12-31: section 1's resource `operate` for AI clients, in two grades,
+and the grants of a foreign window's picture and of reading the clipboard)
+
+> **Amended 2026-12-31** by [decision 0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+> (the owner's D-20261231-1818: one optional AI interface serves the whole
+> system; the coordinator's rulings of 2026-12-31 19:5x on the study
+> 00-aiinterface, its points N1 and N4): **section 1** gains the resource
+> `operate`, an AI client's operating of a target, per client and per
+> target -- an app, a web origin, the desktop, the clipboard -- in two
+> grades, `read` and `act`, asked at the first use on the protected dialog,
+> whose `read` question says that a client can send on what it reads; its
+> mediators are the compositor, which hands a window's socket with its
+> lease and grade, the app's own runtime, which enforces the grade and
+> asks the permission service before an act of effect `changes` or more,
+> and the permission service (0457 points 6 and 7). Two grants of their
+> own, whose questions say why: a foreign window's picture, which cannot be
+> masked, and reading the clipboard (N4); a picture of an own library's
+> window comes under `read`, its secrets masked, and writing the clipboard
+> is an act of effect `changes` on the desktop. The clipboard stays the
+> focused window's for every other program. The person's switch for the AI
+> interface lives in this store, off until the person turns it on by their
+> own act on the protected dialog or Settings' protected page, never by a
+> settings write (N1); a widening write that carries an AI lease is
+> refused, and a module removed takes its `operate` rows with it. Section
+> 2's *only this time* for AI clients -- whether a subject other than an
+> app that declares itself an AI client may answer *always* -- and the
+> confirmation of `destroys`, `sends`, `grants` and `pays` each time wait
+> for the owner (ai-1; 0457's N2 and N3): no amendment of section 2 is
+> made before he has answered.
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md),
 > point 2 (accepted; the coordinator's ruling of 2026-12-24 04:10 on C1,
