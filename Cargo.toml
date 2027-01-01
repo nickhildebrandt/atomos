@@ -1096,6 +1096,19 @@ cast_ptr_alignment = "deny"
 [profile.dev]
 debug = "line-tables-only"
 
+# What runs while the workspace is built -- the build scripts, the procedural
+# macros and the crates they link -- keeps the same lines. Cargo builds it
+# without debug information by default, so that a crate a test program links
+# and a procedural macro links too, syn's and serde's dependencies among them,
+# was built twice, once with its lines and once without, and everything above
+# it with each: after the tests of atomos-cli, its program compiles 124
+# packages instead of 200, and after the workspace's build, the program and
+# its tests 364 instead of 448
+# ([measurement 0598](docs/measurements/0598-the-build-scripts-debug-information.md)).
+# No shipped program is concerned: the release profile inherits none of this.
+[profile.dev.build-override]
+debug = "line-tables-only"
+
 # The bound on a template's work is fifty million of the engine's instructions,
 # and the tests that reach it are the bound's tests, not the engine's: with the
 # engine unoptimised, atomos-template's render tests took 4.6 seconds and the
