@@ -512,6 +512,8 @@ pub struct Kept {
     /// The minimum the log signs now, below which every entry is taken
     /// away.
     pub minimum: u64,
+    /// The minimum the log signed when the round read it.
+    pub minimum_before: u64,
     /// The entries a wall clock nobody authenticated says are past the
     /// period, which are kept for want of an authenticated one -- none
     /// where the clock is NTS's.
@@ -538,6 +540,7 @@ pub fn kept(esp: &Path, now: Reading, period: u64) -> Result<Result<Kept, Unread
         return Ok(Err(unread));
     }
     let before = ledger.length();
+    let minimum_before = held.minimum();
     let unauthenticated = ledger
         .entries()
         .iter()
@@ -568,8 +571,21 @@ pub fn kept(esp: &Path, now: Reading, period: u64) -> Result<Result<Kept, Unread
         before,
         after: ledger.length(),
         minimum: held.minimum(),
+        minimum_before,
         unauthenticated,
     }))
+}
+
+impl Kept {
+    /// Whether the round changed the ledger: appended a leaf -- padding,
+    /// or an entry carried forward -- or raised the minimum it signs. A
+    /// round that did neither has nothing to say, so that a keeper at rest
+    /// writes no line, and the journal nothing to the pool for it
+    /// (measurement 0577, REQ-UPDATE-281).
+    #[must_use]
+    pub fn changed(&self) -> bool {
+        self.after != self.before || self.minimum != self.minimum_before
+    }
 }
 
 /// What failed `what` at `path`, as an [`Error::Io`].
@@ -1099,6 +1115,91 @@ mod tests {
         assert_eq!(
             read(esp).expect("read").expect("it reads").anchor(),
             Some(anchor::BEGUN)
+        );
+    }
+
+    /// Every file and directory below `root`, `root` among them, by its
+    /// path and modification time, in order.
+    fn looked(root: &Path) -> Vec<(std::path::PathBuf, std::time::SystemTime)> {
+        let mut found = Vec::new();
+        let mut left = vec![root.to_path_buf()];
+        while let Some(path) = left.pop() {
+            let metadata = std::fs::symlink_metadata(&path).expect("its metadata");
+            if metadata.is_dir() {
+                for entry in std::fs::read_dir(&path).expect("listed") {
+                    left.push(entry.expect("an entry").path());
+                }
+            }
+            found.push((path, metadata.modified().expect("its time")));
+        }
+        found.sort();
+        found
+    }
+
+    /// What [`looked`] finds below `root`, each modification time set to
+    /// the epoch first: a file written, made or taken away in a
+    /// directory, or made anew in its place, moves one of them.
+    fn aged(root: &Path) -> Vec<(std::path::PathBuf, std::time::SystemTime)> {
+        for (path, _) in looked(root) {
+            std::fs::File::open(&path)
+                .and_then(|file| file.set_modified(std::time::UNIX_EPOCH))
+                .expect("its time set");
+        }
+        looked(root)
+    }
+
+    /// Verifies: REQ-UPDATE-281. Technique: state-transition -- the
+    /// keeper's round of an ESP with no ledger yet and of one with a ledger,
+    /// each once with something to do and once again with nothing. Oracle:
+    /// every file and directory of the ESP, by its modification time
+    /// (measurement 0577: the round every hour wrote the ESP with "0 leaves
+    /// before, 0 now").
+    #[test]
+    fn a_keeper_s_round_that_changes_nothing_writes_nothing_to_the_esp_and_a_change_once() {
+        // No ledger yet: the first round makes its key and its log, the
+        // next writes nothing.
+        let directory = tempfile::tempdir().expect("a directory");
+        let esp = directory.path();
+        let before = aged(esp);
+        let round = kept(esp, at(DAY), 3 * DAY)
+            .expect("kept")
+            .expect("it reads");
+        assert_eq!((round.before, round.after), (0, 0));
+        assert!(!round.changed(), "no leaf and no minimum: nothing to say");
+        assert_ne!(looked(esp), before, "the key and the log made");
+        let before = aged(esp);
+        let round = kept(esp, at(DAY + 3_600_000), 3 * DAY)
+            .expect("kept")
+            .expect("it reads");
+        assert!(!round.changed(), "{round:?}");
+        assert_eq!(
+            looked(esp),
+            before,
+            "0 leaves before, 0 now: nothing written"
+        );
+        // A ledger past its period: taken away once, and nothing after.
+        appended(
+            esp,
+            at(2 * DAY),
+            vec![published("20261201t0000z", 1, Outcome::Executed)],
+        );
+        let before = aged(esp);
+        let round = kept(esp, at(30 * DAY), 3 * DAY)
+            .expect("kept")
+            .expect("it reads");
+        assert!(round.minimum > 0, "{round:?}");
+        assert!(round.changed(), "the minimum raised is said: {round:?}");
+        assert_ne!(looked(esp), before, "what is past the period taken away");
+        let before = aged(esp);
+        let again = kept(esp, at(30 * DAY + 3_600_000), 3 * DAY)
+            .expect("kept")
+            .expect("it reads");
+        assert_eq!((again.before, again.after), (round.after, round.after));
+        assert!(!again.changed(), "said once: {again:?}");
+        assert_eq!(
+            looked(esp),
+            before,
+            "kept again an hour on: nothing written"
         );
     }
 
