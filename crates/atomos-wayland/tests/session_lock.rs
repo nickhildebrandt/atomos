@@ -14,6 +14,7 @@ use atomos_wayland::geometry::Size;
 use atomos_wayland::output::State;
 use atomos_wayland::quota;
 use atomos_wayland::session_lock::SessionLockHandler;
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_manager_v1::ExtSessionLockManagerV1;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_surface_v1::{
     self, ExtSessionLockSurfaceV1,
@@ -34,7 +35,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
-use common::server::{Quiet, Server};
+use common::served::Quiet;
 
 /// `ext_session_lock_v1.error`'s codes.
 const INVALID_DESTROY: u32 = 0;
@@ -120,7 +121,7 @@ impl Locking {
 /// The client of `world` ended by the compositor, as its connection's end
 /// would end it: the display cleans up after the next thing the client
 /// sends, which a closed connection's end would be.
-fn end_client<S: common::server::Served>(world: &mut World<S>) {
+fn end_client<S: common::served::Served>(world: &mut World<S>) {
     world
         .handle()
         .backend_handle()
@@ -261,7 +262,7 @@ fn a_lock_is_accepted_only_while_no_other_holds_the_session() {
 /// rather than leave the new object without its data.
 struct Foreign;
 
-impl GlobalDispatch<ServerOutput, Foreign> for Server {
+impl GlobalDispatch<ServerOutput, Foreign> for Harness {
     fn bind(
         _state: &mut Self,
         _handle: &DisplayHandle,
@@ -274,7 +275,7 @@ impl GlobalDispatch<ServerOutput, Foreign> for Server {
     }
 }
 
-impl Dispatch<ServerOutput, Foreign> for Server {
+impl Dispatch<ServerOutput, Foreign> for Harness {
     fn request(
         _state: &mut Self,
         _client: &Client,
@@ -293,7 +294,7 @@ fn a_lock_surface_on_an_output_of_no_compositor_s_ends_its_client() {
     let _foreign = locking
         .world
         .handle()
-        .create_global::<Server, ServerOutput, Foreign>(4, Foreign);
+        .create_global::<Harness, ServerOutput, Foreign>(4, Foreign);
     locking.world.pump();
     let name = locking
         .world

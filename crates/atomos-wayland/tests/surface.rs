@@ -68,7 +68,7 @@ fn a_new_surface_is_announced_alive_and_without_a_role() {
     let mut world = World::new();
     let surface = world.surface();
     let held: WlSurface = world.on_server(&surface);
-    assert_eq!(world.server.created, std::slice::from_ref(&held));
+    assert_eq!(world.server.surfaces, std::slice::from_ref(&held));
     assert!(compositor::is_alive(&held));
     assert_eq!(compositor::role(&held), None);
     assert_eq!(compositor::parent(&held), None);
@@ -804,10 +804,10 @@ const CAPTION_ROLE: u32 = 2;
 /// component whose windows the captions are drawn by, though any of the
 /// shell's may set them.
 fn overview() -> (
-    World<common::server::Server>,
+    World<atomos_wayland_harness::Harness>,
     atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1,
 ) {
-    let mut world = World::<common::server::Server>::served_as(
+    let mut world = World::<atomos_wayland_harness::Harness>::served_as(
         atomos_wayland::access::Access::Shell(atomos_wayland_protocols::role::ShellRole::Overview),
     );
     let shell = world.bind(1);
@@ -883,9 +883,10 @@ fn what_handing_a_region_to_a_surface_costs() {
 
     use atomos_testkit::budget::held::thread_time;
     use atomos_testkit::wire as raw;
+    use atomos_wayland_harness::Harness;
     use atomos_wayland_server::Display;
 
-    use common::server::{Kept, Served as _, Server};
+    use common::served::{Kept, Served as _};
 
     /// Requests handed over a dispatch at a time -- as many of twelve bytes
     /// as one read takes whole, a dispatch reading a client once
@@ -893,8 +894,8 @@ fn what_handing_a_region_to_a_surface_costs() {
     const BATCH: usize = atomos_wayland_server::bounds::INCOMING_BYTES / 12;
     const DISPATCHES: usize = 40;
     for rectangles in [1_u32, 1000] {
-        let mut display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
-        let mut server = Server::made(&display.handle());
+        let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+        let mut server = Harness::made(&display.handle());
         let (theirs, mut ours) = std::os::unix::net::UnixStream::pair().expect("a pair");
         let _client = display
             .handle()

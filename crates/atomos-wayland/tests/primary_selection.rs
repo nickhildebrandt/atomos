@@ -14,6 +14,7 @@ use std::os::fd::AsFd as _;
 use atomos_wayland::primary_selection::{PRIMARY_SELECTION_VERSION, PrimarySourceData};
 use atomos_wayland::quota;
 use atomos_wayland::selection::{Kind, SECRET_KEPT_US};
+use atomos_wayland_harness::{Field, Grants, Harness};
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1::{
@@ -24,7 +25,6 @@ use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
 
 use common::World;
-use common::server::{Field, Grants, Server};
 use common::transfer::{
     Devices, Selected, offered_types, partitions, pipe, primary_selection_of,
     primary_source_events, read_all, selection_of, serial, transfer_events, write_and_close,
@@ -558,7 +558,7 @@ fn the_lock_screen_takes_no_part_in_the_primary_selection_and_a_sandboxed_client
 {
     for (access, takes_part) in partitions() {
         // Offered: another client's selection, the focus come to ours.
-        let mut world = World::<Server>::served_as(access.clone());
+        let mut world = World::<Harness>::served_as(access.clone());
         let ours = world.devices();
         let mut selector = world.seated_neighbour();
         let selector_devices = world.neighbour_devices(&mut selector);

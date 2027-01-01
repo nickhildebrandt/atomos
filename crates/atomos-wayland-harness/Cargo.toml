@@ -1,0 +1,37 @@
+[package]
+name = "atomos-wayland-harness"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The harness of atomos-wayland: a reference compositor that serves every protocol of it, and the wire driver its fuzz targets speak to that compositor with, only ever a development dependency"
+
+[package.metadata.atomos]
+# The compositor's protocol frontend's harness, beside it (§5d rule 3).
+domain = "desktop/session/compositor"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A monitor's scale, which each configure moves a surface's preferred one
+# to.
+atomos-display-scale = { workspace = true }
+# A descriptor of each kind a request takes: a memory file among them.
+atomos-syscall = { workspace = true }
+# The protocols the reference compositor serves, as the product's
+# compositor serves them.
+atomos-wayland = { workspace = true }
+# The interfaces' tables the driver writes requests by, and the server's
+# side of the generated protocols.
+atomos-wayland-protocols = { features = ["server"], workspace = true }
+# The display the reference compositor is the state of, and the wire's
+# signatures.
+atomos-wayland-server = { workspace = true }
+# Why the stand-in importer refused a buffer, as an error.
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

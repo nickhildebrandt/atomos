@@ -342,8 +342,21 @@ where
         }
         let known = session_id.filter(|asked| used.is_some() || state.knows_session(asked));
         let restored = known.is_some();
+        // A new session's id is one no session in use holds: a compositor
+        // that answers with one in use -- against the handler's contract --
+        // gives this session none, so that no id is ever held twice.
+        let made = match known {
+            Some(known) => Some(known),
+            None => state.new_session_id().filter(|made| {
+                !state
+                    .session_management_state()
+                    .in_use
+                    .iter()
+                    .any(|(held, _, _)| held == made)
+            }),
+        };
         let data = SessionData {
-            id: known.or_else(|| state.new_session_id()),
+            id: made,
             inner: Arc::new(Mutex::new(SessionInner::default())),
         };
         let (session, taken) = data_init.init(id, data.clone());

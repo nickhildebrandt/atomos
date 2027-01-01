@@ -12,6 +12,7 @@ use atomos_wayland::compositor;
 use atomos_wayland::geometry::Size;
 use atomos_wayland::viewporter::{FIXED_ONE, SourceRectangle, Viewport, surface_size};
 use atomos_wayland::viewporter::{VIEWPORTER_VERSION, ViewporterState};
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::viewporter::client::wp_viewport::WpViewport;
 use atomos_wayland_protocols::viewporter::client::wp_viewporter::WpViewporter;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
@@ -19,7 +20,6 @@ use wayland_client::protocol::wl_output::Transform;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::World;
-use common::server::Server;
 
 /// `wp_viewport`'s errors, as viewporter.xml numbers them.
 const BAD_VALUE: u32 = 0;
@@ -254,9 +254,9 @@ fn a_surface_with_no_viewport_is_held_to_nothing() {
 
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
+    let display = atomos_wayland_server::Display::<Harness>::new(atomos_wayland::quota::IDS)
         .expect("a display");
-    let state = ViewporterState::new::<Server>(&display.handle());
+    let state = ViewporterState::new::<Harness>(&display.handle());
     let info = display
         .handle()
         .backend_handle()

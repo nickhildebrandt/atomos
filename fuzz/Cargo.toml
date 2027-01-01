@@ -977,8 +977,11 @@ atomos-graphics = { path = "../crates/atomos-graphics" }
 # compositor reads it (`check_shm_buffer`); the DMA-BUF buffer a client asks
 # for, as the protocol checks it (`check_dmabuf_params`); and each protocol
 # driven from a client's side against the crate's reference compositor
-# (`drive_*`, the `harness` feature).
-atomos-wayland = { path = "../crates/atomos-wayland", features = ["harness"] }
+# (`drive_*`, its harness's, below).
+atomos-wayland = { path = "../crates/atomos-wayland" }
+# The reference compositor of atomos-wayland and the wire driver each
+# `drive_*` target speaks to it with.
+atomos-wayland-harness = { path = "../crates/atomos-wayland-harness" }
 # The machine's keyboard layout, its input devices' keys, the theme's
 # pointer image and the firmware's logo, as the compositor reads them
 # (`read_keyboard_layout`, `read_key_capabilities`, `read_cursor`,
@@ -2438,6 +2441,10 @@ path = "targets/drive_pacing.rs"
 [[bin]]
 name = "drive_viewporter"
 path = "targets/drive_viewporter.rs"
+
+[[bin]]
+name = "drive_linux_dmabuf"
+path = "targets/drive_linux_dmabuf.rs"
 
 [[bin]]
 name = "drive_fractional_scale"

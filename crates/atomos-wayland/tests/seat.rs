@@ -14,6 +14,7 @@ use std::os::unix::fs::FileExt as _;
 use atomos_wayland::geometry::Point;
 use atomos_wayland::quota;
 use atomos_wayland::seat::{AxisFrame, AxisValue, CursorImage, Modifiers, SEAT_VERSION};
+use atomos_wayland_harness::{KEYMAP, REPEAT};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use atomos_wayland_server::Resource as _;
@@ -26,7 +27,6 @@ use wayland_client::protocol::wl_seat::{self, WlSeat};
 
 use common::World;
 use common::client::Event;
-use common::server::{KEYMAP, REPEAT};
 
 /// The events of `wl_keyboard` the client heard, in order.
 fn keyboard_events(events: Vec<Event>) -> Vec<wl_keyboard::Event> {
@@ -139,7 +139,7 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
     let mut world = World::new();
     let (_keyboard, _pointer, surface) = seated(&mut world, SEAT_VERSION);
     let seat = &world.server.seat;
-    let unresolved = common::server::unresolved_key();
+    let unresolved = common::served::unresolved_key();
     // A key held before the focus came is in the entry's array.
     assert_eq!(seat.key(1, 30, true, &unresolved), None);
     seat.set_modifiers(Modifiers {
@@ -250,7 +250,7 @@ fn a_held_key_s_repeats_are_told_to_keyboards_of_version_ten_and_older_ones_repe
     assert_eq!(seat.key_repeated(1, 30), None);
     seat.set_keyboard_focus(Some(&surface));
     let pressed = seat
-        .key(2, 30, true, &common::server::unresolved_key())
+        .key(2, 30, true, &common::served::unresolved_key())
         .expect("a client told");
     let repeated = seat.key_repeated(502, 30).expect("the key repeats");
     assert!(u32::from(repeated) > u32::from(pressed));
@@ -294,13 +294,13 @@ fn a_held_key_s_repeats_are_told_to_keyboards_of_version_ten_and_older_ones_repe
     // Another key not held does not repeat; the key let go no longer does.
     assert_eq!(seat.key_repeated(503, 31), None);
     assert!(
-        seat.key(504, 30, false, &common::server::unresolved_key())
+        seat.key(504, 30, false, &common::served::unresolved_key())
             .is_some()
     );
     assert_eq!(seat.key_repeated(505, 30), None);
     // Held with the focus nowhere, it repeats for no one.
     assert!(
-        seat.key(506, 30, true, &common::server::unresolved_key())
+        seat.key(506, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     seat.set_keyboard_focus(None);
@@ -310,7 +310,7 @@ fn a_held_key_s_repeats_are_told_to_keyboards_of_version_ten_and_older_ones_repe
     assert_eq!(seat.key_repeated(508, 30), None);
     // Forgotten with the keyboards taken away, it repeats no more.
     assert!(
-        seat.key(509, 31, true, &common::server::unresolved_key())
+        seat.key(509, 31, true, &common::served::unresolved_key())
             .is_some()
     );
     seat.forget_keys();
@@ -321,7 +321,7 @@ fn a_held_key_s_repeats_are_told_to_keyboards_of_version_ten_and_older_ones_repe
     let _ = world.heard();
     let seat = &world.server.seat;
     assert!(
-        seat.key(511, 32, true, &common::server::unresolved_key())
+        seat.key(511, 32, true, &common::served::unresolved_key())
             .is_some()
     );
     assert_eq!(seat.key_repeated(512, 32), None);
@@ -354,7 +354,7 @@ fn a_key_held_as_the_focus_moves_repeats_for_nobody() {
     let seat = &world.server.seat;
     seat.set_keyboard_focus(Some(&ours));
     assert!(
-        seat.key(1, 30, true, &common::server::unresolved_key())
+        seat.key(1, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     assert!(seat.key_repeated(501, 30).is_some());
@@ -364,7 +364,7 @@ fn a_key_held_as_the_focus_moves_repeats_for_nobody() {
     seat.set_keyboard_focus(Some(&ours));
     assert_eq!(seat.key_repeated(561, 30), None);
     assert!(
-        seat.key(562, 31, true, &common::server::unresolved_key())
+        seat.key(562, 31, true, &common::served::unresolved_key())
             .is_some()
     );
     assert!(seat.key_repeated(1062, 31).is_some());
@@ -385,7 +385,7 @@ fn keys_go_to_the_focused_client_alone_and_the_focus_moves_between_clients() {
         world
             .server
             .seat
-            .key(1, 30, true, &common::server::unresolved_key())
+            .key(1, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     assert!(
@@ -439,7 +439,7 @@ fn a_focus_given_afresh_hears_no_key_held_before_it_nor_its_release() {
         world
             .server
             .seat
-            .key(1, 30, true, &common::server::unresolved_key())
+            .key(1, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     let _ = world.heard();
@@ -459,35 +459,35 @@ fn a_focus_given_afresh_hears_no_key_held_before_it_nor_its_release() {
         world
             .server
             .seat
-            .key(2, 30, true, &common::server::unresolved_key()),
+            .key(2, 30, true, &common::served::unresolved_key()),
         None
     );
     assert_eq!(
         world
             .server
             .seat
-            .key(2, 30, false, &common::server::unresolved_key()),
+            .key(2, 30, false, &common::served::unresolved_key()),
         None
     );
     assert!(
         world
             .server
             .seat
-            .key(3, 31, true, &common::server::unresolved_key())
+            .key(3, 31, true, &common::served::unresolved_key())
             .is_some()
     );
     assert!(
         world
             .server
             .seat
-            .key(4, 31, false, &common::server::unresolved_key())
+            .key(4, 31, false, &common::served::unresolved_key())
             .is_some()
     );
     assert!(
         world
             .server
             .seat
-            .key(5, 30, true, &common::server::unresolved_key())
+            .key(5, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     let theirs = keyboard_events(world.neighbour_heard(&mut seated.neighbour));
@@ -527,7 +527,7 @@ fn a_focus_given_afresh_hears_no_key_held_before_it_nor_its_release() {
         world
             .server
             .seat
-            .key(6, 30, true, &common::server::unresolved_key())
+            .key(6, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     let _ = seated.keyboard;
@@ -556,14 +556,14 @@ fn keys_withheld_are_in_no_entry_and_leave_the_keys_told_alone() {
         world
             .server
             .seat
-            .key(1, 30, true, &common::server::unresolved_key())
+            .key(1, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     assert!(
         world
             .server
             .seat
-            .key(1, 33, true, &common::server::unresolved_key())
+            .key(1, 33, true, &common::served::unresolved_key())
             .is_some()
     );
     let _ = world.heard();
@@ -582,7 +582,7 @@ fn keys_withheld_are_in_no_entry_and_leave_the_keys_told_alone() {
         world
             .server
             .seat
-            .key(2, 33, false, &common::server::unresolved_key())
+            .key(2, 33, false, &common::served::unresolved_key())
             .is_some()
     );
     world
@@ -598,21 +598,21 @@ fn keys_withheld_are_in_no_entry_and_leave_the_keys_told_alone() {
         world
             .server
             .seat
-            .key(3, 31, false, &common::server::unresolved_key()),
+            .key(3, 31, false, &common::served::unresolved_key()),
         None
     );
     assert!(
         world
             .server
             .seat
-            .key(4, 30, false, &common::server::unresolved_key())
+            .key(4, 30, false, &common::served::unresolved_key())
             .is_some()
     );
     assert!(
         world
             .server
             .seat
-            .key(5, 32, true, &common::server::unresolved_key())
+            .key(5, 32, true, &common::served::unresolved_key())
             .is_some()
     );
     let theirs = keyboard_events(world.neighbour_heard(&mut seated.neighbour));
@@ -968,7 +968,7 @@ fn released_instances_are_forgotten_and_a_destroyed_focus_tells_nobody() {
     assert!(!on_server.is_alive());
     let seat = &world.server.seat;
     assert_eq!(
-        seat.key(1, 30, true, &common::server::unresolved_key()),
+        seat.key(1, 30, true, &common::served::unresolved_key()),
         None
     );
     assert_eq!(seat.pointer_button(1, 0x110, true), None);

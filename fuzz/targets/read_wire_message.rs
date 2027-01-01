@@ -7,7 +7,7 @@
 //! of argument -- a new object, a descriptor, a string, an object, numbers,
 //! an array, a destructor, and one of a later version -- the display
 //! keeping the fuzz drivers' bound of ids for its client
-//! (`atomos_wayland::harness::wire::IDS`), which a seed of fresh ids
+//! (`atomos_wayland_harness::wire::IDS`), which a seed of fresh ids
 //! meets. What is checked, and nothing more:
 //!
 //! - nothing panics;
@@ -374,7 +374,7 @@ fn drained(display: &mut Display<Fuzzer>, fuzzer: &mut Fuzzer, client: &ClientId
 fn exercise(data: &[u8], spare: &File) {
     let before = open();
     {
-        let Ok(mut display) = Display::<Fuzzer>::new(atomos_wayland::harness::wire::IDS) else {
+        let Ok(mut display) = Display::<Fuzzer>::new(atomos_wayland_harness::wire::IDS) else {
             return;
         };
         let handle = display.handle().backend_handle();

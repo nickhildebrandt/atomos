@@ -62,6 +62,19 @@ pub enum NoRoom {
     },
 }
 
+/// How many descriptors this process has open now: the entries of its own
+/// table, `/proc/self/fd` -- never another process's, nor the machine's --
+/// the one the directory's own reading holds among them. What a test or a
+/// fuzz target compares before and after what it drives, so that a
+/// descriptor the code under test kept is seen.
+///
+/// # Errors
+///
+/// Where the process's table cannot be read: `/proc` not mounted.
+pub fn open() -> Result<usize, std::io::Error> {
+    Ok(std::fs::read_dir("/proc/self/fd")?.count())
+}
+
 /// `limit` with its soft limit raised to its hard one, for a test that
 /// holds `need` descriptors at once -- or why the budget cannot be kept.
 ///
@@ -173,7 +186,7 @@ mod tests {
     use atomos_syscall::net::MAX_DESCRIPTORS;
     use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit};
 
-    use super::{Full, PER_TEST, raised, room_for};
+    use super::{Full, PER_TEST, open, raised, room_for};
 
     #[test]
     fn the_descriptor_budget_raises_the_soft_limit_or_says_why_it_cannot() {
@@ -256,5 +269,39 @@ mod tests {
         drop(full);
         let _another = opened().expect("the limit as it was");
         drop(taken);
+    }
+
+    /// The test that counts the table alone in a child.
+    const COUNTING: &str = "ATOMOS_TESTKIT_DESCRIPTORS_COUNTING";
+
+    /// Verifies: M22.294. Technique: state transition -- a pipe's two ends
+    /// opened, then closed. Oracle: specification (proc(5): one entry of
+    /// `/proc/self/fd` an open descriptor) -- the count rises by two and
+    /// falls back. Alone in a process of its own, where no other test opens
+    /// one meanwhile.
+    #[test]
+    fn the_descriptors_open_are_counted_from_the_process_s_own_table() {
+        let name =
+            "descriptors::tests::the_descriptors_open_are_counted_from_the_process_s_own_table";
+        if std::env::var_os(COUNTING).is_none() {
+            let output = crate::run::Run::new(std::env::current_exe().expect("the test binary"))
+                .args(["--exact", name, "--test-threads=1"])
+                .env(COUNTING, "1")
+                .timeout(crate::timeout::Timeout::Answer)
+                .stderr_to_stdout()
+                .output()
+                .expect("the test again");
+            assert!(
+                output.status.success(),
+                "{}",
+                String::from_utf8_lossy(&output.stdout)
+            );
+            return;
+        }
+        let before = open().expect("the table read");
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        assert_eq!(open().expect("the table read"), before + 2);
+        drop((reader, writer));
+        assert_eq!(open().expect("the table read"), before);
     }
 }

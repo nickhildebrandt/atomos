@@ -7,9 +7,14 @@
 //! sent at the next frame shown, each lock surface configured again at
 //! each configure, and every committed context kept.
 
-use crate::harness::Harness;
-use crate::security_context::{SecurityContext, SecurityContextHandler, SecurityContextState};
-use crate::session_lock::{SessionLockHandler, SessionLockState, SessionLocker};
+use atomos_wayland::security_context::{
+    SecurityContext, SecurityContextHandler, SecurityContextState,
+};
+use atomos_wayland::session_lock::{
+    LockSurface, SessionLockHandler, SessionLockState, SessionLocker,
+};
+
+use crate::{Conduct, Harness};
 
 impl Harness {
     /// The lock's part of a frame shown: the holder told it is locked.
@@ -35,11 +40,32 @@ impl SessionLockHandler for Harness {
         &mut self.session_lock
     }
 
+    /// Accepted where the harness accepts locks -- which holds only while
+    /// none holds the session --, and kept.
     fn lock_requested(&mut self, locker: SessionLocker) {
-        let _ = locker.accept();
+        if self.accept_locks {
+            let accepted = locker.accept();
+            // A test asks for a lock only while none holds the session; a
+            // fuzz input may ask while one does, and that lock is refused.
+            assert!(
+                accepted || self.conduct == Conduct::Acting,
+                "a lock asked for while none holds is accepted"
+            );
+        }
+        self.lockers.push(locker);
     }
 
-    fn unlocked(&mut self) {}
+    fn lock_surface_created(&mut self, surface: LockSurface) {
+        self.lock_surfaces.push(surface);
+    }
+
+    fn unlocked(&mut self) {
+        self.unlocks += 1;
+    }
+
+    fn lock_abandoned(&mut self) {
+        self.abandonments += 1;
+    }
 }
 
 impl SecurityContextHandler for Harness {
@@ -53,12 +79,11 @@ impl SecurityContextHandler for Harness {
 }
 
 #[cfg(test)]
-#[cfg(feature = "harness")]
 mod tests {
+    use atomos_wayland::access::Access;
     use atomos_wayland_protocols::role::ShellRole;
 
-    use crate::access::Access;
-    use crate::harness::wire::{ACT_BASE, Driver, Ending};
+    use crate::wire::{ACT_BASE, Driver, Ending};
 
     /// The lock role's objects, in the order the client holds them: the
     /// compositor (0), `wl_shm` (1), the output (2), the manager (3).

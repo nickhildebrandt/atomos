@@ -5,7 +5,7 @@
 //! `xdg_session_v1` and `xdg_toplevel_session_v1` -- with `wl_compositor`
 //! and xdg-shell, whose windows a session names -- each well framed on an
 //! object the client holds but with arguments of any value, read from the
-//! input by `atomos_wayland::harness::wire`; and the reference compositor's
+//! input by `atomos_wayland_harness::wire`; and the reference compositor's
 //! acts between them, which configure each window -- telling one named to
 //! be restored so first -- and keep every session it made until it is
 //! removed, so that a session asked for again is restored. Whatever they
@@ -25,12 +25,17 @@
 //! configure, renamed and removed, and its session removed; a session
 //! asked for again by its id; a second window given the first's name; and
 //! a session made after an earlier one was removed, whose id the harness
-//! once made again while the latest was in use (2026-12-29).
+//! once made again while the latest was in use (2026-12-29); and the 49
+//! inputs AFL found that fault by in 210 s on 2026-12-29
+//! (`2026-12-29-<n>.bin`, archreview-r115), the shortest its first -- a
+//! later run of the same length found none (archreview-r122), so the seeds
+//! are what holds the case, with the server's own refusal of an id in use
+//! (`atomos_wayland::session_management`).
 //!
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 
 /// The interfaces a client of the protocol holds or makes: xdg-shell's
 /// positioner and popup among them, made from what it binds.

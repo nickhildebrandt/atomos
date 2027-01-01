@@ -19,6 +19,7 @@ use atomos_wayland::seat::{
     Hold, POINTER_CONSTRAINTS_VERSION, PointerConstraintsState, RELATIVE_POINTER_VERSION,
     RelativeMotion, RelativePointerState,
 };
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::pointer_constraints::client::zwp_confined_pointer_v1::{
     self, ZwpConfinedPointerV1,
 };
@@ -43,7 +44,6 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::{Event, Inert};
-use common::server::Server;
 
 /// What a client heard of its constraints, its relative pointers and its
 /// pointer's motion, in order.
@@ -131,7 +131,7 @@ struct Placed {
 /// The world's client given a pointer, the constraints' global and a
 /// surface 100 pixels square; the surface given neither focus yet, and what
 /// that said taken.
-fn placed(world: &mut World<Server>) -> Placed {
+fn placed(world: &mut World<Harness>) -> Placed {
     let seat: WlSeat = world.bind(9);
     let pointer = seat.get_pointer(&world.queue(), ());
     let constraints: ZwpPointerConstraintsV1 = world.bind(POINTER_CONSTRAINTS_VERSION);
@@ -152,7 +152,7 @@ fn placed(world: &mut World<Server>) -> Placed {
 
 /// Both foci given to `placed`'s surface, the pointer's first and at `at`
 /// of it, as a compositor gives them to a window clicked.
-fn focused(world: &mut World<Server>, placed: &Placed, at: (f64, f64)) {
+fn focused(world: &mut World<Harness>, placed: &Placed, at: (f64, f64)) {
     world
         .server
         .seat
@@ -166,7 +166,7 @@ fn focused(world: &mut World<Server>, placed: &Placed, at: (f64, f64)) {
 
 /// What the client was told of its constraints since it was last asked,
 /// taken: its pointer's events left out.
-fn constraints_told(world: &mut World<Server>) -> Vec<ConstraintEvent> {
+fn constraints_told(world: &mut World<Harness>) -> Vec<ConstraintEvent> {
     constraint_events(world.heard())
         .into_iter()
         .filter(|event| {
@@ -183,7 +183,7 @@ fn constraints_told(world: &mut World<Server>) -> Vec<ConstraintEvent> {
 
 /// A lock of `placed`'s surface asked for, of `lifetime`, with `region`.
 fn lock(
-    world: &mut World<Server>,
+    world: &mut World<Harness>,
     placed: &Placed,
     region: Option<&WlRegion>,
     lifetime: Lifetime,
@@ -203,7 +203,7 @@ fn lock(
 /// A confinement of `placed`'s surface asked for, of `lifetime`, with
 /// `region`.
 fn confine(
-    world: &mut World<Server>,
+    world: &mut World<Harness>,
     placed: &Placed,
     region: Option<&WlRegion>,
     lifetime: Lifetime,
@@ -221,7 +221,7 @@ fn confine(
 }
 
 /// A region of the one rectangle at `x`, `y`, `width` by `height`.
-fn region_of_one(world: &mut World<Server>, x: i32, y: i32, width: i32, height: i32) -> WlRegion {
+fn region_of_one(world: &mut World<Harness>, x: i32, y: i32, width: i32, height: i32) -> WlRegion {
     let region = world.region();
     region.add(x, y, width, height);
     world.pump();
@@ -234,10 +234,11 @@ fn region_of_one(world: &mut World<Server>, x: i32, y: i32, width: i32, height: 
 #[test]
 fn both_globals_are_served_at_version_one() {
     let mut world = World::new();
-    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
+    let display = atomos_wayland_server::Display::<Harness>::new(atomos_wayland::quota::IDS)
         .expect("a display");
-    let constraints = PointerConstraintsState::new::<Server>(&display.handle(), &world.server.seat);
-    let relative = RelativePointerState::new::<Server>(&display.handle(), &world.server.seat);
+    let constraints =
+        PointerConstraintsState::new::<Harness>(&display.handle(), &world.server.seat);
+    let relative = RelativePointerState::new::<Harness>(&display.handle(), &world.server.seat);
     for (global, name, version) in [
         (
             constraints.global(),

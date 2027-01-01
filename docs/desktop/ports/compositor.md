@@ -737,13 +737,14 @@ was told last, the focused client's pidfd read only then; where it cannot
 be read, the focus is told as none and recorded so.
 
 **The fuzz targets.** Each protocol is driven from a client's side by a
-`drive_*` target (CONTRIBUTING §7): `atomos_wayland::harness`, under the
-`harness` feature, holds a reference compositor and a driver that frames
-each request on an object the client holds with arguments of any value,
-and the compositor's acts between them; the oracle is the server's --
-served or a protocol error of an interface the client holds, never a
-panic -- and a second client still served. Pure checks inside have their
-own: `check_viewport`, `check_motion_request`, `read_activation_token`.
+`drive_*` target (CONTRIBUTING §7): `atomos-wayland-harness`, a harness
+crate of its own (§5d rule 3), holds a reference compositor and a driver
+that frames each request on an object the client holds with arguments of
+any value, and the compositor's acts between them; the oracle is the
+server's -- served or a protocol error of an interface the client holds,
+never a panic -- and a second client still served. Pure checks inside
+have their own: `check_viewport`, `check_motion_request`,
+`read_activation_token`.
 
 **What this slice found and left.**
 

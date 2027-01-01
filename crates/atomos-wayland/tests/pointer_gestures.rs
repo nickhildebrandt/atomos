@@ -13,6 +13,7 @@ use atomos_wayland::quota;
 use atomos_wayland::seat::{
     Gesture, GestureUpdate, POINTER_GESTURES_VERSION, PointerGesturesState,
 };
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::pointer_gestures::client::zwp_pointer_gesture_hold_v1::{
     self, ZwpPointerGestureHoldV1,
 };
@@ -32,7 +33,6 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
-use common::server::Server;
 
 /// What a client heard of gestures and of its pointer, in order: each
 /// event named by its object's interface and its kind.
@@ -216,7 +216,7 @@ struct Touched {
 
 /// The world's client given a pointer, the gestures at `version`, and a
 /// surface with the pointer's focus; what that said is taken.
-fn touched(world: &mut World<Server>, version: u32) -> Touched {
+fn touched(world: &mut World<Harness>, version: u32) -> Touched {
     let seat: WlSeat = world.bind(9);
     let pointer = seat.get_pointer(&world.queue(), ());
     let gestures: ZwpPointerGesturesV1 = world.bind(version);
@@ -237,7 +237,7 @@ fn touched(world: &mut World<Server>, version: u32) -> Touched {
 
 /// The three objects of `touched`'s pointer, made and their making read.
 fn objects(
-    world: &mut World<Server>,
+    world: &mut World<Harness>,
     touched: &Touched,
 ) -> (
     ZwpPointerGestureSwipeV1,
@@ -263,9 +263,9 @@ fn objects(
 #[test]
 fn the_global_is_served_at_version_three() {
     let mut world = World::new();
-    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
+    let display = atomos_wayland_server::Display::<Harness>::new(atomos_wayland::quota::IDS)
         .expect("a display");
-    let state = PointerGesturesState::new::<Server>(&display.handle(), &world.server.seat);
+    let state = PointerGesturesState::new::<Harness>(&display.handle(), &world.server.seat);
     let info = display
         .handle()
         .backend_handle()

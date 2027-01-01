@@ -10,7 +10,7 @@
 //! sensitive field, which the input's act turns --, surfaces committed,
 //! subsurfaces made and destroyed under them, objects destroyed -- each
 //! request well framed but of any value, read from the input by
-//! `atomos_wayland::harness::wire`, between the compositor's acts.
+//! `atomos_wayland_harness::wire`, between the compositor's acts.
 //! Whatever they are, every request and commit is served or ends the
 //! client with a protocol error of an interface it holds, never a panic;
 //! no surface carries a mark no grant gave it, and none is granted while
@@ -20,9 +20,9 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::Act;
-use atomos_wayland::harness::wire::{ACT_BASE, Driver, Ending};
 use atomos_wayland::protected_surface::is_marked;
+use atomos_wayland_harness::Act;
+use atomos_wayland_harness::wire::{ACT_BASE, Driver, Ending};
 
 /// The interfaces the target's client holds or makes.
 const HELD: [&str; 8] = [

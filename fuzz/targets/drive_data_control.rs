@@ -9,7 +9,7 @@
 //! devices and offers, `wl_compositor` and `wl_surface`, and `wl_seat` --
 //! each well framed on an object the client holds, the offers the
 //! compositor makes included, but with arguments of any value, read from
-//! the input by `atomos_wayland::harness::wire`; and the reference
+//! the input by `atomos_wayland_harness::wire`; and the reference
 //! compositor's acts between them, which give the keyboard to the
 //! client's surface and take it away. The harness grants a selection for
 //! the latest serial and the history's requests while the session is not
@@ -23,7 +23,7 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 use atomos_wayland_protocols::role::ShellRole;
 
 /// The interfaces the history's client holds or makes, and `wl_display`,

@@ -14,6 +14,7 @@ use std::os::fd::AsFd as _;
 
 use atomos_wayland::access::Access;
 use atomos_wayland::data_device::Dropped;
+use atomos_wayland_harness::Grants;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use wayland_client::protocol::wl_data_device::{self, WlDataDevice};
@@ -24,7 +25,6 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Proxy as _, WEnum};
 
 use common::client::Event;
-use common::server::Grants;
 use common::transfer::{
     Devices, Selected, device_events, offered_types, partitions, pipe, read_all, serial,
     source_events, transfer_events, write_and_close,
@@ -518,7 +518,7 @@ fn a_sandboxed_client_drags_and_is_dragged_to_as_any_and_the_lock_screen_is_offe
     for (access, takes_part) in partitions() {
         // The origin: the world's client, of `access`, where it takes part.
         if takes_part {
-            let mut world = World::<common::server::Server>::served_as(access.clone());
+            let mut world = World::<atomos_wayland_harness::Harness>::served_as(access.clone());
             let ours = world.devices();
             let mut target = world.seated_neighbour();
             let target_devices = world.neighbour_devices(&mut target);
@@ -549,7 +549,7 @@ fn a_sandboxed_client_drags_and_is_dragged_to_as_any_and_the_lock_screen_is_offe
             );
         }
         // The target: the world's client under another's drag.
-        let mut world = World::<common::server::Server>::served_as(access.clone());
+        let mut world = World::<atomos_wayland_harness::Harness>::served_as(access.clone());
         let _ours = world.devices();
         let mut dragger = world.seated_neighbour();
         let dragger_devices = world.neighbour_devices(&mut dragger);

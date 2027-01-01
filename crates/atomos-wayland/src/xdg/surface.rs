@@ -407,3 +407,156 @@ fn taken<T>(sent: &mut VecDeque<(Serial, T)>, serial: Serial) -> Option<T> {
     let at = sent.iter().position(|(held, _)| *held == serial)?;
     sent.drain(..=at).last().map(|(_, configure)| configure)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::io::Write as _;
+    use std::os::unix::net::UnixStream;
+    use std::sync::Arc;
+
+    use atomos_testkit::wire;
+    use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
+    use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
+    use atomos_wayland_server::{Display, Resource};
+
+    use super::{NO_ROLE_STATE, XdgSurfaceData};
+    use crate::compositor::{CompositorHandler, CompositorState, IMPLEMENTATION};
+    use crate::locking::locked;
+    use crate::retained::{Retained, RetainedHandler};
+    use crate::serial::SerialCounter;
+    use crate::xdg::{
+        PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
+    };
+
+    /// A compositor of surfaces and xdg-shell alone, counting the role
+    /// objects made.
+    struct Compositor {
+        xdg_shell: XdgShellState,
+        retained: Retained,
+        made: usize,
+    }
+
+    impl RetainedHandler for Compositor {
+        fn retained(&self) -> &Retained {
+            &self.retained
+        }
+    }
+
+    impl CompositorHandler for Compositor {
+        fn commit(&mut self, _surface: &WlSurface) {}
+    }
+
+    impl XdgShellHandler for Compositor {
+        fn xdg_shell_state(&mut self) -> &mut XdgShellState {
+            &mut self.xdg_shell
+        }
+
+        fn new_toplevel(&mut self, _toplevel: ToplevelSurface) {
+            self.made += 1;
+        }
+
+        fn new_popup(&mut self, _popup: PopupSurface) {
+            self.made += 1;
+        }
+
+        fn acts_on(&self, _request: &WindowRequest) -> bool {
+            false
+        }
+    }
+
+    crate::delegate_compositor!(Compositor);
+    crate::delegate_xdg_shell!(Compositor);
+
+    /// `bytes` written by `peer`, dispatched and answered: the events it is
+    /// sent.
+    fn turn(
+        display: &mut Display<Compositor>,
+        state: &mut Compositor,
+        peer: &mut UnixStream,
+        bytes: &[u8],
+    ) -> Vec<wire::Event> {
+        peer.write_all(bytes).expect("written");
+        display.dispatch_clients(state).expect("dispatched");
+        display.flush_clients().expect("flushed");
+        wire::read_events(peer).expect("its events")
+    }
+
+    /// Verifies: R22.32. Technique: error guessing -- the role state's slot
+    /// of an `xdg_surface` emptied before a role object is asked of it,
+    /// which no client can do: the slot is filled as the object is made
+    /// and emptied as it goes. Oracle: specification -- asking for a window
+    /// or a popup then is the compositor's fault, and the client is ended
+    /// with `wl_display.error` `implementation`; the neighbour is served
+    /// on.
+    #[test]
+    fn a_role_object_asked_of_an_xdg_surface_without_its_role_state_ends_the_client() {
+        // xdg_surface.get_toplevel of the client's object 7; or a
+        // positioner made (xdg_wm_base.create_positioner, object 7) and
+        // get_popup of object 8 of no parent placed by it -- a client's new
+        // ids come in order.
+        let toplevel = wire::message(6, 1, &[7]);
+        let popup = [wire::message(4, 1, &[7]), wire::message(6, 2, &[8, 0, 7])].concat();
+        for asked in [toplevel, popup] {
+            let mut display = Display::<Compositor>::new(crate::quota::IDS).expect("a display");
+            let mut handle = display.handle();
+            let _compositor = CompositorState::new::<Compositor>(&handle);
+            let mut state = Compositor {
+                xdg_shell: XdgShellState::new::<Compositor>(
+                    &handle,
+                    Arc::new(SerialCounter::new()),
+                ),
+                retained: Retained::new(),
+                made: 0,
+            };
+            let (theirs, mut peer) = UnixStream::pair().expect("a socket pair");
+            let client = handle
+                .insert_client(theirs, Arc::new(()))
+                .expect("a client");
+            let (neighbours, mut neighbour) = UnixStream::pair().expect("a socket pair");
+            let _neighbour = handle
+                .insert_client(neighbours, Arc::new(()))
+                .expect("a client");
+            let told = turn(&mut display, &mut state, &mut peer, &wire::get_registry(2));
+            let globals = wire::globals(&told, 2);
+            let bound = |interface: &str, id: u32| {
+                let (name, _, version) = globals
+                    .iter()
+                    .find(|(_, named, _)| named == interface)
+                    .expect("the global");
+                wire::bind(2, *name, interface, *version, id)
+            };
+            // wl_compositor as object 3, xdg_wm_base as 4; a surface, 5,
+            // and its xdg_surface, 6.
+            let made = [
+                bound("wl_compositor", 3),
+                bound("xdg_wm_base", 4),
+                wire::message(3, 0, &[5]),
+                wire::message(4, 2, &[6, 5]),
+            ]
+            .concat();
+            let told = turn(&mut display, &mut state, &mut peer, &made);
+            assert_eq!(wire::error(&told), None, "{told:?}");
+            let object = handle
+                .backend_handle()
+                .object_for_protocol_id(&client.id(), XdgSurface::interface(), 6)
+                .expect("the xdg_surface");
+            let xdg_surface = XdgSurface::from_id(&handle, object).expect("an xdg_surface");
+            let data = xdg_surface
+                .data::<XdgSurfaceData>()
+                .expect("an xdg_surface's data");
+            assert!(locked(&data.role).take().is_some());
+            let told = turn(&mut display, &mut state, &mut peer, &asked);
+            assert_eq!(
+                wire::error(&told),
+                Some((IMPLEMENTATION, NO_ROLE_STATE.to_owned()))
+            );
+            assert_eq!(state.made, 0, "no role object made");
+            let told = turn(&mut display, &mut state, &mut neighbour, &wire::sync(2));
+            assert!(
+                told.iter()
+                    .any(|event| (event.object, event.opcode) == (2, 0)),
+                "the neighbour answered: {told:?}"
+            );
+        }
+    }
+}

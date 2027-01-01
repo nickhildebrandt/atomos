@@ -14,7 +14,7 @@
 pub(crate) mod client;
 pub(crate) mod history;
 pub(crate) mod lock;
-pub(crate) mod server;
+pub(crate) mod served;
 pub(crate) mod table;
 pub(crate) mod transfer;
 pub(crate) mod typist;
@@ -24,10 +24,11 @@ use std::os::fd::{AsFd, OwnedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
-use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_syscall::fs::MemfdFlags;
 use atomos_wayland::access::{Access, ClientAccess};
 use atomos_wayland::clients::{Clients, Dropped};
 use atomos_wayland::compositor;
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
@@ -54,7 +55,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle};
 
 use client::{Event, Heard};
-use server::{Kept, Served, Server};
+use served::{Kept, Served};
 
 /// `text` as a message sends it: a test's text, which holds no NUL.
 pub(crate) fn wire(text: &str) -> WireString {
@@ -73,7 +74,7 @@ const ROUNDS: usize = 4;
 const MOST_ROUNDS: usize = 1024;
 
 /// A display and one client of it.
-pub(crate) struct World<S: Served = Server> {
+pub(crate) struct World<S: Served = Harness> {
     pub(crate) display: Display<S>,
     pub(crate) server: S,
     /// The clients as the compositor serves them, each on its own with its
@@ -116,19 +117,15 @@ pub(crate) const PAGE: u64 = 4096;
 /// A DMA-BUF of one page of memory, made by `/dev/udmabuf` -- which the
 /// test machines give the person the tests run as -- as a client without a
 /// GPU of its own makes one.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
-)]
 pub(crate) fn udmabuf_page() -> OwnedFd {
-    let pages = memory(PAGE);
-    atomos_syscall::fs::fcntl_add_seals(&pages, SealFlags::SHRINK).expect("sealed");
     let device = File::options()
         .read(true)
         .write(true)
         .open("/dev/udmabuf")
         .expect("/dev/udmabuf, which the test machines have");
-    atomos_syscall::dmabuf::udmabuf_create(&device, &pages, 0, PAGE).expect("a DMA-BUF")
+    atomos_syscall::dmabuf::udmabuf_pages(&device, PAGE)
+        .expect("a DMA-BUF")
+        .buffer
 }
 
 pub(crate) fn memory(length: u64) -> File {
@@ -235,7 +232,7 @@ fn pumped<S: 'static>(
     }
 }
 
-impl World<Server> {
+impl World<Harness> {
     /// A display with the tests' compositor, and a client with every global
     /// bound at the version the crate serves.
     pub(crate) fn new() -> Self {
@@ -821,7 +818,7 @@ impl<S: Served> World<S> {
         let buffer = params.create_immed(
             width,
             height,
-            server::AR24,
+            atomos_wayland_harness::AR24,
             zwp_linux_buffer_params_v1::Flags::empty(),
             &self.queue(),
             (),
