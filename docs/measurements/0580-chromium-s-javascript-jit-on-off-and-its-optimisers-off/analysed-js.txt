@@ -1,0 +1,106 @@
+bench	variant	n	median	least	most	sd	ratio_to_jit_median	ratio_least	ratio_most	pairs	peak_pss_mib_median	busy_run_median	wall_s_median	ended	errors
+js3-nowasm	jit	2	227.15	160.38	293.91	94.42	-	-	-	0	2212	50.9	105	term:0	-
+js3-nowasm	jitless	2	49.43	41.74	57.12	10.88	0.227	0.194	0.260	2	1910	52.5	764	term:0	-
+js3-nowasm	noopt	2	80.22	67.82	92.62	17.54	0.369	0.315	0.423	2	1996	45.1	420	term:0	-
+js3-wasm	jit	1	48.03	48.03	48.03	-	-	-	-	0	1659	51.2	48	term:0	-
+js3-wasm	jitless	0	-	-	-	-	-	-	-	0	627	49.9	120	term:0	no result
+js3-wasm	noopt	1	25.80	25.80	25.80	-	0.537	0.537	0.537	1	1650	48.6	101	term:0	-
+
+== JetStream: tests per variant (score median; FAILED counted)
+js3-nowasm Air                          jit=756.04  noopt=325.64  jitless=220.34
+js3-nowasm Babylon                      jit=885.19  noopt=214.40  jitless=148.71
+js3-nowasm Basic                        jit=989.72  noopt=465.02  jitless=199.39
+js3-nowasm Box2D                        jit=735.87  noopt=109.36  jitless=56.87
+js3-nowasm FlightPlanner                jit=1122.28  noopt=522.94  jitless=323.48
+js3-nowasm ML                           jit=162.60  noopt=17.28  jitless=7.96
+js3-nowasm OfflineAssembler             jit=229.29  noopt=129.53  jitless=57.07
+js3-nowasm Sunspider                    jit=788.20  noopt=182.88  jitless=99.03
+js3-nowasm UniPoker                     jit=803.60  noopt=142.16  jitless=103.41
+js3-nowasm WSL                          jit=4.80  noopt=2.38  jitless=1.54
+js3-nowasm acorn-wtb                    jit=75.95  noopt=11.10  jitless=8.00
+js3-nowasm ai-astar                     jit=982.89  noopt=171.93  jitless=122.78
+js3-nowasm async-fs                     jit=422.84  noopt=183.21  jitless=117.21
+js3-nowasm babel-minify-wtb             jit=106.96  noopt=54.97  jitless=20.04
+js3-nowasm babel-wtb                    jit=131.38  noopt=69.49  jitless=38.33
+js3-nowasm babylon-wtb                  jit=87.66  noopt=16.81  jitless=11.15
+js3-nowasm babylonjs-scene-es5          jit=62.70  noopt=46.32  jitless=31.04
+js3-nowasm babylonjs-scene-es6          jit=63.71  noopt=48.75  jitless=36.59
+js3-nowasm babylonjs-startup-es5        jit=23.20  noopt=19.35  jitless=21.28
+js3-nowasm babylonjs-startup-es6        jit=24.38  noopt=25.26  jitless=19.45
+js3-nowasm bigint-bigdenary             jit=443.37  noopt=194.79  jitless=101.70
+js3-nowasm bigint-noble-bls12-381       jit=27.58  noopt=14.61  jitless=8.02
+js3-nowasm bigint-noble-ed25519         jit=202.21  noopt=94.74  jitless=62.87
+js3-nowasm bigint-noble-secp256k1       jit=241.28  noopt=84.33  jitless=76.08
+js3-nowasm bigint-paillier              jit=31.99  noopt=22.43  jitless=23.37
+js3-nowasm bomb-workers                 jit=77.18  noopt=66.16  jitless=87.32
+js3-nowasm cdjs                         jit=378.18  noopt=59.14  jitless=28.04
+js3-nowasm chai-wtb                     jit=339.99  noopt=206.22  jitless=136.70
+js3-nowasm crypto                       jit=1661.42  noopt=143.58  jitless=61.36
+js3-nowasm delta-blue                   jit=2275.03  noopt=163.55  jitless=71.89
+js3-nowasm doxbee-async                 jit=1448.24  noopt=554.65  jitless=336.51
+js3-nowasm doxbee-promise               jit=708.53  noopt=362.69  jitless=278.23
+js3-nowasm earley-boyer                 jit=1148.37  noopt=185.60  jitless=123.10
+js3-nowasm espree-wtb                   jit=91.52  noopt=18.42  jitless=10.53
+js3-nowasm esprima-next-wtb             jit=100.96  noopt=16.65  jitless=12.33
+js3-nowasm first-inspector-code-load    jit=178.68  noopt=152.99  jitless=179.07
+js3-nowasm gaussian-blur                jit=386.27  noopt=39.22  jitless=20.56
+js3-nowasm gbemu                        jit=168.73  noopt=24.49  jitless=19.06
+js3-nowasm hash-map                     jit=584.17  noopt=87.16  jitless=36.17
+js3-nowasm intl                         jit=92.37  noopt=86.94  jitless=90.74
+js3-nowasm js-tokens                    jit=151.16  noopt=119.63  jitless=73.51
+js3-nowasm jsdom-d3-startup             jit=18.81  noopt=12.24  jitless=10.19
+js3-nowasm json-parse-inspector         jit=475.65  noopt=389.97  jitless=490.36
+js3-nowasm json-stringify-inspector     jit=399.15  noopt=342.39  jitless=338.72
+js3-nowasm lazy-collections             jit=265.54  noopt=148.42  jitless=77.43
+js3-nowasm lebab-wtb                    jit=48.47  noopt=21.61  jitless=12.02
+js3-nowasm mandreel                     jit=140.63  noopt=7.63  jitless=4.21
+js3-nowasm mobx-startup                 jit=177.32  noopt=133.59  jitless=58.97
+js3-nowasm multi-inspector-code-load    jit=322.91  noopt=342.96  jitless=308.37
+js3-nowasm navier-stokes                jit=1214.40  noopt=145.22  jitless=76.42
+js3-nowasm octane-code-load             jit=639.61  noopt=503.10  jitless=649.79
+js3-nowasm pdfjs                        jit=210.01  noopt=100.29  jitless=53.11
+js3-nowasm postcss-wtb                  jit=35.16  noopt=26.49  jitless=10.96
+js3-nowasm prettier-wtb                 jit=75.33  noopt=48.76  jitless=14.61
+js3-nowasm prismjs-startup-es5          jit=443.86  noopt=622.60  jitless=236.73
+js3-nowasm prismjs-startup-es6          jit=380.18  noopt=535.04  jitless=231.56
+js3-nowasm proxy-mobx                   jit=1553.63  noopt=1187.04  jitless=628.74
+js3-nowasm proxy-vue                    jit=662.43  noopt=663.42  jitless=294.54
+js3-nowasm raytrace                     jit=687.05  noopt=81.88  jitless=32.83
+js3-nowasm raytrace-private-class-fields jit=570.68  noopt=43.57  jitless=22.01
+js3-nowasm raytrace-public-class-fields jit=517.41  noopt=66.73  jitless=32.11
+js3-nowasm regexp-octane                jit=604.10  noopt=397.48  jitless=236.10
+js3-nowasm richards                     jit=1126.61  noopt=121.55  jitless=53.43
+js3-nowasm segmentation                 jit=65.87  noopt=9.73  jitless=4.75
+js3-nowasm splay                        jit=145.89  noopt=125.18  jitless=91.44
+js3-nowasm stanford-crypto-aes          jit=459.36  noopt=54.67  jitless=30.73
+js3-nowasm stanford-crypto-pbkdf2       jit=909.92  noopt=72.17  jitless=41.20
+js3-nowasm stanford-crypto-sha256       jit=944.72  noopt=62.54  jitless=40.06
+js3-nowasm sync-fs                      jit=251.75  noopt=112.35  jitless=67.62
+js3-nowasm threejs                      jit=37.89  noopt=14.44  jitless=8.94
+js3-nowasm typescript-lib               jit=5.40  noopt=2.90  jitless=1.00
+js3-nowasm typescript-octane            jit=26.37  noopt=8.91  jitless=5.07
+js3-nowasm validatorjs                  jit=319.83  noopt=275.08  jitless=214.90
+js3-nowasm web-ssr                      jit=219.09  noopt=120.40  jitless=144.69
+js3-wasm 8bitbench-wasm               jit=30.88  noopt=15.04  jitless=-
+js3-wasm Dart-flute-complex-wasm      jit=6.09  noopt=3.99  jitless=-
+js3-wasm Dart-flute-todomvc-wasm      jit=49.64  noopt=21.44  jitless=-
+js3-wasm HashSet-wasm                 jit=257.23  noopt=212.40  jitless=-
+js3-wasm Kotlin-compose-wasm          jit=6.42  noopt=2.84  jitless=-
+js3-wasm argon2-wasm                  jit=147.56  noopt=98.55  jitless=-
+js3-wasm dotnet-aot-wasm              jit=50.45  noopt=16.83  jitless=-
+js3-wasm dotnet-interp-wasm           jit=22.96  noopt=11.25  jitless=-
+js3-wasm gcc-loops-wasm               jit=294.81  noopt=205.24  jitless=-
+js3-wasm j2cl-box2d-wasm              jit=221.19  noopt=163.60  jitless=-
+js3-wasm quicksort-wasm               jit=260.93  noopt=179.34  jitless=-
+js3-wasm richards-wasm                jit=357.59  noopt=59.72  jitless=-
+js3-wasm sqlite3-wasm                 jit=93.78  noopt=44.48  jitless=-
+js3-wasm tfjs-wasm                    jit=2.38  noopt=0.82  jitless=-
+js3-wasm tfjs-wasm-simd               jit=4.16  noopt=2.54  jitless=-
+js3-wasm transformersjs-bert-wasm     jit=71.51  noopt=55.42  jitless=-
+js3-wasm transformersjs-whisper-wasm  jit=2.80  noopt=1.16  jitless=-
+js3-wasm tsf-wasm                     jit=279.51  noopt=187.95  jitless=-
+js3-wasm zlib-wasm                    jit=106.98  noopt=113.19  jitless=-
+
+== page loads: median load end (ms) per page, first load (cold cache) and second (warm), per variant
+
+== wasm probe and load runs

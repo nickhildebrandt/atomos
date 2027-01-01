@@ -1,0 +1,10 @@
+bench	variant	n	median	least	most	sd	ratio_to_jit_median	ratio_least	ratio_most	pairs	peak_pss_mib_median	busy_run_median	wall_s_median	ended	errors
+wasm	jit-mdwe	0	-	-	-	-	-	-	-	0	351	59.5	90	term:0	no result
+wasm	jitless-mdwe	0	-	-	-	-	-	-	-	0	429	81.4	1	term:0	-
+
+== JetStream: tests per variant (score median; FAILED counted)
+
+== page loads: median load end (ms) per page, first load (cold cache) and second (warm), per variant
+
+== wasm probe and load runs
+wasm jitless-mdwe 1 {"typeof_WebAssembly":"undefined","sync_error":"ReferenceError: WebAssembly is not defined","async_error":"ReferenceError: WebAssembly is not defined","validate_error":"ReferenceError: WebAssembly is not defined","js_loop_ms":635.5,"js_loop_sum":28665}
