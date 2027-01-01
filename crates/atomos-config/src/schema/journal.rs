@@ -63,6 +63,15 @@ pub const DIRECTORY: &str = "/var/log/journal";
 /// starts and asks journald to leave it as the machine stops.
 pub const FLUSH: &str = "systemd-journal-flush.service";
 
+/// The unit that has journald write the journal to the pool again once
+/// the journal's mount is back (ESC-57): [`FLUSH`] stops with the mount it
+/// requires, and its stop has journald leave the pool for memory; a start
+/// of the mount pulls in nothing that requires it, so without this unit
+/// journald kept writing to memory for the rest of the boot. The mount
+/// wants it; it pulls nothing in, so no job of the mount's outlives the
+/// transaction that had no other need of it.
+pub const BACK: &str = "atomos-journal-back.service";
+
 /// journalctl, by its path.
 pub const JOURNALCTL: &str = "/usr/bin/journalctl";
 
