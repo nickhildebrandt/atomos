@@ -74,6 +74,40 @@ the image and keeps the private half beside the project's keys,
 `atomos.project.keys/intranet/ssh-bert`, for you to hand to the person.
 The private half never enters the image.
 
+## When a person leaves
+
+Take the person's lines out of each machine's file that names them: their
+entry under `users`, their name under `desktop: users` and their entry
+under `ssh: users`, where the file has them. Then build, and bring the new
+version to each machine. It takes effect when the machine next starts that
+version ([Updates and boot
+assessment](../../concepts/updates-and-boot-assessment.md)): until then
+the person's account, their session and their SSH key stay as they are.
+
+Where the person's key was `generate`, delete both halves of it from the
+project's keys as well, `atomos.project.keys/<machine>/ssh-<name>` and
+`ssh-<name>.pub` beside it. A build uses again the key pair it finds
+there, so an account of the same name, added later, would be let in by
+the pair the person who left still holds.
+
+What the machine keeps of the person depends on where their home lies. A
+home no pool holds is the image's, written in memory, and begins anew at
+every start, so nothing of it outlives the start of the new version. A
+home a pool's dataset holds outlives it: its files stay on the pool as
+they were, and atomos erases none of them.
+
+What becomes of a person's own data is decided and not built yet
+(D-20261229-2343-4, D-20261229-2343-5). An account is to be either
+deactivated -- the person is away and comes back: nothing is erased, and
+nobody signs in to it -- or deleted, and then everything that belongs to
+the person alone is erased 30 days after the deletion in every place it
+lives, unless the project sets another period, and ages out of the backups
+with their keeping period. Nobody but the person is to open their data,
+not even an administrator (D-20261225-0846). Where people keep their work
+is their own workflow, and atomos sets no rule for it beyond a reminder to
+hand over. So the person hands over what others need before you take their
+lines out.
+
 ## Verify
 
 Ask `atomos validate` for the claims the configuration now implies, which
