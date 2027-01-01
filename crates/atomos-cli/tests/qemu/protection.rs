@@ -2,9 +2,10 @@
 
 //! The protection matrix's topologies, booted (Q-494, roadmap M5.69;
 //! STD-SEC-50): every topology `atomos_config::protection` says is built is
-//! booted by its fixture, `TOPOLOGIES` iterated and each fixture matched
-//! exhaustively, so that a cell read off a fixture's claims is a cell whose
-//! claims run -- and, in a test of its own, the router as the only switch
+//! booted by its fixture in a test of its own, named for it, each fixture
+//! matched exhaustively and `TOPOLOGIES` held to the tests, so that a cell
+//! read off a fixture's claims is a cell whose claims run -- and, in a test
+//! of its own, the router as the only switch
 //! (T1, the gateway) booted to break the claim of every cell of its matrix
 //! per network and flow class, each held while whole and failing while
 //! broken.
@@ -22,22 +23,87 @@ use crate::{
     atomos_test_told, atomos_typed, changed_in_its_project, with_its_vault,
 };
 
+// Each built topology of the matrix is a test of its own, named for it
+// ([`test_of`]): one can be run alone, several hosts share the matrix, and
+// a topology that does not hold hides none after it (the coordinator,
+// 2027-01-01, where the one test over all of them stopped at the desk for
+// five hours' worth of the others).
+
 #[test]
-fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_carries() {
+fn a_machine_on_a_network_it_joins_holds_every_claim_its_image_carries() {
     // Verifies: STD-SEC-50
     // Class: C.
-    // The protection matrix (Q-494, M5.69): its cells are read off the
-    // claims each built topology's machine derives, and each of those
-    // machines is booted here, by construction -- `TOPOLOGIES` iterated, and
-    // a fixture the match below has no way to boot a match that does not
-    // compile -- and every claim its image carries answered. A merge leaves
-    // out what is done to the machine once its claims held, which each
-    // topology's own test does (Q-189); the release tier does it here too.
-    // Technique: exhaustive over the matrix's topologies (oracle: the
-    // daemon's and the prober's answers to each claim).
-    // One topology's boot at a time, the largest a plane's machine beside
-    // another of its project and the prober: the router beside the desk,
-    // Berlin's gateway beside Hamburg's -- each plane on the plane's floor.
+    // Technique: one topology of the matrix's, booted by its fixture
+    // (oracle: the daemon's and the prober's answers to each claim).
+    holds_every_claim_its_image_carries(Fixture::Desk);
+}
+
+#[test]
+fn a_router_the_internet_reaches_into_holds_every_claim_its_image_carries() {
+    // Verifies: STD-SEC-50
+    // Class: C.
+    // Technique: one topology of the matrix's, booted by its fixture
+    // (oracle: the daemon's and the prober's answers to each claim).
+    holds_every_claim_its_image_carries(Fixture::Gateway);
+}
+
+#[test]
+fn a_router_going_out_by_several_ways_holds_every_claim_its_image_carries() {
+    // Verifies: STD-SEC-50
+    // Class: C.
+    // Technique: one topology of the matrix's, booted by its fixture
+    // (oracle: the daemon's and the prober's answers to each claim).
+    holds_every_claim_its_image_carries(Fixture::Uplinks);
+}
+
+#[test]
+fn a_machine_dialling_its_provider_holds_every_claim_its_image_carries() {
+    // Verifies: STD-SEC-50
+    // Class: C.
+    // Technique: one topology of the matrix's, booted by its fixture
+    // (oracle: the daemon's and the prober's answers to each claim).
+    holds_every_claim_its_image_carries(Fixture::Dialling);
+}
+
+#[test]
+fn a_hub_of_two_wireguard_links_holds_every_claim_its_image_carries() {
+    // Verifies: STD-SEC-50
+    // Class: C.
+    // Technique: one topology of the matrix's, booted by its fixture
+    // (oracle: the daemon's and the prober's answers to each claim).
+    holds_every_claim_its_image_carries(Fixture::Linked);
+}
+
+/// The test of the topology `fixture` boots, by its name: every fixture
+/// has one, the match below exhaustive, so that a topology built later
+/// names its test here before it compiles -- and
+/// [`every_built_topology_of_the_matrix_is_a_test_of_its_own_by_name`]
+/// holds each name to a test of this file that boots that fixture.
+const fn test_of(fixture: Fixture) -> &'static str {
+    match fixture {
+        Fixture::Desk => "a_machine_on_a_network_it_joins_holds_every_claim_its_image_carries",
+        Fixture::Gateway => {
+            "a_router_the_internet_reaches_into_holds_every_claim_its_image_carries"
+        }
+        Fixture::Uplinks => {
+            "a_router_going_out_by_several_ways_holds_every_claim_its_image_carries"
+        }
+        Fixture::Dialling => "a_machine_dialling_its_provider_holds_every_claim_its_image_carries",
+        Fixture::Linked => "a_hub_of_two_wireguard_links_holds_every_claim_its_image_carries",
+    }
+}
+
+/// The protection matrix (Q-494, M5.69) at one topology, `fixture`'s: its
+/// cells are read off the claims each built topology's machine derives,
+/// and that machine is booted here -- a fixture the match below has no way
+/// to boot a match that does not compile -- and every claim its image
+/// carries answered. A merge leaves out what is done to the machine once
+/// its claims held, which each fixture's project's own tests do (Q-189);
+/// the release tier does it here too. Its boot the largest a plane's
+/// machine beside another of its project and the prober: the router beside
+/// the desk, Berlin's gateway beside Hamburg's -- each plane on the plane's
+/// floor.
+fn holds_every_claim_its_image_carries(fixture: Fixture) {
     let _machines = qemu::declared(
         Machines::of(
             1,
@@ -46,82 +112,126 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
         )
         .and(a_boot_of_atomos_test()),
     );
-    // One workspace for the test, a directory of it for each topology.
+    let name = TOPOLOGIES
+        .iter()
+        .find(|topology| matches!(topology.built, Built::Booted(booted) if booted == fixture))
+        .map_or("a topology the matrix does not list", |topology| {
+            topology.name
+        });
     let whole = workspace();
+    let at = whole.directory(&format!("protection-{fixture:?}").to_lowercase());
+    // The fixture's machine, below the crate, and its file's name.
+    let machine = format!("data/machines/{}", fixture.path());
+    let file = Path::new(fixture.path())
+        .file_name()
+        .expect("a machine's file");
+    let tested = match fixture {
+        // Tested with its router booted beside it, which serves it.
+        Fixture::Desk => with_its_vault(
+            NEIGHBOURS,
+            &[
+                "atomos.project.yaml",
+                "router.atomos.yaml",
+                "desk.atomos.yaml",
+            ],
+            &at.join("neighbours"),
+        ),
+        Fixture::Gateway => {
+            let gateway = changed_in_its_project(&at, &machine, |shipped| shipped);
+            admitted(at.as_os_str());
+            gateway
+        }
+        Fixture::Uplinks => with_its_vault(
+            UPLINKS,
+            &["atomos.project.yaml", "router.atomos.yaml"],
+            &at.join("uplinks"),
+        )
+        .join(file),
+        Fixture::Dialling => {
+            let dialled = changed_in_its_project(&at, &machine, |shipped| shipped);
+            admitted(dialled.as_os_str());
+            atomos_stored((dialled.as_os_str(), "isp"), "the ISP's password");
+            dialled
+        }
+        Fixture::Linked => {
+            let project = at.join("linked");
+            std::fs::create_dir_all(&project).expect("a directory for the project");
+            for file in [
+                "atomos.project.yaml",
+                "gw-berlin.atomos.yaml",
+                "gw-hamburg.atomos.yaml",
+                "gw-munich.atomos.yaml",
+            ] {
+                std::fs::copy(Path::new(LINKED).join(file), project.join(file))
+                    .expect("the fixture");
+            }
+            admitted(project.as_os_str());
+            project.join(file)
+        }
+    };
+    // Each topology's breaking run is its own project's tests'; the
+    // gateway's cells are broken in the test below.
+    let (said, passed) = atomos_test_told(
+        &tested,
+        &at,
+        &[
+            "--yes",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            "breaking",
+        ],
+        &[PASSPHRASE],
+    );
+    assert!(
+        passed && said.contains("Test passed"),
+        "{name}: the claims did not all hold:\n{said}"
+    );
+}
+
+#[test]
+fn every_built_topology_of_the_matrix_is_a_test_of_its_own_by_name() {
+    // Verifies: STD-SEC-50. Technique: exhaustive over the matrix's
+    // topologies. Oracle: this file's own text -- each built topology's
+    // test, by the name `test_of` gives it, boots that topology's fixture
+    // and no other, and every test that boots one is a topology's.
+    let source = include_str!("protection.rs");
+    let booting: Vec<&str> = source
+        .lines()
+        .filter(|line| {
+            line.trim_start()
+                .starts_with("holds_every_claim_its_image_carries(Fixture::")
+        })
+        .collect();
+    let mut built = 0;
     for topology in TOPOLOGIES {
         let Built::Booted(fixture) = topology.built else {
             continue;
         };
-        let at = whole.directory(&format!("protection-{fixture:?}").to_lowercase());
-        // The fixture's machine, below the crate, and its file's name.
-        let machine = format!("data/machines/{}", fixture.path());
-        let file = Path::new(fixture.path())
-            .file_name()
-            .expect("a machine's file");
-        let tested = match fixture {
-            // Tested with its router booted beside it, which serves it.
-            Fixture::Desk => with_its_vault(
-                NEIGHBOURS,
-                &[
-                    "atomos.project.yaml",
-                    "router.atomos.yaml",
-                    "desk.atomos.yaml",
-                ],
-                &at.join("neighbours"),
-            ),
-            Fixture::Gateway => {
-                let gateway = changed_in_its_project(&at, &machine, |shipped| shipped);
-                admitted(at.as_os_str());
-                gateway
-            }
-            Fixture::Uplinks => with_its_vault(
-                UPLINKS,
-                &["atomos.project.yaml", "router.atomos.yaml"],
-                &at.join("uplinks"),
-            )
-            .join(file),
-            Fixture::Dialling => {
-                let dialled = changed_in_its_project(&at, &machine, |shipped| shipped);
-                admitted(dialled.as_os_str());
-                atomos_stored((dialled.as_os_str(), "isp"), "the ISP's password");
-                dialled
-            }
-            Fixture::Linked => {
-                let project = at.join("linked");
-                std::fs::create_dir_all(&project).expect("a directory for the project");
-                for file in [
-                    "atomos.project.yaml",
-                    "gw-berlin.atomos.yaml",
-                    "gw-hamburg.atomos.yaml",
-                    "gw-munich.atomos.yaml",
-                ] {
-                    std::fs::copy(Path::new(LINKED).join(file), project.join(file))
-                        .expect("the fixture");
-                }
-                admitted(project.as_os_str());
-                project.join(file)
-            }
-        };
-        // Each topology's breaking run is its own test's; the gateway's
-        // cells are broken in the test below.
-        let (said, passed) = atomos_test_told(
-            &tested,
-            &at,
-            &[
-                "--yes",
-                "--leave-out",
-                "disturbing",
-                "--leave-out",
-                "breaking",
-            ],
-            &[PASSPHRASE],
-        );
+        built += 1;
+        let test = format!("#[test]\nfn {}() {{\n", test_of(fixture));
+        let body = source
+            .split_once(&test)
+            .and_then(|(_, after)| after.split_once("\n}\n"))
+            .map_or_else(
+                || {
+                    panic!(
+                        "{}: no test {} in this file",
+                        topology.name,
+                        test_of(fixture)
+                    )
+                },
+                |(body, _)| body,
+            );
         assert!(
-            passed && said.contains("Test passed"),
-            "{}: the claims did not all hold:\n{said}",
+            body.contains(&format!(
+                "holds_every_claim_its_image_carries(Fixture::{fixture:?});"
+            )),
+            "{}: its test boots another fixture:\n{body}",
             topology.name
         );
     }
+    assert_eq!(booting.len(), built, "{booting:?}");
 }
 
 #[test]
@@ -133,8 +243,8 @@ fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
     // M5.231): each answered as holding, failing while broken and holding
     // again once mended. Every other claim its image carries is left out
     // of the run -- neither machine asks it, so none is held or broken
-    // again: the test above holds each of them on the same machine, and the
-    // gateway's own test breaks them. Nor is a breaker's evidence given up:
+    // again: the gateway's topology's test above holds each of them on the
+    // same machine, and the gateway's own test breaks them. Nor is a breaker's evidence given up:
     // the 374 inside claims of the gateway this run once broke too each
     // failed while broken, by the same id and declaration, in at least two
     // other tests of the look of bcff9ccdea (2026-12-27) besides the
@@ -187,7 +297,7 @@ fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
         );
     }
     // Left out in every tier: the release tier disturbs the gateway and asks
-    // every other claim in the test above, and not twice.
+    // every other claim in its topology's test above, and not twice.
     let mut elsewhere: Vec<&str> = vec!["--leave-out", "disturbing"];
     for id in &left_out {
         elsewhere.extend(["--leave-out", id.as_str()]);
