@@ -353,7 +353,6 @@ mod tests {
         assert_eq!(
             IDS[stated - 10..stated],
             [
-                "C-LISTS-1",
                 "C-LISTS-2",
                 "C-LISTS-4",
                 "C-QUARANTINE-1",
@@ -362,7 +361,8 @@ mod tests {
                 "C-BUDGETS-2",
                 "C-LEGACY-1",
                 "C-LEGACY-2",
-                "C-SPEC-6"
+                "C-SPEC-6",
+                "C-OUTSTANDING-1"
             ]
         );
         assert_eq!(IDS[stated], "C-COMPOSITION-1");

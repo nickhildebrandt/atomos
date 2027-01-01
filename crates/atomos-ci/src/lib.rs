@@ -60,9 +60,10 @@
 //! ([`cryptography`]), its job of the toolchain's currency ([`toolchain`])
 //! and its judge of the tests of what is on its way out, which every run
 //! leaves out by it ([`obsolete`]), and in stage 3 the lists of compromised
-//! passwords built again from their pinned sources ([`password_lists`]),
-//! and in stages 2 and 3 the loom models of the lock-free protocols
-//! ([`loom`]),
+//! passwords built again from their pinned sources ([`password_lists`])
+//! and what the release tier asks for and no job checks yet, from one table
+//! ([`outstanding`]), and in stages 2 and 3 the loom models of the
+//! lock-free protocols ([`loom`]),
 //! each the driver's own program started again for it, `cargo xtask __job
 //! <stage>/<name>` ([`task`]), so that every job is a program. Before the
 //! tests that need them the stages ask the driver for the acceptance
@@ -192,6 +193,7 @@ pub mod mutation;
 pub mod obsolete;
 pub mod oracle_tools;
 pub mod orphans;
+pub mod outstanding;
 pub mod partition;
 pub mod password_lists;
 pub mod plan;
