@@ -400,15 +400,12 @@ mod tests {
 
     /// What `controller` shows, read until it holds `wanted`.
     fn shown_until(controller: &mut std::fs::File, wanted: &str) -> String {
-        use atomos_syscall::event::{PollFd, PollFlags, poll};
         let mut shown = String::new();
         let mut buffer = [0_u8; 4096];
         while !shown.contains(wanted) {
             // Shown within the bound of an answer, or the program is held.
-            let mut asked = [PollFd::new(&*controller, PollFlags::IN)];
-            let ready = poll(&mut asked, Some(&Timeout::Answer.duration().into())).expect("polled");
             assert!(
-                ready > 0,
+                atomos_testkit::peers::readable(&*controller, Timeout::Answer),
                 "nothing more was shown before {wanted:?}:\n{shown}"
             );
             let read = controller.read(&mut buffer).expect("read");

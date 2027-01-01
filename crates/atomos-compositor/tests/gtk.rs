@@ -669,6 +669,10 @@ impl Woken {
     /// stream has a request or has hung up, the client says a line, or the
     /// session's deadline is reached; `until` at the latest. A stream hung
     /// up is waited on no more, and the lines counted are taken.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(&mut self, session: &Session<Headless>, until: Instant) {
         use atomos_syscall::event::{PollFd, PollFlags, poll};
 

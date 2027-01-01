@@ -262,6 +262,10 @@ fn passed(
 /// `done` asked until it says so, the kernel's announcements waited on in
 /// between -- the regulatory core takes a country in its own time --, a
 /// [`Timeout::Answer`] at most.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn until(
     kernel: &mut Radios,
     mut done: impl FnMut(&mut Radios) -> Result<bool, String>,

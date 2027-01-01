@@ -151,6 +151,10 @@ fn stopped_by(
 
 /// Waited for, for as long as it takes, until `descriptor` has something
 /// to read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until lane servingusers6 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn readable(descriptor: BorrowedFd<'_>) -> Result<(), Errno> {
     let mut watched = [PollFd::new(&descriptor, PollFlags::IN)];
     poll(&mut watched, None).map(drop)

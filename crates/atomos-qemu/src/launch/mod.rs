@@ -577,6 +577,10 @@ impl Line {
 ///
 /// What the kernel answered but that there was no room, or `deadline` came
 /// with none.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn sent_within(
     stream: &UnixStream,
     left: &mut &[u8],
@@ -1012,6 +1016,10 @@ fn descriptor(program: &Child) -> Result<OwnedFd, std::io::Error> {
 /// Whether the process `pid`, heard on its descriptor `process`, ended
 /// within `patience` -- reaped already or not: how the patience was spent
 /// where it did not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 05-programpolls takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn ended(
     process: &OwnedFd,
     pid: u32,

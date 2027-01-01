@@ -608,6 +608,10 @@ fn a_socket_the_bus_does_not_read_fills_and_the_send_waits_its_time() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_peer_that_resets_the_connection_ends_it() {
     let fake = Scripted::serve(|peer| {
         peer.authenticate(true);

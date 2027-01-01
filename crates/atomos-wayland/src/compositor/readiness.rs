@@ -125,6 +125,10 @@ fn outcome(state: Result<State, Errno>) -> Result<(), Errno> {
 /// What `file` answers at once, without a wait -- readable, or an error
 /// or a hang-up, which no later wait would change --; none while it would
 /// wait.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn answered(file: &impl AsFd) -> Option<PollFlags> {
     let mut polled = [PollFd::new(file, PollFlags::IN)];
     let now = Timespec::from(Duration::ZERO);

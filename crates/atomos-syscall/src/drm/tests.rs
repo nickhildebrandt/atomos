@@ -1820,6 +1820,10 @@ mod vkms {
     /// the test expects within a few frames, as a flip completes at the
     /// next vertical blank, which vkms's timer makes every frame. Thirty
     /// frames leave the guest's timer room under a busy host.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn flips(card: &File, frame_us: i64) -> Vec<Flip> {
         let mut ready = [PollFd::new(card, PollFlags::IN)];
         let window_us = 30 * frame_us;

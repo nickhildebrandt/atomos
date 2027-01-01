@@ -301,6 +301,10 @@ impl Store {
     /// Waits for the bus, a view or a worker, no longer than the nearest
     /// call's deadline: whether the bus is ready, and the views that are,
     /// in order.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4b takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(
         &self,
         connection: &Connection,

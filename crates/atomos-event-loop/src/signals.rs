@@ -114,6 +114,10 @@ impl Signals {
     ///
     /// [`Error::Kernel`] where the kernel refuses the wait (`ppoll`) or the
     /// read (`read`).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the event loop's own wait, a program's one wait for its end where it runs no loop (ci/owners.tsv, decision 0149)"
+    )]
     pub fn waited(&mut self) -> Result<Signal, Error> {
         let descriptor = self.descriptor.get_ref();
         let mut ready = [PollFd::new(descriptor, PollFlags::IN)];

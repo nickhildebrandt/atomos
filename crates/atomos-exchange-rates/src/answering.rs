@@ -161,6 +161,10 @@ fn next(
 
 /// What `step` gives once it gives it, `connection` waited on for
 /// `events` between its tries, until `deadline` at most.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn waited<T>(
     connection: &mut Connection,
     events: PollFlags,

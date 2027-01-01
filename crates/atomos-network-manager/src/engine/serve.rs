@@ -118,6 +118,10 @@ enum Unserved {
 
 /// The call read from `connection` within [`CALL_WAITED`], with its
 /// descriptors.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn called(connection: &mut Connection) -> Result<(interface::Serve, Vec<OwnedFd>), Unserved> {
     let deadline = Instant::now() + CALL_WAITED;
     loop {
@@ -489,6 +493,10 @@ impl Engine {
 
     /// One turn of the loop: what waits sent, one wait, and what it woke
     /// read; a break ends the engine with its status.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn turn(
         &mut self,
         connection: &mut Connection,
@@ -1151,14 +1159,8 @@ mod tests {
 
         /// The next frame on `wire`, within [`Timeout::Answer`].
         fn frame(wire: &OwnedFd) -> Vec<u8> {
-            let mut ready = [atomos_syscall::event::PollFd::new(
-                wire,
-                atomos_syscall::event::PollFlags::IN,
-            )];
-            let answer = atomos_syscall::time::Timespec::from(Timeout::Answer.duration());
-            assert_eq!(
-                atomos_syscall::event::poll(&mut ready, Some(&answer)),
-                Ok(1),
+            assert!(
+                atomos_testkit::peers::readable(wire, Timeout::Answer),
                 "a frame in time"
             );
             let mut buffer = vec![0; 2048];

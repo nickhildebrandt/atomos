@@ -589,6 +589,10 @@ fn each_step_of_the_greeting_is_taken_once_in_its_turn() {
 /// be taken again, its hello sent once, until the hello comes; the wait's
 /// deadline is the caller's.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn the_greeting_waits_on_the_caller_s_event_loop_and_never_blocks() {
     let (surface, engine) = seam::pair().expect("a seam");
     let flags = fcntl_getfl(surface.as_fd()).expect("flags");

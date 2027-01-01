@@ -124,6 +124,10 @@ enum Unserved {
 
 /// The call read from `connection` within [`CALL_WAITED`], with its
 /// sockets.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn called(connection: &mut Connection) -> Result<(Networks, Vec<OwnedFd>), Unserved> {
     let deadline = Instant::now() + CALL_WAITED;
     loop {
@@ -347,6 +351,10 @@ impl Serving {
     /// The loop, until the connection ends, or journald's socket does
     /// (`System::severed`): each second the count of what a full journal
     /// socket dropped is said, where it takes it.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn run(&mut self, connection: &mut Connection, system: &mut System) -> u8 {
         let mut next_tick = Instant::now() + TICK;
         loop {

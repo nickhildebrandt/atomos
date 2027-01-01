@@ -52,6 +52,10 @@ impl Default for Polling {
 }
 
 impl Waiting for Polling {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<Waited, Error> {
         const ANSWER: Duration = Timeout::Answer.duration();
         let mut polled = watched.to_vec();

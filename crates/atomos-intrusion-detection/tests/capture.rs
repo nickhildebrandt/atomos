@@ -611,6 +611,10 @@ fn long_frame(flow: u16, number: u64, more: usize) -> Vec<u8> {
 
 /// The next reply on `connection` from `engine`, within the bound of an
 /// answer; where the engine ends first, how it ended.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn reply(connection: &mut Connection, engine: &mut Child) -> Reply {
     let deadline = Instant::now() + Timeout::Answer.duration();
     loop {
@@ -1267,6 +1271,10 @@ type Expected<'a> = (&'a JournalMessage, &'a str, Vec<(&'a FieldName, &'a str)>)
 /// The next entry the engine said to `journal` before `deadline`, read
 /// back from its datagram by the one reader of journald's native framing;
 /// none where nothing more came by then.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn heard_by(journal: &UnixDatagram, deadline: Instant) -> Option<Exported> {
     let left = deadline.saturating_duration_since(Instant::now());
     let file = journal.as_fd();

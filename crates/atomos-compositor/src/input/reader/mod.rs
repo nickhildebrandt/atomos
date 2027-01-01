@@ -549,6 +549,10 @@ impl<K: Keeper> Devices for Reader<K> {
         self.ready.0.as_fd().try_clone_to_owned()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn brought(&self) -> bool {
         let mut doorbell = [PollFd::new(self.ready.0.as_ref(), PollFlags::IN)];
         let at_once = Timespec {
@@ -701,6 +705,10 @@ impl Link {
 
 /// Waits until `source` brought something or the loop asked something:
 /// which of the two.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn waited(source: &impl Source, asked: &Doorbell) -> Result<(bool, bool), Error> {
     let mut descriptors = [
         PollFd::new(source, PollFlags::IN),

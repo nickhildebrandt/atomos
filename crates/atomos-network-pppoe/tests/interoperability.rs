@@ -133,6 +133,10 @@ impl Wire for Card {
         atomos_syscall::net::sendto(socket, frame, &to).expect("sent");
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn receive(&mut self, within: Duration) -> Option<Vec<u8>> {
         let ready = {
             let mut sockets = [

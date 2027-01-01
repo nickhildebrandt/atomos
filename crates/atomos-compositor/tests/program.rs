@@ -1751,6 +1751,10 @@ fn systemd_was_told_at(systemd: &UnixDatagram) -> (String, Duration) {
 /// waited on until it is readable, within an answer's bound -- a read
 /// that waits with a timeout would take a signal for a failure (§5d rule
 /// 38), and a wait a signal cut short is waited again.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn notification(systemd: &UnixDatagram) -> (String, Option<Duration>) {
     use atomos_syscall::event::{PollFd, PollFlags, poll};
     use atomos_syscall::net::{RecvFlags, recvmsg};

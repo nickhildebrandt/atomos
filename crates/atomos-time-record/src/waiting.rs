@@ -189,6 +189,10 @@ impl Woken for Watched {
         !self.directory.join(UNSETTABLE).exists()
     }
 
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 05-servingtime takes it onto the event loop's wall timer, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn woken(&mut self, within: Duration) -> Result<bool, Error> {
         let mut asked = [
             PollFd::new(&self.changes, PollFlags::IN),

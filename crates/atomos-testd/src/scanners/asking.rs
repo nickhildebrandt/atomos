@@ -199,6 +199,10 @@ struct Page {
 
 /// The page `pipe` carries, read to its end, or to `most` bytes where that
 /// is given, each read waited for `patience` at most.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 fn read_page(pipe: OwnedFd, most: Option<usize>, patience: Duration) -> Result<Page, String> {
     let mut file = std::fs::File::from(pipe);
     let mut digest = Hashing::content();
@@ -251,8 +255,6 @@ mod tests {
 
     use atomos_arguments::{FromArgument, Unreadable};
     use atomos_json::{Value, json};
-    use atomos_syscall::event::{PollFd, PollFlags};
-    use atomos_syscall::time::Timespec;
     use atomos_testd::command_line::COMMAND_LINE;
     use atomos_testkit::command_line::started;
     use atomos_testkit::timeout::Timeout;
@@ -300,16 +302,10 @@ mod tests {
             // The connection waited on until the client's next bytes or its
             // end come: the connection itself never waits.
             let waited = || {
-                let within = Timespec {
-                    tv_sec: i64::try_from(Timeout::Answer.duration().as_secs()).expect("seconds"),
-                    tv_nsec: 0,
-                };
-                let ready = atomos_syscall::event::poll(
-                    &mut [PollFd::new(&watched, PollFlags::IN)],
-                    Some(&within),
-                )
-                .expect("waited");
-                assert_eq!(ready, 1, "the client said nothing");
+                assert!(
+                    atomos_testkit::peers::readable(&watched, Timeout::Answer),
+                    "the client said nothing"
+                );
             };
             let mut connection = Connection::new(theirs, 1024 * 1024, Descriptors::Refused);
             let call = loop {

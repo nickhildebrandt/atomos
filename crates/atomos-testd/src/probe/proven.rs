@@ -111,6 +111,10 @@ const SPOKEN: Duration = Duration::from_secs(2);
 /// sender's ceiling, the machine answered it with a reset, and the client,
 /// connected on its side, reads no words but the reset -- its server never
 /// spoke. The wait is `poll`'s.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn spoke(stream: &TcpStream, within: Duration) -> bool {
     let timeout = Timespec::from(within);
     let mut ready = [PollFd::new(stream, PollFlags::IN)];
@@ -559,9 +563,7 @@ mod tests {
     /// Whether `socket` has something to read within `within`: the wait is
     /// `poll`'s.
     fn readable(socket: &impl std::os::fd::AsFd, within: Duration) -> bool {
-        use atomos_syscall::event::{PollFd, PollFlags, poll};
-        let timeout = atomos_syscall::time::Timespec::from(within);
-        poll(&mut [PollFd::new(socket, PollFlags::IN)], Some(&timeout)).is_ok_and(|woke| woke > 0)
+        atomos_testkit::peers::readable_within(socket, within)
     }
 
     #[test]

@@ -348,6 +348,10 @@ impl Pool {
 
     /// Wait until the pipe has a byte to read, the engine's own token is
     /// free, or `woken` is ready: whether `woken` is.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn waited(&self, woken: Option<BorrowedFd<'_>>) -> Result<bool, Error> {
         let mut waits = vec![
             PollFd::new(&self.fifo, PollFlags::IN),

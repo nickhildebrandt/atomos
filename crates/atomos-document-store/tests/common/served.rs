@@ -68,6 +68,10 @@ impl Drop for Served {
 
 /// Every request on `device` answered by `app`'s view until `stop`, or
 /// until the device ends -- its file system gone.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn serve(app: &str, device: &File, documents: &Mutex<Documents>, stop: &AtomicBool) {
     let owner = super::person();
     let mut view = View::new(app, owner, VALID);

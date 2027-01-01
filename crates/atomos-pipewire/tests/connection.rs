@@ -704,6 +704,10 @@ fn more_descriptors_than_the_daemon_s_bound_waiting_end_the_connection() {
 
 /// Verifies: REQ-PIPEWIRE-8. Technique: partition. Oracle: observation.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn the_connection_s_descriptor_is_readable_once_the_daemon_sent_something() {
     let fake = Fake::serve(|peer| {
         peer.welcome(&graph());

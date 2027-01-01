@@ -220,6 +220,10 @@ pub fn settled(
 /// ([`crate::kms::udev::open`]), and reads what it said; without the
 /// socket, waits for nothing, and says so.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 03-seatcanshow deletes it with the wait for the boot that logind's start replaces, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 pub fn udev_said(uevents: Option<&OwnedFd>, left: Duration) -> bool {
     let Some(uevents) = uevents else {
         return false;

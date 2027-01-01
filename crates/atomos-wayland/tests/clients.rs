@@ -2768,6 +2768,10 @@ fn a_machine_that_takes_nothing_is_said_once_however_long_the_compositor_works()
 }
 
 /// Whether `descriptor` is readable now, asked without a wait.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn readable(descriptor: std::os::fd::BorrowedFd<'_>) -> bool {
     let mut asked = [atomos_syscall::event::PollFd::new(
         &descriptor,

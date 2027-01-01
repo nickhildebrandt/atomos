@@ -335,6 +335,10 @@ fn reading(desk: Desk, start: Start) -> (Reader<Desk>, Arc<Kernel>, Arc<Asked>) 
 }
 
 /// Waits until the reader's descriptor says something came.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn ready(reader: &Reader<Desk>) {
     let descriptor = reader.descriptor().expect("the descriptor");
     let mut asked = [PollFd::new(&descriptor, PollFlags::IN)];

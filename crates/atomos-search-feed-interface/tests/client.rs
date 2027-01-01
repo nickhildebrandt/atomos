@@ -60,6 +60,10 @@ fn answering(
 }
 
 /// Whether `socket` becomes readable within [`Timeout::Answer`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn readable(socket: &impl std::os::fd::AsFd) -> bool {
     let patience = Timeout::Answer.duration();
     let patience = Timespec {

@@ -524,8 +524,6 @@ mod tests {
         use std::io::{Read as _, Write as _};
 
         use atomos_serving::accepting::{Accepted, Accepting, Polled};
-        use atomos_syscall::event::{PollFd, PollFlags, poll};
-        use atomos_syscall::time::Timespec;
         use atomos_testkit::timeout::Timeout;
         use atomos_unbound_control::command::Command;
         use atomos_unbound_control::reply::Reply;
@@ -552,16 +550,11 @@ mod tests {
         let serving = std::thread::spawn(move || {
             let mut polled =
                 Polled::new(Accepting::new(listening, "control")).expect("the socket watched");
-            let within = Timespec::from(Timeout::Answer.duration());
             let mut stream = loop {
-                {
-                    let mut ready = [PollFd::new(&polled, PollFlags::IN)];
-                    assert_eq!(
-                        poll(&mut ready, Some(&within)),
-                        Ok(1),
-                        "the connection within its timeout"
-                    );
-                }
+                assert!(
+                    atomos_testkit::peers::readable(&polled, Timeout::Answer),
+                    "the connection within its timeout"
+                );
                 let taken = polled.taken().expect("what the socket brought");
                 if let Some(Accepted::Connection(stream)) = taken.into_iter().next() {
                     break stream;

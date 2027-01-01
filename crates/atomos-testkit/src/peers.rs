@@ -10,7 +10,10 @@
 //! process that connected and is gone: started through [`crate::run`],
 //! the one way the testkit starts a program -- and the wait, within a
 //! [`Timeout`], for a descriptor to become readable: a connection waiting
-//! on a listener, a pidfd whose process ended.
+//! on a listener, a pidfd whose process ended -- with a look at it now
+//! ([`readable_now`]) and the wait for its hang-up ([`hung_up`]), the kit's
+//! one look at a descriptor, which a test takes in place of a poll of its
+//! own (decision 0149).
 //!
 //! **A connection handed over by a process that ended** ([`handed_over`])
 //! is the case a judgment by a process's number gets wrong: a process
@@ -40,6 +43,7 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::time::Duration;
 
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
@@ -343,19 +347,68 @@ pub fn waiting(listener: &impl AsFd) -> bool {
 /// Whether `descriptor` is readable within `within` (`poll(2)`): a
 /// connection waiting on a listener, a pidfd once its process ended, a
 /// record on a socket. A descriptor that is not is waited for the whole
-/// category, whole seconds of it.
+/// category.
 ///
 /// # Panics
 ///
 /// Where the wait itself fails.
 #[must_use]
 pub fn readable(descriptor: &impl AsFd, within: Timeout) -> bool {
-    let bound = Timespec {
-        tv_sec: i64::try_from(within.duration().as_secs()).expect("seconds"),
-        tv_nsec: 0,
-    };
-    let mut watched = [PollFd::new(descriptor, PollFlags::IN)];
-    atomos_syscall::event::poll(&mut watched, Some(&bound)).expect("waited") == 1
+    readable_within(descriptor, within.duration())
+}
+
+/// Whether `descriptor` is readable within `within`, a span the test
+/// computed -- the rest of a pause it holds the code to, say -- rather than
+/// a category of its own.
+///
+/// # Panics
+///
+/// Where the wait itself fails.
+#[must_use]
+pub fn readable_within(descriptor: &impl AsFd, within: Duration) -> bool {
+    !told(descriptor, PollFlags::IN, &Timespec::from(within)).is_empty()
+}
+
+/// Whether `descriptor` is readable now, asked without a wait: what a
+/// thread, the kernel or a peer told it before the look.
+///
+/// # Panics
+///
+/// Where the look itself fails.
+#[must_use]
+pub fn readable_now(descriptor: &impl AsFd) -> bool {
+    readable_within(descriptor, Duration::ZERO)
+}
+
+/// Whether every writer of `descriptor` -- a pipe's or a socket's reading
+/// end -- is gone within `within`: its hang-up waited for alone, whatever
+/// is still there to read. One that is not is waited for the whole
+/// category.
+///
+/// # Panics
+///
+/// Where the wait itself fails.
+#[must_use]
+pub fn hung_up(descriptor: &impl AsFd, within: Timeout) -> bool {
+    told(
+        descriptor,
+        PollFlags::empty(),
+        &Timespec::from(within.duration()),
+    )
+    .contains(PollFlags::HUP)
+}
+
+/// What `poll(2)` says of `descriptor`, asked for `events` within `bound`:
+/// the kit's one look at a descriptor's readiness, which its tests and the
+/// workspace's take in place of a poll of their own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 05-programpolls takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
+fn told(descriptor: &impl AsFd, events: PollFlags, bound: &Timespec) -> PollFlags {
+    let mut watched = [PollFd::new(descriptor, events)];
+    atomos_syscall::event::poll(&mut watched, Some(bound)).expect("waited");
+    watched[0].revents()
 }
 
 #[cfg(test)]
@@ -364,8 +417,8 @@ mod tests {
     use std::os::unix::net::{UnixListener, UnixStream};
 
     use super::{
-        Unrooted, Written, connected_and_ended, hand_over_where_asked, handed_over, own_uid,
-        placed, readable, rooted, waiting, written,
+        Unrooted, Written, connected_and_ended, hand_over_where_asked, handed_over, hung_up,
+        own_uid, placed, readable, readable_now, readable_within, rooted, waiting, written,
     };
     use crate::timeout::Timeout;
 
@@ -560,5 +613,29 @@ mod tests {
         let (mut ours, theirs) = UnixStream::pair().expect("a pair");
         ours.write_all(b"x").expect("written");
         assert!(readable(&theirs, Timeout::Answer));
+    }
+
+    #[test]
+    fn a_descriptor_is_readable_now_once_something_was_written_to_it_alone() {
+        let (mut ours, theirs) = UnixStream::pair().expect("a pair");
+        assert!(!readable_now(&theirs));
+        ours.write_all(b"x").expect("written");
+        assert!(readable_now(&theirs));
+    }
+
+    #[test]
+    fn a_descriptor_is_readable_within_a_span_once_something_is_written_to_it() {
+        let (mut ours, theirs) = UnixStream::pair().expect("a pair");
+        ours.write_all(b"x").expect("written");
+        assert!(readable_within(&theirs, Timeout::Answer.duration()));
+    }
+
+    #[test]
+    fn a_reading_end_is_hung_up_once_its_writer_is_gone_whatever_is_left_to_read() {
+        let (mut ours, theirs) = UnixStream::pair().expect("a pair");
+        ours.write_all(b"x").expect("written");
+        drop(ours);
+        assert!(hung_up(&theirs, Timeout::Answer));
+        assert!(readable_now(&theirs));
     }
 }

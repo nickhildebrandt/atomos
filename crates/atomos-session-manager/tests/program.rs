@@ -100,6 +100,10 @@ fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
 
 /// Verifies: R23.15. Technique: fault-injection. Oracle: observation.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn the_program_serves_tells_systemd_it_is_ready_and_stops_as_it_ends_with_its_bus() {
     let mut system = Bus::configured(
         "session-manager-program",

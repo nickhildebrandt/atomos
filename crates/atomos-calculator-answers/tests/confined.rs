@@ -717,6 +717,10 @@ fn started_saying<T>(
 }
 
 /// The next message on `channel`, within `within`: `None` where it closed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn received(channel: &OwnedFd, within: Duration) -> Option<Vec<u8>> {
     use atomos_syscall::event::{PollFd, PollFlags, poll};
     use atomos_syscall::time::Timespec;
@@ -1281,6 +1285,10 @@ fn a_helper_that_ends_costs_its_question_and_the_next_starts_another() -> Result
 /// out-of-memory killer ends one between two queries). Oracle:
 /// specification (the answers: the question after its end is answered by
 /// another helper, not lost).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_helper_that_ended_between_questions_costs_none() -> Result<(), Failed> {
     let mut answerer = Answerer::new(linked(ENDS));
     let first = answerer.ask(&question("2+2"), &now());

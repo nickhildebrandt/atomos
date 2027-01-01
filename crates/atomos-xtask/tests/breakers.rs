@@ -9,7 +9,10 @@
 //! not hold -- stopped `check_machine_figures` before the fault each of
 //! four breakers planted, and the contract stage of seven lanes said the
 //! check could not fail (2026-12-23). The script is asked under this
-//! crate's program, the driver, as every stage of it is.
+//! crate's program, the driver, as every stage of it is. A stage is asked
+//! too in a repository of the test's own, where what it holds is the
+//! repository's and not the script's: the clippy stage under the
+//! repository's `clippy.toml`, which the owner table writes.
 
 use std::path::Path;
 
@@ -150,4 +153,142 @@ fn the_breakers_are_asked_under_the_driver_alone() {
     let text = String::from_utf8_lossy(&said.stdout);
     assert_eq!(said.status.code(), Some(3), "{text}");
     assert!(text.contains("ATOMOS_CI_DRIVER names no driver"), "{text}");
+}
+
+/// The script's `stage` run in a repository of the test's own at `root` --
+/// the script copied into it -- as the driver runs a stage: its status and
+/// what it said. What cargo builds there is built below `root`, with no
+/// flags of the run the test is in: the stage's tree is its own.
+fn stage(root: &Path, stage: &str) -> (Option<i32>, String) {
+    let run = Run::new("bash")
+        .args([root.join("ci/legacy.sh").to_str().expect("a path"), stage])
+        .current_dir(root)
+        .env("ATOMOS_CI_DRIVER", PROGRAM)
+        .env("ATOMOS_CI_HISTORY", root.join("times"))
+        .env("ATOMOS_CI_KEPT", "commit")
+        .env("ATOMOS_CI_TIER", "commit")
+        .env("ATOMOS_CI_SKIPS", root.join("skips"))
+        .env("CARGO_TARGET_DIR", root.join("target"))
+        .env_remove("RUSTFLAGS")
+        .env_remove("CARGO_ENCODED_RUSTFLAGS")
+        .env_remove("ATOMOS_AFFECTED_BASE")
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
+        .stderr_to_stdout()
+        .timeout(Timeout::Build);
+    let said = run.output().expect("ci/legacy.sh ran");
+    (
+        said.status.code(),
+        String::from_utf8_lossy(&said.stdout).into_owned(),
+    )
+}
+
+/// The function `ci/owners.tsv` refuses outside atomos-syscall and the event
+/// loop (decision 0149).
+const POLL: &str = "atomos_syscall::event::poll";
+
+/// The owner table, whose row of [`POLL`] the clippy stage refuses it by.
+const OWNERS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv");
+
+/// The repository's Clippy configuration, which the table generates.
+const CLIPPY: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../clippy.toml");
+
+/// The repository's toolchain, which the stage's clippy runs under.
+const TOOLCHAIN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../rust-toolchain.toml");
+
+/// What the row of `item` in `ci/owners.tsv` says why.
+fn row_reason(item: &str) -> String {
+    let table = std::fs::read_to_string(OWNERS).expect("the owner table read");
+    table
+        .lines()
+        .map(|line| line.split('\t').collect::<Vec<_>>())
+        .find(|columns| columns.len() == 5 && columns[1] == item)
+        .map(|columns| columns[4].to_owned())
+        .expect("the row of the item")
+}
+
+/// Verifies: REQ-CI-6252. Technique: fault injection -- a wait of a
+/// program's own over poll(2). Oracle: the row of `ci/owners.tsv` -- the
+/// clippy stage, under the repository's `clippy.toml`, is red at the call
+/// of a stand-in of atomos-syscall's `event::poll`, saying the row's
+/// reason; and the same call under an `expect` that lifts the refusal
+/// passes it, Clippy reading no path: which files may lift it is
+/// C-OWNERS-1's to hold (atomos-conformance's `owners::lifted`).
+#[test]
+fn a_poll_turns_the_clippy_stage_red_with_the_row_s_reason_until_a_lift() {
+    let directory =
+        tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own");
+    let root = directory.path();
+    std::fs::create_dir_all(root.join("ci")).expect("made");
+    std::fs::copy(PIPELINE_SCRIPT, root.join("ci/legacy.sh")).expect("copied");
+    std::fs::copy(TOOLCHAIN, root.join("rust-toolchain.toml")).expect("copied");
+    std::fs::copy(CLIPPY, root.join("clippy.toml")).expect("copied");
+    std::fs::write(
+        root.join("Cargo.toml"),
+        "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"3\"\n",
+    )
+    .expect("written");
+    // The crates' paths made from their folder and a name: never written
+    // whole, which the repository's move reads as one of its own crates.
+    let crates = root.join("crates");
+    let stand_in = crates.join("atomos-syscall");
+    let caller = crates.join("atomos-a");
+    for made in [&stand_in, &caller] {
+        std::fs::create_dir_all(made.join("src")).expect("made");
+    }
+    std::fs::write(
+        stand_in.join("Cargo.toml"),
+        "[package]\nname = \"atomos-syscall\"\nversion = \"0.0.0\"\nedition = \"2024\"\n",
+    )
+    .expect("written");
+    std::fs::write(
+        stand_in.join("src/lib.rs"),
+        "//! A stand-in of the one poll(2).\n\n/// The waits.\npub mod event {\n    \
+         /// A stand-in of poll(2).\n    pub fn poll() {}\n}\n",
+    )
+    .expect("written");
+    std::fs::write(
+        caller.join("Cargo.toml"),
+        "[package]\nname = \"atomos-a\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n\
+         [dependencies]\natomos-syscall = { path = \"../atomos-syscall\" }\n",
+    )
+    .expect("written");
+    std::fs::write(
+        root.join("Cargo.lock"),
+        "version = 4\n\n[[package]]\nname = \"atomos-a\"\nversion = \"0.0.0\"\n\
+         dependencies = [\n \"atomos-syscall\",\n]\n\n[[package]]\nname = \
+         \"atomos-syscall\"\nversion = \"0.0.0\"\n",
+    )
+    .expect("written");
+    std::fs::write(root.join(".gitignore"), "/times\n/skips\n/target\n").expect("written");
+    atomos_testkit::repository::made(root, &[]);
+    let reason = row_reason(POLL);
+    // A wait of its own, lifted nowhere: red at the call, with the reason.
+    std::fs::write(
+        caller.join("src/lib.rs"),
+        "//! A crate.\n\n/// A wait of its own over poll(2).\npub fn waited() {\n    \
+         atomos_syscall::event::poll();\n}\n",
+    )
+    .expect("written");
+    let (status, said) = stage(root, "clippy");
+    assert_eq!(status, Some(1), "{said}");
+    assert!(
+        said.contains(&format!("use of a disallowed method `{POLL}`"))
+            && said.contains(&reason)
+            && said.contains("src/lib.rs:5:5"),
+        "{said}"
+    );
+    // The same call where an expect lifts it: passed, whatever the file --
+    // C-OWNERS-1, not Clippy, holds a lift to the row's files.
+    std::fs::write(
+        caller.join("src/lib.rs"),
+        "//! A crate.\n\n/// A wait of its own over poll(2), granted.\n#[expect(\n    \
+         clippy::disallowed_methods,\n    reason = \"granted\"\n)]\npub fn waited() {\n    \
+         atomos_syscall::event::poll();\n}\n",
+    )
+    .expect("written");
+    let (status, said) = stage(root, "clippy");
+    assert_eq!(status, Some(0), "{said}");
+    assert!(said.contains("cargo clippy passed"), "{said}");
 }

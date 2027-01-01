@@ -348,6 +348,10 @@ impl Service {
     /// question to the person ends -- not at all where a connection has a
     /// message read already ([`Connection::pending`]), which its socket
     /// will never say again: whether a bus has something.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 08-onebackoff takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(&self, bound: Option<Instant>) -> Result<bool, Error> {
         if self.session.pending() || self.system.pending() {
             return Ok(true);

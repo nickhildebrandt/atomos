@@ -959,6 +959,10 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
 
 /// Verifies: REQ-TIME-247, REQ-VAULT-339. Technique: fault-injection. Oracle: specification.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_server_given_a_certificate_it_cannot_serve_ends_and_serves_nothing() {
     // A certificate given that no TLS server can be made of is never served
     // plain: the server says why and ends with a failure, before it answers

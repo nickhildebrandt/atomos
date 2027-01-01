@@ -62,6 +62,10 @@ fn a_query_from(frame: &[u8], from: Ipv4Addr) -> bool {
 /// transmits, has the browse ask on it once more: a query leaves it again.
 /// Only then is the first query answered, which lets the browse end for
 /// quiet with the instance found.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_card_that_comes_up_while_a_browse_runs_is_asked_once_it_transmits() {
     // A wire's end carries multicast, as a dummy card does not; it is
     // waited for until it transmits, before the browse starts.

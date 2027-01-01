@@ -35,7 +35,7 @@ use atomos_ingress_definition::budgets::{self, Budget, Class, Scope};
 use atomos_syscall::net::{AddressFamily, RecvFlags, SocketAddrAny, SocketType, eth};
 
 use super::dhcp::{self, Runner};
-use super::forged::handed_until;
+use super::handed_until;
 use super::hardware::{Card, flooder, newcomer};
 use super::unleased::Unleased;
 use super::{Prober, Stand, itself};
@@ -1334,7 +1334,7 @@ mod tests {
     /// and every offer and acknowledgement is queued at the flood's socket;
     /// the client then shuts that socket for reading, and the listener reads
     /// what is queued and comes to the end
-    /// ([`super::super::forged::handed_until`]). A listener that counted
+    /// ([`super::super::handed_until`]). A listener that counted
     /// within a tenth of a second missed every acknowledgement under load:
     /// 165 offers taken and none of the 165 acknowledgements the client had
     /// sent to them counted (flakes round 3, 2026-12-27); one ended at the

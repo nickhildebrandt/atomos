@@ -303,6 +303,10 @@ fn environment(set: &[(&str, String)], removed: &[&str]) -> Result<Vec<CString>,
 
 /// How `process` ended, waited for within [`WITHIN`] on its pidfd, which
 /// becomes readable as it ends; killed and failed where it did not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+)]
 fn waited(process: &OwnedFd) -> Result<ChildStatus, Failed> {
     let mut asked = [PollFd::new(process, PollFlags::IN)];
     match poll(&mut asked, Some(&Timespec::from(WITHIN.duration()))) {

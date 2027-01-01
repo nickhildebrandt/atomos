@@ -568,6 +568,10 @@ impl<S: Served> World<S> {
     /// (`Clients::room`), and whether the loop is woken for it once its room
     /// is awaited -- awaited no longer after. Of a world served through
     /// `atomos_wayland::clients` alone.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     pub(crate) fn room(&mut self) -> (usize, bool) {
         let clients = self
             .clients

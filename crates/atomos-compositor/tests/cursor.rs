@@ -241,6 +241,10 @@ fn settle(world: &mut World<Planes>) {
 /// Waits until the session sent the client something, or `within`
 /// passed: a turn of the session's own loop, which wakes for its clients
 /// and its next deadline.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn sent_or_passed(world: &World<Planes>, within: Duration) {
     let mut polled = [PollFd::new(&world.connection, PollFlags::IN)];
     atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(within)))

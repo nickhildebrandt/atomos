@@ -891,6 +891,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn a_notified_call_waits_for_the_listener_and_then_runs() {
         static LISTENER: OnceLock<OwnedFd> = OnceLock::new();
         static THREAD: AtomicI32 = AtomicI32::new(0);
