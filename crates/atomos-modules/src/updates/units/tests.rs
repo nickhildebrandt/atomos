@@ -2010,6 +2010,105 @@ fn a_raise_the_clock_held_back_is_judged_after_each_pass_and_started_as_the_cloc
     }
 }
 
+/// What stops the raise, and how.
+///
+/// Requirement: the brief floodkept (realuse-r11-10) -- the raise's wait
+/// for the clock in its condition is stopped only by what stops the raise
+/// itself: the minimum's read it needs (`Requisite=`) and the shutdown
+/// (`Conflicts=`), never the clock's keeper, whose stop in
+/// `updates:clock_wait_unprivileged` came just before the claim's own
+/// restart of the raise; and that restart's stop is `SIGKILL`, as for
+/// every first process of a PID namespace of its own that answers no
+/// `SIGTERM`, so that its run fails with result `signal`. Technique:
+/// specification-based checks of the unit's lines, every dependency of
+/// its own that carries a stop or a restart to it read whole; the keeper's
+/// side is its own module's, whose unit names none of the updater's
+/// (`tests/golden/time`). Oracle: systemd.unit(5) -- `Requires=`,
+/// `Requisite=`, `BindsTo=`, `PartOf=` and `StopPropagatedFrom=` carry a
+/// stop or a restart of the unit they name, `StopWhenUnneeded=` stops it
+/// once nothing needs it, `Conflicts=` the start of the unit it names --
+/// and systemd.kill(5)'s `KillSignal=`.
+#[test]
+fn the_raise_is_stopped_by_the_minimum_s_read_and_the_shutdown_alone_and_at_once() {
+    for settable in [true, false] {
+        let raise = unit(&written(settable, true), RAISE);
+        // Every directive of its own that carries a stop or a restart to
+        // it, `StopWhenUnneeded=` among them, whose value would stand in
+        // the list beside the units.
+        let stopping: Vec<String> = [
+            "Requires",
+            "Requisite",
+            "BindsTo",
+            "PartOf",
+            "StopPropagatedFrom",
+            "StopWhenUnneeded",
+            "Conflicts",
+        ]
+        .into_iter()
+        .flat_map(|directive| listed(&raise, directive))
+        .collect();
+        assert_eq!(stopping, [FLOOR, "shutdown.target"], "{raise}");
+        for line in ["PrivatePIDs=yes", "KillSignal=SIGKILL"] {
+            assert!(has(&raise, line), "{line}:\n{raise}");
+        }
+    }
+}
+
+/// What skips the raise's pass, and what fails it.
+///
+/// Requirement: the review of the brief floodkept, finding 1 (the
+/// coordinator's decision 1 (a)) -- the raise's condition that waits for
+/// the clock skips the pass only by the answer it chooses, the clock not
+/// set within its time ([`atomos_time::program::NOT_YET`]), and fails it
+/// where it could not judge the clock
+/// ([`atomos_time::program::UNWAITED`]), so that the layers' claims, which
+/// count a pass its condition skipped as the base kept serving, never count
+/// a failure so; the one other status in the skip's range, the usage's, the
+/// condition's command line held here word for word never meets. Technique:
+/// specification-based checks of the unit's conditions and of the wait's
+/// declared statuses. Oracle: systemd.service(5) -- an `ExecCondition=`
+/// that exits 1 to 254 skips the unit, 255 or a signal fails it.
+#[test]
+fn the_raise_s_wait_for_the_clock_skips_its_pass_by_its_answer_alone() {
+    let raise = unit(&written(true, true), RAISE);
+    assert_eq!(
+        commands(&raise, "ExecCondition"),
+        [
+            inside(words(&[PROGRAM, "marked-good"])),
+            inside(words(&[
+                atomos_config::schema::time::PROGRAM,
+                "wait",
+                "300"
+            ])),
+        ]
+    );
+    let statuses: Vec<u8> = atomos_time::command_line::WAIT
+        .exits
+        .iter()
+        .map(|exit| exit.status)
+        .collect();
+    let skipping: Vec<u8> = statuses
+        .iter()
+        .copied()
+        .filter(|status| (1..=254).contains(status))
+        .collect();
+    assert_eq!(
+        skipping,
+        [
+            atomos_arguments::USAGE.status,
+            atomos_time::program::NOT_YET
+        ]
+    );
+    assert!(
+        statuses.contains(&atomos_time::program::UNWAITED),
+        "{statuses:?}"
+    );
+    assert_eq!(
+        atomos_config::schema::time::NOT_YET,
+        atomos_time::program::NOT_YET
+    );
+}
+
 /// The minimum's two units.
 ///
 /// Requirement: decision 0078 -- the counter read through `atomos-tpm` (before
