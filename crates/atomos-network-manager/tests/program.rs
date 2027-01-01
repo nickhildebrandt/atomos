@@ -1558,7 +1558,7 @@ fn a_change_by_hand_is_said_once_at_warning_its_end_at_notice_and_nothing_is_wri
         journal,
         "<4>[network-manager-departed] the link lab departs from the plan by another's hand, and is \
          left as it is until the service starts again: the link lab is to be up, and is down; \
-         waiting with it: the route to 2001:db8:9::/48 for its link lab\n"
+         waiting with it: a route for its link lab\n"
     );
     // Each run of the test's loop begins as a start does, ready at its
     // first pass: the departure keeps nothing from being ready.
@@ -1634,8 +1634,31 @@ fn a_link_heard_down_and_found_up_again_gets_what_its_down_took_written_again() 
     assert_eq!(
         journal.lines().collect::<Vec<_>>(),
         [
-            "<6>[network-manager-written] adding the address 2001:db8:5::1/64 to lab",
-            "<6>[network-manager-written] adding the route to 2001:db8:9::/48 in table 254 by lab",
+            "<6>[network-manager-written] adding an address to lab",
+            "<6>[network-manager-written] adding a route in table 254 by lab",
+        ]
+    );
+    // The addresses, each in its field and personal.
+    let addressed: Vec<(&str, &str)> = around
+        .recorded
+        .entries
+        .iter()
+        .rev()
+        .take(2)
+        .flat_map(|entry| {
+            entry
+                .fields
+                .iter()
+                .filter(|(name, _)| entry.personal.contains(name))
+                .filter(|(name, _)| name == "ATOMOS_LOCAL_ADDRESS" || name == "ATOMOS_DESTINATION")
+                .map(|(name, value)| (name.as_str(), value.as_str()))
+        })
+        .collect();
+    assert_eq!(
+        addressed,
+        [
+            ("ATOMOS_DESTINATION", "2001:db8:9::/48"),
+            ("ATOMOS_LOCAL_ADDRESS", "2001:db8:5::1/64"),
         ]
     );
     assert_eq!(

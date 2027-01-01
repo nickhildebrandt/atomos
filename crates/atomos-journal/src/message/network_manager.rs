@@ -8,8 +8,13 @@
 //! it: `ATOMOS_NETWORK`, `ATOMOS_LINK`, `ATOMOS_GENERATION`,
 //! `ATOMOS_PHASE`, `ATOMOS_CAUSE`, `ATOMOS_UID`, `ATOMOS_ENGINE` where the
 //! decision has them (`atomos_network_manager::program`), never a sentence
-//! or a secret: every field is a name of the plan, a number, or a word of a
-//! closed set. One entry says one decision; a transaction's are grouped by
+//! or a secret: every field is a name of the plan, a number, a word of a
+//! closed set or an address. An address a decision names -- the machine's
+//! own, `ATOMOS_LOCAL_ADDRESS`; a route's destination,
+//! `ATOMOS_DESTINATION`; its router, `ATOMOS_PEER_ADDRESS` -- is in its
+//! field alone, written as personal, and never in the entry's text: one
+//! learnt on another's network tells where the machine is (2027-01-01).
+//! One entry says one decision; a transaction's are grouped by
 //! `ATOMOS_GENERATION` (section 4.12, amended 2026-12-30).
 
 use super::Message;
@@ -470,8 +475,9 @@ messages! {
         subject: "A PPPoE line carries IPv4",
         explanation: "The session of a PPPoE line, dialled over the link ATOMOS_LINK, agreed \
                       on IPv4, and the line's unit passes it. The entry's text names the line \
-                      by its network and its own address. Its concentrator is offered first by \
-                      each next engine of the line.",
+                      by its network, never its address, the provider's, which tells where the \
+                      line is. Its concentrator is offered first by each next engine of the \
+                      line.",
         remedy: "Nothing.",
         finding: None,
     };

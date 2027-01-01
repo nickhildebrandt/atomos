@@ -8204,7 +8204,7 @@ Nothing.
 
 ### What it says
 
-The session of a PPPoE line, dialled over the link ATOMOS_LINK, agreed on IPv4, and the line's unit passes it. The entry's text names the line by its network and its own address. Its concentrator is offered first by each next engine of the line.
+The session of a PPPoE line, dialled over the link ATOMOS_LINK, agreed on IPv4, and the line's unit passes it. The entry's text names the line by its network, never its address, the provider's, which tells where the line is. Its concentrator is offered first by each next engine of the line.
 
 ### What to do
 
