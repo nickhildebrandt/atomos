@@ -13,7 +13,9 @@
 //!
 //! - **a process group of its own** ([`Started`]), so that the program and
 //!   everything it starts end as one; its standard input closed, or given
-//!   and closed after it, so that nothing waits for a person;
+//!   and closed after it, so that nothing waits for a person -- or, for a
+//!   test of what it asks a person, a pseudo-terminal of its caller's as
+//!   its three streams, typed on by its caller ([`Streams::Terminal`]);
 //! - **its output drained as it comes**, both streams -- apart, or merged
 //!   into one pipe as a terminal shows them -- each read as soon as the
 //!   kernel says it holds something, so that a program that says much on

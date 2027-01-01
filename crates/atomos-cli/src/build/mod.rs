@@ -299,6 +299,44 @@ fn machine_vault_held(
     crate::vault::witnessed_as_kept(project, name, asking)
 }
 
+/// Before the first step that writes: for a machine of a project whose
+/// vault opens at boot -- which carries a vault of its own, made from the
+/// project's, opened with the administrator's key -- the project's vault
+/// there to make it from; and whether the passphrase can be had wherever
+/// the build opens the key, given the keys directory `keys` -- that vault,
+/// a key the project's vault lacks, or the machine's SSH host certificate
+/// ([`crate::derived::opening`], CLI-026, REQ-VAULT-241). Said after the
+/// programs and the vault's pair are found, which ask nothing.
+///
+/// # Errors
+///
+/// No vault beside the project, said with the step that makes it before
+/// anybody is asked for a passphrase of a vault that is not there; a
+/// passphrase that cannot be had.
+fn to_make_it_from(
+    place: &Place,
+    config: &atomos_config::schema::Config,
+    (keys, asking): (Option<&Path>, &crate::vault::Asking),
+) -> Result<(), Error> {
+    let opens = config
+        .vault_opened_at_boot()
+        .map(|vault| vault.value.unlock.value);
+    if let (Place::Machine { project, .. }, Some(way)) = (place, opens) {
+        let theirs = crate::vault::beside(place.home());
+        if !theirs.is_file() {
+            let makes = crate::vault::made_by(place.home(), Some(project.project()));
+            anyhow::bail!(
+                "the machine's vault opens by its {} at boot, so the image carries a vault of \
+                 its own, made from the project's -- and there is no vault to make it from at \
+                 {}: {makes}, and `atomos vault set` puts the entries in",
+                way.word(),
+                theirs.display()
+            );
+        }
+    }
+    asking.before_opening(&crate::derived::opening(std::slice::from_ref(place), keys)?)
+}
+
 /// How the machine's vault opens, where it opens at boot -- and, for a
 /// machine of a project, the vault of its own it carries, made from the
 /// project's, whose passphrase is asked before anything takes minutes.
@@ -316,23 +354,10 @@ fn own_vault(
     let opens = config
         .vault_opened_at_boot()
         .map(|vault| vault.value.unlock.value);
-    let (Place::Machine { project, name, .. }, Some(way)) = (place, opens) else {
+    let (Place::Machine { project, name, .. }, Some(_)) = (place, opens) else {
         return Ok((opens, None));
     };
-    // Said before anybody is asked for a passphrase of a vault that is not
-    // there, with the step that makes it.
-    let theirs = crate::vault::beside(place.home());
-    if !theirs.is_file() {
-        let makes = crate::vault::made_by(place.home(), Some(project.project()));
-        anyhow::bail!(
-            "the machine's vault opens by its {} at boot, so the image carries a vault of its \
-             own, made from the project's -- and there is no vault to make it from at {}: \
-             {makes}, and `atomos vault set` puts the entries in",
-            way.word(),
-            theirs.display()
-        );
-    }
-    crate::vault::asked_for_opening(place.home(), asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let own = route.step(
         format!("Bring the machine's vault in compartment machines/{name} up to date"),
         || {
@@ -501,10 +526,12 @@ fn ready(
     let programs = shipped_programs(&provided)?;
     // Where the build keeps what is the machine's own.
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
-    // The machine's vault held before anything is written: a compartment
-    // lost where a build here kept it, or keeping another vault than it
-    // kept, stops the build here, as does a vault left beside the machine's
-    // keys.
+    // The vault there to make the machine's from, every passphrase the
+    // build opens to be had; then the machine's vault held before anything
+    // is written: a compartment lost where a build here kept it, or keeping
+    // another, stops the build, as does a vault beside the machine's keys.
+    let told_keys = asked.keys.map(PathBuf::as_path);
+    to_make_it_from(place, &read.config, (told_keys, asking))?;
     machine_vault_held(place, &read.config, &kept_in, asking)?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the

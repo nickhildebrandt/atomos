@@ -39,13 +39,66 @@ pub(crate) fn makes_a_key(arguments: &[&str]) -> bool {
 #[must_use]
 pub(crate) fn key_file(at: &Path, arguments: &[&str]) -> Option<PathBuf> {
     let named = arguments.iter().enumerate().find_map(|(index, argument)| {
-        if *argument == "--recovery-key-file" {
+        if *argument == "--recovery-key-output" {
             arguments.get(index + 1).copied()
         } else {
-            argument.strip_prefix("--recovery-key-file=")
+            argument.strip_prefix("--recovery-key-output=")
         }
     })?;
     Some(at.join(named))
+}
+
+/// The flags a script's run of `atomos <arguments>` -- under `--yes` --
+/// that makes a recovery key adds for its words (CLI-044, CLI-026):
+/// written to the file `--recovery-key-output` names, or a file in a
+/// directory of the run's own where it names none, and read back from it
+/// by `--recovery-key-file`. None where the run is a person's, makes no
+/// key, or names where its words are read back from.
+#[must_use]
+pub(crate) fn scripted(arguments: &[&std::ffi::OsStr]) -> Option<Paper> {
+    let words: Vec<&str> = arguments
+        .iter()
+        .filter_map(|argument| argument.to_str())
+        .collect();
+    let read_back = words
+        .iter()
+        .any(|word| word.starts_with("--recovery-key-file"));
+    if !words.contains(&"--yes") || !makes_a_key(&words) || read_back {
+        return None;
+    }
+    let (directory, written) = if let Some(named) = key_file(Path::new(""), &words) {
+        (None, named)
+    } else {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-cli-paper-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the run's own");
+        let written = directory.path().join("recovery.txt");
+        (Some(directory), written)
+    };
+    let mut flags = Vec::new();
+    if directory.is_some() {
+        flags.extend(["--recovery-key-output".into(), written.clone().into()]);
+    }
+    flags.extend(["--recovery-key-file".into(), written.into()]);
+    Some(Paper {
+        _directory: directory,
+        flags,
+    })
+}
+
+/// A script's paper ([`scripted`]): its flags, and the directory of the
+/// run's own it is in, gone with it.
+pub(crate) struct Paper {
+    _directory: Option<tempfile::TempDir>,
+    flags: Vec<std::ffi::OsString>,
+}
+
+impl Paper {
+    /// The flags, in order.
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &std::ffi::OsString> {
+        self.flags.iter()
+    }
 }
 
 /// The 27 words of the recovery key the last box titled [`SHOWN`] in
@@ -111,9 +164,11 @@ pub(crate) fn typing_back(
 }
 
 /// [`typing_back`], answering the words asked back with each of `typed` in
-/// turn: the first once the box that shows them is whole, each next one
-/// once the box that says a mistake is, and standard input closed after
-/// the last.
+/// turn, on the terminal: the first once the box that shows them is whole,
+/// each next one once the box that says a mistake is, and the terminal's
+/// end of input at the prompt after the last: typed before it, the prompt
+/// would throw it away. None where nothing is typed back: no key is made,
+/// or `--recovery-key-file` names the file its words are read from.
 #[must_use]
 pub(crate) fn typing_back_as(
     at: &Path,
@@ -122,22 +177,28 @@ pub(crate) fn typing_back_as(
 ) -> Option<impl FnMut(&str) -> Answer + Send + 'static> {
     let file = key_file(at, arguments);
     let mut answered = 0;
-    makes_a_key(arguments).then_some(move |said: &str| {
+    let read_back = arguments
+        .iter()
+        .any(|argument| argument.starts_with("--recovery-key-file"));
+    (makes_a_key(arguments) && !read_back).then_some(move |said: &str| {
         let asked = if whole(said, SHOWN) == 0 {
             0
         } else {
             1 + whole(said, MISTAKEN)
         };
-        if asked <= answered {
+        // Typed once the prompt asks: a prompt that turns the echo off
+        // throws away what was typed before it.
+        if asked <= answered || !super::prompting(said) {
             return Answer::Waiting;
         }
-        let answer = typed[answered](&written_down(said, file.as_deref()));
+        let Some(typing) = typed.get(answered) else {
+            return Answer::Last(String::new());
+        };
+        let answer = typing(&written_down(said, file.as_deref()));
         answered += 1;
-        match answer {
-            Some(text) if answered < typed.len() => Answer::Typed(format!("{text}\n")),
-            Some(text) => Answer::Last(format!("{text}\n")),
-            None => Answer::Last(String::new()),
-        }
+        answer.map_or(Answer::Last(String::new()), |text| {
+            Answer::Typed(format!("{text}\n"))
+        })
     })
 }
 
