@@ -1935,7 +1935,7 @@ fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a s
 fn broken_as_said(line: &str, id: &str) -> Result<(), Unplanned> {
     use atomos_test_world::answer::Broken;
     match atomos_test_world::answer::broken(line, id) {
-        Some(Broken::To(_) | Broken::Not(_)) => Ok(()),
+        Some(Broken::To { .. } | Broken::Not(_)) => Ok(()),
         Some(Broken::Unsaid(_)) | None => Err(Unplanned {
             line: line.trim_end().to_owned(),
             id: id.to_owned(),
