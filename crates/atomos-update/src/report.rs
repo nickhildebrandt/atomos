@@ -18,7 +18,7 @@
 //! admission none
 //! rejoin none
 //! published 5e9a1c0d2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c6d7e8f9a0b1c2e3 nick 20261213t1200z 1765627500000
-//! pending 20261220t1200z deadline none
+//! pending 20261220t1200z deadline none waited
 //! ```
 //!
 //! The project and the machine the image was built for, which the
@@ -44,7 +44,12 @@
 //! where there is none -- with the deadline its manifest signs
 //! ([`Pending`]): `none` for a version not marked security-critical, whose
 //! restart waits for a person in front of the machine or an inhibitor as
-//! long as they hold it ([`crate::restart`]).
+//! long as they hold it ([`crate::restart`]); and whether the unit that
+//! waits for that restart runs ([`Waited`]): `waited` where it marked that
+//! it waits, and where it does not -- refused its start, killed, failed and
+//! not yet started again -- `unwaited` with the last words of it the
+//! machine's journal holds of this boot, one quoted value, so that no
+//! version stands written as waiting for a restart nothing waits for.
 //!
 //! What vouches for it is the connection it is read over: mutual TLS with
 //! the machine's receiver, whose key the administrator's command pins
@@ -262,22 +267,60 @@ pub struct Pending {
     /// When it must be running, as its manifest signs it: none for a
     /// version not marked security-critical.
     pub deadline: Option<Deadline>,
+    /// Whether the unit that waits for its restart runs.
+    pub waited: Waited,
+}
+
+/// Whether the unit that waits for the moment the machine starts again
+/// into a version written (`atomos-update-restart.service`, M9.63) runs:
+/// what it marks in its own runtime directory as it begins to wait, which
+/// systemd removes at each of its ends -- a failure, a kill, a start
+/// refused before its program ran ([`crate::machine::WAITING`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Waited {
+    /// It waits: the mark is there.
+    For,
+    /// Nothing waits: the mark is not there. What the machine's journal
+    /// holds last of the unit in this boot -- systemd's words of it and its
+    /// own -- a line each, or what says that it holds none.
+    Not(String),
+}
+
+impl Waited {
+    /// Its value, the end of its line.
+    fn value(&self) -> String {
+        match self {
+            Self::For => "waited".to_owned(),
+            Self::Not(said) => format!("unwaited {}", quoted_said(said)),
+        }
+    }
+
+    /// The value `value` says, where it is one [`Waited::value`] writes.
+    fn read(value: &str) -> Option<Self> {
+        match worded(value) {
+            ("waited", None) => Some(Self::For),
+            ("unwaited", said) => kept_said(said).map(Self::Not),
+            _ => None,
+        }
+    }
 }
 
 impl Pending {
-    /// Its line's value: `<version> deadline <moment>|none`.
+    /// Its line's value: `<version> deadline <moment>|none waited`, or
+    /// `... unwaited <what its journal says last>`.
     fn text(&self) -> String {
         format!(
-            "{} deadline {}",
+            "{} deadline {} {}",
             self.version,
-            crate::deadline::said(self.deadline)
+            crate::deadline::said(self.deadline),
+            self.waited.value()
         )
     }
 
     /// The value `text` says, written as [`Pending::text`] writes it.
     fn read(text: &str) -> Option<Self> {
-        let words: Vec<&str> = text.split(' ').collect();
-        let [version, "deadline", deadline] = words.as_slice() else {
+        let words: Vec<&str> = text.splitn(4, ' ').collect();
+        let [version, "deadline", deadline, waited] = words.as_slice() else {
             return None;
         };
         if !atomos_update_interface::is_version(version) {
@@ -286,7 +329,17 @@ impl Pending {
         Some(Self {
             version: (*version).to_owned(),
             deadline: crate::deadline::read(deadline)?,
+            waited: Waited::read(waited)?,
         })
+    }
+
+    /// Whether nothing waits for its restart.
+    #[must_use]
+    pub fn unwaited(&self) -> Option<&str> {
+        match &self.waited {
+            Waited::For => None,
+            Waited::Not(said) => Some(said),
+        }
     }
 }
 
@@ -445,7 +498,7 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         11,
         "pending",
         "the version written and not yet run, `pending none` or `pending <version> deadline \
-         <moment>|none`",
+         <moment>|none waited|unwaited <what the wait said last>`",
     )?;
     let pending = crate::published::none_or(pending, Pending::read, refused)?;
     if lines.len() > 11 {
@@ -467,7 +520,9 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Admission, Boot, Error, FIRST_LINE, Pending, Published, Rejoin, Report, read};
+    use super::{
+        Admission, Boot, Error, FIRST_LINE, Pending, Published, Rejoin, Report, Waited, read,
+    };
     use crate::deadline::Deadline;
 
     fn report() -> Report {
@@ -492,6 +547,7 @@ mod tests {
             deadline: Some(Deadline {
                 at: jiff::Timestamp::constant(1_798_372_800, 0),
             }),
+            waited: Waited::For,
         }
     }
 
@@ -655,7 +711,7 @@ mod tests {
         };
         let text = critical.text();
         assert!(
-            text.ends_with("pending 20261220t1200z deadline 20261227t1200z\n"),
+            text.ends_with("pending 20261220t1200z deadline 20261227t1200z waited\n"),
             "{text}"
         );
         assert_eq!(read(text.as_bytes()), Ok(critical));
@@ -668,10 +724,51 @@ mod tests {
         };
         let text = unhurried.text();
         assert!(
-            text.ends_with("pending 20261220t1200z deadline none\n"),
+            text.ends_with("pending 20261220t1200z deadline none waited\n"),
             "{text}"
         );
         assert_eq!(read(text.as_bytes()), Ok(unhurried));
+    }
+
+    #[test]
+    fn a_version_nothing_waits_to_restart_into_is_said_with_the_wait_s_last_words() {
+        // Requirement: the coordinator's choice A of 2027-01-01 -- a
+        // version written whose restart nothing waits for is its own state
+        // of the report, with the wait's last words. Technique: equivalence
+        // partitioning over the three states -- nothing pending, pending
+        // and waited for, pending and not -- each written and read back;
+        // oracle: the line's one way of being written.
+        let words = "atomos-update-restart.service: Main process exited, code=exited, \
+                     status=231/APPARMOR\natomos-update-restart.service: Failed with result \
+                     'exit-code'.";
+        let unwaited = Report {
+            pending: Some(Pending {
+                waited: Waited::Not(words.to_owned()),
+                ..pending()
+            }),
+            ..report()
+        };
+        let text = unwaited.text();
+        assert!(
+            text.ends_with(
+                "pending 20261220t1200z deadline 20261227t1200z unwaited \"atomos-update-restart.\
+                 service: Main process exited, code=exited, status=231/APPARMOR\\natomos-update-\
+                 restart.service: Failed with result 'exit-code'.\"\n"
+            ),
+            "{text}"
+        );
+        assert_eq!(read(text.as_bytes()), Ok(unwaited.clone()));
+        assert_eq!(
+            unwaited.pending.as_ref().and_then(Pending::unwaited),
+            Some(words)
+        );
+        let waited = Report {
+            pending: Some(pending()),
+            ..report()
+        };
+        assert_eq!(waited.pending.as_ref().and_then(Pending::unwaited), None);
+        assert_eq!(read(waited.text().as_bytes()), Ok(waited));
+        assert_eq!(read(report().text().as_bytes()), Ok(report()));
     }
 
     #[test]
@@ -695,13 +792,20 @@ mod tests {
             ("20261227t1200z", "None"),
             ("20261227t1200z", "20261227t1200z restarts session"),
             (" deadline", " deadlines"),
+            (" waited", ""),
+            (" waited", " waiting"),
+            (" waited", " unwaited"),
+            (" waited", " unwaited \"\""),
+            (" waited", " unwaited refused"),
+            (" waited", " waited \"by whom\""),
         ] {
             assert_eq!(
                 refused(from, to),
                 Error::Line {
                     line: 11,
                     expected: "the version written and not yet run, `pending none` or `pending \
-                               <version> deadline <moment>|none`"
+                               <version> deadline <moment>|none waited|unwaited <what the wait \
+                               said last>`"
                 },
                 "{to}"
             );

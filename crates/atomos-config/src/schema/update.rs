@@ -191,6 +191,13 @@ pub const REBOOT: &str = "atomos-update-reboot.service";
 /// reason lasts the boot it was left in and no longer.
 pub const RESTART: &str = "/run/atomos-update-restart";
 
+/// Where [`RESTARTER`] marks that it waits (`atomos_update::machine::WAITING`):
+/// the one file of its own runtime directory, which systemd removes at each
+/// of its ends -- a failure, a kill, a start refused before its program ran
+/// -- so that the report says of a version written whether anything waits
+/// for its restart (the coordinator's choice A of 2027-01-01).
+pub const WAITING: &str = "/run/atomos-update-waiting/waiting";
+
 /// The unit that admits a restart of a server of a site's cluster into a
 /// version written (roadmap M5.244): each writer's `OnSuccess=` there, and
 /// wanted by [`TRIAL_RESTART`] for the trial's reason, in place of

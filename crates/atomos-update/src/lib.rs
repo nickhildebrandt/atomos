@@ -63,4 +63,5 @@ pub mod settings;
 pub mod settled;
 pub mod source;
 pub mod verifier;
+pub mod waited;
 pub mod written;

@@ -22,7 +22,7 @@ use atomos_config::schema::update::{
     QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
     RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT,
     REPORTER, RESTART, RESTART_ACCOUNT, RESTARTER, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_REASON,
-    TRIAL_RESTART, TRIAL_WINDOW, pushed_at, writer,
+    TRIAL_RESTART, TRIAL_WINDOW, WAITING, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -385,7 +385,14 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
 /// machine's enforced profiles before it starts, attached without `-`,
 /// so that it never runs unconfined, and granting what it reads beside
 /// the bus and no more ([`restarter_reads`]) -- no capability, nothing
-/// written but its own temporary files.
+/// written but its own temporary files and the mark that it waits.
+///
+/// That mark is the one file of a runtime directory of its own
+/// ([`WAITING`]), which the program leaves as it begins and systemd
+/// removes at each of the unit's ends -- a failure, a kill, a start
+/// refused before the program ran, as one for want of its profile -- so
+/// that the report says of a version written whether anything waits for
+/// its restart ([`reporter`]; the coordinator's choice A of 2027-01-01).
 fn restarter(clustered: bool) -> Service {
     let mut program = ProgramManifest::new(
         name_of(RESTARTER, ".service"),
@@ -397,6 +404,8 @@ fn restarter(clustered: bool) -> Service {
     program.user = User::Fixed(RESTART_ACCOUNT.to_owned());
     program.pids = Pids::Own;
     program.restart = Restart::Recovering(RESTARTER_RECOVERY);
+    program.directories.runtime =
+        vec![directory_of(WAITING).trim_start_matches("/run/").to_owned()];
     // What it reads beside the bus, said here so that its profile,
     // enforced, grants it and nothing more (decision 0411).
     program.readable = restarter_reads();
@@ -563,8 +572,11 @@ pub(super) fn brake_keep(days: u64, settable: bool) -> Service {
 
 /// The report's socket and the reporter it starts, one instance a
 /// connection: root, reading what the writer reads -- the ESP, the minimum
-/// and the verified root's identifier the kernel shows -- and the reasons a
-/// writer left (M9.63), writing nothing, for a minute at most.
+/// and the verified root's identifier the kernel shows -- the reasons a
+/// writer left (M9.63), the mark of the restart's wait, and, where a
+/// version is written and no wait marked, the journal's files its last
+/// words are read from (`atomos_update::waited`), writing nothing, for a
+/// minute at most.
 fn reporter(clustered: bool) -> Service {
     let name = name_of(REPORTER, "@.service");
     let mut program = of_root(
@@ -587,12 +599,21 @@ fn reporter(clustered: bool) -> Service {
         .into_iter()
         .map(directory_of)
         .filter(|_| clustered);
+    // The restart's wait's runtime directory, which is there only while
+    // the wait runs -- left out where it is not, which the report says as
+    // nothing waiting -- and the journal's files in memory, where the
+    // wait's last words may be before journald moved onto the pool.
     program.own_run = Some(
-        [atomos_image::floor::DIRECTORY, RESTART]
-            .into_iter()
-            .chain(standings)
-            .map(Shown::read)
-            .collect(),
+        [
+            atomos_image::floor::DIRECTORY,
+            RESTART,
+            directory_of(WAITING),
+            atomos_config::schema::journal::VOLATILE_DIRECTORY,
+        ]
+        .into_iter()
+        .chain(standings)
+        .map(Shown::read)
+        .collect(),
     );
     program.limits.time = Some("1min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);

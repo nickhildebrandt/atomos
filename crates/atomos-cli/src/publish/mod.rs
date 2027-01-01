@@ -715,6 +715,21 @@ fn written_before(name: &str, version: &str) -> String {
     format!("{name} has {version} written already, and restarts into it: not pushed again")
 }
 
+/// Why a publication stops at a hop the machine `name` wrote whose
+/// restart nothing waits for: its unit that waits for the moment does not
+/// run -- refused its start, killed, failed and not yet started again --
+/// said by name with its last `words` on the machine (the coordinator's
+/// choice A of 2027-01-01). Never a hop waiting for its person: nothing
+/// would start the machine again into it.
+fn unwaited(name: &str, version: &str, words: &str) -> String {
+    format!(
+        "{name}: {version} is written, and nothing waits for its restart: \
+         {} does not run -- its last words on the machine:\n{}",
+        atomos_config::schema::update::RESTARTER,
+        Foreign::new(words.as_bytes()).escaped()
+    )
+}
+
 /// What a publication says of a hop the machine wrote and restarts into
 /// later: by when, where it has a deadline, and that it goes on once run
 /// again after.
@@ -734,14 +749,17 @@ impl Waiting<'_> {
     /// The machine's report once it runs `version`, marked good, asked
     /// within its patience -- or, at its end, once it says it wrote it and
     /// restarts into it later: as a person in front of it or an inhibitor
-    /// allows (M9.63). A machine that cannot be reached meanwhile is
+    /// allows (M9.63), where the unit that waits for that moment runs; one
+    /// that says nothing waits for it fails the publication, by name
+    /// ([`unwaited`]). A machine that cannot be reached meanwhile is
     /// starting again, and answers with the same receiver's key once it is
     /// back; one that runs another version, marked good, after it was away,
     /// fell back.
     ///
     /// # Errors
     ///
-    /// It fell back, or did not settle in time.
+    /// It fell back, did not settle in time, or wrote the version and
+    /// nothing waits for its restart.
     fn settled(&self, version: &str) -> Result<Settled, Error> {
         let deadline = self.clock.now() + self.patience.settling;
         let mut away = false;
@@ -779,8 +797,20 @@ impl Waiting<'_> {
                         Admission::Admitting(why) => format!("; it admits its restart: {why}"),
                         _ => String::new(),
                     };
+                    // A wait not marked yet right after the writer wrote:
+                    // its unit is started by the writer's success, and is
+                    // waited for until the patience's end.
+                    let unwaited_yet = report
+                        .pending
+                        .as_ref()
+                        .filter(|pending| {
+                            pending.version == version && pending.unwaited().is_some()
+                        })
+                        .map_or_else(String::new, |_| {
+                            format!("; {version} written, and nothing waits for its restart yet")
+                        });
                     let last = format!(
-                        "it runs {}, {}{admitting}",
+                        "it runs {}, {}{admitting}{unwaited_yet}",
                         report.version,
                         match report.boot {
                             Boot::Good => "marked good",
@@ -806,6 +836,9 @@ impl Waiting<'_> {
             // At the patience's end, a restart a person or an inhibitor
             // holds.
             if let Some((report, pending)) = written.filter(|_| out_of_patience) {
+                if let Some(words) = pending.unwaited() {
+                    anyhow::bail!(unwaited(&report.machine, version, words));
+                }
                 return Ok(Settled {
                     report,
                     written: Some(pending),
