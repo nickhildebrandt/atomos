@@ -26,6 +26,9 @@ machines:
   - name: member
     instances: one
 
+# The site's cluster asks its plane (Q-621), on its one member.
+plane: member  # where the atomos Management Plane runs, whole
+
 buckets:
   - name: bucket-01
   - name: bucket-02

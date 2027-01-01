@@ -97,3 +97,71 @@ pub(super) fn a_home_s_router_and_laptops_need_no_plane_until_a_service_asks_one
         as_golden(at, &serving),
     );
 }
+
+/// The home's `WireGuard` access `vpn`, as its project declares it: its one
+/// peer, a phone, written with its address and its key.
+const VPN: &str = "  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      peers:\n        - \
+                   name: phone\n          address: 10.99.0.2\n          key: generate\n";
+
+/// Verifies: REQ-PLANE-10, REQ-UPDATE-140. Technique: one case. Oracle:
+/// approved.
+pub(super) fn a_home_s_router_ending_a_wireguard_access_is_asked_no_plane_and_reached_through_it() {
+    // D-20261231-0202, on the owner's Q-360: the home's router ending
+    // `vpn`, whose one peer the project writes, is no reason for a plane.
+    // Its first administrator admitted, as `atomos admin init` admits one,
+    // `validate` asks the one choice that applies from the admission on --
+    // where pushed versions arrive -- and recommends the access first,
+    // through which the administrator reaches the router from anywhere with
+    // no opening to the internet; it asks no plane. `ATOMOS_BLESS=1` writes
+    // the golden copy under tests/golden/plane again, for its diff to be
+    // read.
+    let goldens = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/plane");
+    let temporary = directory("plane-tunnel");
+    let at = temporary.path();
+    let project = at.join("atomos.project.yaml");
+    std::fs::write(
+        &project,
+        HOME.replacen("machines:\n", &format!("{VPN}machines:\n"), 1),
+    )
+    .expect("a project");
+    let router = ROUTER.replacen(
+        "    tagged: false\n  - network: uplink\n",
+        "    tagged: false\n  - network: vpn\n    role: provider\n  - network: uplink\n",
+        1,
+    );
+    assert_ne!(router, ROUTER);
+    for (name, text) in [
+        ("router", router.as_str()),
+        ("laptop-a", LAPTOP),
+        ("laptop-b", LAPTOP),
+    ] {
+        std::fs::write(at.join(format!("{name}.atomos.yaml")), text).expect("a machine");
+    }
+    // Every choice written as atomos recommends it while nobody is
+    // admitted, none of them the plane; then the administrator.
+    atomos_config::recommended::write(at).expect("its choices written");
+    super::common::administrator::admitted_at(
+        &at.join("administrator/id_atomos"),
+        project.as_os_str(),
+        "a passphrase for a test of the plane",
+    );
+    let written = std::fs::read_to_string(&project).expect("the project");
+    assert!(
+        !written.lines().any(|line| line.starts_with("plane:")),
+        "{written}"
+    );
+    let validated = atomos()
+        .args(["validate", "router"])
+        .current_dir(at)
+        .output()
+        .expect("it runs");
+    let said = as_golden(at, &validated);
+    assert!(!validated.status.success(), "{said}");
+    assert!(
+        said.contains("./router.atomos.yaml: `updates.reachable_from` is not written")
+            && said.contains("  | updates: { reachable_from: [vpn] }")
+            && !said.contains("`plane` is not written"),
+        "{said}"
+    );
+    atomos_testkit::golden::held(goldens.join("home-with-a-tunnel.txt"), said);
+}
