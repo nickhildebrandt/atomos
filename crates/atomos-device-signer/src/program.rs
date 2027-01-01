@@ -120,7 +120,7 @@ mod tests {
     /// Verifies: REQ-TPM-12. Technique: scenario, fault-injection. Oracle: specification.
     #[test]
     fn the_program_ends_where_it_cannot_start_and_once_no_caller_came_for_a_while() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("signer-program").expect("a directory");
         let admitted = directory.path().join("admitted");
         let socket = directory.path().join("socket");
         let listening =

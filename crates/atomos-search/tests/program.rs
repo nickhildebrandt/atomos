@@ -52,7 +52,10 @@ fn the_program_answers_its_command_line_as_its_tree_says() {
 /// and the reason at the error priority.
 #[test]
 fn what_keeps_it_from_serving_is_said_and_it_ends_with_a_failure() {
-    let home = tempfile::tempdir().expect("a home");
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: it is the runtime directory the bus's socket is asked in too.
+    let home =
+        atomos_testkit::shallow::directory("search-home").expect("a directory of the test's own");
     let file = home.path().join("file");
     fs::write(&file, b"").expect("written");
     let bus = Bus::start("search-program-refusals");

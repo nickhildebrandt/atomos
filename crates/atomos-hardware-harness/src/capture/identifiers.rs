@@ -1495,15 +1495,13 @@ mod tests {
     fn asked(answer: Answer, questions: usize) -> super::Gathered {
         let bus = Bus::start("capture");
         // A root whose path holds a comma: an address that does not escape
-        // it names another socket.
-        let directory = tempfile::Builder::new()
-            .prefix("a,root")
-            .tempdir()
-            .expect("a directory");
-        let machine = laid_out(
-            directory.path(),
-            &[("/sys/class/net/wlan0/wireless/x", b"")],
-        );
+        // it names another socket. In the kit's directory (§5d rule 31),
+        // whose path is short wherever it lies: the supplicant's bus is
+        // reached by the link below the root.
+        let directory = atomos_testkit::shallow::directory("harness-identifiers")
+            .expect("a directory of the test's own");
+        let root = directory.path().join("a,root");
+        let machine = laid_out(&root, &[("/sys/class/net/wlan0/wireless/x", b"")]);
         std::fs::create_dir_all(machine.path("/run/dbus")).expect("laid out");
         std::os::unix::fs::symlink(bus.path(), machine.path(BUS)).expect("linked");
         let answering = supplicant(&bus, answer, questions);

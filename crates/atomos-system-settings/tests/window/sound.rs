@@ -341,7 +341,10 @@ type Answer = fn(u32, u32) -> Vec<Vec<u8>>;
 )]
 fn scripted(
     answer: fn(u32, u32) -> Vec<Vec<u8>>,
-) -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
+) -> (
+    atomos_testkit::shallow::Directory,
+    std::thread::JoinHandle<()>,
+) {
     let place = atomos_testkit::shallow::directory("pulse")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     let listener = UnixListener::bind(place.path().join("native"))
@@ -380,7 +383,7 @@ fn scripted(
 
 /// The Sound page of a window whose sound server is the one at `place`.
 fn page_of(
-    place: &tempfile::TempDir,
+    place: &atomos_testkit::shallow::Directory,
     answer: std::time::Duration,
 ) -> (Window, Page, tempfile::TempDir) {
     let directory = scratch("sources-");
@@ -469,7 +472,10 @@ fn server_breaking() {
     clippy::disallowed_methods,
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
-fn resetting() -> (tempfile::TempDir, std::thread::JoinHandle<()>) {
+fn resetting() -> (
+    atomos_testkit::shallow::Directory,
+    std::thread::JoinHandle<()>,
+) {
     let place = atomos_testkit::shallow::directory("pulse")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     let listener = UnixListener::bind(place.path().join("native"))

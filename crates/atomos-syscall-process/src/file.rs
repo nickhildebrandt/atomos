@@ -504,7 +504,7 @@ mod tests {
 
         use super::Irregular;
 
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = atomos_testkit::shallow::directory("regular").expect("a directory");
         let at = |name: &str| scratch.path().join(name);
         std::fs::write(at("file"), b"kept").expect("written");
         let mut read = String::new();
@@ -566,7 +566,7 @@ mod tests {
         use super::{Entry, Irregular, entry, refused};
         use crate::Errno;
 
-        let scratch = tempfile::tempdir().expect("a directory");
+        let scratch = atomos_testkit::shallow::directory("refused").expect("a directory");
         let at = |name: &str| scratch.path().join(name);
         std::os::unix::fs::symlink(at("b"), at("a")).expect("linked");
         std::os::unix::fs::symlink(at("a"), at("b")).expect("linked");

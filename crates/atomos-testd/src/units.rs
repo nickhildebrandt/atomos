@@ -1328,7 +1328,8 @@ mod tests {
     /// expected answers those of org.freedesktop.systemd1(5).
     #[test]
     fn a_unit_s_run_is_read_of_its_manager_on_its_own_socket() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::shallow::directory("testd-units")
+            .expect("a directory of the test's own");
         let socket = directory.path().join("private");
         let manager = a_manager(&socket, 2, false);
         let address = format!("unix:path={}", socket.display());
@@ -1388,7 +1389,8 @@ mod tests {
     /// at the look, another than the run's a caller names, a manager that hangs up and none there.
     #[test]
     fn the_end_of_a_run_is_waited_for_by_its_manager_s_word_the_time_left_at_most() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = atomos_testkit::shallow::directory("testd-units")
+            .expect("a directory of the test's own");
         let waited = |name: &str, main: u32, then: Then, within: Duration| {
             let socket = directory.path().join(name);
             let manager = a_service(&socket, main, then);

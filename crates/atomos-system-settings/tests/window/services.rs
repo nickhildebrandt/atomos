@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The services the pages are fed by, played in the tests' process: a
-//! Varlink service on a socket in a shallow directory of the test's own
+//! Varlink service on a socket in the kit's directory of the test's own
 //! (CONTRIBUTING §5d rule 31: the program connects to it by its path) that
 //! answers each call with the replies a test gives it and records what it
 //! was asked; and systemd's localed, timedated and accountsservice as
@@ -29,9 +29,10 @@ pub(crate) type Answering = dyn Fn(&Call) -> Vec<Reply> + Send + Sync;
 /// Where a service of the test's own listens: a directory of the test's,
 /// its socket's address known before the service starts.
 pub(crate) struct Place {
-    /// The directory, removed with it: a shallow one, as the program under
-    /// test connects to the socket by the path it is given (§5d rule 31).
-    directory: tempfile::TempDir,
+    /// The directory, removed with it: the kit's directory (§5d rule 31),
+    /// whose path is short wherever it lies, as the program under test
+    /// connects to the socket by the path it is given.
+    directory: atomos_testkit::shallow::Directory,
     /// Its socket, where it listens before its service starts.
     listener: Option<UnixListener>,
     /// The connections taken off the socket's queue before the service

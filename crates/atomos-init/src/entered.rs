@@ -379,12 +379,10 @@ mod tests {
         (manager, calls)
     }
 
-    /// A directory of the test's own.
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("atomos-init-entered-")
-            .tempdir()
-            .expect("a directory of the test's own")
+    /// A directory of the test's own, the manager's socket bound in it: the
+    /// kit's (§5d rule 31), whose path is short wherever it lies.
+    fn directory() -> atomos_testkit::shallow::Directory {
+        atomos_testkit::shallow::directory("init-entered").expect("a directory of the test's own")
     }
 
     /// A console: a pseudo-terminal, its controlling side as a file the

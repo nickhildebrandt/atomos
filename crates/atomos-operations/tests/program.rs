@@ -387,7 +387,11 @@ type Case<'a> = (&'a [&'a str], &'a [(&'a str, Option<&'a str>)], String);
 fn the_program_says_why_it_cannot_serve() {
     let place = directory();
     let state = place.path().join("state");
-    let gone = format!("unix:path={}", place.path().join("no-bus").display());
+    // No bus, below the kit's directory (§5d rule 31), whose path is short
+    // wherever it lies: the error said of a path too long is another.
+    let absent = atomos_testkit::shallow::directory("operations-bus")
+        .expect("a directory of the test's own");
+    let gone = format!("unix:path={}", absent.path().join("no-bus").display());
     let cases: [Case<'_>; 4] = [
         (&[APP], &[], "it takes no argument but --version".to_owned()),
         (
@@ -439,7 +443,11 @@ fn the_program_says_why_it_cannot_serve() {
 #[test]
 fn the_program_takes_only_the_descriptors_the_service_manager_handed_it() {
     let place = directory();
-    let gone = format!("unix:path={}", place.path().join("no-bus").display());
+    // No bus, below the kit's directory (§5d rule 31), whose path is short
+    // wherever it lies: the error said of a path too long is another.
+    let absent = atomos_testkit::shallow::directory("operations-bus")
+        .expect("a directory of the test's own");
+    let gone = format!("unix:path={}", absent.path().join("no-bus").display());
     let more = Run::new("sh")
         .args([
             "-c".as_ref(),

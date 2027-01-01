@@ -138,7 +138,7 @@ pub(crate) mod tests {
 
     /// A directory of a test's own, removed after it; shallow (§5d rule
     /// 31), as the question's socket is reached by its path in it.
-    struct Scratch(tempfile::TempDir);
+    struct Scratch(atomos_testkit::shallow::Directory);
 
     impl Scratch {
         fn new(name: &str) -> Self {

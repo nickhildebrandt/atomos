@@ -1030,9 +1030,10 @@ fn members() {
 /// skips, is said as no file; a regular one, of another archive, still
 /// opens.
 fn unopened_members() {
-    // Shallow (§5d rule 31): the secret's path is the members' link, which a
-    // tar header holds to 100 bytes, and under CARGO_TARGET_TMPDIR it is as
-    // long as the checkout's.
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the secret's path is the members' link, which a tar header
+    // holds to 100 bytes, and under CARGO_TARGET_TMPDIR it is as long as
+    // the checkout's.
     let root = atomos_testkit::shallow::directory("unopened")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let secret = root.path().join("id_ed25519");

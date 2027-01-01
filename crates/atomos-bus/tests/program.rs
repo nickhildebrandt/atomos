@@ -614,7 +614,7 @@ struct Launched {
     /// The launcher, once `systemd-socket-activate` became it.
     child: Child,
     /// The directory of its socket, and of its machine.
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
     /// What the launcher says, line by line.
     said: mpsc::Receiver<String>,
     /// Every line it said so far.
@@ -649,7 +649,7 @@ impl Launched {
     /// a person's bus's service files in `services` and its system bus at
     /// `system_bus`.
     fn starting(
-        directory: tempfile::TempDir,
+        directory: atomos_testkit::shallow::Directory,
         arguments: &[&str],
         services: &Path,
         system_bus: &str,
@@ -1240,7 +1240,7 @@ struct Played {
     helper: Option<Helper>,
     traced: Option<trace::Traced>,
     controller: PeerConnection,
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
 }
 
 impl Played {

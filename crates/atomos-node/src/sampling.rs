@@ -829,7 +829,8 @@ mod tests {
     /// other beyond its time -- and each reading one request.
     #[test]
     fn each_provider_is_read_and_what_changes_is_said_once() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::shallow::directory("node-sampling")
+            .expect("a directory of the test's own");
         let mut sampler = sampler(root.path(), 1 << 20);
         let mut out = Vec::new();
         // Nobody there yet: the node's sample alone, each said once.
@@ -927,7 +928,8 @@ mod tests {
     /// once; a reading it calls malformed is dropped, said.
     #[test]
     fn readings_wait_while_the_receiver_is_away_and_arrive_in_order() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::shallow::directory("node-sampling")
+            .expect("a directory of the test's own");
         let mut sampler = sampler(root.path(), 1 << 20);
         let brake = provider(root.path(), BRAKE, Answer::Value(1));
         let mut out = Vec::new();
@@ -1012,7 +1014,8 @@ mod tests {
     /// oldest readings dropped, said once, and counted when it is back.
     #[test]
     fn what_the_bound_drops_is_said_once_and_counted() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::shallow::directory("node-sampling")
+            .expect("a directory of the test's own");
         let _brake = provider(root.path(), BRAKE, Answer::Value(1));
         let size = {
             let mut probe = sampler(root.path(), 1 << 20);
@@ -1117,7 +1120,8 @@ mod tests {
     /// all three kept).
     #[test]
     fn the_loop_reads_at_its_interval_and_tells_systemd() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::shallow::directory("node-sampling")
+            .expect("a directory of the test's own");
         let _brake = provider(root.path(), BRAKE, Answer::Value(1));
         let mut sampler = sampler(root.path(), 1 << 20);
         sampler.receiver.outcomes = VecDeque::from([Outcome::Later {
@@ -1152,7 +1156,8 @@ mod tests {
     /// resource is shipped without it.
     #[test]
     fn a_family_no_metric_carries_is_said_once_and_not_shipped() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::shallow::directory("node-sampling")
+            .expect("a directory of the test's own");
         let mut sampler = sampler(root.path(), 1 << 20);
         sampler.sources = vec![BRAKE.to_owned()];
         let _brake = provider(root.path(), BRAKE, Answer::Described("object"));
@@ -1187,7 +1192,8 @@ mod tests {
     /// the reading says it does not answer, and reads the others.
     #[test]
     fn a_provider_whose_queue_is_full_holds_up_no_reading() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::shallow::directory("node-sampling")
+            .expect("a directory of the test's own");
         let mut sampler = sampler(root.path(), 1 << 20);
         let _feeds = provider(root.path(), FEEDS, Answer::Value(2));
         let socket = root.path().join("run/systemd/report").join(BRAKE);
@@ -1291,7 +1297,8 @@ mod tests {
     /// above); how many drains came after is the clock's.
     #[test]
     fn the_loop_keeps_every_reading_while_the_receiver_stays_away() {
-        let root = tempfile::tempdir().expect("a directory");
+        let root = atomos_testkit::shallow::directory("node-sampling")
+            .expect("a directory of the test's own");
         let _brake = provider(root.path(), BRAKE, Answer::Value(1));
         let mut sampler = sampler(root.path(), 1 << 20);
         // Away for good: more refusals than the loop asks for in a quarter

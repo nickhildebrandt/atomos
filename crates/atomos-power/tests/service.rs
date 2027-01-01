@@ -48,7 +48,7 @@ struct Service {
     /// control groups, its kept profile.
     root: TempDir,
     /// The socket's directory.
-    run: TempDir,
+    run: atomos_testkit::shallow::Directory,
     announce: UnixStream,
     /// systemd, as the service tells it.
     told: Told,
