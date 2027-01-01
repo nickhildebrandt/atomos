@@ -44,7 +44,7 @@
 //! matchers ([`Matcher`]) whether an event it matches came; one lost or
 //! refused, which may have been any, counts for each.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
@@ -89,7 +89,7 @@ const LENGTH_AT: usize = 20;
 const SUBSYSTEM_AT: u16 = 24;
 
 /// Why bytes are no event of udev's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
 pub enum Refusal {
     /// It does not start with `libudev` and a NUL: the kernel's own form,
     /// or none.
@@ -191,7 +191,7 @@ impl<'a> Event<'a> {
                     .ok_or(Refusal::Field { index })
             })
             .collect::<Result<Vec<_>, Refusal>>()?;
-        let mut keys = HashSet::with_capacity(fields.len());
+        let mut keys = BTreeSet::new();
         if let Some(index) = fields.iter().position(|(key, _)| !keys.insert(*key)) {
             return Err(Refusal::Repeated { index });
         }

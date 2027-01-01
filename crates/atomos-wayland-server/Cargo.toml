@@ -50,6 +50,8 @@ wayland-backend = { workspace = true }
 # An error said with every cause under it, as a test's failure says it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# The tests' sets of objects known by an address (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

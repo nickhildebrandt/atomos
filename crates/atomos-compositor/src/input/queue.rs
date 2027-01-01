@@ -36,7 +36,7 @@
 //! ([`Queue::take`]), and the session says it ([`Overflow::said`]): counts
 //! alone, never a key.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 use super::Event;
 use super::tablet::ToolFrame;
@@ -52,7 +52,7 @@ pub const QUEUED_MOST: usize = 16_384;
 /// A key or a button, by the kernel's code, a touchpad's gesture, a
 /// touch screen's point, or a tablet's tool, tip or button: what goes
 /// down and comes up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum Held {
     /// A key.
     Key(u32),
@@ -185,12 +185,12 @@ impl Overflow {
 pub struct Queue {
     events: VecDeque<Event>,
     /// The presses queued, taken or not, whose releases are not.
-    down: HashSet<Held>,
+    down: BTreeSet<Held>,
     /// The presses dropped whose releases are still to come.
-    withheld: HashSet<Held>,
+    withheld: BTreeSet<Held>,
     /// The tools a frame of was queued, taken or not, since their last
     /// going away: whose going away is kept past the bound.
-    near: HashSet<u32>,
+    near: BTreeSet<u32>,
     /// Whether a touch's down, motion or up was queued since the touch
     /// screen's last frame: whose next frame is kept past the bound.
     unframed: bool,

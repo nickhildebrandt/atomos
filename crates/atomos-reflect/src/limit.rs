@@ -17,7 +17,7 @@
 //! Time is passed in, never read here: the program hands the monotonic
 //! clock's now, a test any instant it likes.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
@@ -146,7 +146,7 @@ pub struct Limiter {
     sender: Budget,
     network: Budget,
     whole: Bucket,
-    senders: HashMap<Ipv4Addr, Bucket>,
+    senders: BTreeMap<Ipv4Addr, Bucket>,
 }
 
 impl Limiter {
@@ -157,7 +157,7 @@ impl Limiter {
             sender,
             network,
             whole: Bucket::full(network, now),
-            senders: HashMap::new(),
+            senders: BTreeMap::new(),
         }
     }
 

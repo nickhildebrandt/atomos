@@ -32,7 +32,7 @@
 //! have held both. This one reads what GNOME Web's importer needs and no
 //! more, and is named as the second way in the block's report.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 /// The signature as a little-endian writer writes it.
 const SIGNATURE: [u8; 8] = *b"GVariant";
@@ -98,7 +98,7 @@ pub(crate) struct Table<'a> {
     /// The values' byte order.
     order: Order,
     /// Each item's kind and what it holds, by its full name.
-    items: HashMap<String, (u8, &'a [u8])>,
+    items: BTreeMap<String, (u8, &'a [u8])>,
 }
 
 /// The little-endian `u32` at `at` in `bytes`.
@@ -176,7 +176,7 @@ fn table<'a>(file: &'a [u8], order: Order, bytes: &'a [u8]) -> Result<Table<'a>,
         held.push((kind, value));
     }
     let mut left = file.len();
-    let mut items = HashMap::with_capacity(count);
+    let mut items = BTreeMap::new();
     for (index, value) in held.into_iter().enumerate() {
         // The item and its parents up to the root, the root's child last.
         let mut chain = vec![index];
@@ -210,9 +210,7 @@ impl<'a> Table<'a> {
 
     /// Every name it holds, in their order as text.
     pub(crate) fn names(&self) -> Vec<&str> {
-        let mut names: Vec<&str> = self.items.keys().map(String::as_str).collect();
-        names.sort_unstable();
-        names
+        self.items.keys().map(String::as_str).collect()
     }
 
     /// The value named `name`, a `GVariant` of type `v`: its content and

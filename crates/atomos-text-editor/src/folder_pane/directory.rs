@@ -44,7 +44,7 @@
 //! weighing against the rules before is taken after it.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 use std::rc::{Rc, Weak};
@@ -67,7 +67,7 @@ pub(super) struct Folder {
     /// Whether ignored entries are shown.
     ignored: Cell<bool>,
     /// The directories open in the tree, by their address.
-    directories: RefCell<HashMap<String, Weak<Directory>>>,
+    directories: RefCell<BTreeMap<String, Weak<Directory>>>,
 }
 
 impl Folder {
@@ -150,10 +150,10 @@ pub(super) struct Directory {
     /// For each entry weighed, whether the rules ignore it: weighed on
     /// GIO's pool, as one entry may cost a hostile file's rules tens of
     /// milliseconds (the matcher's measured bound).
-    decisions: RefCell<HashMap<OsString, bool>>,
+    decisions: RefCell<BTreeMap<OsString, bool>>,
     /// While a whole weighing runs, the names listed or changed meanwhile,
     /// weighed once it ends against the rules it made; none otherwise.
-    deferred: RefCell<Option<HashSet<OsString>>>,
+    deferred: RefCell<Option<BTreeSet<OsString>>>,
     /// Which whole weighing is the latest: an answer of a weighing begun
     /// before it, by rules since replaced, is not taken, and the weighing
     /// stops at its next entry. Shared with the pool, and moved on when
@@ -371,7 +371,7 @@ impl Directory {
             .weighings
             .fetch_add(1, Ordering::Relaxed)
             .wrapping_add(1);
-        self.deferred.replace(Some(HashSet::new()));
+        self.deferred.replace(Some(BTreeSet::new()));
         let own = self.own.borrow().clone();
         let above = self
             .parent
@@ -414,7 +414,7 @@ impl Directory {
     fn reweighed(
         self: &Rc<Self>,
         ignores: Ignores,
-        decisions: HashMap<OsString, bool>,
+        decisions: BTreeMap<OsString, bool>,
         with_rules: bool,
     ) {
         if let Some(error) = ignores.refusal()
@@ -480,7 +480,7 @@ fn decided(
     entries: Vec<(OsString, bool)>,
     latest: &AtomicU64,
     weighing: u64,
-) -> Option<HashMap<OsString, bool>> {
+) -> Option<BTreeMap<OsString, bool>> {
     entries
         .into_iter()
         .map(|(name, is_directory)| {
@@ -534,8 +534,8 @@ fn entries_of(model: &gio::ListModel, positions: std::ops::Range<u32>) -> Vec<(O
 /// now not shown, or one weighed again as before -- does not filter every
 /// entry each time.
 fn added(
-    known: &mut HashMap<OsString, bool>,
-    decisions: HashMap<OsString, bool>,
+    known: &mut BTreeMap<OsString, bool>,
+    decisions: BTreeMap<OsString, bool>,
 ) -> gtk::FilterChange {
     let stricter = decisions
         .iter()
@@ -610,7 +610,7 @@ fn sorter() -> gtk::Sorter {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
     use std::ffi::OsString;
     use std::os::unix::ffi::OsStringExt as _;
     use std::sync::atomic::AtomicU64;
@@ -730,7 +730,7 @@ mod tests {
         );
         assert_eq!(
             decided(&ignores, Vec::new(), &latest, 1),
-            Some(HashMap::new()),
+            Some(BTreeMap::new()),
             "nothing to weigh is no work"
         );
     }
@@ -744,7 +744,7 @@ mod tests {
     /// filtering only the entries not shown).
     #[test]
     fn a_weighing_of_entries_adds_and_is_stricter_where_it_hides_one_shown() {
-        let of = |pairs: &[(&str, bool)]| -> HashMap<OsString, bool> {
+        let of = |pairs: &[(&str, bool)]| -> BTreeMap<OsString, bool> {
             pairs
                 .iter()
                 .map(|(entry, ignored)| (OsString::from(entry), *ignored))

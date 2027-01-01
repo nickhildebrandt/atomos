@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Follows `quinn-proto`: `src/connection/streams/state.rs`; the rejection of
-//! 0-RTT, tracing and `FxHashMap` gone, the arms upstream held unreachable
-//! answered.
+//! 0-RTT, tracing and `FxHashMap` gone -- `atomos_lookup`'s keyed `Lookup` in
+//! its place, as no peer's stream IDs flood a keyed hash -- the arms upstream
+//! held unreachable answered.
 //!
 //! The state of a connection's streams: each stream's two halves, the
 //! limits on how many the peer may open, the connection's flow control both
 //! ways, and the frames that carry them (RFC 9000 sections 2 to 4 and 19).
 
-use std::collections::{HashMap, VecDeque, hash_map};
+use std::collections::VecDeque;
 use std::mem;
 
+use atomos_lookup::{Entry, Lookup};
 use bytes::BufMut;
 
 use super::{
@@ -76,9 +78,9 @@ pub(crate) struct StreamsState {
     pub(super) side: Side,
     /// The send halves of the streams open, or which the peer may open at
     /// once; `None` until a half is used.
-    pub(super) send: HashMap<StreamId, Option<Box<Send>>>,
+    pub(super) send: Lookup<StreamId, Option<Box<Send>>>,
     /// The receiving halves of the same streams.
-    pub(super) recv: HashMap<StreamId, Option<StreamRecv>>,
+    pub(super) recv: Lookup<StreamId, Option<StreamRecv>>,
     /// Receiving halves kept for reuse.
     pub(super) free_recv: Vec<StreamRecv>,
     /// The index of the next stream this endpoint opens, by direction.
@@ -164,8 +166,8 @@ impl StreamsState {
     ) -> Self {
         let mut this = Self {
             side,
-            send: HashMap::default(),
-            recv: HashMap::default(),
+            send: Lookup::new(),
+            recv: Lookup::new(),
             free_recv: Vec::new(),
             next: [0, 0],
             max: [0, 0],
@@ -373,7 +375,7 @@ impl StreamsState {
     /// Takes the acknowledgement of a `RESET_STREAM` frame this endpoint sent
     /// for stream `id`, which frees the stream's send half.
     pub(crate) fn reset_acked(&mut self, id: StreamId) {
-        if let hash_map::Entry::Occupied(entry) = self.send.entry(id)
+        if let Entry::Occupied(entry) = self.send.entry(id)
             && let Some(SendState::ResetSent) = entry.get().as_ref().map(|stream| stream.state)
         {
             entry.remove_entry();
@@ -532,10 +534,11 @@ impl StreamsState {
         max_size: usize,
     ) {
         while buffer.len() + 17 < max_size {
-            let Some(&id) = pending.max_stream_data.iter().next() else {
+            // The lowest stream first: the frames that fit go out in the
+            // order of their streams.
+            let Some(id) = pending.max_stream_data.pop_first() else {
                 break;
             };
-            pending.max_stream_data.remove(&id);
             let Some(stream) = self
                 .recv
                 .get_mut(&id)
@@ -581,10 +584,10 @@ impl StreamsState {
         }
 
         while buffer.len() + 17 < max_size {
-            let Some(&id) = pending.stream_data_blocked.iter().next() else {
+            // The lowest stream first, as `write_max_stream_data`.
+            let Some(id) = pending.stream_data_blocked.pop_first() else {
                 break;
             };
-            pending.stream_data_blocked.remove(&id);
             let Some(limit) = self.stream_data_blocked_limit(id) else {
                 continue;
             };
@@ -996,8 +999,8 @@ impl StreamsState {
         if id.initiator() != self.side {
             let fully_free = id.dir() == Dir::Uni
                 || match half {
-                    StreamHalf::Send => !self.recv.contains_key(&id),
-                    StreamHalf::Recv => !self.send.contains_key(&id),
+                    StreamHalf::Send => !self.recv.contains(&id),
+                    StreamHalf::Recv => !self.send.contains(&id),
                 };
             if fully_free {
                 self.allocated_remote_count[id.dir() as usize] -= 1;

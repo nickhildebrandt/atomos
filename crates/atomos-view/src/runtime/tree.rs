@@ -13,7 +13,7 @@
 //! moves of one child at a time there are.
 
 use std::any::TypeId;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::nodes::Bound;
 use super::{Checking, Instance, Mounted, MountedBody, MountedNode, Runtime};
@@ -122,7 +122,7 @@ fn pair(mounted: Option<Mounted>, element: Element) -> Paired {
 
 /// Refuses children of which two share a key.
 fn distinct(children: &[Element], view: &'static str) -> Result<(), Error> {
-    let mut keys = HashSet::new();
+    let mut keys = BTreeSet::new();
     for key in children.iter().filter_map(Element::key_of) {
         if !keys.insert(key) {
             return Err(Error::Duplicated {
@@ -405,7 +405,7 @@ impl<S: 'static> Runtime<S> {
         flushed: &mut Flushed,
     ) -> Result<Vec<Mounted>, Error> {
         distinct(&new, place.view)?;
-        let mut keyed = HashMap::new();
+        let mut keyed = BTreeMap::new();
         let mut unkeyed = Vec::new();
         for (index, mounted) in old.iter().enumerate() {
             match &mounted.key {

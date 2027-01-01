@@ -632,7 +632,7 @@ fn files_already_there_are_replaced_as_chosen_and_newer_ones_kept() {
     targets.sort();
     assert_eq!(targets, ["project/README.md", "project/src/main.rs"]);
     assert!(conflicts.iter().all(|conflict| conflict.newer));
-    let chosen: std::collections::HashSet<Name> =
+    let chosen: std::collections::BTreeSet<Name> =
         [member_name("project/README.md")].into_iter().collect();
     let report = extraction::extract(
         &archive,

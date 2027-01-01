@@ -43,7 +43,7 @@
 //! GIO knows it so.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, Stdio};
 use std::rc::Rc;
@@ -860,7 +860,7 @@ fn quit(
         Some(&glib::Variant::tuple_from_iter([
             "quit".to_variant(),
             Vec::<glib::Variant>::new().to_variant(),
-            HashMap::<String, glib::Variant>::new().to_variant(),
+            BTreeMap::<String, glib::Variant>::new().to_variant(),
         ])),
         None,
         gio::DBusCallFlags::NONE,

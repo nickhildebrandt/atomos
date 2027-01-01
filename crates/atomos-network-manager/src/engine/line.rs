@@ -24,7 +24,7 @@
 //! - **Randomness** is the kernel's ([`Kernel`]): magic numbers, a
 //!   Host-Uniq and the spread of waits, none of them a secret.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use atomos_network_pppoe::frames::{Frame, SessionFrames};
@@ -77,7 +77,7 @@ pub struct Line<R = Kernel> {
     client: Client,
     frames: SessionFrames,
     /// Each timer the client set, and when it expires.
-    timers: HashMap<Timer, Instant>,
+    timers: BTreeMap<Timer, Instant>,
     /// The client's clock's start: what its `now` counts from.
     began: Instant,
     /// When the session's last control packet came.
@@ -121,7 +121,7 @@ impl<R: Drawn> Line<R> {
         Ok(Self {
             client: Client::new(settings)?,
             frames,
-            timers: HashMap::new(),
+            timers: BTreeMap::new(),
             began: now,
             heard: None,
             random,
@@ -223,10 +223,11 @@ impl<R: Drawn> Line<R> {
     }
 
     /// Every timer expired by `now`, handed over in the order of their
-    /// deadlines; the watch's with how long nothing was received: the
-    /// shorter of what `unit_idle` says of the unit's data packets -- none
-    /// where it carried none, or could not say -- and the time since the
-    /// session's last control packet.
+    /// deadlines, timers of one deadline in [`Timer`]'s order; the watch's
+    /// with how long nothing was received: the shorter of what `unit_idle`
+    /// says of the unit's data packets -- none where it carried none, or
+    /// could not say -- and the time since the session's last control
+    /// packet.
     ///
     /// # Errors
     ///

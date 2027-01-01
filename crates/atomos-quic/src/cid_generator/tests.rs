@@ -6,7 +6,7 @@
 //! The connection IDs an endpoint issues: its own taken for its own, every
 //! other refused.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use atomos_cryptography::mac;
@@ -74,7 +74,7 @@ fn an_id_one_byte_short_or_long_or_empty_is_refused() {
 #[test]
 fn a_thousand_ids_drawn_are_a_thousand_different_ids() {
     let generator = generator(1);
-    let ids: HashSet<ConnectionId> = (0..1_000)
+    let ids: BTreeSet<ConnectionId> = (0..1_000)
         .map(|_| generator.generate_cid().expect("an ID is made"))
         .collect();
     assert_eq!(ids.len(), 1_000);

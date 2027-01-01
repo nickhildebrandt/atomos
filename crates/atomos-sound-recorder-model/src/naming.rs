@@ -127,7 +127,7 @@ pub fn free<'a, S: AsRef<str>>(
     extension: Option<&'a str>,
     files: &'a [S],
 ) -> impl Iterator<Item = String> + 'a {
-    let taken: std::collections::HashSet<&str> =
+    let taken: std::collections::BTreeSet<&str> =
         files.iter().map(|file| shown(file.as_ref()).0).collect();
     candidates(template, extension).filter(move |candidate| !taken.contains(shown(candidate).0))
 }

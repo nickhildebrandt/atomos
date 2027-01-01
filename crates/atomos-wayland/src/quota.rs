@@ -185,8 +185,8 @@ pub const REPEATING_MOTIONS: usize = 8;
 /// (`atomos_motion_v1`): the compositor looks at each motion's layer every
 /// frame its motion changes. Under [`OBJECTS`] alone, a subsurface, its
 /// surface and its motion three objects each, one client could hold some
-/// 21,800 motions, and the look then cost one hash lookup each and a walk of
-/// the window's tree, in the order of a millisecond a frame -- more than a
+/// 21,800 motions, and the look then cost one table lookup each and a walk
+/// of the window's tree, in the order of a millisecond a frame -- more than a
 /// tenth of a frame at 120 Hz, from one client's motions alone. A view
 /// runs its caret and a few fades and moves at once; 64 is far past what
 /// one shows, and the look at that many is some 64 lookups and one walk of
