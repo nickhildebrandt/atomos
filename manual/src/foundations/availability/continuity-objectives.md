@@ -148,7 +148,7 @@ year. The objectives are the result of that weighing, not a wish list.
 
 - [ISO 22301:2019](https://www.iso.org/standard/75106.html), *Security and
   resilience, business continuity management systems, requirements*
-- [ISO 22300:2021](https://www.iso.org/standard/77008.html), *Security and
+- [ISO 22300:2025](https://www.iso.org/standard/85749.html), *Security and
   resilience, vocabulary*, which defines MTPD, RTO, RPO and MBCO
 - [ISO/TS 22317:2021](https://www.iso.org/standard/79000.html), *Security
   and resilience, business continuity management systems, guidelines for

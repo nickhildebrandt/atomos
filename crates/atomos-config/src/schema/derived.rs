@@ -39,13 +39,14 @@ impl<'de, D> Deserialize<'de> for Derived<D> {
 }
 
 /// A workload's `availability`, the protection need of its availability:
-/// BSI 200-2's category of the workload's `tolerable_downtime`.
+/// the category of the workload's `tolerable_downtime` by the bounds atomos
+/// fixes after BSI 200-2's example (D-20261229-2222).
 #[derive(Debug, Clone, Copy)]
 pub enum Availability {}
 
 impl Derivation for Availability {
-    const FOLLOWS: &'static str = "BSI 200-2 defines the availability category by the \
-         tolerable downtime -- more than 24 hours normal, one to 24 hours high, less than one \
-         hour very high -- so it is derived from `tolerable_downtime` and printed, never said \
-         twice (decision 0084)";
+    const FOLLOWS: &'static str = "atomos fixes the availability category's bounds after the \
+         example BSI 200-2 gives of its categories -- a tolerable downtime of more than 24 hours \
+         normal, one to 24 hours high, less than one hour very high -- so it is derived from \
+         `tolerable_downtime` and printed, never said twice (decision 0084)";
 }

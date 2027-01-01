@@ -200,7 +200,7 @@ keys:
     not: [ca, ca_certificate, trust, root]
 
   - word: availability
-    sense: The protection need of a workload's availability, which BSI 200-2 defines by the tolerable downtime, so derived from `tolerable_downtime` and printed, never written.
+    sense: The protection need of a workload's availability, derived from `tolerable_downtime` by the bounds atomos fixes after the example of BSI 200-2's categories, printed and never written.
     form: mass
     shape: value
     source: standard
@@ -1458,7 +1458,7 @@ keys:
     not: [rpo, data_loss]
 
   - word: recovery_time
-    sense: A workload's recovery time objective, within how long it is to serve again at its minimum level, at most its tolerable downtime, derived from it where not written.
+    sense: A workload's recovery time objective, within how long it is to serve again at its minimum level, less than its tolerable downtime, derived from it where not written.
     form: singular
     shape: value
     source: standard
@@ -2328,7 +2328,7 @@ values:
     not: [wayland, gui]
 
   - value: high
-    sense: The protection need whose loss can do considerable harm, BSI 200-2's middle category; for availability, a tolerable downtime of one hour to 24.
+    sense: The protection need whose loss can do considerable harm, BSI 200-2's middle category; for availability, a tolerable downtime of one hour to 24, by atomos's bound after 200-2's example.
     form: adjective
     keys: [availability, confidentiality, integrity]
     source: standard
@@ -2380,7 +2380,7 @@ values:
     departure: "In `tls_name` the word switches encryption off, which S-SHAPE-8 admits for no reserved word; M3.178 makes it `tls: false`."
 
   - value: normal
-    sense: The protection need whose loss does limited and manageable harm, BSI 200-2's baseline the standard protection is built for; for availability, a tolerable downtime of more than 24 hours.
+    sense: The protection need whose loss does limited and manageable harm, BSI 200-2's baseline the standard protection is built for; for availability, a tolerable downtime of more than 24 hours, by atomos's bound after 200-2's example.
     form: adjective
     keys: [availability, confidentiality, integrity]
     source: standard
@@ -2502,7 +2502,7 @@ values:
     not: [none, "0", "-1", forever]
 
   - value: very_high
-    sense: The protection need whose loss can do existentially threatening, catastrophic harm, BSI 200-2's highest category; for availability, a tolerable downtime of less than one hour.
+    sense: The protection need whose loss can do existentially threatening, catastrophic harm, BSI 200-2's highest category; for availability, a tolerable downtime of less than one hour, by atomos's bound after 200-2's example.
     form: adjective
     keys: [availability, confidentiality, integrity]
     source: standard
