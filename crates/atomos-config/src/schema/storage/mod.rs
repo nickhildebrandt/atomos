@@ -913,12 +913,97 @@ pub fn lost_unit(pool: &str) -> String {
     format!("atomos-pool-lost-{pool}.service")
 }
 
-/// The unit that reserves room on the state pool `pool` for the datasets
-/// the machine cannot do without -- the journal's and the device vault's
-/// -- so that nothing else filling the pool takes it (Q-287).
-#[must_use]
-pub fn reserve_unit(pool: &str) -> String {
-    format!("atomos-pool-reserve-{pool}.service")
+/// What a service of atomos's does for a pool's upkeep, as root with
+/// `/dev/zfs` (attack-r35-1, roadmap M19.76): one unit of each kind for
+/// each pool, named for the pool -- `atomos-<word>-<pool>.service` -- and
+/// confined by the one profile its kind's manifest compiles, enforced
+/// (roadmap M4.9, the block enforcedonly): a kind is named once, never a
+/// pool's unit by its pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Upkeep {
+    /// The room the state pool keeps for the datasets the machine cannot
+    /// do without -- the journal's and the device vault's -- so that
+    /// nothing else filling the pool takes it (Q-287): set at every boot.
+    Reserve,
+    /// The pool scrubbed, every month.
+    Scrub,
+    /// The pool's disks trimmed, every week.
+    Trim,
+    /// The health of the pool's devices checked, every day.
+    DeviceErrors,
+    /// How full the pool is watched, every day.
+    Room,
+}
+
+impl Upkeep {
+    /// Every kind, the state pool's reserve first.
+    pub const ALL: [Self; 5] = [
+        Self::Reserve,
+        Self::Scrub,
+        Self::Trim,
+        Self::DeviceErrors,
+        Self::Room,
+    ];
+
+    /// The kinds every pool has, each started by a timer of its own
+    /// (Q-296), in the order a pool's units are laid.
+    pub const LOOKED_AFTER: [Self; 4] = [Self::Scrub, Self::Trim, Self::DeviceErrors, Self::Room];
+
+    /// The word the kind's units are named by: `atomos-<word>-<pool>`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Reserve => "pool-reserve",
+            Self::Scrub => "scrub",
+            Self::Trim => "trim",
+            Self::DeviceErrors => "device-errors",
+            Self::Room => "pool-room",
+        }
+    }
+
+    /// The program of the kind's unit for the pool `pool`, as its manifest
+    /// and its profile name it: `atomos-<word>-<pool>`.
+    #[must_use]
+    pub fn program(self, pool: &str) -> String {
+        format!("atomos-{}-{pool}", self.word())
+    }
+
+    /// The kind's unit for the pool `pool`.
+    #[must_use]
+    pub fn unit(self, pool: &str) -> String {
+        format!("{}.service", self.program(pool))
+    }
+
+    /// Whether the kind's units are started by a timer of their own, not
+    /// at every boot.
+    #[must_use]
+    pub const fn timed(self) -> bool {
+        !matches!(self, Self::Reserve)
+    }
+
+    /// The kind and the pool of `program`, if it is a pool's upkeep
+    /// program ([`Self::program`]): its name past the kind's own words,
+    /// which no other kind's name begins with.
+    #[must_use]
+    pub fn of_program(program: &str) -> Option<(Self, &str)> {
+        Self::ALL.into_iter().find_map(|kind| {
+            program
+                .strip_prefix("atomos-")
+                .and_then(|rest| rest.strip_prefix(kind.word()))
+                .and_then(|rest| rest.strip_prefix('-'))
+                .filter(|pool| !pool.is_empty())
+                .map(|pool| (kind, pool))
+        })
+    }
+
+    /// The kind of `unit`, if it is a pool's upkeep unit
+    /// ([`Self::unit`]).
+    #[must_use]
+    pub fn of_unit(unit: &str) -> Option<Self> {
+        unit.strip_suffix(".service")
+            .and_then(Self::of_program)
+            .map(|(kind, _)| kind)
+    }
 }
 
 /// The room the device vault's dataset keeps, in bytes: the device vault
