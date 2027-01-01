@@ -1020,6 +1020,9 @@ fn fetching(name: &str, description: String, argv: &[&str]) -> Service {
     program.devices = vec![Device::Zfs];
     program.refused_calls = vec![SystemCalls::Mount];
     program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    // The socket of its one connection, which no other account enters.
+    program.directories.runtime = vec![name.to_owned()];
+    program.directories.alone.runtime = true;
     let mut service = Service::declared(program).in_layer(Layer::Storage);
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![
@@ -1247,6 +1250,9 @@ fn pulled(
     // a receive takes: it can never use it.
     program.refused_calls = vec![SystemCalls::Mount];
     program.credentials = vec![(KEY.to_owned(), GIVE.to_owned())];
+    // The socket of its one connection, which no other account enters.
+    program.directories.runtime = vec![name.to_owned()];
+    program.directories.alone.runtime = true;
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.requires = vec![DELEGATION_UNIT.to_owned()];
     service.after = vec![

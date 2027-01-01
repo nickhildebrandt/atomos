@@ -143,7 +143,12 @@ port 2022, run as the account `atomos-backup` -- for the list of the
 backup's snapshots, each with its GUID and its signature, and the bookmarks,
 and for each snapshot it lacks a raw stream (`zfs send -w`): a step per
 snapshot from the one before, from its bookmark where the machine has one;
-whole where it holds nothing. It receives each with `zfs receive -u`, never
+whole where it holds nothing. A pull makes one SSH connection and asks for
+the list and each stream over it (OpenSSH's `ControlMaster`, its socket in
+the unit's own runtime directory), as a fetch does, so that no number of
+datasets reaches the firewall's ceiling on new connections. Where the
+connection cannot be made or ends, the run ends failed there, and what is
+held stays. It receives each with `zfs receive -u`, never
 `-F`, into a **generation**:
 `<pool>/atomos-backups/<machine>/<its pool>/<dataset>/<generation>`, named
 for the snapshot it began with. The tree above the generations --
@@ -274,7 +279,7 @@ act through a service of root's that grants each act by a declared right
 | `atomos-backup-pull-<machine>.service`, by its timer, on the hub | `atomos-receive-<n>`, one per machine | `pull-a-backup <machine>` | `create,hold,mount,receive:append,release,userprop` below that machine's part alone |
 | `atomos-backup-undecided-<machine>.service`, after each pull of the machine, on the hub | `atomos-receive-<n>`, the machine's | `pull-a-backup <machine> undecided`: each break no person decided said, failed while one stands | none beyond reading |
 | `atomos-backup-thin.service`, daily at 04:00 UTC, on the hub | `atomos-thin`, no network | `thin-the-backups` | `destroy,mount,userprop` below `atomos-backups` |
-| `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away, then every dataset of the pool's key received whole from the hub as of **one moment** -- the machine's own newest that the hub holds of every one, by the machine's bookmarks -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
+| `atomos-restore-fetch-<pool>.service` | `atomos-restore` | `fetch-a-restore <pool> newest`: what an earlier fetch left taken away once the hub answered, then every dataset of the pool's key received whole from the hub as of **one moment** -- the machine's own newest that the hub holds of every one, by the machine's bookmarks -- below `<pool>/atomos-restore` | `create,destroy,mount,receive:append,userprop` there |
 | `atomos-restore-check-<pool>.service` | root, `Root::Storage`, no network, a mount namespace of its own | `atomos-backup check <pool> asked`: each dataset fetched judged alone -- sealed, a filesystem, a snapshot this machine took, of the moment its marker names, and every block that holds data read with the pool's key | -- |
 | `atomos-restore-release-<pool>.service`, as the machine starts | `atomos-restore`, no network | `release-a-restore <pool>`: what a fetch left taken away, but what is kept for a restore order not carried out | as the fetch |
 | `atomos-restore-order-fetch-<pool>.service`, `-order-check-`, `-order-restart-`, as the machine starts, where its image carries a restore order -- waited for by no target, as the fetch waits for the network and a hub out of reach would hold the boot | as the fetch and the check; the restart no command at all, started by `atomos-restore-order-checked-<pool>.target`, which a path unit reaches as the check's word is there (`/run/atomos-restore/<pool>`, the file it writes last), and run on that word alone (`ConditionPathExists=`) | the order's fetch and check, the check's mark, and a restart (`SuccessAction=reboot`) once both are done | -- |

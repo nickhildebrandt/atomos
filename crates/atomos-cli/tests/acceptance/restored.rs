@@ -36,7 +36,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::time::{Duration, SystemTime};
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
@@ -64,6 +64,7 @@ use super::building::{
     built_answering, built_as, enrolled_firmware, output, setup_credential, started_from,
     the_keys_of,
 };
+use super::connection::admitted_by_its_firewall;
 use super::kept::machine_own;
 use super::login::{handed_as, logged_in_as};
 use super::pooled::as_root;
@@ -146,6 +147,8 @@ pub(crate) struct Site {
     keeper: Machine,
     /// The directory of the hub's start as it runs now, its journal in it.
     keeper_run: PathBuf,
+    /// The number its pulls take their turns by ([`asked_to_pull`]).
+    endpoint: u16,
     /// The machine, as it runs now.
     files: Files,
     /// How many times `files` was started on a disk of its own, so that
@@ -501,22 +504,43 @@ impl Drop for Over<'_> {
     }
 }
 
+/// How many sites this process started: the next one's number, by which the
+/// limit at its endpoint is reckoned. The reckoning is by port, and these
+/// numbers are below every port of the loopback a machine is given.
+static ENDPOINTS: AtomicU16 = AtomicU16::new(1);
+
+/// `keeper` asked once to pull `files`, as its claim asks it: its answer,
+/// waited for. A pull is one connection to the endpoint of `files`, whose
+/// firewall lets one client start as many as it lets one of SSH's
+/// ([`BACKUP`](atomos_config::openings::BACKUP)): it takes its turn in that
+/// limit first, as a test's own connection does -- pulls asked back to back
+/// spend what the next needs, and it is reset (2027-01-01, on lj-cut8).
+/// The turns are its site's, `endpoint` ([`ENDPOINTS`]).
+fn asked_to_pull(keeper: &mut Machine, endpoint: u16) -> String {
+    let _until_it_ended = admitted_by_its_firewall(endpoint);
+    keeper
+        .asked_once(&pulled_claim(FILES), Timeout::Scenario.duration())
+        .to_string()
+}
+
 /// `keeper` asked to pull `files` again and again -- an ask once the last
-/// was answered, each a run of its pull -- while `meanwhile` runs, as a hub
+/// was answered, each a run of its pull ([`asked_to_pull`]) -- while `meanwhile` runs, as a hub
 /// pulls on its own clock: what `meanwhile` answers, and every answer the
 /// hub gave that was not a pull's success, which the evidence keeps. A
 /// panic of either is the test's, once both have ended.
-fn pulled_meanwhile<T>(keeper: &mut Machine, meanwhile: impl FnOnce() -> T) -> (T, Vec<String>) {
+fn pulled_meanwhile<T>(
+    (keeper, endpoint): (&mut Machine, u16),
+    meanwhile: impl FnOnce() -> T,
+) -> (T, Vec<String>) {
     let over = AtomicBool::new(false);
-    let claim = pulled_claim(FILES);
     std::thread::scope(|scope| {
         let pulling = scope.spawn(|| {
             let mut refused = Vec::new();
             // Ordering: Acquire -- pairs with `Over`'s Release store as the meanwhile ends.
             while !over.load(Ordering::Acquire) {
-                let answer = keeper.asked_once(&claim, Timeout::Scenario.duration());
+                let answer = asked_to_pull(keeper, endpoint);
                 if !answer.starts_with("TESTD ok ") {
-                    refused.push(answer.to_string());
+                    refused.push(answer);
                 }
             }
             refused
@@ -648,7 +672,9 @@ impl Site {
         // round, which answers the pull's claim too: asked before, an answer
         // of that round's would be taken for the answer to the ask.
         rounded(&mut keeper);
-        let (said, refused) = pulled_meanwhile(&mut keeper, || {
+        // Ordering: Relaxed -- a number of its own is all it gives.
+        let endpoint = ENDPOINTS.fetch_add(1, Ordering::Relaxed);
+        let (said, refused) = pulled_meanwhile((&mut keeper, endpoint), || {
             started_times(&files.machine, 0, &first_version, 1)
         });
         let mut site = Self {
@@ -657,6 +683,7 @@ impl Site {
             project,
             keeper,
             keeper_run: keeper_at,
+            endpoint,
             files,
             runs: 1,
             first_moment,
@@ -813,7 +840,7 @@ impl Site {
             )
         );
         let machine = &mut self.files.machine;
-        let (answer, refused) = pulled_meanwhile(&mut self.keeper, || {
+        let (answer, refused) = pulled_meanwhile((&mut self.keeper, self.endpoint), || {
             machine.asked_once(MOMENT_CLAIM, patience)
         });
         let mended = self.files.machine.mended(MOMENT_CLAIM, patience);
@@ -829,9 +856,7 @@ impl Site {
 
     /// The hub asked once to pull `files`, as its claim asks it.
     pub(crate) fn pulled(&mut self) {
-        let answer = self
-            .keeper
-            .asked_once(&pulled_claim(FILES), Timeout::Scenario.duration());
+        let answer = asked_to_pull(&mut self.keeper, self.endpoint);
         assert!(answer.starts_with("TESTD ok "), "{answer}");
     }
 
@@ -904,7 +929,7 @@ impl Site {
         );
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
-        let (said, refused) = pulled_meanwhile(keeper, || {
+        let (said, refused) = pulled_meanwhile((keeper, self.endpoint), || {
             started_times(machine, from, &ordered.version, starts)
         });
         // Started again on the version: its connections made anew.
@@ -944,7 +969,7 @@ impl Site {
         );
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
-        let (said, refused) = pulled_meanwhile(keeper, || {
+        let (said, refused) = pulled_meanwhile((keeper, self.endpoint), || {
             started_times(machine, 0, &ordered.version, starts)
         });
         self.kept(
@@ -978,7 +1003,9 @@ impl Site {
         let version = atomos_engine::moment::versioned(self.first_moment);
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
-        let (said, refused) = pulled_meanwhile(keeper, || started_times(machine, 0, &version, 1));
+        let (said, refused) = pulled_meanwhile((keeper, self.endpoint), || {
+            started_times(machine, 0, &version, 1)
+        });
         self.kept(
             &format!("started again on its installation, {version}"),
             &meanwhile(&said, &refused),
@@ -996,7 +1023,9 @@ impl Site {
         self.root("systemd-run -q --no-block --on-active=2 systemctl reboot");
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
-        let (said, refused) = pulled_meanwhile(keeper, || started_times(machine, from, version, 1));
+        let (said, refused) = pulled_meanwhile((keeper, self.endpoint), || {
+            started_times(machine, from, version, 1)
+        });
         super::connection::anew(self.files.ssh, super::connection::Again::Started);
         self.kept(
             &format!("started {version} again"),
