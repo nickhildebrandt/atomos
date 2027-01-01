@@ -444,7 +444,7 @@ fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
         ),
         (claim("exposed", &["office", "office", "-"]), Some(Scanner)),
         (claim("ssh-audited", &["office", "office"]), None),
-        (claim("synproxied", &["office", "tcp/443", "7"]), None),
+        (claim("synproxied", &["office", "tcp/443", "7", "20"]), None),
         (claim("window-scaled", &["office", "tcp/443", "7"]), None),
         (claim("unspoofed", &["office", "lab", "tcp/443"]), None),
         (claim("bogon-refused", &["office", "tcp/443"]), None),

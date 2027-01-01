@@ -33,6 +33,7 @@
 //! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272). Over IPv6 strict wherever it is on, as no tunnel carries it |
 //! | TCP flags no stack sends, dropped in `early` | A scan's or a flood's, before the tracker looks them up |
 //! | `limit name $handshakes.<network>.tcp<port> notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are the image's for the least table, redefined by a file `atomos-connection-table` writes for the table it sizes, where it wrote one |
+//! | `iif lo tcp dport <port> ... update @proven.tcp<port> { ip saddr limit rate over <rate> } ...`, once for each port the SYN proxy answers; and where the port is no administrators' way in, `ip saddr @refused.tcp<port> counter reject with tcp reset` before the proxy | A handshake the proxy checked is counted once, whatever way it came by (`proven`); past the ceiling its address is refused at its next SYN, where its client sees it, for as long as the burst takes to come back -- on an administrators' way in nothing is remembered, and each handshake past the ceiling is dropped alone (decision 0465) |
 //! | `tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack tcp window set 1`, in `early_output`, for each port the SYN proxy answers | The proxy's own answer, a SYN-ACK of no window that no listener sends, kept from the tracker as the SYN it answers was: tracked, it meets the entry a client's earlier connection from the same port left, closed, whose offsets shift the cookie, and the client is never handed on (measurement 0354). And given a window of one byte: a client that speaks first and lost its handshake ACK, or whose SYN the proxy sends the server was lost, sends a byte there, which carries its cookie as the proxy checks it, and is handed on, where at none it hangs (measurement 0354, section 6) |
 //! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table. Each sender's handshakes are counted by what the datagram carries (`@th,64,32 0x1000000`, an initiation), since no new conversation can be told of an untracked port; `WireGuard`'s own limiter stays behind it |
 //! | `udp sport <port> @th,64,32 0x2000000 update @<set>.answers { ip daddr limit rate over ... } drop`, then `update @<set>.answered { ip daddr }` for its responses and its own initiations, in `output`; and `ip saddr != @<set>.answered` (and `!= @<set>.fixed`, a link's other end's fixed address) before the count of what arrives, each over IPv6 too | Who `WireGuard` has answered, or dials, has shown it holds its address, and is counted on what `WireGuard` sends it -- which only a holder of a peer's key spends -- never on what anybody sends in its name: a forger's storm in a peer's name silenced the peer (attack-r9-1). A sender never answered is counted on what it sends, as before. Its cookie replies, `@th,64,32 0x3000000`, which under load go to whatever address an initiation claims, are counted per address in `@<set>.cookies`, apart from the answers, and record nothing. See `senders::answered` |
@@ -167,7 +168,10 @@ use pods::{
     POD_RANGE, PODS_BRIDGE, PODS_OWN, PODS_PREFIX, pods, pods_crossings, pods_to_their_member,
 };
 use reach::Reach;
-use senders::{IDLE, NEW_KEPT, SEEN, answered, guards, seen_set, sender_sets};
+use senders::{
+    HARD, IDLE, NEW_KEPT, SEEN, answered, forgotten_ports, guards, in_flight, proven_ports,
+    proven_set, refused, refused_for, refused_set, seen_set, sender_sets,
+};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("firewall");
@@ -1442,8 +1446,17 @@ fn screened(config: &Config) -> String {
              \t\t# answer to it checked, before the service or the tracker hears of\n\
              \t\t# it; the checked handshake reaches the service over the loopback.\n\
              \t\t# Its segment size is one the narrowest common path holds, as it\n\
-             \t\t# answers before it knows the path."
+             \t\t# answers before it knows the path. Before it, the SYN of an\n\
+             \t\t# address past the port's ceiling a moment ago is refused, where\n\
+             \t\t# its client sees it (decision 0465)."
         );
+    }
+    let forgotten = forgotten_ports(config);
+    for opening in proxied
+        .iter()
+        .filter(|opening| !forgotten.contains(&opening.port))
+    {
+        out.push_str(&refused(&opening.network, opening.port));
     }
     for opening in proxied {
         let _ = writeln!(
@@ -2189,6 +2202,37 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
             continue;
         }
         out.push_str(&sender_sets(config, opening));
+    }
+    // And three for each port the SYN proxy answers, whatever way each
+    // handshake came by (`proven`): its handshakes counted once proven, at
+    // the ceiling and at what may be in flight past it, and the addresses
+    // refused for a while for having passed the ceiling.
+    for (port, proven) in proven_ports(openings, &forgotten_ports(config)) {
+        let (set, limit) = (proven_set(port), proven.limit);
+        let _ = writeln!(
+            out,
+            "\t# On every way the SYN proxy answers tcp/{port}: {}, counted per handshake it \
+             handed on at {}.\n\
+             \tset {set} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n{}\t}}\n",
+            limit.counts,
+            limit.nft(),
+            IDLE.lines(),
+        );
+        if !proven.remembered {
+            continue;
+        }
+        let _ = writeln!(
+            out,
+            "\t# The same, at {}: past it, what one address has in flight is dropped.\n\
+             \tset {set}{HARD} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n{}\t}}\n\n\
+             \t# The addresses that passed the first a moment ago: refused at their SYN until \
+             it has given its burst back.\n\
+             \tset {} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n{}\t}}\n",
+            in_flight(&limit).nft(),
+            IDLE.lines(),
+            refused_set(port),
+            refused_for(&limit).lines()
+        );
     }
     for network in atomos_config::openings::echoed(config) {
         let _ = writeln!(

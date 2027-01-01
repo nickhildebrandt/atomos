@@ -26,10 +26,18 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
 /// buffer it may have: 7 for the kernel's default of 6 MiB, 9 for 16 MiB --
 /// `net.core.rmem_max`, the other bound, is no network namespace's, and a
 /// user namespace may not write it, so `net.ipv4.tcp_rmem`'s is widened.
-/// The flood's own clients speak from addresses of their own, 5.1.255.80
-/// to 5.1.255.90 (the daemon's `FLOOD_CLIENTS` on), held on the prober's
-/// wire for the floods as the prober holds them, which the machine answers
-/// by its way out through the prober.
+/// The flood's connections share one address, 5.1.255.80 (the daemon's
+/// `SHARED`), held on the prober's wire for the floods as the prober holds
+/// it, which the machine answers by its way out through the prober; the
+/// client that speaks first speaks from the prober's own. The handshakes
+/// the proxy hands on are counted on the loopback as the firewall counts
+/// them (decision 0465): the clock's key exchange's ceiling
+/// (`openings::CLOCK_KEYS`), six hundred a minute and 32 at
+/// once, past which the address is refused at its next SYN for four
+/// seconds, and 256 at once in flight before one is dropped -- and asked
+/// again with its breakers, the guard written twice, as a rule for each way
+/// wrote it, and the ceiling of one person, five at once and thirty a
+/// minute, that dropped.
 /// A SYN proxy needs conntrack to leave a connection it saw no SYN of alone
 /// (`nf_conntrack_tcp_loose` 0), and is asked first without; and its answer
 /// is asked once more with the firewall's write taken out, its breaker.
@@ -68,10 +76,21 @@ ask() { printf '%s\t' "$1"; shift; "$@"; }
 told() { o busybox arping -f -c 3 -w 5 -I wire -s 10.20.0.9 10.20.0.5 >/dev/null; }
 honest() { ask "$1" "$testd" watch-segments 198.18.0.1 "$2" -- "$testd" send-syn 198.18.0.1 "$2" 198.18.0.10 443; }
 threshold() { m nft add rule inet guard raw iifname uplink tcp dport 443 "tcp flags & (fin|syn|rst|ack) == syn" "$@" notrack; }
-held() { host=80; while [ $host -le 90 ]; do ip address "$1" 5.1.255.$host/32 dev wire; host=$((host + 1)); done; }
+held() { ip address "$1" 5.1.255.80/32 dev wire; }
+proven='iif lo tcp dport 443 ct state new fib saddr type != local update @proven { ip saddr limit rate over 600/minute burst 32 packets } update @refused { ip saddr }'
+flight='iif lo tcp dport 443 ct state new fib saddr type != local update @flight { ip saddr limit rate over 600/minute burst 256 packets } drop'
+person='iif lo tcp dport 443 ct state new fib saddr type != local update @proven { ip saddr limit rate over 30/minute burst 5 packets } drop'
+guard() {
+    m nft flush chain inet guard loopback
+    for set in proven flight refused; do m nft flush set inet guard $set; done
+    for rule in "$@"; do m nft "add rule inet guard loopback $rule"; done
+}
 
 m nft -f - <<'RULES'
 table inet guard {
+    set proven { type ipv4_addr; size 65535; flags dynamic,timeout; timeout 10m; }
+    set flight { type ipv4_addr; size 65535; flags dynamic,timeout; timeout 10m; }
+    set refused { type ipv4_addr; size 65535; flags dynamic,timeout; timeout 4s; }
     chain raw {
         type filter hook prerouting priority raw; policy accept;
     }
@@ -81,8 +100,12 @@ table inet guard {
     }
     chain input {
         type filter hook input priority filter; policy accept;
+        iifname "uplink" tcp dport 443 tcp flags & (fin|syn|rst|ack) == syn ct state { new, untracked } ip saddr @refused reject with tcp reset
         iifname "uplink" tcp dport 443 ct state invalid,untracked synproxy mss 1460 wscale 7 timestamp sack-perm
         iifname "uplink" ct state invalid drop
+        jump loopback
+    }
+    chain loopback {
     }
 }
 RULES
@@ -98,12 +121,19 @@ honest thresholdless 2002
 m nft flush chain inet guard raw
 threshold limit rate over 68/second
 held replace
-ask loose "$testd" flood-syns 198.18.0.1 198.18.0.10 443
+guard "$proven" "$flight"
+ask loose "$testd" flood-syns 198.18.0.1 198.18.0.10 443 20
 m sh -c 'echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose'
-ask flooded "$testd" flood-syns 198.18.0.1 198.18.0.10 443
+guard "$proven" "$flight"
+ask flooded "$testd" flood-syns 198.18.0.1 198.18.0.10 443 20
+guard "$proven" "$flight" "$proven" "$flight"
+ask doubled "$testd" flood-syns 198.18.0.1 198.18.0.10 443 20
+guard "$person"
+ask person "$testd" flood-syns 198.18.0.1 198.18.0.10 443 20
+guard "$proven" "$flight"
 m nft flush chain inet guard early_output
 m nft add rule inet guard early_output tcp sport 443 "tcp flags & (fin|syn|rst|ack) == syn|ack" tcp window 0 notrack
-ask unwritten "$testd" flood-syns 198.18.0.1 198.18.0.10 443
+ask unwritten "$testd" flood-syns 198.18.0.1 198.18.0.10 443 20
 held del
 
 told
@@ -184,10 +214,11 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
     );
     // Through five seconds of forged SYNs, the SYN proxy answers above the
     // threshold, with its scale and the window of one byte, and every
-    // connection, each from an address of its own and writing its first
-    // byte, is made and handed on; a client that speaks first, whose
-    // handshake's last ACK is lost, is handed on by its first byte within
-    // the second its retransmission timer would wait -- but where
+    // connection -- twenty from one address at once, and one more from it
+    // after them, each writing its first byte -- is made and handed on
+    // within 100 ms; a client that speaks first from the prober's own
+    // address, whose handshake's last ACK is lost, is handed on by its
+    // first byte within 100 ms too -- but where
     // conntrack takes up a connection it saw no SYN of, which it does
     // unless told not to: then the client's ACK never reaches the proxy,
     // and the listener resets it. Not every one: once the SYNs below the
@@ -202,26 +233,37 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
             .collect()
     };
     let number = |word: &str| -> u64 { word.parse().expect("a count") };
+    let within = |word: &str| word.parse::<u64>().is_ok_and(|micros| micros <= 100_000);
     let flooded = counted("flooded");
     assert!(
-        flooded.len() == 8
-            && number(&flooded[0]) == 10
+        flooded.len() == 9
+            && number(&flooded[0]) == 21
             && number(&flooded[1]) > 0
             && number(&flooded[2]) >= 5_000_000
             && number(&flooded[3]) > 0
             && number(&flooded[4]) == 0
             && flooded[6] == "7"
-            && flooded[7]
-                .parse::<u64>()
-                .is_ok_and(|micros| micros < 1_000_000),
+            && within(&flooded[7])
+            && within(&flooded[8]),
         "{flooded:?}"
     );
+    // Its breakers: the guard written twice, as a rule for each way wrote
+    // it, each handshake two tokens -- the address passes the ceiling
+    // within the twenty, and what it begins after is refused; and one
+    // person's ceiling, which holds all but a few until they send again.
+    let doubled = counted("doubled");
+    assert!(
+        doubled.len() == 9 && number(&doubled[0]) < 21,
+        "{doubled:?}"
+    );
+    let person = counted("person");
+    assert!(person.len() == 9 && number(&person[0]) <= 6, "{person:?}");
     // Its breaker: the proxy's answer left at the kernel's window of none,
     // counted as such, and the speaking client can only probe it, at the
     // sequence number the cookie is not checked against -- held.
     let unwritten = counted("unwritten");
     assert!(
-        unwritten.len() == 8
+        unwritten.len() == 9
             && number(&unwritten[3]) == 0
             && number(&unwritten[4]) > 0
             && unwritten[7] == "held:0",
@@ -229,7 +271,7 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
     );
     let loose = counted("loose");
     assert!(
-        number(&loose[0]) < 10 && number(&loose[1]) > 0 && number(&loose[3]) > 0,
+        number(&loose[0]) < 21 && number(&loose[1]) > 0 && number(&loose[3]) > 0,
         "{loose:?}"
     );
     // Without reverse-path filtering the machine answers the forged source

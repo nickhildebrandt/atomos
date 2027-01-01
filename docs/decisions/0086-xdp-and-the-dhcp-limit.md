@@ -20,7 +20,9 @@ built; amended 2026-12-24 (D-20261224-1421): every unit that holds a
 protection kept on while the machine runs, [below](#kept-on-while-the-machine-runs-2026-12-24) ·
 **Amends:** roadmap M5.28 (its XDP part moved to M5.49) · **Amended by:**
 the owner's decisions of 2026-12-24 (D-20261224-0010, -0014, -0016,
--0205; transitionrecords: the official Clang compiles the XDP programs) ·
+-0205; transitionrecords: the official Clang compiles the XDP programs),
+and [0465](0465-a-ceiling-per-address-is-sized-for-an-address-many-share.md)
+(proposed: the SYN proxy's guard) ·
 **Research:**
 atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 `research/gateway-security.md` §1;
@@ -302,6 +304,11 @@ of it that there is", as long as speed and performance do not suffer:
   TCP service an `internet: exposed` network reaches, its MSS from the
   path's MTU; XDP SYN cookies only where stage 3 measures synproxy
   saturating.
+  *Amended 2027-01-01 by
+  [0465](0465-a-ceiling-per-address-is-sized-for-an-address-many-share.md):*
+  what the proxy hands on is counted once a port, and an address past its
+  ceiling is refused at its next SYN with a reset, never left with a
+  handshake and then silence.
 - **Every program measured**: throughput, latency and power with and
   without, on the router hardware; `bpf_jit_harden=2` stays and its cost is
   measured.
