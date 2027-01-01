@@ -17,14 +17,16 @@ messages! {
         title: "The System Monitor could not read the state of the machine",
         explanation: "The System Monitor reads the machine's processes, \
                       processors, memory, disks and network from /proc and \
-                      /sys, and the names of the accounts from /etc/passwd. \
-                      They could not be read, for the reason the entry \
-                      says. Said as an error as the program starts -- its \
-                      window then shows nothing of the machine -- and as a \
-                      warning at a reading that failed later, after which \
-                      the window keeps what it read last and a toast said \
-                      so.",
-        remedy: "See that /proc is mounted and /etc/passwd may be read. A \
+                      /sys; the names of the accounts it asks of systemd's \
+                      user database, whose silence is said apart \
+                      (user-database-not-answering), the processes shown by \
+                      their numbers meanwhile. The files could not be read, \
+                      for the reason the entry says. Said as an error as the \
+                      program starts -- its window then shows nothing of the \
+                      machine -- and as a warning at a reading that failed \
+                      later, after which the window keeps what it read last \
+                      and a toast said so.",
+        remedy: "See that /proc is mounted and may be read. A \
                  file of the kernel's refused as larger than the System \
                  Monitor reads is a defect of atomos: report the entry, with \
                  the file it names.",

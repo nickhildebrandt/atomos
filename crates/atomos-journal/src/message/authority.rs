@@ -24,7 +24,7 @@ messages! {
         finding: None,
     };
 
-    /// The authority could not serve: its table, the accounts or the bus.
+    /// The authority could not serve: its table or the bus.
     AUTHORITY_NOT_SERVING = {
         id: "authority-not-serving",
         message_id: 0x9275_7490_2c08_9e20_0830_9890_9146_08f9,
@@ -32,10 +32,10 @@ messages! {
         category: Reliability,
         title: "The authority could not serve and stopped",
         explanation: "atomos's authority stopped for the reason the entry gives: its \
-                      table of the image's actions or the machine's accounts could not be \
-                      read, the system bus could not be reached, or its connection failed \
-                      while it served. Nobody answers polkit's name meanwhile, so logind, \
-                      systemd and every mechanism grant nothing that needs a check.",
+                      table of the image's actions could not be read, the system bus \
+                      could not be reached, or its connection failed while it served. \
+                      Nobody answers polkit's name meanwhile, so logind, systemd and \
+                      every mechanism grant nothing that needs a check.",
         remedy: "Where the table cannot be read, the image is not as its build laid it: \
                  build it again. Otherwise the reason names what failed; systemd starts \
                  the authority again at the next check.",

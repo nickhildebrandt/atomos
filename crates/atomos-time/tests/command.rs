@@ -113,25 +113,27 @@ fn the_machine_s_roles_read_the_machine_s_places() {
     }
     // The retention finds no journal of the machine's in directories of
     // the test's own, and removes nothing: silent of the one that may be
-    // missing (`--optional`), said of one that may not. Steered, it first names the
-    // steerer by the host's accounts (decision 0295): one outcome, as they
-    // say -- the account at its number, and the run is the unsettable
-    // one's; none, or another number, and it ends having judged nothing,
-    // saying which.
+    // missing (`--optional`), said of one that may not. Steered, it first
+    // names the steerer by the host's user database (decisions 0295 and
+    // 0317): one outcome, as it answers -- the account at its number, and
+    // the run is the unsettable one's; none, another number or no answer,
+    // and it ends having judged nothing, saying which.
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let path = directory.path().to_str().expect("a path of text");
     let elsewhere = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let required = elsewhere.path().to_str().expect("a path of text");
     let kept = directory.path().join("kept");
     std::fs::write(&kept, b"").expect("a file of the directory's");
-    let accounts = atomos_accounts::Database::Passwd.path();
-    let steered = std::fs::read_to_string(accounts)
+    let database = atomos_user_database::Database::machine();
+    let accounts = database.socket().display();
+    let steered = database
+        .user_by_name(atomos_time::retention::STEERER_ACCOUNT)
         .map_err(|error| atomos_error::said(&error))
-        .map(|passwd| atomos_time::retention::Steerer::in_passwd(&passwd));
+        .map(|user| atomos_time::retention::Steerer::numbered_as(user.map(|user| user.uid)));
     let judged_nothing = |why: &str| {
         format!(
-            "<3>[{}] the steerer, whose records date the journal: {accounts} {why}; nothing \
-             is judged\n",
+            "<3>[{}] the steerer, whose records date the journal: the user database at \
+             {accounts} {why}; nothing is judged\n",
             STEERER_ACCOUNT_UNREAD.id
         )
     };
@@ -171,7 +173,7 @@ fn the_machine_s_roles_read_the_machine_s_places() {
             }
             (_, Err(why)) => {
                 assert_eq!(output.status.code(), Some(1), "{why}: {said}");
-                assert!(said.contains(" could not be read: "), "{said}");
+                assert!(said.contains(why.as_str()), "{why}: {said}");
             }
         }
         assert!(kept.exists(), "{keeper}: the directory's file removed");

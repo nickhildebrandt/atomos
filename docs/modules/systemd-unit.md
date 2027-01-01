@@ -547,6 +547,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `sshd-keygen.service` | the machine's | ssh | as its package's `[Install]` says, enabled by the image's preset | the machine's own host key is made at its first start, before the server starts |
 | `systemd-boot-check-no-failures.service` | the machine's | updates | as its package's `[Install]` says, enabled by the image's preset | a version on trial is marked good only after a start in which no unit failed (decision 0067) |
 | `systemd-pstore.service` | the machine's | systemd-unit | as its package's `[Install]` says, enabled by the image's preset | what a crash left in the firmware's store is kept, and the store emptied for the next |
+| `systemd-userdbd.socket` | the machine's | nss | as its package's `[Install]` says, enabled by the image's preset | every program asks it who has an account, and the multiplexer starts on the first question |
 | `unbound.service` | the machine's | networks | at every boot, `multi-user.target` | names are answered for this machine and its networks from the start |
 | `wireplumber@36398.service` | the machine's | media | with `pipewire@36398.service` | a client of the person's sound server starts with it, after a crash too |
 | `wpa_supplicant.service` | the machine's | drivers | as its package's `[Install]` says, enabled by the image's preset | a wireless network is joined through it, which NetworkManager asks for as it starts |

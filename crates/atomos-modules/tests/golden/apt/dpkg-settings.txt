@@ -241,6 +241,16 @@ path-exclude /usr/share/man/*/systemd-sysv-generator.8.gz
 # 2026-12-26). A mask needs no file of the unit to hold.
 path-exclude /usr/lib/systemd/system/debug-shell.service
 
+# systemd-userdbd's part of sshd's configuration, its link in OpenSSH's own
+# directory and the line of systemd-tmpfiles that lays the link again at
+# every boot: it has sshd ask the user database for a person's keys, as
+# root, read before the ssh module's policy, which keeps each account's
+# keys in one file the image writes (decision 0317). The package's
+# multiplexer stays, which every program asks for an account.
+path-exclude /etc/ssh/sshd_config.d/20-systemd-userdb.conf
+path-exclude /usr/lib/systemd/sshd_config.d/20-systemd-userdb.conf
+path-exclude /usr/lib/tmpfiles.d/20-systemd-userdb.conf
+
 # The example scripts of the packages' documentation -- each file whose
 # first line names its interpreter, by its path or by a pattern that names
 # such files alone in its package -- which teach how to set a machine up

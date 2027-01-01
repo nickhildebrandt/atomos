@@ -20,19 +20,20 @@ messages! {
         title: "The forecasts service could not start",
         explanation: "atomos-forecasts is started by systemd for its socket, \
                       atomos-forecasts.socket, with the cache directory systemd \
-                      makes for it, reads the machine's accounts, whose \
-                      persons it holds forecasts for; its command line takes \
-                      no word of its own (a word it does not know is \
-                      command-line-refused). It ended at once, for the reason \
-                      the entry says: systemd handed it no socket or named no \
-                      cache directory, or the accounts \
-                      could not be read -- read as none, they would take \
-                      every person's forecasts away. No forecast is answered \
-                      until it starts.",
+                      makes for it, asks systemd's user database for the \
+                      machine's accounts, whose persons it holds forecasts \
+                      for; its command line takes no word of its own (a word \
+                      it does not know is command-line-refused). It ended at \
+                      once, for the reason the entry says: systemd handed it \
+                      no socket or named no cache directory, or the user \
+                      database did not answer -- read as none, the accounts \
+                      would take every person's forecasts away. No forecast \
+                      is answered until it starts.",
         remedy: "Where a person started it by hand, nothing: it is started by \
                  its socket. Otherwise read the cause; a unit that hands it no \
                  socket or no cache directory is a fault of the version, and \
-                 accounts that cannot be read a fault of the machine.",
+                 a user database that does not answer is mended as \
+                 user-database-not-answering says.",
         finding: None,
     };
 

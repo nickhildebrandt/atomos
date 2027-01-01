@@ -70,3 +70,7 @@ msgstr "Previše neuspjelih pokušaja. Pokušajte ponovno za %s."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "Sesiju nije moguće pokrenuti."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr "Račune trenutno nije moguće pročitati. Ponovni pokušaj…"

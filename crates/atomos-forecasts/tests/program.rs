@@ -26,9 +26,12 @@ use atomos_forecasts_interface::{DEFINITION, INTERFACE};
 use atomos_journal::Priority;
 use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
 use atomos_journal::message::journal::SOCKET_SHUT;
+use atomos_journal::message::user_database::USER_RECORDS_REFUSED;
 use atomos_json::{Value, json};
 use atomos_testkit::published::Published;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error as Broken;
 use atomos_varlink::message::{Call, Reply};
@@ -334,28 +337,86 @@ fn not_started(said: &Said) -> String {
 /// a forecast service the test stands up itself.
 fn serving_alone(
     listener: Option<UnixListener>,
-    held: (Option<PathBuf>, &std::path::Path),
+    held: (Option<PathBuf>, &Database),
     journal: &atomos_forecasts::service::Journal,
 ) -> u8 {
     run(listener, held, SERVING, unchecked(), journal)
 }
 
+/// What it says of the record of `tester_s_accounts` systemd's rules
+/// refuse, before the refusal itself.
+const LEFT_OUT: &str = "1 account(s) of the user database left out, their records refused by \
+                        systemd's rules; the first: ";
+
+/// A user database in `directory` of `users`.
+fn accounts_of(directory: &std::path::Path, users: Vec<Value>) -> Multiplexer {
+    Multiplexer::serving(
+        &directory.join("io.systemd.Multiplexer"),
+        Records {
+            users,
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving")
+}
+
+/// The record of a person's account, `tester`'s of `uid`.
+fn tester(uid: u32) -> Value {
+    let mut tester = user("tester", uid);
+    tester["disposition"] = "regular".into();
+    tester
+}
+
+/// A user database in `directory` of one account, `tester`'s of `uid`,
+/// beside a record systemd's rules refuse.
+fn tester_s_accounts(directory: &std::path::Path, uid: u32) -> Multiplexer {
+    accounts_of(directory, vec![tester(uid), user("-", uid.wrapping_add(2))])
+}
+
 #[test]
-fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
-    let said = Said::default();
-    let passwd = std::path::Path::new(atomos_forecasts::accounts::PASSWD);
-    assert_eq!(serving_alone(None, (None, passwd), &said.journal()), 1);
-    not_started(&said);
+fn a_run_whose_accounts_all_read_says_nothing_of_them() {
     // The kit's directory (CONTRIBUTING.md §5d rule 31), whose path is
     // short wherever it lies: the client and the loop reach the socket by
     // its path, which must fit an address.
     let directory = atomos_testkit::shallow::directory("forecasts").expect("a directory");
     let socket = directory.path().join("socket");
+    let cache = directory.path().join("cache");
+    std::fs::create_dir(&cache).expect("made");
+    let uid = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&cache).expect("its owner"));
+    let multiplexer = accounts_of(directory.path(), vec![tester(uid)]);
+    let accounts = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
+    let listener = UnixListener::bind(&socket).expect("the socket");
+    let mut client =
+        Client::connect(&socket, 1 << 16, Timeout::Answer.duration()).expect("a client");
+    let said = Said::default();
+    let journal = said.journal();
+    let running = std::thread::spawn(move || {
+        serving_alone(Some(listener), (Some(cache), &accounts), &journal)
+    });
+    let reply = asked(&mut client, &precise("Held"));
+    assert_eq!(reply.error.as_deref(), Some(NOT_HELD));
+    drop(client);
+    assert_eq!(running.join().expect("ran"), 0);
+    assert_eq!(said.said(), Vec::<&str>::new());
+}
+
+#[test]
+fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
+    let said = Said::default();
+    // The kit's directory (CONTRIBUTING.md §5d rule 31), whose path is
+    // short wherever it lies: the client and the loop reach the socket by
+    // its path, which must fit an address.
+    let directory = atomos_testkit::shallow::directory("forecasts").expect("a directory");
+    let socket = directory.path().join("socket");
+    // The machine's user database, which these first starts never ask.
+    let unasked = Database::at(directory.path().join("userdb"), WITHIN);
+    assert_eq!(serving_alone(None, (None, &unasked), &said.journal()), 1);
+    not_started(&said);
     let said = Said::default();
     assert_eq!(
         serving_alone(
             Some(UnixListener::bind(&socket).expect("the socket")),
-            (None, passwd),
+            (None, &unasked),
             &said.journal()
         ),
         1
@@ -371,14 +432,12 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let cache = directory.path().join("cache");
     std::fs::create_dir(&cache).expect("made");
     let uid = std::os::unix::fs::MetadataExt::uid(&std::fs::metadata(&cache).expect("its owner"));
-    // The machine's accounts, as this test says them: its user, and no
-    // other -- a byte of no UTF-8 in its comment spoiling nothing but the
-    // comment. The directory of the number another account had before,
-    // and the directory of an account removed, are taken away whole.
-    let passwd = directory.path().join("passwd");
-    let mut line = format!("tester:x:{uid}:{uid}:").into_bytes();
-    line.extend_from_slice(b"\xff:/:/bin/false\n");
-    std::fs::write(&passwd, line).expect("written");
+    // The machine's accounts, as this test's user database answers for
+    // them: its user, and no other. The directory of the number another
+    // account had before, and the directory of an account removed, are
+    // taken away whole.
+    let multiplexer = tester_s_accounts(directory.path(), uid);
+    let accounts = Database::at(multiplexer.socket().to_path_buf(), WITHIN);
     let before = cache.join(format!("{uid}-before"));
     let removed = cache.join(format!("{}-removed", uid.wrapping_add(1)));
     for gone in [&before, &removed] {
@@ -411,23 +470,27 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
         .open(&file)
         .and_then(|written| written.set_modified(atomos_forecasts::time::at(now - HELD_FOR - 60)))
         .expect("its time");
-    let unreadable = directory.path().join("no-passwd");
     let said = Said::default();
     assert_eq!(
         serving_alone(
             Some(UnixListener::bind(&socket).expect("the socket")),
-            (Some(cache.clone()), &unreadable),
+            (Some(cache.clone()), &unasked),
             &said.journal()
         ),
         1
     );
-    // Said by the file's role, never its path, and the kind of the fault.
-    assert_eq!(
-        not_started(&said),
-        "it holds forecasts for the persons of the machine's accounts, and the accounts' file \
-         could not be read: entity not found"
+    // Said as the start it refuses: the socket the database is asked on,
+    // which nothing answers.
+    let refused = not_started(&said);
+    assert!(
+        refused.starts_with(&format!(
+            "it holds forecasts for the persons of the machine's accounts, and the user \
+             database at {} cannot be reached: ",
+            unasked.socket().display()
+        )),
+        "{refused}"
     );
-    // Accounts it could not read end it before it sweeps: nothing is taken.
+    // Accounts it could not ask end it before it sweeps: nothing is taken.
     for kept in [&before, &removed, &person] {
         assert!(kept.join(oslo().file_name()).exists());
     }
@@ -435,17 +498,26 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let listener = UnixListener::bind(&socket).expect("the socket");
     let mut client =
         Client::connect(&socket, 1 << 16, Timeout::Answer.duration()).expect("a client");
-    let journal = Said::default().journal();
-    let running =
-        std::thread::spawn(move || serving_alone(Some(listener), (Some(cache), &passwd), &journal));
+    let said = Said::default();
+    let journal = said.journal();
+    let running = std::thread::spawn(move || {
+        serving_alone(Some(listener), (Some(cache), &accounts), &journal)
+    });
     let reply = asked(&mut client, &precise("Held"));
     assert_eq!(reply.error.as_deref(), Some(NOT_HELD));
     drop(client);
     assert_eq!(running.join().expect("ran"), 0);
-    assert!(!file.exists());
-    assert!(!person.exists());
-    assert!(!before.exists());
-    assert!(!removed.exists());
+    // The record systemd's rules refuse is said, first and once, and
+    // every other read.
+    assert_eq!(said.said().first(), Some(&USER_RECORDS_REFUSED.id));
+    let left_out = said.texts(&USER_RECORDS_REFUSED, Priority::Warning);
+    assert!(
+        left_out.len() == 1 && left_out[0].starts_with(LEFT_OUT),
+        "{left_out:?}"
+    );
+    for gone in [&file, &person, &before, &removed] {
+        assert!(!gone.exists(), "{}", gone.display());
+    }
 }
 
 #[test]
