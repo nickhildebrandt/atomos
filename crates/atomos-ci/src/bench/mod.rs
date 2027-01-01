@@ -77,16 +77,17 @@
 //!   does not move while the bench runs.
 //! - **The candidate's own work, counted**: where every scenario is asked,
 //!   the instructions its `atomos validate` executes over the schema's
-//!   reference project, counted by Valgrind's callgrind and judged by their
-//!   row of the table of budgets, a count gate ([`instructions`]); more than
-//!   the row allows fails the bench as a scenario slower does.
+//!   reference project and over the reference grown by desks, counted by
+//!   Valgrind's callgrind and judged by their rows of the table of budgets,
+//!   count gates ([`instructions`]); more than a row allows fails the bench
+//!   as a scenario slower does.
 //! - **A project that needs an operator**: the bench operates each
 //!   version's copy of it ([`operator`]), with a key of the run's own, its
 //!   writes held to what `atomos` refuses for.
 //!
 //! The exit status is the CI's: 0 every scenario compared and none slower,
-//! 1 a scenario slower, the candidate's instructions more than their row
-//! allows, or a candidate's run failed, 4 none slower and one not compared
+//! 1 a scenario slower, the candidate's instructions more than their rows
+//! allow, or a candidate's run failed, 4 none slower and one not compared
 //! or its wall time not resolved, as a run with a skip, 3 a usage error.
 //! What could not be compared -- one the version before could not run, one
 //! measured and not judged -- fails no candidate, and is no pass either:
@@ -433,16 +434,14 @@ fn run_with(
                 ExitCode::FAILURE
             }
         },
-        Task::Count { checkout, into } => match instructions::counted(valgrind, &checkout, &into) {
-            Ok(counted) => {
-                output.answer(&instructions::report(&counted, &checkout, &into));
-                output.answer(&instructions::many_report(
-                    valgrind,
-                    &checkout,
-                    &into,
-                    counted.count,
-                ));
-                count_status(counted)
+        Task::Count { checkout, into } => match instructions::judged(valgrind, &checkout, &into) {
+            Ok(judged) => {
+                output.answer(&judged.said);
+                if judged.verdict == instructions::Verdict::Held {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                }
             }
             Err(error) => {
                 output.error(&atomos_error::said(&error));
@@ -908,31 +907,22 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
 }
 
 /// The instructions the candidate's `atomos validate` executes over its
-/// reference project, counted by `valgrind` ([`instructions`]): held within
-/// its row's bound where that bound follows the count
-/// ([`instructions::Counted::held`]); beyond it, or a bound further above
-/// the count than twice the bench's margin, slower, failing the bench as a
-/// scenario slower does; its own part said beside it, never judged.
+/// reference project and over the reference grown by desks, counted by
+/// `valgrind` ([`instructions::judged`]): held within their rows' bounds
+/// where each bound follows its figure ([`instructions::Verdict`]);
+/// beyond one, or a bound further above its figure than twice the bench's
+/// margin, slower, failing the bench as a scenario slower does; the grown
+/// reference not counted, a run of the candidate's that failed; each
+/// count's own part said beside it, never judged.
 fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<Came, Error> {
     let into = asked.into.join("instructions");
-    let counted = instructions::counted(valgrind, &asked.candidate, &into)?;
-    output.note(instructions::report(&counted, &asked.candidate, &into).trim_end());
-    Ok(if counted.held() {
-        Came::Held
-    } else {
-        Came::Slower
+    let judged = instructions::judged(valgrind, &asked.candidate, &into)?;
+    output.note(judged.said.trim_end());
+    Ok(match judged.verdict {
+        instructions::Verdict::Held => Came::Held,
+        instructions::Verdict::Beyond => Came::Slower,
+        instructions::Verdict::Uncounted => Came::Failed,
     })
-}
-
-/// The status of a count `counted` alone: the CI's, 0 where its bound holds
-/// it and follows it ([`instructions::Counted::held`]), and 1 where the
-/// count is beyond its bound or the bound too far above it.
-fn count_status(counted: instructions::Counted) -> ExitCode {
-    if counted.held() {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::FAILURE
-    }
 }
 
 /// The images' quantities no scenario can measure yet, each said and
