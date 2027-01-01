@@ -177,8 +177,9 @@ fn refused(network: &str, port: u16) -> Result<(ByItsKind, Outcome), String> {
 /// refuses let in ahead of atomos's rules, and the ruleset as it was put
 /// back; an address answered for by a proxy entry -- each with the outcome
 /// its fault makes of the claim (M3.226): a question dropped on its way
-/// meets no answer, one refused with a reset a refusal, and what is to be
-/// turned away let in or answered for another answer.
+/// meets no answer, one refused with a reset or whose connection is closed
+/// on it a refusal, and what is to be turned away let in or answered for
+/// another answer.
 pub(super) fn by_kind(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome), String> {
     // What is to be turned away let in, or answered for: another answer.
     let otherwise = |fault: ByItsKind| (fault, Outcome::Otherwise);
@@ -197,10 +198,13 @@ pub(super) fn by_kind(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome
             "prerouting",
             &format!("iifname {} {}", device(network)?, port(asked)?),
         ),
-        // A port that is to be closed, or to speak TLS, answered in the
-        // clear by the breaker's own.
-        ("port-closed", [network, asked, _]) | ("encrypted", [network, _, asked]) => {
-            otherwise(answered_after_all(network, asked)?)
+        // A port that is to be closed, answered by the breaker's own.
+        ("port-closed", [network, asked, _]) => otherwise(answered_after_all(network, asked)?),
+        // A port that is to speak TLS, answered by the breaker's own, which
+        // takes each connection and closes it with the client's hello
+        // unanswered: the asker turned away, nothing said in the clear.
+        ("encrypted", [network, _, asked]) => {
+            (answered_after_all(network, asked)?, Outcome::Refused)
         }
         // What answers: one port more than the test names, answered by the
         // breaker's own -- or, turned round, the first it names.
