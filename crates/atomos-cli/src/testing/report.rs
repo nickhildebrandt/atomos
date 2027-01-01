@@ -461,6 +461,15 @@ pub(crate) fn left_to_the_prober(said: &str) -> Vec<String> {
     left
 }
 
+/// The claim one line of the machine's daemon leaves to the prober: its id,
+/// where the line says it is asked elsewhere -- which [`answered`] takes for
+/// no answer, as the prober answers it.
+pub(crate) fn asked_elsewhere(line: &str) -> Option<String> {
+    one(line, Speaker::Machine)
+        .filter(|said| said.verdict == Verdict::Elsewhere)
+        .map(|said| said.id)
+}
+
 /// The claims of the claims file `claims` of the kind [`ATTACK`], by their
 /// ids: what only a start's attack round asks (decision 0152).
 pub(crate) fn attacks(claims: &str) -> BTreeSet<String> {
@@ -688,10 +697,10 @@ mod tests {
     use atomos_test_world::answer::{Outcome, Speaker, Taken};
 
     use super::{
-        Answer, Broke, Broken, BrokenClaim, Claim, Given, answered, answers, broke, broken,
-        broken_line, could_not, done, every_broken, held, holds, left_to_the_cluster,
-        left_to_the_prober, said_content, said_value, started_alone, state_of, summed_up, tests_in,
-        told_by_the_run,
+        Answer, Broke, Broken, BrokenClaim, Claim, Given, answered, answers, asked_elsewhere,
+        broke, broken, broken_line, could_not, done, every_broken, held, holds,
+        left_to_the_cluster, left_to_the_prober, said_content, said_value, started_alone, state_of,
+        summed_up, tests_in, told_by_the_run,
     };
 
     /// Requirement: each answer a run, a daemon and the breaking run give
@@ -877,6 +886,24 @@ mod tests {
         assert_eq!(
             left_to_the_prober(said),
             ["tests:telnet-closed", "tests:out"]
+        );
+        // Any claim the machine leaves to the prober, one line at a time:
+        // none of a line that answers it, or that is the prober's.
+        let lines: Vec<Option<String>> = said.lines().map(asked_elsewhere).collect();
+        assert_eq!(
+            lines,
+            [
+                None,
+                Some("tests:telnet-closed".to_owned()),
+                Some("ssh:reachable/private".to_owned()),
+                Some("tests:out".to_owned()),
+                Some("tests:telnet-closed".to_owned()),
+                None,
+            ]
+        );
+        assert_eq!(
+            asked_elsewhere("TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]"),
+            None
         );
         assert!(tests_in(
             "tests:out\t3\ttests.route:46\troutes\tprivate\tuplink\n"
