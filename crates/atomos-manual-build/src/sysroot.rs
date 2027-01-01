@@ -1379,10 +1379,20 @@ mod tests {
     fn every_pin_is_of_the_release_its_recipe_builds() {
         // Requirement: what is linked against is the release an image ships
         // (zfssysroot, item 2). Technique: the shipped pins read. Oracle:
-        // the recipe's own pin of its release, `atomos_modules::zfs`, and
-        // FFmpeg's recipe's version (brief 00-oneinputroot, item 5).
+        // the recipe's own pin of its release, `atomos_modules::zfs`,
+        // FFmpeg's recipe's version (brief 00-oneinputroot, item 5), and
+        // the release of Debian's packages of libpq the component takes.
         let pins = atomos_sysroot::components().expect("the pins read");
-        let components = [super::FFMPEG, openzfs(&made)];
+        let components = [
+            super::FFMPEG,
+            openzfs(&made),
+            Component {
+                name: crate::packaged::LIBPQ.what,
+                release: crate::packaged::LIBPQ.release,
+                making: Making::Facility(&made),
+                room: crate::packaged::ROOM,
+            },
+        ];
         assert_eq!(
             released(&pins, &components)
                 .expect("of the release built")

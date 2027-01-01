@@ -1,0 +1,6 @@
+// SAFETY: PQ-1: the declarations are libpq's of PostgreSQL 17, generated from
+// Debian's libpq-dev headers, and the library linked is that release's
+// libpq5, from the project's sysroot at build time and the image's package
+// at run time, which the crate holds to the release before its first
+// connection. Each call made through them is an `unsafe` block of its own,
+// with its own comment.

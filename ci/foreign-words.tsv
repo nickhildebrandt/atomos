@@ -35,6 +35,9 @@ deserialize	serde's Deserialize, DeserializeOwned and Deserializer::deserialize_
 deserializer	serde's Deserializer, and the parameter a deserialize function takes by that name
 serializer	serde's Serializer, and the parameter a serialize function takes by that name
 byte_buf	serde's Deserializer::deserialize_byte_buf, which every deserializer writes
+serialization	Diesel's result::Error::SerializationError and DatabaseErrorKind::SerializationFailure, which a backend's connection answers
+nonlocalized	libpq's PG_DIAG_SEVERITY_NONLOCALIZED, a diagnostic's severity in no language
+crates/atomos-db/src/connection/row.rs:idx	Diesel's RowIndex::idx, which a backend's row implements
 zeroize	the zeroize crate's Zeroize
 authorization	HTTP's Authorization header field (RFC 9110, 11.6.2)
 qemu_img	the program qemu-img

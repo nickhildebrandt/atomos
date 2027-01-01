@@ -33,10 +33,11 @@ pub static BUILD_BINDING: Command = Command {
 
 /// The crates whose bindings are generated, by their names, in the order
 /// of the driver's `BINDINGS`, which a test of its holds.
-pub const CRATES: [&[&str]; 5] = [
+pub const CRATES: [&[&str]; 6] = [
     &["atomos-openssl"],
     &["atomos-pam"],
     &["atomos-zfs"],
     &["atomos-tss2"],
+    &["atomos-libpq"],
     &["atomos-syscall"],
 ];
