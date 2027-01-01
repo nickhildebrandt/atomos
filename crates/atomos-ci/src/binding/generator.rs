@@ -9,7 +9,9 @@
 //! the file declares are held to the list, and a difference fails the
 //! generation. The crate's `generate/safety.txt` is held to the binding's
 //! source first ([`safety`]). The same inputs give the same file byte for
-//! byte.
+//! byte. A binding split by subject (decision 0422 §3.8) is generated a
+//! file a list, each list's symbols asked for with every other list's
+//! blocked, and a symbol two lists name fails the generation.
 //!
 //! The programs are `ci/tools.tsv`'s rows for the `deps` stage: bindgen
 //! [`BINDGEN`], LLVM 19's libclang, `c-index-test` and `clang`, and the
@@ -20,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use super::annotation::{self, Directories, Unannotated};
-use super::{Binding, Enumerators, Headers, Macros, Source};
+use super::{Binding, Enumerators, Headers, Macros, Part, Source};
 use super::{handles, probe};
 use crate::process::{self, Program};
 
@@ -170,16 +172,31 @@ atomos_error::error! {
         /// the headers do not define.
         #[error(transparent)]
         Probe(#[from] probe::Error),
-        /// What the file declares is not the list.
+        /// What a file declares is not its list.
         #[error(
-            "src/raw/ffi.rs declares other symbols than bindings.list names: listed and not \
-             declared {missing:?}, declared and not listed {extra:?}"
+            "{file} declares other symbols than {list} names: listed and not declared \
+             {missing:?}, declared and not listed {extra:?}"
         )]
         Unlisted {
+            /// The file, under its crate: `src/raw/ffi.rs`, or a subject's.
+            file: String,
+            /// Its list, under its crate: `bindings.list`, or a subject's.
+            list: String,
             /// Listed, not declared.
             missing: Vec<String>,
             /// Declared, not listed.
             extra: Vec<String>,
+        },
+        /// Two of the crate's lists name one symbol, which one file alone
+        /// declares.
+        #[error("{symbol} is named by {first} and by {second}: each symbol is one list's")]
+        Twice {
+            /// The symbol.
+            symbol: String,
+            /// The list that names it first, under its crate.
+            first: String,
+            /// The other.
+            second: String,
         },
         /// The crate's `generate/safety.txt` is not what its binding's source
         /// asks.
@@ -235,6 +252,9 @@ pub struct Patterns {
     pub newtypes: Option<String>,
     /// Whether the list marks a macro for clang to evaluate.
     pub fallback: bool,
+    /// The pattern of the symbols the crate's other lists name,
+    /// `--blocklist-item`'s; none where it has no other.
+    pub blocked: Option<String>,
 }
 
 impl Patterns {
@@ -256,25 +276,51 @@ impl Patterns {
             symbols: exactly(&list.symbols),
             newtypes: (!list.newtypes.is_empty()).then(|| exactly(&list.newtypes)),
             fallback: !list.fallback.is_empty(),
+            blocked: None,
         }
     }
 
-    /// `list`'s, as the file's header says them: in words, so that the
-    /// header does not repeat the list.
+    /// These, with `others` -- the symbols the crate's other lists name --
+    /// blocked, so that a file declares none of another's: each a regular
+    /// expression of exactly its symbols; none blocked where there are none.
     #[must_use]
-    pub fn shown(list: &List) -> Self {
+    pub fn blocking(self, others: &BTreeSet<String>) -> Self {
         Self {
-            symbols: "\"^(<the symbols of bindings.list, joined by |>)$\"".to_owned(),
-            newtypes: (!list.newtypes.is_empty()).then(|| {
-                "\"^(<the symbols bindings.list marks newtype, joined by |>)$\"".to_owned()
+            blocked: (!others.is_empty()).then(|| {
+                format!(
+                    "^({})$",
+                    others
+                        .iter()
+                        .map(String::as_str)
+                        .collect::<Vec<_>>()
+                        .join("|")
+                )
             }),
+            ..self
+        }
+    }
+
+    /// `list`'s, the list of `part`, as the file's header says them: in
+    /// words, so that the header does not repeat the list, nor the crate's
+    /// other lists, where `blocking`.
+    #[must_use]
+    pub fn shown(list: &List, part: &Part<'_>, blocking: bool) -> Self {
+        let name = part.list();
+        Self {
+            symbols: format!("\"^(<the symbols of {name}, joined by |>)$\""),
+            newtypes: (!list.newtypes.is_empty())
+                .then(|| format!("\"^(<the symbols {name} marks newtype, joined by |>)$\"")),
             fallback: !list.fallback.is_empty(),
+            blocked: blocking.then(|| {
+                "\"^(<the symbols of the crate's other lists, joined by |>)$\"".to_owned()
+            }),
         }
     }
 }
 
 /// bindgen's options for `binding`, each as its words: the edition and
-/// target, the pattern of the symbols, the binding's opaque types, the
+/// target, the pattern of the symbols, of the symbols blocked where any
+/// are, the binding's opaque types, the
 /// options every binding shares, `COMMON`, the binding's own naming of its
 /// macros' and enumerations' constants, the new types and clang's
 /// evaluation of macros its list marks, and `LAST`.
@@ -286,6 +332,9 @@ pub fn options(binding: &Binding, patterns: &Patterns) -> Vec<Vec<String>> {
         words("--rust-target 1.85"),
         vec!["--allowlist-item".to_owned(), patterns.symbols.clone()],
     ];
+    if let Some(blocked) = &patterns.blocked {
+        options.push(vec!["--blocklist-item".to_owned(), blocked.clone()]);
+    }
     options.extend(
         binding
             .opaque
@@ -547,17 +596,20 @@ fn rustfmt_version(line: &str) -> Option<&str> {
 }
 
 /// `binding`'s file generated from the crate at `crate_root` into `out`,
-/// over the `headers` its source says, by `tools`; beside it, where the
-/// crate has a `handles.list`, its owning types (`handles.rs`), and where
-/// it has a `probe.list`, its header probe (`probe.rs`).
+/// over the `headers` its source says, by `tools`; beside it, the file of
+/// each of its subjects ([`Binding::subjects`]), `src/raw/ffi_<subject>.rs`,
+/// each from its own list, `bindings/<subject>.list`;
+/// where the crate has a `handles.list`, its owning types (`handles.rs`),
+/// and where it has a `probe.list`, its header probe (`probe.rs`).
 ///
 /// # Errors
 ///
 /// [`Error`], where an input could not be read, `generate/safety.txt` is
 /// not what the source asks, a program failed, bindgen is not
 /// [`BINDGEN`], clang or rustfmt names no version, its output holds what
-/// no change places, what the file declares is not the list, or a line of
-/// `handles.list` or `probe.list` breaks its form.
+/// no change places, what a file declares is not its list, a symbol is
+/// named by two of the crate's lists, or a line of `handles.list` or
+/// `probe.list` breaks its form.
 pub fn generate(
     crate_root: &Path,
     binding: &Binding,
@@ -575,7 +627,22 @@ pub fn generate(
         libclang: version_of(&tools.preprocessor, clang_version)?,
         rustfmt: version_of(&tools.rustfmt, rustfmt_version)?,
     };
-    let list = listed(&read(&crate_root.join("bindings.list"))?)?;
+    let list = listed(&read(&crate_root.join(super::LIST))?)?;
+    let subjects = binding
+        .subjects
+        .iter()
+        .map(|subject| {
+            let part = Part::Subject(subject);
+            Ok((part, listed(&read(&crate_root.join(part.list()))?)?))
+        })
+        .collect::<Result<Vec<_>, Error>>()?;
+    let whole = Part::Binding {
+        subjects: binding.subjects,
+    };
+    let parts: Vec<(Part<'_>, &List)> = std::iter::once((whole, &list))
+        .chain(subjects.iter().map(|(part, list)| (*part, list)))
+        .collect();
+    once_each(&parts)?;
     let licence = offered(crate_root)?;
     let safety_text = read(&crate_root.join("generate/safety.txt"))?;
     safety(binding, &safety_text)?;
@@ -583,18 +650,6 @@ pub fn generate(
         return Err(Error::Unpinned { component });
     }
     let clang = arguments(binding, &headers.root.to_string_lossy());
-    let after = if clang.is_empty() {
-        &[][..]
-    } else {
-        &["--"][..]
-    };
-    let body = ran(&Program::new(&tools.bindgen)
-        .arg("bindings.h")
-        .args(options(binding, &Patterns::of(&list)).concat())
-        .args(after)
-        .args(&clang)
-        .env("LIBCLANG_PATH", &tools.libclang)
-        .current_dir(crate_root))?;
     let index = ran(&Program::new(&tools.index)
         .args(["-index-file", "bindings.h"])
         .args(&clang)
@@ -603,37 +658,224 @@ pub fn generate(
         .args(["-E", "-dD", "bindings.h"])
         .args(&clang)
         .current_dir(crate_root))?;
-    let text = annotation::annotated(
+    let asked = Asked {
+        crate_root,
         binding,
-        &Directories::of(binding, &headers.root),
-        &annotation::Said {
-            body: &body,
-            index: &index,
-            defines: &defines,
-        },
-        &annotation::header(binding, headers, &made, &list, &licence),
-        &safety_text,
-        &list,
-    )?;
-    std::fs::write(out, text).map_err(|source| Error::File {
-        path: out.to_owned(),
-        done: "written",
-        source,
-    })?;
-    ran(&Program::new(&tools.rustfmt)
-        .args(["--edition", "2024"])
-        .arg(out))?;
-    let declarations = read(out)?;
-    let declared = declared(&declarations);
-    let missing: Vec<String> = list.symbols.difference(&declared).cloned().collect();
-    let extra: Vec<String> = declared.difference(&list.symbols).cloned().collect();
-    if !(missing.is_empty() && extra.is_empty()) {
-        return Err(Error::Unlisted { missing, extra });
+        headers,
+        tools,
+        made: &made,
+        licence: &licence,
+        safety: &safety_text,
+        clang: &clang,
+        index: &index,
+        defines: &defines,
+    };
+    let declarations = asked.written(&parts, 0, out, "")?;
+    for (at, (part, _)) in parts.iter().enumerate().skip(1) {
+        if let Part::Subject(subject) = part {
+            asked.written(&parts, at, &subject_at(out, subject), &declarations)?;
+        }
     }
     owned(crate_root, binding, &declarations, tools, out, &licence)?;
     match probe::generated(crate_root, binding, headers, &index, &defines, &licence)? {
         Some(text) => beside(out, PROBE_FILE, &text, tools),
         None => Ok(()),
+    }
+}
+
+/// Where the file of `subject` goes beside the binding at `binding_at`:
+/// `src/raw/ffi_<subject>.rs` beside `src/raw/ffi.rs`, a module of its
+/// own the crate's `raw` declares.
+#[must_use]
+pub fn subject_at(binding_at: &Path, subject: &str) -> PathBuf {
+    binding_at.with_file_name(format!("{}_{subject}.rs", stem(binding_at)))
+}
+
+/// The module name of the binding at `binding_at`, its file's stem: `ffi`.
+fn stem(binding_at: &Path) -> String {
+    binding_at
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// What every part of a binding is generated with: the crate, its
+/// binding, the headers and tools, and what is asked of them once.
+struct Asked<'a> {
+    /// The crate's directory.
+    crate_root: &'a Path,
+    /// The binding.
+    binding: &'a Binding,
+    /// The headers its source says.
+    headers: &'a Headers,
+    /// The programs.
+    tools: &'a Tools,
+    /// The versions of the tools, as the header says them.
+    made: &'a annotation::Made,
+    /// The licence the crate is offered under.
+    licence: &'a str,
+    /// `generate/safety.txt`.
+    safety: &'a str,
+    /// The arguments clang reads the headers with.
+    clang: &'a [String],
+    /// clang's index of the header.
+    index: &'a str,
+    /// clang's macro definitions of the header.
+    defines: &'a str,
+}
+
+impl Asked<'_> {
+    /// The part `parts[at]` written to `out` and formatted, its
+    /// declarations held to its list: bindgen asked for its list's symbols
+    /// alone, every other list's blocked, and annotated; a subject taking
+    /// what it names of the binding's `declarations` by `use
+    /// super::<binding>::`.
+    /// The file's text, as written.
+    fn written(
+        &self,
+        parts: &[(Part<'_>, &List)],
+        at: usize,
+        out: &Path,
+        declarations: &str,
+    ) -> Result<String, Error> {
+        let (part, list) = parts[at];
+        let blocked: BTreeSet<String> = parts
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != at)
+            .flat_map(|(_, (_, list))| list.symbols.iter().cloned())
+            .collect();
+        let after = if self.clang.is_empty() {
+            &[][..]
+        } else {
+            &["--"][..]
+        };
+        let body = ran(&Program::new(&self.tools.bindgen)
+            .arg("bindings.h")
+            .args(options(self.binding, &Patterns::of(list).blocking(&blocked)).concat())
+            .args(after)
+            .args(self.clang)
+            .env("LIBCLANG_PATH", &self.tools.libclang)
+            .current_dir(self.crate_root))?;
+        let mut header = annotation::header(
+            self.binding,
+            self.headers,
+            self.made,
+            list,
+            self.licence,
+            &part,
+        );
+        if let Part::Subject(_) = part {
+            let binding = stem(Path::new(super::BINDING));
+            header.push_str(&taken_in(&body, &binding, &declared(declarations)));
+        }
+        // A subject's block carries the `SAFETY:` comment alone: the
+        // library is linked once, by the binding's own attributes.
+        let safety: String = match part {
+            Part::Binding { .. } => self.safety.to_owned(),
+            Part::Subject(_) => self
+                .safety
+                .lines()
+                .filter(|line| !line.trim_start().starts_with(LINK_ATTRIBUTE))
+                .fold(String::new(), |mut kept, line| {
+                    kept.push_str(line);
+                    kept.push('\n');
+                    kept
+                }),
+        };
+        let text = annotation::annotated(
+            self.binding,
+            &Directories::of(self.binding, &self.headers.root),
+            &annotation::Said {
+                body: &body,
+                index: self.index,
+                defines: self.defines,
+            },
+            &header,
+            &safety,
+            list,
+            &part,
+        )?;
+        std::fs::write(out, text).map_err(|source| Error::File {
+            path: out.to_owned(),
+            done: "written",
+            source,
+        })?;
+        ran(&Program::new(&self.tools.rustfmt)
+            .args(["--edition", "2024"])
+            .arg(out))?;
+        let written = read(out)?;
+        let declared = declared(&written);
+        let missing: Vec<String> = list.symbols.difference(&declared).cloned().collect();
+        let extra: Vec<String> = declared.difference(&list.symbols).cloned().collect();
+        if !(missing.is_empty() && extra.is_empty()) {
+            return Err(Error::Unlisted {
+                file: part.file(),
+                list: part.list(),
+                missing,
+                extra,
+            });
+        }
+        Ok(written)
+    }
+}
+
+/// The crate's lists, each naming every symbol it names alone: none named
+/// by two.
+///
+/// # Errors
+///
+/// [`Error::Twice`], naming the first symbol two lists name, and both.
+fn once_each(parts: &[(Part<'_>, &List)]) -> Result<(), Error> {
+    let mut named: BTreeMap<&str, Part<'_>> = BTreeMap::new();
+    for (part, list) in parts {
+        for symbol in &list.symbols {
+            if let Some(first) = named.insert(symbol, *part) {
+                return Err(Error::Twice {
+                    symbol: symbol.clone(),
+                    first: first.list(),
+                    second: part.list(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The line a subject's file takes the declarations of the binding, the
+/// module `binding`, by: `use super::<binding>::{..};` of each of
+/// `declared` that `body`, bindgen's output for the subject, names where a
+/// type or a value is named -- not after `::`, nor where a field or a
+/// parameter is named, before `:` --, sorted; none where it names none.
+fn taken_in(body: &str, binding: &str, declared: &BTreeSet<String>) -> String {
+    let bytes = body.as_bytes();
+    let mut taken = BTreeSet::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        if !(byte.is_ascii_alphabetic() || byte == b'_') {
+            at += 1;
+            continue;
+        }
+        let start = at;
+        while at < bytes.len() && (bytes[at].is_ascii_alphanumeric() || bytes[at] == b'_') {
+            at += 1;
+        }
+        let word = &body[start..at];
+        let pathed = body[..start].ends_with("::");
+        let named = body[at..].starts_with(':') && !body[at..].starts_with("::");
+        if !pathed && !named && declared.contains(word) {
+            taken.insert(word);
+        }
+    }
+    if taken.is_empty() {
+        return String::new();
+    }
+    let names: Vec<&str> = taken.into_iter().collect();
+    match names.as_slice() {
+        [one] => format!("use super::{binding}::{one};\n\n"),
+        _ => format!("use super::{binding}::{{{}}};\n\n", names.join(", ")),
     }
 }
 
@@ -679,7 +921,10 @@ mod tests {
 
     use super::{BINDGEN, Error, Tools, arguments, declared, generate, listed, offered, safety};
     use crate::binding::annotation::{self, Directories, Said, Unannotated};
-    use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Source};
+    use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Part, Source};
+
+    /// The binding itself, of a crate with no subjects.
+    const WHOLE: Part<'static> = Part::Binding { subjects: &[] };
 
     /// Linux-PAM's binding.
     const PAM: Binding = BINDINGS[1];
@@ -700,6 +945,7 @@ mod tests {
         enumerators: Enumerators::Unprefixed,
         macros: Macros::Unsigned,
         precondition: "Z-1",
+        subjects: &[],
     };
 
     /// The headers of the package's version the tests' headers are.
@@ -879,9 +1125,10 @@ mod tests {
                 index: INDEX,
                 defines: DEFINES,
             },
-            &annotation::header(&PAM, &installed(), &made(), &list, "Apache-2.0"),
+            &annotation::header(&PAM, &installed(), &made(), &list, "Apache-2.0", &WHOLE),
             SAFETY,
             &list,
+            &WHOLE,
         )
         .expect("annotated");
         assert_eq!(std::fs::read_to_string(&out).expect("read"), expected);
@@ -1033,6 +1280,7 @@ mod tests {
         enumerators: Enumerators::Unprefixed,
         macros: Macros::Signed,
         precondition: "FX-1",
+        subjects: &[],
     };
 
     /// Verifies: REQ-CI-640. Technique: a worked example, the machine's
@@ -1167,9 +1415,10 @@ mod tests {
                 index: INDEX,
                 defines: DEFINES,
             },
-            &annotation::header(&LAID, &headers, &made(), &list, "Apache-2.0"),
+            &annotation::header(&LAID, &headers, &made(), &list, "Apache-2.0", &WHOLE),
             safety_text,
             &list,
+            &WHOLE,
         )
         .expect("annotated");
         let written = std::fs::read_to_string(&out).expect("read");
@@ -1300,7 +1549,7 @@ mod tests {
         assert!(
             matches!(
                 rig.generated(&out),
-                Err(Error::Unlisted { missing, extra }) if missing == ["PAM_ABORT"] && extra == ["extra"]
+                Err(Error::Unlisted { missing, extra, .. }) if missing == ["PAM_ABORT"] && extra == ["extra"]
             ),
             "listed and declared both ways"
         );
@@ -1424,7 +1673,10 @@ mod tests {
             "{}",
             flat(options(&marked))
         );
-        let shown = flat(super::options(&PAM, &super::Patterns::shown(&marked)));
+        let shown = flat(super::options(
+            &PAM,
+            &super::Patterns::shown(&marked, &WHOLE, false),
+        ));
         assert!(
             shown.contains(
                 "--new-type-alias \"^(<the symbols bindings.list marks newtype, joined by |>)$\""
@@ -1432,8 +1684,10 @@ mod tests {
             "{shown}"
         );
         assert!(
-            super::Patterns::shown(&plain).newtypes.is_none()
-                && !super::Patterns::shown(&plain).fallback
+            super::Patterns::shown(&plain, &WHOLE, false)
+                .newtypes
+                .is_none()
+                && !super::Patterns::shown(&plain, &WHOLE, false).fallback
         );
     }
 
@@ -1498,5 +1752,131 @@ mod tests {
             "[workspace]\nmembers = []\n\n[workspace.package]\nlicense = \"Apache-2.0\"\n",
         );
         assert_eq!(offered(&crate_root).expect("the workspace's"), "Apache-2.0");
+    }
+
+    /// Verifies: REQ-CI-640. Technique: a worked example, the tools stood
+    /// in for. Oracle: decision 0422 as amended (a binding's lists by
+    /// subject) -- the binding and its subject's file declare together
+    /// exactly the symbols the one list named before the split, none lost
+    /// and none twice; bindgen asked for each list's symbols with every
+    /// other list's blocked; the subject's file beside the binding's,
+    /// taking in what it names of the binding.
+    #[test]
+    fn a_binding_split_by_subject_declares_the_one_list_s_symbols_once_each() {
+        const SPLIT: Binding = Binding {
+            subjects: &["start"],
+            ..PAM
+        };
+        let rig = Rig::new(BINDGEN);
+        let before = listed("PAM_SUCCESS\npam_end\npam_handle\npam_start\n").expect("a list");
+        rig.write("crate/bindings.list", "PAM_SUCCESS\npam_end\npam_handle\n");
+        std::fs::create_dir_all(rig.root().join("crate/bindings")).expect("made");
+        rig.write("crate/bindings/start.list", "pam_start\n");
+        rig.write(
+            "tools/body.rs",
+            "pub const PAM_SUCCESS: i32 = 0;\n#[repr(C)]\n#[derive(Debug)]\npub struct pam_handle {\n\
+             \x20   _unused: [u8; 0],\n}\nunsafe extern \"C\" {\n\
+             \x20   pub fn pam_end(pamh: *mut pam_handle) -> ::core::ffi::c_int;\n}\n",
+        );
+        rig.write(
+            "tools/start.rs",
+            "unsafe extern \"C\" {\n\
+             \x20   pub fn pam_start(pamh: *mut pam_handle) -> ::core::ffi::c_int;\n}\n",
+        );
+        let by_allowlist = "here=\"$(dirname \"$0\")\"\n\
+             [ \"$1\" = --version ] && { echo 'bindgen 0.73.2'; exit 0; }\n\
+             printf '%s\\n' \"$@\" >>\"$here/asked-each\"\n\
+             case \"$*\" in *'--allowlist-item ^(pam_start)$'*) cat \"$here/start.rs\";; *) cat \"$here/body.rs\";; esac\n";
+        atomos_testkit::executable::write(
+            &rig.tools.bindgen,
+            format!("#!/bin/sh\n{by_allowlist}"),
+            0o755,
+        );
+        rig.write(
+            "tools/index.txt",
+            &format!(
+                "{INDEX}[indexDeclaration]: kind: struct | name: pam_handle | loc: \
+                 /usr/include/security/_pam_types.h:9:16 | isDef: 0\n\
+                 [indexDeclaration]: kind: function | name: pam_start | loc: \
+                 /usr/include/security/pam_appl.h:20:12 | isDef: 0\n"
+            ),
+        );
+        let out = rig.root().join("ffi.rs");
+        generate(
+            &rig.root().join("crate"),
+            &SPLIT,
+            &installed(),
+            &rig.tools,
+            &out,
+        )
+        .expect("generated");
+        let binding = std::fs::read_to_string(&out).expect("the binding");
+        let subject_at = super::subject_at(&out, "start");
+        assert_eq!(subject_at, rig.root().join("ffi_start.rs"));
+        let subject = std::fs::read_to_string(subject_at).expect("its file");
+        let (own, beside) = (declared(&binding), declared(&subject));
+        assert!(own.is_disjoint(&beside), "{own:?} {beside:?}");
+        assert_eq!(
+            own.union(&beside)
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>(),
+            before.symbols,
+            "none lost"
+        );
+        assert!(!binding.contains("use super::"), "{binding}");
+        assert!(
+            subject.contains("\nuse super::ffi::pam_handle;\n"),
+            "{subject}"
+        );
+        assert!(
+            subject.contains("exactly the symbols of `bindings/start.list`"),
+            "{subject}"
+        );
+        let asked = rig.asked("asked-each").join(" ");
+        let (own_list, beside_list) = ("^(PAM_SUCCESS|pam_end|pam_handle)$", "^(pam_start)$");
+        for (allowed, blocked) in [(own_list, beside_list), (beside_list, own_list)] {
+            let each = format!("--allowlist-item {allowed} --blocklist-item {blocked}");
+            assert!(asked.contains(&each), "{asked}");
+        }
+
+        rig.write("crate/bindings/start.list", "pam_end\npam_start\n");
+        let twice = generate(
+            &rig.root().join("crate"),
+            &SPLIT,
+            &installed(),
+            &rig.tools,
+            &out,
+        );
+        assert!(
+            matches!(
+                &twice,
+                Err(Error::Twice { symbol, first, second })
+                    if symbol == "pam_end"
+                        && first == "bindings.list"
+                        && second == "bindings/start.list"
+            ),
+            "{twice:?}"
+        );
+    }
+
+    /// Verifies: REQ-CI-640. Technique: equivalence partitioning -- a name
+    /// of the binding's as a type, after `::`, as a field, and a name the
+    /// binding does not declare. Oracle: the generator's specification --
+    /// a subject takes in what it names of the binding, and nothing a path
+    /// or a field's name merely spells alike.
+    #[test]
+    fn a_subject_takes_in_the_binding_s_names_it_uses_and_no_other() {
+        let declared: std::collections::BTreeSet<String> =
+            ["SSL", "X509", "data", "c_int"].map(str::to_owned).into();
+        let body = "pub struct job { pub data: *mut SSL }\n\
+                    pub type f =\n    Option<unsafe extern \"C\" fn(x: *mut X509) -> ::core::ffi::c_int>;\n";
+        assert_eq!(
+            super::taken_in(body, "ffi", &declared),
+            "use super::ffi::{SSL, X509};\n\n"
+        );
+        assert_eq!(
+            super::taken_in("pub const N: i32 = 1;\n", "ffi", &declared),
+            ""
+        );
     }
 }
