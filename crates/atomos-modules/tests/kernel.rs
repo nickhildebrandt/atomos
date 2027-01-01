@@ -301,10 +301,43 @@ fn the_firmware_laid_is_named_in_its_record() {
         laid,
         BTreeSet::from([
             "/usr/lib/firmware/amd-ucode/microcode_amd.bin".to_owned(),
-            "/usr/lib/firmware/intel-ucode/06-00-00".to_owned(),
+            "/usr/lib/firmware/intel-ucode/06-8e-09".to_owned(),
         ])
     );
     assert_eq!(firmware, laid, "{record}");
+}
+
+/// Requirement: the stand-in facility hands the kernel's release, with its
+/// table of the oldest acceptable microcode, for the base line's kernel
+/// recipe alone -- as the step takes the table of the recipe that builds
+/// the kernel (`kernel::firmware::minimum`) -- and no other recipe's
+/// source is answered with it (the review of microcodefloor, finding 3).
+/// Technique: equivalence partitioning over the base line's recipes, the
+/// kernel's and every other. Oracle: the recipes' own builds.
+#[test]
+fn the_stand_in_serves_the_kernel_s_table_for_the_kernel_s_source_alone() {
+    use atomos_modulekit::facility::Facility as _;
+    use atomos_recipe::system::Build;
+
+    let recipes = atomos_base_line::recipes()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let (kernels, others): (Vec<_>, Vec<_>) = recipes
+        .iter()
+        .partition(|recipe| matches!(recipe.build, Build::Kernel(_)));
+    assert_eq!(kernels.len(), 1, "the base line builds one kernel");
+    assert!(
+        !others.is_empty(),
+        "the base line builds more than its kernel"
+    );
+    let served = |recipe: &atomos_recipe::Recipe| {
+        common::sandboxes::StandIn
+            .source(&recipe.source, ("tag", &recipe.released))
+            .unwrap_or_else(|Refusal(why)| panic!("{why}"))
+    };
+    assert!(!served(kernels[0]).is_empty(), "the kernel's release");
+    for recipe in others {
+        assert!(served(recipe).is_empty(), "{} is no kernel", recipe.name);
+    }
 }
 
 /// A sandbox that installs a kernel as [`KernelPackaging`] does, whose

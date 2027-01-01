@@ -154,6 +154,26 @@ impl Level {
         }
     }
 
+    /// Whether an Intel processor of the CPUID family `family` and model
+    /// `model`, as the kernel works them out (`x86_family()`,
+    /// `x86_model()`), can have the level: one of family 6 from Haswell's
+    /// model 0x3c on -- the level's oldest processor ([`Level::oldest_model`])
+    /// and the first with AVX2, every model before it older -- or of a
+    /// family above 15, which CPUID counts on from 15; never one of family 6
+    /// before Haswell, of a family below 6, of which none is a 64-bit
+    /// processor, nor of family 15 -- the Pentium 4 and its Xeons, whose
+    /// newest extension is SSE3, below x86-64-v2 already (Intel SDM Vol. 1,
+    /// table 2-1 of the processors' extensions; Vol. 4, table 2-1 of the
+    /// family 6 models). A model from 0x3c on can still lack the level --
+    /// an Atom before Gracemont, a Pentium or Celeron of a Core's model --
+    /// which CPUID's bits tell ([`Level::of`]) and the model does not.
+    #[must_use]
+    pub fn possible_on_intel(self, family: u16, model: u16) -> bool {
+        match self {
+            Self::V3 => (family == 6 && model >= 0x3c) || family > 15,
+        }
+    }
+
     /// QEMU's model of the oldest processor of the level that an image's
     /// requirements admit -- the level's first with AES-NI and PCLMULQDQ --
     /// in the version without TSX, which the build VMs' hosts do not give
@@ -232,6 +252,35 @@ mod tests {
             "{said}"
         );
         assert_eq!(said.matches(". ").count(), 0, "one sentence: {said}");
+    }
+
+    /// Requirement: decision 0301, what can run an image of the level is
+    /// told by an Intel processor's family and model where they decide it.
+    /// Technique: equivalence partitioning over families and family 6's
+    /// models, with their boundaries. Oracle: Intel SDM Vol. 1's processors
+    /// and their extensions and Vol. 4's family 6 models -- the Pentium's
+    /// family 5, no 64-bit one; the Pentium II's 06-03 and Ivy Bridge's
+    /// 06-3a, before AVX2; Haswell's 06-3c, the first with it; Raptor
+    /// Lake's 06-ba; the Pentium 4's 15, to SSE3; Diamond Rapids' 19.
+    #[test]
+    fn an_intel_processor_can_have_the_level_from_haswell_on_and_above_fifteen() {
+        for (family, model, possible) in [
+            (5, 0x4, false),
+            (6, 0x3, false),
+            (6, 0x3a, false),
+            (6, 0x3c, true),
+            (6, 0xba, true),
+            (7, 0x3c, false),
+            (15, 0x4, false),
+            (16, 0x1, true),
+            (19, 0x1, true),
+        ] {
+            assert_eq!(
+                Level::V3.possible_on_intel(family, model),
+                possible,
+                "{family:02x}-{model:02x}"
+            );
+        }
     }
 
     #[test]
