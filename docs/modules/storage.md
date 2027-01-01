@@ -212,13 +212,15 @@ systemd-journal -`. It holds no line for the directory named by the
 machine's ID: a link made there, or the directory removed where the image
 raises no detail, at every start, would be a line on a persistent place
 beyond the closed list, which the image's audit refuses (CONTRIBUTING
-§12b). Until the pools' own acts make that link once, and remove it with
-what it holds where the image no longer raises detail, the namespace
-writes into the journal's dataset. The dataset's reservation, a tenth of
-the journal's largest room, is the pool's reserve unit's; its quota of the
-same room, and its removal where the image no longer raises detail, are
-the pools' own acts' still to come, which call `atomos-pools` with plain
-arguments.
+§12b). The link is the state pool's reserve unit's instead (decision 0352,
+section 6, as amended 2027-01-01): `atomos-pools reserve`, its word
+`record`, lays it at every start before the record's journald starts, and
+its word `no-record` takes it away where the image raises no detail; what
+is there and no link -- a directory journald filled while the link was
+missing -- is refused and said (`pool-record-place-refused`), never
+removed. The same act gives the dataset its reservation and its quota, a
+tenth of the journal's largest room each; its removal where the image no
+longer raises detail is the pools' own act still to come.
 
 **The timers' records** (roadmap M24.61). systemd keeps when each persistent
 calendar timer last fired as a file of its own in `/var/lib/systemd/timers`,

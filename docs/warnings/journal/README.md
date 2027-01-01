@@ -715,6 +715,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-not-imported`](#pool-not-imported) | `atomos-pools` | A pool was refused at its import, or is unwell |
 | [`pool-act-failed`](#pool-act-failed) | `atomos-pools` | A pool's act failed |
 | [`pool-room-not-reserved`](#pool-room-not-reserved) | `atomos-pools` | A dataset of a pool was given no room of its own |
+| [`pool-record-place-laid`](#pool-record-place-laid) | `atomos-pools` | The diagnostic record's place was laid or taken away |
+| [`pool-record-place-refused`](#pool-record-place-refused) | `atomos-pools` | The diagnostic record's place was left as it is |
 | [`pool-scrubbed`](#pool-scrubbed) | `atomos-pools` | A pool was scrubbed |
 | [`pool-trimmed`](#pool-trimmed) | `atomos-pools` | A pool's disks were trimmed |
 | [`pool-disk-not-writable`](#pool-disk-not-writable) | `atomos-pools` | A pool's disk cannot be written to |
@@ -9687,6 +9689,30 @@ A dataset of the pool was to keep room of its own -- the journal's, or a service
 ### What to do
 
 Give the pool more room, or keep less on it.
+
+## pool-record-place-laid
+
+**The diagnostic record's place was laid or taken away.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=55c420621d874cf3ad2404c42bf3f67a`
+
+### What it says
+
+journald keeps the diagnostic record, its namespace atomos-record, in a directory named by the machine's ID beside the journal's. Where the image raises detail, that place is a link to the record's own dataset on the state pool, which the pool's reserve unit lays as the machine starts, before the record's journald opens it; where the image raises none, the unit takes the link away. The entry says which, and where a link named another place, which.
+
+### What to do
+
+Nothing.
+
+## pool-record-place-refused
+
+**The diagnostic record's place was left as it is.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a92bdf734f404ce0ba16bc136deabb7a`
+
+### What it says
+
+The diagnostic record's place beside the journal's, named by the machine's ID, is a directory or a file rather than a link to the record's dataset -- as journald leaves it where it opened the record while the link was missing -- or the machine's ID or the place could not be read. What is there is never removed or written over: it may hold records. The record's journald writes into the journal's dataset meanwhile, and the pool's reserve unit fails.
+
+### What to do
+
+Read what the directory holds with journalctl --namespace=atomos-record, then remove it; the next start lays the link.
 
 ## pool-scrubbed
 
