@@ -190,6 +190,7 @@ pub mod programs;
 pub mod protocol_models;
 pub mod reaper;
 pub mod recipes;
+pub mod records;
 pub mod refusals;
 pub mod release;
 pub mod replay;

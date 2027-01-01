@@ -205,12 +205,13 @@ pub static RELEASE: Flag = Flag::long(
 
 /// `--commit`: the commit a command means, its full name -- the BSI's
 /// repository's a catalogue is pinned at (`compliance update`), the one a
-/// run's times are kept with (`__programs`): one name, one definition
-/// (CLI-035).
+/// run's times are kept with (`__programs`), the landed one a run's records
+/// are kept as (`records keep`): one name, one definition (CLI-035).
 pub static COMMIT: Flag = Flag::long(
     "commit",
     "the commit meant, its full name: compliance update's of the BSI's repository, forty \
-     hexadecimal digits; __programs's, the one the times are kept with",
+     hexadecimal digits; __programs's, the one the times are kept with; records keep's, the \
+     landed one the run's records are kept as",
 )
 .takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
 
@@ -339,11 +340,14 @@ pub static FIRST: Flag = Flag::long(
      end at the first red",
 );
 
-/// `--only`: the one test run, by its name: a test of a run's record run
-/// again (`test --record`), or the test whose golden files are written
-/// (`build golden`).
-pub static ONLY: Flag = Flag::long("only", "run the one test named alone")
-    .takes(Argument::new("TEST", Kind::Text).read_as::<String>());
+/// `--only`: the one test meant, by its name: a test of a run's record run
+/// again (`test --record`), the test whose golden files are written (`build
+/// golden`), or the test whose time is split (`records show`).
+pub static ONLY: Flag = Flag::long(
+    "only",
+    "the one test named alone: run (test, build golden), or split (records show)",
+)
+.takes(Argument::new("TEST", Kind::Text).read_as::<String>());
 
 /// `--program`: the test program of a run the test is in.
 pub static PROGRAM_FLAG: Flag = Flag::long(
@@ -887,6 +891,7 @@ pub static ROOT: Command = Command {
         &crate::manual::MANUAL,
         &crate::manual::ORACLE,
         &crate::manual::PROTOCOL,
+        &crate::records::NOUN,
         &crate::release::RELEASE,
         &crate::partition::RUN,
         &crate::manual::RUST_RELEASE,

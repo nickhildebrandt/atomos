@@ -72,7 +72,10 @@ pub static VALIDATE_TIMES: Command = Command {
                   name, its seconds, its result -- against the history --history, kept under \
                   --tier, on the tree --tree; with the run's records of its QEMU tests \
                   --records and the history of their phases --phases, the phase that grew is \
-                  named, and each test's phases are added to that history.",
+                  named, and each test's phases are added to that history; and where \
+                  ATOMOS_CI_LANDED_RECORDS names the store of the landed run's records (cargo \
+                  xtask records keep), each test it calls slow, high or moved is said with how \
+                  its time differs from the landed run's, its verdict its own.",
     flags: &[&HISTORY, &TIER, &TREE, &RECORDS, &PHASES],
     relations: &[
         Relation::AtLeastOne(&[&HISTORY]),

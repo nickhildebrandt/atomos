@@ -51,8 +51,8 @@
 //!   ([`crate::continuous`]), `trace`, `animation`, `latency` and `frame`
 //!   ([`crate::frametrace`]), `machine` and `trend` ([`crate::hardware`]),
 //!   `scenario` and `budget` ([`crate::bench`]), `layout`
-//!   ([`crate::restructure`]), `landing` ([`crate::landing`]), `base` and
-//!   `evidence`;
+//!   ([`crate::restructure`]), `landing` ([`crate::landing`]), `records`
+//!   ([`crate::records`]), `base` and `evidence`;
 //! - `manual`, `site`, `oracle`, `protocol`, `corpus`, `compliance`,
 //!   `sysroot`, `intrusion-rules` and `rust-release`, and `build`'s and
 //!   `validate`'s things of the manual --
@@ -325,6 +325,9 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
             ))
         },
         ["landing", "verify"] => |invocation, _, output| crate::landing::run(invocation, output),
+        ["records", "keep" | "show"] => {
+            |invocation, _, output| crate::records::run(invocation, output)
+        }
         ["validate", "fold"] | ["fold", "merge"] => {
             |invocation, _, output| crate::fold::run(invocation, output)
         }

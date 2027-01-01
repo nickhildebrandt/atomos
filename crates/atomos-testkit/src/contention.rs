@@ -27,10 +27,19 @@
 //! how many other tests and builds of its run ran beside it: so that a red
 //! that comes from contention reads as contention, and one that does not
 //! reads as the test's own.
+//!
+//! And over a test's whole span, passed or failed ([`Sampled`]): the same
+//! load read every so often on a thread of its own, each reading said as
+//! how long the host's tasks, and the test and its machines, waited since
+//! the reading before -- what the kernel's totals grew by, exact however
+//! seldom it is read -- so that the test's record says what it met all
+//! along (`crate::evidence`), and two runs of it on loaded machines are
+//! compared with their load beside them.
 
 use std::ffi::OsString;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use atomos_syscall_process::control_group::pressure::{self, Share, Stalls};
 
@@ -144,6 +153,165 @@ pub fn percent(share: Share) -> f64 {
     f64::from(share.hundredths()) / 100.0
 }
 
+/// How long some task waited for each of the three between two readings:
+/// what the kernel's totals grew by, none where either reading has none or
+/// the later is below the earlier -- the group read anew.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Waited {
+    /// For a processor.
+    pub processors: Option<Duration>,
+    /// For the disks.
+    pub disks: Option<Duration>,
+    /// For memory.
+    pub memory: Option<Duration>,
+}
+
+impl Waited {
+    /// What the totals of `later` grew by since those of `earlier`.
+    fn between(earlier: [Option<&Stalls>; 3], later: [Option<&Stalls>; 3]) -> Self {
+        let grew = |index: usize| {
+            let (earlier, later) = (earlier[index]?, later[index]?);
+            later.total.checked_sub(earlier.total)
+        };
+        Self {
+            processors: grew(0),
+            disks: grew(1),
+            memory: grew(2),
+        }
+    }
+}
+
+/// The load between two readings: how long the host's tasks waited, and in
+/// a run the test and its machines, and what ran beside it at the later.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Between {
+    /// The host's tasks.
+    pub host: Waited,
+    /// The test and its machines, where it ran in a run.
+    pub own: Option<Waited>,
+    /// The run's other tests running, and their builds, where it ran in one.
+    pub beside: Option<(usize, usize)>,
+}
+
+impl Contention {
+    /// The load between `earlier`, a reading before this one, and this.
+    #[must_use]
+    pub fn since(&self, earlier: &Self) -> Between {
+        Between {
+            host: Waited::between(
+                [
+                    earlier.processors.as_ref(),
+                    earlier.disks.as_ref(),
+                    earlier.memory.as_ref(),
+                ],
+                [
+                    self.processors.as_ref(),
+                    self.disks.as_ref(),
+                    self.memory.as_ref(),
+                ],
+            ),
+            own: earlier
+                .beside
+                .as_ref()
+                .zip(self.beside.as_ref())
+                .map(|(before, now)| {
+                    Waited::between(
+                        [
+                            before.processors.as_ref(),
+                            before.disks.as_ref(),
+                            before.memory.as_ref(),
+                        ],
+                        [
+                            now.processors.as_ref(),
+                            now.disks.as_ref(),
+                            now.memory.as_ref(),
+                        ],
+                    )
+                }),
+            beside: self
+                .beside
+                .as_ref()
+                .map(|beside| (beside.tests, beside.builds)),
+        }
+    }
+}
+
+/// The load read on a thread of its own, every so often while a test runs,
+/// and once more as it ends: each reading's [`Between`] since the one before
+/// handed on as it is read, so that what a test met is known over its whole
+/// span -- and up to its last reading where it hangs and is stopped.
+#[derive(Debug)]
+pub struct Sampled {
+    /// What ends the readings, dropped.
+    stop: Option<std::sync::mpsc::Sender<()>>,
+    /// The thread that reads.
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Sampled {
+    /// The load read by `read` -- [`Contention::now`], or a test's own --
+    /// now and then every `every` until [`Self::end`], each reading handed
+    /// to `said` with the moment `clock` says it was taken at: the first
+    /// reading is the start the next one is said against, and nothing is
+    /// said of it alone.
+    ///
+    /// # Errors
+    ///
+    /// The thread cannot be started.
+    pub fn start<R, C, S>(
+        every: Duration,
+        mut read: R,
+        clock: C,
+        mut said: S,
+    ) -> Result<Self, std::io::Error>
+    where
+        R: FnMut() -> Contention + Send + 'static,
+        C: Fn() -> std::time::Instant + Send + 'static,
+        S: FnMut(std::time::Instant, &Between) + Send + 'static,
+    {
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let thread = std::thread::Builder::new()
+            .name("the load read".to_owned())
+            .spawn(move || {
+                let mut before = read();
+                loop {
+                    // A wait with its end: the interval, or the end of the
+                    // test, which drops the sender.
+                    let last = !matches!(
+                        stopped.recv_timeout(every),
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+                    );
+                    let now = read();
+                    said(clock(), &now.since(&before));
+                    before = now;
+                    if last {
+                        return;
+                    }
+                }
+            })?;
+        Ok(Self {
+            stop: Some(stop),
+            thread: Some(thread),
+        })
+    }
+
+    /// The readings ended: one last one said, and the thread gone -- where
+    /// they were not ended before; dropped, they end so too.
+    pub fn end(&mut self) {
+        drop(self.stop.take());
+        if let Some(thread) = self.thread.take() {
+            // A reading that panicked said nothing more; the test goes on.
+            let _ = thread.join();
+        }
+    }
+}
+
+impl Drop for Sampled {
+    fn drop(&mut self) {
+        self.end();
+    }
+}
+
 /// A pressure said -- its shares of the last ten and sixty seconds --, or
 /// that it could not be read.
 fn said(pressure: Option<&Stalls>) -> String {
@@ -200,6 +368,11 @@ mod tests {
     /// A pressure file as the kernel writes one.
     const PRESSED: &str = "some avg10=72.40 avg60=65.00 avg300=20.00 total=123456\n\
                            full avg10=10.00 avg60=9.00 avg300=1.00 total=4567\n";
+
+    /// `count` microseconds: what a pressure's total grows by.
+    fn micros(count: u64) -> super::Duration {
+        super::Duration::from_micros(count)
+    }
 
     #[test]
     fn a_group_is_named_by_its_variable_and_none_by_an_empty_one() {
@@ -331,6 +504,124 @@ mod tests {
                 builds: 0,
             })
         );
+    }
+
+    /// Verifies: REQ-CI-6103. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_load_between_two_readings_is_what_the_kernel_s_totals_grew_by() {
+        // Partition of a reading: a total of each side read, one side
+        // unread, a total that went down (the group read anew), outside a
+        // run and in one.
+        let pressure = |total: u64| Stalls {
+            total: micros(total),
+            ..Stalls::default()
+        };
+        let beside = |processors: Option<u64>, tests: usize| Beside {
+            processors: processors.map(pressure),
+            disks: Some(pressure(10)),
+            memory: None,
+            tests,
+            builds: 2,
+        };
+        let earlier = Contention {
+            processors: Some(pressure(1_000)),
+            disks: Some(pressure(500)),
+            memory: None,
+            beside: Some(beside(Some(40), 3)),
+        };
+        let later = Contention {
+            processors: Some(pressure(4_500)),
+            disks: Some(pressure(400)),
+            memory: Some(pressure(9)),
+            beside: Some(beside(Some(100), 5)),
+        };
+        assert_eq!(
+            later.since(&earlier),
+            super::Between {
+                host: super::Waited {
+                    processors: Some(micros(3_500)),
+                    disks: None,
+                    memory: None,
+                },
+                own: Some(super::Waited {
+                    processors: Some(micros(60)),
+                    disks: Some(super::Duration::ZERO),
+                    memory: None,
+                }),
+                beside: Some((5, 2)),
+            }
+        );
+        let outside = Contention {
+            beside: None,
+            ..later.clone()
+        };
+        assert_eq!(outside.since(&earlier).own, None);
+        assert_eq!(outside.since(&earlier).beside, None);
+        assert_eq!(later.since(&outside).own, None, "no earlier reading of it");
+    }
+
+    /// Verifies: REQ-CI-6103. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn the_load_is_read_until_its_end_and_once_more_as_it_ends() {
+        // Transitions: started (a reading taken, nothing said), each
+        // interval (a reading said against the one before), ended (one last
+        // reading said, the thread gone); and a sampler dropped unended
+        // ends the same way. An interval of nought reads as often as it
+        // can, so that the readings come without a clock's bet.
+        let read = |counted: std::sync::Arc<std::sync::atomic::AtomicU64>| {
+            move || {
+                let total = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                Contention {
+                    processors: Some(Stalls {
+                        total: micros(total * 10),
+                        ..Stalls::default()
+                    }),
+                    disks: None,
+                    memory: None,
+                    beside: None,
+                }
+            }
+        };
+        let counted = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let (said, heard) = std::sync::mpsc::channel();
+        let mut sampled = super::Sampled::start(
+            super::Duration::ZERO,
+            read(std::sync::Arc::clone(&counted)),
+            std::time::Instant::now,
+            move |_, between: &super::Between| {
+                let _ = said.send(between.host.processors);
+            },
+        )
+        .expect("started");
+        let first = heard
+            .recv_timeout(crate::timeout::Timeout::Answer.duration())
+            .expect("a reading said at its interval");
+        assert_eq!(first, Some(micros(10)));
+        sampled.end();
+        let readings = counted.load(std::sync::atomic::Ordering::SeqCst);
+        let said: Vec<_> = heard.try_iter().collect();
+        assert_eq!(
+            u64::try_from(said.len()).expect("a count") + 2,
+            readings,
+            "every reading but the first said, and nothing after the end"
+        );
+        assert!(said.iter().all(|waited| *waited == Some(micros(10))));
+
+        // An interval that never comes: the end alone says the one reading.
+        let counted = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let (said, heard) = std::sync::mpsc::channel();
+        let sampled = super::Sampled::start(
+            super::Duration::MAX,
+            read(std::sync::Arc::clone(&counted)),
+            std::time::Instant::now,
+            move |_, between: &super::Between| {
+                let _ = said.send(between.host.processors);
+            },
+        )
+        .expect("started");
+        drop(sampled);
+        assert_eq!(counted.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(heard.try_iter().collect::<Vec<_>>(), [Some(micros(10))]);
     }
 
     #[test]

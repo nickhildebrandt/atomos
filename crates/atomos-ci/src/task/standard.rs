@@ -91,6 +91,7 @@ pub const NOUNS: &[&str] = &[
     "part-times",
     "programs",
     "protocol",
+    "records",
     "release",
     "run",
     "rust-release",
