@@ -156,8 +156,10 @@ where GNOME has it.
     source files say so in their SPDX line, and `ATTRIBUTION.md` beside its
     manifest names the upstream project, the version ported, its authors and
     what was taken and left out.
-  - What atomos writes without deriving from GNOME stays Apache-2.0: the
-    kit, the harness and `atomos-gettext`.
+  - What atomos writes without deriving from GNOME stays outside the GPL's
+    boundary: the kit and the harness are Apache-2.0, and `atomos-gettext`,
+    a shared part, is `MIT OR Apache-2.0` (decision 0103, amended
+    2026-12-31).
   - An Apache-2.0 crate may depend on a GPL crate; every program that
     links it is conveyed under the GPL and declares so (CONTRIBUTING §11).
 

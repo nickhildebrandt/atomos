@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A message's placeholders filled, the way `printf(3)` fills the ones a
 //! GNOME program's messages carry -- so that a message taken over keeps its

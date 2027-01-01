@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! No refusal says what it read (CONTRIBUTING §6, rule C-SECRET-1;
 //! D-20261225-0413-6): a secret or a number seeded where a refusal follows

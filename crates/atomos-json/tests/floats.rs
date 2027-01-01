@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The float reader's parts as the crate's own reader reaches them: a
 //! number's text read by `atomos_json::from_str` as an `f64` and as an

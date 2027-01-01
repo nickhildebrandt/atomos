@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The pseudo-locale every window of the desktop is drawn in (the
 //! rulebook's R9.8): a catalogue made from an app's template in which every

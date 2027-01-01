@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Numbers as written (`Deserializer::numbers_as_written`, norms-r42-5 and
 //! the coordinator's ruling of 2026-12-31 23:2x, for jq's numbers, roadmap

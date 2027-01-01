@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Bytes written as hexadecimal digits, and read back: the one codec of
 //! atomos (decision 0053, as amended on 2026-12-27).

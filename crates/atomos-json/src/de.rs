@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `serde_json`: `src/de.rs`; changed for atomos, which reads a
 //! refusal's place in characters and keeps no stream of values.

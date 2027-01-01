@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The characters of RFC 3986's appendix A each component takes, and the
 //! one check of a component's text against them.

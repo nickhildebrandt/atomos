@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Every way a text is refused, by every reader: a value of another type
 //! than the one asked for, said with the kind of what was found and never

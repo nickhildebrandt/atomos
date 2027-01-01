@@ -14,6 +14,9 @@
 //! which is kept as JSON's escape of it, `\u00f3`, the same JSON text (the
 //! repository's text is ASCII, CONTRIBUTING §1): its served bytes' SHA-256
 //! is `c0bb4bf769ad88e815d04304631e96644e888291e2d6be9ddccb4c3a187e3afe`.
+//! The text those signatures are taken over, Firefox's canonical form of a
+//! changeset's records, is held to the cases of Firefox's own test of
+//! `CanonicalJSON` (MPL-2.0; the last test, which says whence they come).
 
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
@@ -737,6 +740,77 @@ fn a_record_is_kept_whole() {
         assert_eq!(
             Some(&Value::Object(record.members().clone())),
             original["changes"].get(index)
+        );
+    }
+}
+
+/// Verifies: REQ-SIGN-223. Technique: partition, differential. Oracle: reference.
+/// The text a changeset's signature is checked over is Firefox's canonical
+/// form of its records ([`atomos_json::canonical::to_ascii_string`]): each
+/// case of Firefox's own test of `CanonicalJSON` whose values are the
+/// form's is written as the test asserts
+/// (`toolkit/modules/tests/xpcshell/test_CanonicalJSON.js`, mozilla-central
+/// 652e50498933 of 2026-12-27, MPL-2.0: each case's input and the output
+/// asserted there, written below; moved here from atomos-json's tests on
+/// 2026-12-31, by the coordinator's ruling, to the crate whose signatures
+/// are taken over the form).
+#[test]
+fn firefox_s_cases_are_written_as_its_test_asserts() {
+    let cases = [
+        (json!(["one", "two", "three"]), r#"["one","two","three"]"#),
+        (
+            json!([{"b": ["two", "three"], "a": ["zero", "one"]}]),
+            r#"[{"a":["zero","one"],"b":["two","three"]}]"#,
+        ),
+        (
+            json!([{"b": {"d": "d", "c": "c"}, "a": {"b": "b", "a": "a"}}]),
+            r#"[{"a":{"a":"a","b":"b"},"b":{"c":"c","d":"d"}}]"#,
+        ),
+        (json!([{"key": "\u{2713}"}]), r#"[{"key":"\u2713"}]"#),
+        (json!([{"key": "\u{e9}"}]), r#"[{"key":"\u00e9"}]"#),
+        (json!([{"\u{e9}": "check"}]), r#"[{"\u00e9":"check"}]"#),
+        (
+            json!([
+                {"foo": "bar", "last_modified": "12345", "id": "1"},
+                {"bar": "baz", "last_modified": "45678", "id": "2"}
+            ]),
+            r#"[{"foo":"bar","id":"1","last_modified":"12345"},{"bar":"baz","id":"2","last_modified":"45678"}]"#,
+        ),
+        (json!({}), "{}"),
+        (json!([]), "[]"),
+        (json!(""), r#""""#),
+        (json!("This\\and this"), r#""This\\and this""#),
+        (json!(0), "0"),
+        (
+            json!([{
+                "a": {
+                    "b": "b",
+                    "a": "a",
+                    "c": {
+                        "b": "b",
+                        "a": "a",
+                        "c": ["b", "a", "c"],
+                        "d": {"b": "b", "a": "a"},
+                        "id": "1",
+                        "e": 1,
+                        "f": [2, 3, 1],
+                        "g": {"2": 2, "3": 3, "1": {"b": "b", "a": "a", "c": "c"}}
+                    }
+                },
+                "id": "1"
+            }]),
+            concat!(
+                r#"[{"a":{"a":"a","b":"b","c":{"a":"a","b":"b","c":["b","a","c"],"#,
+                r#""d":{"a":"a","b":"b"},"e":1,"f":[2,3,1],"g":{"#,
+                r#""1":{"a":"a","b":"b","c":"c"},"2":2,"3":3},"id":"1"}},"id":"1"}]"#
+            ),
+        ),
+    ];
+    for (value, text) in cases {
+        assert_eq!(
+            atomos_json::canonical::to_ascii_string(&value).expect("canonical"),
+            text,
+            "{value}"
         );
     }
 }

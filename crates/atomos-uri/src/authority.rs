@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An authority (RFC 3986 section 3.2), `[ userinfo "@" ] host [ ":" port
 //! ]`, read once for every reader of an address: a reference's, an HTTP

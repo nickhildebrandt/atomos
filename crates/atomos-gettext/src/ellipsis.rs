@@ -1,11 +1,11 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A text's trailing ellipsis: found, and dropped from a message's
 //! identifier and from every translation, so that a translation survives a
 //! port that drops it.
 //!
 //! An upstream button that opens a dialog says so with an ellipsis
-//! (`Add A_larm…`). The atomos Desktop's commands -- a button, a menu's
+//! (`Add Pr_inter…`). The atomos Desktop's commands -- a button, a menu's
 //! entry, a dialog's response, a shortcut's name -- carry none (the owner's
 //! rules of 2026-12-22, the rulebook R23.6), so the port's message is a new
 //! one, and a catalogue merged by context and identifier alone would leave
@@ -216,9 +216,9 @@ mod tests {
     fn every_form_is_dropped_with_the_space_before_it() {
         for form in FORMS {
             for space in SPACES {
-                let text = format!("Add A_larm{space}{form}");
+                let text = format!("Add Pr_inter{space}{form}");
                 assert!(ends_in_ellipsis(&text), "{text:?}");
-                assert_eq!(without_ellipsis(&text), "Add A_larm", "{text:?}");
+                assert_eq!(without_ellipsis(&text), "Add Pr_inter", "{text:?}");
             }
         }
     }
@@ -226,31 +226,40 @@ mod tests {
     #[test]
     fn translations_lose_their_ellipsis_and_keep_their_mnemonic() {
         let rows = [
-            ("Wecker hinzu_f\u{fc}gen …", "Wecker hinzu_f\u{fc}gen"),
-            ("Ajouter une _alarme\u{202f}…", "Ajouter une _alarme"),
             (
-                "\u{30a2}\u{30e9}\u{30fc}\u{30e0}\u{3092}\u{8ffd}\u{52a0}(_L)…",
-                "\u{30a2}\u{30e9}\u{30fc}\u{30e0}\u{3092}\u{8ffd}\u{52a0}(_L)",
+                "Drucker hinzu_f\u{fc}gen \u{2026}",
+                "Drucker hinzu_f\u{fc}gen",
             ),
             (
-                "\u{6dfb}\u{52a0}\u{95f9}\u{949f}(_L)……",
-                "\u{6dfb}\u{52a0}\u{95f9}\u{949f}(_L)",
+                "Ajouter une _imprimante\u{202f}\u{2026}",
+                "Ajouter une _imprimante",
             ),
             (
-                "\u{6dfb}\u{52a0}\u{4e16}\u{754c}\u{65f6}\u{949f}(_A)⋯",
-                "\u{6dfb}\u{52a0}\u{4e16}\u{754c}\u{65f6}\u{949f}(_A)",
+                "\u{30d7}\u{30ea}\u{30f3}\u{30bf}\u{30fc}\u{3092}\u{8ffd}\u{52a0}(_I)…",
+                "\u{30d7}\u{30ea}\u{30f3}\u{30bf}\u{30fc}\u{3092}\u{8ffd}\u{52a0}(_I)",
             ),
-            ("Weltuhr _hinzuf\u{fc}gen … …", "Weltuhr _hinzuf\u{fc}gen"),
+            (
+                "\u{6dfb}\u{52a0}\u{6253}\u{5370}\u{673a}(_I)……",
+                "\u{6dfb}\u{52a0}\u{6253}\u{5370}\u{673a}(_I)",
+            ),
+            (
+                "\u{6dfb}\u{52a0}\u{4f4d}\u{7f6e}(_A)⋯",
+                "\u{6dfb}\u{52a0}\u{4f4d}\u{7f6e}(_A)",
+            ),
+            (
+                "Ort _hinzuf\u{fc}gen \u{2026} \u{2026}",
+                "Ort _hinzuf\u{fc}gen",
+            ),
             ("Wait....", "Wait."),
             ("\u{8ffd}\u{52a0}．．．", "\u{8ffd}\u{52a0}"),
             // A mnemonic written apart after the label keeps its place.
             (
-                "\u{30a2}\u{30e9}\u{30fc}\u{30e0}\u{3092}\u{8ffd}\u{52a0}…(_L)",
-                "\u{30a2}\u{30e9}\u{30fc}\u{30e0}\u{3092}\u{8ffd}\u{52a0}(_L)",
+                "\u{30d7}\u{30ea}\u{30f3}\u{30bf}\u{30fc}\u{3092}\u{8ffd}\u{52a0}…(_I)",
+                "\u{30d7}\u{30ea}\u{30f3}\u{30bf}\u{30fc}\u{3092}\u{8ffd}\u{52a0}(_I)",
             ),
             (
-                "\u{6dfb}\u{52a0}\u{95f9}\u{949f}……（_L）",
-                "\u{6dfb}\u{52a0}\u{95f9}\u{949f}（_L）",
+                "\u{6dfb}\u{52a0}\u{6253}\u{5370}\u{673a}……（_I）",
+                "\u{6dfb}\u{52a0}\u{6253}\u{5370}\u{673a}（_I）",
             ),
             ("Add … (_A)", "Add (_A)"),
             ("Add…(_A)…", "Add(_A)"),
@@ -266,7 +275,7 @@ mod tests {
         for text in [
             "",
             "_Start",
-            "Add Alarm ",
+            "Add Printer ",
             "… in the middle",
             "two..",
             "Done.",
@@ -322,23 +331,27 @@ mod tests {
         let catalogue = Catalogue {
             entries: vec![
                 entry(None, "", &["Language: de\n"]),
-                entry(None, "Add A_larm…", &["Wecker hinzu_f\u{fc}gen …"]),
                 entry(
-                    Some("world"),
-                    "_Add World Clock…",
-                    &["Weltuhr _hinzuf\u{fc}gen …"],
+                    None,
+                    "Add Pr_inter\u{2026}",
+                    &["Drucker hinzu_f\u{fc}gen \u{2026}"],
+                ),
+                entry(
+                    Some("places"),
+                    "_Add Location\u{2026}",
+                    &["Ort _hinzuf\u{fc}gen \u{2026}"],
                 ),
             ],
         };
-        let wanted = entry(None, "Add A_larm", &[""]);
+        let wanted = entry(None, "Add Pr_inter", &[""]);
         assert_eq!(
             catalogue.translations_without_ellipsis(&wanted),
-            Some(vec![String::from("Wecker hinzu_f\u{fc}gen")])
+            Some(vec![String::from("Drucker hinzu_f\u{fc}gen")])
         );
-        let in_context = entry(Some("world"), "_Add World Clock", &[""]);
+        let in_context = entry(Some("places"), "_Add Location", &[""]);
         assert_eq!(
             catalogue.translations_without_ellipsis(&in_context),
-            Some(vec![String::from("Weltuhr _hinzuf\u{fc}gen")])
+            Some(vec![String::from("Ort _hinzuf\u{fc}gen")])
         );
     }
 

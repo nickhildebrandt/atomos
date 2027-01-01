@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The runtime part of the one catalogue (roadmap M7.18, [decision
 //! 0302](../../../../docs/decisions/0302-what-a-machine-says-of-itself.md),

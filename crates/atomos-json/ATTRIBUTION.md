@@ -30,22 +30,73 @@ rust-lexical for serde_json.
 
 ## Licence
 
-serde_json is licensed MIT OR Apache-2.0, as its manifest says; atomos takes
-it under Apache-2.0, atomos's own licence, whose text is the repository's
-`LICENSE` (and `LICENSES/Apache-2.0.txt`), the same text as serde_json's
-`LICENSE-APACHE` in that release. serde_json ships no `NOTICE` file. One of
-its source files carries a copyright notice, `src/lexical/mod.rs`, whose
-words are, word for word:
+**This crate is offered under the MIT licence or the Apache License,
+Version 2.0, at the recipient's option** (`MIT OR Apache-2.0`; the texts
+are `LICENSES/MIT.txt` and `LICENSES/Apache-2.0.txt`): it is a shared part
+the atomos Shell links -- its test kit, conveyed under GPL-2.0-only, reads
+cargo's messages by it (the coordinator's ruling 4 of 2026-12-30) -- and
+the GPL, version 2, takes in MIT, not Apache-2.0 (the owner's decision
+D-20261230-0011-4; CONTRIBUTING §11, "A shared part offered under MIT as
+well"). Before the offer, every file's origin was read, file by file
+(D-20261230-0011-3): the code is serde_json's, as below, and atomos's own;
+the test data is atomos's own -- the examples of RFC 8785's rules in
+`tests/canonical.rs` included, written for atomos with its own names and
+strings -- and JSONTestSuite's and
+canonicaljson-rs's, each under MIT with its `LICENSE` beside it in
+`tests/fixtures/` -- "Copyright (c) 2016 Nicolas Seriot" and "Copyright (c)
+2020 Mozilla Services", each with the MIT permission notice, which travel
+with the data; canonicaljson-rs's example is its test suite's
+`search-config-v2.json`. The reference outputs of RFC 8785's reference
+implementations (Apache-2.0), the RFC's own examples, and the cases of
+Firefox's test of `CanonicalJSON` (MPL-2.0), which its tests held before,
+are not in it (the coordinator, 2026-12-31 and 2027-01-01): atomos's own
+examples of the same rules took the place of the first two, and the third
+are held where the content signatures are checked, in `atomos-feeds`.
+
+serde_json is licensed MIT OR Apache-2.0, as its manifest says, and atomos
+takes it under both. Its `LICENSE-APACHE` in that release is the text of
+the repository's `LICENSE` (and `LICENSES/Apache-2.0.txt`); serde_json
+ships no `NOTICE` file. Its `LICENSE-MIT` names no holder; its permission
+notice is, word for word:
+
+    Permission is hereby granted, free of charge, to any
+    person obtaining a copy of this software and associated
+    documentation files (the "Software"), to deal in the
+    Software without restriction, including without
+    limitation the rights to use, copy, modify, merge,
+    publish, distribute, sublicense, and/or sell copies of
+    the Software, and to permit persons to whom the Software
+    is furnished to do so, subject to the following
+    conditions:
+
+    The above copyright notice and this permission notice
+    shall be included in all copies or substantial portions
+    of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+    ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+    TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+    PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+    SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+    CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+    OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+    IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+One of its source files carries a copyright notice, `src/lexical/mod.rs`,
+whose words are, word for word:
 
     Dual licensed as MIT and Apache 2.0 just like the rest of serde_json, but
     copyright Alexander Huszagh.
 
-Section 4(c) of the licence asks that notice to be retained, as it is here;
-no other file carries one. Its authors, as its manifest names them: Erick
-Tryzelaar and David Tolnay; `src/lexical`'s, as that notice names him:
-Alexander Huszagh. Section 4(b) asks every changed file to say that it was
-changed: every source file taken from serde_json says so in the first
-paragraph of its documentation, naming the files it follows.
+Both licences ask that notice to be kept, as it is here; no other file
+carries one. Its authors, as its manifest names them: Erick Tryzelaar and
+David Tolnay; `src/lexical`'s, as that notice names him: Alexander
+Huszagh. Section 4(b) of the Apache License asks every changed file to say
+that it was changed: every source file taken from serde_json says so in
+the first paragraph of its documentation, naming the files it follows.
+
+    Copyright (c) The atomos authors
 
 ## What atomos changed
 

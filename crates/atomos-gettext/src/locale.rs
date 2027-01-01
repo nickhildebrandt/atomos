@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Where the C library looks a locale's catalogue up: the directories under
 //! `/usr/share/locale` it tries, in its order (`_nl_find_domain`,
