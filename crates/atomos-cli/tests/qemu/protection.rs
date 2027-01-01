@@ -48,6 +48,11 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
     );
     // One workspace for the test, a directory of it for each topology.
     let whole = workspace();
+    // A topology that did not hold is said at the end with every other
+    // that did not, rather than ending the run at the first: each topology's
+    // run of `atomos test` has ended, its machines with it, before the next
+    // starts, so a red leaves nothing standing for the next to meet.
+    let mut reds: Vec<(&str, String)> = Vec::new();
     for topology in TOPOLOGIES {
         let Built::Booted(fixture) = topology.built else {
             continue;
@@ -116,12 +121,25 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
             ],
             &[PASSPHRASE],
         );
-        assert!(
-            passed && said.contains("Test passed"),
-            "{}: the claims did not all hold:\n{said}",
-            topology.name
-        );
+        if !(passed && said.contains("Test passed")) {
+            reds.push((topology.name, said));
+        }
     }
+    assert!(reds.is_empty(), "{}", reds_said(&reds));
+}
+
+/// What the topologies that did not hold said, each under its name, after
+/// how many they were: every red of the matrix's run at its end.
+fn reds_said(reds: &[(&str, String)]) -> String {
+    let each: Vec<String> = reds
+        .iter()
+        .map(|(name, said)| format!("{name}: the claims did not all hold:\n{said}"))
+        .collect();
+    format!(
+        "{} of the matrix's booted topologies did not hold:\n\n{}",
+        reds.len(),
+        each.join("\n\n")
+    )
 }
 
 #[test]
@@ -348,4 +366,38 @@ fn a_router_s_protections_refuse_a_stop_by_hand_hold_through_it_and_stop_at_its_
         .and(prober()),
     );
     crate::acceptance::protections::kept_on_while_it_runs(&workspace());
+}
+
+#[cfg(test)]
+mod tests {
+    //! What the matrix's run says of its reds, judged without a machine.
+
+    use super::reds_said;
+
+    /// Technique: boundary -- two topologies that did not hold, each with
+    /// its own words. Oracle: the coordinator's ruling of 2027-01-01 (the
+    /// matrix goes on after a red topology and says every red at its end).
+    #[test]
+    fn every_topology_that_did_not_hold_is_said_at_the_end() {
+        let said = reds_said(&[
+            (
+                "a machine on a network it joins",
+                "✗ dns:nothing_in_the_clear".to_owned(),
+            ),
+            (
+                "the router as the only switch",
+                "✗ firewall:limit/ssh".to_owned(),
+            ),
+        ]);
+        assert!(
+            said.starts_with("2 of the matrix's booted topologies"),
+            "{said}"
+        );
+        for part in [
+            "a machine on a network it joins: the claims did not all hold:\n✗ dns:nothing_in_the_clear",
+            "the router as the only switch: the claims did not all hold:\n✗ firewall:limit/ssh",
+        ] {
+            assert!(said.contains(part), "{part}\nin {said}");
+        }
+    }
 }
