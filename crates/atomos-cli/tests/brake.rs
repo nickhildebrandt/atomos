@@ -2,13 +2,15 @@
 
 //! `atomos approve` and `atomos brake show` from the outside (decision
 //! 0097): an approval names every act it covers, as the machine counts it
-//! against the version before, and is shown before it is signed; a project
-//! of one administrator admits a second only with the recovery key; one of
-//! several approves by four eyes, the same key never twice; a release held
-//! back is published once its approval is complete; what the project
-//! recorded is shown, its alerts first in every run; and acts past a limit
-//! are confirmed by one owner with a reason (`atomos admin confirm
-//! --statement`).
+//! against the version before, and is shown before it is signed; a release
+//! that takes a machine from one administrator to two -- of a project that
+//! writes its plane, as one without has one -- is approved only with the
+//! recovery key; one of several -- a project with a plane, as
+//! one without has one administrator (D-20261229-2152-16) -- approves by
+//! four eyes, the same key never twice; a release held back is published
+//! once its approval is complete; what the project recorded is shown, its
+//! alerts first in every run; and acts past a limit are confirmed by one
+//! owner with a reason (`atomos admin confirm --statement`).
 
 #[expect(
     dead_code,
@@ -120,8 +122,10 @@ fn recovery_of(at: &Path) -> PublicKey {
 }
 
 /// `anna` admitted to the project in `at` by `ada`, her key in `at`: the
-/// key's file.
+/// key's file. The project writes its plane first, as one without has one
+/// administrator (D-20261229-2152-16).
 fn anna_admitted(at: &Path) -> std::path::PathBuf {
+    common::founding::plane_on_its_machine(at);
     let anna = at.join("anna/id_atomos");
     let (ok, said) = run_as(
         at,
@@ -209,7 +213,12 @@ fn approval_beside(directory: &Path, statement: [u8; 32]) -> atomos_brake::appro
 
 /// A project of ada, with its recovery key, and under its `published` a
 /// release by ada that adds bert, the version before kept beside it: the
-/// directory, the project's name and the release's statement.
+/// directory, the project's name and the release's statement. The
+/// manifests are made by hand, as a machine reads them, and not by atomos:
+/// the project's file has no plane, and atomos builds no release of two
+/// administrators of a project without one (D-20261229-2152-16) -- only one
+/// that writes its plane steps from one to two, which the machine's brake
+/// judges alike.
 fn bert_released() -> (Workspace, String, [u8; 32]) {
     let (at, name) = project_of_ada("recovery");
     let ada = opened(&common::administrator_key(&at));
@@ -614,8 +623,10 @@ fn confirming(at: &Path, key: &Path, arguments: &[&str]) -> (bool, String) {
 }
 
 /// `erin` admitted to the project in `at` by `ada` with a right narrower
-/// than `full`, her key in `at`: the key's file.
+/// than `full`, her key in `at`: the key's file. The project writes its
+/// plane first, as one without has one administrator (D-20261229-2152-16).
 fn erin_of_diagnostics(at: &Path) -> std::path::PathBuf {
+    common::founding::plane_on_its_machine(at);
     let erin = at.join("erin/id_atomos");
     common::asks(at, &erin, "erin", PHRASE);
     let fingerprint = opened(&erin).public().expect("public").fingerprint();

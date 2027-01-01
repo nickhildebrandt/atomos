@@ -59,10 +59,10 @@ fn field(stopped: &atomos_config::warnings::Stopped) -> &str {
 
 #[test]
 fn a_machine_that_takes_updates_carries_the_project_s_limits_and_says_them() {
-    let two = administrators(&["ada", "bert"]);
+    let one = administrators(&["ada"]);
     let config = gw_read(
         &format!(
-            "{two}brake:\n  administrator_grants: [2/h, 4/d]\n  project:\n    \
+            "{one}brake:\n  administrator_grants: [2/h, 4/d]\n  project:\n    \
              deletions: [3/h]\n"
         ),
         false,
@@ -98,7 +98,7 @@ fn a_machine_that_takes_updates_carries_the_project_s_limits_and_says_them() {
     );
     assert!(decided.because.contains("the project's brake block"));
     // No block: atomos's defaults, said as such.
-    let config = gw_read(&two, false);
+    let config = gw_read(&one, false);
     assert_eq!(
         config.published.as_ref().expect("it takes updates").brake,
         Limits::default()
@@ -137,8 +137,8 @@ fn a_brake_block_that_does_not_read_refuses_the_project_at_its_line() {
 
 #[test]
 fn a_limit_raised_above_its_default_weakens_every_machine_until_acknowledged() {
-    let two = administrators(&["ada", "bert"]);
-    let raised = format!("{two}brake:\n  device_admissions: [500/h, 1000/d]\n");
+    let one = administrators(&["ada"]);
+    let raised = format!("{one}brake:\n  device_admissions: [500/h, 1000/d]\n");
     let refused = holding(&gw_read(&raised, false)).expect("refused");
     assert_eq!(field(&refused), "brake.device_admissions");
     assert_eq!(refused.warning.id(), "brake-raised");
@@ -191,7 +191,7 @@ fn a_limit_raised_above_its_default_weakens_every_machine_until_acknowledged() {
             .is_some_and(|because| because.contains("tablet"))
     }));
     // Lowered, nothing is said.
-    let lowered = format!("{two}brake:\n  device_admissions: [5/h, 10/d]\n");
+    let lowered = format!("{one}brake:\n  device_admissions: [5/h, 10/d]\n");
     let config = gw_read(&lowered, false);
     assert!(
         atomos_config::caveats::derive(&config)

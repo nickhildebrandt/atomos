@@ -592,16 +592,17 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   for the whole project -- the recovery key aside, which brings back an owner, not \
                   a colleague.\n\nFor a household that is a fair trade; for a large organisation, \
                   whose work stops with its machines, it is a single point of failure.",
-        remedy: "A second person makes their key, `atomos admin init <name> --mail <address>`, and \
-                 an owner admits them as a second owner, `atomos admin add <name> --right full`, \
-                 with the recovery key's signature, which the step from one owner to two still \
-                 asks of a machine's brake and of the admission register until the owner's \
-                 decision is built there (D-20261227-1912; roadmap M18.57): they are an owner once \
-                 the admission is signed (D-20261228-0305-4). A project needs no Management Plane \
-                 for that: who is an administrator follows the project's groups, from Identity \
-                 where the plane runs it and from the project's file without it, several either \
-                 way (D-20261227-1526-31). Where the project has one person who can administer it, \
-                 acknowledge the warning once, in the project's `acknowledge`, with the \
+        remedy: "A project without a Management Plane has one administrator (the owner, \
+                 D-20261225-0852 and D-20261229-2152-16): a second owner is a plane's. The project \
+                 writes its `plane`, whose atomos Identity admits several administrators, and the \
+                 finding's text says so where the project has none. With a plane, a second person \
+                 makes their key, `atomos admin init <name> --mail <address>`, and an owner admits \
+                 them as a second owner, `atomos admin add <name> --right full`, with the recovery \
+                 key's signature, which the step from one owner to two still asks of a machine's \
+                 brake until the owner's decision is built there (D-20261227-1912; roadmap \
+                 M18.57): they are an owner once the admission is signed (D-20261228-0305-4). \
+                 Where the project has one person who can administer it, acknowledge the warning \
+                 once, in the project's `acknowledge`, with the \
                  reason:\n\n```yaml\nacknowledge:\n  - warning: \
                  sole-owner-at-organisation-scale\n    digest: \
                  7c3dd07a74e048e7f45e77a4df0053400e4c1e4a20ab9b0d8f0d43dd87bac652\n    because: \
@@ -624,10 +625,13 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                Administrators of narrower rights do not count. Said at the project's \
                `administrators` line, once in a run of `atomos validate` of the whole project, \
                naming the owners:\n\n```text\nwarning[too-many-owners]: 5 administrators hold \
-               `full` -- ada, bert, carl, dora, erin -- where at most 4 are asked ...\n```\n\nIts \
-               facts, which an acknowledgement's digest binds, are the owners by name: another \
-               owner, or one fewer, is another finding. Its own impact is medium, weighed against \
-               the project's tier in the risk matrix after NIST SP 800-30 Rev. 1 ([the \
+               `full` -- ada, bert, carl, dora, erin -- where at most 4 are asked ...\n```\n\nOnly \
+               a project with a Management Plane can raise it: one without has one administrator \
+               (the owner, D-20261225-0852 and D-20261229-2152-16), and `atomos validate` refuses \
+               a second person there before any finding is weighed.\n\nIts facts, which an \
+               acknowledgement's digest binds, are the owners by name: another owner, or one \
+               fewer, is another finding. Its own impact is medium, weighed against the project's \
+               tier in the risk matrix after NIST SP 800-30 Rev. 1 ([the \
                severity](README.md#severity)).",
         matters: "The owner decided that a few hold all rights, single rights are recommended for \
                   the rest, and atomos warns when that group grows large (the owner, voice, \
@@ -671,8 +675,10 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                owners:\n\n```text\nnote[every-administrator-an-owner]: all 3 administrators of the \
                project hold `full` -- ada, bert, carl: a single right is the better choice \
                ...\n```\n\nWhere there are more than four owners, \
-               [`too-many-owners`](too-many-owners.md) is said instead, as it asks the same.\n\nIt \
-               is never acknowledged: a hint.",
+               [`too-many-owners`](too-many-owners.md) is said instead, as it asks the same. A \
+               team is a plane's: a project without a Management Plane has one administrator (the \
+               owner, D-20261225-0852 and D-20261229-2152-16).\n\nIt is never acknowledged: a \
+               hint.",
         matters: "The owner decided that a small group holds all rights and that single rights are \
                   recommended for everyone else (the owner, voice, 2026-12-25 08:52). Two owners \
                   are the fewest a large project is held to \

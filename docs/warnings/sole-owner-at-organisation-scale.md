@@ -42,7 +42,7 @@ For a household that is a fair trade; for a large organisation, whose work stops
 
 ## What to do
 
-A second person makes their key, `atomos admin init <name> --mail <address>`, and an owner admits them as a second owner, `atomos admin add <name> --right full`, with the recovery key's signature, which the step from one owner to two still asks of a machine's brake and of the admission register until the owner's decision is built there (D-20261227-1912; roadmap M18.57): they are an owner once the admission is signed (D-20261228-0305-4). A project needs no Management Plane for that: who is an administrator follows the project's groups, from Identity where the plane runs it and from the project's file without it, several either way (D-20261227-1526-31). Where the project has one person who can administer it, acknowledge the warning once, in the project's `acknowledge`, with the reason:
+A project without a Management Plane has one administrator (the owner, D-20261225-0852 and D-20261229-2152-16): a second owner is a plane's. The project writes its `plane`, whose atomos Identity admits several administrators, and the finding's text says so where the project has none. With a plane, a second person makes their key, `atomos admin init <name> --mail <address>`, and an owner admits them as a second owner, `atomos admin add <name> --right full`, with the recovery key's signature, which the step from one owner to two still asks of a machine's brake until the owner's decision is built there (D-20261227-1912; roadmap M18.57): they are an owner once the admission is signed (D-20261228-0305-4). Where the project has one person who can administer it, acknowledge the warning once, in the project's `acknowledge`, with the reason:
 
 ```yaml
 acknowledge:
