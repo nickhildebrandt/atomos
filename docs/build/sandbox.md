@@ -407,17 +407,21 @@ sandbox carries a plan out through a second door on the same shape,
 warden -- and lays what the plan builds from where the plan names it:
 
 ```text
-  /                 the build environment, read-only
+  /                 the build environment, read-only; for a part of the
+                    line, laid over it its link inputs and theirs, each at
+                    the paths it was built for, with their programs and
+                    ELF files noexec
   /releases         the recipe's release and those beside it:
                     read-only and noexec, each by its file's name; a
                     kernel's configuration and module certificate by
                     their SHA-256
   /crates           the crates a cargo build compiles, unpacked as
                     cargo's directory source reads them: read-only
-  /inputs/<recipe>  each input's artefact, read-only; a link input noexec
+  /inputs/<recipe>  each run input's artefact, read-only, executable
   /opt/llvm         the official LLVM, read-only
   /sysroot          for an image's recipe, the toolchain's root it is
-                    compiled and linked against: read-only, noexec
+                    compiled and linked against: read-only, noexec, and
+                    laid over it the recipe's link inputs and theirs
   /tools /sysroot   a toolchain pass's places, as the pass before left them:
                     writable, read back
   /source /build /tmp                   writable, empty
@@ -429,11 +433,20 @@ A tree may also be laid *over* another rather than at a place of its own
 beside the tree laid at its place (the last, which is mounted over any
 other there), into the same directory -- so a proof's system, the
 toolchain's root with the recipes it proves laid over it as an image lays
-them under one `/usr`, is put together on disk and never as a copy of the
-root ([the recipes](recipes.md#the-proofs-of-the-libraries)).
+them under one `/usr`, and a recipe's root, the toolchain's root or a
+part's build environment with its link inputs and theirs laid over it
+([the recipes](recipes.md#its-inputs)), are put together on disk and never as a
+copy of the root ([the recipes](recipes.md#the-proofs-of-the-libraries)).
 A path two of them hold is refused, naming it, but where both hold a
-directory, which keeps the mode of the tree beneath; a tree laid over
-nothing is refused.
+directory, which keeps the mode of the tree beneath, or the same entry,
+which is one; a tree laid over nothing is refused. A tree laid over
+another with nothing of it run (`Access::OverLinked`, a `link` input's)
+has each of its files a program or the loader could take -- one with an
+execute bit, an ELF file -- mounted on itself `noexec` once the root is
+mounted, unless a tree laid there that runs, or the tree beneath, holds
+it too: its programs do not run and its libraries do not load
+(`mmap(2)`, `EPERM` for `PROT_EXEC` of a file on a `noexec` mount), as a
+place laid `noexec` whole.
 
 Each read-only tree is written to disk once and stands, by its tree's
 mark, for every plan of the sandbox that lays it as it is; one changed is

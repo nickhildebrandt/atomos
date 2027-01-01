@@ -2,7 +2,7 @@
 # SHA-256, and every link. Written by `cargo xtask sysroot update` from the
 # build facility's result; not edited by hand.
 component openzfs 2.4.5
-key 613bef59320cbe73791c54c9bc5dea129dbbe17de5413a73d60057be113c226f
+key 193fb70884d657b24582eec5e2682b05a5a961209c12d60b3b721ca803910fdf
 file usr/include/libspl/assert.h 0644 648fb31a94b350930c21b76d1d42832414af68d5103f85424b1ee3a1f8dd0afc
 file usr/include/libspl/atomic.h 0644 c7221fbb608c3783db16588de96d7daf75683c5b7d49861adc7e13d6c512fd4e
 file usr/include/libspl/libgen.h 0644 dc2765104fc5e1269a4b4291837b19cf94c9cb920be4784d1af77df55f7be562

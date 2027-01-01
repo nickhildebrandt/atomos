@@ -16,6 +16,7 @@ use atomos_engine::sandbox::{self, Access, Realisation, Realised};
 use atomos_engine::store::{Cache, RECIPES_SERVED_ONLY};
 use atomos_modulekit::facility::Made;
 use atomos_modulekit::rootfs::{Content, Entry, Mark, Rootfs};
+use atomos_recipe::input::Use;
 use atomos_recipe::key::{Environment, Issued};
 use atomos_recipe::outputs::Kind;
 use atomos_recipe::proof::Proof;
@@ -85,6 +86,7 @@ fn grounds<'a>(environment: &'a Rootfs, llvm: &'a Rootfs, pool: &'a Pool) -> Gro
         // the stand-in LLVM's, which no test reads.
         rust: Some(([4; 32], llvm)),
         llvm,
+        own_llvm: None,
         protocol: [5; 32],
         pool,
         module_certificate: Some(CertificateFile {
@@ -142,10 +144,16 @@ fn as_declared(recipe: &Recipe, salt: &str) -> Rootfs {
             }
         }
     }
+    // Each path left out a directory holding one file, as a build's
+    // directory left out holds what it installed: another recipe's output
+    // below it, or the same left out by another, lays that directory too.
     for left in &recipe.outputs.left_out {
         let path = left.path.to_string();
-        tree.put(&path, Entry::file(path.as_bytes().to_vec(), 0o644))
-            .expect("a file left out");
+        tree.put(
+            &format!("{path}/left-out"),
+            Entry::file(path.as_bytes().to_vec(), 0o644),
+        )
+        .expect("a file left out");
     }
     tree
 }
@@ -195,6 +203,12 @@ struct Builder<'a> {
     /// Each recipe every file of whose destination holds these bytes in
     /// place of its path and salt.
     made_as: BTreeMap<&'a str, Vec<u8>>,
+    /// A file a recipe's build makes a library that needs another, by the
+    /// recipe's name: the file, one it declares, and the library needed.
+    needing: BTreeMap<&'a str, (&'a str, &'a str)>,
+    /// A file a recipe's build makes beside what it declares, by the
+    /// recipe's name: its path and its bytes.
+    adding: BTreeMap<&'a str, (&'a str, &'a [u8])>,
     asked: Mutex<Vec<String>>,
     handed: Mutex<BTreeMap<String, Handed>>,
     /// How many plans it builds at once now, and the most it ever did.
@@ -235,6 +249,8 @@ impl<'a> Builder<'a> {
             effective: None,
             debug_linked: false,
             made_as: BTreeMap::new(),
+            needing: BTreeMap::new(),
+            adding: BTreeMap::new(),
             asked: Mutex::new(Vec::new()),
             handed: Mutex::new(BTreeMap::new()),
             at_once: Mutex::new((0, 0)),
@@ -311,6 +327,15 @@ impl<'a> Builder<'a> {
                     made.write(&path, bytes, 0o644).expect("a file");
                 }
             }
+            if let Some((file, library)) = self.needing.get(name) {
+                let mut library_of = atomos_testkit::elf::Builder::new();
+                library_of.named(1, library);
+                made.put(file, Entry::file(library_of.bytes(), 0o644))
+                    .expect("a library");
+            }
+            if let Some((path, bytes)) = self.adding.get(name) {
+                made.write(path, bytes, 0o644).expect("a file");
+            }
             made
         } else if let Some(proof) = name.strip_suffix(", compiled") {
             // A proof's programs: a tree of their own, the root's paths none of it.
@@ -363,7 +388,7 @@ impl<'a> Builder<'a> {
                     .map(|laid| (laid.path.to_owned(), laid.access))
                     .collect(),
                 root: (realisation.laid.iter())
-                    .filter(|laid| laid.path == "/" && laid.access == Access::Over)
+                    .filter(|laid| laid.path == "/" && laid.access.over())
                     .map(|laid| laid.tree)
                     .chain([realisation.root])
                     .flat_map(|tree| tree.entries().keys().cloned())
@@ -1397,18 +1422,29 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
         ["libc 0.2.172 d750af042f7ef4f724306de029d18836c26c1765a54a6a3f094cbd23a7267ffa"],
         "its one crate, by its pin"
     );
-    assert!(
-        curl.laid
-            .contains(&("/inputs/zstd".to_owned(), Access::Linked)),
-        "a linked input is laid not to be run: {:?}",
-        curl.laid
-    );
-    assert!(
-        !curl
-            .laid
-            .iter()
-            .any(|(path, access)| path == "/inputs/zstd" && *access == Access::Run),
-        "and only so"
+    // zstd's destination laid over the root curl is compiled against, the
+    // toolchain's, as it was built, nothing of it run; nothing over the
+    // build environment.
+    let zstd = (written.recipes.iter())
+        .find(|recipe| recipe.name.as_str() == "zstd")
+        .expect("zstd");
+    let rooted = &curl.trees[atomos_recipe::plan::ROOT];
+    for output in zstd.outputs.all() {
+        let path = output.path.to_string();
+        assert!(
+            rooted.contains(path.trim_start_matches('/')),
+            "{path} over curl's toolchain root"
+        );
+    }
+    assert_eq!(
+        (curl.laid.iter())
+            .filter(|(path, access)| path == atomos_recipe::plan::ROOT || access.over())
+            .collect::<Vec<_>>(),
+        [
+            &(atomos_recipe::plan::ROOT.to_owned(), Access::Linked),
+            &(atomos_recipe::plan::ROOT.to_owned(), Access::Over),
+        ],
+        "a linked input is laid over the toolchain's root, where nothing runs, and only so"
     );
 
     let mut passes = 0;
@@ -1850,6 +1886,9 @@ fn a_proof_s_system_refuses_a_path_laid_twice() {
     let directory = tempfile::tempdir().expect("a directory");
     let mut builder = Builder::new(&written.recipes);
     builder.passes_make = vec![("/usr/lib/libmpfr.so.6.2.2", b"the root's own")];
+    // Refused where the path is first laid twice: by the proof's system, or
+    // by the door of the one root of a build that links mpfr (MPFI, Giac),
+    // laying it over the toolchain's root -- whichever the run reaches first.
     match run_line(&written, &cache(directory.path()), &builder) {
         Err(Failure::Unmade {
             item: Item::Proof(name),
@@ -1858,6 +1897,16 @@ fn a_proof_s_system_refuses_a_path_laid_twice() {
             assert_eq!(name, "mpfr");
             assert!(
                 matches!(&*cause, Unmade::Overlaid { path, recipe }
+                    if path == "usr/lib/libmpfr.so.6.2.2" && recipe == "mpfr"),
+                "{cause:?}"
+            );
+        }
+        Err(Failure::Unmade {
+            item: Item::Recipe(name),
+            cause,
+        }) if name == "mpfi" || name == "giac" => {
+            assert!(
+                matches!(&*cause, Unmade::OverRoot { path, recipe }
                     if path == "usr/lib/libmpfr.so.6.2.2" && recipe == "mpfr"),
                 "{cause:?}"
             );
@@ -1873,6 +1922,10 @@ fn a_proof_s_system_refuses_a_path_laid_twice() {
     );
 }
 
+/// The libraries the test environment's compilers link with of their own
+/// runtime, as a Debian environment's Clang does its C++ library.
+const ENVIRONMENT_RUNTIME: &[&str] = &["libstdc++.so.6"];
+
 /// A part of the line, `names` and what they read, built on the test's
 /// grounds by `builder` with `compiler` as its compilers' identity, no
 /// release fetched.
@@ -1883,6 +1936,24 @@ fn part_of_the_line(
     cache: &Cache,
     builder: &Builder<'_>,
 ) -> Result<line::Built, Failure> {
+    part_with_runtime(
+        written,
+        (names, compiler),
+        cache,
+        builder,
+        ENVIRONMENT_RUNTIME,
+    )
+}
+
+/// [`part_of_the_line`], its environment's compilers linking with
+/// `runtime` of their own.
+fn part_with_runtime(
+    written: &Written,
+    (names, compiler): (&[&str], [u8; 32]),
+    cache: &Cache,
+    builder: &Builder<'_>,
+    runtime: &[&str],
+) -> Result<line::Built, Failure> {
     let (environment, llvm) = (Rootfs::new(), Rootfs::new());
     let tokens = tempfile::tempdir().expect("a directory");
     let pool = pool_in(tokens.path(), 16);
@@ -1892,6 +1963,8 @@ fn part_of_the_line(
         &line::Alone {
             environment: &environment,
             llvm: &llvm,
+            llvm_at: "usr/lib/llvm-19",
+            runtime,
             digests: Environment {
                 output: [1; 32],
                 description: [2; 32],
@@ -1948,6 +2021,27 @@ fn a_part_of_the_line_is_built_after_what_it_reads_without_the_toolchain() {
             .position(|title| title == name)
             .unwrap_or_else(|| panic!("{name} is built"))
     };
+    // What each recipe of the part reads, in turn, through `link` ways: its
+    // root holds the outputs of each, at the paths they were built for -- libvorbis's
+    // libogg in FFmpeg's, whose `.pc` FFmpeg's configure reads through
+    // `vorbis.pc`, and libdrm's headers in libva's.
+    let linked = |name: &str| -> Vec<String> {
+        (recipe(name).inputs.iter())
+            .filter(|input| input.used == Use::Link)
+            .map(|input| input.recipe.to_string())
+            .collect()
+    };
+    let reads = |name: &str| {
+        let mut read: Vec<String> = Vec::new();
+        let mut walk = linked(name);
+        while let Some(next) = walk.pop() {
+            if !read.contains(&next) {
+                walk.extend(linked(&next));
+                read.push(next);
+            }
+        }
+        read
+    };
     for name in &asked {
         for input in &recipe(name).inputs {
             assert!(
@@ -1955,17 +2049,31 @@ fn a_part_of_the_line_is_built_after_what_it_reads_without_the_toolchain() {
                 "{name} after {}",
                 input.recipe
             );
-            assert!(
-                (builder.handed_to(name).laid.iter())
-                    .any(|(path, _)| *path == format!("/inputs/{}", input.recipe)),
-                "{name} is laid {}",
-                input.recipe
-            );
         }
         assert!(
             !(builder.handed_to(name).laid.iter())
                 .any(|(path, _)| path == atomos_recipe::plan::ROOT),
             "{name} is built against its environment, laid no root"
+        );
+        laid_as_its_key_says(
+            &written.recipes,
+            name,
+            &builder.handed_to(name),
+            &reads(name),
+        );
+    }
+    assert!(reads("ffmpeg").contains(&"libogg".to_owned()));
+    assert!(
+        (recipe("dav1d").inputs.iter()).any(|input| input.used == Use::Run),
+        "a recipe of the part runs an input: the line's ninja"
+    );
+    for (name, path) in [
+        ("ffmpeg", "usr/lib/pkgconfig/ogg.pc"),
+        ("libva", "usr/include/libdrm"),
+    ] {
+        assert!(
+            builder.handed_to(name).root.contains(path),
+            "{name}: {path}"
         );
     }
     let mut names: Vec<String> = keys(&built).into_keys().collect();
@@ -1989,11 +2097,131 @@ fn a_part_of_the_line_is_built_after_what_it_reads_without_the_toolchain() {
     }
 }
 
+/// Whether `name`, among `recipes`, was laid as its key says: its one root,
+/// `handed`'s, holds the outputs of each recipe of its closure, `reads`;
+/// and each `run` input is laid at its own place, and no output of it, nor
+/// of any recipe it reads in turn, lies in that root but where the closure
+/// lays the same path (the coordinator's ruling of 2027-01-01 on
+/// oneinputroot's lay on cut 8).
+fn laid_as_its_key_says(recipes: &[Recipe], name: &str, handed: &Handed, reads: &[String]) {
+    let recipe = |name: &str| {
+        (recipes.iter())
+            .find(|recipe| recipe.name.as_str() == name)
+            .unwrap_or_else(|| panic!("{name} is a recipe"))
+    };
+    for read in reads {
+        for output in recipe(read).outputs.all() {
+            let path = output.path.to_string();
+            assert!(
+                handed.root.contains(path.trim_start_matches('/')),
+                "{name}'s root holds {read}'s {path}"
+            );
+        }
+    }
+    for input in (recipe(name).inputs.iter()).filter(|input| input.used == Use::Run) {
+        let place = format!("/inputs/{}", input.recipe);
+        assert!(
+            handed.laid.iter().any(|(path, _)| *path == place),
+            "{name} lays {place}"
+        );
+        // The run input and every recipe it reads in turn, by any way.
+        let mut ran = vec![input.recipe.to_string()];
+        let mut at = 0;
+        while let Some(next) = ran.get(at).cloned() {
+            for further in &recipe(&next).inputs {
+                if !ran.iter().any(|known| known == further.recipe.as_str()) {
+                    ran.push(further.recipe.to_string());
+                }
+            }
+            at += 1;
+        }
+        for of in &ran {
+            for output in recipe(of).outputs.all() {
+                let path = output.path.to_string();
+                let closure_lays = (reads.iter()).any(|read| {
+                    (recipe(read).outputs.all()).any(|other| other.path == output.path)
+                });
+                assert!(
+                    closure_lays || !handed.root.contains(path.trim_start_matches('/')),
+                    "{name}'s root holds {of}'s {path}, read by its run input {}",
+                    input.recipe
+                );
+            }
+        }
+    }
+}
+
+/// Verifies: REQ-BUILD-704. Technique: a breaker. Oracle: specification.
+///
+/// Brief 00-oneinputroot (requirement: libva is built against libdrm, whose
+/// `.pc` says `-I${includedir}/libdrm` with `includedir=/usr/include`): laid
+/// in one root, libva's root holds `/usr/include/libdrm/drm.h` where the
+/// `.pc` names it; the same destination laid as the line laid an input
+/// before, at a place of its own (`/inputs/libdrm`, linked), leaves that
+/// path out of libva's root -- the stand-in of the failure mediacodec
+/// measured on a VM on 2026-12-30, libva's build finding no `drm.h`, which
+/// the coordinator's answer to it sent to this brief.
+#[test]
+fn libdrm_at_a_place_of_its_own_leaves_libva_without_the_header_its_pc_names() {
+    const DRM_H: &str = "usr/include/libdrm/drm.h";
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut builder = Builder::new(&written.recipes);
+    builder
+        .adding
+        .insert("libdrm", ("/usr/include/libdrm/drm.h", b"/* drm.h */\n"));
+    let built = part_of_the_line(
+        &written,
+        &["libva"],
+        [9; 32],
+        &cache(directory.path()),
+        &builder,
+    )
+    .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    assert!(builder.handed_to("libva").root.contains(DRM_H), "one root");
+    // The breaker: libdrm's destination laid at a place of its own.
+    let libdrm = &built[&Item::Recipe("libdrm".to_owned())]
+        .realised
+        .destination;
+    let libva = (written.recipes.iter())
+        .find(|recipe| recipe.name.as_str() == "libva")
+        .expect("libva");
+    let plan = atomos_recipe::plan::plan(libva, &atomos_recipe::BASE);
+    let environment = Rootfs::new();
+    let before = Builder::new(&written.recipes);
+    let tokens = tempfile::tempdir().expect("a directory");
+    let pool = pool_in(tokens.path(), 1);
+    before
+        .realise(&Realisation {
+            recipe: "libva",
+            root: &environment,
+            plan: &plan,
+            release: None,
+            releases: &[],
+            certificate: None,
+            crates: &[],
+            laid: &[sandbox::Laid {
+                path: "/inputs/libdrm",
+                tree: libdrm,
+                access: Access::Linked,
+            }],
+            pool: &pool,
+        })
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let handed = before.handed_to("libva");
+    assert!(!handed.root.contains(DRM_H), "{:?}", handed.root);
+    assert!(
+        handed.trees["/inputs/libdrm"].contains(DRM_H),
+        "laid, at a place of its own"
+    );
+}
+
 /// Roadmap M24.8 (requirement: a part's destinations are one tree, one
 /// recipe never hiding another's file, and none laying a unit; technique:
-/// two results sharing a directory, then a third laying a file of the
-/// first, then one laying a unit as a package's tree may; oracle: the paths
-/// written here).
+/// two results sharing a directory beside the toolchain's, which lays
+/// nothing of a part, then a third laying a file of the first alike, then
+/// a fourth laying it otherwise, then one laying a unit as a package's tree
+/// may; oracle: the paths written here).
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -2015,6 +2243,7 @@ fn a_file_two_recipes_of_a_part_lay_is_refused_and_a_shared_directory_is_one() {
                 carried: BTreeMap::new(),
             }),
             tagged: String::new(),
+            environment_runtime: Vec::new(),
         }
     };
     let mut built = line::Built::from([
@@ -2026,22 +2255,42 @@ fn a_file_two_recipes_of_a_part_lay_is_refused_and_a_shared_directory_is_one() {
             Item::Recipe("libogg".to_owned()),
             made("/usr/include/ogg/ogg.h", b"ogg"),
         ),
+        (
+            Item::Toolchain,
+            made("/usr/include/ogg/ogg.h", b"the toolchain's"),
+        ),
     ]);
     let tree = line::destinations(&built).expect("one tree");
     assert_eq!(tree.read("/usr/include/opus/opus.h"), Some(&b"opus"[..]));
-    assert_eq!(tree.read("/usr/include/ogg/ogg.h"), Some(&b"ogg"[..]));
+    assert_eq!(
+        tree.read("/usr/include/ogg/ogg.h"),
+        Some(&b"ogg"[..]),
+        "the toolchain lays nothing of a part"
+    );
     assert!(matches!(
         tree.entry("/usr/include").map(|entry| &entry.content),
         Some(Content::Directory)
     ));
     built.insert(
+        Item::Recipe("libtheora".to_owned()),
+        made("/usr/include/ogg/ogg.h", b"ogg"),
+    );
+    let tree = line::destinations(&built).expect("the same file twice is one");
+    assert_eq!(tree.read("/usr/include/ogg/ogg.h"), Some(&b"ogg"[..]));
+    built.insert(
         Item::Recipe("libvorbis".to_owned()),
         made("/usr/include/ogg/ogg.h", b"another"),
     );
-    assert!(matches!(
-        line::destinations(&built),
-        Err(line::Unjoined::Twice(path)) if path == "usr/include/ogg/ogg.h"
-    ));
+    let refused = line::destinations(&built).expect_err("another file at one path");
+    assert!(
+        matches!(&refused, line::Unjoined::Twice { path, first, second }
+            if path == "usr/include/ogg/ogg.h" && first == "libogg" && second == "libvorbis"),
+        "{refused:?}"
+    );
+    assert_eq!(
+        refused.to_string(),
+        "/usr/include/ogg/ogg.h is laid by libogg and by libvorbis, otherwise"
+    );
     let unit = BTreeMap::from([(
         Item::Recipe("libdrm".to_owned()),
         made("/usr/lib/systemd/system/a.service", b"[Unit]\n"),
@@ -2050,6 +2299,173 @@ fn a_file_two_recipes_of_a_part_lay_is_refused_and_a_shared_directory_is_one() {
         line::destinations(&unit),
         Err(line::Unjoined::Tree(_))
     ));
+}
+
+/// Verifies: REQ-BUILD-704. Technique: partition. Oracle: specification.
+///
+/// Brief 00-oneinputroot (requirement: what a recipe links is its own
+/// declared input -- a library its build made that needs a library of an
+/// input's input it does not declare is refused by name, the recipe, the
+/// file, the library and the input whose it is, before the store keeps it;
+/// one of no recipe of its closure is refused as nobody's; declared, it
+/// passes; technique: the line's own FFmpeg, its libavcodec made by the
+/// stand-in to need libogg's library, which FFmpeg reads through
+/// libvorbis; oracle: the failure's parts, and the recipes' data).
+#[test]
+fn a_library_needing_an_input_s_input_is_refused_until_it_is_declared() {
+    const LIBAVCODEC: &str = "/usr/lib/libavcodec.so.63.24.100";
+    let mut written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let store = cache(directory.path());
+    let refused = |written: &Written, library: &str| {
+        let mut builder = Builder::new(&written.recipes);
+        builder.needing.insert("ffmpeg", (LIBAVCODEC, library));
+        match part_of_the_line(written, &["ffmpeg"], [9; 32], &store, &builder) {
+            Err(Failure::Unmade {
+                item: Item::Recipe(name),
+                cause,
+            }) if name == "ffmpeg" => *cause,
+            other => panic!("{other:?}"),
+        }
+    };
+    let undeclared = refused(&written, "libogg.so.0");
+    assert!(
+        matches!(&undeclared, Unmade::Undeclared { file, library, whose: line::Whose::Input(input) }
+            if file == LIBAVCODEC.trim_start_matches('/') && library == "libogg.so.0" && input == "libogg"),
+        "{undeclared:?}"
+    );
+    assert_eq!(
+        undeclared.to_string(),
+        "/usr/lib/libavcodec.so.63.24.100 needs libogg.so.0, a library of libogg, which the \
+         recipe reads through its inputs and does not declare as its input"
+    );
+    let nobody = refused(&written, "libnothing.so.1");
+    assert!(
+        matches!(
+            &nobody,
+            Unmade::Undeclared {
+                whose: line::Whose::Nobody,
+                ..
+            }
+        ),
+        "{nobody:?}"
+    );
+    assert_eq!(
+        nobody.to_string(),
+        "/usr/lib/libavcodec.so.63.24.100 needs libnothing.so.1, which no input it declares, \
+         the toolchain's root nor the recipe itself lays"
+    );
+    // Declared, FFmpeg's libavcodec links libogg's library as its own input.
+    let ffmpeg = (written.recipes.iter_mut())
+        .find(|recipe| recipe.name.as_str() == "ffmpeg")
+        .expect("FFmpeg");
+    let mut inputs: String = (ffmpeg.inputs.iter())
+        .map(|input| {
+            format!(
+                "- {}: {}\n  verified_in: [\"configure:1\"]\n",
+                input.used.word(),
+                input.recipe
+            )
+        })
+        .collect::<Vec<String>>()
+        .concat();
+    inputs.push_str("- link: libogg\n  verified_in: [\"configure:1\"]\n");
+    ffmpeg.inputs = atomos_yaml::read(&inputs).expect("its inputs");
+    // A library of the toolchain's root, and one of its own, too. Each in
+    // a store of its own: what a store keeps is never checked again.
+    for library in ["libogg.so.0", "libc.so.6", "libavutil.so.61"] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let store = cache(directory.path());
+        let mut builder = Builder::new(&written.recipes);
+        builder.needing.insert("ffmpeg", (LIBAVCODEC, library));
+        let built = part_of_the_line(&written, &["ffmpeg"], [9; 32], &store, &builder)
+            .unwrap_or_else(|failure| panic!("{library}: {}", atomos_error::said(&failure)));
+        assert_eq!(
+            built[&Item::Recipe("ffmpeg".to_owned())].made,
+            Made::Built,
+            "{library}"
+        );
+    }
+}
+
+/// Verifies: REQ-BUILD-704. Technique: a breaker. Oracle: specification.
+///
+/// Brief 00-oneinputroot (requirement: a library a recipe built needs only
+/// its own, its declared inputs' and its root's): a part's root is its
+/// environment, whose compilers link a C++ program with their own C++
+/// library -- Debian's Clang `libstdc++.so.6`, where the line's root
+/// ships `libc++.so.1` -- as `OpenH264`'s library needed it in the sweep of
+/// the review's fix round 1 (2026-12-31). The environment's runtime named,
+/// it passes, and each result records it, kept and given back; named none,
+/// the same library is refused as nobody's.
+#[test]
+fn a_library_needing_the_environment_s_cxx_runtime_passes_only_where_it_is_named() {
+    const LIBAVCODEC: &str = "/usr/lib/libavcodec.so.63.24.100";
+    let written = written();
+    let mut builder = Builder::new(&written.recipes);
+    builder
+        .needing
+        .insert("ffmpeg", (LIBAVCODEC, "libstdc++.so.6"));
+    let directory = tempfile::tempdir().expect("a directory");
+    let refused = part_with_runtime(
+        &written,
+        (&["ffmpeg"], [9; 32]),
+        &cache(directory.path()),
+        &builder,
+        &[],
+    );
+    match refused {
+        Err(Failure::Unmade { item, cause }) => {
+            assert_eq!(item, Item::Recipe("ffmpeg".to_owned()));
+            assert!(
+                matches!(&*cause, Unmade::Undeclared { library, whose: line::Whose::Nobody, .. }
+                    if library == "libstdc++.so.6"),
+                "{cause:?}"
+            );
+        }
+        other => panic!("{other:?}"),
+    }
+    let directory = tempfile::tempdir().expect("a directory");
+    let store = cache(directory.path());
+    let built = part_with_runtime(
+        &written,
+        (&["ffmpeg"], [9; 32]),
+        &store,
+        &builder,
+        &["libstdc++.so.6"],
+    )
+    .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    assert_eq!(built[&Item::Recipe("ffmpeg".to_owned())].made, Made::Built);
+    // Each result records it was built in Debian's environment, and so does
+    // what the store gives back of it (the coordinator's ruling of
+    // 2026-12-31 on the runtime, bound 2); none built with no runtime does.
+    let again = part_with_runtime(
+        &written,
+        (&["ffmpeg"], [9; 32]),
+        &store,
+        &builder,
+        &["libstdc++.so.6"],
+    )
+    .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    for made in built.values().chain(again.values()) {
+        assert_eq!(made.environment_runtime, ["libstdc++.so.6"]);
+    }
+    assert!(again.values().all(|made| made.made == Made::Kept));
+    let plain = Builder::new(&written.recipes);
+    let directory = tempfile::tempdir().expect("a directory");
+    let line_s = part_with_runtime(
+        &written,
+        (&["libogg"], [9; 32]),
+        &cache(directory.path()),
+        &plain,
+        &[],
+    )
+    .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    assert!(
+        line_s
+            .values()
+            .all(|made| made.environment_runtime.is_empty())
+    );
 }
 
 /// Roadmap M24.8 (requirement: a part names recipes of the line, and the

@@ -31,7 +31,9 @@
 //! use std::collections::BTreeMap;
 //!
 //! use atomos_recipe::BASE;
-//! use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
+//! use atomos_recipe::key::{
+//!     Compilers, Digests, Environment, Given, Issued, ModuleCertificate, closure,
+//! };
 //! use atomos_recipe::plan::plan;
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -40,36 +42,26 @@
 //! // A kernel trusts the certificate its modules are signed for: the
 //! // release's, issued by its signer; here a test's.
 //! let certificate = ModuleCertificate { issued: Issued::Test, sha256: [6; 32] };
-//! for recipe in atomos_base_line::recipes()? {
-//!     // What it is built from, each input's artefact as built: here a
-//!     // test's digests.
-//!     let digests = Digests { output: [7; 32], interface: [8; 32] };
-//!     let inputs: BTreeMap<String, Digests> = (recipe.inputs.iter())
-//!         .map(|input| (input.recipe.to_string(), digests))
+//! let recipes = atomos_base_line::recipes()?;
+//! for recipe in &recipes {
+//!     // What it is built from: its inputs and, in turn, theirs -- its
+//!     // closure -- each recipe's artefact as built: here a test's digests.
+//!     let inputs: BTreeMap<String, Digests> = (closure(recipe, &recipes)?.into_iter())
+//!         .map(|(input, _)| (input.to_string(), Digests { output: [7; 32], interface: [8; 32] }))
 //!         .collect();
 //!     let given = Given {
 //!         protocol: &[0; 32],
 //!         environment: &environment,
 //!         root: Some(&[9; 32]),
 //!         compilers: &compilers,
+//!         recipes: &recipes,
 //!         inputs: &inputs,
 //!         module_certificate: Some(&certificate),
 //!     };
 //!     // Every command and variable of its build, before anything runs.
-//!     let planned = plan(&recipe, &BASE);
+//!     let planned = plan(recipe, &BASE);
 //!     // The key its result is kept under, of what its build reads: each
-//!     // input's artefact among it, here one digest for all of them.
-//!     let inputs: BTreeMap<String, Digests> = (recipe.inputs.iter())
-//!         .map(|input| (input.recipe.to_string(), Digests { output: [7; 32], interface: [8; 32] }))
-//!         .collect();
-//!     let given = Given {
-//!         protocol: &[0; 32],
-//!         environment: &environment,
-//!         root: Some(&[9; 32]),
-//!         compilers: &compilers,
-//!         inputs: &inputs,
-//!         module_certificate: Some(&certificate),
-//!     };
+//!     // artefact of its closure among it.
 //!     let keyed = recipe.keyed(&BASE, &given)?;
 //!     assert_eq!(keyed, recipe.keyed(&BASE, &given)?);
 //!     assert!(!planned.steps.is_empty());

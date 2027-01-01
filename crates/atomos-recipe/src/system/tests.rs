@@ -1873,7 +1873,7 @@ fn a_variable_s_name_is_held_to_its_own_tool_s_grammar() {
     }
     switch(
         "cmake:\n",
-        "variable: SPIRV-Headers_SOURCE_DIR\n      value: /inputs/spirv-headers/usr",
+        "variable: SPIRV-Headers_SOURCE_DIR\n      value: /usr",
     )
     .expect("a cmake variable");
 }

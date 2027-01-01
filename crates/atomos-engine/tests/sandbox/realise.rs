@@ -77,13 +77,42 @@ fn checksum_of(bytes: &[u8]) -> String {
 /// by `pinned`, [`FRAGMENT`] and [`CERTIFICATE`] beside them by their
 /// SHA-256, an input laid at `/inputs/zlib` for linking, a compiler at
 /// `/opt/cc` whose programs run, and `/tools` carried holding `kept`; a
-/// tree laid over the root holding `/over/root.txt`, and one laid over the
-/// input holding `/lib/libover.a`.
+/// tree laid over the root holding `/over/root.txt` and the program
+/// `/usr/libexec/echo`, one laid over the input holding `/lib/libover.a`,
+/// and one laid over the root that nothing of runs, a `link` input's,
+/// holding the program `/usr/libexec/unrun`, the library
+/// `/usr/lib/libunrun.so.1`, and `/over/root.txt` and `/usr/libexec/echo`
+/// as the first holds them.
 fn realised(work: &Path, plan: &Plan) -> Result<Realised, sandbox::Error> {
     realised_pinned(work, plan, &checksum_of(&itoa()))
 }
 
 /// [`realised`], the crate pinned by `pinned`.
+/// The two trees [`realised`] lays over the root: one whose programs run,
+/// holding `/over/root.txt` and the program `/usr/libexec/echo`, and a
+/// `link` input's, holding those alike, the program `/usr/libexec/unrun`
+/// and the library `/usr/lib/libunrun.so.1`.
+fn laid_over_the_root() -> (Rootfs, Rootfs) {
+    let shell = std::fs::read(super::SHELL).expect("a shell");
+    let both = |tree: &mut Rootfs| {
+        tree.write("/over/root.txt", b"laid over the root\n", 0o644)
+            .expect("a file laid over the root");
+        tree.put("/usr/libexec/echo", Entry::file(shell.clone(), 0o755))
+            .expect("a program laid over the root");
+    };
+    let mut runs = Rootfs::new();
+    both(&mut runs);
+    let mut linked = Rootfs::new();
+    both(&mut linked);
+    linked
+        .put("/usr/libexec/unrun", Entry::file(shell.clone(), 0o755))
+        .expect("a program laid over the root not to be run");
+    linked
+        .put("/usr/lib/libunrun.so.1", Entry::file(shell, 0o644))
+        .expect("a library laid over the root not to be loaded");
+    (runs, linked)
+}
+
 fn realised_pinned(work: &Path, plan: &Plan, pinned: &str) -> Result<Realised, sandbox::Error> {
     realised_on(work, plan, &with_a_shell(), pinned)
 }
@@ -125,10 +154,7 @@ fn realised_on(
     tools
         .write("/kept", b"from the pass before\n", 0o644)
         .expect("a carried file");
-    let mut over_the_root = Rootfs::new();
-    over_the_root
-        .write("/over/root.txt", b"laid over the root\n", 0o644)
-        .expect("a file laid over the root");
+    let (over_the_root, linked_over_the_root) = laid_over_the_root();
     let mut over_the_input = Rootfs::new();
     over_the_input
         .write("/lib/libover.a", b"laid over zlib\n", 0o644)
@@ -158,6 +184,11 @@ fn realised_on(
             path: "/inputs/zlib",
             tree: &over_the_input,
             access: Access::Over,
+        },
+        Laid {
+            path: "/",
+            tree: &linked_over_the_root,
+            access: Access::OverLinked,
         },
     ];
     sandbox_in(work).realise(&Realisation {
@@ -191,16 +222,10 @@ fn realised_on(
     })
 }
 
-/// Roadmap M24.4, the one executor (requirement: a plan's steps are taken
-/// in the recipe sandbox in order -- the release unpacked into the source,
-/// programs started without a shell, the runner's own steps in Rust -- and
-/// the destination and each carried place read back, nothing else; a tree
-/// laid over the root or over an input read where that one is;
-/// technique: the requirement's own scenario, a plan of every kind of step
-/// the sandbox can run without a compiler; oracle: the tree read back,
-/// and `user_namespaces(7)`'s map of one line). Nothing is left in `work`.
-pub(super) fn a_plan_is_carried_out(work: &Path) {
-    let plan = plan(vec![
+/// A step of every kind the sandbox runs without a compiler, each reading
+/// or writing what [`realised`] lays: the steps of [`a_plan_is_carried_out`].
+fn every_step() -> Vec<Step> {
+    vec![
         Step::Run {
             directory: "/source".to_owned(),
             command: words(&["busybox", "cp", "hello.txt", "/destination/hello"]),
@@ -227,6 +252,15 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
             command: words(&["/opt/cc/bin/busybox", "echo", "ran"]),
             into: "/destination/ran".to_owned(),
         },
+        Step::Capture {
+            directory: "/build".to_owned(),
+            command: words(&["/usr/libexec/echo", "both"]),
+            into: "/destination/both".to_owned(),
+        },
+        Step::Run {
+            directory: "/build".to_owned(),
+            command: words(&["busybox", "cp", "/usr/lib/libunrun.so.1", "/tools"]),
+        },
         Step::Run {
             directory: "/build".to_owned(),
             command: words(&[
@@ -247,7 +281,21 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
                 "/tools",
             ]),
         },
-    ]);
+    ]
+}
+
+/// Roadmap M24.4, the one executor (requirement: a plan's steps are taken
+/// in the recipe sandbox in order -- the release unpacked into the source,
+/// programs started without a shell, the runner's own steps in Rust -- and
+/// the destination and each carried place read back, nothing else; a tree
+/// laid over the root or over an input read where that one is, one laid
+/// over the root not to be run read there too, and a file two trees laid
+/// over the root hold alike one, a program run as the tree that runs lays
+/// it; technique: the requirement's own scenario, a plan of every kind of
+/// step the sandbox can run without a compiler; oracle: the tree read back,
+/// and `user_namespaces(7)`'s map of one line). Nothing is left in `work`.
+pub(super) fn a_plan_is_carried_out(work: &Path) {
+    let plan = plan(every_step());
     let realised =
         realised(work, &plan).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let text = |tree: &Rootfs, path: &str| {
@@ -260,6 +308,11 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
         text(destination, "/ran"),
         "ran\n",
         "a run input's program runs"
+    );
+    assert_eq!(
+        text(destination, "/both"),
+        "both\n",
+        "a program a tree that runs lays runs, laid alike by one that does not"
     );
     assert_eq!(
         destination.entry("/link").map(|entry| &entry.content),
@@ -281,7 +334,7 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
     let paths: Vec<&String> = destination.entries().keys().collect();
     assert_eq!(
         paths,
-        ["hello", "link", "ran", "uid_map", "written"],
+        ["both", "hello", "link", "ran", "uid_map", "written"],
         "nothing else"
     );
     let tools = realised.carried.get("/tools").expect("the carried place");
@@ -289,6 +342,11 @@ pub(super) fn a_plan_is_carried_out(work: &Path) {
     assert_eq!(text(tools, "/libz.a"), "!<arch>\n");
     assert_eq!(text(tools, "/root.txt"), "laid over the root\n");
     assert_eq!(text(tools, "/libover.a"), "laid over zlib\n");
+    assert_eq!(
+        tools.read("/libunrun.so.1"),
+        Some(std::fs::read(super::SHELL).expect("a shell").as_slice()),
+        "a library laid not to be loaded is read"
+    );
     // The pinned crate laid in its directory below /crates, with the
     // checksum file cargo reads a vendored crate by.
     assert_eq!(text(tools, "/lib.rs"), "//! itoa\n");
@@ -419,10 +477,14 @@ pub(super) fn a_kernel_s_files_are_written_as_handed(work: &Path) {
     assert!(directories(work).is_empty(), "nothing is left");
 }
 
+/// Verifies: REQ-BUILD-704. Technique: partition. Oracle: specification.
+///
 /// Roadmap M24.4 (requirement: the first step that fails ends the build,
 /// named by its place in the plan, and a `link` input's programs do not
-/// run -- it is laid `noexec`; technique: equivalence partitioning, a
-/// program that fails, a program of a link input and a step that names no
+/// run nor its libraries load -- laid at a place of its own `noexec`, or
+/// over the root each such file `noexec` (brief 00-oneinputroot);
+/// technique: equivalence partitioning, a program that fails, a program of
+/// a link input at its place and over the root, and a step that names no
 /// program; oracle: the sandbox's refusal names the plan's step, and
 /// `mount(2)`'s `MS_NOEXEC`, `EACCES`).
 pub(super) fn a_failed_step_ends_the_plan(work: &Path) {
@@ -435,6 +497,11 @@ pub(super) fn a_failed_step_ends_the_plan(work: &Path) {
         (
             "a link input's program",
             words(&["/inputs/zlib/bin/run", "-c", "true"]),
+            "Permission denied",
+        ),
+        (
+            "a program laid over the root not to be run",
+            words(&["/usr/libexec/unrun", "-c", "true"]),
             "Permission denied",
         ),
         (

@@ -37,7 +37,7 @@ build:
   cmake:
     switches:
       - variable: SPIRV-Headers_SOURCE_DIR
-        value: /inputs/spirv-headers/usr
+        value: /usr
         verified_in: ["external/CMakeLists.txt:75-94"]
         reason: {row: M24.17}
       - enable: SPIRV_SKIP_EXECUTABLES
