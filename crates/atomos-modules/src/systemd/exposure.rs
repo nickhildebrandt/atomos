@@ -2026,35 +2026,14 @@ mod tests {
     /// since a word it does not know would be read as holding none of the
     /// checks' groups. Technique: exhaustive, over every word the unit
     /// builder writes -- the baseline's set, each group a grant asks, and
-    /// each call of every exception case (a new case fails to compile
-    /// here until it is listed). Oracle: systemd 257's groups
+    /// each call of every exception case (`Exception::ALL`, to which a case
+    /// added to the enum is added by hand). Oracle: systemd 257's groups
     /// (`systemd-analyze syscall-filter`), as the classes say them.
     #[test]
     fn every_call_a_unit_of_atomos_s_names_is_one_the_reading_knows() {
         use atomos_program_manifest::{Exception, SystemCalls};
 
-        let cases = [
-            Exception::Browser,
-            Exception::PacketFilter,
-            Exception::PacketFilterTable,
-            Exception::RealtimeGrant,
-            Exception::ContainerHost,
-            Exception::ChangeFeed,
-            Exception::OwnHome,
-        ];
-        // Exhaustive: a case added to the list of exceptions is a case
-        // added here.
-        for case in cases {
-            match case {
-                Exception::Browser
-                | Exception::PacketFilter
-                | Exception::PacketFilterTable
-                | Exception::RealtimeGrant
-                | Exception::ContainerHost
-                | Exception::ChangeFeed
-                | Exception::OwnHome => {}
-            }
-        }
+        let cases = Exception::ALL;
         let groups = [
             SystemCalls::Mount,
             SystemCalls::Privileged,

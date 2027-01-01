@@ -916,6 +916,28 @@ mod tests {
         );
     }
 
+    /// Verifies: M4.346 -- the programs a person's host spawn starts, where
+    /// a person may run Node.js, are refused the memory protection key only
+    /// where nothing is compiled: the confinement keeps
+    /// `MemoryDenyWriteExecute`, and its filters grant no call of `@pkey`.
+    /// Technique: one case, the confinement read whole. Oracle: systemd
+    /// 263's `@system-service`, which holds no call of `@pkey`, and Node.js
+    /// 20.19.2 under the directive on Debian 13, which compiles nothing.
+    /// Escape: ESC-77.
+    #[test]
+    fn a_host_spawn_refuses_the_key_only_where_nothing_is_compiled() {
+        assert!(super::HOST_SPAWN_CONFINEMENT.contains(&("MemoryDenyWriteExecute", "yes")));
+        let filters: Vec<&str> = super::HOST_SPAWN_CONFINEMENT
+            .iter()
+            .filter(|(directive, _)| *directive == "SystemCallFilter")
+            .map(|(_, value)| *value)
+            .collect();
+        assert_eq!(
+            filters,
+            ["@system-service memfd_secret", "~@privileged @resources"]
+        );
+    }
+
     /// Requirement: the session's target binds the graphical session and
     /// wants no unit of its own (decisions 0138, 0239). Technique: one
     /// case. Oracle: systemd.special(7)'s `graphical-session.target`.

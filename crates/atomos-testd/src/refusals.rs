@@ -1712,6 +1712,66 @@ pub(crate) mod tests {
         }
     }
 
+    /// Verifies: M4.346 -- a refusal borne of one call passes that
+    /// program's answer to that call alone: the key V8 takes as Node.js
+    /// starts, refused by a unit's filter, fails no claim and is counted, as
+    /// its walls declare (`atomos_program_manifest::A_NODE_SERVICE_BEARS`);
+    /// the key's other calls by Node.js, the same call by another program,
+    /// and another answer to it, fail it. Technique: partition, each field of
+    /// the declaration changed as the breaker. Oracle: the measured
+    /// machine's record of ESC-77 (`pkey_alloc` refused with errno to
+    /// /usr/bin/node in greeter.service and stubborn.service) and the x86-64
+    /// table (`pkey_mprotect` 329, `pkey_alloc` 330, `pkey_free` 331).
+    /// Escape: ESC-77.
+    #[test]
+    fn a_refusal_borne_of_one_call_passes_that_program_s_answer_to_it_alone() {
+        let node = |serial: &str, call: &str| {
+            kernel(
+                &FILTERED
+                    .replace(":4)", serial)
+                    .replace("syscall=63", call)
+                    .replace("comm=\\\"uname\\\"", "comm=\\\"node\\\"")
+                    .replace("/usr/bin/uname", atomos_program_manifest::NODE_PROGRAM),
+            )
+        };
+        let mut entries = quiet();
+        entries.push(node(":4)", "syscall=330"));
+        entries.push(node(":5)", "syscall=330").replace("pid=300", "pid=301"));
+        // Held, the two refusals counted as borne.
+        let answer = judged_alone(&entries);
+        assert!(
+            matches!(
+                &answer,
+                Answer::Measured(said)
+                    if said.contains(", 2 borne by their programs as their walls declare;")
+            ),
+            "{answer:?}"
+        );
+        for (entry, why) in [
+            (node(":6)", "syscall=329"), "the key put on pages"),
+            (node(":6)", "syscall=331"), "the key given back"),
+            (
+                kernel(
+                    &FILTERED
+                        .replace(":4)", ":6)")
+                        .replace("syscall=63", "syscall=330"),
+                ),
+                "another program",
+            ),
+            (
+                node(":6)", "syscall=330").replace("code=0x50000", "code=0x80000000"),
+                "another answer",
+            ),
+        ] {
+            let mut with = entries.clone();
+            with.push(entry);
+            assert!(
+                failed(judged_alone(&with)).starts_with("refused 1 time(s) in this boot:"),
+                "{why}"
+            );
+        }
+    }
+
     /// An entry of process `pid` running `command` from `executable` in
     /// `unit`, as journald's own fields say it.
     fn written_by(pid: u32, command: &str, executable: &str, unit: &str) -> String {

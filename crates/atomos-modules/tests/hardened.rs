@@ -731,6 +731,78 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
     }
 }
 
+/// Verifies: M4.346 -- a daemon freed of `MemoryDenyWriteExecute` is
+/// refused where it is not granted the memory protection key that guards
+/// what it compiles, and where it is freed of the system-call filter too,
+/// which is the container host's case and no package's daemon's.
+/// Technique: equivalence partitioning over the key granted or not and the
+/// filter kept or lifted. Oracle: specification -- roadmap M4.346's row:
+/// a daemon that lifts `MemoryDenyWriteExecute` without `@pkey`, or lifts
+/// `SystemCallFilter` with it, is refused. Escape: ESC-77.
+#[test]
+fn a_daemon_that_may_compile_is_refused_without_the_key_or_the_filter() {
+    for (refused, why) in [
+        (
+            Daemon {
+                lifted: &[("MemoryDenyWriteExecute", "it compiles")],
+                ..QUIET
+            },
+            "without @pkey",
+        ),
+        (
+            Daemon {
+                lifted: &[
+                    ("MemoryDenyWriteExecute", "it compiles"),
+                    ("SystemCallFilter", "its own"),
+                ],
+                system_calls: &["@pkey"],
+                ..QUIET
+            },
+            "lifts MemoryDenyWriteExecute and SystemCallFilter both",
+        ),
+    ] {
+        let said = atomos_error::said(&harden(&mut common::image(), &refused).expect_err(why));
+        assert!(said.contains(why), "{said}");
+    }
+}
+
+/// Verifies: M4.346 -- a daemon freed of `MemoryDenyWriteExecute` is
+/// granted the memory protection key that guards what it compiles: it is
+/// hardened with `@pkey` beside the baseline's filter, and refused without
+/// it, or freed of the filter too (the refusals above). Technique:
+/// equivalence partitioning over the key granted or not. Oracle: systemd
+/// 263's `@system-service`, which holds no call of `@pkey`, and
+/// systemd.exec(5): the assignments of `SystemCallFilter=` after the first
+/// add to its allow list. Escape: ESC-77.
+#[test]
+fn a_daemon_that_may_compile_keeps_the_key_its_code_is_guarded_by() {
+    let mut image = common::image();
+    harden(
+        &mut image,
+        &Daemon {
+            lifted: &[("MemoryDenyWriteExecute", "it compiles")],
+            system_calls: &["@pkey"],
+            ..QUIET
+        },
+    )
+    .expect("hardened");
+    let written = quiet_drop_in(&image);
+    assert!(!written.contains("MemoryDenyWriteExecute="), "{written}");
+    let filters: Vec<&str> = written
+        .lines()
+        .filter(|line| line.starts_with("SystemCallFilter="))
+        .collect();
+    assert_eq!(
+        filters,
+        [
+            "SystemCallFilter=",
+            "SystemCallFilter=@system-service memfd_secret",
+            "SystemCallFilter=@pkey"
+        ],
+        "{written}"
+    );
+}
+
 /// Requirement: a daemon runs as an account of its own, told it and
 /// handed the capabilities its hardening keeps in the drop-in its ceiling
 /// is derived from (decision 0243, point 9), or as root for one of the

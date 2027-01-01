@@ -1739,14 +1739,10 @@ fn the_refusals_a_program_bears_are_the_browser_s_and_each_says_why() {
             "{call}"
         );
     }
-    for exception in [
-        Exception::PacketFilter,
-        Exception::PacketFilterTable,
-        Exception::RealtimeGrant,
-        Exception::ContainerHost,
-        Exception::ChangeFeed,
-        Exception::OwnHome,
-    ] {
+    for exception in Exception::ALL
+        .into_iter()
+        .filter(|exception| *exception != Exception::Browser)
+    {
         assert!(exception.bears().is_empty(), "{exception:?}");
     }
 }
@@ -1761,8 +1757,8 @@ fn the_refusals_a_program_bears_are_the_browser_s_and_each_says_why() {
 #[test]
 fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
     use atomos_program_manifest::{
-        A_BROWSER_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_EGL_PROGRAM_BEARS, AN_SSH_SERVER_BEARS,
-        BORNE, borne,
+        A_BROWSER_BEARS, A_NODE_SERVICE_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_EGL_PROGRAM_BEARS,
+        AN_SSH_SERVER_BEARS, BORNE, borne,
     };
     assert_eq!(
         BORNE,
@@ -1770,7 +1766,8 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
             A_BROWSER_BEARS,
             AN_EGL_PROGRAM_BEARS,
             AN_ACCOUNT_LOOK_UP_BEARS,
-            AN_SSH_SERVER_BEARS
+            AN_SSH_SERVER_BEARS,
+            A_NODE_SERVICE_BEARS
         ]
     );
     let declared: Vec<_> = borne()
@@ -1800,6 +1797,7 @@ fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
                 "socket"
             ),
             ("/usr/lib/openssh/sshd-auth", "seccomp", "errno", "socket"),
+            ("/usr/bin/node", "seccomp", "errno", "pkey_alloc"),
         ]
     );
     for (at, one) in declared.iter().enumerate() {
@@ -1881,4 +1879,75 @@ fn a_unit_runs_its_command_s_program_and_what_it_starts_of_its_own() {
         run_by("/usr/bin/other").collect::<Vec<_>>(),
         ["/usr/bin/other"]
     );
+}
+
+/// Verifies: M4.346 -- a refusal of a call that guards compiled code is
+/// borne only where nothing is compiled: the baseline keeps
+/// `MemoryDenyWriteExecute` and its filter grants no call of `@pkey`, and
+/// each case of the closed list that lifts the directive grants `@pkey` or
+/// lifts the filter with it, so a unit refused `pkey_alloc` is one under
+/// which V8 compiles nothing and runs no WebAssembly. The declaration names
+/// the one program and the one call. Technique: exhaustive over the closed
+/// list of cases as `Exception::ALL` holds it, to which a case added to the
+/// enum is added by hand -- each case's verdict on the key is written in a
+/// `match` without a wildcard, so a new case does not compile until its own
+/// is written here. Oracle: systemd 263's `@system-service`, which holds no
+/// call of `@pkey` (src/shared/seccomp-util.c), and Node.js 20.19.2 run
+/// under the directive on Debian 13: without `--jitless` it ended as it
+/// started, with it `WebAssembly` was not defined. Escape: ESC-77.
+#[test]
+fn a_refusal_borne_of_the_key_stands_only_where_no_case_lets_its_program_compile() {
+    use atomos_program_manifest::{A_NODE_SERVICE_BEARS, NODE_PROGRAM};
+    // The baseline keeps the directive, and its filter grants no call of
+    // `@pkey`: the refusal a unit under it gives.
+    assert!(BASELINE.contains(&("MemoryDenyWriteExecute", "yes")));
+    let filters: Vec<&str> = BASELINE
+        .iter()
+        .filter(|(directive, _)| *directive == "SystemCallFilter")
+        .map(|(_, value)| *value)
+        .collect();
+    assert_ne!(filters, [] as [&str; 0]);
+    assert!(
+        filters.iter().all(|value| !value.contains("pkey")),
+        "{filters:?}"
+    );
+    // Each case's verdict: it keeps the directive, or it lets its program
+    // compile and is granted the key, or it has no filter to refuse it.
+    let holds = |exception: Exception| match exception {
+        Exception::Browser => {
+            exception.lifts("MemoryDenyWriteExecute") && exception.calls().contains(&"@pkey")
+        }
+        Exception::ContainerHost => {
+            exception.lifts("MemoryDenyWriteExecute") && exception.lifts("SystemCallFilter")
+        }
+        Exception::PacketFilter
+        | Exception::PacketFilterTable
+        | Exception::RealtimeGrant
+        | Exception::ChangeFeed
+        | Exception::OwnHome => !exception.lifts("MemoryDenyWriteExecute"),
+    };
+    for exception in Exception::ALL {
+        assert!(holds(exception), "{exception:?}");
+    }
+    // The one program and the one call, and why.
+    assert_eq!(
+        A_NODE_SERVICE_BEARS
+            .iter()
+            .map(|borne| (borne.program, borne.enforcer, borne.wall, borne.call))
+            .collect::<Vec<_>>(),
+        [(NODE_PROGRAM, "seccomp", "errno", "pkey_alloc")]
+    );
+    assert_eq!(NODE_PROGRAM, "/usr/bin/node");
+    let [node] = A_NODE_SERVICE_BEARS else {
+        panic!("one declaration");
+    };
+    let because = node.because;
+    for said in [
+        "--jitless",
+        "WebAssembly",
+        "MemoryDenyWriteExecute",
+        "V8 11.3",
+    ] {
+        assert!(because.contains(said), "{said}: {because}");
+    }
 }
