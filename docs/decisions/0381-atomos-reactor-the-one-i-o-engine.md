@@ -11,7 +11,10 @@ many-thread drive of the one serving core); block reactorbar, 2026-12-31
 (point 2's open finding measured again,
 [measurement 0568](../measurements/0568-the-reactor-s-cost-a-request-against-bare-epoll.md);
 the coordinator's ruling of 2026-12-31 08:18: the bar a claim before
-1.0, roadmap M4.328) · **Paragraphs:** §3, §5, §5d ·
+1.0, roadmap M4.328); [0458](0458-the-serving-layers-each-stands-once.md)
+(2026-12-31: one listening form, the sockets systemd hands, points 3 and
+5; no datagram group of the reactor's own, point 7; the amendment of
+2026-12-31 below, "one listening form") · **Paragraphs:** §3, §5, §5d ·
 [decision 0149](0149-the-event-loop-adopted-from-calloop.md) ·
 [decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)
 
@@ -204,3 +207,51 @@ reactor its many-thread drive:
   to a millisecond late and woke a thread where nothing was due. A thread
   reads now through `atomos_monotonic::Now`, the clock its loop's timers
   are reckoned on too (`Config::clock`), which a test moves.
+
+## Amendment of 2026-12-31: one listening form, the sockets systemd hands
+
+[Decision 0458](0458-the-serving-layers-each-stands-once.md) (point 2;
+drafted by the study servinglayers, accepted by the coordinator
+2026-12-31) gives every listening socket to systemd, which binds and
+holds it (layer C); the reactor accepts and serves on what it is handed
+(layers D and E). It amends this record in three places; block
+05-reactorlistening builds it, and until it lands the code keeps the two
+forms the amendment of 2026-12-29 describes.
+
+- **Point 3 and the amendment of 2026-12-29: one form of `Listening`, the
+  sockets handed.** A program that serves on several threads is handed a
+  `SO_REUSEPORT` group of N members: its socket unit says the address N
+  times with `ReusePort=yes`. The premise of 2026-12-29 that "a TCP socket
+  given cannot be made a group" does not hold: systemd binds the group and
+  hands it in `LISTEN_FDS` order, its members distinct and each
+  `SO_REUSEPORT` (measurement
+  [0589](../measurements/0589-listening-sockets-held-by-systemd.md), L1),
+  and a server so handed a privileged port holds no right to bind.
+  `Listening::Bound` and the reactor's own binding of a group leave
+  production; a test builds its group through a test helper. Every member
+  handed is watched by one of the threads, and a classic BPF program on
+  the group says which members take connections (point 7's steering, for
+  TCP as for QUIC; since a SYN carries no payload, TCP's key is read from
+  the headers, and 05-reactorlistening measures it before it lands), so
+  that N is fixed in the unit and the number of threads is the machine's.
+  Point 3's refusal of `EPOLLEXCLUSIVE` holds for every group handed. A
+  Unix listener stays one socket shared by the threads and waited on
+  exclusively, for the reason of 2026-12-29: the kernel balances no Unix
+  listeners.
+- **Point 5: the options on every socket handed, and one more.**
+  `TCP_CONGESTION` is set on every listening socket the reactor is handed,
+  whose connections take it; it binds none to set it on. Point 5 gains
+  `TCP_NOTSENT_LOWAT`, which it did not decide and no crate sets today
+  (decision 0458 point 2): block 05-reactorsending adds it (its item 4,
+  through a socket option of atomos-syscall's for every user), and it is
+  set on the reactor's sockets as `TCP_CONGESTION` is.
+- **Point 7: the reactor binds no datagram group of its own.** Its
+  datagram sockets are a group systemd hands (`ListenDatagram=` N times
+  with `ReusePort=yes`), and the steering program is attached through one
+  member as before, without privilege (measurement 0589, L5: each
+  datagram reached the member its first byte named).
+
+Point 4's bounds stand, with their defaults of 16,384 connections a thread
+and 256 a source (`Bounds::default`), until block 06-edge3's bound of a
+process, derived from the unit's `LimitNOFILE=`, is proven (decision 0458
+point 5: no bound that stands today goes before its successor is proven).
