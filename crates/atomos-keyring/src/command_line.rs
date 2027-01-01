@@ -22,7 +22,15 @@
 //!   (decision 0033);
 //! - `atomos-keyring opened`: what `atomos-vault-opened.service` runs;
 //! - `atomos-keyring kept`: what the device vault's gate runs
-//!   ([`crate::decided`]).
+//!   ([`crate::decided`]);
+//! - `atomos-keyring ended [WORDS]`: what the keyring's unit starts as it
+//!   fails, which says its end, naming the units the build named in
+//!   `WORDS` (`atomos_keyring::ended`; the coordinator's ruling on speed-r15
+//!   D-1 (a), 2026-12-31);
+//! - `atomos-keyring host-key UNIT CREDENTIAL AGENT PUBLIC ADDING`: the SSH
+//!   host key agent's main process, and `atomos-keyring host-key-added
+//!   ADDING`, what its unit runs once its `ssh-agent` listens
+//!   (`atomos_keyring::host_key`).
 //!
 //! [`role`] reads an invocation of the tree as the [`Role`] the program
 //! runs.
@@ -83,6 +91,9 @@ static ROOT: Command = Command {
         &KEEP,
         &OPENED,
         &KEPT_ASKED,
+        &ENDED,
+        &HOST_KEY,
+        &HOST_KEY_ADDED,
     ],
     exits: &EXITS,
     ..Command::named("atomos-keyring", "Hold the machine's vault open")
@@ -220,6 +231,74 @@ pub static KEPT_ASKED: Command = Command {
     ..Command::named(KEPT, "Say whether the device vault is kept")
 };
 
+/// `ended [WORDS]`.
+pub static ENDED: Command = Command {
+    description: "Says the keyring's end as systemd told it to the unit the keyring's unit \
+                  starts as it fails, once and at the critical priority, naming the units the \
+                  build named in WORDS: after given, those the keyring's tables give a secret \
+                  to as systemd starts them; after keeping, those whose own program keeps what \
+                  it took. Says nothing where the keyring said its own stop; ends with the \
+                  usage status where no end was told or WORDS name no units.",
+    operands: &[Operand::new(
+        Argument::new("WORDS", Kind::Text).read_as::<String>(),
+        Arity::Any,
+        "given and keeping, each before the units it names",
+    )],
+    exits: &[&SUCCESS, &USAGE],
+    ..Command::named("ended", "Say the keyring's end")
+};
+
+/// `host-key UNIT CREDENTIAL AGENT PUBLIC ADDING`.
+pub static HOST_KEY: Command = Command {
+    description: "The SSH host key agent's main process: takes the host key from the keyring \
+                  at a boot's first start, or from the record systemd's descriptor store \
+                  hands back at a restart, writes its public half, adds it to the agent once \
+                  its unit asks at ADDING, and ends when the agent ends.",
+    operands: &[
+        Operand::new(
+            Argument::new("UNIT", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the agent's unit, as the keyring's table names it",
+        ),
+        Operand::new(
+            Argument::new("CREDENTIAL", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the credential the table gives it the key as",
+        ),
+        Operand::new(
+            Argument::new("AGENT", Kind::Path),
+            Arity::One,
+            "the agent's socket",
+        ),
+        Operand::new(
+            Argument::new("PUBLIC", Kind::Path),
+            Arity::One,
+            "where the key's public half is written",
+        ),
+        Operand::new(
+            Argument::new("ADDING", Kind::Path),
+            Arity::One,
+            "the socket it is asked at to add the key",
+        ),
+    ],
+    exits: &[&SUCCESS, &FAILURE, &USAGE],
+    ..Command::named("host-key", "Hold the SSH host key for its agent")
+};
+
+/// `host-key-added ADDING`.
+pub static HOST_KEY_ADDED: Command = Command {
+    description: "Asks the host key agent's main process at ADDING to add the key to the \
+                  agent, and ends once it is added: what the agent's unit runs after its \
+                  ssh-agent listens, so that the unit is up only with the key in.",
+    operands: &[Operand::new(
+        Argument::new("ADDING", Kind::Path),
+        Arity::One,
+        "the socket the main process is asked at",
+    )],
+    exits: &[&SUCCESS, &FAILURE, &USAGE],
+    ..Command::named("host-key-added", "Have the host key added to its agent")
+};
+
 /// How the vault is opened.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Way {
@@ -299,6 +378,29 @@ pub enum Role {
     Opened,
     /// Whether the device vault is kept at this start.
     Kept,
+    /// The keyring's end said, naming the units of `words`.
+    Ended {
+        /// The words after the command, as the build writes them.
+        words: Vec<String>,
+    },
+    /// The SSH host key agent's main process.
+    HostKey {
+        /// The agent's unit.
+        unit: String,
+        /// The credential the keyring's table gives it the key as.
+        credential: String,
+        /// The agent's socket.
+        agent: PathBuf,
+        /// Where the public half is written.
+        public: PathBuf,
+        /// The socket it is asked at to add the key.
+        adding: PathBuf,
+    },
+    /// The host key added to the agent, asked at `adding`.
+    HostKeyAdded {
+        /// The socket the main process is asked at.
+        adding: PathBuf,
+    },
 }
 
 /// The layout `invocation` names a person types the passphrase in, where it
@@ -331,6 +433,23 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
         Some(Role::Opened)
     } else if std::ptr::eq(command, &raw const KEPT_ASKED) {
         Some(Role::Kept)
+    } else if std::ptr::eq(command, &raw const ENDED) {
+        Some(Role::Ended {
+            words: invocation.operand::<String>(0).ok()?,
+        })
+    } else if std::ptr::eq(command, &raw const HOST_KEY) {
+        let text = |place| invocation.operand::<String>(place).ok()?.into_iter().next();
+        Some(Role::HostKey {
+            unit: text(0)?,
+            credential: text(1)?,
+            agent: first(2)?.into_iter().next()?,
+            public: first(3)?.into_iter().next()?,
+            adding: first(4)?.into_iter().next()?,
+        })
+    } else if std::ptr::eq(command, &raw const HOST_KEY_ADDED) {
+        Some(Role::HostKeyAdded {
+            adding: first(0)?.into_iter().next()?,
+        })
     } else {
         let way = [
             (&TPM, Way::Tpm),
@@ -464,6 +583,53 @@ mod tests {
             assert_eq!((way.check)(std::ffi::OsStr::new(word)).ok(), Some(()));
         }
         assert!((way.check)(std::ffi::OsStr::new("t")).is_err());
+    }
+
+    /// Verifies: REQ-ARG-17. Technique: partition over the words beside
+    /// the keyring -- `ended` with no word and with the tables' words,
+    /// `host-key` with its unit, credential and three places, and
+    /// `host-key-added` with its place. Oracle: specification (the
+    /// coordinator's ruling on speed-r15 D-1 (a), 2026-12-31, as the unit
+    /// builder writes the words).
+    #[test]
+    fn the_words_beside_the_keyring_are_reached_with_their_operands() {
+        let cases: [(&[&str], Role); 4] = [
+            (&["ended"], Role::Ended { words: Vec::new() }),
+            (
+                &["ended", "given", "ntpd.service", "keeping", "agent.service"],
+                Role::Ended {
+                    words: ["given", "ntpd.service", "keeping", "agent.service"]
+                        .map(str::to_owned)
+                        .to_vec(),
+                },
+            ),
+            (
+                &[
+                    "host-key",
+                    "agent.service",
+                    "key",
+                    "/run/a/agent",
+                    "/run/a/key.pub",
+                    "/run/a/add",
+                ],
+                Role::HostKey {
+                    unit: "agent.service".to_owned(),
+                    credential: "key".to_owned(),
+                    agent: PathBuf::from("/run/a/agent"),
+                    public: PathBuf::from("/run/a/key.pub"),
+                    adding: PathBuf::from("/run/a/add"),
+                },
+            ),
+            (
+                &["host-key-added", "/run/a/add"],
+                Role::HostKeyAdded {
+                    adding: PathBuf::from("/run/a/add"),
+                },
+            ),
+        ];
+        for (words, expected) in cases {
+            assert_eq!(played(words), Ok(Some(expected)), "{words:?}");
+        }
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- no command, a way of

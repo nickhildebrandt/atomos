@@ -1222,9 +1222,9 @@ jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 serde = { version = "1.0.228", features = ["derive"] }
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032), the keyring's configuration
-# (`read_keyring_configuration`, Q-266), and the atomos Network Manager's
+# (`read_keyring_configuration`, Q-266), the atomos Network Manager's
 # request for a network's secret (`read_network_secret_request`, roadmap
-# M21.25).
+# M21.25), and the SSH host key agent's record (`read_host_key_record`).
 atomos-keyring = { path = "../crates/atomos-keyring" }
 # The S3 protocol as atomos serves it (decision 0348): SigV4's parts and a
 # whole request's verification (`read_s3_signature`, `verify_s3_request`),
@@ -1880,6 +1880,10 @@ path = "targets/read_recovery_code.rs"
 [[bin]]
 name = "read_ssh_signature"
 path = "targets/read_ssh_signature.rs"
+
+[[bin]]
+name = "read_host_key_record"
+path = "targets/read_host_key_record.rs"
 
 [[bin]]
 name = "read_cluster_authorities"

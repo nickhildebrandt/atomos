@@ -71,6 +71,7 @@ pub(crate) fn answer(
     let open = Arc::new(Mutex::new(Status::new(kept.status(entries))));
     let kept = Arc::new(Mutex::new(kept));
     let giving = UnixListener::bind(give::SOCKET)
+        .and_then(|giving| give::reachable(Path::new(give::SOCKET)).map(|()| giving))
         .map_err(|error| Failure::Socket(PathBuf::from(give::SOCKET), error))?;
     let keeping = UnixListener::bind(keep::SOCKET)
         .map_err(|error| Failure::Socket(PathBuf::from(keep::SOCKET), error))?;
@@ -167,21 +168,10 @@ fn kept_at_start(
 /// The tables of credentials, every file in `directory` -- [`TABLES`] -- in
 /// the order of its name; none where there are none.
 fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
-    let mut table = credentials::Table::default();
-    let mut files: Vec<PathBuf> = match std::fs::read_dir(directory) {
-        Ok(files) => files
-            .map(|file| file.map(|file| file.path()))
-            .collect::<Result<_, _>>()
-            .map_err(Failure::Tables)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(Failure::Tables(error)),
-    };
-    files.sort();
-    for file in files {
-        let text = std::fs::read_to_string(&file).map_err(Failure::Tables)?;
-        table.read(&file.display().to_string(), &text)?;
-    }
-    Ok(table)
+    credentials::tables(directory).map_err(|unread| match unread {
+        credentials::Unread::Io(error) => Failure::Tables(error),
+        credentials::Unread::Malformed(malformed) => Failure::Credentials(malformed),
+    })
 }
 
 #[cfg(test)]

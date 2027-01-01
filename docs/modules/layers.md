@@ -14,7 +14,7 @@ has an empty workload slice, and the claims ask its base all the same.
 | Clock | the clock the machine keeps before any network: the hypervisor's, read where the machine is a guest | `base.slice` |
 | Storage | the pools, their import, their keys -- the early key's among them -- what looks after them, a restore before the datasets mount | `base-storage.slice` |
 | Network | the firewall and its sets, NetworkManager, the supplicant, the XDP ingress program, Kea, Unbound and the names of the leases, the reflector of multicast DNS and SSDP between a router's networks, chrony | `base-network.slice` |
-| Trust | the keyring, the serial line's password agent, the SSH host key's agent, the signer that uses the TPM's keys | `base-trust.slice` |
+| Trust | the keyring and the unit that says its end, the serial line's password agent, the SSH host key's agent, the signer that uses the TPM's keys | `base-trust.slice` |
 | Agent | sshd, the journal's sealing and shipping, the metrics' shipping and the providers it asks for readings, the machine's health -- the grant of realtime scheduling among it, whose canary guards the processors against realtime threads --, its power service, its updates, its backups, its domain, the threat feeds' fetcher, a cluster member's watch of its pods' tasks | `base-agent.slice` |
 | Workload | everything else: the operator's services, a kiosk, and k3s, databases and the plane as they come | `workload.slice` |
 

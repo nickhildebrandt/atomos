@@ -286,7 +286,7 @@ fn not_known_where_its_record_is_garbled(console: &str, file: &str) -> Result<()
 /// keeps of the start in a directory of its own called `name`, its own
 /// passphrase `own` handed to it, and `failing` handed to its daemon as the
 /// claims this start fails.
-fn started_again(
+pub(crate) fn started_again(
     at: &Path,
     name: &str,
     own: &str,
@@ -403,15 +403,15 @@ fn stage(port: u16, root: &Path) -> String {
 }
 
 /// The fingerprint of the SSH host key the machine reached through `port`
-/// as root by `root`'s key serves: the key the keyring gave the host key
-/// agent, as `ssh-keygen -l` reads it.
-fn host_key_fingerprint(port: u16, root: &Path) -> String {
+/// as root by `root`'s key serves: the key the host key agent holds, which
+/// `sshd` signs with, as `ssh-add -l` says it of the agent.
+pub(crate) fn host_key_fingerprint(port: u16, root: &Path) -> String {
     let said = as_root(
         port,
         root,
         &format!(
-            "ssh-keygen -l -f /run/credentials/{}.service/ssh_host_ed25519_key",
-            atomos_config::expectations::SSH_HOST_KEY_AGENT
+            "SSH_AUTH_SOCK={} ssh-add -l",
+            atomos_config::expectations::SSH_HOST_KEY_AGENT_SOCKET
         ),
     );
     said.split_whitespace()
