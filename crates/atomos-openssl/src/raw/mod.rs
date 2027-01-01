@@ -472,7 +472,10 @@ mod tests {
 
     /// The symbols every list of the binding names.
     fn listed() -> BTreeSet<&'static str> {
-        LISTS.iter().flat_map(|(_, list, _, _)| named(list)).collect()
+        LISTS
+            .iter()
+            .flat_map(|(_, list, _, _)| named(list))
+            .collect()
     }
 
     /// The items `file` declares, read from its text as bindgen writes
