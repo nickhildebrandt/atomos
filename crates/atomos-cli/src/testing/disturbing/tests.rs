@@ -329,6 +329,7 @@ fn each_disturbance_is_a_step_of_its_own_said_as_done_and_left_out_by_its_own_wo
             took: None,
             said: "TESTD ok tests:a [tests.a:1:3]\n".to_owned(),
             endured: None,
+            hours: Vec::new(),
         };
         assert_eq!(done.word().parse::<LeftOut>(), Ok(what.left_out_by()));
         let lost: Vec<String> = done.lost_ids().into_iter().collect();
@@ -355,6 +356,7 @@ fn a_claim_is_lost_where_neither_machine_said_it_held_again() {
         tests: Vec::new(),
         attacks: std::collections::BTreeSet::new(),
         probed: std::collections::BTreeSet::new(),
+        long_run: None,
     };
     let said = "TESTD ok a:inside [a:inside:1]\n\
                     TESTD probed ok a:outside [a:outside:1]\n\
@@ -438,6 +440,7 @@ fn each_round_after_a_disturbance_is_its_entries_by_its_word() {
         took: None,
         said: "TESTD failed a:one [a.one:1]\t/a holds \"0\"\nTESTD ok a:two [a.two:2]\n".to_owned(),
         endured: None,
+        hours: Vec::new(),
     }];
     let after: Vec<(String, Phase, Outcome, String)> = super::after_each(&done, &subject, &first)
         .into_iter()
@@ -567,10 +570,12 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         wired: true,
         member: true,
         alone: true,
+        long_run: true,
     };
     assert_eq!(
         Disturbance::chosen(&[], everything),
         [
+            Disturbance::Time,
             Disturbance::Degraded(Impairment::DELAY),
             Disturbance::Degraded(Impairment::LOSS),
             Disturbance::Cables,
@@ -601,6 +606,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
             everything
         ),
         [
+            Disturbance::Time,
             Disturbance::Cables,
             Disturbance::Provider,
             Disturbance::Dns,
@@ -783,6 +789,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             took: None,
             said: String::new(),
             endured: None,
+            hours: Vec::new(),
         },
         Disturbed {
             what: Disturbance::Reset,
@@ -794,6 +801,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             took: None,
             said: String::new(),
             endured: None,
+            hours: Vec::new(),
         },
         Disturbed {
             what: Disturbance::Uplink,
@@ -802,6 +810,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
             took: Some("out by lte in 2.1 s, back by fibre in 1.0 s".to_owned()),
             said: String::new(),
             endured: None,
+            hours: Vec::new(),
         },
     ];
     let mut expected = Summary::new("Disturbing FAILED");
@@ -894,6 +903,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
             took: Some("812 frames held 75 to 124 ms, 100 ms on average".to_owned()),
             said: String::new(),
             endured: None,
+            hours: Vec::new(),
         },
         Disturbed {
             what: Disturbance::Degraded(Impairment::LOSS),
@@ -905,6 +915,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
             took: Some("9 of 900 frames lost, 1.0%".to_owned()),
             said: String::new(),
             endured: None,
+            hours: Vec::new(),
         },
     ];
     assert!(came[0].recovered(), "what cannot hold fails nothing");
@@ -1106,6 +1117,7 @@ fn a_start_alone_loses_no_claim_of_its_cluster_s_and_every_other_one_it_does_not
         probed: std::collections::BTreeSet::from(
             ["ports:api", "ports:clusters"].map(str::to_owned),
         ),
+        long_run: None,
     };
     let said = format!(
         "TESTD alone\t{THE_CLUSTER_AWAY}\n\
@@ -1140,116 +1152,6 @@ fn a_start_alone_loses_no_claim_of_its_cluster_s_and_every_other_one_it_does_not
     assert!(!super::of_the_cluster("hostname:2"));
 }
 
-/// What a daemon says of its long run where its resources last: the
-/// machine's own, a unit's memory and descriptors, the journal and a
-/// file system, and the summary.
-const LASTING: &str = "TESTD endured lasts memory machine\tlevel and slope\n\
-        TESTD endured lasts threads machine\tlevel and slope\n\
-        TESTD endured lasts memory system.slice/a.service\tlevel and slope\n\
-        TESTD endured lasts descriptors system.slice/a.service\tlevel and slope\n\
-        TESTD endured lasts journal /var/log/journal\tlevel and slope\n\
-        TESTD endured lasts disk /\tlevel and slope\n\
-        TESTD endured summary 6 last, 0 exhausts, 0 unjudged\n";
-
-/// And where the machine's memory is exhausted, no file system was
-/// judged, and the summary counts a judgement more than was said.
-const EXHAUSTING: &str = "TESTD endured exhausts memory machine\tlevel and slope\n\
-        TESTD endured lasts threads machine\tlevel and slope\n\
-        TESTD endured lasts memory system.slice/a.service\tlevel and slope\n\
-        TESTD endured lasts descriptors system.slice/a.service\tlevel and slope\n\
-        TESTD endured lasts journal /var/log/journal\tlevel and slope\n\
-        TESTD endured summary 5 last, 1 exhausts, 0 unjudged\n";
-
-#[test]
-fn the_long_run_samples_the_machine_judges_its_resources_and_asks_every_claim_again() {
-    // Requirement (M0.138): through the long run each resource sampled,
-    // each judged by its slope; a growth that would exhaust its budget
-    // within thirty days fails. Technique: state transition over the
-    // daemon's line -- sample, endured, ask. Oracle: the specification
-    // of the lines (docs/boot/testd.md).
-    let mut image = Scripted::saying(&["TESTD sampling every 600 s\n", LASTING, "TESTD round 2\n"]);
-    let endured = super::lived(&mut image, super::LIVED).expect("lived");
-    assert_eq!(image.done, ["sample", "endured", "ask"]);
-    // Left to itself the whole of the long run, by its own time.
-    assert_eq!(image.clock.passed(), super::LIVED);
-    assert_eq!(
-        endured,
-        super::Endurance {
-            counted: atomos_test_world::endurance::Summary {
-                lasting: 6,
-                exhausting: 0,
-                unjudged: 0,
-            },
-            unproven: Vec::new(),
-        }
-    );
-
-    // One exhausting, and a judgement the console lost.
-    let mut image = Scripted::saying(&["TESTD sampling every 600 s\n", EXHAUSTING]);
-    let endured = super::lived(&mut image, Duration::ZERO).expect("lived");
-    assert_eq!(endured.counted.lasting, 5);
-    assert_eq!(endured.unproven.len(), 3, "{:?}", endured.unproven);
-    assert_eq!(
-        endured.unproven[1],
-        ("disk".to_owned(), "judged of nothing".to_owned())
-    );
-    assert_eq!(
-        endured.unproven.first(),
-        Some(&(
-            "memory machine".to_owned(),
-            "exhausts: level and slope".to_owned()
-        ))
-    );
-    assert_eq!(
-        endured.unproven.last(),
-        Some(&(
-            "its judgements".to_owned(),
-            "6 said, 5 read: the console lost the rest".to_owned()
-        ))
-    );
-
-    // A summary whose counts no count holds: lost, never an overflow,
-    // which aborts the host's release build.
-    let beyond = super::Endurance::of(
-        &[],
-        atomos_test_world::endurance::Summary {
-            lasting: usize::MAX,
-            exhausting: 1,
-            unjudged: 0,
-        },
-    );
-    assert_eq!(
-        beyond.unproven.last(),
-        Some(&(
-            "its judgements".to_owned(),
-            "more than can be counted said, 0 read: the console lost the rest".to_owned()
-        ))
-    );
-}
-
-#[test]
-fn a_long_run_whose_daemon_does_not_sample_or_judge_is_no_long_run() {
-    // Technique: partition of the daemon's refusals. Oracle: no verdict
-    // without samples and their judgement.
-    let mut refusing = Scripted::saying(&["TESTD sampling\tno thread to sample in\n"]);
-    let refused = super::lived(&mut refusing, Duration::ZERO).expect_err("refused");
-    assert!(
-        atomos_error::said(refused.as_ref()).contains("not sampled: TESTD sampling\tno thread"),
-        "{}",
-        atomos_error::said(refused.as_ref())
-    );
-    let mut silent = Scripted::saying(&[
-        "TESTD sampling every 600 s\n",
-        "TESTD endured lasts memory machine\tx\n",
-    ]);
-    let silence = super::lived(&mut silent, Duration::ZERO).expect_err("not judged");
-    assert!(
-        atomos_error::said(silence.as_ref()).contains("each resource judged by its slope"),
-        "{}",
-        atomos_error::said(silence.as_ref())
-    );
-}
-
 #[test]
 fn the_long_run_s_summary_says_what_lasts_and_names_what_does_not() {
     // Technique: decision table -- every resource lasts, one does not.
@@ -1269,12 +1171,13 @@ fn the_long_run_s_summary_says_what_lasts_and_names_what_does_not() {
             },
             unproven,
         }),
+        hours: Vec::new(),
     };
     let lasting = [long_run(Vec::new())];
     assert!(lasting[0].recovered());
     let mut expected = Summary::new("Disturbing passed");
     expected.row(["Image", "gw.qcow2"]).row([
-        "some eight hours of its own passed",
+        "the long run's hours lived, a short set asked each hour",
         "137 resources last thirty days by their slope, 0 exhaust, 3 lived too short to judge; \
              every claim held again",
     ]);
@@ -1288,7 +1191,7 @@ fn the_long_run_s_summary_says_what_lasts_and_names_what_does_not() {
     expected
         .row(["Image", "gw.qcow2"])
         .row([
-            "some eight hours of its own passed",
+            "the long run's hours lived, a short set asked each hour",
             "136 resources last thirty days by their slope, 1 exhaust, 3 lived too short to \
                  judge; every claim held again",
         ])
@@ -1296,7 +1199,7 @@ fn the_long_run_s_summary_says_what_lasts_and_names_what_does_not() {
     expected.table(["Resource", "Why", "Disturbance"]).row([
         "descriptors system.slice/a.service",
         "exhausts: gone in 3.0 days",
-        "some eight hours of its own passed",
+        "the long run's hours lived, a short set asked each hour",
     ]);
     assert_eq!(summary("gw.qcow2", &exhausting), expected);
 }
@@ -2153,12 +2056,11 @@ fn disturbed_once_after(
         links: &links,
         claims: RELOADED,
     };
-    super::once(
-        what,
-        &mut machines,
-        &Held::of(ROUND, held_first, RELOADED),
-        next,
-    )
+    // No long run, whatever the test process's environment asks: the
+    // long run's own tests hand it one.
+    let mut held = Held::of(ROUND, held_first, RELOADED);
+    held.long_run = None;
+    super::once(what, &mut machines, &held, next)
 }
 
 /// Verifies: REQ-TEST-909. Technique: scenario. Oracle: the waits the
@@ -2223,11 +2125,11 @@ fn a_reboot_is_followed_by_both_rounds_and_the_name_kept_asked_after_the_reload(
 #[test]
 fn each_disturbance_the_image_answers_alone_is_done_and_its_round_waited_for() {
     // Requirement: Q-265, Q-272, M0.138 -- the cables pulled and
-    // plugged, the long run, the air, the disk, and the world's DHCP
-    // taken away, each followed by the machine's round; what a
-    // disturbance cannot be done to fails it, named. Technique:
-    // partition of the disturbances, scripted machines. Oracle:
-    // docs/boot/testd.md, the lines of each.
+    // plugged, the air, the disk, and the world's DHCP taken away, each
+    // followed by the machine's round; what a disturbance cannot be done
+    // to fails it, named -- the long run where none was asked for too.
+    // Technique: partition of the disturbances, scripted machines.
+    // Oracle: docs/boot/testd.md, the lines of each.
     let mut image = Scripted::saying(&[ROUND]);
     let came = disturbed_once(Disturbance::Cables, (&mut image, None)).expect("unplugged");
     assert!(came.recovered(), "{came:?}");
@@ -2247,10 +2149,15 @@ fn each_disturbance_the_image_answers_alone_is_done_and_its_round_waited_for() {
     .expect("unplugged");
     assert_eq!(image.waited, [crate::testing::PROBING]);
 
-    let mut image = Scripted::saying(&["TESTD sampling every 600 s", LASTING, ROUND]);
-    let came = disturbed_once(Disturbance::Time, (&mut image, None)).expect("lived");
-    assert_eq!(came.endured.map(|endured| endured.counted.lasting), Some(6));
-    assert_eq!(image.clock.passed(), super::LIVED);
+    // The long run, where the run was asked for none (what held handed no
+    // long run, whatever `ATOMOS_TEST_LONG_RUN` says here): refused before
+    // anything is asked of the machine, which lives no hour of it -- one
+    // asked for is the next test's.
+    let mut image = Scripted::saying(&[ROUND]);
+    let refused = disturbed_once(Disturbance::Time, (&mut image, None)).expect_err("not asked");
+    assert_eq!(refused.to_string(), "no long run was asked for");
+    assert!(image.done.is_empty(), "{:?}", image.done);
+    assert_eq!(image.clock.passed(), Duration::ZERO);
 
     let mut image = Scripted::saying(&["TESTD air off", "TESTD air on", ROUND]);
     disturbed_once(Disturbance::Air, (&mut image, None)).expect("off the air and on");
@@ -2294,6 +2201,106 @@ fn each_disturbance_the_image_answers_alone_is_done_and_its_round_waited_for() {
         unanswered.to_string(),
         "every claim answered again: not said"
     );
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-31 on the eight-hour
+/// router, and review 2's findings 1 and 2 -- the long run the run was
+/// asked for, lived as a disturbance: what of its short set held in the
+/// first round and did not in one of its hours fails it, named with where
+/// it was written and its hour, though the round at its end holds again;
+/// a claim of the set that did not hold in the first round is not asked in
+/// its hours, and not lost. Technique: scenario through `once`, a scripted
+/// machine living a long run of two hours. Oracle: what the machine was
+/// told, the disturbance's losses, its recovery, and the summary's rows.
+#[test]
+fn a_claim_the_long_run_loses_in_an_hour_fails_it_named_with_its_origin_and_its_hour() {
+    let claims = "time:synchronised\t4\ttime.servers:66\n\
+                  memory:services/guaranteed\t4\tmemory:-\n\
+                  dns:asks/lan\t4\tnetworks.role:4\n";
+    // The guaranteed services were unbuilt in the first round.
+    let first = "TESTD ok time:synchronised [time.servers:66]\n\
+                 TESTD ok dns:asks/lan [networks.role:4]\n\
+                 TESTD unbuilt memory:services/guaranteed [memory:-]\tno such service\n\
+                 TESTD summary 2 answered, 0 failed, 0 elsewhere, 1 unbuilt\n";
+    let again = "TESTD ok time:synchronised [time.servers:66]\n\
+                 TESTD ok dns:asks/lan [networks.role:4]\n\
+                 TESTD unbuilt memory:services/guaranteed [memory:-]\tno such service\n\
+                 TESTD summary 2 answered, 0 failed, 0 elsewhere, 1 unbuilt\n";
+    let mut image = Scripted::saying(&[
+        "TESTD sampling every 600 s\n",
+        "TESTD ok time:synchronised [time.servers:66]\n",
+        "TESTD failed time:synchronised [time.servers:66]\tunsynchronised\n",
+        super::long_run::tests::LASTING,
+        again,
+    ]);
+    let links = super::super::impairment::Conditions::default();
+    let mut machines = super::Machines {
+        image: &mut image,
+        cards: 1,
+        prober: None,
+        dialled: &[],
+        members: &[],
+        failover: None,
+        links: &links,
+        claims,
+    };
+    let mut held = Held::of(first, "", claims);
+    held.long_run = Some(crate::testing::qemu::LongRun { hours: 2 });
+    let came = super::once(
+        Disturbance::Time,
+        &mut machines,
+        &held,
+        super::FirstRound::Again,
+    )
+    .expect("lived");
+    assert_eq!(
+        image.done,
+        [
+            "sample",
+            "ask time:synchronised",
+            "ask time:synchronised",
+            "endured",
+            "ask",
+            "reboots in place: false"
+        ],
+        "the claim unbuilt in the first round is asked in no hour"
+    );
+    assert_eq!(image.clock.passed(), 2 * super::long_run::HOUR);
+    assert!(
+        came.lost.is_empty(),
+        "held again at its end: {:?}",
+        came.lost
+    );
+    assert_eq!(
+        came.hours,
+        [(
+            "time:synchronised".to_owned(),
+            "time.servers:66".to_owned(),
+            2
+        )]
+    );
+    assert!(!came.recovered(), "{came:?}");
+    assert_eq!(
+        came.lost_ids(),
+        std::collections::BTreeSet::from(["time:synchronised".to_owned()])
+    );
+    let mut expected = Summary::new("Disturbing FAILED");
+    expected
+        .row(["Image", "gw.qcow2"])
+        .row([
+            "the long run's hours lived, a short set asked each hour",
+            "6 resources last thirty days by their slope, 0 exhaust, 0 lived too short to judge; \
+             1 did not hold in its hours; every claim held again",
+        ])
+        .section("Not held meanwhile");
+    expected
+        .table(["Claim", "Derived from", "Disturbance"])
+        .row([
+            "time:synchronised",
+            "time.servers:66",
+            "the long run's hours lived, a short set asked each hour, its hour 2",
+        ]);
+    assert_eq!(summary("gw.qcow2", std::slice::from_ref(&came)), expected);
 }
 
 #[test]
@@ -2966,4 +2973,20 @@ fn a_start_alone_that_goes_wrong_says_where_and_leaves_no_member_stopped() {
         refused.to_string(),
         "no member of its cluster is booted beside it"
     );
+}
+
+/// Verifies: a provider no machine dialled says no session, where a
+/// disturbance asks where each dialled session is before it. Technique:
+/// example. Oracle: the simulated provider's own `machine_at`.
+#[test]
+fn a_provider_no_machine_dialled_says_no_session() {
+    let at = tempfile::tempdir().expect("a run");
+    let terms = atomos_provider_simulator::Terms {
+        account: "home".to_owned(),
+        password: atomos_secret::SecretBox::new(Box::from(b"its password".as_slice())),
+        proof: atomos_provider_simulator::Proof::Pap,
+        beyond: false,
+    };
+    let provider = atomos_provider_simulator::Concentrator::start(at.path(), terms).expect("up");
+    assert_eq!(super::sessions_at(&[("dsl", &provider)]), [None]);
 }

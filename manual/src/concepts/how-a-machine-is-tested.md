@@ -624,7 +624,7 @@ what it disturbs:
 
 | Disturbance | What is done | To which machine |
 | --- | --- | --- |
-| `time` | The long run: the machine is left to itself for 45 minutes of the build machine's time, which is some eight hours of its own, its resources judged by their slope meanwhile; then every claim is asked again (see [the long run](#the-long-run-on-the-virtual-clock)) | A machine on the virtual clock |
+| `time` | The long run: the machine lives the hours `ATOMOS_TEST_LONG_RUN` says beside its neighbours, a short set of its claims asked after each hour, its resources judged by their slope; then every claim is asked again (see [the long run](#the-virtual-clock-and-the-long-run)) | A run that asks for the long run |
 | `delay` | Every frame on every wired segment it is on is held 75 ms and up to 50 ms more while every claim is asked; then the links are cleared and every claim is asked again (see [a degraded link](#a-degraded-link)) | A machine on a wire; its WLANs are not degraded |
 | `loss` | Every frame on every wired segment it is on is lost with a chance of one in a hundred while every claim is asked; then the links are cleared and every claim is asked again | A machine on a wire; its WLANs are not degraded |
 | `cables` | Every cable is pulled out, and plugged back after ten seconds | Every machine |
@@ -773,13 +773,20 @@ In the record, a degraded link's phase, `after:delay` or `after:loss`,
 holds both its rounds, as [the test record and its
 reports](the-test-record.md) explains.
 
-### The long run on the virtual clock
+### The virtual clock and the long run
 
 `ATOMOS_TEST_CLOCK=virtual` runs the machine on QEMU's virtual clock instead
 of the real one. The virtual clock leaps to the machine's next timer
 whenever the machine is idle, and the processor is emulated, so every wait
 of the test's is twenty times as long. `ATOMOS_TEST_CLOCK=real` is the same
 as leaving the variable out, and any other value is refused.
+
+Each machine on the virtual clock keeps a clock of its own, so the virtual
+clock is for a machine with no neighbour. Where its test boots another
+machine beside it, the run is refused before any machine starts: machines
+that talk to each other share one time, and a neighbour whose time raced
+ahead finds what the machine issued for an hour long expired. Test such a
+project on the real clock, which every machine of a test shares.
 
 The prober keeps the real clock whatever is chosen. On the virtual clock no
 clock outside the machine keeps its time, which leaps while it idles, so the
@@ -788,13 +795,20 @@ far the machine is behind the build machine, and gives the prober that
 time, which its time servers serve and by which a DHCP flood's budget is
 counted.
 
-The `time` disturbance runs only on the virtual clock. It leaves the machine
-to itself for 45 minutes of the build machine's time, which is some eight
-hours of the machine's own, with the periods of what it renews shortened,
-so that its keyring renews its intermediate certificate every hour.
-Meanwhile its resources are sampled, and each is judged by its slope:
-one that would run out within thirty days fails the run. Then every
-claim is asked again.
+`ATOMOS_TEST_LONG_RUN=<hours>`, 3 to 24, asks for the long run, the `time`
+disturbance, which runs only where it is asked for. Fewer hours would leave
+its resources too few samples to be judged by their slope, so they are
+refused. A run that long outlasts many a job's time limit: start it where
+nothing ends it sooner, such as a systemd unit of its own. The machine lives
+that many hours of the clock under test beside its neighbours, with the
+periods of the certificates it renews shortened, so that its keyring renews
+its intermediate certificate about every hour. After each hour a short set
+of its claims is asked: its leases' names, its own name service, trusted
+time, its room, its journal's size and its memory. What of them did not hold
+is said with its hour, and the run goes on to its end. Meanwhile its
+resources are sampled, and each is judged by its slope: one that would run
+out within thirty days fails the run. Then every claim is asked again. Any
+other value of the variable is refused before any machine starts.
 
 ## What crossed the wires
 
