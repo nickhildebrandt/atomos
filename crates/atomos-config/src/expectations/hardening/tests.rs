@@ -12,7 +12,7 @@ use proptest::prelude::*;
 use super::{
     A_32_BIT_PROGRAM, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting, Origin,
     Outcome, UNPROFILED, confined_daemons, confinement_of, enforced_among, enforced_on,
-    pattern_matches, scan_service, setting_claimed, under_its_ceiling,
+    pattern_matches, print_service, scan_service, setting_claimed, under_its_ceiling,
 };
 use crate::expectations::kernel_settings::{PtraceScope, kernel_settings};
 
@@ -334,6 +334,38 @@ fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
     );
 }
 
+/// Verifies: decision 0249 (the print service held under its ceiling where
+/// the machine runs it, and its socket listening at its place, as the scan
+/// service's). Technique: partition -- runs or not. Oracle: the unit's and
+/// the socket's names, and the path the program listens at.
+#[test]
+fn the_print_service_is_measured_and_its_socket_claimed_listening_where_it_runs() {
+    assert_eq!(print_service(false), None);
+    let claims = confinement_of(print_service(true).into_iter().collect(), &[]);
+    let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+    for id in [
+        "hardening:confined/atomos-printd.service",
+        "hardening:listening/atomos-printd.socket",
+        "hardening:listening_at/atomos-printd.socket",
+    ] {
+        assert!(ids.contains(&id), "{id} in {ids:?}");
+    }
+    assert!(
+        !ids.contains(&"hardening:running/atomos-printd.service"),
+        "started by its socket, and not at boot"
+    );
+    let at = claims
+        .iter()
+        .find(|claim| claim.id == "hardening:listening_at/atomos-printd.socket")
+        .expect("claimed");
+    assert!(
+        matches!(&at.check, Check::CommandOutputContains { needle, .. }
+            if needle == "Listen=/run/atomos-printd/ipp (Stream)"),
+        "{:?}",
+        at.check
+    );
+}
+
 /// Requirement: where the machine runs it, the scan service is measured
 /// under the ceiling its unit says, and -- started by its socket,
 /// never at boot -- claimed by its socket listening at its path as a
@@ -405,7 +437,15 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
         ) && breaks.ends_with("systemctl daemon-reload"),
         "{breaks}"
     );
-    assert!(mends.ends_with("systemctl daemon-reload"), "{mends}");
+    // Mended, the socket listens again: started anew, its unit stopped
+    // first.
+    assert!(
+        mends.ends_with(
+            "systemctl daemon-reload && systemctl stop atomos-scand.service && systemctl \
+             restart atomos-scand.socket"
+        ),
+        "{mends}"
+    );
     // Neither claim of the socket is a shell's: its state read of its
     // manager (above), where it listens of `systemctl`.
     assert!(

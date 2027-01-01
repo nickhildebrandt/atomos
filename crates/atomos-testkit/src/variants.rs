@@ -798,6 +798,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          screen: its own QEMU test boots one \
          (`a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`)",
     ),
+    (
+        "hardcopy_devices",
+        "the printers a machine reaches, which no image carries the print service to yet \
+         (roadmap M12.103): the printing module's, atomos-printd's and the printed machine's \
+         QEMU tests vary them",
+    ),
     ("ssh", "brought by the users' factor"),
     ("networks", "four factors of their own"),
     ("firewall", "a factor of its own: closed, or a route out"),

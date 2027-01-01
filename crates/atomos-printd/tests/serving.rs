@@ -18,18 +18,19 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Attribute, Value};
+use atomos_ipp_simulator::{self as simulator, Device, Faults};
 use atomos_journal::Priority;
-use atomos_journal::message::printd::PRINT_CONNECTION_TURNED_AWAY;
+use atomos_journal::message::printd::{PRINT_CONNECTION_TURNED_AWAY, PRINT_JOB_WAITING};
+use atomos_printd::jobs::State;
 use atomos_printd::serving::{self, CONNECTIONS_A_USER, Ended};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
 use common::{
-    PAGE, QUICK, Served, alice, answered, answered_unread, job_id, on_a_socket, posted, print_job,
-    request, status_message,
+    PAGE, QUICK, Served, alice, answered, answered_unread, job_id, no_thread, none_at_first,
+    on_a_socket, posted, print_job, request, status_message,
 };
 
 /// How long the service on a socket of a test may go without a connection
@@ -51,7 +52,8 @@ fn end_of(
 /// and whether it ended while a job was left.
 #[test]
 fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let directory = atomos_testkit::shallow::directory("printd-serving")
         .expect("a directory of the test's own");
@@ -94,7 +96,8 @@ fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
 /// partitioning of callers. Oracle: IPP's client-error-forbidden.
 #[test]
 fn a_caller_that_is_no_account_of_the_machine_is_refused() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let directory = atomos_testkit::shallow::directory("printd-serving")
         .expect("a directory of the test's own");
@@ -123,7 +126,8 @@ fn a_caller_that_is_no_account_of_the_machine_is_refused() {
 /// boundary value analysis. Oracle: RFC 9110's 503, and the line said.
 #[test]
 fn a_connection_past_a_user_s_bound_is_answered_503() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let directory = atomos_testkit::shallow::directory("printd-serving")
         .expect("a directory of the test's own");
@@ -157,6 +161,96 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
     assert_eq!(simulated.jobs(), []);
 }
 
+/// Verifies: the review of printdevices' rounds of 2027-01-01 (finding 1:
+/// a connection the machine starts no thread for -- its unit's
+/// `TasksMax=` met while a connection's thread that let its place go has
+/// not yet ended -- is answered busy and said, and is no end of the
+/// service; its place let go with the work that was to hold it).
+/// Technique: error guessing -- a machine that starts no thread -- past
+/// one account's bound of connections. Oracle: RFC 9110's 503, the line
+/// said, and the service serving on.
+#[test]
+fn a_connection_the_machine_starts_no_thread_for_is_answered_503_and_lets_its_place_go() {
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
+    let served = Served::office(&simulated, QUICK).threaded(no_thread);
+    let directory = atomos_testkit::shallow::directory("printd-serving")
+        .expect("a directory of the test's own");
+    let (socket, serving) = on_a_socket(
+        &served,
+        directory.path(),
+        true,
+        Timeout::Scenario.duration(),
+    );
+    // One more than an account's bound: each place let go again, or the
+    // last would be turned away by the bound instead.
+    for _ in 0..=CONNECTIONS_A_USER {
+        let (status, _) = answered_unread(
+            UnixStream::connect(&socket).expect("connected"),
+            &posted(&print_job("office", PAGE)),
+        );
+        assert_eq!(status, 503);
+    }
+    let said = served.said();
+    let turned = said.of(&PRINT_CONNECTION_TURNED_AWAY);
+    assert_eq!(turned.len(), CONNECTIONS_A_USER + 1, "{said:?}");
+    assert!(
+        turned
+            .iter()
+            .all(|entry| entry.priority == Priority::Warning
+                && entry.text.starts_with(
+                    "a connection is closed: no thread could be started to answer it: "
+                )),
+        "{said:?}"
+    );
+    assert!(
+        matches!(serving.try_recv(), Err(TryRecvError::Empty)),
+        "the service serves on"
+    );
+    assert_eq!(simulated.jobs(), []);
+}
+
+/// Verifies: the review of printdevices' rounds of 2027-01-01, its
+/// second (finding 1: a job whose worker the machine could not start,
+/// and no other job for its printer after it, is sent at the service's
+/// next wake -- not left queued while the service serves on, said to go
+/// at a restart that its job keeps from coming). Technique: error
+/// guessing -- a machine that starts no thread once -- and no second
+/// job, nor a connection. Oracle: the line said, the simulator's record
+/// of the job, the job completed, and the service's end once idle.
+#[test]
+fn a_job_whose_worker_the_machine_cannot_start_is_sent_at_the_service_s_next_wake() {
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
+    let served = Served::office(&simulated, QUICK).threaded(none_at_first);
+    let directory = atomos_testkit::shallow::directory("printd-serving")
+        .expect("a directory of the test's own");
+    let (_socket, serving) = on_a_socket(&served, directory.path(), true, IDLE);
+    // Asked beside the socket: its connection's thread is the test's, and
+    // the machine's first thread asked for is the printer's worker.
+    let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
+    assert_eq!(served.over(id, Timeout::Answer).state, State::Completed);
+    let said = served.said();
+    assert!(
+        said.of(&PRINT_JOB_WAITING).iter().any(|entry| {
+            entry.priority == Priority::Warning
+                && entry.text.starts_with(&format!(
+                    "job {id} waits for the printer office: no thread could be started to send it: "
+                ))
+                && entry.text.ends_with(
+                    "; a thread is asked for again with the printer's next job, the service's \
+                     next connection, or within a minute",
+                )
+        }),
+        "{said:?}"
+    );
+    assert!(simulated.wait_jobs(1, Timeout::Answer.duration()));
+    assert!(matches!(
+        end_of(&serving, Timeout::Answer),
+        Some(Ok(Ended::Idle))
+    ));
+}
+
 /// Verifies: M12.72 (one connection past a user's bound answered `503`
 /// and closed before a byte of it is read): a caller whose request comes
 /// only after the close reads the `503` still -- the order
@@ -171,7 +265,8 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
     reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
 )]
 fn a_caller_past_its_bound_that_writes_after_the_close_reads_503() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let directory = atomos_testkit::shallow::directory("printd-serving")
         .expect("a directory of the test's own");
@@ -211,7 +306,8 @@ fn a_caller_past_its_bound_that_writes_after_the_close_reads_503() {
 /// the interim answer, the final answer, and the connection's end.
 #[test]
 fn a_body_announced_with_expect_is_asked_for_and_a_caller_gone_ends_the_connection() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let bytes = print_job("office", PAGE).bytes().expect("a request");
     let head = format!(
@@ -259,7 +355,7 @@ fn a_body_announced_with_expect_is_asked_for_and_a_caller_gone_ends_the_connecti
 /// bytes still come.
 #[test]
 fn a_head_said_a_byte_at_a_time_ends_its_connection_after_one_quiet_span() {
-    let served = Served::new("", "", Vec::new(), QUICK);
+    let served = Served::new("", "", QUICK);
     let (mut ours, theirs) = UnixStream::pair().expect("a pair");
     let service = std::sync::Arc::clone(&served.service);
     let started = Instant::now();
@@ -292,7 +388,8 @@ fn a_head_said_a_byte_at_a_time_ends_its_connection_after_one_quiet_span() {
 /// reached the printer whole.
 #[test]
 fn a_document_that_streams_slowly_is_printed_whole() {
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let attributes = print_job("office", b"").bytes().expect("a request");
     let head = format!(
@@ -330,7 +427,7 @@ fn a_document_that_streams_slowly_is_printed_whole() {
 /// Technique: boundary value analysis. Oracle: RFC 9110's 400.
 #[test]
 fn a_request_framed_whole_but_numbered_past_the_encoding_is_refused_400() {
-    let served = Served::new("", "", Vec::new(), QUICK);
+    let served = Served::new("", "", QUICK);
     let mut sent = b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/ipp\r\n\
           Content-Length: 9\r\n\r\n"
         .to_vec();
@@ -343,7 +440,7 @@ fn a_request_framed_whole_but_numbered_past_the_encoding_is_refused_400() {
 /// refused). Technique: error guessing. Oracle: RFC 9110's 400.
 #[test]
 fn a_body_whose_chunks_are_broken_is_refused_400() {
-    let served = Served::new("", "", Vec::new(), QUICK);
+    let served = Served::new("", "", QUICK);
     let (status, _) = served.http(
         &alice(),
         b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/ipp\r\n\

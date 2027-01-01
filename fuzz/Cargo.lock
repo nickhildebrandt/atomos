@@ -2112,12 +2112,19 @@ dependencies = [
 name = "atomos-ipp"
 version = "0.1.0"
 dependencies = [
- "atomos-dns",
  "atomos-http-agent",
  "atomos-https",
- "atomos-mdns",
  "atomos-uri",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-ipp-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-device-simulator",
+ "atomos-uri",
 ]
 
 [[package]]
@@ -3226,7 +3233,6 @@ dependencies = [
  "atomos-accounts",
  "atomos-arguments",
  "atomos-cryptography",
- "atomos-dns",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-http",
@@ -3237,6 +3243,7 @@ dependencies = [
  "atomos-mdns",
  "atomos-output",
  "atomos-peer",
+ "atomos-printer-raster",
  "atomos-quantity-notation",
  "atomos-serving",
  "atomos-syscall",
@@ -4105,6 +4112,8 @@ dependencies = [
  "atomos-ingress",
  "atomos-ingress-definition",
  "atomos-ip-address",
+ "atomos-ipp",
+ "atomos-ipp-simulator",
  "atomos-journal",
  "atomos-journal-export",
  "atomos-json",
@@ -4191,7 +4200,6 @@ dependencies = [
  "atomos-test-harness",
  "atomos-test-world",
  "atomos-unit-file",
- "atomos-uri",
  "atomos-vault",
  "atomos-version",
  "jiff",

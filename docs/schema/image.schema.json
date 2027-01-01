@@ -637,6 +637,44 @@
       },
       "additionalProperties": false
     },
+    "HardcopyDevice": {
+      "type": "object",
+      "description": "One device of the print service: where it is, and the key it is taken by (D-20261224-1340-2).",
+      "properties": {
+        "name": {
+          "description": "What it is called: the queue a person prints to, unique in the project.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the queue a person prints to, one name a device in the project"
+        },
+        "address": {
+          "description": "Where it is, by its IPv4 address: inside the range of a network of the project its machine is not on, a private one, which its print service reaches alone. This or `hostname`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `address` and `hostname`, refused at neither and at both"
+        },
+        "hostname": {
+          "description": "Where it is, by its name inside the zone of a network of the project its machine is not on, which its print service reaches as a whole, asking the name of the machine's own resolver: refused on a machine that runs none. This or `address`.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none; one of `address` and `hostname`, refused at neither and at both"
+        },
+        "fingerprint": {
+          "description": "The fingerprint of its key, as a person compared it with the one its panel shows: `SHA256:` and the digest of the public key's SPKI in unpadded base64.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "none: the device is listed as not confirmed, and nothing is sent to it until a person has compared its key and written it here"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
     "ImageFile": {
       "type": "object",
       "description": "An image file, `<name>.atomos.yaml`, as a person writes it: what one build is and does -- one image, which one machine or many devices install (decision 0282's layout). Its name, its site and how many there are are its entry's in the project file, and the networks it is on, the domain, the clock and the country the project's; none of them is a field here, so a file that writes one is refused at it, with the keys it takes and the home that takes it. What everything after the check reads is the `Config` `assemble_every` makes of this, its entry and the project's blocks: nothing reads a machine from any other text.",
@@ -831,6 +869,19 @@
           ],
           "x-atomos-kind": "feature",
           "x-atomos-absent": "nothing"
+        },
+        "hardcopy_devices": {
+          "description": "The printers, scanners and multifunction devices the print service of its site serves, on the one machine of the site that provides it, in the order a person chooses among them, the first that prints the default (D-20261224-1340-2): refused on a class, on a second machine of one site, and in a project without a plane, where a machine prints by USB alone (D-20261224-1431).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/HardcopyDevice"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: the machine provides no print service"
         },
         "ssh": {
           "description": "Remote access by SSH.",

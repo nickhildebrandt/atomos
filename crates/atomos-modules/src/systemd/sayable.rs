@@ -5,6 +5,7 @@
 //! its times and its conditions to before a line of it is written.
 
 use atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
+use atomos_ip_address::Prefix;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{
     AddressFamily, COMPOSITOR_OWN, Device, Exception, Failing, Kind, MESA_ENVIRONMENT, Mounting,
@@ -69,7 +70,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
         return Some(problem);
     }
     if let Some(problem) =
-        unsayable_listening(service).or_else(|| unsayable_reach(service.program.network))
+        unsayable_listening(service).or_else(|| unsayable_reach(&service.program.network))
     {
         return Some(problem);
     }
@@ -591,28 +592,30 @@ fn unsayable_run(service: &Service) -> Option<String> {
     None
 }
 
-/// What of a reach held to the local networks ([`Network::Local`]) a unit
+/// What of a reach held to the local networks ([`Network::Local`]) or to
+/// the addresses a configuration names ([`Network::Addresses`]) a unit
 /// cannot say as it was given, if anything: no network at all, which
 /// `IPAddressAllow=` would read as nothing allowed; a network of no bits,
 /// every address of its family, which is the internet's and no local
 /// network; and an address with a bit set past its prefix, which systemd
 /// and nftables would read as the network around it. Each group is one
 /// systemd reads as it is written by its type, which makes no other.
-fn unsayable_reach(network: Network) -> Option<String> {
-    let Network::Local { networks, .. } = network else {
-        return None;
+fn unsayable_reach(network: &Network) -> Option<String> {
+    let (networks, held): (&[Prefix], &str) = match network {
+        Network::Local { networks, .. } => (networks, "the local networks"),
+        Network::Addresses(addresses) => (addresses, "addresses"),
+        _ => return None,
     };
     if networks.is_empty() {
-        return Some(
-            "it is held to the local networks and names none, which reaches no address: a \
-             service that reaches nothing over IP reaches local sockets alone"
-                .to_owned(),
-        );
+        return Some(format!(
+            "it is held to {held} and names none, which reaches no address: a service that \
+             reaches nothing over IP reaches local sockets alone"
+        ));
     }
     if let Some(every) = networks.iter().find(|network| network.length() == 0) {
         return Some(format!(
-            "it is held to the local networks and names {every}, every address of its family, \
-             which is the internet's and no local network"
+            "it is held to {held} and names {every}, every address of its family, which is \
+             the internet's and no local network"
         ));
     }
     networks
@@ -620,8 +623,8 @@ fn unsayable_reach(network: Network) -> Option<String> {
         .find(|network| network.network() != **network)
         .map(|host| {
             format!(
-                "it is held to the local networks and names {host}, an address with a bit set \
-                 past its prefix, which systemd reads as the network {}",
+                "it is held to {held} and names {host}, an address with a bit set past its \
+                 prefix, which systemd reads as the network {}",
                 host.network()
             )
         })

@@ -28,6 +28,7 @@ pub mod dyndns;
 pub mod environment;
 pub(crate) mod files;
 pub mod firewall;
+pub mod hardcopy;
 pub mod hardware;
 pub mod journal;
 pub mod key_value_stores;
@@ -172,6 +173,12 @@ pub struct Config {
     /// A desktop session, for the people it names (Q-465). Absent means the
     /// machine has none: nothing graphical, no browser, no manual in HTML.
     pub desktop: Option<Spanned<desktop::Desktop>>,
+
+    /// The printers, scanners and multifunction devices the print service
+    /// this machine provides serves, each where it is and by the key it is
+    /// taken by (D-20261224-1340-2, -1400, -1431). None means the machine
+    /// provides no print service.
+    pub hardcopy_devices: Vec<hardcopy::HardcopyDevice>,
 
     /// Remote access. Absent means SSH is off.
     pub ssh: Option<Ssh>,
@@ -1602,6 +1609,7 @@ impl Config {
         if let Some(diagnostics) = &self.diagnostics {
             diagnostics::validate(path, diagnostics)?;
         }
+        hardcopy::validate(path, &self.hardcopy_devices)?;
 
         // Level two runs only once every declaration is valid on its own
         // terms. Looking for contradictions between values that are themselves

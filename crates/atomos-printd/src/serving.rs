@@ -30,7 +30,7 @@ use std::io::BufReader;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -50,27 +50,34 @@ use crate::http::{self, Framing};
 use crate::journal;
 use crate::service::{Caller, LONGEST_DOCUMENT, Service};
 
-/// The socket unit: systemd listens at [`SOCKET`], every person's programs
-/// may connect.
-pub const SOCKET_UNIT: &str = include_str!("../data/atomos-printd.socket");
-
-/// The service unit it starts: a user of the moment, its state directory,
-/// the hardening baseline of every atomos unit and the local network.
-pub const SERVICE_UNIT: &str = include_str!("../data/atomos-printd.service");
-
-/// The socket systemd listens on for the service (`atomos-printd.socket`).
+/// The socket systemd listens on for the service (`atomos-printd.socket`,
+/// which the desktop's printing module writes).
 pub const SOCKET: &str = "/run/atomos-printd/ipp";
 
 /// How long the program waits for a connection, with no job left, before
 /// it ends.
 pub const IDLE: Duration = Duration::from_secs(60);
 
-/// The most connections answered at once.
-pub const CONNECTIONS: usize = 32;
+/// The most connections answered at once: two accounts' worth
+/// ([`CONNECTIONS_A_USER`]), the build's own count
+/// (`atomos_config::printing::PRINTD_CONNECTIONS`).
+pub const CONNECTIONS: usize = 16;
 
 /// The most connections of one account's answered at once, and of all
 /// users no account names together.
 pub const CONNECTIONS_A_USER: usize = 8;
+
+/// How many threads the program runs at most: its own, which accepts; one
+/// for each connection it answers at once ([`CONNECTIONS`]); and one worker
+/// for each printer with a job ([`crate::directory::MOST_PRINTERS`]). No
+/// thread resolves a name beside them: a printer's name is resolved on the
+/// thread that asks it, and the HTTPS client is handed the address taken,
+/// which it resolves on no thread of its own. This is the build's count
+/// for the most printers (`atomos_config::printing::PRINTD_THREADS`),
+/// which the tests hold this to; the printing module sets the unit's
+/// `TasksMax=` from the count for the printers the machine names, as the
+/// directory it lays holds those alone (`atomos_config::printing::threads`).
+pub const MOST_THREADS: usize = 1 + CONNECTIONS + crate::directory::MOST_PRINTERS;
 
 /// How long a connection may say nothing, or take nothing of its answer,
 /// before it is closed.
@@ -216,6 +223,7 @@ pub fn serve(
     }));
     let mut backoff = Failures::default();
     loop {
+        service.woken();
         let waiting = {
             let open = open.lock().unwrap_or_else(PoisonError::into_inner);
             match idle.checked_sub(open.ended.elapsed()) {
@@ -272,15 +280,7 @@ pub fn serve(
         let caller = match admission {
             Ok(caller) => caller,
             Err(crowded) => {
-                service.journal(|journal| {
-                    journal.say(
-                        Priority::Warning,
-                        &PRINT_CONNECTION_TURNED_AWAY,
-                        format_args!("a connection is closed: {crowded}"),
-                    );
-                });
-                let mut stream = stream;
-                let _ = http::answer(&mut stream, (503, "Service Unavailable"), None, true);
+                turned_away(service, stream, format_args!("{crowded}"));
                 continue;
             }
         };
@@ -289,13 +289,44 @@ pub fn serve(
             user: caller.account.as_ref().map(|_| caller.uid),
         };
         let answering = Arc::clone(service);
-        // A thread the machine cannot make is a panic, and the service's
-        // end: systemd starts it again at the next connection.
-        std::thread::spawn(move || {
+        // The connection is handed to its thread once the thread runs: one
+        // the machine could start no thread for stays here, answered busy,
+        // its place let go with the work that was to hold it.
+        let (hand, handed) = mpsc::channel::<UnixStream>();
+        let started = service.thread(Box::new(move || {
             let _leaving = leaving;
-            connection(&answering, &caller, stream, QUIET);
-        });
+            let _answered = handed
+                .recv()
+                .map(|stream| connection(&answering, &caller, stream, QUIET));
+        }));
+        match started {
+            Ok(()) => {
+                // Its thread waits for it, and so takes it.
+                let _handed = hand.send(stream);
+            }
+            Err(error) => turned_away(
+                service,
+                stream,
+                format_args!(
+                    "no thread could be started to answer it: {}",
+                    atomos_error::said(&error)
+                ),
+            ),
+        }
     }
+}
+
+/// `stream`, a connection not answered for `why`, said on the journal and
+/// answered busy (RFC 9110's 503) as it is closed.
+fn turned_away(service: &Service, mut stream: UnixStream, why: std::fmt::Arguments<'_>) {
+    service.journal(|journal| {
+        journal.say(
+            Priority::Warning,
+            &PRINT_CONNECTION_TURNED_AWAY,
+            format_args!("a connection is closed: {why}"),
+        );
+    });
+    let _ = http::answer(&mut stream, (503, "Service Unavailable"), None, true);
 }
 
 /// `waited` polled for `within` at most.
@@ -450,7 +481,9 @@ mod tests {
     use std::time::Instant;
 
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
-    use atomos_journal::message::printd::{PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST};
+    use atomos_journal::message::printd::{
+        PRINT_CONNECTION_TURNED_AWAY, PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST,
+    };
     use atomos_journal::notify::Told;
     use atomos_journal::{Recorded, Recording, Sending};
     use atomos_peer::accounts::Accounts;
@@ -460,8 +493,18 @@ mod tests {
         encoded, ended, left,
     };
     use crate::jobs::PATIENCE;
-    use crate::printers::Network;
     use crate::service::{Places, Service};
+
+    /// Verifies: decision 0249 (the program's socket and bounds its own,
+    /// held to those the build lays its unit by: the socket the printing
+    /// module listens on, the unit's `TasksMax=`). Technique:
+    /// specification. Oracle: the configuration's `printing`.
+    #[test]
+    fn the_socket_and_the_threads_are_those_the_unit_is_laid_by() {
+        assert_eq!(super::SOCKET, atomos_config::printing::PRINTD_SOCKET);
+        assert_eq!(CONNECTIONS, atomos_config::printing::PRINTD_CONNECTIONS);
+        assert_eq!(super::MOST_THREADS, atomos_config::printing::PRINTD_THREADS);
+    }
 
     /// Verifies: M12.72 (the service's end told to systemd or said, with
     /// the status systemd restarts it by). Technique: equivalence
@@ -515,10 +558,16 @@ mod tests {
         };
         for _ in 0..CONNECTIONS_A_USER {
             assert_eq!(admitted(&mut open, Some(1000)), Ok(Some(1000)));
-            assert_eq!(admitted(&mut open, None), Ok(None));
         }
         assert_eq!(admitted(&mut open, Some(1000)), Err(Crowded::User(1000)));
-        // The users no account names share one bound.
+        // The users no account names share one bound, met below the
+        // service's: one account's and theirs together are the service's
+        // own, so one of the account's ends first.
+        left(&mut open, Some(1000));
+        for _ in 0..CONNECTIONS_A_USER {
+            assert_eq!(admitted(&mut open, None), Ok(None));
+        }
+        assert!(open.by_user.values().sum::<usize>() < CONNECTIONS);
         assert_eq!(admitted(&mut open, None), Err(Crowded::Unnamed));
         let mut user = 2000;
         while open.by_user.values().sum::<usize>() < CONNECTIONS {
@@ -547,11 +596,30 @@ mod tests {
         left(&mut open, Some(1000));
         assert_eq!(
             open.by_user.get(&Some(1000)),
-            Some(&(CONNECTIONS_A_USER - 1))
+            Some(&(CONNECTIONS_A_USER - 2))
         );
         // A user unknown to it changes nothing but the time.
         left(&mut open, Some(7));
         assert_eq!(open.by_user.values().sum::<usize>(), CONNECTIONS - 1);
+    }
+
+    /// Verifies: REQ-PRINT-57 (the journal's explanation of a connection
+    /// turned away names the bounds the service keeps). Technique:
+    /// equivalence partitioning. Oracle: the bounds.
+    #[test]
+    fn a_connection_turned_away_is_explained_by_the_bounds_the_service_keeps() {
+        let explanation = PRINT_CONNECTION_TURNED_AWAY
+            .logged
+            .expect("a message of the journal")
+            .explanation;
+        assert!(
+            explanation.contains(&format!("at most {CONNECTIONS} connections at once")),
+            "{explanation}"
+        );
+        assert!(
+            explanation.contains(&format!("at most {CONNECTIONS_A_USER} of one account's")),
+            "{explanation}"
+        );
     }
 
     /// Verifies: decision 0216 (a connection admitted as the user the
@@ -603,8 +671,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let (sender, journal) = mpsc::channel::<Recorded>();
         let service = Service::new(
-            // No printer is named, and no network asked.
-            Box::new(Network::default()),
+            // No printer is named, and no address admitted.
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),

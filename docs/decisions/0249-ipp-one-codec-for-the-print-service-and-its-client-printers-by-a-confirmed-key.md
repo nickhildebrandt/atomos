@@ -7,8 +7,132 @@ coordinator's disposition of 2026-12-22: "IPPS only" governs what crosses
 a network, and the local socket is no network; **amended 2026-12-23**
 for the GTK-4-only base (below), the print service built (roadmap M12.72,
 its first part); **amended 2026-12-30** for a job printed once (below,
-roadmap M12.122) ·
+roadmap M12.122); **amended 2026-12-31** for the devices the project
+names (below) ·
 **Paragraphs:** §4, §5, §7, §12 · **Amends:** nothing
+
+**Amended 2026-12-31 -- the project names the devices** (the owner,
+D-20261224-1340-2, -1400, -1431, -1431-2; printserver-report section 3.2
+as amended by section 11; block printdevices, roadmap M12.103). The
+stand-in file of 2026-12-24 below gives way to the configuration:
+
+- **`hardcopy_devices`**, on the single machine of a site that provides
+  the print service, in a project with a plane: each device its `name`
+  (the queue, unique in the project), where it is -- an IPv4 `address`
+  inside a network of the project, or a `hostname` inside a network's
+  zone -- and the `fingerprint` of its key (`SHA256:` and the SPKI's
+  digest in unpadded base64), absent until a person has compared it, the
+  device then listed as not confirmed and sent nothing. Nothing else: its
+  URI and port are IPP Everywhere's, its rights, pools and quotas run-time
+  data (D-20261224-1431-2). A class's, a second machine's of one site, and
+  an image project's devices are refused at their line; so is a device in
+  a network its service's machine is on (it reaches its devices through
+  the router, D-20261224-1433). The rulebook's verdict on the words is in
+  docs/schema/rules.md's glossary (one list, no block around it: S-BLOCK-1;
+  `fingerprint`, the glossary's word for the digest of a key: S-WORD-1;
+  `address` and `hostname` two keys of one value each: S-SHAPE-3).
+- **The build renders them** into `/etc/atomos-printd/printers`, one line
+  `<name> ipps://<host>/ipp/print [<fingerprint>]` in their order, its
+  place and its one writer `atomos_config::printing`; the service holds
+  its own places and bounds, which its tests hold equal to the build's
+  and read the build's file back with, and links no part of the
+  configuration (the coordinator's ruling of 2026-12-31); the
+  hand-written file and its `default` word go. **The default
+  printer** is the first device of the list that prints.
+- **The reach is derived to exactly them**, once (`atomos_config::printing::reach`):
+  the unit's `IPAddressAllow=` each device's address, a name's network's
+  range, and the machine's own resolver on the loopback where a device
+  is written by its name -- in place of the local networks' -- and the firewall's output
+  chain the same as the set `printing.devices` on port 631, what else the
+  account sends counted (`printing.refused`) and dropped; a machine that
+  provides no print service reaches no network. The build prints each
+  device's network and reach in its decisions. A device by its name on a
+  machine that runs no resolver of its own is refused at its line, and so
+  is a device whose address, or whose name's network's range, lies
+  outside the local network's ranges the service's admission takes (the
+  coordinator's rulings of 2026-12-31): no other machine's resolver is
+  reached, and no device is built to be refused as it is reached.
+- **A device is what it states** (D-20261224-1400): it is listed as a
+  printer where its IPP description answers under its key and says it
+  prints; the raster abilities it states are read
+  (`pwg-raster-document-type-supported`, `-resolution-supported`,
+  `-sheet-back`, `urf-supported`) and judged by printerraster's one rule
+  (`atomos_printer_raster::choose`): one it refuses is listed with the
+  rule's keyword (`atomos-no-raster-format`, `atomos-no-raster-type`) and
+  its sentence. A device whose key changed is listed stopped and not
+  accepting jobs, saying its identity changed (the coordinator's ruling
+  of 2026-12-31).
+- **What waits is said** (the coordinator's ruling of 2026-12-31): a
+  desktop's service names no printer and reaches no network until the
+  desktops are bound to their site's service (M12.72), and the router
+  lets nothing through to the devices until its rule is built (M12.103);
+  every build says each (`desktop-prints-nowhere`,
+  `printers-not-routed`).
+- **The service is held** (the coordinator's ruling of 2026-12-31 on
+  coretech-r116 B116-2): its unit comes with its own `AppArmor` profile,
+  enforced, completed from the trace of a QEMU run in which a real print
+  job goes to the test printer, and passing that run enforced; never a
+  row of the unprofiled units, never a profile guessed. So it is built
+  (the coordinator's ruling 2 of 2026-12-31, Q-716): `atomos-printd` is
+  carried, its module registered under the owner's grant of its row of
+  `ci/legacy-modules.tsv`, its profile traced from real jobs -- to a
+  device named by its address and one named by its name -- and enforced.
+
+The paragraphs below that speak of the hand-written file, the local
+networks' reach and "no configuration block of its own" hold until this
+amendment, and no longer.
+
+**Amended 2026-12-24 -- printers are not searched for** (Nick,
+2026-12-24 13:40, D-20261224-1340-2: "Printers are not searched for: they
+are fixed infrastructure. The configuration says where each is; atomos
+advises networks of their own, closed off. One print service in Rust with
+authentication, secure printing and every feature of a modern print
+server; it is configured and the clients are bound to it"; block
+printmodule, roadmap M12.103). So:
+
+- **A printer is named by its address**, `ipps://<address or DNS
+  name>[:port]/<path>`, with the key confirmed for it. The service asks
+  exactly that address, takes the printer by its key alone, and asks no
+  other: no browse, no multicast DNS. An `ipp://` address is refused as it
+  is read, saying that printing is over IPPS alone. A name is resolved when
+  the printer is asked, and an address outside the local networks
+  (`atomos_mdns::admission::admits`: never the machine's own, never the
+  internet) is refused, the reason said; so is a name none of whose
+  addresses is a local network's. Of a name's addresses the first the
+  local networks hold is asked (a dual-stack printer's global IPv6 address
+  beside its private IPv4 one is no refusal), and the key decides whether
+  it is the printer.
+- **The discovery is removed**: `atomos-ipp`'s `dnssd`, its fuzz target
+  `read_ipp_advertisement`, the service's browse and its standings of a
+  printer not found or found without TLS. "The printers a DNS-SD browse
+  found" and "which addresses may be reached is decided once in
+  `atomos-mdns`" below hold for the scan service alone; for printing they
+  are withdrawn. A printer's UUID names nothing any more: the address
+  names the printer, and the key proves it.
+- **The test printer moves** from `atomos_testkit::ipp` to its own crate,
+  `atomos-ipp-simulator`, on the device simulator's server, so that the
+  test daemon stands printers up on a machine under test as it stands
+  scanners; it stays independent of the codec, as below.
+- **Until the project names its printers** (the study 00-printserver writes
+  the schema and the central print service: queues, rights, accounting,
+  secure release, the clients bound to it), the printers are read from a
+  file written by hand, one line `<name> <ipps-uri> <key> [default]`,
+  through one reader (`directory`), so that the schema replaces the file
+  without touching the service's logic. The file, and the print rights',
+  lie in root's directory `/etc/atomos-printd`, read-only to the unit
+  (`ConfigurationDirectory=`), never in the service's own state directory,
+  where the service could put a link in place of an absent file for root
+  to write through (the review of 2026-12-24). The state directory holds
+  the queue alone, which the service empties as it starts: a job a start
+  ended is lost, and printed again. Until then the unit's
+  reach is the local networks' (`IPAddressAllow=`); once the project names
+  the addresses, the unit and the firewall hold the service to exactly
+  those.
+- **The service is laid** on every machine with a desktop session by the
+  module `printing` (docs/modules/printing.md): its own account, its socket
+  and its unit. No configuration block of its own: nothing of it is a
+  choice yet (Q-366, Q-487, decision 0282); one comes with the first
+  configuration that refers to a printer.
 
 **Amended 2026-12-23 -- no CUPS on the machine** (the owner, voice,
 2026-12-23 02:29, D-20261223-0229-4: the base has no GTK 2 or 3 and no
@@ -64,8 +188,14 @@ GTK 3 is gone. So:
   to 5 min for an hour, a stopped one for a day, then the job aborted and
   said; a job its printer took asked after until it is over, for 30 min at
   most. A job its owner cancels is cancelled at its printer.
-- **Its bounds**, so that no caller starves the others: 32 connections at
-  once, 8 of one account's and 8 of all users no account names together
+- **Its bounds**, so that no caller starves the others: 16 connections at
+  once (32 until 2026-12-31: with a worker for each of 256 devices, the
+  unit's 289 tasks did not fit the workload's bound beside a desktop's
+  other services at a desktop image's least memory, decision 0152 §4, and
+  the desktop's image was refused; the unit's bound is now its own thread,
+  the connections' and a worker for each device the machine names, 17 on
+  a desktop -- block printdevices, fix round 4), 8 of one account's and 8
+  of all users no account names together
   (a container's range of users counts as one person); a request's head
   and attributes whole within 60 s; a document of 256 MiB at most, and the
   documents of jobs not over within 2 GiB, an account's within a quarter

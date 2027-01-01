@@ -151,6 +151,10 @@ fn a_description_lacking_what_it_requires_or_of_another_type_is_refused_by_what(
         invalid("copies-supported", vec![Value::Integer(9)]),
         missing("document-format-supported"),
         missing("ipp-versions-supported"),
+        invalid(
+            "pwg-raster-document-resolution-supported",
+            vec![Value::Integer(300)],
+        ),
     ];
     for (attributes, expected) in cases {
         let read = printer::read(&answer(0, Tag::Printer, attributes, &[]));

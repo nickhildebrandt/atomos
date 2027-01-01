@@ -6,6 +6,32 @@ description: The reference's second application server
 networks:
   - network: lan
 
+# Its own resolver, which the print service asks its devices' names of on
+# the loopback: forwarding to these over TLS through its way out, lan,
+# which the gateway routes out, the project's zones to the project's
+# resolvers.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+# The devices the print service of its site prints to, on the one machine
+# of the site that provides it, in a managed project; never on a network
+# the machine is on. Default: none, and no print service provided here.
+hardcopy_devices:
+  # The device's name, as a person's programs list it. Required.
+  - name: second-floor
+    # Where it is: its address, in a network of the project. One of
+    # address or hostname.
+    address: 192.168.40.20
+    # The fingerprint of its key, `SHA256:` and the digest of the public
+    # key's SPKI in unpadded base64, as a person compared it. Default:
+    # none, and the device is said as one whose key is not confirmed.
+    fingerprint: SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU
+  # Or by its name, in a network's zone: asked of the machine's own
+  # resolver on the loopback alone (its `dns` block above), never of one a
+  # network hands it; a name on a machine that runs none is refused.
+  - name: colour
+    hostname: colour.printers.reference.example.com
+
 pools:
   - name: data
     disks: 2

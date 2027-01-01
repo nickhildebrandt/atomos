@@ -1,0 +1,66 @@
+# The pooled machine made the one that provides its site's print service,
+# and a router: `private` provided, tagged on its card, whose resolver of its
+# own a device named by its host's name is asked of. Its devices are those a
+# test stands behind it (`atomos-testd serve-printers`): the office printer
+# at its address, the colour printer by its name in the printers' network's
+# zone, and the scan-only device at its address -- none of their keys
+# confirmed: the test confirms the keys they show once they stand. Root logs
+# in by the key its build made; its vault opens at boot by the passphrase its
+# hypervisor hands it. It runs its project's Management Plane, and so never
+# sleeps.
+
+target: vm
+
+networks:
+  - network: lan
+    socket: pci-0000:00:10.0
+    tagged: false
+  - network: private
+    role: provider
+    socket: pci-0000:00:10.0
+    tagged: true
+
+ssh:
+  reachable_from: [lan]
+  users:
+    - user: root
+      keys: [generate]
+
+pools:
+  - name: data
+    capacity: 2GiB
+    disks: 1
+    datasets:
+      - name: srv
+        path: /srv
+
+hardcopy_devices:
+  - name: office
+    address: 10.231.0.20
+  - name: colour
+    hostname: colour.printers.home.arpa
+  - name: scanner
+    address: 10.231.0.22
+
+vault:
+  unlock: hypervisor
+
+# Versions an administrator pushes reach it from the network it is
+# administered on.
+updates:
+  reachable_from: [lan]
+
+acknowledge:
+  - warning: root-over-ssh
+    digest: 55bf6b7c763b7eb610c54aa1f81614a597785c394e4dbb68ba987549b244823f
+    because: the test logs in as root with the key its build made
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the test's disk is thrown away with the test
+  - warning: pool-without-integrity
+    subject: data
+    digest: 5f7cb9d76abe931fc45b8f6d285e1a7f918d35da85d6617670de509de12d9036
+    because: the hypervisor keeps the virtual disk on redundant storage
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share

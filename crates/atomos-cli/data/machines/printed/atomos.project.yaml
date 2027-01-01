@@ -1,0 +1,32 @@
+# The project of a machine that provides its site's print service (roadmap
+# M12.103, decision 0249): its devices named in its file, on a network of
+# the project it is not on, which it reaches through the router -- whose
+# rule waits (`printers-not-routed`). Its claims ask what the build derived
+# of them on the running machine: the devices' file, each confirmed key,
+# the unit's reach, and the firewall's wall behind it.
+
+name: printed
+
+sites:
+  - name: lab
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
+
+networks:
+  - name: lan
+    internet: none
+  - name: printers
+    range: 10.231.0.0/24
+    internet: none
+
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: files
+    instances: one
+plane: files  # where the atomos Management Plane runs, whole
+
+organisation: Example Bench
+title: The test bench of the fixture printed
+language: en

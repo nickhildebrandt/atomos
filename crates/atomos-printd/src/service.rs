@@ -24,10 +24,18 @@
 //!
 //! **A job is refused before it is queued** where it cannot be printed as
 //! asked: a printer the directory does not name, a document that is no PDF,
-//! a ticket the printer's description does not hold, a printer that speaks
-//! no TLS, shows another key than the one confirmed, or takes no PDF
-//! ([`Standing::RasterOnly`]). A printer that does not answer now is no
-//! reason to refuse: its job is queued, and sent once it does.
+//! a ticket the printer's description does not hold, a printer at no
+//! address of the local networks, one that shows another key than the one
+//! confirmed -- each said naming the printer ([`Standing::is_refusal`]) --
+//! or one that takes no PDF ([`Standing::RasterOnly`]). A printer that
+//! does not answer now is no reason to refuse: its job is queued, and sent
+//! once it does.
+//!
+//! **Nothing leaves the machine for a printer the directory does not
+//! name.** A printer is reached only as its entry says, as it is asked
+//! about or sent a job; an empty directory resolves no name, judges no
+//! address and connects nowhere, whatever a caller asks (the coordinator,
+//! 2026-12-24).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -36,13 +44,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use atomos_ipp::dnssd::Advertised;
+use atomos_ipp::client::Printer;
 use atomos_ipp::message::{Attribute, Group, Message, OutOfBand, Tag, Value};
 use atomos_ipp::printer::Description;
 use atomos_ipp::status::Status;
 use atomos_ipp::ticket::Ticket;
 use atomos_journal::message::printd::{
-    PRINT_DIRECTORY_UNREAD, PRINT_JOB_OVER, PRINTER_KEY_CHANGED, PRINTERS_NOT_BROWSED,
+    PRINT_DIRECTORY_UNREAD, PRINT_JOB_OVER, PRINTER_ADDRESS_REFUSED, PRINTER_KEY_CHANGED,
+    PRINTER_KEY_NOT_CONFIRMED, PRINTER_UNPRINTABLE,
 };
 use atomos_journal::{Journal, Priority};
 
@@ -50,7 +59,7 @@ use crate::directory::{self, Entry, Printers, Rights};
 use crate::jobs::{Job, Patience, State};
 use crate::journal;
 use crate::outcome;
-use crate::printers::{self, Discovery, PDF, Standing};
+use crate::printers::{self, Admission, Described, PDF, Standing};
 
 /// The most jobs not yet over the service holds.
 pub const MOST_JOBS: usize = 64;
@@ -192,7 +201,7 @@ pub struct Caller {
 /// Where the service reads and keeps what it does not hold in memory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Places {
-    /// The device directory's printers ([`directory::PRINTERS`]).
+    /// The directory's printers ([`directory::PRINTERS`]).
     pub printers: PathBuf,
     /// The print rights ([`directory::RIGHTS`]).
     pub rights: PathBuf,
@@ -238,16 +247,35 @@ pub(crate) struct Held {
     pub(crate) due: BTreeMap<i32, (Instant, Instant)>,
     /// The printers whose worker runs.
     pub(crate) workers: BTreeSet<String>,
-    /// What the last browse found, and when.
-    found: Option<(Instant, Vec<Advertised>)>,
+    /// The jobs said to wait for a thread no machine started for their
+    /// printer's worker: each said once, until a worker starts for it.
+    unstarted: BTreeSet<i32>,
     /// How each printer stood when last asked, and when.
     standings: BTreeMap<String, (Instant, Standing)>,
 }
 
-/// The service: how it finds printers, where it reads and keeps its files,
-/// its patience, its jobs, and its journal.
+/// Work the service hands a thread of its own: a connection answered, a
+/// printer's jobs sent.
+pub type Work = Box<dyn FnOnce() + Send + 'static>;
+
+/// How the service starts a thread for [`Work`]: on a machine,
+/// [`started`]; a test's stands for a machine that starts no more.
+pub type Threads = fn(Work) -> Result<(), std::io::Error>;
+
+/// `work` started on a thread of its own, as the machine starts one.
+///
+/// # Errors
+///
+/// Where the machine starts no thread: its unit's bound of tasks met
+/// (`TasksMax=`), or its memory.
+pub fn started(work: Work) -> Result<(), std::io::Error> {
+    std::thread::Builder::new().spawn(work).map(drop)
+}
+
+/// The service: which addresses its printers may be reached at, where it
+/// reads and keeps its files, its patience, its jobs, and its journal.
 pub struct Service {
-    discovery: Box<dyn Discovery>,
+    admission: Admission,
     places: Places,
     pub(crate) patience: Patience,
     held: Mutex<Held>,
@@ -255,6 +283,8 @@ pub struct Service {
     journal: Mutex<Box<dyn Journal + Send>>,
     /// When it started, which its printers' up time counts from.
     started: Instant,
+    /// How it starts its threads.
+    threads: Threads,
 }
 
 impl std::fmt::Debug for Service {
@@ -268,18 +298,20 @@ impl std::fmt::Debug for Service {
 }
 
 impl Service {
-    /// The service, finding printers by `discovery`, its files at
-    /// `places`, waiting on printers with `patience`, saying what it does
-    /// on `journal`. Its spool is emptied of what a run before it left.
+    /// The service, reaching its printers at the addresses `admission`
+    /// takes -- on a machine `atomos_mdns::admission::admits` -- its files
+    /// at `places`, waiting on printers with `patience`, saying what it
+    /// does on `journal`. Its spool is emptied of what a run before it
+    /// left.
     #[must_use]
     pub fn new(
-        discovery: Box<dyn Discovery>,
+        admission: Admission,
         places: Places,
         patience: Patience,
         journal: Box<dyn Journal + Send>,
     ) -> Self {
         let service = Self {
-            discovery,
+            admission,
             places,
             patience,
             held: Mutex::new(Held {
@@ -289,9 +321,26 @@ impl Service {
             changed: Condvar::new(),
             journal: Mutex::new(journal),
             started: Instant::now(),
+            threads: started,
         };
         service.swept();
         service
+    }
+
+    /// The service, its threads started by `threads` in place of the
+    /// machine's ([`started`]).
+    #[must_use]
+    pub fn with_threads(self, threads: Threads) -> Self {
+        Self { threads, ..self }
+    }
+
+    /// `work` started on a thread of the service's own.
+    ///
+    /// # Errors
+    ///
+    /// Where no thread could be started for it.
+    pub(crate) fn thread(&self, work: Work) -> Result<(), std::io::Error> {
+        (self.threads)(work)
     }
 
     /// The service's state, locked.
@@ -359,7 +408,7 @@ impl Service {
         self.places.spool.join(id.to_string())
     }
 
-    /// The device directory's printers and the print rights, as their files
+    /// The directory's printers and the print rights, as their files
     /// say now.
     fn directory(&self) -> Result<(Printers, Rights), Refusal> {
         let read = |path: &Path| std::fs::read_to_string(path).or_else(absent_is_empty);
@@ -398,62 +447,48 @@ impl Service {
         )
     }
 
-    /// The device directory's printer of `name`, as its file says now.
+    /// The directory's printer of `name`, as its file says now.
     pub(crate) fn entry(&self, name: &str) -> Option<Entry> {
         let (printers, _) = self.directory().ok()?;
         printers.named(name).cloned()
     }
 
-    /// What a browse finds now, taken from the last where it is
-    /// fresh ([`Patience::fresh`]).
-    pub(crate) fn advertised(&self) -> Vec<Advertised> {
-        if let Some((when, found)) = &self.held().found
-            && when.elapsed() < self.patience.fresh
-        {
-            return found.clone();
-        }
-        let found = match self.discovery.found() {
-            Ok(instances) => {
-                atomos_ipp::dnssd::printers(&instances, &|address| self.discovery.admits(address))
-            }
-            Err(error) => {
-                self.journal(|journal| {
-                    journal.say(
-                        Priority::Warning,
-                        &PRINTERS_NOT_BROWSED,
-                        format_args!(
-                            "the local network could not be asked for printers: {}",
-                            atomos_error::said(&error)
-                        ),
-                    );
-                });
-                Vec::new()
-            }
-        };
-        self.held().found = Some((Instant::now(), found.clone()));
-        found
+    /// The client of the printer `entry`, at an address the service's
+    /// admission takes -- or how it stands where it is reached at none.
+    pub(crate) fn client(&self, entry: &Entry) -> Result<Printer, Standing> {
+        printers::client(entry, &*self.admission)
     }
 
     /// How `entry` stands now, taken from when it was last asked where
-    /// that is fresh ([`Patience::fresh`]).
+    /// that is fresh ([`Patience::fresh`]); a printer that does not prove
+    /// itself, or is at no address the service reaches, said on the
+    /// journal by its name, and so is one that states neither raster atomos
+    /// sends.
     pub(crate) fn standing(&self, entry: &Entry, account: &str) -> Standing {
         if let Some((when, standing)) = self.held().standings.get(&entry.name)
             && when.elapsed() < self.patience.fresh
         {
             return standing.clone();
         }
-        let advertised = self.advertised();
-        let standing =
-            printers::standing(entry, printers::advertised_as(entry, &advertised), account);
-        if let Standing::KeyChanged { presented } = &standing {
+        let standing = printers::standing(entry, &*self.admission, account);
+        let refused = match &standing {
+            Standing::KeyChanged { .. } => Some(&PRINTER_KEY_CHANGED),
+            Standing::Unadmitted { .. } => Some(&PRINTER_ADDRESS_REFUSED),
+            Standing::Unconfirmed { .. } => Some(&PRINTER_KEY_NOT_CONFIRMED),
+            _ => None,
+        };
+        if let (Some(message), Some(hindrance)) = (refused, standing.hindrance()) {
+            self.journal(|journal| journal.say(Priority::Warning, message, hindrance));
+        }
+        // A printer printerraster's rule writes no page for, said as its
+        // listing says it (`printer-state-message`), each time it is asked
+        // anew.
+        if let Some(unprintable) = standing.described().and_then(Described::unprintable) {
             self.journal(|journal| {
                 journal.say(
-                    Priority::Warning,
-                    &PRINTER_KEY_CHANGED,
-                    format_args!(
-                        "the printer {} showed the key {presented}, not the one confirmed for it",
-                        entry.name
-                    ),
+                    Priority::Notice,
+                    &PRINTER_UNPRINTABLE,
+                    format_args!("the printer {}: {unprintable}", entry.name),
                 );
             });
         }
@@ -641,19 +676,27 @@ impl Service {
         }
         let standing = self.standing(entry, &asked.account);
         match &standing {
-            Standing::Ready(_) | Standing::Absent | Standing::Unreachable(_) => {}
+            Standing::Ready(_) | Standing::Unreachable(_) => {}
             Standing::RasterOnly(_) => {
                 return Err(Refusal::new(
                     status::FORMAT,
                     standing.hindrance().unwrap_or_default(),
                 ));
             }
-            Standing::Unencrypted | Standing::KeyChanged { .. } => {
+            Standing::Unadmitted { .. }
+            | Standing::Unconfirmed { .. }
+            | Standing::KeyChanged { .. } => {
                 return Err(Refusal::new(
                     status::NOT_ACCEPTING,
                     standing.hindrance().unwrap_or_default(),
                 ));
             }
+        }
+        // A printer printerraster's rule writes no page for is sent no
+        // document at all -- never the PDF it may take -- as it is listed:
+        // not accepting, saying why in its listing's words.
+        if let Some(unprintable) = standing.described().and_then(Described::unprintable) {
+            return Err(Refusal::new(status::NOT_ACCEPTING, unprintable.to_string()));
         }
         let name = asked
             .operation("job-name")
@@ -889,19 +932,87 @@ impl Service {
             printer
         };
         if let Some(printer) = printer {
-            self.working(printer);
+            self.working(&printer);
         }
     }
 
     /// The worker of `printer` told of a job queued, and started where none
     /// runs.
-    fn working(self: &Arc<Self>, printer: String) {
-        if !self.held().workers.insert(printer.clone()) {
+    fn working(self: &Arc<Self>, printer: &str) {
+        if !self.held().workers.insert(printer.to_owned()) {
             self.changed.notify_all();
             return;
         }
+        self.worker(printer);
+    }
+
+    /// A worker started for each printer that has a job to send or follow
+    /// and none runs for it: one that the machine could start no thread
+    /// for when its job came. The service's serving does so at each wake --
+    /// each connection, and once its idle time where none comes.
+    pub fn woken(self: &Arc<Self>) {
+        let unworked: Vec<String> = {
+            let mut held = self.held();
+            let wanting: BTreeSet<String> = held
+                .jobs
+                .values()
+                .filter(|job| is_to_send(&job.state))
+                .map(|job| job.printer.clone())
+                .collect();
+            wanting
+                .into_iter()
+                .filter(|printer| held.workers.insert(printer.clone()))
+                .collect()
+        };
+        for printer in unworked {
+            self.worker(&printer);
+        }
+    }
+
+    /// The worker of `printer` started, its place in `workers` taken
+    /// already. Where the machine starts no thread, the place is let go
+    /// and every job of the printer that no worker sends said to wait:
+    /// also one whose request found the place taken while this thread was
+    /// asked for, and so started none of its own. Each is said once, not
+    /// again at each start that fails after it -- each connection under
+    /// the same pressure -- until a worker starts for it. Each is taken up
+    /// at the service's next wake ([`Service::woken`]) or with its
+    /// printer's next job.
+    fn worker(self: &Arc<Self>, printer: &str) {
         let service = Arc::clone(self);
-        std::thread::spawn(move || crate::sending::work(&service, &printer));
+        let working = printer.to_owned();
+        let started = self.thread(Box::new(move || crate::sending::work(&service, &working)));
+        let mut held = self.held();
+        let Held {
+            jobs, unstarted, ..
+        } = &mut *held;
+        let Err(error) = started else {
+            // Said again only should a later start fail anew.
+            unstarted.retain(|id| jobs.get(id).is_none_or(|job| job.printer != printer));
+            return;
+        };
+        let waiting: Vec<i32> = jobs
+            .values()
+            .filter(|job| job.printer == printer && is_to_send(&job.state))
+            .map(|job| job.id)
+            .filter(|id| unstarted.insert(*id))
+            .collect();
+        held.workers.remove(printer);
+        drop(held);
+        let said = atomos_error::said(&error);
+        self.journal(|journal| {
+            for id in waiting {
+                journal::job_waiting(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "job {id} waits for the printer {printer}: no thread could be started \
+                         to send it: {said}; a thread is asked for again with the printer's \
+                         next job, the service's next connection, or within a minute"
+                    ),
+                );
+            }
+        });
     }
 
     /// The job `id`, held for a doubt, aborted, never sent again: its owner
@@ -1203,7 +1314,7 @@ impl Service {
             }
         };
         match released {
-            Some(printer) => self.working(printer),
+            Some(printer) => self.working(&printer),
             None => self.changed.notify_all(),
         }
         // Answered as Cancel-Job is (RFC 8011 section 4.3.5.2): no job's
@@ -1250,7 +1361,7 @@ impl Service {
             }
         };
         if let Some(printer) = released {
-            self.working(printer);
+            self.working(&printer);
         }
         // Answered as Cancel-Job is (RFC 8011 section 4.3.6).
         Ok((Status::OK, Vec::new()))
@@ -1319,25 +1430,52 @@ impl Service {
 
     fn get_printer_attributes(&self, asked: &Asked<'_>) -> Result<(Status, Vec<Group>), Refusal> {
         let entry = self.printer(asked)?;
-        Ok((Status::OK, vec![self.printer_group(&entry, asked)]))
+        let default = self.default_printer(asked)?;
+        let is_default = default.is_some_and(|default| default.name == entry.name);
+        Ok((
+            Status::OK,
+            vec![self.printer_group(&entry, asked, is_default)],
+        ))
+    }
+
+    /// The caller's default printer: the first device of the directory it
+    /// may print to that prints, in the directory's order -- the
+    /// configuration's (D-20261224-1400: what a device does is what it
+    /// states, and the default is no word of the file).
+    fn default_printer(&self, asked: &Asked<'_>) -> Result<Option<Entry>, Refusal> {
+        let (printers, rights) = self.directory()?;
+        Ok(printers
+            .entries()
+            .iter()
+            .filter(|entry| rights.may_print(&asked.account, &entry.name))
+            .find(|entry| self.standing(entry, &asked.account).prints())
+            .cloned())
     }
 
     fn cups_get_default(&self, asked: &Asked<'_>) -> Result<(Status, Vec<Group>), Refusal> {
-        let (printers, rights) = self.directory()?;
-        let entry = printers
-            .default_printer()
-            .filter(|entry| rights.may_print(&asked.account, &entry.name))
+        let entry = self
+            .default_printer(asked)?
             .ok_or_else(|| Refusal::new(status::NOT_FOUND, "there is no default printer"))?;
-        Ok((Status::OK, vec![self.printer_group(entry, asked)]))
+        Ok((Status::OK, vec![self.printer_group(&entry, asked, true)]))
     }
 
+    /// The devices the caller may print to that are listed: each that
+    /// prints, and each whose key is not confirmed yet
+    /// ([`Standing::is_listed`]).
     fn cups_get_printers(&self, asked: &Asked<'_>) -> Result<(Status, Vec<Group>), Refusal> {
         let (printers, rights) = self.directory()?;
+        let default = self.default_printer(asked)?;
         let groups = printers
             .entries()
             .iter()
             .filter(|entry| rights.may_print(&asked.account, &entry.name))
-            .map(|entry| self.printer_group(entry, asked))
+            .filter(|entry| self.standing(entry, &asked.account).is_listed())
+            .map(|entry| {
+                let is_default = default
+                    .as_ref()
+                    .is_some_and(|default| default.name == entry.name);
+                self.printer_group(entry, asked, is_default)
+            })
             .collect();
         Ok((Status::OK, groups))
     }
@@ -1358,8 +1496,9 @@ impl Service {
         )
     }
 
-    /// The printer group of `entry`, as the caller asked for it.
-    fn printer_group(&self, entry: &Entry, asked: &Asked<'_>) -> Group {
+    /// The printer group of `entry`, as the caller asked for it, the
+    /// caller's default where `default`.
+    fn printer_group(&self, entry: &Entry, asked: &Asked<'_>, default: bool) -> Group {
         let standing = self.standing(entry, &asked.account);
         let queued = self
             .held()
@@ -1367,7 +1506,7 @@ impl Service {
             .values()
             .filter(|job| job.printer == entry.name && !job.state.is_over())
             .count();
-        let mut attributes = printer_attributes(entry, &standing, queued);
+        let mut attributes = printer_attributes(entry, &standing, queued, default);
         attributes.extend([
             Attribute::new(
                 "printer-up-time",
@@ -1508,18 +1647,44 @@ fn bounded(text: &str) -> String {
 /// [`Unavailable`](atomos_cryptography::random::Unavailable), where the
 /// machine produced no randomness.
 fn job_uuid() -> Result<String, atomos_cryptography::random::Unavailable> {
-    let mut bytes: [u8; 16] = atomos_cryptography::random::public_array()?;
-    bytes[6] = (bytes[6] & 0x0F) | 0x40;
+    let bytes: [u8; 16] = atomos_cryptography::random::public_array()?;
+    Ok(urn(bytes, 4))
+}
+
+/// The domain a queue's UUID is named in.
+const QUEUE: &str = "atomos-printd queue";
+
+/// The UUID of the service's printer `entry`, a `urn:uuid:` URI: of
+/// version 8 (RFC 9562 section 5.8), the first sixteen bytes of the one
+/// framed digest of its name and its address, so that a queue is the same
+/// printer to its clients on every run and on every machine whose directory
+/// names it so -- and another once its name is given to another printer: a
+/// client that keeps what it knows of a printer by its UUID (PWG 5100.13)
+/// never carries one printer's over to another of the same name. The
+/// directory names a printer by its address, not by a UUID of its own.
+fn queue_uuid(entry: &Entry) -> String {
+    let address = entry.transport.to_string();
+    let digest =
+        atomos_cryptography::digest::framed(QUEUE, &[entry.name.as_bytes(), address.as_bytes()]);
+    let mut bytes = [0_u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    urn(bytes, 8)
+}
+
+/// `bytes` as a `urn:uuid:` URI of `version` and variant 10 (RFC 9562
+/// section 4).
+fn urn(mut bytes: [u8; 16], version: u8) -> String {
+    bytes[6] = (bytes[6] & 0x0F) | (version << 4);
     bytes[8] = (bytes[8] & 0x3F) | 0x80;
     let hex = atomos_hexadecimal::encode(bytes);
-    Ok(format!(
+    format!(
         "urn:uuid:{}-{}-{}-{}-{}",
         &hex[..8],
         &hex[8..12],
         &hex[12..16],
         &hex[16..20],
         &hex[20..]
-    ))
+    )
 }
 
 /// A document read, remembering whether a read of it failed.
@@ -1544,10 +1709,25 @@ fn is_printable(value: &str) -> bool {
     value.bytes().all(|byte| (0x20..0x7F).contains(&byte))
 }
 
+/// Whether a job in `state` is one its printer's worker has yet to send,
+/// to follow, to ask after or to end held, as its worker chooses them
+/// (`sending::next`).
+fn is_to_send(state: &State) -> bool {
+    matches!(
+        state,
+        State::Queued
+            | State::Waiting(_)
+            | State::Printing { .. }
+            | State::Doubted { .. }
+            | State::Held { doubt: Some(_) }
+    )
+}
+
 /// The job `id` of `held` moved to `state`, where it is not over yet, and
 /// no longer due: the job as it ended, where it did.
 fn ending(held: &mut Held, id: i32, state: State) -> Option<Job> {
     held.due.remove(&id);
+    held.unstarted.remove(&id);
     let job = held.jobs.get_mut(&id)?;
     job.moved(state).ok()?;
     Some(job.clone())
@@ -1677,14 +1857,27 @@ mod kind {
 }
 
 /// The printer attributes of `entry`, standing as `standing` says, with
-/// `queued` jobs not yet over: what IPP Everywhere's and libcups's clients
-/// read, what the printer said of itself among it.
+/// `queued` jobs not yet over, the caller's default where `default`: what
+/// IPP Everywhere's and libcups's clients read, what the printer said of
+/// itself among it.
 #[must_use]
-pub fn printer_attributes(entry: &Entry, standing: &Standing, queued: usize) -> Vec<Attribute> {
+pub fn printer_attributes(
+    entry: &Entry,
+    standing: &Standing,
+    queued: usize,
+    default: bool,
+) -> Vec<Attribute> {
     let described = standing.described().map(|described| &described.description);
-    let hindrance = standing.hindrance();
+    // What hinders it, else why printerraster's rule writes no page for it
+    // (`printers::Described::unprintable`).
+    let message = standing.hindrance().or_else(|| {
+        standing
+            .described()
+            .and_then(Described::unprintable)
+            .map(|unprintable| unprintable.to_string())
+    });
     let (state, reasons, accepting) = printer_state(standing);
-    let printer_type = printer_type(entry, described, accepting);
+    let printer_type = printer_type(default, described, accepting);
     let uri = format!("{HOST}/printers/{}", entry.name);
     let mut attributes = vec![
         Attribute::new("printer-name", vec![Value::name(&entry.name)]),
@@ -1692,10 +1885,7 @@ pub fn printer_attributes(entry: &Entry, standing: &Standing, queued: usize) -> 
         Attribute::new("uri-security-supported", vec![Value::keyword("none")]),
         Attribute::new("uri-authentication-supported", vec![Value::keyword("none")]),
         Attribute::new("auth-info-required", vec![Value::keyword("none")]),
-        Attribute::new(
-            "printer-uuid",
-            vec![Value::Uri(format!("urn:uuid:{}", entry.uuid))],
-        ),
+        Attribute::new("printer-uuid", vec![Value::Uri(queue_uuid(entry))]),
         Attribute::new("printer-state", vec![Value::Enum(state)]),
         Attribute::new(
             "printer-state-reasons",
@@ -1765,7 +1955,7 @@ pub fn printer_attributes(entry: &Entry, standing: &Standing, queued: usize) -> 
             vec![Value::keyword(NO_HOLD), Value::keyword(INDEFINITE)],
         ),
     ];
-    if let Some(message) = hindrance {
+    if let Some(message) = message {
         attributes.push(Attribute::new(
             "printer-state-message",
             vec![Value::text(&bounded(&message))],
@@ -1783,12 +1973,19 @@ pub fn printer_attributes(entry: &Entry, standing: &Standing, queued: usize) -> 
 fn printer_state(standing: &Standing) -> (i32, Vec<String>, bool) {
     let described = standing.described().map(|described| &described.description);
     let hindered = standing.hindrance().is_some();
-    let accepting = !hindered || matches!(standing, Standing::Absent | Standing::Unreachable(_));
+    let unprintable = standing
+        .described()
+        .and_then(Described::unprintable)
+        .is_some();
+    // One printerraster's rule writes no page for takes no job either
+    // (`Service::judged`): it is never sent the PDF it may take.
+    let accepting = (!hindered || matches!(standing, Standing::Unreachable(_))) && !unprintable;
     // A printer hindered is stopped to its callers, as is one that says
-    // it is; one hindered has said nothing, or nothing that helps.
+    // it is, or one no page is written for; one hindered has said
+    // nothing, or nothing that helps.
     let state = match described.map(|description| description.state) {
-        Some(atomos_ipp::printer::State::Idle) if !hindered => 3,
-        Some(atomos_ipp::printer::State::Processing) if !hindered => 4,
+        Some(atomos_ipp::printer::State::Idle) if !hindered && !unprintable => 3,
+        Some(atomos_ipp::printer::State::Processing) if !hindered && !unprintable => 4,
         _ => 5,
     };
     let mut reasons: Vec<String> = described.map_or_default(|description| {
@@ -1802,15 +1999,18 @@ fn printer_state(standing: &Standing) -> (i32, Vec<String>, bool) {
     if hindered {
         reasons.push("other-error".to_owned());
     }
+    if let Some(unprintable) = standing.described().and_then(Described::unprintable) {
+        reasons.push(unprintable.reason().to_owned());
+    }
     if reasons.is_empty() {
         reasons.push("none".to_owned());
     }
     (state, reasons, accepting)
 }
 
-/// CUPS's `printer-type` of `entry`, as `described` says it prints and
-/// whether it is `accepting`.
-fn printer_type(entry: &Entry, described: Option<&Description>, accepting: bool) -> i32 {
+/// CUPS's `printer-type` of a printer, the default where `default`, as
+/// `described` says it prints and whether it is `accepting`.
+fn printer_type(default: bool, described: Option<&Description>, accepting: bool) -> i32 {
     let mut printer_type = kind::BLACK_AND_WHITE | kind::COPIES | kind::NOT_SHARED;
     let offers = |choices: fn(&Description) -> &[String], wanted: &str| {
         described.is_some_and(|description| {
@@ -1825,7 +2025,7 @@ fn printer_type(entry: &Entry, described: Option<&Description>, accepting: bool)
     if offers(|description| &description.sides.supported, "two-sided") {
         printer_type |= kind::DUPLEX;
     }
-    if entry.default {
+    if default {
         printer_type |= kind::DEFAULT;
     }
     if !accepting {
@@ -1906,7 +2106,7 @@ fn described_attributes(description: &Description) -> Vec<Attribute> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::cell::RefCell;
     use std::str::FromStr as _;
     use std::sync::mpsc;
@@ -1918,11 +2118,14 @@ mod tests {
     use atomos_journal::message::printd::{PRINT_DOCUMENT_NOT_REMOVED, PRINT_JOB_OVER};
     use atomos_journal::{Priority, Recorded, Recording, Sending};
 
-    use super::{Places, Service, bounded, job_number, job_uuid, printer_attributes, printer_name};
-    use crate::directory::Entry;
+    use super::{
+        Places, QUEUE, Service, bounded, job_number, job_uuid, printer_attributes, printer_name,
+        queue_uuid,
+    };
+    use crate::directory::{Entry, Transport};
     use crate::jobs::{self, Job, PATIENCE};
     use crate::outcome;
-    use crate::printers::{Described, Network, Standing};
+    use crate::printers::{Described, Standing};
 
     /// What a service's journal said, heard as it was said on whichever
     /// thread, and kept: each read is everything said so far.
@@ -1950,19 +2153,20 @@ mod tests {
         }
     }
 
-    /// The office printer of the directory, the default where `default`.
-    fn entry(default: bool) -> Entry {
+    /// The office printer of the directory.
+    fn entry() -> Entry {
         Entry {
             name: "office".to_owned(),
-            uuid: "4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81".to_owned(),
-            key: Fingerprint::from_str("SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU")
-                .expect("a key"),
-            default,
+            transport: Transport::Ipps("ipps://10.231.0.20/ipp/print".parse().expect("a URI")),
+            key: Some(
+                Fingerprint::from_str("SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU")
+                    .expect("a key"),
+            ),
         }
     }
 
     /// A printer's description: in `state`, taking `formats`.
-    fn description(state: State, formats: &[&str]) -> Description {
+    pub(crate) fn description(state: State, formats: &[&str]) -> Description {
         Description {
             name: "Office".to_owned(),
             make_and_model: Some("Laser 1".to_owned()),
@@ -1990,6 +2194,21 @@ mod tests {
             copies: None,
             creation: Vec::new(),
             features: Vec::new(),
+            // The types and the resolution `choose` writes a page in.
+            pwg_raster: atomos_ipp::printer::PwgRaster {
+                types: vec![
+                    "black_1".to_owned(),
+                    "sgray_8".to_owned(),
+                    "srgb_8".to_owned(),
+                ],
+                resolutions: vec![atomos_ipp::message::Resolution {
+                    across: 300,
+                    along: 300,
+                    unit: 3,
+                }],
+                sheet_back: None,
+            },
+            urf: Vec::new(),
         }
     }
 
@@ -2020,7 +2239,7 @@ mod tests {
             uri: "ipps://192.168.1.20:631/ipp/print".to_owned(),
             description: described,
         }));
-        let attributes = printer_attributes(&entry(false), &standing, 0);
+        let attributes = printer_attributes(&entry(), &standing, 0, false);
         assert_eq!(
             value(&attributes, "printer-more-info"),
             Some(&Value::Uri("https://printer.local/".to_owned()))
@@ -2048,7 +2267,7 @@ mod tests {
             uri: "ipps://192.168.1.20:631/ipp/print".to_owned(),
             description: described,
         }));
-        let attributes = printer_attributes(&entry(false), &standing, 0);
+        let attributes = printer_attributes(&entry(), &standing, 0, false);
         assert_eq!(value(&attributes, "media-col-default"), None);
         assert_eq!(value(&attributes, "printer-more-info"), None);
     }
@@ -2061,7 +2280,7 @@ mod tests {
     /// attributes, and the answer encoded.
     #[test]
     fn what_a_printer_says_beyond_ipp_s_types_is_passed_over() {
-        let mut described = description(State::Idle, &["application/pdf"]);
+        let mut described = description(State::Idle, &["application/pdf", "image/pwg-raster"]);
         described.media = Choices {
             supported: vec!["iso_a4_210x297mm".to_owned(), "a4 \u{e4}".to_owned()],
             default: Some("roll\u{7}".to_owned()),
@@ -2076,7 +2295,7 @@ mod tests {
             uri: "ipps://192.168.1.20:631/ipp/print".to_owned(),
             description: described,
         }));
-        let attributes = printer_attributes(&entry(false), &standing, 0);
+        let attributes = printer_attributes(&entry(), &standing, 0, false);
         let all = |name: &str| {
             attributes
                 .iter()
@@ -2135,10 +2354,63 @@ mod tests {
     fn a_job_s_uuid_is_a_random_uuid_of_version_four() {
         let uuid = job_uuid().expect("a UUID");
         let digits = uuid.strip_prefix("urn:uuid:").expect("a URN");
-        assert!(crate::directory::is_uuid(digits), "{digits}");
+        assert!(is_uuid(digits), "{digits}");
         assert_eq!(&digits[14..15], "4");
         assert!(matches!(&digits[19..20], "8" | "9" | "a" | "b"), "{digits}");
         assert_ne!(job_uuid().expect("a UUID"), uuid);
+    }
+
+    /// Whether `uuid` is a UUID in lower case: 32 hexadecimal digits in
+    /// groups of 8, 4, 4, 4 and 12, joined by hyphens.
+    fn is_uuid(uuid: &str) -> bool {
+        let groups: Vec<&str> = uuid.split('-').collect();
+        groups.len() == 5
+            && groups.iter().zip([8, 4, 4, 4, 12]).all(|(group, length)| {
+                group.len() == length
+                    && group
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            })
+    }
+
+    /// Verifies: RFC 9562 section 5.8, PWG 5100.13 and PWG 5100.14 (a
+    /// queue's `printer-uuid`, the same for its name and address on every
+    /// run; another for another name, and another once the directory gives
+    /// its name to a printer at another address -- the review of
+    /// 2026-12-24, finding 5). Technique: specification based, equivalence
+    /// classes of the name and the address. Oracle: the RFC's layout, and
+    /// the framed digest's first bytes over the name and the address.
+    #[test]
+    fn a_queue_s_uuid_is_its_name_and_address_s_of_version_eight() {
+        let office = queue_uuid(&entry());
+        let digits = office.strip_prefix("urn:uuid:").expect("a URN");
+        assert!(is_uuid(digits), "{digits}");
+        assert_eq!(&digits[14..15], "8");
+        assert!(matches!(&digits[19..20], "8" | "9" | "a" | "b"), "{digits}");
+        // The same printer on every run, its key confirmed or not.
+        assert_eq!(
+            queue_uuid(&Entry {
+                key: None,
+                ..entry()
+            }),
+            office
+        );
+        let lab = Entry {
+            name: "lab".to_owned(),
+            ..entry()
+        };
+        assert_ne!(queue_uuid(&lab), office);
+        // The name given to another printer: another UUID.
+        let moved = Entry {
+            transport: Transport::Ipps("ipps://10.231.0.21/ipp/print".parse().expect("a URI")),
+            ..entry()
+        };
+        assert_ne!(queue_uuid(&moved), office);
+        let digest = atomos_cryptography::digest::framed(
+            QUEUE,
+            &[b"office", b"ipps://10.231.0.20/ipp/print"],
+        );
+        assert_eq!(&digits[..8], atomos_hexadecimal::encode(&digest[..4]));
     }
 
     /// Verifies: RFC 8011 section 5.1.2 (text held to its longest, at a
@@ -2163,7 +2435,7 @@ mod tests {
         let ready = |state| {
             Standing::Ready(Box::new(Described {
                 uri: "ipps://192.168.1.20:631/ipp/print".to_owned(),
-                description: description(state, &["application/pdf"]),
+                description: description(state, &["application/pdf", "image/pwg-raster"]),
             }))
         };
         for (state, number) in [
@@ -2171,7 +2443,7 @@ mod tests {
             (State::Processing, 4),
             (State::Stopped, 5),
         ] {
-            let attributes = printer_attributes(&entry(false), &ready(state), 2);
+            let attributes = printer_attributes(&entry(), &ready(state), 2, false);
             assert_eq!(
                 value(&attributes, "printer-state"),
                 Some(&Value::Enum(number))
@@ -2202,7 +2474,7 @@ mod tests {
             uri: "ipps://192.168.1.20:631/ipp/print".to_owned(),
             description: description(State::Idle, &["image/pwg-raster"]),
         }));
-        let attributes = printer_attributes(&entry(true), &raster, 0);
+        let attributes = printer_attributes(&entry(), &raster, 0, true);
         assert_eq!(value(&attributes, "printer-state"), Some(&Value::Enum(5)));
         assert_eq!(
             value(&attributes, "printer-is-accepting-jobs"),
@@ -2219,29 +2491,28 @@ mod tests {
         );
         for (standing, accepting, said) in [
             (
-                Standing::Absent,
-                true,
-                "the printer does not answer on the local network: it may be off, or elsewhere",
-            ),
-            (
                 Standing::Unreachable("cut".to_owned()),
                 true,
                 "the printer could not be asked: cut",
             ),
             (
-                Standing::Unencrypted,
+                Standing::Unadmitted {
+                    printer: "office".to_owned(),
+                    addresses: vec![std::net::Ipv4Addr::LOCALHOST.into()],
+                },
                 false,
-                "the printer speaks no TLS, and the print service prints over IPPS alone",
+                "the printer office is at 127.0.0.1, none of which the print service reaches: it reaches printers at addresses of the local networks alone -- never this machine's own, the internet's, or an IPv6 link-local one, whose card a URI cannot name",
             ),
             (
                 Standing::KeyChanged {
+                    printer: "office".to_owned(),
                     presented: "SHA256:x".to_owned(),
                 },
                 false,
-                "the printer shows the key SHA256:x, not the one confirmed for it: it is not printed to until its key is confirmed again",
+                "the printer office's identity changed: it shows the key SHA256:x, not the one confirmed for it, and nothing is printed to it until an administrator confirms its key again",
             ),
         ] {
-            let attributes = printer_attributes(&entry(false), &standing, 0);
+            let attributes = printer_attributes(&entry(), &standing, 0, false);
             assert_eq!(
                 value(&attributes, "printer-state"),
                 Some(&Value::Enum(5)),
@@ -2302,8 +2573,8 @@ mod tests {
         std::fs::create_dir(&spool).expect("the spool");
         let (sending, journal) = Heard::journal();
         let service = std::sync::Arc::new(Service::new(
-            // No printer is named, and no network asked.
-            Box::new(Network::default()),
+            // No printer is named, and no address admitted.
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),
@@ -2432,7 +2703,7 @@ mod tests {
         std::fs::create_dir(&spool).expect("the spool");
         let (sending, journal) = Heard::journal();
         let service = std::sync::Arc::new(Service::new(
-            Box::new(Network::default()),
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),
@@ -2508,7 +2779,7 @@ mod tests {
         std::fs::create_dir(&spool).expect("the spool");
         let (sending, journal) = Heard::journal();
         let service = Service::new(
-            Box::new(Network::default()),
+            Box::new(|_| false),
             Places {
                 printers: directory.path().join("printers"),
                 rights: directory.path().join("rights"),

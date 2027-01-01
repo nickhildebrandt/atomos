@@ -452,6 +452,7 @@ X-AtomosExposure=1.5
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The socket of: Answer k3s what this member's pool records of etcd's data
+Wants=atomos-apparmor-profiles.service
 
 [Socket]
 ListenStream=/run/atomos-founding/socket

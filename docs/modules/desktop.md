@@ -1290,7 +1290,7 @@ journal keep every line the kernel and systemd say.
 
 | `hardening:confined/atomos-scand.service` | L3 | `systemd-analyze security --threshold=` the ceiling the unit says -- the last `X-AtomosExposure=` `systemctl cat atomos-scand.service` shows, which the unit builder derives from its walls -- for `atomos-scand.service` | The scan service's unit is held under the ceiling it says, which SC-18's 2.0 bounds, though nothing started it: systemd measures a unit it loaded. The breaker lays a drop-in that lifts its confinement |
 | `hardening:listening/atomos-scand.socket` | L3 | its manager says the socket `active` ([`unit-active`](../boot/testd.md#the-file-it-reads)) -- listening, or running while the service it started serves | The service an app connects to is there to be started: what is claimed of a service its socket starts, in place of its running. The breaker stops the socket |
-| `hardening:listening_at/atomos-scand.socket` | L3 | `systemctl show --property=Listen` of the socket says `Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)` | At its path, as a stream. The breaker lays a drop-in that has the socket listen elsewhere, and reloads |
+| `hardening:listening_at/atomos-scand.socket` | L3 | `systemctl show --property=Listen` of the socket says `Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)` | At its path, as a stream. The breaker lays a drop-in that has the socket listen elsewhere, and reloads; the mend takes it away, reloads, stops the service and starts the socket again, which a reload leaves with no descriptor |
 
 All are answered by `atomos-testd` ([its protocol](../boot/testd.md)).
 `atomos-cli`'s QEMU test

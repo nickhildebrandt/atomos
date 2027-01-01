@@ -1,0 +1,41 @@
+# The project of the pooled machine made the one that provides its site's
+# print service (roadmap M12.103, decision 0249), and a router of a network
+# of its own: its devices on the printers' network, which it is not on and
+# which `gw` provides, so that the network has a zone a device is named in.
+# `gw` is never built or booted: a test tells the pooled machine's resolver
+# the one name of that zone its print service asks.
+
+name: printing
+domain: home.arpa
+
+networks:
+  - name: lan
+    internet: none
+  - name: private
+    internet: none
+    range: 192.168.10.0/24
+    vlan: 10
+    dhcp: 192.168.10.100-192.168.10.200
+  - name: printers
+    range: 10.231.0.0/24
+    vlan: 31
+    subdomain: printers
+    internet: none
+
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: pooled
+    instances: one
+  - name: gw
+    instances: one
+sites:
+  - name: pooled
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
+
+organisation: Example Bench
+title: The test bench of the fixture printing
+language: en
+plane: pooled

@@ -1,0 +1,31 @@
+# The machine that provides its site's print service: two devices on the
+# printers' network, the office printer by its address and the key a
+# person confirmed for it, the colour printer by its address alone, not
+# confirmed yet and so sent nothing.
+
+target: vm
+
+networks:
+  - network: lan
+    role: consumer
+    address: dhcp
+    socket: pci-0000:00:10.0
+    tagged: false
+
+hardcopy_devices:
+  - name: office
+    address: 10.231.0.20
+    fingerprint: SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU
+  - name: colour
+    address: 10.231.0.21
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
+# Its one network is somebody else's, which hands an address to any
+# device: no receiver of pushed versions is named there, and it takes its
+# versions by its stick.
+updates: { reachable_from: [] }
+acknowledge:
+  - warning: updates-by-stick-alone
+    because: its one network is somebody else's, where a receiver of pushed versions would answer any device on it
+    digest: 58f4f33b29a7e0f9bb3d890204455f1f424cc2ddf9021d87c7a58db3f4382173
