@@ -12,6 +12,7 @@ use std::io::Write as _;
 
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
+use atomos_test_record::qemu::{KEPT_VERSION, STARTS, version_kept};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -51,6 +52,10 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     let record = |run: &str, claims: Option<&str>, transcript: &str| {
         let at = directory.path().join(run).join("qemu-gw/boots");
         std::fs::create_dir_all(at.join("transcripts")).expect("made");
+        // The record's form, its one writer's: its version, and no start
+        // of a machine, its answers said in the test's workspace.
+        std::fs::write(at.join(KEPT_VERSION), version_kept()).expect("written");
+        std::fs::write(at.join(STARTS), "").expect("written");
         if let Some(claims) = claims {
             std::fs::write(at.join("claims"), claims).expect("written");
         }
@@ -65,7 +70,7 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     };
     let passed = record(
         "passed",
-        Some(&format!("1\t{held}\n")),
+        Some(&format!("1\tworkspace\t{held}\n")),
         &format!("{held}\n"),
     );
     let said = claims(&["counted", &passed, "1"]);
@@ -89,7 +94,7 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
     );
     let cut = record(
         "cut",
-        Some(&format!("1\t{held}\n")),
+        Some(&format!("1\tworkspace\t{held}\n")),
         &format!("{held}\nTESTD ok system:timezone [timez"),
     );
     let said = claims(&["counted", &cut, "1"]);

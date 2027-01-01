@@ -11,6 +11,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use atomos_archive_decoder::{Decoder, PRESET_MEMORY};
 use atomos_syscall_process::random::Seeded;
+use atomos_test_record::qemu::{Began, Evidence, Kept};
 
 use super::{
     Activity, Bounds, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
@@ -671,8 +672,8 @@ fn a_test_that_passed_keeps_every_answer_its_machines_said_and_one_that_failed_t
         .expect("written");
         end(passed).expect("kept");
         assert_eq!(
-            std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
-            format!("1\t{held}\n"),
+            std::fs::read_to_string(record.join(atomos_test_record::qemu::CLAIMS)).expect("kept"),
+            format!("1\tworkspace\t{held}\n"),
             "passed: {passed}"
         );
     }
@@ -710,13 +711,42 @@ fn a_record_whose_console_said_a_summary_and_no_answer_is_kept_whole_and_refused
         )
     );
     assert_eq!(
-        std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
+        std::fs::read_to_string(record.join(atomos_test_record::qemu::CLAIMS)).expect("kept"),
         ""
     );
     assert_eq!(unpacked(&record.join("consoles/1-serial.log.gz")), said);
     assert_eq!(
         unpacked(&record.join("transcripts/1-transcript.gz")),
         format!("{summary}\n")
+    );
+}
+
+#[test]
+fn a_record_whose_transcript_is_torn_keeps_its_bytes_as_written_and_is_refused() {
+    // Technique: fault injection, a transcript whose first bytes are no
+    // record's head -- a line without its number and length. Oracle: the
+    // rule of `Unkept::Torn`: the record is kept whole, the transcript's
+    // bytes among it as they were written, and refused naming the
+    // transcript and where it is torn.
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::torn", &workspace, &record, Bounds::KEPT).expect("begun");
+    std::fs::write(workspace.join("serial.log"), "Welcome to gw!\n").expect("written");
+    let transcript = workspace.join("transcript");
+    let written = "TESTD ok a:b [x]\n";
+    std::fs::write(&transcript, written).expect("written");
+    let refused = end(true).expect_err("a torn transcript");
+    assert_eq!(
+        atomos_error::said(&refused),
+        format!(
+            "the test's record keeps no answer of {}, its daemon's transcript: the transcript \
+             holds no record at byte 0: a record begins with its number, a space, its length \
+             and a space",
+            transcript.display()
+        )
+    );
+    assert_eq!(
+        unpacked(&record.join("transcripts/1-transcript.gz")),
+        written
     );
 }
 
@@ -731,7 +761,7 @@ fn a_transcript_or_its_console_that_cannot_be_read_is_said_with_its_path() {
     let transcript = directory.path().join("transcript");
     std::fs::create_dir(&transcript).expect("a directory in its place");
     std::fs::write(&console, "booting\n").expect("written");
-    let refused = super::transcribed(&console, &[], &mut Vec::new())
+    let refused = super::transcribed(&console, &[], &mut Vec::new(), &[])
         .expect_err("a directory is no transcript");
     assert_eq!(
         atomos_error::said(&refused),
@@ -744,8 +774,8 @@ fn a_transcript_or_its_console_that_cannot_be_read_is_said_with_its_path() {
     std::fs::write(&transcript, "1 5 TESTD\n").expect("written");
     std::fs::remove_file(&console).expect("taken away");
     std::fs::create_dir(&console).expect("a directory in its place");
-    let refused =
-        super::transcribed(&console, &[], &mut Vec::new()).expect_err("a directory is no console");
+    let refused = super::transcribed(&console, &[], &mut Vec::new(), &[])
+        .expect_err("a directory is no console");
     assert_eq!(
         atomos_error::said(&refused),
         format!(
@@ -757,8 +787,8 @@ fn a_transcript_or_its_console_that_cannot_be_read_is_said_with_its_path() {
     std::fs::remove_dir(&console).expect("taken away");
     let mut left_out = Vec::new();
     assert_eq!(
-        super::transcribed(&console, &[], &mut left_out).expect("read"),
-        Some(super::Transcribed::Read("TESTD\n".to_owned()))
+        super::transcribed(&console, &[], &mut left_out, &[]).expect("read"),
+        Some(super::Transcribed::Read(vec!["TESTD\n".to_owned()]))
     );
     assert!(left_out.is_empty(), "{left_out:?}");
 }
@@ -1152,6 +1182,13 @@ fn a_machine_the_harness_did_not_start_is_waited_for_as_the_test_s_own_work() {
     let inside = workspace.join("gw02");
     drop(started(&inside.join("serial.log"), &inside));
     drop(started(&inside.join("serial.log"), &inside));
+    // A console that cannot be moved aside: where it goes, a directory
+    // that holds a file.
+    let held = workspace.join("gw03");
+    std::fs::create_dir_all(held.join("serial.log.start-1/x")).expect("made");
+    drop(started(&held.join("serial.log"), &held));
+    std::fs::write(held.join("serial.log"), "boot 1\n").expect("written");
+    drop(started(&held.join("serial.log"), &held));
     end(true).expect("kept");
     let read = events(&record.join("timeline.json"));
     let names: Vec<String> = own(&read, "evidence::unknown")
@@ -1168,12 +1205,281 @@ fn a_machine_the_harness_did_not_start_is_waited_for_as_the_test_s_own_work() {
             "start 1 of /elsewhere/gw01".to_owned(),
             "start 1 of gw02".to_owned(),
             "start 2 of gw02".to_owned(),
+            "start 1 of gw03".to_owned(),
+            "start 2 of gw03".to_owned(),
         ]
     );
     let left_out = std::fs::read_to_string(record.join("left-out")).expect("said");
     assert!(
         left_out.contains("/elsewhere/gw01/serial.log: not there"),
         "{left_out}"
+    );
+    assert!(
+        left_out.contains(&format!(
+            "{}: no console was there to keep as it was started again\n",
+            inside.join("serial.log").display(),
+        )) && left_out.contains(&format!(
+            "{}: its console could not be moved aside as it was started again: ",
+            held.join("serial.log").display(),
+        )),
+        "{left_out}"
+    );
+    // What was never moved aside is said once, and is no console kept: the
+    // console there is the next start's.
+    assert!(!left_out.contains("serial.log.start-1: "), "{left_out}");
+}
+
+/// Verifies: REQ-CI-6102. Technique: partition. Oracle: specification.
+#[test]
+fn a_restart_heard_after_its_daemon_answered_begins_where_the_daemon_began() {
+    // Partition of what the transcript holds as a restart is heard late:
+    // the new daemon's start and answers (one restart; and two, each
+    // daemon's start there), the new daemon's start alone with no daemon
+    // of the start before (nothing to tell it from that start's own: what
+    // it said stays the start before's), and no transcript at all. Oracle:
+    // each restart's start begins at its daemon's first record where the
+    // transcript says it, else where the transcript stood as it was heard.
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::late", &workspace, &record, Bounds::KEPT).expect("begun");
+    let machine = |name: &str| {
+        let directory = workspace.join(name);
+        std::fs::create_dir(&directory).expect("made");
+        let serial = directory.join("serial.log");
+        drop(started(&serial, &directory));
+        serial
+    };
+    let once = machine("once");
+    transcribed(&once, 1, &answer("a:first"));
+    transcribed(&once, 1, &answer("a:second"));
+    transcribed(&once, 2, &answer("a:third"));
+    says(&once, "reboot: Restarting system\n");
+    let twice = machine("twice");
+    transcribed(&twice, 1, &answer("b:first"));
+    transcribed(&twice, 1, &answer("b:second"));
+    transcribed(&twice, 1, &answer("b:third"));
+    says(
+        &twice,
+        "reboot: Restarting system\nreboot: Restarting system\n",
+    );
+    let alone = machine("alone");
+    transcribed(&alone, 1, &answer("c:after"));
+    says(&alone, "reboot: Restarting system\n");
+    let silent = machine("silent");
+    says(&silent, "reboot: Restarting system\n");
+    end(true).expect("kept");
+    let kept = Kept::read(&Evidence::in_directory(&record)).expect("read by the one reader");
+    let starts: Vec<(String, u32, Vec<String>)> = kept
+        .by_start()
+        .into_iter()
+        .map(|(start, said)| {
+            (
+                start.machine.clone(),
+                start.start,
+                said.iter().map(|claim| claim.answer.clone()).collect(),
+            )
+        })
+        .collect();
+    let of = |machine: &str, start: u32, said: &[&str]| {
+        (
+            machine.to_owned(),
+            start,
+            said.iter().map(|id| answer(id)).collect::<Vec<String>>(),
+        )
+    };
+    assert_eq!(
+        starts,
+        [
+            of("once", 1, &["a:first"]),
+            of("once", 2, &["a:second", "a:third"]),
+            of("twice", 1, &["b:first"]),
+            of("twice", 2, &["b:second"]),
+            of("twice", 3, &["b:third"]),
+            of("alone", 1, &["c:after"]),
+            of("alone", 2, &[]),
+            of("silent", 1, &[]),
+            of("silent", 2, &[]),
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-6102. Technique: boundary. Oracle: specification.
+#[test]
+fn restarts_heard_in_one_reading_are_each_a_start_of_their_own() {
+    // Boundary: two restarts of a machine's own in what one reading of its
+    // console hears. Oracle: two starts, numbered in turn, each restarted,
+    // both beginning where the transcript stood as they were heard: what
+    // its daemon said after it in the last.
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::twice", &workspace, &record, Bounds::KEPT).expect("begun");
+    let gw = workspace.join("gw");
+    std::fs::create_dir(&gw).expect("made");
+    let serial = gw.join("serial.log");
+    drop(started(&serial, &gw));
+    transcribed(&serial, 1, &answer("a:first"));
+    says(
+        &serial,
+        "reboot: Restarting system\nreboot: Restarting system\n",
+    );
+    transcribed(&serial, 1, &answer("a:after"));
+    end(true).expect("kept");
+    let kept = Kept::read(&Evidence::in_directory(&record)).expect("read by the one reader");
+    let starts: Vec<(u32, u32, Began, usize)> = kept
+        .by_start()
+        .into_iter()
+        .map(|(start, said)| (start.number, start.start, start.began, said.len()))
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            (1, 1, Began::Launched, 1),
+            (2, 2, Began::Restarted, 0),
+            (3, 3, Began::Restarted, 1),
+        ]
+    );
+}
+
+/// An answer to the claim `id` that held, as its daemon writes it.
+fn answer(id: &str) -> String {
+    atomos_test_world::answer::Answer::new(
+        atomos_test_world::answer::Speaker::Machine,
+        atomos_test_world::answer::Verdict::Ok,
+        id,
+        "x:1",
+    )
+    .written()
+}
+
+/// `said` appended to the transcript beside the console `serial`, a
+/// record numbered `number`.
+fn transcribed(serial: &Path, number: u64, said: &str) {
+    let transcript = super::transcript_beside(serial);
+    let mut written = std::fs::read(&transcript).unwrap_or_default();
+    written.extend_from_slice(atomos_test_world::transcript::record(number, said).as_bytes());
+    std::fs::write(&transcript, written).expect("written");
+}
+
+#[test]
+fn each_start_of_a_machine_says_where_it_began_and_holds_the_claims_said_in_it() {
+    // Technique: state transition through every way a start begins --
+    // QEMU started on the machine, its reset button, a restart its kernel
+    // says, QEMU started on it again over the same console -- its daemon
+    // answering once in each into the one transcript QEMU appends to.
+    // Oracle: the record's own form, read by its one reader: each start
+    // where and how it began, by the host's clock, in the console it is
+    // in; each answer in the start it was said in; each console kept.
+    let (_directory, workspace, record) = places();
+    let before = SystemTime::now();
+    begin_in("evidence::starts", &workspace, &record, Bounds::KEPT).expect("begun");
+    let gw = workspace.join("gw");
+    std::fs::create_dir(&gw).expect("made");
+    let serial = gw.join("serial.log");
+    drop(started(&serial, &gw));
+    std::fs::write(&serial, "boot 1\n").expect("written");
+    transcribed(&serial, 1, &answer("a:first"));
+    reset(&serial);
+    transcribed(&serial, 1, &answer("a:second"));
+    says(&serial, "boot 2\nreboot: Restarting system\n");
+    transcribed(&serial, 1, &answer("a:third"));
+    transcribed(&serial, 2, &answer("a:fourth"));
+    drop(started(&serial, &gw));
+    std::fs::write(&serial, "boot 4\n").expect("written");
+    transcribed(&serial, 1, &answer("a:fifth"));
+    end(true).expect("kept");
+    let after = SystemTime::now();
+
+    let kept = Kept::read(&Evidence::in_directory(&record)).expect("read by the one reader");
+    let millis = |at: SystemTime| {
+        u64::try_from(
+            at.duration_since(std::time::UNIX_EPOCH)
+                .expect("after the epoch")
+                .as_millis(),
+        )
+        .expect("within")
+    };
+    let mut seen = Vec::new();
+    for start in kept.starts() {
+        assert!(
+            (millis(before)..=millis(after)).contains(&start.at),
+            "{start:?} by the host's clock"
+        );
+        seen.push((
+            start.number,
+            start.machine.as_str(),
+            start.start,
+            start.began,
+            start.console,
+            start.transcript,
+        ));
+    }
+    assert_eq!(
+        seen,
+        [
+            (1, "gw", 1, Began::Launched, 1, Some(2)),
+            (2, "gw", 2, Began::Reset, 1, Some(2)),
+            (3, "gw", 3, Began::Restarted, 1, Some(2)),
+            (4, "gw", 4, Began::Launched, 2, Some(2)),
+        ]
+    );
+    let by_start: Vec<(u32, Vec<String>)> = kept
+        .by_start()
+        .into_iter()
+        .map(|(start, said)| {
+            (
+                start.number,
+                said.iter().map(|claim| claim.answer.clone()).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        by_start,
+        [
+            (1, vec![answer("a:first")]),
+            (2, vec![answer("a:second")]),
+            (3, vec![answer("a:third"), answer("a:fourth")]),
+            (4, vec![answer("a:fifth")]),
+        ]
+    );
+    assert_eq!(
+        unpacked(&record.join("consoles/1-gw-serial.log.start-1.gz")),
+        "boot 1\nboot 2\nreboot: Restarting system\n",
+        "the first console, moved aside as QEMU started again"
+    );
+    assert_eq!(
+        unpacked(&record.join("consoles/2-gw-serial.log.gz")),
+        "boot 4\n"
+    );
+    assert!(
+        !record
+            .join("transcripts/1-gw-serial.log.start-1.gz")
+            .exists()
+            && record.join("transcripts/2-gw-transcript.gz").exists(),
+        "one transcript, beside the machine's console"
+    );
+    assert_eq!(
+        std::fs::read_to_string(record.join("version")).expect("kept"),
+        "2\n"
+    );
+    assert!(!record.join("left-out").exists(), "everything kept");
+}
+
+#[test]
+fn a_transcript_whose_length_cannot_be_read_as_a_start_begins_places_nothing_into_it() {
+    // Technique: fault injection, a machine whose directory is a file,
+    // so that its transcript's length cannot be read. Oracle: §6a,
+    // nothing silent: its claims are placed into no start, said, and the
+    // record that cannot read the transcript is refused naming it.
+    let (_directory, workspace, record) = places();
+    begin_in("evidence::unplaced", &workspace, &record, Bounds::KEPT).expect("begun");
+    let gw = workspace.join("gw");
+    std::fs::write(&gw, "no directory").expect("written");
+    drop(started(&gw.join("serial.log"), &gw));
+    let refused = end(true).expect_err("its transcript cannot be read");
+    assert_eq!(
+        atomos_error::said(&refused),
+        format!(
+            "the test's record could not be kept: {}: Not a directory (os error 20)",
+            gw.join("transcript").display()
+        )
     );
 }
 
@@ -1188,6 +1494,8 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
     let mut watched = Watched {
         label: "gw01".to_owned(),
         starts: 1,
+        console_began: 1,
+        earlier: Vec::new(),
         seen: 0,
         state: State::Starting,
     };
@@ -1207,15 +1515,21 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
         (
             vec![
                 (
-                    Activity::AskedInside,
-                    "claims of start 1 of gw01".to_owned()
+                    (
+                        Activity::AskedInside,
+                        "claims of start 1 of gw01".to_owned()
+                    ),
+                    None
                 ),
-                (Activity::Start, "start 2 of gw01".to_owned()),
+                ((Activity::Start, "start 2 of gw01".to_owned()), Some(2)),
                 (
-                    Activity::AskedInside,
-                    "claims of start 2 of gw01".to_owned()
+                    (
+                        Activity::AskedInside,
+                        "claims of start 2 of gw01".to_owned()
+                    ),
+                    None
                 ),
-                (Activity::Shutdown, "shutdown of gw01".to_owned()),
+                ((Activity::Shutdown, "shutdown of gw01".to_owned()), None),
             ],
             u64::try_from(first.len()).expect("a length")
         )
@@ -1234,15 +1548,19 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
     };
     assert_eq!(
         heard(&said),
-        [(Activity::Shutdown, "shutdown of gw01".to_owned())],
+        [((Activity::Shutdown, "shutdown of gw01".to_owned()), None)],
         "up, the test daemon's line begins nothing"
     );
     assert_eq!(heard(&said), Vec::new(), "nothing new");
-    let again = format!("{said}TESTD after\nreboot: Restarting system\n");
+    let again =
+        format!("{said}TESTD after\nreboot: Restarting system\nreboot: Restarting system\n");
     assert_eq!(
         heard(&again),
-        [(Activity::Start, "start 3 of gw01".to_owned())],
-        "down, only a restart"
+        [
+            ((Activity::Start, "start 3 of gw01".to_owned()), Some(3)),
+            ((Activity::Start, "start 4 of gw01".to_owned()), Some(4)),
+        ],
+        "down, only a restart; two in one reading, each its own start"
     );
     // Written anew, shorter than what was read: read again from its
     // beginning, bytes that are no UTF-8 among it.
@@ -1250,8 +1568,11 @@ fn a_console_is_read_by_whole_lines_and_moves_a_machine_on_in_the_order_it_says(
     assert_eq!(
         watched.heard(&console),
         [(
-            Activity::AskedInside,
-            "claims of start 3 of gw01".to_owned()
+            (
+                Activity::AskedInside,
+                "claims of start 4 of gw01".to_owned()
+            ),
+            None
         )]
     );
     assert_eq!(watched.seen, 10);

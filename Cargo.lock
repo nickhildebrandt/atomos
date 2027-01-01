@@ -773,7 +773,6 @@ dependencies = [
  "atomos-output",
  "atomos-test-record",
  "atomos-test-world",
- "atomos-testkit",
  "tempfile",
  "thiserror",
 ]

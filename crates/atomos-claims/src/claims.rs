@@ -11,22 +11,28 @@
 //!
 //! Each test's record (atomos-testkit's evidence module) keeps `claims`:
 //! every answer its machines' test daemons and probers said, a line each,
-//! `<console's number><TAB><answer line>`, the answer in its one form
-//! (`atomos_test_world::answer`). The job
+//! placed into the start of its machine it was said in, read by the
+//! record's one reader (`atomos_test_record::qemu::Kept`) -- the record's
+//! version first, a record of another refused -- the answer in its one
+//! form (`atomos_test_world::answer`). The job
 //!
 //! - **counts them by the claim's kind and verdict** and says the table
 //!   last, so that the stage's log ends with what its tests judged: how
 //!   many claims of each kind held, failed, were asked elsewhere, are
 //!   about unbuilt work or were not judged;
 //! - **fails a test whose record does not keep what its machines
-//!   answered**: a record without `claims`, a line of it that is no answer,
-//!   or a transcript whose answers are not those its `claims` keeps of it
-//!   -- read from the transcripts themselves (`transcripts/*.gz`, numbered
-//!   as the consoles beside which they were written), not from what the
-//!   record says of them. A transcript the record cut to its head and tail
-//!   holds its first answers and its last; claims `left-out` says were cut
-//!   to their bound hold a transcript's first answers, as many as were
-//!   kept.
+//!   answered**: a record of another version, without its `starts` or its
+//!   `claims`, a line of either that the reader refuses -- an answer placed
+//!   into a start of another transcript's among them --, a line that is no
+//!   answer, or a transcript whose answers are not those its `claims` keeps
+//!   of it -- read from the transcripts themselves (`transcripts/*.gz`,
+//!   numbered as the consoles beside which they were written), not from
+//!   what the record says of them; the start an answer was said in, which
+//!   no transcript says, is taken from `claims` as the harness placed it,
+//!   held to its start's transcript alone. A transcript the record cut to
+//!   its head and tail holds its first answers and its last; claims
+//!   `left-out` says were cut to their bound hold a transcript's first
+//!   answers, as many as were kept.
 //! - **fails a held answer that does not carry its evidence**: an `ok` line
 //!   without its kind, what was asked, its raw answer or its time, which
 //!   every speaker's held answer carries by construction (the daemon's
@@ -54,19 +60,11 @@ use std::process::ExitCode;
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Gzip;
 use atomos_output::Output;
-use atomos_test_record::qemu::{CONSOLE_CUT, KEPT_TRANSCRIPTS, LEFT_OUT};
-use atomos_test_world::answer::{Answer, PREFIX, Verdict};
-
-/// The claims, in a test's record (atomos-testkit's
-/// `claims::CLAIMS`, held equal by a test).
-pub(crate) const CLAIMS: &str = "claims";
+use atomos_test_record::qemu::{self, CLAIMS, CONSOLE_CUT, Evidence, KEPT_TRANSCRIPTS, LEFT_OUT};
+use atomos_test_world::answer::{Answer, PREFIX, SUMMARY, Verdict};
 
 /// What a failed case's record set aside is named by, after its test's.
 const FAILED_ASIDE: &str = ".failed";
-
-/// What a test daemon's summary of a round begins with (atomos-testkit's
-/// `claims::SUMMARY`, held equal by a test).
-pub(crate) const SUMMARY: &str = "TESTD summary ";
 
 /// The most held lines without their evidence a record's findings quote
 /// whole; those beyond are named by their numbers alone, so that a record
@@ -241,24 +239,9 @@ fn record(
     counts: &mut BTreeMap<String, [u64; Verdict::ALL.len()]>,
 ) -> Result<Vec<String>, Error> {
     let transcripts = in_transcripts(test)?;
-    let path = test.join(CLAIMS);
-    let said = match std::fs::read_to_string(&path) {
-        Ok(said) => said,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let answered: usize = transcripts
-                .iter()
-                .map(|kept| kept.head.len() + kept.tail.as_ref().map_or(0, Vec::len))
-                .sum();
-            return Ok(vec![format!(
-                "the record keeps no {CLAIMS}, and its transcripts hold {}",
-                counted(
-                    u64::try_from(answered).unwrap_or(u64::MAX),
-                    "answer",
-                    "answers"
-                )
-            )]);
-        }
-        Err(source) => return Err(unread(&path)(source)),
+    let placed = match placed(test, &transcripts)? {
+        Ok(placed) => placed,
+        Err(refused) => return Ok(vec![refused]),
     };
     let mut found = Vec::new();
     // The number of each held line without its evidence: named, and its
@@ -266,12 +249,10 @@ fn record(
     // ending the reading at the first.
     let mut unproven_lines: Vec<String> = Vec::new();
     let mut kept: Vec<(usize, String)> = Vec::new();
-    for (number, line) in said.lines().enumerate() {
-        let answer = line
-            .split_once('\t')
-            .and_then(|(console, answer)| Some((console.parse::<usize>().ok()?, answer)))
-            .and_then(|(console, answer)| Some((console, Answer::read(answer)?)));
-        let Some((console, answer)) = answer else {
+    for (number, claim) in placed.claims().iter().enumerate() {
+        let line = claim.line();
+        let console = usize::try_from(claim.transcript).unwrap_or(usize::MAX);
+        let Some(answer) = Answer::read(&claim.answer) else {
             found.push(format!(
                 "line {} of its {CLAIMS} is no answer: {line:?}",
                 number + 1
@@ -342,6 +323,41 @@ fn record(
         ));
     }
     Ok(found)
+}
+
+/// The starts and claims the record at `test` keeps, read by the record's
+/// one reader; why it does not keep them, where it does not -- a file not
+/// there, its version another, a line refused --, with how many answers
+/// its `transcripts` hold where its claims are not there.
+///
+/// # Errors
+///
+/// A file of it that is there and could not be read.
+fn placed(test: &Path, transcripts: &[Kept]) -> Result<Result<qemu::Kept, String>, Error> {
+    match qemu::Kept::read(&Evidence::in_directory(test)) {
+        Ok(placed) => Ok(Ok(placed)),
+        Err(qemu::Unread::File { path, source })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            let answered: usize = transcripts
+                .iter()
+                .map(|kept| kept.head.len() + kept.tail.as_ref().map_or(0, Vec::len))
+                .sum();
+            let name = path
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+            Ok(Err(format!(
+                "the record keeps no {name}, and its transcripts hold {}",
+                counted(
+                    u64::try_from(answered).unwrap_or(u64::MAX),
+                    "answer",
+                    "answers"
+                )
+            )))
+        }
+        Err(qemu::Unread::File { path, source }) => Err(unread(&path)(source)),
+        Err(refused) => Ok(Err(atomos_error::said(&refused))),
+    }
 }
 
 /// What of its evidence a held answer lacks -- its kind, what was asked,
@@ -542,8 +558,9 @@ mod tests {
 
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
+    use atomos_test_record::qemu::{KEPT_VERSION, STARTS, version_kept};
 
-    use super::{CLAIMS, Judged, KEPT_TRANSCRIPTS, SUMMARY, judged, main, ran_any, table};
+    use super::{CLAIMS, Judged, KEPT_TRANSCRIPTS, judged, main, ran_any, table};
 
     /// A held answer of `kind` about `id`.
     fn held(id: &str, kind: &str) -> String {
@@ -556,6 +573,8 @@ mod tests {
     fn record(records: &Path, test: &str, claims: Option<&str>, transcripts: &[&str]) {
         let at = records.join("qemu-test").join(test);
         std::fs::create_dir_all(at.join(KEPT_TRANSCRIPTS)).expect("made");
+        std::fs::write(at.join(KEPT_VERSION), version_kept()).expect("written");
+        std::fs::write(at.join(STARTS), "").expect("written");
         if let Some(claims) = claims {
             std::fs::write(at.join(CLAIMS), claims).expect("written");
         }
@@ -574,16 +593,6 @@ mod tests {
     fn left_out(records: &Path, test: &str, said: &str) {
         std::fs::write(records.join("qemu-test").join(test).join("left-out"), said)
             .expect("written");
-    }
-
-    #[test]
-    fn the_names_are_the_test_kit_s() {
-        // Oracle: the test kit's own names of the files it keeps: a change
-        // to either that is not made here too fails this test. The
-        // transcripts, what is left out and the cut line are the record's
-        // own names, one definition for both (`atomos_test_record::qemu`).
-        assert_eq!(CLAIMS, atomos_testkit::claims::CLAIMS);
-        assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
     }
 
     #[test]
@@ -609,7 +618,7 @@ mod tests {
             record(
                 records,
                 test,
-                Some(&format!("1\t{line}\n")),
+                Some(&format!("1\tworkspace\t{line}\n")),
                 &[&format!("{line}\n")],
             );
         }
@@ -622,7 +631,7 @@ mod tests {
                 .1;
             format!(
                 "qemu-test/{test}: line 1 of its claims holds without its {missing}: {:?}",
-                format!("1\t{line}")
+                format!("1\tworkspace\t{line}")
             )
         };
         assert_eq!(
@@ -661,9 +670,9 @@ mod tests {
             last.as_str(),
             torn[2].as_str(),
         ];
-        let claims = lines
-            .into_iter()
-            .fold(String::new(), |all, line| all + "1\t" + line + "\n");
+        let claims = lines.into_iter().fold(String::new(), |all, line| {
+            all + "1\tworkspace\t" + line + "\n"
+        });
         let transcript = lines
             .into_iter()
             .fold(String::new(), |all, line| all + line + "\n");
@@ -675,15 +684,15 @@ mod tests {
                 format!(
                     "qemu-test/torn: line 2 of its claims holds without its kind, what was asked, \
                      raw answer, time: {:?}",
-                    format!("1\t{}", torn[0])
+                    format!("1\tworkspace\t{}", torn[0])
                 ),
                 format!(
                     "qemu-test/torn: line 3 of its claims holds without its raw answer, time: {:?}",
-                    format!("1\t{}", torn[1])
+                    format!("1\tworkspace\t{}", torn[1])
                 ),
                 format!(
                     "qemu-test/torn: line 5 of its claims holds without its time: {:?}",
-                    format!("1\t{}", torn[2])
+                    format!("1\tworkspace\t{}", torn[2])
                 ),
             ]
         );
@@ -707,9 +716,9 @@ mod tests {
         let torn = |n: usize| format!("TESTD ok a:{n} [x:1]\t\ttook=1\tkind=k\tasked=q\traw=v");
         for (test, count) in [("five", 5), ("six", 6), ("seven", 7)] {
             let lines: Vec<String> = (1..=count).map(torn).collect();
-            let claims = lines
-                .iter()
-                .fold(String::new(), |all, line| all + "1\t" + line + "\n");
+            let claims = lines.iter().fold(String::new(), |all, line| {
+                all + "1\tworkspace\t" + line + "\n"
+            });
             let transcript = lines
                 .iter()
                 .fold(String::new(), |all, line| all + line + "\n");
@@ -720,7 +729,7 @@ mod tests {
                 .map(|n| {
                     format!(
                         "qemu-test/{test}: line {n} of its claims holds without its time: {:?}",
-                        format!("1\t{}", torn(n))
+                        format!("1\tworkspace\t{}", torn(n))
                     )
                 })
                 .collect()
@@ -761,7 +770,7 @@ mod tests {
         record(
             records,
             "answered",
-            Some(&format!("1\t{a}\n")),
+            Some(&format!("1\tworkspace\t{a}\n")),
             &[&format!("{a}\n{summary}")],
         );
         record(records, "cut", Some(""), &[summary]);
@@ -813,7 +822,9 @@ mod tests {
         record(
             records,
             "one",
-            Some(&format!("1\t{a}\n1\t{b}\n2\t{unkinded}\n")),
+            Some(&format!(
+                "1\tworkspace\t{a}\n1\tworkspace\t{b}\n2\tworkspace\t{unkinded}\n"
+            )),
             &[
                 &format!("[ 1.0] {a}\r\n{b}\nWelcome\n"),
                 &format!("{unkinded}\n"),
@@ -822,13 +833,13 @@ mod tests {
         record(
             records,
             "two",
-            Some(&format!("1\t{failed}\n")),
+            Some(&format!("1\tworkspace\t{failed}\n")),
             &[&format!("{failed}\n")],
         );
         record(
             records,
             "two.failed",
-            Some(&format!("1\t{failed}\n")),
+            Some(&format!("1\tworkspace\t{failed}\n")),
             &[&format!("{failed}\n")],
         );
         // A file among the records -- none belongs there -- is passed over.
@@ -858,23 +869,28 @@ mod tests {
         let (a, b) = (held("a:1", "file-equals"), held("a:2", "file-equals"));
         let both = format!("{a}\n{b}\n");
         record(records, "none", None, &[&format!("{a}\n")]);
-        record(records, "short", Some(&format!("1\t{a}\n")), &[&both]);
+        record(
+            records,
+            "short",
+            Some(&format!("1\tworkspace\t{a}\n")),
+            &[&both],
+        );
         record(
             records,
             "long",
-            Some(&format!("1\t{a}\n1\t{b}\n")),
+            Some(&format!("1\tworkspace\t{a}\n1\tworkspace\t{b}\n")),
             &[&format!("{a}\n")],
         );
         record(
             records,
             "turned",
-            Some(&format!("1\t{b}\n1\t{a}\n")),
+            Some(&format!("1\tworkspace\t{b}\n1\tworkspace\t{a}\n")),
             &[&both],
         );
         record(
             records,
             "garbled",
-            Some("1\tTESTD summary 1 answered\n"),
+            Some("1\tworkspace\tTESTD summary 1 answered\n"),
             &[""],
         );
         record(records, "lost.failed", Some(""), &[&format!("{a}\n")]);
@@ -883,7 +899,7 @@ mod tests {
             came.unkept,
             [
                 "qemu-test/garbled: line 1 of its claims is no answer: \
-                 \"1\\tTESTD summary 1 answered\""
+                 \"1\\tworkspace\\tTESTD summary 1 answered\""
                     .to_owned(),
                 "qemu-test/long: transcript 1's answers are not those its claims keeps of it: it \
                  holds 1 answer, the claims 2 answers"
@@ -920,14 +936,14 @@ mod tests {
         record(
             records,
             "cut",
-            Some(&format!("1\t{}\n", answers[0])),
+            Some(&format!("1\tworkspace\t{}\n", answers[0])),
             &[&all],
         );
         left_out(records, "cut", cut_said);
         record(
             records,
             "cut-wrong",
-            Some(&format!("1\t{}\n", answers[1])),
+            Some(&format!("1\tworkspace\t{}\n", answers[1])),
             &[&all],
         );
         left_out(records, "cut-wrong", cut_said);
@@ -937,11 +953,11 @@ mod tests {
         );
         let kept_all = answers
             .iter()
-            .fold(String::new(), |all, a| all + "1\t" + a + "\n");
+            .fold(String::new(), |all, a| all + "1\tworkspace\t" + a + "\n");
         record(records, "bounded-cut", Some(&kept_all), &[&transcript_cut]);
         let kept_three = answers[..3]
             .iter()
-            .fold(String::new(), |all, a| all + "1\t" + a + "\n");
+            .fold(String::new(), |all, a| all + "1\tworkspace\t" + a + "\n");
         record(
             records,
             "bounded-cut-wrong",
@@ -986,7 +1002,7 @@ mod tests {
             .iter()
             .enumerate()
             .fold(String::new(), |all, (n, a)| {
-                all + &(n + 1).to_string() + "\t" + a + "\n"
+                all + &(n + 1).to_string() + "\tworkspace\t" + a + "\n"
             });
         record(records, "ten", Some(&claims), &transcripts);
         let came = judged(records).expect("read");
@@ -1056,6 +1072,8 @@ mod tests {
         let claims = directory.path().join("claims-a-directory");
         let test = claims.join("qemu-test/t");
         std::fs::create_dir_all(test.join(CLAIMS)).expect("made");
+        std::fs::write(test.join(KEPT_VERSION), version_kept()).expect("written");
+        std::fs::write(test.join(STARTS), "").expect("written");
         assert_eq!(
             said(&claims),
             format!(
@@ -1074,6 +1092,65 @@ mod tests {
                 "{} could not be read: the gzip stream does not decode: invalid gzip header",
                 transcript.display()
             )
+        );
+    }
+
+    #[test]
+    fn a_record_of_the_first_form_or_with_an_answer_in_another_s_start_fails() {
+        // Technique: fault injection, one fault a record: no version, as
+        // the first form kept none; and an answer of transcript 2 placed
+        // into a start whose machine's transcript is 1. Oracle: decision
+        // 0082 -- no old form read -- and the module's rule that an answer
+        // is held to the start its own transcript was written in.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path();
+        let a = held("a:1", "k");
+        record(
+            records,
+            "first-form",
+            Some(&format!("1\tworkspace\t{a}\n")),
+            &[&a],
+        );
+        std::fs::remove_file(records.join("qemu-test/first-form").join(KEPT_VERSION))
+            .expect("taken away");
+        record(
+            records,
+            "misplaced",
+            Some(&format!("2\tstart 1\t{a}\n")),
+            &[&a, &a],
+        );
+        let start = atomos_test_record::qemu::Start {
+            number: 1,
+            machine: "gw".to_owned(),
+            start: 1,
+            began: atomos_test_record::qemu::Began::Launched,
+            at: 1_798_134_590_000,
+            console: 1,
+            transcript: Some(1),
+        };
+        std::fs::write(
+            records.join("qemu-test/misplaced").join(STARTS),
+            format!("{}\n", start.line().expect("written")),
+        )
+        .expect("written");
+        let came = judged(records).expect("judged");
+        assert_eq!(came.unkept.len(), 2, "{:?}", came.unkept);
+        assert!(
+            came.unkept[0].starts_with("qemu-test/first-form: ")
+                && came.unkept[0].contains("the record is of the first form")
+                && came.unkept[0].contains("decision 0082"),
+            "{}",
+            came.unkept[0]
+        );
+        // Refused by the record's one reader, which holds each answer to
+        // the transcript of the start it is placed into.
+        assert!(
+            came.unkept[1].starts_with("qemu-test/misplaced: line 1 of ")
+                && came.unkept[1].ends_with(
+                    "claims places an answer of transcript 2 into start 1, whose transcript is 1"
+                ),
+            "{}",
+            came.unkept[1]
         );
     }
 

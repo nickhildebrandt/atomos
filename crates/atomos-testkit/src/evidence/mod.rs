@@ -46,7 +46,24 @@
 //!   kept in `consoles/<n>` of the workspace, where every program is told
 //!   [`CONSOLES`], and `atomos test` copies there its machines' consoles,
 //!   passed or failed --, numbered in that order and named by its path in
-//!   the workspace, `/` written `-`.
+//!   the workspace, `/` written `-`. A machine the harness started again on
+//!   the same console, which QEMU then writes anew, keeps each of its
+//!   consoles: the console as it was is moved aside in the workspace the
+//!   moment the machine is started again, `<console>.start-<k>`, `k` the
+//!   start it began with, and kept before the machine's next, numbered in
+//!   its turn; one that could not be moved is said in `left-out`.
+//! - `starts`: where each start of the harness's machines begins
+//!   (`atomos_test_record::qemu::Start`), a line each in the order begun:
+//!   the machine, which of its starts, how it began -- QEMU started on it,
+//!   its reset button pressed, or a restart of its own its kernel said on
+//!   its console --, when by the host's clock, and the console it is in and
+//!   its machine's transcript, by their numbers here. As each start begins
+//!   the harness notes its transcript's length, which QEMU appends to from
+//!   every start: what of it is the start's is known by that alone, never
+//!   by a reader counting restarts. A restart of the machine's own is heard
+//!   only at the harness's next reading of its console: where its new
+//!   daemon began before that, a record numbered 1 past the start before's
+//!   own, the start begins there.
 //! - `transcripts/<n>-<name>.gz`: each test daemon's transcript beside a
 //!   console (docs/boot/testd.md, "Its transcript") -- `transcript` beside
 //!   `serial.log`, `<machine>.transcript` beside `<machine>.serial.log` --
@@ -68,13 +85,21 @@
 //!   what it wrote before it hung, or before the test or its run was
 //!   stopped, is there. A test that passed keeps none.
 //! - `claims`: every answer its machines' test daemons and probers said
-//!   of a claim, in any of those transcripts -- what was asked, the raw answer
-//!   or its length and digest, the verdict and when -- a line each, in the
-//!   one form of an answer's line ([`claims`]), so that a test that passed
-//!   is read back claim by claim; an empty file where nothing answered --
-//!   kept and refused where a transcript holds a test daemon's summary.
+//!   of a claim, in any of those transcripts -- what was asked, the raw
+//!   answer or its length and digest, the verdict and when -- a line each,
+//!   placed into the start it was said in, the answer in the one form of an
+//!   answer's line ([`claims`]), so that a test that passed is read back
+//!   claim by claim and start by start; an empty file where nothing
+//!   answered -- kept and refused where a transcript holds a test daemon's
+//!   summary.
 //! - `left-out`, where anything was: a line for each file the record does
 //!   not keep, and why, and a line where it found no console at all.
+//! - `version`: the record's version (`atomos_test_record::qemu::VERSION`),
+//!   written as the record begins, so that a record a stopped test leaves
+//!   says it too; a reader reads its own alone.
+//!
+//! `starts` and `claims` are read by their one reader,
+//! `atomos_test_record::qemu::Kept`, which hands each start its claims.
 //!
 //! **Bounded.** The files a record keeps hold at most [`Bounds::RECORD`]
 //! bytes together: the test's timeline, then the programs' in their order,
@@ -129,7 +154,12 @@
 //!   where the test waited for a line of its boot -- a login prompt -- and
 //!   the next wait is still part of its start;
 //! - a console is heard only while the harness waits on it, in the 200 ms
-//!   between its readings: a change is dated at the reading that saw it;
+//!   between its readings: a change is dated at the reading that saw it --
+//!   a restart of the machine's own too. Its start is placed where its new
+//!   daemon began, where the transcript shows that daemon's first record
+//!   beside the start before's own; where the start before's daemon never
+//!   wrote one, the new daemon's first is that start's to any reader, and
+//!   what it said before the reading stands in the start before;
 //! - the time a test spends before it takes its workspace -- its
 //!   process's start, its own work before [`crate::qemu::workspace`] --
 //!   and after it gives it back, the record's keeping, is in no record:
@@ -145,7 +175,7 @@ use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Seek as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
@@ -155,7 +185,8 @@ use atomos_output::timeline::{Timed, Timeline};
 use atomos_secret_patterns::{armour_closed, armour_opened, withheld};
 use atomos_syscall_process::replacement;
 use atomos_test_record::qemu::{
-    Activity, CONSOLE_CUT, CONSOLES, Evidence, KEPT_CONSOLES, RECORDS, TIMELINE,
+    Activity, Began, CONSOLE_CUT, CONSOLES, Evidence, KEPT_CONSOLES, Place, RECORDS, Start,
+    TIMELINE, version_kept,
 };
 
 use crate::claims;
@@ -182,6 +213,11 @@ pub const TYPED_SECRET: usize = 8;
 
 /// Where records outside a run are kept, in the test program's profile.
 const ALONE: &str = "qemu-records";
+
+/// What a console as it was before its machine started again is moved to,
+/// beside it in the workspace, after its own name: `<console>.start-<k>`,
+/// `k` the start it began with -- no console's name ([`consoles_in`]).
+const ASIDE: &str = ".start-";
 
 /// What `left-out` says where the record found no console.
 const NO_CONSOLE: &str = "no console: no machine of the harness's started, and no program kept \
@@ -288,6 +324,9 @@ pub enum Unkept {
         /// The test recorded.
         test: String,
     },
+    /// A start of its machines could not be written as its line.
+    #[error("the test's starts could not be written")]
+    Starts(#[source] atomos_test_record::qemu::Unwritten),
     /// The test program names no directory a record outside a run can be
     /// kept in.
     #[error("the test program {} names no profile's directory", program.display())]
@@ -373,11 +412,34 @@ struct Recording {
     programs: usize,
     /// Its machines' consoles, in the order they started, each watched.
     machines: Vec<(PathBuf, Watched)>,
+    /// Each start of its machines, in the order begun.
+    starts: Vec<Starting>,
     /// What first kept its timeline from being written.
     unwritten: Option<atomos_output::timeline::Error>,
     /// The lines it typed into programs that are withheld from its record
     /// ([`TYPED_SECRET`]).
     typed: Vec<String>,
+}
+
+/// A start of a machine, as the record began it: what its `starts` says
+/// of it ([`Start`]) once the record's consoles are numbered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Starting {
+    /// The machine's console, by which the record watches it.
+    serial: PathBuf,
+    /// Which of the machine's starts it is.
+    start: usize,
+    /// How it began.
+    began: Began,
+    /// When it began, by the host's clock.
+    at: SystemTime,
+    /// The console it is in, in the workspace: the machine's, or where
+    /// that was moved aside as the machine was started again.
+    console: PathBuf,
+    /// The length of the machine's transcript, in bytes, as it began: where
+    /// what its daemon said in it begins -- or why it could not be read,
+    /// the transcript there.
+    from: Result<u64, String>,
 }
 
 /// What is known of a machine as its console is heard.
@@ -387,6 +449,12 @@ struct Watched {
     label: String,
     /// Its starts so far, this one counted.
     starts: usize,
+    /// The start its console in the workspace began with.
+    console_began: usize,
+    /// Its consoles before it was started again, each moved aside in its
+    /// turn, in their order: where each is, and why it could not be moved,
+    /// where it could not.
+    earlier: Vec<(PathBuf, Option<String>)>,
     /// How much of its console was read, in bytes: up to the end of a whole
     /// line.
     seen: u64,
@@ -427,13 +495,14 @@ impl Watched {
         }
     }
 
-    /// What its console at `console` says past what was read -- that
-    /// alone read from the file, never the whole of it again: each change of
-    /// where it is, in the order it was said, and what was read now
-    /// counted. A line still being written is read once it is whole; a
-    /// console shorter than what was read was written anew and is read from
-    /// its beginning; one that cannot be read says nothing yet.
-    fn heard(&mut self, console: &Path) -> Vec<(Activity, String)> {
+    /// What its console at `console` says past what was read -- that alone read
+    /// from the file, never the whole of it again: each change of where it is,
+    /// in the order it was said, with the number of the start a restart of its
+    /// own began -- each restart its own, however many one reading hears --,
+    /// and what was read now counted. A line still being written is read once
+    /// it is whole; a console shorter than what was read was written anew and
+    /// is read from its beginning; one that cannot be read says nothing yet.
+    fn heard(&mut self, console: &Path) -> Vec<((Activity, String), Option<usize>)> {
         let Some((unread, from)) = unread(console, self.seen) else {
             return Vec::new();
         };
@@ -466,7 +535,7 @@ impl Watched {
                 TESTD => State::Claimed,
                 _ => State::Down,
             };
-            changes.push(self.waited());
+            changes.push((self.waited(), (marker == RESTARTED).then_some(self.starts)));
             new = &new[place + marker.len()..];
         }
     }
@@ -498,6 +567,9 @@ impl Recording {
         let evidence = Evidence::in_directory(record);
         let programs = evidence.programs();
         std::fs::create_dir_all(&programs).map_err(at(&programs))?;
+        // Its version first: a record a stopped test leaves says it too.
+        let version = evidence.version();
+        std::fs::write(&version, version_kept()).map_err(at(&version))?;
         let path = evidence.timeline();
         let began = clock();
         let timeline = Timeline::create(&path, began).map_err(at(&path))?;
@@ -514,6 +586,7 @@ impl Recording {
             outer: Vec::new(),
             programs: 0,
             machines: Vec::new(),
+            starts: Vec::new(),
             unwritten: named.err(),
             typed: Vec::new(),
         })
@@ -556,9 +629,38 @@ impl Recording {
     fn watched(&mut self, serial: &Path, directory: &Path) -> &mut Watched {
         let index = if let Some(index) = self.machines.iter().position(|(known, _)| known == serial)
         {
-            // Started again on the same console, which QEMU writes anew.
+            // Started again on the same console, which QEMU writes anew: the
+            // console as it is moved aside first, in the workspace, and kept
+            // as its starts' as the record ends. One that cannot be moved --
+            // never written -- is named in `left-out` then, and why.
             let watched = &mut self.machines[index].1;
+            let mut aside = serial.as_os_str().to_owned();
+            aside.push(format!("{ASIDE}{}", watched.console_began));
+            let aside = PathBuf::from(aside);
+            let unmoved = match replacement::moved(
+                replacement::Name::path(serial),
+                replacement::Name::path(&aside),
+                replacement::Existing::Replaced,
+            ) {
+                Ok(()) => None,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    Some("no console was there to keep as it was started again".to_owned())
+                }
+                Err(error) => Some(format!(
+                    "its console could not be moved aside as it was started again: {}",
+                    atomos_error::said(&error)
+                )),
+            };
+            for starting in self
+                .starts
+                .iter_mut()
+                .filter(|starting| starting.console == serial)
+            {
+                starting.console.clone_from(&aside);
+            }
+            watched.earlier.push((aside, unmoved));
             watched.starts += 1;
+            watched.console_began = watched.starts;
             watched.seen = 0;
             watched.state = State::Starting;
             index
@@ -573,6 +675,8 @@ impl Recording {
                 Watched {
                     label,
                     starts: 1,
+                    console_began: 1,
+                    earlier: Vec::new(),
                     seen: 0,
                     state: State::Starting,
                 },
@@ -580,6 +684,69 @@ impl Recording {
             self.machines.len() - 1
         };
         &mut self.machines[index].1
+    }
+
+    /// The start `start` of the machine whose console is at `serial` begun,
+    /// `how`: noted with the host's time and its transcript's length, where
+    /// its daemon's lines of it begin.
+    fn began(&mut self, serial: &Path, start: usize, how: Began) {
+        let from = length(serial, start).map_err(|why| atomos_error::said(&why));
+        self.begun_from(serial, start, how, from);
+    }
+
+    /// The restarts `starts` of the machine whose console is at `serial`,
+    /// heard in one reading of its console, begun where its transcript
+    /// says each began: a restart is heard only as the harness next reads
+    /// the console, and the machine's new daemon may have answered before
+    /// then. Where the transcript, from the start before on -- that start's
+    /// own daemon's first record among it -- holds a daemon's start (a
+    /// record numbered 1) for each restart besides, the last of them are
+    /// the restarts', in order; otherwise each begins at the transcript's
+    /// length as it was heard, which places what was said before it into
+    /// the start before.
+    fn restarted(&mut self, serial: &Path, starts: &[usize]) {
+        let Some(&first) = starts.first() else {
+            return;
+        };
+        let heard = length(serial, first).map_err(|why| atomos_error::said(&why));
+        let before = self
+            .starts
+            .iter()
+            .rev()
+            .find(|starting| starting.serial == serial)
+            .and_then(|starting| starting.from.as_ref().ok().copied());
+        let begun = heard
+            .as_ref()
+            .ok()
+            .zip(before)
+            .map_or_else(Vec::new, |(heard, before)| {
+                daemons_begun(serial, before, *heard)
+            });
+        let placed = begun
+            .len()
+            .checked_sub(starts.len())
+            .filter(|before_them| *before_them > 0)
+            .and_then(|before_them| begun.get(before_them..));
+        for (index, start) in starts.iter().enumerate() {
+            let from = match placed.and_then(|placed| placed.get(index)) {
+                Some(place) => Ok(*place),
+                None => heard.clone(),
+            };
+            self.begun_from(serial, *start, Began::Restarted, from);
+        }
+    }
+
+    /// The start `start` of the machine whose console is at `serial` begun,
+    /// `how`, its daemon's lines of it from `from` of its transcript on.
+    fn begun_from(&mut self, serial: &Path, start: usize, how: Began, from: Result<u64, String>) {
+        self.starts.push(Starting {
+            serial: serial.to_owned(),
+            start,
+            began: how,
+            at: SystemTime::now(),
+            console: serial.to_owned(),
+            from,
+        });
     }
 
     /// The machine whose console is at `serial`, where it is watched.
@@ -590,25 +757,186 @@ impl Recording {
             .map(|(_, watched)| watched)
     }
 
-    /// Each daemon's transcript beside one of the consoles `found`, kept in
-    /// `room` by the console's number: what the record's claims were read
-    /// from.
-    fn transcripts_kept(&self, found: &[PathBuf], room: &mut Room) -> Result<(), Unkept> {
-        for (number, console) in found.iter().enumerate() {
-            let transcript = transcript_beside(console);
-            let Some(read) = transcribed(console, &self.typed, &mut room.left_out)? else {
+    /// Each daemon's transcript beside one of its consoles, `transcribing`,
+    /// kept in `room` by the console's number, parted and withheld from as
+    /// the record's claims were read from it.
+    fn transcripts_kept(
+        &self,
+        transcribing: &[claims::Transcribing<'_>],
+        room: &mut Room,
+    ) -> Result<(), Unkept> {
+        for read in transcribing {
+            let transcript = transcript_beside(read.console);
+            let Some(said) = transcribed(
+                read.console,
+                &self.typed,
+                &mut room.left_out,
+                &read.places(),
+            )?
+            else {
                 continue;
             };
-            let said = read.kept();
             let transcripts = self.evidence.transcripts();
             std::fs::create_dir_all(&transcripts).map_err(at(&transcripts))?;
             let inside = transcript
                 .strip_prefix(&self.workspace)
                 .unwrap_or(&transcript);
-            let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
-            room.kept(&transcript, said, &transcripts.join(name), self.bounds)?;
+            let name = format!("{}-{}.gz", read.number, inside.display()).replace('/', "-");
+            room.kept(
+                &transcript,
+                &said.kept(),
+                &transcripts.join(name),
+                self.bounds,
+            )?;
         }
         Ok(())
+    }
+
+    /// Its `starts` written, each start where it began among the consoles
+    /// `found`, and counted in `room`; each earlier console that could not
+    /// be moved aside said there.
+    fn starts_written(&self, found: &[PathBuf], room: &mut Room) -> Result<(), Unkept> {
+        for (serial, watched) in &self.machines {
+            for why in watched
+                .earlier
+                .iter()
+                .filter_map(|(_, unmoved)| unmoved.as_ref())
+            {
+                room.left_out.push(format!("{}: {why}\n", serial.display()));
+            }
+        }
+        let starts = self.evidence.starts();
+        let said = self
+            .starts_kept(found)
+            .iter()
+            .try_fold(String::new(), |mut said, start| {
+                said.push_str(&start.line()?);
+                said.push('\n');
+                Ok(said)
+            })
+            .map_err(Unkept::Starts)?;
+        std::fs::write(&starts, &said).map_err(at(&starts))?;
+        room.left = room
+            .left
+            .saturating_sub(u64::try_from(said.len()).unwrap_or(u64::MAX));
+        Ok(())
+    }
+
+    /// Whether `console` is where a machine's console was to be moved aside
+    /// as the machine was started again, and was not.
+    fn unmoved(&self, console: &Path) -> bool {
+        self.machines.iter().any(|(_, watched)| {
+            watched
+                .earlier
+                .iter()
+                .any(|(aside, unmoved)| aside == console && unmoved.is_some())
+        })
+    }
+
+    /// The consoles the record keeps, in the order it numbers them: each
+    /// machine's in the order they started, its earlier consoles moved
+    /// aside first, then every other in the workspace ([`consoles_in`]);
+    /// and the earlier ones alone, which no transcript is beside.
+    fn found(&self) -> (Vec<PathBuf>, Vec<&Path>) {
+        let mut found = Vec::new();
+        let mut earlier = Vec::new();
+        for (serial, watched) in &self.machines {
+            for (aside, _) in &watched.earlier {
+                found.push(aside.clone());
+                earlier.push(aside.as_path());
+            }
+            found.push(serial.clone());
+        }
+        for console in consoles_in(&self.workspace) {
+            if !found.contains(&console) {
+                found.push(console);
+            }
+        }
+        (found, earlier)
+    }
+
+    /// The transcripts of the consoles `found` but those `earlier`, each by
+    /// its console's number, with where each start of its machine began in
+    /// it, by the start's number in the record -- none for a console the
+    /// harness started no machine on, and none, said in `left_out`, where a
+    /// length could not be read -- and the place of what was said outside
+    /// them: the program's whose `consoles/<n>` of the workspace holds the
+    /// console, or the workspace.
+    fn transcribing<'a>(
+        &self,
+        found: &'a [PathBuf],
+        earlier: &[&Path],
+        left_out: &mut Vec<String>,
+    ) -> Vec<claims::Transcribing<'a>> {
+        let mut transcribing = Vec::new();
+        for (index, console) in found.iter().enumerate() {
+            if earlier.contains(&console.as_path()) {
+                continue;
+            }
+            let mut starts = Vec::new();
+            let mut unread = None;
+            for (number, starting) in (1_u32..).zip(&self.starts) {
+                if starting.serial != *console {
+                    continue;
+                }
+                match &starting.from {
+                    Ok(from) => starts.push((number, *from)),
+                    Err(why) => unread = unread.or_else(|| Some(why.clone())),
+                }
+            }
+            if let Some(why) = unread {
+                left_out.push(format!("{why}: its claims are placed into no start\n"));
+                starts.clear();
+            }
+            let program = console
+                .strip_prefix(self.workspace.join(KEPT_CONSOLES))
+                .ok()
+                .and_then(|inside| inside.components().next())
+                .and_then(|number| number.as_os_str().to_str()?.parse().ok())
+                .filter(|number| *number > 0);
+            transcribing.push(claims::Transcribing {
+                number: index + 1,
+                console,
+                place: program.map_or(Place::Workspace, Place::Program),
+                starts,
+            });
+        }
+        transcribing
+    }
+
+    /// Each start the record began, as its `starts` says it: the console it
+    /// is in and its machine's transcript by their numbers among `found`.
+    fn starts_kept(&self, found: &[PathBuf]) -> Vec<Start> {
+        let number = |path: &Path| {
+            found
+                .iter()
+                .position(|console| console == path)
+                .map_or(0, |index| u32::try_from(index + 1).unwrap_or(u32::MAX))
+        };
+        (1_u32..)
+            .zip(&self.starts)
+            .map(|(record, starting)| {
+                let machine = self
+                    .machines
+                    .iter()
+                    .find(|(serial, _)| *serial == starting.serial)
+                    .map_or_else(String::new, |(_, watched)| watched.label.clone());
+                let transcript = std::fs::symlink_metadata(transcript_beside(&starting.serial))
+                    .is_ok()
+                    .then(|| number(&starting.serial));
+                Start {
+                    number: record,
+                    machine,
+                    start: u32::try_from(starting.start).unwrap_or(u32::MAX),
+                    began: starting.began,
+                    at: starting.at.duration_since(UNIX_EPOCH).map_or(0, |since| {
+                        u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+                    }),
+                    console: number(&starting.console),
+                    transcript,
+                }
+            })
+            .collect()
     }
 
     /// The record ended: the span now closed and the test whole written --
@@ -644,16 +972,10 @@ impl Recording {
         }
         let consoles = self.evidence.consoles();
         std::fs::create_dir_all(&consoles).map_err(at(&consoles))?;
-        let mut found: Vec<PathBuf> = self
-            .machines
-            .iter()
-            .map(|(serial, _)| serial.clone())
-            .collect();
-        for console in consoles_in(&self.workspace) {
-            if !found.contains(&console) {
-                found.push(console);
-            }
-        }
+        let (found, earlier) = self.found();
+        // Where each start began, before what is placed into it.
+        self.starts_written(&found, &mut room)?;
+        let transcribing = self.transcribing(&found, &earlier, &mut room.left_out);
         if found.is_empty() {
             // Said, never silent: a record without a console is one whose
             // machines left none where the harness looks.
@@ -664,7 +986,7 @@ impl Recording {
         // where the test is one of a run's.
         let run = claims::run_of(self.evidence.directory());
         let answered = claims::kept(
-            &claims::numbered(&found),
+            &transcribing,
             self.evidence.directory(),
             self.bounds.claims.min(room.left),
             run.as_deref().map(|run| (run, claims::RUN)),
@@ -673,11 +995,16 @@ impl Recording {
         room.left = room.left.saturating_sub(answered.bytes);
         room.left_out.extend(answered.left_out);
         for (number, console) in found.iter().enumerate() {
+            if self.unmoved(console) {
+                // Never moved aside: `left-out` says why, and the console
+                // there is the next start's.
+                continue;
+            }
             let inside = console.strip_prefix(&self.workspace).unwrap_or(console);
             let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
             room.console(console, &consoles.join(name), self.bounds)?;
         }
-        self.transcripts_kept(&found, &mut room)?;
+        self.transcripts_kept(&transcribing, &mut room)?;
         if !passed {
             let journals = self.evidence.journals();
             let inside = |path: &Path| {
@@ -1033,15 +1360,67 @@ pub(crate) fn transcript_beside(console: &Path) -> PathBuf {
     console.with_file_name(format!("{machine}{}", crate::qemu::TRANSCRIPT))
 }
 
+/// The length of the transcript of the machine whose console is at
+/// `serial`, in bytes, as its start `start` began -- none written yet is
+/// its first start's --, or why it could not be read, as the record says
+/// it.
+fn length(serial: &Path, start: usize) -> Result<u64, Unlengthed> {
+    let transcript = transcript_beside(serial);
+    match std::fs::metadata(&transcript) {
+        Ok(file) => Ok(file.len()),
+        // Nothing written yet: its first start.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+        Err(source) => Err(Unlengthed {
+            transcript,
+            start,
+            source,
+        }),
+    }
+}
+
+/// A transcript whose length could not be read as a start of its machine
+/// began.
+#[derive(Debug, thiserror::Error)]
+#[error("{}: its length as start {start} began could not be read", transcript.display())]
+struct Unlengthed {
+    /// The transcript.
+    transcript: PathBuf,
+    /// The start.
+    start: usize,
+    /// Why.
+    #[source]
+    source: std::io::Error,
+}
+
+/// Where in the transcript of the machine whose console is at `serial`,
+/// from `from` up to `to`, in bytes, a start of its daemon begins -- a
+/// record numbered 1 --, in order: none where it cannot be read or does
+/// not read.
+fn daemons_begun(serial: &Path, from: u64, to: u64) -> Vec<u64> {
+    std::fs::read(transcript_beside(serial))
+        .ok()
+        .and_then(|bytes| atomos_test_world::transcript::read(&bytes).ok())
+        .map_or_else(Vec::new, |read| {
+            read.starts_at()
+                .into_iter()
+                .map(|at| u64::try_from(at).unwrap_or(u64::MAX))
+                .filter(|at| (from..=to).contains(at))
+                .collect()
+        })
+}
+
 /// The transcript beside the console at `console` ([`transcript_beside`])
-/// as its one reader reads it, every secret and every line of `typed`
-/// withheld as from the console, and every secret the console's own scan
-/// finds besides -- a service that names a key on the console and a daemon
-/// whose failed claim says it bare are withheld alike. None where there is
-/// no transcript. One cut where its machine ended in the middle of a
-/// record is said in `left_out`, a line, and its whole records' lines
-/// read. One torn ([`Transcribed::Torn`]) is said there too, and kept as
-/// its bytes were written, withheld from alike: none of it is read.
+/// as its one reader reads it, parted at the places `places` -- its length,
+/// in bytes, as each start of its machine began
+/// (`atomos_test_world::transcript::Transcript::parted`) --, every secret
+/// and every line of `typed` withheld from each part as from the console,
+/// and every secret the console's own scan finds besides -- a service that
+/// names a key on the console and a daemon whose failed claim says it bare
+/// are withheld alike. None where there is no transcript. One cut where its
+/// machine ended in the middle of a record is said in `left_out`, a line,
+/// and its whole records' lines read. One torn ([`Transcribed::Torn`]) is
+/// said there too, and kept as its bytes were written, withheld from alike:
+/// none of it is read.
 ///
 /// # Errors
 ///
@@ -1050,6 +1429,7 @@ pub(crate) fn transcribed(
     console: &Path,
     typed: &[String],
     left_out: &mut Vec<String>,
+    places: &[usize],
 ) -> Result<Option<Transcribed>, Unkept> {
     let path = transcript_beside(console);
     let bytes = match std::fs::read(&path) {
@@ -1073,7 +1453,12 @@ pub(crate) fn transcribed(
                     atomos_error::said(&cut)
                 ));
             }
-            Transcribed::Read(withheld(read.said().as_bytes()))
+            Transcribed::Read(
+                read.parted(places)
+                    .into_iter()
+                    .map(|part| withheld(part.as_bytes()))
+                    .collect(),
+            )
         }
         Err(torn) => {
             left_out.push(format!(
@@ -1089,17 +1474,21 @@ pub(crate) fn transcribed(
 /// A transcript as a record reads it ([`transcribed`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Transcribed {
-    /// Its whole records' lines, each ended by a line feed.
-    Read(String),
+    /// Its whole records' lines, each ended by a line feed, in the parts
+    /// asked: what was said before its machine's first start, then in each.
+    Read(Vec<String>),
     /// Torn: its bytes as they were written, where it is, and how.
     Torn(String, PathBuf, atomos_test_world::transcript::Torn),
 }
 
 impl Transcribed {
-    /// What the record keeps of it: its lines, or a torn one's bytes.
-    pub(crate) fn kept(&self) -> &str {
+    /// What the record keeps of it: its lines, its parts one after the
+    /// other -- each withheld from as the claims read from it are -- or a
+    /// torn one's bytes.
+    pub(crate) fn kept(&self) -> String {
         match self {
-            Self::Read(said) | Self::Torn(said, _, _) => said,
+            Self::Read(parts) => parts.concat(),
+            Self::Torn(said, _, _) => said.clone(),
         }
     }
 }
@@ -1517,7 +1906,12 @@ pub(crate) fn program(
 /// `directory` started -- again, where it was before: its start's phase,
 /// for the harness's own work of starting it.
 pub(crate) fn started(serial: &Path, directory: &Path) -> Marked {
-    let named = with(|recording| recording.watched(serial, directory).waited());
+    let named = with(|recording| {
+        let watched = recording.watched(serial, directory);
+        let (waited, start) = (watched.waited(), watched.starts);
+        recording.began(serial, start, Began::Launched);
+        waited
+    });
     match named {
         Some((phase, name)) => Marked::entered(phase, name, None),
         None => Marked::entered(Activity::Other, String::new(), None),
@@ -1543,7 +1937,9 @@ pub(crate) fn heard(serial: &Path) {
         let changes = recording
             .machine(serial)
             .map_or_else(Vec::new, |watched| watched.heard(serial));
-        for next in changes {
+        let restarts: Vec<usize> = changes.iter().filter_map(|(_, start)| *start).collect();
+        recording.restarted(serial, &restarts);
+        for (next, _) in changes {
             recording.switch((recording.clock)(), next, StepOutcome::Done);
         }
     });
@@ -1553,9 +1949,13 @@ pub(crate) fn heard(serial: &Path) {
 /// is its next start.
 pub(crate) fn reset(serial: &Path) {
     with(|recording| {
-        if let Some(watched) = recording.machine(serial) {
+        let start = recording.machine(serial).map(|watched| {
             watched.starts += 1;
             watched.state = State::Starting;
+            watched.starts
+        });
+        if let Some(start) = start {
+            recording.began(serial, start, Began::Reset);
         }
     });
 }
