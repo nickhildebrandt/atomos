@@ -40,6 +40,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_catalogue::status::Verdict;
+use atomos_journal::message::pools::{POOL_FULL, POOL_ROOM_READ};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, Said, asked, card, failing, plain};
 use atomos_testkit::timeout::Timeout;
@@ -514,13 +515,7 @@ fn watched_full_and_again(start: &Start, filled: &str, cursor: &str) {
         );
         read.lines()
             .map(|line| {
-                // The share stands before " % full"; past it, the warning
-                // may go on with what to do, after ": " (the pool's room,
-                // c6ab9ce66e4), and nothing else.
-                line.split_once(&format!("the pool {POOL} is "))
-                    .and_then(|(_, after)| after.split_once(" % full"))
-                    .filter(|(_, advice)| advice.is_empty() || advice.starts_with(": "))
-                    .and_then(|(percent, _)| percent.parse().ok())
+                full_share(line)
                     .unwrap_or_else(|| panic!("not the watch's line of the pool's room:\n{read}"))
             })
             .collect()
@@ -567,6 +562,32 @@ fn watched_full_and_again(start: &Start, filled: &str, cursor: &str) {
         matches!(passed[..], [emptied] if emptied < 90),
         "the watch did not pass once, below nine tenths, on the emptied pool: {passed:?}"
     );
+}
+
+/// How full the pool's room watch said the pool is, in per cent, read by
+/// the form of its two messages as the journal holds them, each its name
+/// first (atomos-pools-model's `upkeep::watched`): below the share it warns
+/// from, `[pool-room-read] the pool data is 42 % full` and nothing after;
+/// at it or above, `[pool-full] the pool data is 95 % full: ` and what to
+/// do (c6ab9ce66e4). `None` of every other line, and of one that goes on
+/// otherwise.
+fn full_share(line: &str) -> Option<u64> {
+    let said = |message: &str| {
+        line.strip_prefix(&format!("[{message}] the pool {POOL} is "))?
+            .split_once(" % full")
+    };
+    let share = match (said(POOL_FULL.name), said(POOL_ROOM_READ.name)) {
+        (Some((share, advice)), _)
+            if advice
+                .strip_prefix(": ")
+                .is_some_and(|advice| !advice.is_empty()) =>
+        {
+            share
+        }
+        (_, Some((share, ""))) => share,
+        _ => return None,
+    };
+    share.parse().ok()
 }
 
 /// The pool of `start` filled by hand until a write is refused, and
@@ -625,22 +646,13 @@ fn filled_by_hand(start: &Start) {
         };
         (property("used"), property("available"))
     };
-    // How full the watch started as `when` said the pool was, in per cent:
-    // its line, as the journal writes it with its message's name first,
-    // `[pool-full] the pool data is 100 % full`.
+    // How full the watch started as `when` said the pool was, in per cent,
+    // by its line ([`full_share`]).
     let said_full = |when: &str| -> u64 {
-        let prefix = format!("{when} WATCH SAID [");
-        let full = format!("] the pool {POOL} is ");
+        let prefix = format!("{when} WATCH SAID ");
         measured
             .lines()
-            .find_map(|line| {
-                line.strip_prefix(&prefix)?
-                    .split_once(&full)?
-                    .1
-                    .strip_suffix(" % full")?
-                    .parse()
-                    .ok()
-            })
+            .find_map(|line| full_share(line.strip_prefix(&prefix)?))
             .unwrap_or_else(|| panic!("the watch {when} said not how full:\n{measured}"))
     };
     for line in measured.lines() {
@@ -965,4 +977,45 @@ fn healed(start: &Start) {
         .filter_map(|line| line.strip_prefix("STATUS "))
         .collect();
     assert_eq!(status, [healthy.as_str()]);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{POOL, full_share};
+
+    /// Verifies: REQ-OBSERVE-389. Technique: decision-table (each message
+    /// of the watch, with and without what goes after the share; another
+    /// message, another pool). Oracle: the form atomos-pools-model's
+    /// `upkeep::watched` writes its two messages in.
+    ///
+    /// The share is read by the message's form, not by where the line
+    /// ends: the warning goes on with what to do, the passing line ends at
+    /// the share, and a line of neither form is none.
+    #[test]
+    fn the_watch_s_share_is_read_by_its_message_s_form_not_its_line_s_end() {
+        let advice = "deleting a file frees nothing a snapshot holds: destroy the oldest \
+                      snapshots its backup already sent";
+        for (line, share) in [
+            (
+                format!("[pool-full] the pool {POOL} is 95 % full: {advice}"),
+                Some(95),
+            ),
+            (
+                format!("[pool-room-read] the pool {POOL} is 42 % full"),
+                Some(42),
+            ),
+            (format!("[pool-full] the pool {POOL} is 95 % full"), None),
+            (
+                format!("[pool-room-read] the pool {POOL} is 42 % full: {advice}"),
+                None,
+            ),
+            (format!("[pool-healthy] the pool {POOL} is 42 % full"), None),
+            (
+                format!("[pool-full] the pool other is 95 % full: {advice}"),
+                None,
+            ),
+        ] {
+            assert_eq!(full_share(&line), share, "{line}");
+        }
+    }
 }
