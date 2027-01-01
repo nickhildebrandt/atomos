@@ -938,7 +938,7 @@ mod tests {
         }
     }
 
-    /// Requirement: one table, each row an id, the check, when it runs,
+    /// One table, each row an id, the check, when it runs,
     /// what failing it does and the remedy (Q-318, M15.54 B3). Technique:
     /// property over every row. Oracle: the research's row list (P3) with
     /// the later decisions' changes, and the rows other roadmap rows build
@@ -1097,7 +1097,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the sandbox's rows are judged by the probe: a step of
+    /// The sandbox's rows are judged by the probe: a step of
     /// the ids is `build.subordinate-ids`', which leaves package steps to
     /// the cache; any other is `build.sandbox`'s, which refuses (B2, B3).
     /// Technique: state transition over every step the probe can fail at.
@@ -1182,7 +1182,7 @@ mod tests {
         );
     }
 
-    /// Requirement: `--json` says the step, the kernel's answer and the
+    /// `--json` says the step, the kernel's answer and the
     /// causes by their ids beside the row the step is short of, and beside
     /// no other (M15.54 B2). Technique: partition -- a step of the ids, any
     /// other, nothing failed, another row; an answer without a name.
@@ -1233,7 +1233,7 @@ mod tests {
         assert_eq!(refused(sandbox, &Found::default()), None);
     }
 
-    /// Requirement: room, memory and the clock at every build's start:
+    /// Room, memory and the clock at every build's start:
     /// refused below 2 GiB, warned of below a first build's 10 GB, below a
     /// cold build's peak and with the clock unsynchronised (B3). Technique:
     /// boundary at each bound. Oracle: the row list, measurement 0017, the
@@ -1275,7 +1275,7 @@ mod tests {
         assert_eq!(build_start(&Found::default()), Ok(Vec::new()));
     }
 
-    /// Requirement: the doctor's rows of the trust store, the archive, the
+    /// The doctor's rows of the trust store, the archive, the
     /// processor, KVM and the firmware (B3; Q-568: the archive through the
     /// proxy named). Technique: partition, each row held and short.
     /// Oracle: the row list.
@@ -1382,7 +1382,7 @@ mod tests {
         assert_eq!(role(Role::Test, &Found::default()).len(), 2);
     }
 
-    /// Requirement: `test.kvm` says why KVM does not open, with the hints
+    /// `test.kvm` says why KVM does not open, with the hints
     /// the research's row adds -- a virtual machine (nested), the group
     /// kvm (B3). Technique: partition over the machine's files. Oracle:
     /// proc(5)'s `flags` and `Groups:`, group(5).
@@ -1432,7 +1432,7 @@ mod tests {
         assert!(!super::kvm(root).in_the_group);
     }
 
-    /// Requirement: `docs/building.md`'s requirements are generated from
+    /// `docs/building.md`'s requirements are generated from
     /// the table (Q-318), its part from the mark on. Technique: equality of
     /// the page with what the generator writes, and partition: a page
     /// without the mark. Oracle: the page in the repository.
@@ -1458,7 +1458,7 @@ mod tests {
         assert!(documented.contains(Failing::Informs.said()));
     }
 
-    /// Requirement: a build host runs Linux 6.6 or newer (the owner's
+    /// A build host runs Linux 6.6 or newer (the owner's
     /// Q-308). Technique: boundary -- the last release below the floor, the
     /// floor, a release above it in each number, and what is no release.
     /// Oracle: the owner's floor.
@@ -1529,7 +1529,7 @@ mod tests {
         assert!(unlocked.contains("raise RLIMIT_MEMLOCK"), "{unlocked}");
     }
 
-    /// Requirement: a build runs under a memory-lock limit of at least
+    /// A build runs under a memory-lock limit of at least
     /// systemd's default, refused by name below it. Technique: boundary --
     /// one byte below the bound, the bound, none at all. Oracle: systemd's
     /// `DefaultLimitMEMLOCK`, 8 MiB.

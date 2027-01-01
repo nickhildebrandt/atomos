@@ -186,7 +186,7 @@ fn paths_of(value: &str) -> Vec<&str> {
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn the_minimum_s_check_started_again_and_again_under_load_never_starts_without_its_act() {
-    // Requirement: the brief readinessbyact, its claim -- the study's
+    // The brief readinessbyact, its claim -- the study's
     // probe (rootsignalwall-report.md §2 (e)) turned into a test of the
     // unit as the image ships it: started again and again under load,
     // never a start systemd counts done before the check's act -- its
@@ -273,7 +273,7 @@ const PROTOCOL: &str = "Failed with result 'protocol'";
 /// `service_sigchld_event`, decision 0078 and Q-383.
 #[test]
 fn a_check_that_ends_after_its_act_and_before_its_word_fails_and_its_version_is_not_marked_good() {
-    // Requirement: the brief readinessbyact -- a planted early end: the
+    // The brief readinessbyact -- a planted early end: the
     // check's program ended after its act, its pass left, and before
     // `READY=1`, as systemd's early count ends it for systemd, ends in
     // `Result=protocol`, the check failed, and the version on trial is not
@@ -318,7 +318,7 @@ mod tests {
 
     use super::{probe_s_counts, unheld};
 
-    /// Requirement: the probe's last line is read as its counts, and
+    /// The probe's last line is read as its counts, and
     /// anything else as none. Technique: equivalence partitioning -- the
     /// line, starts named before it, a line cut, a word not a number, and
     /// nothing. Oracle: [`super::probe`]'s last line as it writes it.
@@ -349,7 +349,7 @@ mod tests {
                         BindReadOnlyPaths=/run/systemd/notify:/run/systemd/notify:rbind \
                         -/run/atomos-time:/run/atomos-time:rbind\n";
 
-    /// Requirement: the check's unit is held to decision 0327's form as
+    /// The check's unit is held to decision 0327's form as
     /// systemd reads it, every drop-in with it, and each way it can be
     /// lost is named (the review of readinessbyact, finding 2). Technique:
     /// equivalence partitioning -- the form held, then each property

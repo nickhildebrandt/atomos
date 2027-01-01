@@ -182,7 +182,7 @@ mod tests {
 
     #[test]
     fn a_request_is_never_printed_with_its_password() {
-        // Requirement: a password is never printed (decision 0156).
+        // A password is never printed (decision 0156).
         // Technique: error guessing on Debug; oracle: the password is in
         // neither printing, the account and the password's length are.
         let request = Request {
@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn a_field_holds_what_its_length_byte_can_say_and_no_more() {
-        // Requirement: a Peer-ID and a Password are each written after a
+        // A Peer-ID and a Password are each written after a
         // length byte (RFC 1334 section 2.2.1), so a field holds 255 bytes
         // at the most. Technique: boundary (0, 255, 256); oracle:
         // specification -- the RFC's one-byte length field.

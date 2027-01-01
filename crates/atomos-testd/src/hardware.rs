@@ -257,7 +257,7 @@ mod tests {
 
     #[test]
     fn a_unit_s_words_are_folded_to_one_line_and_its_no_break_spaces_kept() {
-        // Requirement: the answer says what the unit said, on one line.
+        // The answer says what the unit said, on one line.
         // Technique: partition -- ASCII white space of each kind, and a
         // no-break space. Oracle: the unit's own words.
         assert_eq!(
@@ -526,7 +526,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0256 §1 and 0099 -- a reader that ends says
+    /// Decision 0256 §1 and 0099 -- a reader that ends says
     /// its last lines by datagram, which may come without its unit.
     /// Technique: equivalence partitions -- a line under the unit, one of
     /// no unit by its writer, one of no unit by another. Oracle: the
@@ -580,7 +580,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0256 §1 -- the unit's lines after the cursor
+    /// Decision 0256 §1 -- the unit's lines after the cursor
     /// that could not be read are said so, never taken for none.
     /// Technique: error guessing. Oracle: the reason the claim gives.
     #[test]

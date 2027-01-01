@@ -121,7 +121,7 @@ fn macros(checkout: &Path) -> BTreeSet<String> {
 #[test]
 #[ignore = "an oracle: needs cargo, bash and python3, and the mechanism stage runs it"]
 fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
-    // Requirement: the release writes, beside every program it ships and
+    // The release writes, beside every program it ships and
     // every one of the desktop's, the crates it is built from -- each crate
     // of a registry at the version and with the SHA-256 the lock pins, a
     // procedural macro and what only it brings in as no part of what runs
@@ -212,7 +212,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
 #[test]
 #[ignore = "an oracle: needs cargo, bash and python3, and the mechanism stage runs it"]
 fn release_crates_writes_nothing_for_a_checkout_cargo_cannot_read() {
-    // Requirement: a list that cargo could not answer for is never written
+    // A list that cargo could not answer for is never written
     // in part (roadmap M4.102). Technique: a breaker. Oracle: cargo's
     // refusal, said, and the directory of lists not there.
     // Its workspace names a member that is not there.
@@ -565,7 +565,7 @@ fn the_debian_package_ships_beside_atomos_the_programs_the_table_derives_for_it(
 
 #[test]
 fn the_release_set_holds_the_desktop_programs_the_table_derives_each_with_its_profile() {
-    // Requirement: the release builds and gathers exactly the programs of
+    // The release builds and gathers exactly the programs of
     // the Desktop root's closure, each from its package, into its role's
     // directory, with its profile -- the compositor with its own (the
     // coordinator's ruling, 2026-12-25). Technique: the release set as the
@@ -707,7 +707,7 @@ fn checkout(rows: &str) -> tempfile::TempDir {
 
 #[test]
 fn release_set_reads_the_set_s_programs_in_its_order_and_refuses_a_set_it_cannot_read() {
-    // Requirement: the release's shell steps compute nothing -- they read
+    // The release's shell steps compute nothing -- they read
     // the release set the CI's driver derived and wrote (archreview-r37
     // R37-7; the coordinator's ruling, 2026-12-25: no `--list`). Technique:
     // partition -- a set of every kind, an empty one, none at all, no
@@ -800,6 +800,7 @@ fn release_tools_declared() -> BTreeSet<(String, String)> {
 /// `/usr/lib/atomos` -- the tool the release is made with, and the
 /// Desktop's programs of the release profile; a program of another profile
 /// is built apart, and none other.
+///
 /// Verifies: REQ-CI-784. Technique: partition -- the set the driver
 /// wrote, as the shell's steps read it, held equal to the sets each part is
 /// declared in. Oracle: the one table of programs --
@@ -874,6 +875,7 @@ fn sources_beneath(directory: &Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// Verifies: C-TEST-74.
 #[test]
 fn the_acceptance_tests_run_atomos_alone_and_never_the_one_beside_the_debug_programs() {
     // Every `atomos` the acceptance tests start is the copy in a directory

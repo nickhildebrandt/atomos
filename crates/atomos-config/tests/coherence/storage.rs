@@ -36,6 +36,7 @@ fn a_pool_on_a_virtual_machine_is_one_disk_and_no_faster_ones() {
     assert!(c.remedy.contains("take `accelerate` out"), "{}", c.remedy);
 }
 
+/// Verifies: S-NAME-3.
 #[test]
 fn two_pools_under_one_name_are_rejected() {
     let c = expect_contradiction(&pool(indoc! {"

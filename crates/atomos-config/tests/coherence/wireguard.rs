@@ -211,7 +211,9 @@ fn the_tunnel_beside_a_wire_is_the_one_its_access_makes() {
     assert_eq!(config.interfaces("uplink"), [interface("uplink", true)]);
 }
 
-/// Requirement: REQ-UPDATE-223 -- the receiver listens on each interface
+/// Verifies: REQ-UPDATE-223.
+///
+/// The receiver listens on each interface
 /// of each network `updates.reachable_from` names, the wire's and the
 /// tunnel beside it where a `WireGuard` access joins the network, each
 /// once. Technique: equivalence partitioning -- a network with an access,
@@ -237,7 +239,9 @@ fn a_receiver_on_a_network_with_an_access_listens_on_its_wire_and_its_tunnel_onc
     }
 }
 
-/// Requirement: REQ-UPDATE-223 -- the receiver listens on each interface
+/// Verifies: REQ-UPDATE-223.
+///
+/// The receiver listens on each interface
 /// of the networks `updates.reachable_from` names whenever it is there, and
 /// its claim holds where one is not; that a named interface is missing on
 /// a machine that should have it is told by the claim that it is up --
@@ -283,7 +287,9 @@ fn every_interface_the_receiver_is_bound_to_is_claimed_up() {
     assert_eq!(bound, ["office", "office-wg"]);
 }
 
-/// Requirement: REQ-UPDATE-223 -- as above, for a network dialled over
+/// Verifies: REQ-UPDATE-223.
+///
+/// As above, for a network dialled over
 /// PPPoE: the receiver's interface there is the session's device, which
 /// bears the network's name, and that it is missing is told by
 /// `networks:pppoe_session/<network>` -- a PPPoE network has no
@@ -470,8 +476,10 @@ fn a_peer_sits_on_its_network_at_an_address_of_its_own() {
     assert!(twice.problem.contains("two peers' address"), "{twice:?}");
 }
 
-/// Verifies: REQ-RESOURCE-22 (one access a port, as the overlap model
-/// judges two ports declared alone). Technique: scenario. Oracle:
+/// Verifies: REQ-RESOURCE-22.
+///
+/// One access a port, as the overlap model
+/// judges two ports declared alone. Technique: scenario. Oracle:
 /// specification (an access binds its UDP port on every address).
 #[test]
 fn an_access_is_reached_over_the_exposed_network_on_a_port_of_its_own() {

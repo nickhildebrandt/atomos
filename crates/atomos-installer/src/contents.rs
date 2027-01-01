@@ -808,7 +808,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_a_disk_holds_is_read_from_its_table_and_its_esp() {
-        // Requirement: roadmap M8.50, each disk written over said with what
+        // Roadmap M8.50, each disk written over said with what
         // it holds -- an atomos installation named as one, with its
         // machine's name where its ESP tells it, anything else as
         // partitions. Technique: partition, tables laid out as files --
@@ -934,7 +934,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_a_disk_holds_is_read_through_whole_blocks_as_a_device_is() {
-        // Requirement: the disk is read through what its admission opened,
+        // The disk is read through what its admission opened,
         // past the page cache as a device is, in whole aligned blocks.
         // Technique: example, a file read through the installer's reader of
         // a device of 4096-byte blocks. Oracle: the same disk read through
@@ -986,7 +986,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_disk_that_cannot_be_read_is_said_never_taken_for_blank() {
-        // Requirement: what cannot be read is no disk that holds nothing
+        // What cannot be read is no disk that holds nothing
         // (detect and warn). Technique: fault injection -- the front
         // unread, the ESP unread. Oracle: the disk's own error, EIO.
         let directory = tempfile::tempdir().expect("a directory");
@@ -1011,7 +1011,7 @@ pub(crate) mod tests {
 
     #[test]
     fn what_a_disk_holds_is_said_as_a_person_reads_it() {
-        // Requirement: roadmap M8.50, an atomos installation named as one,
+        // Roadmap M8.50, an atomos installation named as one,
         // with its machine's name where its ESP tells it; realuse-r4-1, what
         // is lost said with it -- the version installed and each pool by
         // its name and size. Technique: exhaustive over the kinds of disk,
@@ -1087,7 +1087,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_versions_an_installation_holds_are_read_from_the_ukis_its_project_signed() {
-        // Requirement: roadmap M8.51, a version is what a UKI's signed
+        // Roadmap M8.51, a version is what a UKI's signed
         // `.osrel` says, never a file's name; the independent review of
         // realuse-r4-1, finding 1, this project's installation told by a UKI
         // the running image's project signed. Technique: partition of the
@@ -1181,7 +1181,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_disk_without_a_table_is_blank_only_where_nothing_is_found_on_it() {
-        // Requirement: the coordinator's ruling of 2026-12-29 23:3x on
+        // The coordinator's ruling of 2026-12-29 23:3x on
         // realuse-r4-1 -- blank is a positive finding: no table, no format's
         // signature where it keeps one, the first and last mebibyte noughts;
         // a whole-disk file system, encrypted volume, RAID member at either
@@ -1242,7 +1242,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_disk_read_as_a_stream_is_read_within_it_alone() {
-        // Requirement: the signatures' reader reads the disk where it asks,
+        // The signatures' reader reads the disk where it asks,
         // and never past its end. Technique: example of each seek. Oracle:
         // std::io::Seek's contract.
         use std::io::{Read as _, Seek as _, SeekFrom};
@@ -1267,14 +1267,14 @@ pub(crate) mod tests {
 
     #[test]
     fn a_label_read_is_as_long_as_zfs_writes_one() {
-        // Requirement: the reader reads whole labels. Technique: example.
+        // The reader reads whole labels. Technique: example.
         // Oracle: atomos-pools-model's length of a label.
         assert_eq!(u64::try_from(super::LABEL), Ok(atomos_pools_model::LABEL));
     }
 
     #[test]
     fn a_pool_s_member_is_read_by_zfs_s_labels_at_their_four_places() {
-        // Requirement: realuse-r4-1, what a pool's member holds read by the
+        // Realuse-r4-1, what a pool's member holds read by the
         // one reader of ZFS's labels, at the places ZFS keeps them, never
         // taken from its partition's name. Technique: partition -- noughts
         // there; a label's place written over at each of the four; a
@@ -1400,7 +1400,7 @@ pub(crate) mod tests {
 
     #[test]
     fn whose_installation_a_disk_holds_is_told_by_its_table_never_by_its_settings() {
-        // Requirement: roadmap M8.50 (setupconsent review, finding 1) and
+        // Roadmap M8.50 (setupconsent review, finding 1) and
         // realuse-r4-1 -- a disk of another class device, whose settings
         // name no machine, or whose settings are damaged, is told by its
         // table's GUID; so is the machine's own, whatever its settings say.
@@ -1424,7 +1424,7 @@ pub(crate) mod tests {
 
     #[test]
     fn this_machine_s_installation_is_every_part_of_it_read_never_its_table_alone() {
-        // Requirement: the independent review of realuse-r4-1, finding 1 --
+        // The independent review of realuse-r4-1, finding 1 --
         // the machine installed is told only where its table, its ESP's
         // record, a UKI the running image's project signed and a pool's
         // member as atomos leaves it are all read; a table alone, another

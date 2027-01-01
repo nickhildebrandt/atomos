@@ -622,7 +622,7 @@ mod tests {
         }
     }
 
-    /// Requirement: STD-PERF-13 -- a package's unit a module starts says why
+    /// STD-PERF-13 -- a package's unit a module starts says why
     /// on the line above its own, and keeps it as the preset is written
     /// again. Technique: equivalence partitioning -- a reason, the unit
     /// decided again, another unit decided after it, a reason that is no
@@ -671,7 +671,7 @@ mod tests {
         }
     }
 
-    /// Requirement: STD-PERF-13 -- a unit a module decides before its
+    /// STD-PERF-13 -- a unit a module decides before its
     /// package is installed says why it starts, as one it enables does, and
     /// the module's package units are its units, in order. Technique:
     /// equivalence partitioning -- a reason, and one that is no line.
@@ -876,7 +876,7 @@ mod tests {
         );
     }
 
-    /// Requirement: Q-398 for every person's service manager (archreview-r16
+    /// Q-398 for every person's service manager (archreview-r16
     /// R16-5, its review's fix round) -- a link a package's script made for
     /// everybody under `/etc/systemd/user` is taken back, and nothing else:
     /// a mask, a unit, a link that was there before, one in a directory that

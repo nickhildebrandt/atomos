@@ -10,7 +10,7 @@
 //! before, a restart admitted as any -- checked over every order of every
 //! step (roadmap M5.244; decision 0148, amended 2026-12-26).
 //!
-//! Requirement: a cluster never loses its majority by an update of atomos
+//! A cluster never loses its majority by an update of atomos
 //! itself -- at most one voter away at any moment -- and of two members
 //! asked to restart at once, exactly one goes; and both do, in turn.
 //! Technique: exhaustive model checking -- a breadth-first search over

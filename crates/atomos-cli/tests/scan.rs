@@ -616,7 +616,7 @@ fn an_image_s_browser_is_said_against_google_s_newest_release_and_held_back_behi
 
 #[test]
 fn a_crate_is_said_as_one_and_one_of_another_registry_holds_no_verdict() {
-    // Requirement: the table says a crate's finding as a crate's, carried
+    // The table says a crate's finding as a crate's, carried
     // by its programs, an advisory of no vulnerability as maintenance, and
     // a crate no feed covers leaves no verdict (M4.117, decision 0287). Technique: the fixtures' image, and a bill of one crate of
     // another registry. Oracle: the fixtures' records of crates.io.
@@ -976,7 +976,7 @@ fn acknowledgement_asked(said: &str, id: &str, because: &str) -> String {
 
 #[test]
 fn the_step_withholds_an_image_until_its_machine_acknowledges_and_runs_alone_again() {
-    // Requirement: the one software-advisory step holds a finished image
+    // The one software-advisory step holds a finished image
     // with a known vulnerability back until the machine's file acknowledges
     // it with a reason; the acknowledgement changes nothing of the image,
     // and only the step runs again (decision 0162, Q-567, Q-479); one that
@@ -1058,7 +1058,7 @@ fn the_step_withholds_an_image_until_its_machine_acknowledges_and_runs_alone_aga
 
 #[test]
 fn an_error_of_the_step_is_acknowledged_by_no_file_nor_a_hint() {
-    // Requirement: an error cannot be acknowledged (Q-479, decision 0162);
+    // An error cannot be acknowledged (Q-479, decision 0162);
     // malicious code is one (evening item 4.9); a hint holds nothing back,
     // so nothing acknowledges it either (decision 0154). Technique:
     // equivalence partitioning of the levels an acknowledgement is
@@ -1105,7 +1105,7 @@ fn an_error_of_the_step_is_acknowledged_by_no_file_nor_a_hint() {
 
 #[test]
 fn malicious_code_withholds_the_image_whatever_the_machine_s_file_says() {
-    // Requirement: malicious code in the finished image is an error, which
+    // Malicious code in the finished image is an error, which
     // holds the image back and which no acknowledgement answers (Q-479,
     // evening item 4.9, decision 0162). Technique: error guessing -- the
     // malicious crate OSV names, alone beside a package with no finding, on
@@ -1161,7 +1161,7 @@ fn malicious_code_withholds_the_image_whatever_the_machine_s_file_says() {
 
 #[test]
 fn a_machine_is_named_for_one_image() {
-    // Requirement: the step weighs one machine's image by that machine
+    // The step weighs one machine's image by that machine
     // (Q-338), named as every command names a machine of its project
     // (CLI-022, CLI-023). Technique: boundary -- two bills beside one
     // machine, two machines beside one bill -- and error guessing: a name
@@ -1220,7 +1220,7 @@ fn a_machine_is_named_for_one_image() {
 
 #[test]
 fn an_acknowledgement_of_the_step_changes_no_step_of_the_build() {
-    // Requirement: acknowledging changes no image content, so only the
+    // Acknowledging changes no image content, so only the
     // step runs again (decision 0162, Q-567). Technique: metamorphic --
     // one machine with and without an acknowledgement of the step's
     // finding. Oracle: every step's key, which holds everything a step
@@ -1419,7 +1419,7 @@ fn supplied_finding(at: &Path) -> atomos_json::Value {
 
 #[test]
 fn a_supplier_s_documents_join_the_step_and_its_statements_lower_nothing() {
-    // Requirement: the step reads the documents the image's bill refers to
+    // The step reads the documents the image's bill refers to
     // where the machine's file names them; the crate the supplier declares
     // is matched as the copy's; its statement is said beside the finding it
     // speaks of, attributed, unbound -- it names no bytes -- and lowers
@@ -1508,7 +1508,7 @@ fn a_supplier_s_documents_join_the_step_and_its_statements_lower_nothing() {
 
 #[test]
 fn a_supplier_s_statement_is_tabled_beside_its_finding_with_whose_word_it_is() {
-    // Requirement: the table says each statement beside the finding it
+    // The table says each statement beside the finding it
     // speaks of, with whose word it is, each package by who declared it
     // apart from what atomos measured, and each document that holds part
     // of the image (decision 0281, R1, R4 and R7). Technique: one image of
@@ -1536,7 +1536,7 @@ fn a_supplier_s_statement_is_tabled_beside_its_finding_with_whose_word_it_is() {
 
 #[test]
 fn a_supplier_s_documents_are_read_only_where_its_machine_names_them_of_atomos_s_bill() {
-    // Requirement: without its machine the step finds no document, and
+    // Without its machine the step finds no document, and
     // says each unread; a bill no record of a build names is a third
     // party's, whose copies refer to nothing the step reads (decision
     // 0281, R2 and R3; roadmap M4.105). Technique: partitions -- no

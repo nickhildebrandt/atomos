@@ -501,7 +501,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a digest OpenSSL would not compute judges nothing: it is
+    /// A digest OpenSSL would not compute judges nothing: it is
     /// said as that, never as a forgery or a signature that holds.
     /// Technique: a refusal of OpenSSL's, converted. Oracle: the error's
     /// own words.

@@ -942,7 +942,7 @@ mod tests {
         assert_eq!(time, Some(Unit::Milliseconds));
     }
 
-    /// Requirement: M22.33, M7.83 -- a count that does not say what the
+    /// M22.33, M7.83 -- a count that does not say what the
     /// kernel writes is said once, with its file, and its processor's
     /// counts are left out, never taken as none. Technique: a malformed
     /// count before and after the load. Oracle: `therm_throt.c`'s `%lu\n`.

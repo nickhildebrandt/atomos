@@ -2243,7 +2243,7 @@ mod tests {
         ]
     }
 
-    /// Requirement: the coordinator's design of 2026-12-24, point 1 -- a
+    /// The coordinator's design of 2026-12-24, point 1 -- a
     /// cursor plane carries physical pixels, the image made for the head
     /// the pointer is on at that head's scale, its hotspot scaled with it;
     /// another scale makes the image anew, once, kept per scale.
@@ -2319,7 +2319,7 @@ mod tests {
         assert_eq!(kept, images, "a move makes no image anew");
     }
 
-    /// Requirement: the coordinator's design of 2026-12-24, point 1 -- the
+    /// The coordinator's design of 2026-12-24, point 1 -- the
     /// image kept for a scale is made anew where the pointer's image
     /// changed: the pointer takes another shape at a scale drawn already,
     /// and the planes are written the new image, never the old one.
@@ -2362,7 +2362,7 @@ mod tests {
         assert_eq!(opaque(&kms), 36, "the new image's pixels, not the old's");
     }
 
-    /// Requirement: the coordinator's design of 2026-12-24, point 2 -- an
+    /// The coordinator's design of 2026-12-24, point 2 -- an
     /// image larger than a head's plane is drawn into that head's frames,
     /// sharp at its scale, never stretched onto the plane; another head
     /// keeps its plane. Technique: boundary values of a 12x12 plane against
@@ -2436,7 +2436,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: the kernel's `SIZE_HINTS` (Linux 6.8), the first size
+    /// The kernel's `SIZE_HINTS` (Linux 6.8), the first size
     /// the image fits being the one to take (roadmap M22.419). Technique: partition of the planes'
     /// recommendations -- i915's 64, 128 and 256 against an image of 8.
     /// Oracle: the buffers are made, tested and shown at 64, the plane set
@@ -2540,7 +2540,7 @@ mod tests {
         (kms, script, one, (display, desktop))
     }
 
-    /// Requirement: as above, and the coordinator's condition of
+    /// As above, and the coordinator's condition of
     /// 2026-12-25: a change of the planes' size neither flickers nor
     /// leaves the pointer to the frames for a frame. Technique: a state
     /// transition by the head's scale -- an image of 48 at scale 1 (48,
@@ -2600,7 +2600,7 @@ mod tests {
         );
     }
 
-    /// Requirement: as above. Technique: a state transition over time, the
+    /// As above. Technique: a state transition over time, the
     /// image of 48 back at scale 1. Oracle: the buffers stay of 128 until
     /// the smaller size has held for its time -- the screen's deadline,
     /// not a microsecond before --, then are made 64 and shown by one
@@ -2914,7 +2914,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the coordinator's condition of 2026-12-25 -- a pointer
+    /// The coordinator's condition of 2026-12-25 -- a pointer
     /// whose image changes size with every frame, by its animation or on
     /// purpose, costs a bounded number of buffers and is always shown.
     /// Technique: a scenario of an image alternating between 48 and 192

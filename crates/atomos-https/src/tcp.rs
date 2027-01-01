@@ -382,7 +382,7 @@ mod tests {
 
     #[test]
     fn an_address_that_fails_hands_over_to_the_next_at_once() {
-        // Requirement: a failed attempt starts the next one without the
+        // A failed attempt starts the next one without the
         // attempt delay (RFC 8305, section 5). Technique: a delay longer
         // than the whole time to connect, an address the kernel refuses as it is asked (the limited
         // broadcast, ENETUNREACH), one that answers with a reset, and a
@@ -409,7 +409,7 @@ mod tests {
 
     #[test]
     fn an_address_that_never_answers_is_raced_by_the_next_after_the_delay() {
-        // Requirement: an attempt that neither succeeds nor fails holds the
+        // An attempt that neither succeeds nor fails holds the
         // next one up by the attempt delay alone (RFC 8305, section 5).
         // Technique: a listener whose queue drops every SYN, first; a
         // listener that answers, second. Oracle: the second's connection,
@@ -487,7 +487,7 @@ mod tests {
 
     #[test]
     fn an_earlier_attempt_still_racing_is_waited_for_once_the_last_has_failed() {
-        // Requirement: no attempt is given up while another is tried (RFC
+        // No attempt is given up while another is tried (RFC
         // 8305, section 5): once every address is begun and the last
         // fails, the earlier one still racing is waited for to the end.
         // Technique: a silent IPv4 listener first, then an IPv6 loopback
@@ -658,7 +658,7 @@ mod tests {
         (opened, String::from_utf8(heard).expect("text"))
     }
 
-    // Requirement: F6 of the review of httpsclient (decision 0405 point 1)
+    // F6 of the review of httpsclient (decision 0405 point 1)
     // -- a tunnel's `CONNECT` is written and its answer read by the one
     // client's machine, the proxy's credentials with it, and nothing after
     // the answer's head taken from the tunnel. Oracle: what the proxy read,
@@ -688,7 +688,7 @@ mod tests {
         );
     }
 
-    // Requirement: a proxy's answer to `CONNECT` the machine refuses is the
+    // A proxy's answer to `CONNECT` the machine refuses is the
     // proxy's refusal, named, and lasting: a head that does not read, a
     // switch; a connection closed before it, not lasting. Technique:
     // partition of the answers. Oracle: the failure said.

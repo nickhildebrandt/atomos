@@ -124,7 +124,7 @@ mod tests {
         );
     }
 
-    /// Requirement: `atomos test` refuses a machine short of a test
+    /// `atomos test` refuses a machine short of a test
     /// machine's requirements by the table's ids, and only those short
     /// (M15.54 B3). Technique: partition -- KVM refused, the firmware
     /// missing, both held, KVM not asked (QEMU's own clock). Oracle: the
@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(super::short_of(&on_its_own_clock), Vec::<String>::new());
     }
 
-    /// Requirement: a clock `ATOMOS_TEST_CLOCK` names that atomos does not
+    /// A clock `ATOMOS_TEST_CLOCK` names that atomos does not
     /// know is said first of what is missing, and the machine is judged as
     /// on the real clock, KVM asked. Technique: partition -- an unknown
     /// clock against the real one on the same machine. Oracle: the real

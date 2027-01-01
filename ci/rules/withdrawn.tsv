@@ -1,0 +1,9 @@
+# The rules' ids their books no longer define (decision 0279, section 1:
+# an id is never reused). A row names the id and its successor, or why the
+# rule went. The registry's rule over a change (C-RULES-3) fails an id a
+# change drops that is neither defined nor listed here, a row taken out,
+# and a withdrawn id defined again.
+# kind: data
+# columns:	id	why
+C-LICENCE-1	the fence around the manual's toolchain went with the licence rule as the owner decided it (D-20261223-0809-6): no crate is excepted from the licence table
+C-MAKESHIFT-1	the makeshift audit went with the owner's decision D-20261224-1354

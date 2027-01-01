@@ -262,7 +262,7 @@ fn a_key_is_sealed_only_where_pcr_12_holds_noughts_and_otherwise_said() {
 
 #[test]
 fn a_first_key_is_put_in_place_beside_its_record() {
-    // Verifies: the key a first start made is put on the ESP with the
+    // The key a first start made is put on the ESP with the
     // record of what it is and what it is sealed in. Technique: state
     // transition (no key, a key and its record). Oracle: the record's own
     // reader, and the files byte for byte.
@@ -309,7 +309,7 @@ fn a_first_key_is_put_in_place_beside_its_record() {
 
 #[test]
 fn a_sealed_key_on_the_esp_is_never_replaced_by_a_start() {
-    // Verifies: whatever lies at the sealed key's place -- the machine's
+    // Whatever lies at the sealed key's place -- the machine's
     // key, a damaged file, anything -- no start puts its own key over it
     // (roadmap M4.276; D-20261223-0423-2, detect and warn, never repair).
     // Technique: partition over what stands there. Oracle: the files byte
@@ -390,7 +390,7 @@ fn a_sealed_key_on_the_esp_is_never_replaced_by_a_start() {
 
 #[test]
 fn a_record_left_without_its_key_beside_the_mark_is_said_as_a_loss_naming_both_keys() {
-    // Verifies: a first start that finds the installation's mark and a
+    // A first start that finds the installation's mark and a
     // record with no sealed key beside it -- a first sealing cut between
     // its record and its key, or a key taken away and the mark put back --
     // seals its key, and says the key the record named, or that it is not
@@ -471,7 +471,7 @@ fn a_record_left_without_its_key_beside_the_mark_is_said_as_a_loss_naming_both_k
 
 #[test]
 fn a_loss_is_said_with_a_step_that_stopped_after_the_record_left_was_read() {
-    // Verifies: where a step stops on a machine whose record lay without
+    // Where a step stops on a machine whose record lay without
     // its key, the failure names what the record said -- the record may be
     // the new key's by then, and the loss must not go unsaid. Technique:
     // error guessing (the record's place a directory, which reads as no
@@ -511,7 +511,7 @@ fn a_loss_is_said_with_a_step_that_stopped_after_the_record_left_was_read() {
 
 #[test]
 fn no_key_is_sealed_where_the_installation_s_mark_is_not_on_the_esp() {
-    // Verifies: the owner's requirement of 2026-12-30 -- a machine's SSH
+    // The owner's requirement of 2026-12-30 -- a machine's SSH
     // identity never changes by itself: a key is sealed only where the
     // installation's mark says one is to be made, which no start but the
     // installation's first finds; a machine whose ESP lost its key, its
@@ -577,7 +577,7 @@ fn no_key_is_sealed_where_the_installation_s_mark_is_not_on_the_esp() {
 
 #[test]
 fn the_mark_is_taken_away_once_the_key_is_put_and_said_where_it_cannot_be() {
-    // Verifies: once the key is on the ESP the mark goes, so that no later
+    // Once the key is on the ESP the mark goes, so that no later
     // loss of the key reads as a first start; where it cannot be taken away
     // the failure says so and the key stays. Technique: error guessing (the
     // mark's place a directory that holds a file), and a mark already gone.
@@ -688,7 +688,7 @@ fn a_key_made_at_a_start_whose_sealed_key_pid_1_handed_on_is_never_sealed_in_its
 
 #[test]
 fn a_start_on_trial_never_changes_the_machine_s_identity() {
-    // Verifies: a version on trial -- whose try may be rolled back -- an
+    // A version on trial -- whose try may be rolled back -- an
     // atomos Setup start, and a counted start whose state is not known
     // seal nothing; a start not counted, or marked good, does. Technique:
     // partition over the boot loader's states (decision 0067's table).
@@ -916,7 +916,7 @@ fn nothing_sealed_is_said_as_that_whatever_pcr_12_holds() {
 
 #[test]
 fn a_record_that_cannot_be_read_keeps_the_key_from_being_sealed() {
-    // Verifies: no key is put without its record -- its public half and
+    // No key is put without its record -- its public half and
     // PCR 7 read, or nothing put, said. Technique: error guessing over each
     // input of the record. Oracle: the ESP untouched.
     for (what, broken) in [
@@ -1015,7 +1015,7 @@ fn held(left: &Left) -> Result<(), String> {
 
 #[test]
 fn a_cut_after_any_step_leaves_no_key_and_the_mark_or_the_new_key_beside_its_record() {
-    // Verifies: wherever the act is cut -- a stop's SIGKILL, a power cut --
+    // Wherever the act is cut -- a stop's SIGKILL, a power cut --
     // the ESP keeps no key and the installation's mark, so that the next
     // start makes one again (no key was served before it was sealed), or
     // the new one whole beside its record; the mark goes only once the key

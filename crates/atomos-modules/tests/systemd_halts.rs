@@ -274,8 +274,9 @@ fn the_pcr_barrier_is_laid_only_for_a_step_that_uses_the_tpm_stack() {
     assert_eq!(TPM_GROUP, "tss");
 }
 
-/// Verifies: decision 0269 point 3 (as amended 2026-12-28). Requirement:
-/// on a machine whose desktop keeps the consoles off the screen, every unit
+/// Verifies: decision 0269 point 3 (as amended 2026-12-28).
+///
+/// On a machine whose desktop keeps the consoles off the screen, every unit
 /// whose failure halts or powers it off puts them back on the screen before
 /// it stops; elsewhere such a unit starts nothing for it. Technique:
 /// exhaustive, every example's every machine, each unit atomos writes or

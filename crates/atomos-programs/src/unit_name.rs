@@ -66,7 +66,7 @@ fn bytes_escaped(text: &str) -> String {
 mod tests {
     use super::{Mode, escaped};
 
-    /// Requirement: a unit's name escaped as systemd names the unit
+    /// A unit's name escaped as systemd names the unit
     /// (systemd.unit(5), "String Escaping for Inclusion in Unit Names").
     /// Technique: partition. Oracle: reference -- systemd-escape(1)'s own
     /// examples, and what `systemd-escape` 257.13 (Debian 13) printed for

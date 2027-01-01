@@ -405,7 +405,7 @@ mod tests {
         assert_eq!(of(&older), [Capability::Aes].into());
     }
 
-    /// Requirement: M17.3 -- the parts list names each processor as it
+    /// M17.3 -- the parts list names each processor as it
     /// names itself. Technique: equivalence partitioning over the three
     /// ways a signature is read (base family 6, 15, and any other) and a
     /// brand string's range present or not. Oracle: Intel's SDM volume 2A,
@@ -467,7 +467,7 @@ mod tests {
         assert_eq!(detected.capabilities, of(&Features::detected()));
     }
 
-    /// Requirement: D-20261224-0220 -- a virtual machine is told by the
+    /// D-20261224-0220 -- a virtual machine is told by the
     /// processor's own answer where it gives it. Technique: equivalence
     /// partitioning, the hypervisor bit set and not, on the same features.
     /// Oracle: Intel's SDM volume 2A, CPUID leaf 1, ECX bit 31.

@@ -393,7 +393,7 @@ fn tested_at(at: &Path) -> PathBuf {
 
 #[test]
 fn a_hub_receives_a_volume_as_no_device_and_its_thinning_takes_away_what_a_pull_refused() {
-    // Requirement: the coordinator's addendum to restorecheckshape
+    // The coordinator's addendum to restorecheckshape
     // (2026-12-29 16:22) on the hub -- `volmode=none` on what it received,
     // its breaker a stream carrying `volmode=full` with that left out, and
     // the hub's own privileged step taking away what it refused, every type

@@ -697,7 +697,7 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn a_server_whose_answer_to_the_name_is_no_index_is_not_connected_to() {
-        // Requirement: decision 0241, a connection made only to a server
+        // Decision 0241, a connection made only to a server
         // that speaks the protocol. Technique: error guessing, a reply to
         // the name without the client's index. Oracle: the protocol's
         // frames (`pstream.c`) and `PA_COMMAND_SET_CLIENT_NAME`'s reply, an

@@ -1434,9 +1434,9 @@ fn a_wireguard_access_is_reached_from_the_public_network_alone() {
     );
 }
 
+/// Verifies: REQ-FIREWALL-210, STD-SEC-53
 #[test]
 fn a_wireguard_port_counts_an_answered_sender_on_what_it_answers() {
-    // Verifies: REQ-FIREWALL-210, STD-SEC-53
     // attack-r9-1: a sender WireGuard has answered is counted on the
     // answers, never on what anybody sends in its name; one never answered
     // on what it sends. Technique: equivalence classes of the access's
@@ -1705,9 +1705,9 @@ fn a_ceiling_is_counted_before_the_state_check_like_the_others() {
     assert!(guard < state, "{input}");
 }
 
+/// Verifies: REQ-FIREWALL-223, STD-SEC-53
 #[test]
 fn a_connection_is_counted_when_it_starts_and_a_packet_whenever_it_arrives() {
-    // Verifies: REQ-FIREWALL-223, STD-SEC-53
     let baseline = serving(
         140,
         false,
@@ -1917,7 +1917,7 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
 const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
                        users: [ada]\n";
 
-/// Requirement: the scan service's browse is answered through the ruleset
+/// The scan service's browse is answered through the ruleset
 /// where the machine runs the service (`atomos_config::schema::desktop::scans`)
 /// and nowhere else -- so not on a desktop machine while the Desktop root
 /// does not take it, until its reach is held to the scanners a browse found
@@ -2723,9 +2723,9 @@ fn accepted_on(written: &str, device: &str) -> Vec<(atomos_config::schema::firew
     out
 }
 
+/// Verifies: STD-SEC-52, C-HARDENING-11
 #[test]
 fn what_the_internet_reaches_is_what_the_ruleset_accepts_and_the_scan_expects_no_more() {
-    // Verifies: STD-SEC-52
     // Class: P.
     // Exactly the listed exposure: on a network the internet reaches into,
     // the ruleset the image loads accepts what the build's summary lists

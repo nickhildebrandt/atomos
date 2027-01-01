@@ -493,7 +493,7 @@ mod tests {
 
     #[test]
     fn a_sysroot_is_laid_as_its_pin_names_it_and_held_to_it() {
-        // Requirement: the sysroot is laid from the facility's results and
+        // The sysroot is laid from the facility's results and
         // verified (zfssysroot, item 1). Technique: lay, then read back.
         // Oracle: the pin, and the files' own bytes.
         let (_directory, root, pin) = laid();
@@ -517,7 +517,7 @@ mod tests {
 
     #[test]
     fn a_sysroot_with_one_byte_changed_is_refused_by_the_path_it_is_at() {
-        // Requirement: a sysroot with one byte changed is refused
+        // A sysroot with one byte changed is refused
         // (zfssysroot, Tests). Technique: a fault injected after laying.
         // Oracle: the file's pinned SHA-256.
         let (_directory, root, pin) = laid();
@@ -539,7 +539,7 @@ mod tests {
 
     #[test]
     fn a_missing_file_a_moved_link_another_mode_or_no_sysroot_is_refused() {
-        // Requirement: a stale sysroot is refused (zfssysroot, item 3).
+        // A stale sysroot is refused (zfssysroot, item 3).
         // Technique: one fault per kind. Oracle: the pin.
         let (_directory, root, pin) = laid();
         let header = root.join("usr/include/libzfs/libzfs.h");
@@ -573,7 +573,7 @@ mod tests {
 
     #[test]
     fn a_facility_result_other_than_pinned_lays_nothing_and_keeps_the_old_sysroot() {
-        // Requirement: laid by content key, verified (zfssysroot, item 1):
+        // Laid by content key, verified (zfssysroot, item 1):
         // only the pinned build is laid. Technique: three faulty results.
         // Oracle: the pin; the earlier sysroot as it was.
         let (_directory, root, pin) = laid();
@@ -635,7 +635,7 @@ mod tests {
 
     #[test]
     fn other_bytes_under_another_step_address_are_refused_as_of_an_older_recipe() {
-        // Requirement: laid by content key, verified (zfssysroot, item 1):
+        // Laid by content key, verified (zfssysroot, item 1):
         // a pin made under an older recipe is told from a build that is not
         // reproducible (roadmap M24.8). Technique: a decision table over
         // the key and the bytes, under another step key: the pin's bytes,
@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn other_bytes_under_the_pin_s_own_step_address_are_refused_as_not_reproducible() {
-        // Requirement: laid by content key, verified (zfssysroot, item 1):
+        // Laid by content key, verified (zfssysroot, item 1):
         // a build that is not reproducible is told from a pin of an older
         // recipe (roadmap M24.8). Technique: one case per way a result is
         // other than its pin -- a byte of a library changed, a path lacking,
@@ -778,7 +778,7 @@ mod tests {
 
     #[test]
     fn a_new_laying_replaces_the_old_sysroot_whole() {
-        // Requirement: a sysroot is the pins' or absent. Technique: lay
+        // A sysroot is the pins' or absent. Technique: lay
         // over a sysroot holding a file no pin names. Oracle: the pins.
         let (_directory, root, pin) = laid();
         std::fs::write(root.join("left"), b"from before").expect("written");
@@ -798,7 +798,7 @@ mod tests {
 
     #[test]
     fn a_part_that_cannot_be_written_is_said_by_its_path() {
-        // Requirement: every failure says where. Technique: a component
+        // Every failure says where. Technique: a component
         // whose file lies beneath another of its files, which the system
         // refuses. Oracle: the path, and the old sysroot as it was.
         let (directory, root, pin) = laid();
@@ -830,7 +830,7 @@ mod tests {
 
     #[test]
     fn a_path_that_cannot_be_read_is_said_by_its_path() {
-        // Requirement: every failure says where. Technique: a directory of
+        // Every failure says where. Technique: a directory of
         // the sysroot replaced by a file, so that a path beneath it cannot
         // be looked at. Oracle: the path.
         let (_directory, root, pin) = laid();
@@ -846,7 +846,7 @@ mod tests {
 
     #[test]
     fn a_laying_beside_another_waits_for_its_lock_and_lays_after_it() {
-        // Requirement: two layings at once do not undo each other.
+        // Two layings at once do not undo each other.
         // Technique: the lock held by the test while a laying runs on
         // another thread. Oracle: the kernel's own list of locks, which
         // names the laying blocked on the lock's inode before anything
@@ -909,7 +909,7 @@ mod tests {
 
     #[test]
     fn a_component_laid_as_its_pin_is_taken_back_as_it_was_made() {
-        // Requirement: a component already laid is carried into a new
+        // A component already laid is carried into a new
         // sysroot, never built again (zfssysroot, item 4). Technique: a
         // laid sysroot read back, then one fault. Oracle: what was laid.
         let (_directory, root, pin) = laid();

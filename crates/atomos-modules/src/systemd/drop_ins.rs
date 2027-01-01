@@ -1920,7 +1920,7 @@ mod tests {
         config
     }
 
-    /// Requirement: a package's unit without systemd's default dependencies
+    /// A package's unit without systemd's default dependencies
     /// is stopped by the machine's stop as atomos's own early units are, so
     /// that a start still queued as the stop begins is cancelled
     /// (shutdownjudged, 2026-12-29: three such starts made in a reboot of a
@@ -1949,7 +1949,7 @@ mod tests {
         Step::new(crate::ssh::ID, "make a check", Limit::minutes(1))
     }
 
-    /// Requirement: decision 0078 -- a check that fails for good on a
+    /// Decision 0078 -- a check that fails for good on a
     /// machine an administrator signs versions for falls back at once; on
     /// any other it is said and nothing more. Technique: equivalence
     /// partitioning over the two machines, each word carried and read back
@@ -2000,7 +2000,7 @@ mod tests {
         passed: None,
     };
 
-    /// Requirement: roadmap M9.101 -- a check whose pass is a file of its
+    /// Roadmap M9.101 -- a check whose pass is a file of its
     /// own has `boot-complete.target` assert it, by a drop-in of the
     /// target's named for the check, which the step names among what it
     /// writes; a check without one asserts nothing; a pass that is no
@@ -2067,7 +2067,7 @@ mod tests {
         rootfs.entry(path).map(|entry| entry.content.clone())
     }
 
-    /// Requirement: Q-383 and the owner's rule of 2026-12-23 (no
+    /// Q-383 and the owner's rule of 2026-12-23 (no
     /// makeshift) -- a check is ordered on what it reads and judged on its
     /// first start: a check that reads the TPM waits for the TPM's target
     /// and device; no check is restarted, whatever its unit says; a unit of
@@ -2135,7 +2135,7 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Requirement: Q-383 and the owner's rule of 2026-12-23 -- every
+        /// Q-383 and the owner's rule of 2026-12-23 -- every
         /// check's drop-in is exactly its order before the target, its
         /// fallback where it falls back, and its declared prerequisites,
         /// whatever its unit says of restarting: the drop-in adds no
@@ -2217,7 +2217,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a step kept from an earlier build is kept with what it
+    /// A step kept from an earlier build is kept with what it
     /// did, and one that says nothing the planner wrote is no check at all.
     /// Technique: error guessing -- no word, and a word of another
     /// vocabulary. Oracle: the two words the planner writes.
@@ -2235,7 +2235,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0067 -- what the units `atomos-trial-generator`
+    /// Decision 0067 -- what the units `atomos-trial-generator`
     /// lays it over do to the machine as they succeed or fail, and how long the one
     /// that runs may. Technique: equivalence partitioning over each flag,
     /// both set and none, the whole text compared. Oracle: systemd.unit(5)'s
@@ -2287,7 +2287,7 @@ mod tests {
         assert_eq!(body(&rootfs, path), "[Unit]\n");
     }
 
-    /// Requirement: decision 0152 §5 -- the bounds of a slice's memory and
+    /// Decision 0152 §5 -- the bounds of a slice's memory and
     /// tasks are the machine's, so the image carries each setting with its
     /// value left out, under the slice's section, for `atomos-init` to fill
     /// in. Technique: one case of three settings, the whole text compared.
@@ -2315,7 +2315,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0067 -- the drop-in is carried, never laid
+    /// Decision 0067 -- the drop-in is carried, never laid
     /// over a unit by the build, and each line is one line. Technique:
     /// equivalence partitioning of the path -- relative, under the units'
     /// directories of the system's and of a person's manager, under `/run`,
@@ -2415,7 +2415,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §2 and §5 as amended 2026-12-27 -- a
+    /// Decision 0152 §2 and §5 as amended 2026-12-27 -- a
     /// package's service run as shipped is placed in its layer's slice, at
     /// its layer's weight to the kernel's killer, by a drop-in that says
     /// that alone, and nothing that is no service's name is placed. Technique:

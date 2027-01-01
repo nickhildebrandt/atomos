@@ -100,7 +100,7 @@ fn landing_run(under: &Path, name: &str, base: &str, (ending, exit): (&str, u8))
     under.join(name).display().to_string()
 }
 
-// Requirement: decision 0424 points 1 and 4, the landing's verdict is one
+// Decision 0424 points 1 and 4, the landing's verdict is one
 // exit code over the runs' evidence, asked in the repository the tree
 // lands in: 0 proven, 2 every failure classified and named, 1 not proven
 // with the red named -- a run judged against a base the landing brings

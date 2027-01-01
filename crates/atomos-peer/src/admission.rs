@@ -729,7 +729,7 @@ mod tests {
     /// record alone names it. Oracle: specification -- the coordinator,
     /// 2026-12-28: a record that does not read is said, never taken for
     /// none; one not there is none.
-    /// Requirement: the compositor answers its observer by root in the
+    /// The compositor answers its observer by root in the
     /// test agent's system unit alone, by the one kind of a caller in a
     /// system unit (the session road, D-20261227-1526-4; coretech-r116
     /// N-E1; decision 0216's root-owned path). Technique: equivalence

@@ -97,7 +97,7 @@ fn soon() -> Instant {
     Instant::now() + Duration::from_secs(5)
 }
 
-// Requirement: a transfer from the device is a whole number of its
+// A transfer from the device is a whole number of its
 // packets, the surplus kept for the next receive (USB 2.0 5.8.3: a full
 // packet into a shorter buffer is babble). Technique: boundary -- a
 // caller's buffer of one byte, of one under a packet, of a packet and of
@@ -143,7 +143,7 @@ fn whole_packets_are_asked_and_what_the_caller_did_not_take_comes_next() {
     assert_eq!(*pipe.asked.lock().expect("asked"), [3]);
 }
 
-// Requirement: a packet of no bytes is waited past (ipp-usb's backoff from
+// A packet of no bytes is waited past (ipp-usb's backoff from
 // 10 ms). Technique: state transition; oracle: the bytes after the empty
 // packets, and the time it took at least the first pauses.
 #[test]
@@ -174,7 +174,7 @@ fn packets_of_no_bytes_are_waited_past_until_bytes_come() {
     assert_eq!(error.kind(), ErrorKind::TimedOut);
 }
 
-// Requirement: SC-7 -- a device gone is said as gone, never as a time run
+// SC-7 -- a device gone is said as gone, never as a time run
 // out, and a time run out never as gone; a send the device takes nothing
 // of ends. Technique: partition of usbfs's answers; oracle: devio.c's
 // error numbers.
@@ -229,7 +229,7 @@ fn a_device_gone_and_a_time_run_out_are_never_one_for_the_other() {
     assert!(none_taken.sent.lock().expect("sent").is_empty());
 }
 
-// Requirement: a reset lets go of what was kept, and the pipe's soft reset
+// A reset lets go of what was kept, and the pipe's soft reset
 // is made within what is left of its deadline -- SC-8's two seconds for a
 // device to be usable again are shared by the drain and the reset -- and
 // not at all past it. Technique: state transition, and a deadline passed;
@@ -267,7 +267,7 @@ fn a_reset_lets_go_of_what_was_received_and_resets_the_interface() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    // Requirement: all of what is sent goes, however little the device
+    // All of what is sent goes, however little the device
     // takes at once. Technique: property; oracle: the bytes the pipe saw.
     #[test]
     fn all_of_what_is_sent_goes_however_little_is_taken_at_once(
@@ -280,7 +280,7 @@ proptest! {
         prop_assert_eq!(&*pipe.sent.lock().expect("sent"), &bytes);
     }
 
-    // Requirement: whatever lengths a caller asks, the bytes come in order,
+    // Whatever lengths a caller asks, the bytes come in order,
     // whole, and no transfer overflows. Technique: property (metamorphic:
     // any partition of the caller's reads yields the same bytes); oracle:
     // relation, the bytes the device sent.

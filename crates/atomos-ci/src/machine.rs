@@ -701,7 +701,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-353. Technique: fault injection (each file gone or
+    /// Verifies: REQ-CI-353, C-PIPELINE-3. Technique: fault injection (each file gone or
     /// saying nothing taken, in the order the machine is read). Oracle:
     /// specification: a machine is its kernel's memory, its group's bound
     /// where less, and its name; a file that cannot be read is said, and a

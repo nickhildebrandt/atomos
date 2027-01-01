@@ -867,7 +867,7 @@ mod tests {
         );
     }
 
-    // Requirement: a failed job of the driver's own is named by what it
+    // A failed job of the driver's own is named by what it
     // said of why, not by a panic a test program it ran said above it on
     // purpose (decision 0154). Technique: error guessing -- a panic above
     // the job's own `error:` line, a log with no such line. Oracle: the

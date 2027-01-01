@@ -63,7 +63,7 @@ fn between(lines: &[String], one: Place, other: Place) -> String {
         .collect()
 }
 
-/// Requirement: M12.22, duplicate lines duplicates the cursor's line or
+/// M12.22, duplicate lines duplicates the cursor's line or
 /// every line the selection touches, a selection ending at the first column
 /// of a line not taking that line. Technique: equivalence partitioning of
 /// selections -- a cursor, a selection within a line, across lines,
@@ -84,7 +84,7 @@ fn a_selection_touches_its_lines_but_a_line_it_only_reaches_the_start_of() {
     assert_eq!(Lines { first: 5, last: 5 }.count(), 1);
 }
 
-/// Requirement: M12.22, the copy goes below the lines and the selection
+/// M12.22, the copy goes below the lines and the selection
 /// moves onto it at the same place, the last line of a text and an empty
 /// text duplicated as well as any other. Technique: boundary values -- an
 /// empty text, a last line without a line end, a first line, a selection of
@@ -161,7 +161,7 @@ fn duplicating_puts_the_copy_below_and_moves_the_selection_onto_it() {
     }
 }
 
-/// Requirement: M12.22 and the decided reading of `EditorConfig`'s
+/// M12.22 and the decided reading of `EditorConfig`'s
 /// `trim_trailing_whitespace`: spaces and tabs at a line's end are trimmed,
 /// no other blank. Technique: equivalence partitioning of characters --
 /// space, tab, the other Unicode blanks, a form feed, letters. Oracle: the
@@ -175,7 +175,7 @@ fn only_spaces_and_tabs_are_trailing_blanks() {
     }
 }
 
-/// Requirement: M12.22, the trim command and trimming on save take the
+/// M12.22, the trim command and trimming on save take the
 /// trailing spaces and tabs of a line. Technique: boundary values -- no
 /// blanks, blanks alone, blanks after text, a blank inside the line, a
 /// letter beyond ASCII before the blanks, a blank that is no space or tab.
@@ -212,7 +212,7 @@ fn selected() -> impl Strategy<Value = (Vec<String>, Place, Place)> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: M12.22, duplicating lines leaves the text with the
+    /// M12.22, duplicating lines leaves the text with the
     /// lines touched repeated once below them and the selection on the
     /// copy, still within the text and selecting what it selected.
     /// Technique: property-based testing over texts and selections.
@@ -240,7 +240,7 @@ proptest! {
         );
     }
 
-    /// Requirement: M12.22, trimming takes a line's trailing spaces and
+    /// M12.22, trimming takes a line's trailing spaces and
     /// tabs and nothing else. Technique: property-based testing over lines.
     /// Oracle: the line kept is a prefix of the line, the part taken is
     /// spaces and tabs alone, and the line kept ends in neither.
@@ -256,7 +256,7 @@ proptest! {
         prop_assert_eq!(trailing_blanks(&line).is_none(), range.is_empty());
     }
 
-    /// Requirement: M12.22 and the coordinator's decision of 2026-12-22, a
+    /// M12.22 and the coordinator's decision of 2026-12-22, a
     /// save made by itself spares the lines the cursor and the selection
     /// occupy -- every line from the selection's start to its end, the
     /// end's line too where it stands at its first column -- and no other.
@@ -283,7 +283,7 @@ proptest! {
     }
 }
 
-/// Requirement: the coordinator's decision of 2026-12-22, a cursor alone
+/// The coordinator's decision of 2026-12-22, a cursor alone
 /// occupies its own line, and a selection that ends at a line's first
 /// column occupies that line, which `touched` leaves out. Technique:
 /// boundary value analysis at the first column. Oracle: the lines named by

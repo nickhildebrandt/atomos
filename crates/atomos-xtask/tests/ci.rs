@@ -753,6 +753,7 @@ fn a_run_says_its_directory_before_any_job_and_names_what_is_no_run_s() {
     assert!(older.is_dir(), "left as it is");
 }
 
+/// Verifies: C-PIPELINE-8.
 #[test]
 fn on_a_fresh_home_the_times_are_kept_in_the_ci_s_own_state_directory_and_never_in_atomos_s() {
     use std::os::unix::fs::PermissionsExt as _;
@@ -866,7 +867,7 @@ fn records(said: &common::Said) -> Vec<atomos_json::Value> {
         .collect()
 }
 
-// Requirement: M0.306 and decision 0424 point 1, every run opens its
+// M0.306 and decision 0424 point 1, every run opens its
 // events with what it is -- the tree Git names, its tier, whether it is
 // the tier's whole run, its part, the revision, the machine, its jobs --
 // and closes them with its tree read again; a part's run tells the stage
@@ -1108,6 +1109,8 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
 /// value (a bound of nought, which any run is above) and a partition by the
 /// bound's file (in the index, not). Oracle: the ruling's "the gate fails
 /// above a bound".
+///
+/// Verifies: C-PIPELINE-13.
 #[test]
 fn a_whole_commit_tier_above_its_bound_fails_and_one_without_a_bound_never_starts() {
     let fixture = Fixture::new(TOOLS);
@@ -1368,10 +1371,11 @@ fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
     );
 }
 
-// Requirement: decision 0424 point 4, a skip has a code of its own, 4,
+// Decision 0424 point 4, a skip has a code of its own, 4,
 // never 2, which says every failure was classified; 1 where the run is
 // strict. Technique: the two sides of --strict over one skip. Oracle: the
 // decision's codes and the run's words.
+/// Verifies: C-PIPELINE-16.
 #[test]
 fn a_skip_ends_in_four_and_in_one_where_the_run_is_strict() {
     let fixture = Fixture::new(TOOLS);
@@ -1415,6 +1419,7 @@ const ENDING: &str = "#!/bin/bash\n\
     if [ \"$1\" = clippy ]; then : >\"@ENDED@\"; fi\n\
     exit \"$status\"\n";
 
+/// Verifies: C-PIPELINE-21.
 #[test]
 fn a_failure_ends_in_one_and_names_how_to_run_it_again_alone() {
     let fixture = Fixture::new(TOOLS);
@@ -1849,7 +1854,7 @@ fn borrowed(owned: &[String]) -> Vec<&str> {
     owned.iter().map(String::as_str).collect()
 }
 
-// Requirement: decision 0144's point 4 held by one rule (decision 0200):
+// Decision 0144's point 4 held by one rule (decision 0200):
 // the shell script's test steps and acceptance tests ask the driver for
 // their deadlines, a line a name, as `deadlines_of` printed them.
 // Technique: partition (measured, never measured, a misused command line,
@@ -1961,7 +1966,7 @@ fn the_script_s_deadlines_are_drawn_by_the_driver_s_one_rule() {
     );
 }
 
-// Requirement: measurement 0194's replay a command (roadmap): a
+// Measurement 0194's replay a command (roadmap): a
 // machine's stage history replayed against the deadlines the driver holds
 // its jobs to, failing where one would have ended a run that passed.
 // Technique: partition (bounds that hold, a passing run they would have
@@ -2543,6 +2548,8 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
 /// a find said by status 4, and nothing found the second time -- and a
 /// command line out of its form refused with 3, a record that cannot be
 /// written with 1.
+///
+/// Verifies: C-FUZZ-10.
 #[test]
 fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
     let fixture = Fixture::new(TOOLS);

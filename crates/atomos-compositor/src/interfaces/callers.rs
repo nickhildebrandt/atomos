@@ -851,7 +851,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the unit is asked only of the manager anchored, and a
+    /// The unit is asked only of the manager anchored, and a
     /// refused anchoring refuses the call with the anchoring's own word
     /// (attack-r19-1; decision 0219 point 3). Technique: the anchoring's
     /// first answer in its two classes -- a holder named, nobody holding
@@ -975,7 +975,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a refusal says why as a word of its own, read apart
+    /// A refusal says why as a word of its own, read apart
     /// from its words (decision 0256 §2). Technique: one case of each
     /// reason, each word once. Oracle: the words written out.
     #[test]

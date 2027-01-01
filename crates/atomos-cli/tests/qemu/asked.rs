@@ -52,7 +52,7 @@ const ANSWER: &str = "typed-on-the-serial-line";
 /// there: the end of what the line is read for in answer to it.
 const MARK: &str = "atomos-mark-after-the-carriage-return";
 
-/// Requirement: REQ-LOGIN-169 -- no text login on any console, the serial
+/// REQ-LOGIN-169 -- no text login on any console, the serial
 /// line among them (D-20261226-1715). Technique: scenario -- after the whole
 /// boot, its vault opened by the passphrase typed on this line, a carriage
 /// return typed there, as a person at the line would to wake a login
@@ -135,7 +135,7 @@ fn a_status_line(line: &str) -> bool {
 
 /// Verifies: REQ-TESTIMAGE-14. Technique: scenario. Oracle: as below.
 ///
-/// Requirement: decision 0031 and Q-115 -- where the kernel's console is
+/// Decision 0031 and Q-115 -- where the kernel's console is
 /// not the first serial line, the keyring's passphrase is asked on that line
 /// as well, by systemd's agent in its unit of root's: no capability, the
 /// line its one device, local sockets alone, a read-only system, and of
@@ -284,7 +284,7 @@ fn unit_said(port: u16, key: &std::path::Path, unit: &str) -> String {
     format!("{unit}:\n{said}")
 }
 
-/// Requirement: decision 0327 -- no unit of root's that may open a local
+/// Decision 0327 -- no unit of root's that may open a local
 /// socket reaches systemd's manager, and the bus only where its unit says
 /// why: asked of the running agent and keyring from inside each one's own
 /// confinement, by the claim's own command; and broken by the claim's own

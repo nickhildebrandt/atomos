@@ -538,7 +538,7 @@ fn a_start_its_end_closed_first_asks_nothing_and_says_so() {
     );
 }
 
-/// Requirement: the start is asked only of the holder of systemd's name
+/// The start is asked only of the holder of systemd's name
 /// that the system's manager names the person's manager; a program of hers
 /// that took the name swallows no start, and the refusal is said with its
 /// word (attack-r19-1). Technique: the decision table's rows at the start's

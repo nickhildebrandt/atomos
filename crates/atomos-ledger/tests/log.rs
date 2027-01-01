@@ -492,7 +492,7 @@ fn a_checkpoint_records_the_count_its_anchor_is_asked_for_and_keeps_it_between()
 
 #[test]
 fn writers_among_each_other_append_in_turn_and_a_writer_outside_them_is_refused() {
-    // Verifies: decision 0307 (one engine, one verifier) as a log of several
+    // Decision 0307 (one engine, one verifier) as a log of several
     // writers takes it: a person's devices appending to one collection.
     // Class: C. Technique: state transition over three openings (oracle:
     // the heads' signers and the entries read back in order).

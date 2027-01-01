@@ -62,6 +62,8 @@ mod tests {
     /// process write: inside 0, outside its own id, a count of one
     /// (requirement M24.6; technique: example; oracle: the manual page's
     /// format, `<inside> <outside> <count>`).
+    ///
+    /// Verifies: C-SANDBOX-3.
     #[test]
     fn the_map_makes_the_builder_root_and_maps_nobody_else() {
         assert_eq!(super::line(1000), "0 1000 1\n");

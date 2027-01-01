@@ -214,6 +214,7 @@ fn a_snapshot_is_refreshed_every_six_hours_within_its_day() {
 /// specification -- each job defined once, found by its name, and the
 /// command line's choice of a job is the table's one list, its words
 /// each job's name in the table's order.
+///
 /// Verifies: REQ-CI-15. Technique: equivalence partitioning over
 /// the schedules of times -- every job's, and every number of hours
 /// that divides the day, the day itself among them. Oracle: systemd's
@@ -315,7 +316,7 @@ fn every_job_is_named_once_and_found_by_its_name() {
     }
 }
 
-/// Verifies: REQ-CI-16, REQ-CI-6243, REQ-CI-6241. Technique:
+/// Verifies: REQ-CI-16, REQ-CI-6243, REQ-CI-6241, C-PIPELINE-7. Technique:
 /// specification walk of what the install writes and of the table.
 /// Oracle: specification -- the gate machines' jobs' units alone, each
 /// service running the copy the install lays, its start limited; beside
@@ -1692,6 +1693,7 @@ fn a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all() {
     );
 }
 
+/// Verifies: C-PIPELINE-7.
 #[test]
 fn docs_ci_md_says_the_table_of_the_definition() {
     // Oracle: the definition. docs/ci.md holds the table whole between

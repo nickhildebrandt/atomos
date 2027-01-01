@@ -1015,7 +1015,7 @@ exit 1
 
     /// Verifies: REQ-UPDATE-223.
     ///
-    /// Requirement: the receiver listens on the interfaces of the networks
+    /// The receiver listens on the interfaces of the networks
     /// `updates.reachable_from` names alone, whenever each is there -- each
     /// once, none on every interface, none on another -- and nowhere for a
     /// named network whose interface is not there (roadmap M9.61).
@@ -1104,7 +1104,7 @@ exit 1
 
     /// Verifies: REQ-UPDATE-223.
     ///
-    /// Requirement: a machine pushed to claims its receiver on the named
+    /// A machine pushed to claims its receiver on the named
     /// networks' interfaces, the line of `updates.reachable_from` its
     /// origin, broken by the receiver on every interface by its own unit,
     /// which the row names as the claim's breaker (roadmap M9.61).
@@ -1221,7 +1221,7 @@ exit 1
 
     /// Verifies: REQ-UPDATE-223.
     ///
-    /// Requirement: the claim's breaker makes the receiver listen on every
+    /// The claim's breaker makes the receiver listen on every
     /// interface by its own unit -- the other sockets moved off the port,
     /// still active as their devices' `Upholds=` keeps them, the first
     /// bound to none -- on one network as on three, and its mend takes
@@ -1738,7 +1738,7 @@ exit 1
 
     #[test]
     fn the_writer_s_clock_is_asked_first_where_it_is_expected_set_and_nothing_else_is() {
-        // Requirement: roadmap M9.95, as the coordinator asked it on
+        // Roadmap M9.95, as the coordinator asked it on
         // 2026-12-26 -- on a machine
         // whose clock something can set, `updates:writer_clock` asks the
         // kernel first and fails at once where the clock is not set,

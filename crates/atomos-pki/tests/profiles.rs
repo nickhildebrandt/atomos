@@ -97,7 +97,7 @@ fn holds(text: &str, meant: &[&str], not: &[&str]) {
 
 #[test]
 fn the_project_s_chain_says_what_its_profiles_say_and_nothing_else() {
-    // Requirement: Q-365, Q-202, decision 0346 -- the root and its
+    // Q-365, Q-202, decision 0346 -- the root and its
     // intermediates permit the project domain alone, as names and as the
     // SPIFFE trust domain of URIs, and exclude every address; one intermediate below the root, none below one; each for
     // one usage; ECDSA P-384 with SHA-384, the policy's.
@@ -479,7 +479,7 @@ fn an_admission_s_lifetime_is_what_a_receiver_takes() {
 
 #[test]
 fn an_admission_is_what_a_receiver_takes_and_no_more() {
-    // Requirement: decision 0098 -- the profile's certificate is judged
+    // Decision 0098 -- the profile's certificate is judged
     // admitted by the receiver's own judgement, the oracle.
     let administrator = PrivateKey::made(KeyKind::probe(Kind::Ed25519)).expect("a key");
     let now = NOW + 100;
@@ -715,7 +715,7 @@ fn a_cluster_s_authority_signs_in_its_own_name_too_and_lives_as_a_root() {
 
 #[test]
 fn a_workload_s_svid_is_signed_by_the_peers_intermediate_alone() {
-    // Requirement: decision 0346 -- an SVID serves both ends, and OpenSSL
+    // Decision 0346 -- an SVID serves both ends, and OpenSSL
     // holds every intermediate's extended key usage to the handshake, so
     // an SVID under the servers' or the clients' intermediate would fail
     // one end. Partition of the issuer's usage.
@@ -825,7 +825,7 @@ fn a_workload_s_svid_names_its_spiffe_id_alone_in_the_project_s_trust_domain() {
 
 #[test]
 fn a_leaf_is_signed_by_its_own_usage_s_intermediate_alone() {
-    // Requirement: decision 0346 -- each intermediate for one usage, and
+    // Decision 0346 -- each intermediate for one usage, and
     // its leaves of that usage. Combinatorial: every leaf usage under every
     // intermediate usage, and under the root itself.
     let key = profile::key(KeyKind::probe(
@@ -937,7 +937,7 @@ fn a_profile_without_randomness_issues_nothing_and_says_why() {
 
 #[test]
 fn a_key_of_the_chain_is_made_of_a_kind_of_the_project_s_certificates_alone() {
-    // Verifies: decision 0346 (every certificate's key of the policy's
+    // Decision 0346 (every certificate's key of the policy's
     // kind) by the register's kinds (M4.62).
     // Technique: partition of the kinds by purpose (oracle: the register's
     // purpose of each, the project's certificates' algorithm).

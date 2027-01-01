@@ -124,7 +124,7 @@ mod tests {
 
     use super::{ALL, Family, carried};
 
-    /// Requirement: a family carries the modules in its directories and
+    /// A family carries the modules in its directories and
     /// every module they need, and nothing of another family's (Q-466,
     /// M24.15). Technique: equivalence partitioning over a small tree.
     /// Oracle: the tree's lines, by hand.

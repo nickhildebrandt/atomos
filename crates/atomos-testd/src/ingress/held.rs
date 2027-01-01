@@ -328,7 +328,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M3.226 -- the claim's own reads of the network's
+    /// M3.226 -- the claim's own reads of the network's
     /// Kea finding it not running are a stopped unit: before the hold, and
     /// at the last look of the wait for it once released; one that runs
     /// on, or runs without its socket, is another answer. Technique:

@@ -1079,7 +1079,7 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-BUILD-736. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-BUILD-736, C-SANDBOX-2. Technique: partition. Oracle: specification.
     #[test]
     fn no_new_privs_and_a_helper_not_installed_are_refused_first() {
         assert!(judged(false, |_| true).is_ok());

@@ -40,7 +40,7 @@ fn configured(plan: &Plan) -> Option<&Vec<String>> {
     })
 }
 
-/// Requirement: the toolchain is what a reviewer reads -- each of its
+/// The toolchain is what a reviewer reads -- each of its
 /// recipes with every switch, where its release says it and why, and every
 /// pass's plan, each with why the pass is needed (brief gnupart, item 2:
 /// "say each pass's reason in the plan's golden"). Technique: golden file.
@@ -119,7 +119,7 @@ fn the_toolchain_s_passes_are_the_reviewed_ones() {
     );
 }
 
-/// Requirement: the fuzz target that reads the toolchain starts from the
+/// The fuzz target that reads the toolchain starts from the
 /// line's own (CONTRIBUTING.md 7). Technique: golden file. Oracle: the
 /// line's toolchain file, blessed with `ATOMOS_BLESS=1`.
 #[test]
@@ -130,7 +130,7 @@ fn the_fuzz_target_s_seed_is_the_line_s_toolchain() {
     );
 }
 
-/// Requirement: the passes are the fewest that give a C library and
+/// The passes are the fewest that give a C library and
 /// runtime libraries built only from the line's sources, in this order:
 /// the kernel's headers, binutils and a GCC without a C library for the
 /// first glibc, the whole GCC against it, and then the line's root --
@@ -165,7 +165,7 @@ fn the_passes_build_the_line_s_root_in_the_gnu_order() {
     );
 }
 
-/// Requirement: nothing of the environment reaches what the line ships: the
+/// Nothing of the environment reaches what the line ships: the
 /// tools are built by the official Clang for the build machine, named by no
 /// distribution, as a cross toolchain for the target; every pass for the
 /// sysroot and the destination is configured for the target as its host,
@@ -234,7 +234,7 @@ fn cmake_line(plan: &Plan) -> Option<&Vec<String>> {
     })
 }
 
-/// Requirement: the runtime is built by the official Clang against the
+/// The runtime is built by the official Clang against the
 /// line's root alone, into it, with the line's profile and the root's link
 /// line -- LLD, compiler-rt from the resource directory the root holds,
 /// never the official archive's -- its first pass compiling before
@@ -326,7 +326,7 @@ fn runs(plan: &Plan) -> Vec<String> {
         .collect()
 }
 
-/// Requirement: the root's resource directory holds the compiler's own
+/// The root's resource directory holds the compiler's own
 /// headers beside its runtime, from the same release, so that a compile
 /// and a link against the root alone go in one command, as a configuring
 /// script's checks do (the coordinator's ruling of 2026-12-28 on
@@ -378,7 +378,7 @@ fn the_compiler_s_own_headers_are_laid_from_the_release() {
     );
 }
 
-/// Requirement: the line's root is a root a program is built against and
+/// The line's root is a root a program is built against and
 /// runs in: a C and a C++ program, each compiled and linked in one command
 /// by the official Clang for the target with the root as its sysroot --
 /// the C++ one against the root's libc++ -- with the line's compile line,
@@ -433,7 +433,7 @@ fn the_line_s_root_is_proven_by_a_program_of_each_language() {
     assert_eq!(runs(probe), expected);
 }
 
-/// Requirement: the line's root carries C.UTF-8, the locale every build's
+/// The line's root carries C.UTF-8, the locale every build's
 /// sandbox and every image's services name, and no other: the C library's
 /// pass into the destination compiles it after its install by the
 /// library's own make target, held to that one locale, in its build
@@ -527,7 +527,7 @@ fn glibc_changed(old: &str, new: &str) -> Recipe {
     read_recipe("glibc", &text.replacen(old, new, 1))
 }
 
-/// Requirement: a locale is laid by the C library's own pass, its
+/// A locale is laid by the C library's own pass, its
 /// recipe's last into the destination, an autotools build apart from its
 /// source by its Makefile's default targets, of a recipe that ships it; a
 /// recipe that ships one is laid it by its pass; and a locale other than
@@ -649,7 +649,7 @@ proptest! {
     // and keys the whole toolchain four times, every pass's plan with it.
     #![proptest_config(atomos_testkit::properties::with_cases(32))]
 
-    /// Requirement: the toolchain's key is a function of what makes its
+    /// The toolchain's key is a function of what makes its
     /// bytes -- the Debian environment's key and the protocol, the epoch of
     /// the code that carries a plan out, among
     /// them -- and changes with each (brief gnupart, tests: "the key
@@ -671,7 +671,7 @@ proptest! {
     }
 }
 
-/// Requirement: a changed pass, switch, recipe source, compiler or
+/// A changed pass, switch, recipe source, compiler or
 /// environment's description rebuilds the whole line, and a changed
 /// reason, citation or output's licence rebuilds nothing (brief gnupart;
 /// the recipes' rule that a reason is text for the review; roadmap M24.81:
@@ -810,7 +810,7 @@ fn pass<'a>(plans: &'a [(String, Plan)], title: &str) -> &'a Plan {
         .1
 }
 
-/// Requirement: a pass that leaves its recipe's own switches out holds its
+/// A pass that leaves its recipe's own switches out holds its
 /// record to its own switches alone, and one that keeps them to both --
 /// so that no switch not passed is held and none passed goes unheld (the
 /// review of gnupart, finding 5). Technique: breaker -- the first glibc
@@ -855,7 +855,7 @@ fn read_recipe(name: &str, text: &str) -> Recipe {
     read(name, text).expect("a recipe")
 }
 
-/// Requirement: a text that is no toolchain is refused with the file it
+/// A text that is no toolchain is refused with the file it
 /// was read as and where (CONTRIBUTING.md 7). Technique: breaker. Oracle:
 /// the reader's own refusal.
 #[test]
@@ -868,7 +868,7 @@ fn a_text_that_is_no_toolchain_is_refused_where_it_is_wrong() {
     assert!(toolchain::read(LINE, &recipes()).is_ok());
 }
 
-/// Requirement: the toolchain's environment is named by its packages and
+/// The toolchain's environment is named by its packages and
 /// what the releases ask of them, each requirement cited in its release's
 /// installation notes and laid by the environment (brief gnupart, item 4).
 /// Technique: the line's own file. Oracle: glibc's `INSTALL` and GCC's
@@ -926,7 +926,7 @@ fn every_recipe() -> Vec<Recipe> {
     recipes
 }
 
-/// Requirement: a cmake pass is the root's runtime's: built against the
+/// A cmake pass is the root's runtime's: built against the
 /// root, into the destination, by its own build and install, and the only
 /// pass whose root links nothing yet, that is configured from a directory
 /// of its own, lays install components alone or compiles C++ against the
@@ -988,7 +988,7 @@ fn a_cmake_pass_is_built_against_the_root_into_it() {
     }
 }
 
-/// Requirement: a pass is a recipe of the line, of a kind the passes
+/// A pass is a recipe of the line, of a kind the passes
 /// build, with switches its build spells and a reason it is needed; and
 /// some pass builds what the line ships (brief gnupart, items 1 and 2). Technique: decision table, one
 /// breaker per refusal. Oracle: the refusal named, with the pass's
@@ -1129,7 +1129,7 @@ fn a_pass_with_an_input_is_refused(recipes: &[Recipe]) {
     );
 }
 
-/// Requirement: what the environment is asked is of a recipe a pass
+/// What the environment is asked is of a recipe a pass
 /// builds and a package it is laid with or of Debian's required set it
 /// names (brief gnupart, item 4; review of gnupart, finding 10).
 /// Technique: decision table, one breaker per refusal. Oracle: the

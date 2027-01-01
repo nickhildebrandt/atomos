@@ -419,7 +419,7 @@ mod tests {
 
     #[test]
     fn the_sysroot_and_each_component_are_said_with_its_release_and_its_pin_s_digest() {
-        // Requirement: a binding generated from a component's headers
+        // A binding generated from a component's headers
         // names the component's release and its pin (decision 0261, the
         // generator's sysroot source). Technique: every component of the
         // table said. Oracle: the pin's own first line and the SHA-256 of
@@ -448,7 +448,7 @@ mod tests {
 
     #[test]
     fn every_component_s_pin_reads_and_is_named_as_its_recipe() {
-        // Requirement: the pins are this crate's data and read (module
+        // The pins are this crate's data and read (module
         // documentation). Technique: every pin read. Oracle: the table's
         // name equals the pin's own.
         let pins = components().expect("every pin reads");
@@ -459,7 +459,7 @@ mod tests {
 
     #[test]
     fn the_sysroot_takes_headers_shared_libraries_and_pkg_config_files_alone() {
-        // Requirement: the sysroot holds headers, `.so` and pkg-config
+        // The sysroot holds headers, `.so` and pkg-config
         // files (zfssysroot, item 1). Technique: equivalence classes of a
         // result's paths. Oracle: §3, dynamic linking only.
         for path in [
@@ -490,7 +490,7 @@ mod tests {
 
     #[test]
     fn the_line_s_usr_lib_is_taken_as_multiarch_is() {
-        // Requirement: a component the line's recipes build lays its
+        // A component the line's recipes build lays its
         // libraries and pkg-config files in the line's `/usr/lib`
         // (atomos_base_line::BASE's layout; mediacodec, the FFmpeg
         // component). Technique: equivalence classes of a line recipe's

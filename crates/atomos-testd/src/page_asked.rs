@@ -215,7 +215,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the verb's words are the configuration's -- a host, a
+    /// The verb's words are the configuration's -- a host, a
     /// port, a target, the seconds, the status, the text and whether it is
     /// turned -- each read or refused before anything is asked, an IPv6
     /// address written in brackets. Technique: equivalence partition of
@@ -284,7 +284,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a page is held where it is answered with its status and
+    /// A page is held where it is answered with its status and
     /// holds its text, and, turned round, where it is answered otherwise --
     /// by its status or by its text -- each said. Technique: decision table
     /// (turned by status by text). Oracle: the shell form it replaces, a
@@ -357,7 +357,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the page is asked over HTTPS by atomos's one client,
+    /// The page is asked over HTTPS by atomos's one client,
     /// under the policy of a page a machine asks, its certificate trusted
     /// by the roots its client holds -- a page answered so holds, one
     /// answered otherwise breaks the claim and holds it turned round, and
@@ -474,7 +474,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the verb ends as its judgment says -- a success where
+    /// The verb ends as its judgment says -- a success where
     /// the page holds, a failure where it does not, could not be asked, or
     /// its words ask nothing -- asking by the machine's own client.
     /// Technique: each ending, and the verb asked where nothing answers.

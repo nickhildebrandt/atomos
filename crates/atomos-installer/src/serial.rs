@@ -556,7 +556,7 @@ mod tests {
     /// Verifies: REQ-STORAGE-348. Technique: example. Oracle: specification.
     #[test]
     fn two_namespaces_of_one_serial_are_refused_each_by_its_namespace_and_size() {
-        // Requirement: where two disks answer one serial, the refusal names
+        // Where two disks answer one serial, the refusal names
         // both, each with its namespace and size (the coordinator's ruling
         // of 2026-12-27, option B). Technique: example -- an `NVMe`
         // controller of two namespaces, which udev links as

@@ -396,7 +396,7 @@ fn two_builds_of_the_same_bytes_agree_wherever_they_ran() {
 
 #[test]
 fn a_rebuild_lays_its_checkout_s_sysroot_first_and_fails_where_it_cannot() {
-    // Requirement: the release lane lays the sysroot by itself
+    // The release lane lays the sysroot by itself
     // (zfssysroot, item 3). Technique: a commit that pins a component,
     // rebuilt with a cargo of the test's own that says what it was asked,
     // where, into which target directory, and answers as told. Oracle:
@@ -1039,7 +1039,7 @@ fn a_signer_that_cannot_start_openssl_refuses_and_says_so() {
 }
 
 /// Verifies: REQ-CI-493.
-/// Requirement: `build programs` lists nothing -- the shell's steps read
+/// `build programs` lists nothing -- the shell's steps read
 /// the set the driver writes (the coordinator's ruling, 2026-12-25) -- and
 /// a build in a checkout whose release set cannot be read fails, saying
 /// so, and builds nothing. Technique: the program on a repository of the

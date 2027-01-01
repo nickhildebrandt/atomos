@@ -1268,7 +1268,7 @@ mod tests {
     /// in fontconfig's form.
     #[test]
     fn the_order_of_the_fonts_says_why_it_is_there_as_every_system_file_does() {
-        // Requirement: the file the image's order of the faces is read from
+        // The file the image's order of the faces is read from
         // opens as every system file atomos writes does: the XML
         // declaration, then a comment naming atomos and the reason the
         // module gives. Technique: example. Oracle: the module's own reason.

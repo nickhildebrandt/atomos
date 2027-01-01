@@ -82,7 +82,7 @@ fn a_passphrase_is_39_digits_drawn_anew_for_every_run() {
     );
 }
 
-/// Requirement: a version whose programs are not built is named with
+/// A version whose programs are not built is named with
 /// where they were looked for and the one command that builds them
 /// (decision 0318). Technique: a checkout with no target. Oracle:
 /// `atomos_programs::BUILT_BY`.
@@ -751,7 +751,7 @@ fn second_stage(runs: &str) -> usize {
     taken
 }
 
-/// Requirement: decision 0279, question 12.1 -- a scenario fails only
+/// Decision 0279, question 12.1 -- a scenario fails only
 /// where the same time is slower in both passes, and a wall time the first
 /// pass left not resolved is not passed by a second that finds it slower.
 #[test]
@@ -847,7 +847,7 @@ fn measured_again_only_a_time_slower_in_both_passes_fails_and_an_unresolved_wall
     }
 }
 
-/// Requirement: decision 0279, question 12.1, with C-BUDGETS-2's
+/// Decision 0279, question 12.1, with C-BUDGETS-2's
 /// acceptance -- a wall time a shift accepted for this release passes is
 /// resolved against that shift, not held as not resolved by its row's own.
 #[test]

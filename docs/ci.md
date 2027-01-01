@@ -344,6 +344,12 @@ side by side -- the contract's, `checks_side_by_side` (decision 0144) --
 runs them on the cores the allotment granted it, which the driver tells it
 in `ATOMOS_CI_JOB_CORES`: one budget for the stages and their checks, never
 a second scheduler beside the driver's.
+Which rules each check of the script holds, and its class, the table
+`ci/rules/legacy-checks.tsv` says, a row a check (decision 0279 §1); the
+script runs its stages' checks as it names them. A row leaves only with its
+check's code: `C-RULES-2` fails a function `check_<name>` the script
+defines that no row names, and a row that names a check the script or
+`ci/` does not have.
 
 **No test reaches the machine's system bus.** Every job is given
 `DBUS_SYSTEM_BUS_ADDRESS` at an address where nothing listens, over
@@ -2460,6 +2466,24 @@ and why:
   says `Verifies:` its id, or a row of `ci/unpinned-preconditions.tsv`.
   A finding names the form the rule computed. Each Rust file a rule reads
   is parsed once for all of them, so a file none can read is one finding.
+- **Every rule is held, and says by what.** The registry (decision 0279
+  §1, CONTRIBUTING's preamble) reads the books' ids where each book
+  defines them and every check where it declares what it holds -- a
+  conformance rule's id and `verifies`, a `Held` of the driver's jobs, a
+  test's `Verifies:` paragraph (a `#[test]`, one of a `proptest!` block,
+  a function of a target with its own harness, a fuzz target's `//!`), a
+  `reason` of `clippy.toml` or `deny.toml`, a workspace lint's comment, a
+  row of `ci/rules/legacy-checks.tsv` -- and the lint stage's `C-RULES-2`
+  fails a rule nothing holds and no row of `ci/rules/reviews.tsv`
+  explains -- a rule a check holds in part keeps a row `in part: <why>`
+  beside it -- a check naming an id no book defines, a check of the shell's
+  script without its row, and a standard of `ci/rules/standards.tsv`
+  without its record or resting on one the tree does not hold;
+  `C-RULES-3` holds the change against its base: an id only grows, a
+  review only shrinks.
+  `C-TRACE-2` refuses every trace form but `Verifies:`. The page
+  [standards](standards.md) is generated from all of it, held by a golden
+  test.
 - **The documentation is one graph; a generated file says so.**
   `C-DOCS-1` reads every page of `docs/` and `manual/src/` by the
   CommonMark parser the manual is rendered with, walks the links from

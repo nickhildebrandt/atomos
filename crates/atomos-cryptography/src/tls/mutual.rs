@@ -752,7 +752,7 @@ pub(super) mod tests {
         }
     }
 
-    /// Requirement: a machine's receiver agrees with an administrator's
+    /// A machine's receiver agrees with an administrator's
     /// client as atomos's machines agree with each other -- the highest
     /// post-quantum exchange alone, TLS 1.3 alone -- and refuses a client
     /// that shows no certificate, or offers the middle level, a classical
@@ -793,7 +793,7 @@ pub(super) mod tests {
         }
     }
 
-    /// Requirement: the administrator's client speaks as atomos's machines
+    /// The administrator's client speaks as atomos's machines
     /// speak with each other, the policy's `TLS_OWN` -- TLS 1.3 alone, and
     /// no exception (D-20261222-2056-2, D-20261227-1555-8) -- and so refuses
     /// a machine that answers with TLS 1.2 before its key is judged. Technique: one server of TLS 1.2 alone,

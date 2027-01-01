@@ -130,7 +130,7 @@ mod tests {
     use crate::message::journal::ENTRIES_LEFT_OUT;
     use crate::system::Journal;
 
-    /// Requirement: a test reads what a program said by the messages'
+    /// A test reads what a program said by the messages'
     /// identities, in order, with each entry's priority, text, fields and
     /// their classes, line and audit kept whole. Technique: equivalence -- an entry of a
     /// message, one of another, one of none, and an audit record.
@@ -196,7 +196,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a test hears the entries a program says on another
+    /// A test hears the entries a program says on another
     /// thread as they are said, each kept as a recording keeps it, in the
     /// type of the test's channel -- its own, or the entries themselves;
     /// a journal whose test has gone on says on, unheard. Technique: state

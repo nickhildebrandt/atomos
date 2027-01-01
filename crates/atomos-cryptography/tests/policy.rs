@@ -287,7 +287,7 @@ fn ssh_s_signatures_say_what_the_code_does_today_and_not_the_row() {
     assert_ne!(today.parameters().as_deref(), Some(row.parameters));
 }
 
-/// Verifies: REQ-CRYPTO-4. Technique: scenario (each held profile's code
+/// Verifies: REQ-CRYPTO-4, C-CRYPTO-5. Technique: scenario (each held profile's code
 /// run once: a seal, a digest, the object seal). Oracle: specification
 /// (what the code writes has the lengths and the cipher its profile names).
 #[test]
@@ -575,6 +575,7 @@ fn planned_list() -> String {
 /// `ci/` is what the register says, written again under `ATOMOS_BLESS=1`
 /// (`cargo xtask build golden --package atomos-cryptography --test policy`). The oracle is the
 /// register itself; the list's rules judge what the list says.
+///
 /// Verifies: REQ-CI-788, STD-UNI-05. Technique: differential. Oracle: the
 /// register.
 #[test]

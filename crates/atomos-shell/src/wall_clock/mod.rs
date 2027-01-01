@@ -256,7 +256,7 @@ mod tests {
         listener(Event::Wall);
     }
 
-    /// Requirement: each fault of the system clock is said as the message
+    /// Each fault of the system clock is said as the message
     /// of what failed, with its cause: a timer refused at a warning, the
     /// zone not followed at a warning, the zone's reader's panic as every
     /// app's work's, at an error. Technique: one fault of each kind said to

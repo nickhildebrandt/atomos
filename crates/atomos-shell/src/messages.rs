@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn every_message_with_a_placeholder_tells_translators_what_it_stands_for() {
-        // Requirement: R9.2, a placeholder explained to translators.
+        // R9.2, a placeholder explained to translators.
         // Technique: every message of the program's, each of which has
         // one; oracle: its note names it, and a message not of the
         // program's has none.
@@ -183,7 +183,7 @@ mod tests {
 
     #[test]
     fn each_hindrance_is_said_in_its_own_words() {
-        // Requirement: M22.377, an entry greyed with a reason a person
+        // M22.377, an entry greyed with a reason a person
         // understands. Technique: every hindrance (partition). Oracle: the
         // messages listed for the template, one for each.
         assert_eq!(hindrance(Hindrance::Refused), REFUSED);

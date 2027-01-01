@@ -1084,7 +1084,7 @@ fn what_its_firmware_hands_it_is_told_quoted_and_a_secret_only_by_its_file() {
     ));
 }
 
-/// Requirement: decision 0337 -- a test hands a machine systemd's
+/// Decision 0337 -- a test hands a machine systemd's
 /// credentials by each road a hypervisor has. Technique: example.
 /// Oracle: the arguments QEMU is told, the firmware configuration's
 /// name systemd reads (`import-creds.c`) and its value with each comma
@@ -1104,7 +1104,7 @@ fn a_credential_handed_through_the_firmware_configuration_is_told_under_systemd_
     ));
 }
 
-/// Requirement: QEMU takes a firmware configuration's name of 55 bytes
+/// QEMU takes a firmware configuration's name of 55 bytes
 /// at most, so a longer one is refused before it starts. Technique:
 /// boundary values -- the longest name, one byte more, none, and one
 /// with a `/`. Oracle: the error, and its words.

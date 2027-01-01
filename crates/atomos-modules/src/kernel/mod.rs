@@ -199,8 +199,10 @@ struct ModuleFile<'a> {
 /// That no blocked module is in the image, and that every module that is
 /// finds every module it needs, in each release's tree.
 ///
-/// Verifies: STD-SEC-37 (no module of a blocked category shipped; Q-064,
-/// Q-074, the owner 2026-12-20), every name of [`blocklist::BLOCKED`] on
+/// Verifies: STD-SEC-37.
+///
+/// No module of a blocked category shipped; Q-064,
+/// Q-074, the owner 2026-12-20, every name of [`blocklist::BLOCKED`] on
 /// every image -- class S: the absence is the property, as a module that is
 /// shipped is attack surface the decision removes, whether anything loads
 /// it or not (the blocklist refuses it by name; a module of the tree is one
@@ -451,7 +453,7 @@ mod tests {
 
     use super::Kernel;
 
-    /// Requirement: a plan of the kernel's step alone builds from source,
+    /// A plan of the kernel's step alone builds from source,
     /// as the engine reads it of each step's module by the registry: the
     /// build is given the facility the firmware's recipe is asked of, and a
     /// build of recipes alone runs that step (QA's look 176535a262: an image

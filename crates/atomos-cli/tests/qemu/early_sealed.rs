@@ -298,7 +298,7 @@ const STARTED_WHOLE: &str = "systemd[1]: Startup finished in ";
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_setup() {
-    // Requirement: decision 0260 point 4 and Q-370 as amended -- atomos
+    // Decision 0260 point 4 and Q-370 as amended -- atomos
     // Setup's own boot of an image whose first pool is encrypted and whose
     // vault its TPM opens reaches Setup's target, nothing of the pool's and
     // nothing of the vault's started there: no unit failed, none whose
@@ -988,7 +988,7 @@ fn phase_left_out() -> Laid {
 
 #[test]
 fn the_seal_is_shut_at_once_after_the_import_and_opens_there_where_the_phase_is_left_out() {
-    // Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- after
+    // REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- after
     // the import, nothing on the machine opens the seal: asked by root as
     // the early unit asks it, the TPM refuses. Technique: breaker -- the
     // same image with the barrier's phase word left out. Oracle: the TPM's
@@ -1085,7 +1085,7 @@ fn unattached() -> Laid {
 
 #[test]
 fn the_barrier_s_profile_without_its_rule_for_what_no_mount_holds_refuses_varlinkctl() {
-    // Requirement: roadmap M4.60 and M4.9, the coordinator's ruling of
+    // Roadmap M4.60 and M4.9, the coordinator's ruling of
     // 2026-12-30 14:55 -- the barrier before the pools runs enforced under
     // its own profile, which attaches what no mount of its namespace holds
     // beneath one place and reads it there: the other claims of this file

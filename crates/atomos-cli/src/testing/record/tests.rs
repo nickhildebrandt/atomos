@@ -545,7 +545,7 @@ mod outcomes {
         assert_eq!(reached, BTreeSet::from(Outcome::ALL));
     }
 
-    /// Requirement: a claim that did not hold before its breaker ran is no
+    /// A claim that did not hold before its breaker ran is no
     /// verdict of the breaker's, and fails the test (the manual's "How a
     /// machine is tested"). Technique: example of the breaking run's two
     /// remaining outcomes. Oracle: the outcome and reason the record keeps.
@@ -2207,7 +2207,7 @@ mod hosts {
     use super::super::{HostAccounted, HostLoad, HostTook, Phase, ctrf, kinds};
     use super::{CLAIMS, kept_run, subject};
 
-    /// Requirement: REQ-TEST-894 -- the harness reads what a machine's host
+    /// REQ-TEST-894 -- the harness reads what a machine's host
     /// took as the typed value its daemon's line carries, never from the
     /// reason's text, and keeps it in the claim's entry. Technique:
     /// partition by phase -- a round's failed answer, a breaking run's
@@ -2274,7 +2274,7 @@ mod hosts {
         assert_eq!(entry.host_took, None);
     }
 
-    /// Requirement: REQ-TEST-894 -- the run's record keeps the host's own
+    /// REQ-TEST-894 -- the run's record keeps the host's own
     /// load beside what each machine's host took. Technique: partition of
     /// two readings: of one host in order, of another number of
     /// processors, and one whose count fell. Oracle: `proc_stat(5)`, the

@@ -570,7 +570,7 @@ fn a_run_whose_directory_cannot_be_made_starts_nothing() {
     assert!(ran(&root, &file.join("run"), &[Stage::Contract], &[], false).is_err());
 }
 
-// Requirement: decisions 0051 and 0200 -- every job has a deadline, past
+// Decisions 0051 and 0200 -- every job has a deadline, past
 // which its group is sent SIGTERM and, ten seconds later, SIGKILL -- and
 // the audit's finding that a hung stage was ended only by vm-gate's outer
 // timeout, unnamed. The breaker: a job that sleeps past its deadline, with

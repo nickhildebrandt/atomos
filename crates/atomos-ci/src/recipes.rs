@@ -920,7 +920,7 @@ mod tests {
         assert_eq!(task(&["held", &named]), ExitCode::FAILURE);
     }
 
-    /// Requirement: the blob store's files the warming left -- those a
+    /// The blob store's files the warming left -- those a
     /// recipe kept by their hashes, the firmware releases' -- are written
     /// down and held to their sizes at the stage's end; a test's own
     /// download beside them is none of the job's (the coordinator's ruling

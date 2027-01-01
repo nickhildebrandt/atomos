@@ -153,7 +153,7 @@ fn an_initramfs_that_appeared_anyway_does_not_ship() {
     );
 }
 
-/// Requirement: every image has the kernel's step, and on a real machine
+/// Every image has the kernel's step, and on a real machine
 /// it lays the firmware and the microcode too, and says so (roadmap M24.15;
 /// review finding 7: a summary names only what is laid). Technique:
 /// equivalence partitioning over the target. Oracle: the step's summary.
@@ -220,7 +220,7 @@ fn firmware_of(blocks: &str, source: &str) -> Option<BTreeMap<String, String>> {
         .find(|inputs| inputs.contains_key("families"))
 }
 
-/// Requirement: a real machine takes every firmware file its drivers ask
+/// A real machine takes every firmware file its drivers ask
 /// for and both vendors' microcode, a virtual machine neither
 /// (D-20261229-1147-10, Q-466; decision 0118 amended) -- and none of it
 /// from Debian's packages (decision 0300). Technique: equivalence
@@ -259,7 +259,7 @@ fn a_real_machine_takes_every_firmware_file_and_a_virtual_one_none() {
     }
 }
 
-/// Requirement: what the firmware step lays is named in its record, the
+/// What the firmware step lays is named in its record, the
 /// record beside it -- one closure, laid and claimed from the same list
 /// (the addendum of archreview-r33). What the step lays and records from
 /// the real releases is `kernel::firmware`'s unit tests'. Technique: a
@@ -416,7 +416,7 @@ fn recipes_asked(config: &atomos_config::schema::Config) -> Vec<[u8; 32]> {
     asking.keys.into_inner().expect("the keys")
 }
 
-/// Requirement: every machine the acceptance tests build -- each pairwise
+/// Every machine the acceptance tests build -- each pairwise
 /// variant, each configuration of the CLI's tests, each machine of the
 /// fixture projects -- that lays firmware asks for the one firmware recipe
 /// the warming of the recipes makes from the example projects, whose
@@ -601,7 +601,7 @@ fn a_module_tree_whose_every_need_is_met_is_left_as_dpkg_unpacked_it() {
 
 #[test]
 fn a_list_of_modules_built_in_that_is_not_depmod_s_refuses_the_image() {
-    // Requirement: M15.71 -- modules.builtin read by the one reader, which
+    // M15.71 -- modules.builtin read by the one reader, which
     // refuses a line that is no module's place. Technique: boundary, a
     // list whose second line is a directory.
     let why = kernel_with(vec![
@@ -623,6 +623,7 @@ kernel/lib/
     );
 }
 
+/// Verifies: C-HARDENING-29, C-MINIMAL-2.
 #[test]
 fn a_module_that_needs_a_blocked_one_refuses_the_image_naming_both() {
     // dpkg left hfs out, as every image's filters say; a module that stayed
@@ -640,6 +641,7 @@ fn a_module_that_needs_a_blocked_one_refuses_the_image_naming_both() {
     );
 }
 
+/// Verifies: C-HARDENING-29.
 #[test]
 fn a_blocked_module_the_filter_did_not_keep_out_refuses_the_image() {
     // A kernel that names its files another way than the filter matches
@@ -659,6 +661,7 @@ fn a_blocked_module_the_filter_did_not_keep_out_refuses_the_image() {
     }
 }
 
+/// Verifies: C-HARDENING-29.
 #[test]
 fn a_kernel_with_a_blocked_module_built_in_refuses_the_image_naming_it() {
     // A module built into the kernel is never loaded, so the kernel's own

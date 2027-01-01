@@ -197,7 +197,7 @@ fn whole() -> Document {
 
 #[test]
 fn every_word_of_every_closed_enumeration_is_written_and_read_as_its_word() {
-    // Requirement: M4.242 -- CycloneDX's closed enumerations are written and
+    // M4.242 -- CycloneDX's closed enumerations are written and
     // read by one word each, and a word outside them refuses what holds it.
     // Technique: every value of each enumeration, and one word of none.
     // Oracle: CycloneDX 1.7's schema, `component.type`, `scope`,
@@ -252,7 +252,7 @@ fn every_word_of_every_closed_enumeration_is_written_and_read_as_its_word() {
 
 #[test]
 fn a_document_of_every_member_holds_to_cyclonedx_s_schema_and_reads_back() {
-    // Requirement: M4.242 -- every member the form writes is CycloneDX 1.7,
+    // M4.242 -- every member the form writes is CycloneDX 1.7,
     // and what it writes the same types read back. Technique: worked
     // example of every member. Oracle: CycloneDX 1.7's published schema;
     // the document written.
@@ -275,7 +275,7 @@ fn a_document_of_every_member_holds_to_cyclonedx_s_schema_and_reads_back() {
 
 #[test]
 fn a_document_is_written_in_one_form_and_the_same_one_is_the_same_bytes() {
-    // Requirement: M4.242 -- a document is written in one form, so that the
+    // M4.242 -- a document is written in one form, so that the
     // same document is the same bytes (an image's bill is reproducible with
     // the image). Technique: worked example. Oracle: RFC 8259's JSON, two
     // spaces of indentation and the members in CycloneDX's order, written
@@ -358,7 +358,7 @@ fn a_document_is_written_in_one_form_and_the_same_one_is_the_same_bytes() {
 
 #[test]
 fn a_member_only_written_is_passed_over_when_read() {
-    // Requirement: M4.242 -- a member the form does not read passes
+    // M4.242 -- a member the form does not read passes
     // (decision 0281, R2 as amended 2026-12-27: extensions pass); a member
     // atomos writes and never reads is passed over even where it is
     // malformed. Technique: partition -- each member only written,
@@ -405,7 +405,7 @@ const VULNERABILITY: &str = r#"{"id": "CVE-2024-6387""#;
 
 #[test]
 fn a_member_of_the_wrong_type_is_refused_saying_what_was_expected() {
-    // Requirement: M4.242 -- every member the form names is held to the
+    // M4.242 -- every member the form names is held to the
     // type CycloneDX's schema gives it, used or not (decision 0281, R2 as
     // amended 2026-12-27), and a refusal says what was expected in
     // CycloneDX's words, never by a type of the form's own. Technique:
@@ -491,7 +491,7 @@ fn a_member_of_the_wrong_type_is_refused_saying_what_was_expected() {
 
 #[test]
 fn a_member_cyclonedx_requires_left_out_is_refused_naming_it() {
-    // Requirement: M4.242 -- every member the form names is held to what
+    // M4.242 -- every member the form names is held to what
     // CycloneDX's schema requires of its presence, used or not (decision
     // 0281, R2 as amended 2026-12-27), and a refusal names the member.
     // Technique: partition -- each member required, left out; a lifecycle
@@ -594,7 +594,7 @@ proptest! {
     // check of the crate's tests: 64 documents reach every kind and scope.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Requirement: M4.242 -- every document the form writes is CycloneDX
+    /// M4.242 -- every document the form writes is CycloneDX
     /// 1.7 and reads back as written. Technique: property over generated
     /// documents of nested components. Oracle: CycloneDX 1.7's published
     /// schema; the document written.

@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn an_amount_held_against_a_cap_it_rounds_alike_is_said_in_bytes() {
-        // Requirement: §5d rule 55, a figure a person compares follows in
+        // §5d rule 55, a figure a person compares follows in
         // bytes. Technique: boundary values around a cap; oracle: the
         // exact counts.
         assert_eq!(

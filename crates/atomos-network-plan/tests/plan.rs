@@ -525,7 +525,7 @@ fn a_link_declared_twice_or_on_a_link_nothing_declares_is_refused() {
 
 #[test]
 fn a_card_is_known_by_its_identity_and_two_names_for_one_card_are_refused() {
-    // Requirement: decision 0338 item 4 (netcardevents' decision 1) -- the
+    // Decision 0338 item 4 (netcardevents' decision 1) -- the
     // plan says how the hardware knows each card, by its slot or its
     // permanent address, and refuses one card under two names. Technique:
     // round trip, then one breaker. Oracle: udev's and the settings'
@@ -633,7 +633,7 @@ fn bridge_refused(change: impl FnOnce(&mut bool, &mut Vlans, &mut Vec<Port>)) ->
 
 #[test]
 fn a_bridge_s_port_is_one_of_its_members_and_set_once() {
-    // Requirement: the reconciler writes each port of a bridge before it is
+    // The reconciler writes each port of a bridge before it is
     // up (research section 4.9, T3): a port the plan sets is a member of
     // that bridge, set once. Technique: partition (a member, a link of no
     // master, a link of another master, one undeclared, one twice);
@@ -676,7 +676,7 @@ fn a_bridge_s_port_is_one_of_its_members_and_set_once() {
 
 #[test]
 fn a_port_s_vlans_are_said_untagged_first_then_tagged_in_order() {
-    // Requirement: IEEE 802.1Q -- a port's VLANs are its one port VLAN id,
+    // IEEE 802.1Q -- a port's VLANs are its one port VLAN id,
     // untagged, and those it carries tagged; the reconciler's departures
     // say them so. Technique: partition (none, untagged alone, tagged
     // alone, both); oracle: the words of `Vlans`'s documentation.
@@ -695,7 +695,7 @@ fn a_port_s_vlans_are_said_untagged_first_then_tagged_in_order() {
 
 #[test]
 fn a_port_s_vlans_are_each_once_untagged_or_tagged_and_only_where_the_bridge_filters() {
-    // Requirement: IEEE 802.1Q -- a port has one port VLAN id, untagged,
+    // IEEE 802.1Q -- a port has one port VLAN id, untagged,
     // and carries each VLAN once, tagged or untagged; a bridge that does
     // not filter by VLAN keeps no table to write. Technique: partition and
     // boundary (no VLAN on a bridge without filtering, one VLAN on it);
@@ -767,7 +767,7 @@ fn a_port_s_vlans_are_each_once_untagged_or_tagged_and_only_where_the_bridge_fil
 
 #[test]
 fn a_port_learns_sources_as_locked_only_where_it_is_locked_and_learns() {
-    // Requirement: the kernel refuses `mab` on a port that is not locked or
+    // The kernel refuses `mab` on a port that is not locked or
     // does not learn (`br_setport`); the plan is refused before anything is
     // written. Technique: combinatorial over locked and learning with mab
     // on; oracle: the kernel's `br_setport`.

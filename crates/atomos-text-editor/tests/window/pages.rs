@@ -1129,7 +1129,7 @@ fn save_as_waits() {
     fresh_settings();
 }
 
-/// Requirement: M22.706: Save As and the save before closing ask first,
+/// M22.706: Save As and the save before closing ask first,
 /// as Save does, where the encoding cannot hold every character: Cancel
 /// writes nothing, and Save As keeps the encoding the text had. Technique:
 /// equivalence partitioning of the saves that ask. Oracle: the folder's

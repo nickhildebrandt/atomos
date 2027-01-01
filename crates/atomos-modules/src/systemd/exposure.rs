@@ -1853,7 +1853,7 @@ mod tests {
         ("IPAddressDeny=10.0.0.0/8\n", "IPAddressDeny", Some(10)),
     ];
 
-    /// Requirement: each check reads a unit as systemd 257's does, so that
+    /// Each check reads a unit as systemd 257's does, so that
     /// the ceiling is systemd's own score. Technique: equivalence
     /// partitioning, a value of each class every `assess_*` function of
     /// analyze-security.c tells apart, each check alone. Oracle: those
@@ -1875,7 +1875,7 @@ mod tests {
         }
     }
 
-    /// Requirement: what of `IPAddressAllow=` is the loopback's is read as
+    /// What of `IPAddressAllow=` is the loopback's is read as
     /// each of systemd's two readings reads it. Technique: equivalence
     /// partitioning -- the loopback's ranges, one address of it, and
     /// another's. Oracle: analyze-security.c at v257,
@@ -1909,7 +1909,7 @@ mod tests {
         }
     }
 
-    /// Requirement: `PrivateMounts` is read as each of systemd's two
+    /// `PrivateMounts` is read as each of systemd's two
     /// readings reads it, the running machine's for the ceiling and
     /// `--offline`'s for the build's oracle. Technique: decision table, the
     /// setting's three states against an implying setting or none. Oracle:
@@ -1941,7 +1941,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the exposure is systemd's sum of the checks it does not
+    /// The exposure is systemd's sum of the checks it does not
     /// pass over, each weighted, rounded up as `assess()` rounds it.
     /// Technique: boundary values -- every check at its worst, at its best,
     /// and the checks a root unit of a special boot phase passes over.
@@ -1987,7 +1987,7 @@ mod tests {
         assert!(dropped > at_best, "{dropped} {at_best}");
     }
 
-    /// Requirement: the ceiling is written as `systemd-analyze security`
+    /// The ceiling is written as `systemd-analyze security`
     /// prints a score, and read back as it was written. Technique: round
     /// trip over boundary values, and malformed values. Oracle: the score's
     /// printed form, `x.y` (analyze-security.c's `"%" PRIu64 ".%" PRIu64`).
@@ -2021,7 +2021,7 @@ mod tests {
         format!("{}\n", line.text())
     }
 
-    /// Requirement: every system call or group a unit of atomos's can name
+    /// Every system call or group a unit of atomos's can name
     /// in `SystemCallFilter=` is one the derivation reads the classes of,
     /// since a word it does not know would be read as holding none of the
     /// checks' groups. Technique: exhaustive, over every word the unit

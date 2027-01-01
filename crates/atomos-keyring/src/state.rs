@@ -252,7 +252,7 @@ mod tests {
         assert_eq!(FINDING, atomos_config::warnings::VAULT_NOT_OPENED.id);
     }
 
-    /// Requirement: Q-499, M7.34 and the coordinator's ruling of
+    /// Q-499, M7.34 and the coordinator's ruling of
     /// 2026-12-24 -- the vault counts as open exactly where the keyring
     /// made its socket that gives secrets; as shut by the machine's
     /// measured state exactly where the keyring left its mark of it and
@@ -280,7 +280,7 @@ mod tests {
         assert_eq!(gate(&give, &measured), Gate::Open);
     }
 
-    /// Requirement: the coordinator's ruling of 2026-12-24 -- one cause
+    /// The coordinator's ruling of 2026-12-24 -- one cause
     /// alone ends the vault's units without failing: the machine's measured
     /// state changed; every other is a failure. Technique: equivalence
     /// partitioning over every cause. Oracle: the ruling's list.
@@ -304,7 +304,7 @@ mod tests {
         );
     }
 
-    /// Requirement: Q-499 -- a loud alarm with the cause and the way back
+    /// Q-499 -- a loud alarm with the cause and the way back
     /// at every start, as the finding `vault-not-opened` (decision 0154);
     /// atomos Setup where nothing on the machine can open it (Q-484), the
     /// right passphrase where it was missing or wrong, the version before

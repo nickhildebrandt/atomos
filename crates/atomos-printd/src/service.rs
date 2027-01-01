@@ -2156,7 +2156,9 @@ mod tests {
         assert_eq!(cut.len(), 254);
     }
 
-    /// Verifies: M12.72 and 07-printraster's precondition (how a printer
+    /// Verifies: M12.72.
+    ///
+    /// And 07-printraster's precondition (how a printer
     /// stands is said to libcups's clients: its state, whether it takes
     /// jobs, CUPS's `printer-type`, and why where it cannot print).
     /// Technique: equivalence partitioning of the standings. Oracle: RFC
@@ -2291,10 +2293,12 @@ mod tests {
         }
     }
 
-    /// Verifies: M12.72, REQ-PRINT-123 (a job ends once: its document
+    /// Verifies: M12.72, REQ-PRINT-123.
+    ///
+    /// A job ends once: its document
     /// removed, its outcome said once; a job cancelled while its document
     /// was kept keeps none and is never queued; a document that cannot be
-    /// removed is said; a job not held for a doubt is never ended as one).
+    /// removed is said; a job not held for a doubt is never ended as one.
     /// Technique: state transition, and fault injection -- a
     /// directory where a document would be. Oracle: the spool, the job's
     /// state and the lines said.
@@ -2385,10 +2389,12 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: M12.72 (a job whose document is being kept is neither
+    /// Verifies: M12.72.
+    ///
+    /// A job whose document is being kept is neither
     /// aborted for its time nor ended by a cancel until the document is
     /// kept or refused: the room it holds is held until then; cancelled,
-    /// it then ends cancelled, its document removed). Technique: state
+    /// it then ends cancelled, its document removed. Technique: state
     /// transition, the cancel and the expiry made while the document is
     /// read. Oracle: the job's state at each step, the spool and the
     /// outcome lines.

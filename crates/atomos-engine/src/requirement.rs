@@ -89,7 +89,7 @@ fn upstream(debian: &str) -> &str {
 mod tests {
     use super::upstream;
 
-    /// Requirement: a Debian version is compared by what its project
+    /// A Debian version is compared by what its project
     /// released, so that an epoch never meets a requirement by itself.
     /// Technique: equivalence partitioning of the version's form. Oracle:
     /// Debian Policy 5.6.12, "Version".

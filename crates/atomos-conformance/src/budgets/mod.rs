@@ -1614,6 +1614,7 @@ mod tests {
     /// Example and partition over each column, one wrong at a time.
     /// Oracle: the table's form (decision 0279 section 4, rule 45's
     /// classes): each refusal names its line and its fault.
+    ///
     /// Verifies: C-BUDGETS-1
     #[test]
     fn a_row_is_read_as_its_columns_say_and_one_out_of_form_is_refused_by_its_fault() {
@@ -1721,6 +1722,7 @@ mod tests {
     /// says which unit and which bound each class admits. Oracle: rule 45,
     /// a gate counts what the code controls, and decision 0279's table of
     /// the four classes.
+    ///
     /// Verifies: STD-PERF-03
     #[test]
     fn each_class_admits_the_units_and_bounds_rule_45_gives_it() {
@@ -1790,6 +1792,7 @@ mod tests {
     /// Boundary values of a written number: no digits, a point at an end,
     /// three places and four, the largest a `u64` of thousandths holds.
     /// Oracle: the decimal's own value, in thousandths.
+    ///
     /// Verifies: C-BUDGETS-1
     #[test]
     fn a_number_is_read_in_thousandths_and_said_as_written() {
@@ -1830,6 +1833,7 @@ mod tests {
     /// measures.
     /// Oracle: the scope's form, `test:<crate>/<target>/<test>`, the target
     /// as cargo names it.
+    ///
     /// Verifies: C-BUDGETS-3
     #[test]
     fn an_absolute_budget_s_scope_names_its_test_by_crate_target_and_name() {
@@ -1898,6 +1902,7 @@ mod tests {
         /// bound, or a fixed one the level, a change no order compares, is
         /// looser either way.
         /// Oracle: what a bound admits, the set of values it lets pass.
+        ///
         /// Verifies: C-BUDGETS-2
         #[test]
         fn a_bound_is_looser_exactly_where_it_admits_more(a in 0_u64..1_000_000, b in 0_u64..1_000_000) {
@@ -1943,6 +1948,7 @@ mod tests {
     /// tightened, loosened with the base's reason, loosened with its own.
     /// Oracle: decision 0279 section 4, a count loosens with the reason
     /// the change cites.
+    ///
     /// Verifies: C-BUDGETS-2
     #[test]
     fn a_count_loosens_only_with_the_reason_the_change_cites() {
@@ -2007,6 +2013,7 @@ mod tests {
     /// cpu gate, a stage's count, an exponent and a count held to nought.
     /// Oracle: a count follows from a configuration only where there is
     /// one, and an invariant or a growth is atomos's own.
+    ///
     /// Verifies: C-BUDGETS-1
     #[test]
     fn only_a_count_of_what_has_a_configuration_follows_from_it() {
@@ -2057,6 +2064,7 @@ mod tests {
     /// State transition of a new row: added with a shift it accepts for a
     /// release, with and without the owner's grant. Oracle: C-BUDGETS-2 --
     /// a row the base has not still takes the grant for its acceptance.
+    ///
     /// Verifies: C-BUDGETS-2
     #[test]
     fn a_new_row_s_acceptance_takes_the_owner_s_grant() {
@@ -2090,6 +2098,7 @@ mod tests {
     /// shift; and a row short of columns, a bound not of its class, a
     /// figure column. Oracle: C-BUDGETS-1 names each fault and nothing
     /// passes unread.
+    ///
     /// Verifies: C-BUDGETS-1
     #[test]
     fn a_tree_the_rows_cannot_be_held_to_is_said_by_its_fault() {
@@ -2184,6 +2193,7 @@ mod tests {
     /// change: kept, raised, moved to another release, taken on by a row
     /// that was a measurement. Oracle: C-BUDGETS-2, an acceptance anew is
     /// justified as a looser bound is; a measurement made a gate tightens.
+    ///
     /// Verifies: C-BUDGETS-2
     #[test]
     fn a_shift_accepted_anew_takes_its_justification_and_one_kept_none() {

@@ -816,7 +816,7 @@ fn a_sound_server_refused_at_no_screen_is_granted_once_its_person_comes_to_it() 
 
 #[test]
 fn a_service_whose_records_cannot_be_watched_ends_before_it_takes_its_name() {
-    // Requirement: the service judges an ask kept again only as logind
+    // The service judges an ask kept again only as logind
     // saves a record, told by inotify(7); where the directory of the
     // records cannot be watched it ends, said, before it takes its name,
     // rather than keep asks it would never judge again. Technique: error
@@ -954,7 +954,7 @@ fn an_ask_past_the_bound_of_asks_kept_is_refused_and_not_kept() {
 
 #[test]
 fn a_service_whose_records_directory_goes_ends_said() {
-    // Requirement: a directory of logind's records gone takes its watch
+    // A directory of logind's records gone takes its watch
     // with it, and the service, which could judge no ask kept again, ends
     // with its error rather than serve on. Technique: error guessing.
     // Oracle: the service's error.

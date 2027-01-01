@@ -104,7 +104,7 @@ fn catching(text: &str) -> Option<&'static str> {
     CATCHING.into_iter().find(|word| text.contains(word))
 }
 
-/// Requirement: the scan below finds each way this workspace handles a
+/// The scan below finds each way this workspace handles a
 /// signal, and no D-Bus signal. Technique: equivalence partitioning over
 /// the ways -- the event loop's source, the serving loop's stop, the noted
 /// signals, a blocked mask, libc's handler, tokio's signal -- and the
@@ -168,7 +168,9 @@ fn sources(directory: &std::path::Path, found: &mut Vec<(std::path::PathBuf, Str
     }
 }
 
-/// Verifies: REQ-VAULT-367. Requirement: decision 0152 §7 as amended
+/// Verifies: REQ-VAULT-367.
+///
+/// Decision 0152 §7 as amended
 /// 2026-12-29 -- the keyring's failure starts the fallback rather than
 /// stopping the machine, as the early unit that holds the unlock key for
 /// it, stopped with it (`BindsTo=`), ends inactive, never failed, so that

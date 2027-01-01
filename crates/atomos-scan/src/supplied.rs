@@ -722,7 +722,7 @@ mod tests {
 
     #[test]
     fn a_copy_is_a_subject_by_the_documents_its_bill_refers_to() {
-        // Requirement: the step finds each copy of an image's bill that
+        // The step finds each copy of an image's bill that
         // refers to its supplier's documents, by its place and the SHA-256
         // of its bytes -- its own or its files' -- and each document by its
         // type and SHA-256; a reference of another type, with no SHA-256 or
@@ -867,7 +867,7 @@ mod tests {
 
     #[test]
     fn what_a_supplier_declares_joins_the_step() {
-        // Requirement: a supplier's crate of `crates.io` enters the
+        // A supplier's crate of `crates.io` enters the
         // inventory declared by its copy's document, carried by nothing
         // atomos measured; a Debian package is passed over and
         // said; what no feed can be held to is said of the document that
@@ -954,7 +954,7 @@ mod tests {
 
     #[test]
     fn a_crate_two_copies_declare_is_one_declared_by_both() {
-        // Requirement: a crate is scanned once, declared by every copy whose
+        // A crate is scanned once, declared by every copy whose
         // supplier declares it, each by its document (decision 0281, R7;
         // roadmap M4.105). Technique: two copies of the program at two
         // places, each referring to the same bill. Oracle: the fixtures'
@@ -978,7 +978,7 @@ mod tests {
 
     #[test]
     fn what_a_supplier_states_is_held_to_the_nodes_it_names() {
-        // Requirement: each statement is held to the nodes it names --
+        // Each statement is held to the nodes it names --
         // the copy, or the crates of the inventory's among them --
         // attributed as declared and with its document's integrity
         // (decision 0281, R4; roadmap M4.105). Technique: one statement of
@@ -1040,7 +1040,7 @@ mod tests {
 
     #[test]
     fn a_statement_is_said_beside_the_finding_it_speaks_of_and_lowers_none() {
-        // Requirement: a statement is said beside a finding on a crate its
+        // A statement is said beside a finding on a crate its
         // copy's supplier declares, about the finding's identifier or an
         // alias the feeds give it, for that crate or the whole copy; never
         // beside another -- nor beside one atomos measured alone in a
@@ -1126,7 +1126,7 @@ mod tests {
 
     #[test]
     fn a_statement_is_said_with_the_integrity_its_document_has() {
-        // Requirement: whether a document is bound to the copy's bytes is
+        // Whether a document is bound to the copy's bytes is
         // said beside each statement of it as it is -- a document of other
         // bytes, which the check and the build refuse, never as one of none
         // (decision 0281, R3). Technique: decision table of what the bill

@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn the_voter_is_taken_where_more_than_half_of_the_voters_answer_without_it() {
-        // Requirement: decision 0148, amended 2026-12-26 -- a voter is
+        // Decision 0148, amended 2026-12-26 -- a voter is
         // taken only while the others keep the quorum. Technique: the
         // brief's table, voters 1, 2, 3 and 5 with 0, 1 and 2 of the others
         // away, as many as there are. Oracle: etcd's quorum, more than half
@@ -380,7 +380,7 @@ mod tests {
 
     #[test]
     fn it_waits_for_the_others_to_keep_the_quorum_and_fails_saying_how_many_answered() {
-        // Requirement: decision 0148, amended 2026-12-26 -- without a
+        // Decision 0148, amended 2026-12-26 -- without a
         // quorum among the others it does not take: it waits, bounded, and
         // fails naming how many of how many voters answered; it never
         // passes by skipping. Technique: state transitions over the looks

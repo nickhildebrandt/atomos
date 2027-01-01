@@ -295,7 +295,7 @@ fn an_instance_whose_resource_path_is_no_path_is_passed_over() {
     assert_eq!(kept[0].resource, "ipp/print-1~x:y@z;a=b/%2e%2e%2e/a%20b");
 }
 
-/// Requirement: a printer is reached at the address `atomos-mdns` admits
+/// A printer is reached at the address `atomos-mdns` admits
 /// -- the local network's, never this machine's own, IPv4 first, never an
 /// IPv6 link-local one (roadmap M12.75). Technique: partitions of one
 /// device's addresses -- public, the machine's own loopback, IPv6
@@ -323,7 +323,7 @@ fn of_a_printer_s_addresses_the_private_ipv4_one_is_reached() {
     assert_eq!(printers[0].uri(), "ipps://192.168.1.25:631/ipp/print");
 }
 
-/// Requirement: a printer advertised at no admitted address is not listed
+/// A printer advertised at no admitted address is not listed
 /// (roadmap M12.75). Technique: partition -- a device whose every address
 /// is public, the machine's own or IPv6 link-local. Oracle: M12.75's rule.
 #[test]

@@ -967,7 +967,7 @@ fn places_declared(build: &Build, inputs: &Inputs) -> Result<(), Contradiction> 
 mod tests {
     use super::Contradiction;
 
-    /// Requirement: the refusal of a directory where the build installs
+    /// The refusal of a directory where the build installs
     /// nothing itself is named for what it is, whichever build -- cargo or
     /// Go -- it is of (k3srecipe review, finding 8). Technique: the
     /// variant's name and its sentence. Oracle: the review's finding.

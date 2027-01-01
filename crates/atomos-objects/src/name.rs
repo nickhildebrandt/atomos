@@ -1495,7 +1495,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a recipe's name and version are read by one test each,
+    /// A recipe's name and version are read by one test each,
     /// the recipe format's and the composition's alike, so that the
     /// composition spells every recipe the line can hold (the coordinator's
     /// ruling of 2026-12-29 on the review of recipeaccounts, 1 (a)).

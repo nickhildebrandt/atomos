@@ -219,7 +219,7 @@ mod tests {
 
     #[test]
     fn a_unit_s_last_words_are_its_lines_of_the_boot_each_said_once() {
-        // Requirement: the coordinator's choice A of 2027-01-01 -- the
+        // The coordinator's choice A of 2027-01-01 -- the
         // wait's last words in the report. Technique: equivalence
         // partitioning over the entries a unit's lines are among -- its
         // own and another unit's, received before the moment asked and

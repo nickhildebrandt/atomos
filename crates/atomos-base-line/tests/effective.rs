@@ -72,7 +72,7 @@ fn differences(refused: Result<Effective, Refused>) -> Vec<String> {
     }
 }
 
-/// Requirement: OpenSSL's build took every switch its recipe asks -- what
+/// OpenSSL's build took every switch its recipe asks -- what
 /// it leaves out and what it keeps on purpose: TLS 1.0 and 1.1 (decision
 /// 0261), MD4, DES and the legacy provider (D-20261223-0556-2), RC4
 /// (D-20261223-0640), the thread pool Argon2id's lanes run on (roadmap
@@ -282,7 +282,7 @@ fn a_util_linux_build_that_took_a_switch_otherwise_is_refused_by_it() {
     }
 }
 
-/// Requirement: kbd's build took every switch its recipe asks -- no
+/// Kbd's build took every switch its recipe asks -- no
 /// compressed data and no library to read it, no vlock, no XKB conversion,
 /// no tests built (D-20261225-0414-8), translations kept (roadmap M24.19,
 /// D-20261220-2110) -- and a build that
@@ -365,7 +365,7 @@ fn kbd_s_config_log_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: GNU Readline's configure took every switch its recipe asks
+/// GNU Readline's configure took every switch its recipe asks
 /// -- the line's ncurses as the terminal library, libtinfow named to the
 /// shared libraries, no static archives -- each held by the output variable
 /// it names, and a build that took another terminal library, or installed
@@ -436,7 +436,7 @@ fn readline_s_config_log_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: file's configure, asked for libmagic alone, took every switch
+/// File's configure, asked for libmagic alone, took every switch
 /// its recipe asks -- no decompressing library, neither seccomp nor Landlock
 /// -- each held by the definition it names being absent, and a build that
 /// found any of them on its host is refused, by the switch that asked it
@@ -512,7 +512,7 @@ fn libmagic_s_config_log_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: glibc's one configure took every switch its recipe asks,
+/// Glibc's one configure took every switch its recipe asks,
 /// each held by the definition or the output variable it names, with the
 /// text config.log records of it -- and a switch the build ignored fails
 /// (the review of gnupart, finding 5). Technique: integration over the
@@ -845,7 +845,7 @@ fn ncurses_s_dickey_log_holds_its_switches_and_its_script_takes_them() {
     );
 }
 
-/// Requirement: a configure or meson run-check whose program the loader
+/// A configure or meson run-check whose program the loader
 /// refused -- a library it loads laid `noexec`, as a `link` input is laid
 /// -- fails, naming the check, its status and the library, so that the
 /// input is made `run`; the same check with its library runnable passes
@@ -884,7 +884,7 @@ fn a_run_check_against_a_library_laid_noexec_is_refused() {
     );
 }
 
-/// Requirement: systemd's build took every switch its recipe asks -- what
+/// Systemd's build took every switch its recipe asks -- what
 /// it keeps on purpose (polkit for logind's console switch, decision 0293;
 /// the BPF framework that makes the walls hold, archreview-r29; `SELinux`,
 /// whose policy PID 1 loads before any unit, D-20261229-2247; `AppArmor`,
@@ -971,7 +971,7 @@ fn systemd_s_record_holds_every_switch_and_no_option_is_the_build_host_s() {
     assert_eq!(host, Vec::<&str>::new());
 }
 
-/// Requirement: Mesa's build took every switch its recipe asks -- the
+/// Mesa's build took every switch its recipe asks -- the
 /// drivers of the hardware atomos supports for Wayland alone
 /// (D-20261223-0556, D-20261227-1051, Q-301), no LLVM and no software rasteriser
 /// (D-20261226-1715-2), the internal shaders by the mesa-clc recipe's tools
@@ -1085,7 +1085,7 @@ fn asserting(options: &[atomos_json::Value]) -> Option<bool> {
     Some(!(ndebug == "true" || (buildtype == "release" && ndebug == "if-release")))
 }
 
-/// Requirement: under `-Dauto_features=disabled`, which every meson plan
+/// Under `-Dauto_features=disabled`, which every meson plan
 /// sets and holds, no `auto` feature is decided by the build host: a
 /// feature no switch names stays `auto` in the record, and the build
 /// disables it; a switch that enables one is held to the record (brief
@@ -1146,7 +1146,7 @@ fn a_meson_record_holds_the_switches_and_no_auto_feature_is_the_host_s() {
     );
 }
 
-/// Requirement: a `CMake` build's cache holds every switch with its value,
+/// A `CMake` build's cache holds every switch with its value,
 /// a variable the project never declared is no option of it -- held only
 /// as a `variable`, as given --, and an option
 /// the project hid because its dependency is unmet is not taken (brief
@@ -1223,7 +1223,7 @@ fn a_cmake_cache_holds_the_switches_the_project_declares() {
     );
 }
 
-/// Requirement: a cargo build's root takes the features its recipe asks
+/// A cargo build's root takes the features its recipe asks
 /// (brief recipeeffective, item 2: "the resolved features"). Technique:
 /// integration over what `cargo tree` printed of zlib-rs 0.6.10's
 /// `libz-rs-sys-cdylib` with the plan's features, on a build VM. Oracle:
@@ -1249,7 +1249,7 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
     );
 }
 
-/// Requirement: the line's kernel took every switch its recipe asks on the
+/// The line's kernel took every switch its recipe asks on the
 /// fragments it starts from -- every symbol after `make olddefconfig`
 /// with the value asked, none dropped by a dependency or kept by a
 /// `select` (brief kernelline: "config golden"; archreview-r30 item 1) --
@@ -1462,7 +1462,7 @@ fn a_test_image_starts_selinux_in_the_place_of_apparmor_in_the_line_s_order() {
     );
 }
 
-/// Requirement: k3s's program was built with every switch its recipe asks
+/// K3s's program was built with every switch its recipe asks
 /// -- cgo on, each build tag, each `-X` value its own build script gives
 /// (brief k3srecipe, point 2) -- and its record says so; a tag the
 /// recipe asks that the build did not take is refused by name. Technique:
@@ -1505,7 +1505,7 @@ fn k3s_s_record_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: Chromium's build took every switch its recipe asks, the
+/// Chromium's build took every switch its recipe asks, the
 /// plan's official configuration and executor, and what that
 /// configuration implies -- CFI, `ThinLTO`, PGO, `MiraclePtr` -- and its
 /// record says so; it keeps only what is asked, GN's other arguments being
@@ -1548,7 +1548,7 @@ fn chromium_s_record_holds_every_switch_its_recipe_asks() {
     );
 }
 
-/// Requirement: a string k3s's link sets that is a module's version, or the
+/// A string k3s's link sets that is a module's version, or the
 /// module that replaces it, is the module the build took -- so that a bump
 /// of the pin whose `go.mod` moves containerd fails where the recipe's
 /// string was left behind, though the link set it as asked (k3srecipe
@@ -1611,7 +1611,7 @@ fn a_module_s_version_the_link_sets_is_the_one_the_build_took() {
     );
 }
 
-/// Requirement: every string a Go build's link sets names a variable of
+/// Every string a Go build's link sets names a variable of
 /// its program, and one that names none -- which Go's linker ignores
 /// without a word, and Go's record still shows as given -- fails the
 /// build naming it (brief k3srecipe, point 2; self-review: eight of k3s's
@@ -1652,7 +1652,7 @@ fn a_string_the_link_sets_to_no_variable_is_refused() {
     );
 }
 
-/// Requirement: a kernel symbol the recipe asks that `make olddefconfig`
+/// A kernel symbol the recipe asks that `make olddefconfig`
 /// left unset -- `CONFIG_DEBUG_INFO_BTF=y` without its dependencies, the
 /// case archreview-r29 found by hand -- fails the build naming it, its
 /// requested and its effective value (brief recipeeffective, test 1).
@@ -1683,7 +1683,7 @@ fn a_kernel_symbol_olddefconfig_dropped_is_refused_as_merge_config_refuses_it() 
     assert!(effective.entries.len() > 500, "{}", effective.entries.len());
 }
 
-/// Requirement: the system's `openssl.cnf`, which OpenSSL's install lays in
+/// The system's `openssl.cnf`, which OpenSSL's install lays in
 /// every image that carries OpenSSL, activates no provider: the legacy
 /// provider is loaded only by the programs the rulings name, each in a
 /// library context of its own (D-20261223-0556-2; the coordinator's
@@ -1776,7 +1776,7 @@ fn the_system_s_openssl_cnf_activates_no_provider() {
     );
 }
 
-/// Requirement: FFmpeg's three builds took every switch their recipes ask,
+/// FFmpeg's three builds took every switch their recipes ask,
 /// their whole component set, their licence and the compilers the plan
 /// gives them among them, and a build that took a component its list does
 /// not name (one of libavdevice's among them), another licence, another
@@ -1892,7 +1892,7 @@ fn ffmpeg_s_records_hold_every_switch_its_components_and_its_licence() {
     );
 }
 
-/// Requirement: the corpus's 10-bit Kvazaar is given `KVZ_BIT_DEPTH=10`
+/// The corpus's 10-bit Kvazaar is given `KVZ_BIT_DEPTH=10`
 /// in `CPPFLAGS` by its plan, and its build took it -- with its archive
 /// alone and its program named apart -- as its recipe asks, and a build
 /// that took no such definition is refused naming it (the coordinator's
@@ -1943,7 +1943,7 @@ fn the_ten_bit_kvazaar_s_log_holds_its_definition_its_archive_and_its_program_s_
     );
 }
 
-/// Requirement: libvpx's build took every switch its recipe asks -- the
+/// Libvpx's build took every switch its recipe asks -- the
 /// VP9 encoder alone, with high bit depth (D-20261222-2339; decision
 /// 0399) -- and its examples, tools and documents, which its header does
 /// not record, are held to the targets its make fragment builds.
@@ -1984,7 +1984,7 @@ fn libvpx_s_record_holds_every_switch_and_builds_its_library_alone() {
     );
 }
 
-/// Requirement: every record is read as its own format, and the fuzz
+/// Every record is read as its own format, and the fuzz
 /// targets start from these real records (CONTRIBUTING section 7: a fuzz
 /// target for every parser). Technique: the corpus held to the fixtures,
 /// blessed with `ATOMOS_BLESS=1`. Oracle: the fixtures.

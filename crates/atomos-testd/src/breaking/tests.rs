@@ -85,7 +85,7 @@ fn each_line_of_the_breaking_run_says_how_the_claim_came_out_why_and_when() {
     }
 }
 
-/// Requirement: REQ-TEST-894 -- a breaking run's line that came out as
+/// REQ-TEST-894 -- a breaking run's line that came out as
 /// it should not says first what the machine's host took, as a failed
 /// answer does; one that came out as it should says nothing of it.
 /// Technique: partition by how the claim came out. Oracle: the
@@ -823,7 +823,7 @@ fn the_breakers_file_is_read_as_the_document_writes_it() {
 
 #[test]
 fn a_refusing_and_a_peer_removed_breaker_are_read_with_the_outcome_their_fault_makes() {
-    // Requirement: M3.226 -- the outcome after the scripts, before what
+    // M3.226 -- the outcome after the scripts, before what
     // a refusing breaker provokes, and last on a peer's removal.
     // Technique: specification-based, the lines as the build writes
     // them. Oracle: docs/boot/testd.md's breakers file.
@@ -866,7 +866,7 @@ fn a_refusing_and_a_peer_removed_breaker_are_read_with_the_outcome_their_fault_m
 
 #[test]
 fn a_breaker_that_takes_the_voter_breaks_only_while_the_others_keep_the_quorum() {
-    // Requirement: decision 0148, amended 2026-12-26 -- the same
+    // Decision 0148, amended 2026-12-26 -- the same
     // declaration for a breaker that stops k3s as for a claim: it
     // breaks only once the others keep the quorum, and where they do
     // not it is a breaker that could not break, said with why -- never
@@ -1317,7 +1317,7 @@ fn a_key_or_a_log_where_none_may_be_is_planted_and_taken_away() {
     assert_eq!(std::fs::read_dir(at).expect("the directory").count(), 0);
 }
 
-/// Requirement: docs/boot/testd.md, the breaking run -- a claim with
+/// Docs/boot/testd.md, the breaking run -- a claim with
 /// no breaker is said as such, and a breaker after which the claim is
 /// another's or fails is a breaker that is wrong. Technique:
 /// equivalence partitioning over what the claim answers once mended and
@@ -1491,7 +1491,7 @@ fn planted(kind: &str) -> Vec<Outcome> {
         .collect()
 }
 
-/// Requirement: M3.226 -- every claim's outcome filled in from what
+/// M3.226 -- every claim's outcome filled in from what
 /// its fault does. Technique: specification-based, each row of the
 /// table. Oracle: the specification's third column, the outcome's word,
 /// against the outcome the daemon plants with each kind of the row.
@@ -1812,7 +1812,7 @@ fn a_breaker_that_fails_partway_is_mended_all_the_same_and_says_so() {
     assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
 }
 
-// Requirement: the unowned socket a breaker of `sockets-attributed`
+// The unowned socket a breaker of `sockets-attributed`
 // makes is at a port no tunnel of the claim's is at, so that the rule
 // of a tunnel's port never counts it as that interface's and the claim
 // fails as it must (roadmap M3.170; the review's finding 4).
@@ -1841,7 +1841,7 @@ fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
     assert!(by_its_kind("sockets-attributed", &["wireguard/vpn"]).is_err());
 }
 
-// Requirement: the claims of the machine's sockets are broken by the
+// The claims of the machine's sockets are broken by the
 // daemon's own commands, each a program and its words, no shell, and
 // mended as far as a breaker went where one fails (Q-230; roadmap
 // M3.170). Technique: partition (each kind's plan). Oracle: the plans'
@@ -1910,7 +1910,7 @@ fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
     );
 }
 
-// Requirement: as above, a breaker's commands are run, each a program and
+// As above, a breaker's commands are run, each a program and
 // its words, no shell, and mended as far as they went where one fails
 // (Q-230; roadmap M3.170). Technique: partition (a breaker that works,
 // one that fails partway, one that cannot be run). Oracle: the commands'
@@ -2070,7 +2070,7 @@ fn a_zone_is_broken_to_another_s_offset_and_a_path_not_there_is_not_broken() {
     assert!(!missing.exists(), "nothing was made");
 }
 
-/// Requirement: M3.226 -- a claim broken counts only where it
+/// M3.226 -- a claim broken counts only where it
 /// failed as the fault its breaker planted makes it fail. Technique:
 /// decision table over the planted outcome and the answer while broken:
 /// every pair of the four outcomes, held, and asked elsewhere. Oracle:
@@ -2181,7 +2181,7 @@ fn a_silence_beside_a_fault_that_changes_an_answer_proves_nothing() {
     assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
 }
 
-/// Requirement: M3.226 -- each way a claim comes out of being broken
+/// M3.226 -- each way a claim comes out of being broken
 /// is said by its own word, as `atomos test` reads it. Technique:
 /// every variant. Oracle: docs/boot/testd.md, "Breaking what it asked".
 #[test]
@@ -2197,7 +2197,7 @@ fn each_way_out_of_breaking_is_said_by_its_word() {
     }
 }
 
-/// Requirement: M3.226 -- a failure of another kind while broken is no
+/// M3.226 -- a failure of another kind while broken is no
 /// answer to the fault yet: the claim is asked again within the
 /// breaking's patience, and shown where it then fails as planted.
 /// Technique: a stand-in asker silent at the first question while

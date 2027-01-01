@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn a_run_that_said_nothing_is_told_from_one_that_removed_nothing() {
-        // Requirement: a keep's verdict names what the run said (the red
+        // A keep's verdict names what the run said (the red
         // of round 10, 2026-12-29): nothing, no judgement, a judgement and
         // no removal, or its removals. Technique: partition -- no entry,
         // entries without a judgement of the running boot, each of the two

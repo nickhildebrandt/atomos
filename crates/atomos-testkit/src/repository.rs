@@ -171,7 +171,7 @@ mod tests {
         }
     }
 
-    /// Requirement: `git init`'s own words are taken as it takes them, a
+    /// `git init`'s own words are taken as it takes them, a
     /// bare repository's configuration given the same settings. Technique:
     /// example, an initial branch and a bare repository. Oracle: where Git
     /// says the branch and the repository's kind are, and its
@@ -203,7 +203,7 @@ mod tests {
     /// directory it makes its repository in.
     const INNER: &str = "ATOMOS_TESTKIT_REPOSITORY_INNER";
 
-    /// Requirement: a test run inside another repository -- by a Git hook,
+    /// A test run inside another repository -- by a Git hook,
     /// which gives it `GIT_DIR` -- makes its repository where it says, and
     /// touches the other one not. Technique: fault injection, `GIT_DIR`
     /// naming another repository in the environment of this test's own

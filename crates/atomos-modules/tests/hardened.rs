@@ -48,7 +48,9 @@ networks:
 /// The unit of the network's Kea, atomos's own.
 const DHCP_UNIT: &str = "/etc/systemd/system/atomos-kea@private.service";
 
-/// Verifies: REQ-MODULE-148. Requirement: Unbound's unit is held to an
+/// Verifies: REQ-MODULE-148.
+///
+/// Unbound's unit is held to an
 /// exposure of 1.9 at most -- the bound its record holds it to, which the
 /// unit started as root (2.0) would cross: the ceiling the unit says,
 /// which the unit builder derives from its walls, and which the running
@@ -70,7 +72,7 @@ fn the_resolver_s_unit_says_a_ceiling_of_1_9_at_most() {
     );
 }
 
-/// Requirement: the resolver runs as its own account from its first
+/// The resolver runs as its own account from its first
 /// instruction, under the baseline, with binding port 53 and nothing more,
 /// and is reloaded through its own control program (Q-091, the owner,
 /// 2026-12-23 07:20). Technique: equivalence partitioning over what a unit
@@ -271,7 +273,7 @@ fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, 
     (out.status.success(), score, said)
 }
 
-/// Requirement: STD-SEC-32 (Q-091) -- each daemon of a package's atomos
+/// STD-SEC-32 (Q-091) -- each daemon of a package's atomos
 /// hardens scores at the ceiling its walls derive: Debian's unit and the
 /// drop-in over it, as the build writes the drop-in where the package's
 /// unit is unpacked, and Debian's unit alone above it, so that a drop-in
@@ -731,7 +733,7 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
     }
 }
 
-/// Requirement: a daemon runs as an account of its own, told it and
+/// A daemon runs as an account of its own, told it and
 /// handed the capabilities its hardening keeps in the drop-in its ceiling
 /// is derived from (decision 0243, point 9), or as root for one of the
 /// closed list's cases of a package's daemon, said in the drop-in, whose
@@ -844,7 +846,7 @@ fn a_daemon_runs_as_its_account_or_as_root_for_a_case_that_argues_its_sockets() 
     }
 }
 
-/// Requirement: what a daemon cannot run as is refused, naming why: a name
+/// What a daemon cannot run as is refused, naming why: a name
 /// no account of its own takes -- `root` among them, which is a case --, a
 /// case of a unit atomos writes, and a case that does not argue a socket the
 /// daemon may open (section 12b). Technique: equivalence partitioning over
@@ -969,7 +971,7 @@ fn accounts_beside_the_machine_s(at: &std::path::Path, account: &str) {
     .expect("its mode");
 }
 
-/// Requirement: the units that drive the resolver reach its control socket
+/// The units that drive the resolver reach its control socket
 /// as members of its group, and nobody else does, however often it is
 /// reloaded -- with Unbound run as its unit says: its own account from its
 /// first instruction, its capabilities, no new privileges, its address
@@ -1107,7 +1109,7 @@ fn reload_laid(at: &std::path::Path, reload: &str) {
     std::fs::copy(&built, &laid).expect("the program laid");
 }
 
-/// Requirement: the resolver's unit is one systemd reads whole -- every
+/// The resolver's unit is one systemd reads whole -- every
 /// directive known, every value read, its programs there (§7). Technique:
 /// the one shape it has -- the same unit over TLS and in the clear, since
 /// the TLS its OpenSSL speaks is the machine's file's and no unit's -- of a
@@ -1153,7 +1155,7 @@ fn systemd_verifies_the_resolver_s_unit() {
     );
 }
 
-/// Requirement: the resolver's service of DNS over TLS (Q-634) is one
+/// The resolver's service of DNS over TLS (Q-634) is one
 /// systemd reads whole, its socket beside it, and scores at the ceiling the
 /// unit says, which its walls derive, and it never makes
 /// the resolver wait for the keyring (decision 0152 §7). Technique: the

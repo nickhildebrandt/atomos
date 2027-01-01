@@ -206,7 +206,7 @@ mod tests {
         assert_eq!(Failing::read("no connection is made: timed out"), None);
     }
 
-    /// Requirement: M3.226 -- a program that failed is answered as its
+    /// M3.226 -- a program that failed is answered as its
     /// line says it failed, and with what it said where it said no such
     /// line. Technique: partition -- a line of how, and none. Oracle: the
     /// line's form, [`Failing::written`].

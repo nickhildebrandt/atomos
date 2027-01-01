@@ -2638,7 +2638,7 @@ const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";
 /// writer of an app's unit wrote it, its `\x2d` whole.
 #[test]
 fn the_compositor_s_cost_names_the_cold_start_or_the_warm_one_started_again() {
-    // Requirement: the compositor's cost is said of the boot's first,
+    // The compositor's cost is said of the boot's first,
     // cold compositor as measurement 0187 records it, or named as a warm
     // one where a claim at boot started the session again (review of
     // desktopafterclaims, finding 4). Technique: equivalence classes --

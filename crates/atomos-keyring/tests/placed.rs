@@ -63,7 +63,9 @@ fn kept_before(at: &Path, vault: &Vault) {
         .expect("kept");
 }
 
-/// Verifies: D-20261230-0055, D-20261225-0413-3. Requirement: the
+/// Verifies: D-20261230-0055, D-20261225-0413-3.
+///
+/// The
 /// coordinator's K3 of 2026-12-30 -- a device vault a pool keeps holds,
 /// gives, keeps and marks nothing until it is placed; placed, it is opened
 /// where it is then: on its pool, opened where its file is there and left
@@ -208,7 +210,9 @@ fn serving(
     (socket, told, kept, standing)
 }
 
-/// Verifies: D-20261230-0055, REQ-VAULT-345. Requirement: the coordinator's
+/// Verifies: D-20261230-0055, REQ-VAULT-345.
+///
+/// The coordinator's
 /// K3 of 2026-12-30 with decisions-r36 R36-2 -- the device vault is placed
 /// at the first question of the start's two units, each ordered after the
 /// job of its mount, and of no other: where the pool did not appear -- its
@@ -310,7 +314,9 @@ fn the_start_s_units_place_the_device_vault_and_a_pool_not_there_makes_no_host_k
     );
 }
 
-/// Verifies: decision 0128 F11. Requirement: the coordinator's K3 of
+/// Verifies: decision 0128 F11.
+///
+/// The coordinator's K3 of
 /// 2026-12-30 -- where a pair member was issued no certificate as the
 /// keyring started, and the device vault that keeps the one before is not
 /// placed yet, the watch starts with the keyring, so that the certificate
@@ -332,7 +338,9 @@ fn a_member_unissued_before_the_device_vault_is_placed_is_watched_from_the_start
     assert!(!issue::watched_from_the_start(&issued, true, &[]));
 }
 
-/// Verifies: D-20261225-0413-3, REQ-VAULT-344. Requirement: the
+/// Verifies: D-20261225-0413-3, REQ-VAULT-344.
+///
+/// The
 /// coordinator's ruling of 2026-12-29 -- a device vault refused for a
 /// cause of its own is never taken for lost: where the record's unit,
 /// its record holding the device vault made, places it off its pool, or
@@ -377,7 +385,9 @@ fn a_device_vault_refused_as_it_is_placed_is_never_answered_lost() {
     }
 }
 
-/// Verifies: decision 0128 F11. Requirement: the coordinator's K3 of
+/// Verifies: decision 0128 F11.
+///
+/// The coordinator's K3 of
 /// 2026-12-30 -- a pair member issued no certificate as the keyring
 /// started, whose device vault is refused as it is placed, is said given
 /// none, as critical, as a start that found the device vault refused said
@@ -426,7 +436,9 @@ fn a_member_unissued_where_the_device_vault_is_refused_as_it_is_placed_is_said_g
     );
 }
 
-/// Verifies: decision 0128 F11, REQ-VAULT-345. Requirement: the
+/// Verifies: decision 0128 F11, REQ-VAULT-345.
+///
+/// The
 /// coordinator's K3 of 2026-12-30 -- a pair member's certificate not
 /// issued at this start, asked for before the device vault that keeps the
 /// one before is placed, is refused as the device vault is, not placed

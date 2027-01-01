@@ -98,7 +98,7 @@ fn an_early_unit_names_the_machine_s_stop_it_is_stopped_at() {
     assert!(!unit_of(&Service::declared(plain())).contains("Conflicts="));
 }
 
-/// Requirement: the routerfirst block (speed-r4-1; decision 0152 §1,
+/// The routerfirst block (speed-r4-1; decision 0152 §1,
 /// Q-499) -- a unit started early and still waited for drops systemd's
 /// default dependencies, is ordered after what it names alone, and before
 /// each target that wants it -- once, where it names one itself -- and

@@ -362,7 +362,7 @@ fn links_planted_in_the_trash_are_passed_over_and_never_followed() {
 
 #[test]
 fn a_refusal_s_cause_names_no_path_of_the_file_or_the_trash() {
-    // Requirement: what the journal says of a file the portal did not
+    // What the journal says of a file the portal did not
     // trash names the cause by its kind, never the document's path nor the
     // trash's, though the error holds them for its caller -- no document's
     // name enters the journal (D-20261230-0006-2). Technique: partition,

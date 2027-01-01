@@ -898,6 +898,7 @@ mod tests {
     /// Equivalence partitioning over a line's end: every line is counted,
     /// the last one too where no line feed ends it, and an empty text has
     /// none. The oracle is the line as a reader of the text sees it.
+    ///
     /// Verifies: C-LEGACY-1
     #[test]
     fn every_line_is_counted_the_last_one_without_its_feed_too() {
@@ -915,6 +916,7 @@ mod tests {
     /// defining forms is one bash takes as a function's definition
     /// (`declare -F` lists it, by the name said here), and none of the
     /// others is.
+    ///
     /// Verifies: C-LEGACY-1
     #[test]
     fn a_function_is_counted_by_each_form_bash_defines_one_by() {
@@ -987,6 +989,7 @@ mod tests {
     /// whose name begins `check_` and goes on; any other is a function and
     /// no check. The oracle is the script's own naming of its checks
     /// (`ask_breakers`, the breaker list).
+    ///
     /// Verifies: C-LEGACY-1
     #[test]
     fn a_check_is_a_function_named_check_and_more() {
@@ -1012,6 +1015,7 @@ mod tests {
     /// after a separator, a reserved word, a group's brace or a case's
     /// pattern counts, and none in a quote, a comment, a here-document or a
     /// here-string's word, which the lexer carries from line to line.
+    ///
     /// Verifies: C-LEGACY-1
     #[test]
     fn a_definition_counts_wherever_a_command_begins_and_nowhere_else() {
@@ -1067,6 +1071,7 @@ mod tests {
 
     /// Example over a finding's words: the counts said with their nouns,
     /// one and many. The oracle is English.
+    ///
     /// Verifies: C-LEGACY-1
     #[test]
     fn a_size_is_said_with_its_nouns() {
@@ -1096,6 +1101,7 @@ mod tests {
     /// the change as a whole, no larger than its base, says nothing more.
     /// The oracle is the coordinator's ruling of 2026-12-30 (rulings-1230-
     /// 0700): `ci/legacy.sh` only shrinks, commit by commit.
+    ///
     /// Verifies: C-LEGACY-1
     #[test]
     fn a_commit_that_grows_the_script_is_found_though_a_later_one_shrinks_it() {
@@ -1126,6 +1132,7 @@ mod tests {
     /// neither, and a later one that does the same is found. The oracle is
     /// the coordinator's ruling of 2026-12-30 15:35: the rules judge only
     /// the commits made since they were laid.
+    ///
     /// Verifies: C-LEGACY-1, C-LEGACY-2
     #[test]
     fn a_commit_made_before_the_rules_were_laid_is_held_to_neither() {
@@ -1157,6 +1164,7 @@ mod tests {
     /// base; deleted on the base, a commit that writes it again is found,
     /// and so is the change as a whole, once. The oracle is decision 0200's
     /// slice CI-8: the script is deleted for good.
+    ///
     /// Verifies: C-LEGACY-1
     #[test]
     fn the_script_written_again_after_its_deletion_is_found() {
@@ -1210,6 +1218,7 @@ mod tests {
     /// changes the driver's manifest alone is compared and passes. The
     /// oracle is the frame's statement (`check_history`) and Git's
     /// history, where [`INTRODUCED`] brought both files in.
+    ///
     /// Verifies: C-LEGACY-1, C-LEGACY-2
     #[test]
     fn the_rules_start_at_the_commit_that_brought_the_script_and_its_driver() {
@@ -1254,6 +1263,7 @@ mod tests {
     /// through `env` and its options; a file of another interpreter, of
     /// none or of an empty `#!` line is none. The oracle is the kernel's
     /// reading of `#!` (execve(2)) and env(1)'s of its words.
+    ///
     /// Verifies: C-LEGACY-2
     #[test]
     fn a_shell_file_is_known_by_its_name_or_its_first_line() {
@@ -1287,6 +1297,7 @@ mod tests {
     /// is said as a rename; two added at once are each found. The oracle
     /// is the coordinator's ruling of 2026-12-30 15:35: no shell file is
     /// added under `ci/`, none is renamed there.
+    ///
     /// Verifies: C-LEGACY-2
     #[test]
     fn a_shell_file_put_back_passes_and_one_renamed_or_added_is_found() {
@@ -1357,6 +1368,7 @@ mod tests {
         /// takes out of the script, the rest kept in their order, it
         /// passes; one line put in anywhere, whatever it holds, is found.
         /// The oracle is the ruling: the script only shrinks.
+        ///
         /// Verifies: C-LEGACY-1
         #[test]
         fn any_lines_taken_out_pass_and_any_line_put_in_is_found(

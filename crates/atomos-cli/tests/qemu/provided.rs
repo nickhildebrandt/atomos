@@ -179,7 +179,7 @@ fn lacking(
     format!("  {image}: {}: {}\n", program.name, said.join(", "))
 }
 
-/// Requirement: no library a shipped program of atomos's needs is missed
+/// No library a shipped program of atomos's needs is missed
 /// by the base's recipes on the image that carries it -- a module's only
 /// where the image carries the module -- and the libraries only planned or
 /// awaited from a replacement do not grow in number (M24.8: "the recipe list checked against
@@ -281,7 +281,7 @@ fn every_library_a_shipped_program_needs_is_provided_by_the_base() {
     );
 }
 
-/// Requirement: what a program lacks is said by the image that carries
+/// What a program lacks is said by the image that carries
 /// it, and a module's library by the module that lays it -- atomos-pools on
 /// an image without the `zfs` module lacks OpenZFS's three, which the same
 /// program on an image with it has (the brief moduleperimage's breaker).
@@ -330,7 +330,7 @@ fn atomos_pools_on_an_image_without_the_zfs_module_is_said_lacking_openzfs() {
     );
 }
 
-/// Requirement: the images judged are the examples' machines, each with
+/// The images judged are the examples' machines, each with
 /// the modules its build works out: atomos-pools, which the storage module
 /// runs, is carried exactly where the `zfs` module, which lays OpenZFS's
 /// libraries, is on the image -- the one condition storage.rs and zfs.rs
@@ -361,7 +361,7 @@ fn every_example_s_image_carries_atomos_pools_where_it_carries_zfs() {
     }
 }
 
-/// Requirement: every entry of the examples is judged, so an entry that is
+/// Every entry of the examples is judged, so an entry that is
 /// no project -- its project's file renamed or gone -- is refused, naming
 /// it, never passed over with its machines unjudged (review finding 1 of
 /// moduleperimage). Technique: the breaker, a directory beside a project

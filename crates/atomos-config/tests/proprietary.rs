@@ -33,7 +33,7 @@ fn proprietary_decided(source: &str) -> (String, String) {
 const BECAUSE: &str = "every image carries the proprietary parts its hardware needs, and building \
                        it agrees to their terms (manual/src/concepts/what-is-not-free.md)";
 
-/// Requirement: the project's former consent is no key any more and is
+/// The project's former consent is no key any more and is
 /// refused at its line, naming the decision, whatever is written under it;
 /// in a machine's file it was never a key. Technique: equivalence classes of
 /// the value written. Oracle: the removal's reason (decision 0082: nothing
@@ -70,7 +70,7 @@ fn a_project_that_writes_proprietary_is_refused_at_its_line_naming_the_decision(
     );
 }
 
-/// Requirement: an acknowledgement of the former warning answers nothing
+/// An acknowledgement of the former warning answers nothing
 /// and is refused, saying why. Technique: one case. Oracle: the removed
 /// finding's reason.
 #[test]
@@ -89,10 +89,12 @@ fn an_acknowledgement_of_proprietary_left_out_is_refused_as_raised_no_more() {
     assert!(said.contains("D-20261229-1147-10"), "{said}");
 }
 
-/// Requirement: every real machine carries both vendors' microcode and the
+/// Every real machine carries both vendors' microcode and the
 /// firmware its drivers ask for, claimed as the image's own: the firmware
 /// by the record the kernel step lays (roadmap M24.15). Technique: one case per
 /// target. Oracle: decision 0118 as amended.
+///
+/// Verifies: C-MINIMAL-5.
 #[test]
 fn a_real_machine_carries_its_microcode_and_firmware_and_a_virtual_one_neither() {
     let real = on("", "target: installation\n");
@@ -142,7 +144,7 @@ fn a_real_machine_carries_its_microcode_and_firmware_and_a_virtual_one_neither()
     );
 }
 
-/// Requirement: a `vm` target carries no firmware, whatever hardware
+/// A `vm` target carries no firmware, whatever hardware
 /// category it names (Q-466: "a `vm` target carries none"). Technique:
 /// equivalence partitioning -- a category of each kind. Oracle: Q-466's
 /// words: no firmware laid and no record claimed.
@@ -165,7 +167,7 @@ fn a_virtual_machine_lays_and_claims_no_firmware_whatever_category_it_names() {
     assert!(atomos_config::expectations::firmware_laid(&real));
 }
 
-/// Requirement: `atomos validate` says what each machine carries of what is
+/// `atomos validate` says what each machine carries of what is
 /// proprietary, part by part, and why. Technique: decision table over the
 /// target, the hardware categories and a desktop session. Oracle: the
 /// owner's words and the categories' parts.
@@ -225,7 +227,7 @@ fn what_a_machine_carries_is_decided_part_by_part() {
     );
 }
 
-/// Requirement: a kiosk shows a page, in Chromium with its codecs, in every
+/// A kiosk shows a page, in Chromium with its codecs, in every
 /// project. Technique: one case. Oracle: the removed refusal of a page.
 #[test]
 fn a_kiosk_shows_a_page_in_every_project() {

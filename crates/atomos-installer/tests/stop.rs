@@ -60,7 +60,7 @@ fn run(case: &str) -> (Option<i32>, String) {
     )
 }
 
-/// Requirement: roadmap M8.50 (the setupconsent review, finding 2) -- a
+/// Roadmap M8.50 (the setupconsent review, finding 2) -- a
 /// stop ends an installation at once, wherever it is, as a power cut
 /// would, says how far it came as its front end said it last, and ends as
 /// a failure. Technique: state-transition, the stop sent to the process as
@@ -79,7 +79,7 @@ fn a_stop_ends_the_installation_at_once_and_says_how_far_it_came() {
     assert_eq!(said.matches("stopped while").count(), 1, "{said}");
 }
 
-/// Requirement: the end of an installation nothing stopped is the end of
+/// The end of an installation nothing stopped is the end of
 /// the process, with the installation's own status, though the stop is
 /// still waited for. Technique: state-transition, the installation's end
 /// before any stop. Oracle: the process's status, and no stop said.

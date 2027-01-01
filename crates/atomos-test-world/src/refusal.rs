@@ -2492,7 +2492,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M4.283 -- a refusal a program bears by design, as its
+    /// M4.283 -- a refusal a program bears by design, as its
     /// walls declare it, is passed over: its program's, by its enforcer's
     /// answer, of its call, and no other. Technique: partition over the
     /// fields a declaration names, each changed in turn as the breaker.

@@ -36,7 +36,7 @@ fn object(path: &Path) -> Vec<u8> {
     }
 }
 
-/// Requirement: M24.15, the evidence that a module's `firmware` fields,
+/// M24.15, the evidence that a module's `firmware` fields,
 /// resolved through `WHENCE`, carry its hardware. Technique: measurement
 /// over a real kernel and a real release. Oracle: none -- what it prints is
 /// read and recorded.

@@ -1055,7 +1055,7 @@ mod tests {
 
     #[test]
     fn every_key_the_project_derives_is_of_a_kind_its_vault_keeps() {
-        // Verifies: Q-489 and M4.62: what a build derives into the
+        // Q-489 and M4.62: what a build derives into the
         // project's vault is of a kind the register keeps there -- an entry
         // of it, or a compartment -- and its vault is where the register
         // says the kind is today.
@@ -1090,7 +1090,7 @@ mod tests {
 
     #[test]
     fn a_kept_certificate_or_root_not_there_is_taken_as_the_root_s_and_a_damaged_one_refused() {
-        // Verifies: Q-485 and roadmap M4.59 -- what a build reads of a
+        // Q-485 and roadmap M4.59 -- what a build reads of a
         // machine's issuing intermediate kept beside the project's keys.
         // Technique: error guessing -- the certificate missing, the root
         // missing, and a file that holds no certificate (oracle: a missing
@@ -1132,7 +1132,7 @@ mod tests {
 
     #[test]
     fn a_kind_the_project_does_not_derive_is_refused_by_name() {
-        // Verifies: a build derives only the kinds whose keys its vault
+        // A build derives only the kinds whose keys its vault
         // keeps (M4.62).
         // Technique: partition of the kinds (oracle: the register's words
         // of the kind).

@@ -44,6 +44,7 @@ fn needing_no_module() -> BTreeSet<&'static str> {
     kinds
 }
 
+/// Verifies: C-TEST-60.
 #[test]
 fn every_claim_of_every_module_is_broken_by_its_kind_by_its_module_or_says_why_not() {
     let by_the_daemon = needing_no_module();
@@ -262,7 +263,7 @@ fn misplanted(claim: &Expectation) -> Option<String> {
 
 #[test]
 fn every_module_s_breaker_plants_an_outcome_its_claim_s_check_can_fail_with() {
-    // Requirement: M3.226 -- a breaker's outcome is one its claim's check
+    // M3.226 -- a breaker's outcome is one its claim's check
     // can answer with, or the claim is unproven on every breaking run
     // (breakreason's review, finding 3). Technique: the whole corpus, every
     // configuration a module's page shows and every example, each claim's
@@ -313,7 +314,7 @@ fn every_module_s_breaker_plants_an_outcome_its_claim_s_check_can_fail_with() {
 
 #[test]
 fn a_kernel_setting_s_claim_is_broken_as_its_kind_is_or_not_at_all_with_why() {
-    // Requirement: a kernel setting is broken by the daemon, as its kind
+    // A kernel setting is broken by the daemon, as its kind
     // says -- another value the kernel takes, one less or one more for a
     // number, a word of its own for a text -- and never by a module's own
     // script, which would ask a program for it; a setting that latches, an

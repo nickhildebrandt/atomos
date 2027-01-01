@@ -340,7 +340,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: M3.226 -- the claim's own reads of the network's
+    /// M3.226 -- the claim's own reads of the network's
     /// Kea and unit finding them not running are a stopped unit: the Kea
     /// before the card is taken off, and the Kea or its unit at the last
     /// look of the wait once the card is back -- what the rule held aside

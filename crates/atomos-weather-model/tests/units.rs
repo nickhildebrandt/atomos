@@ -27,7 +27,7 @@ use common::forecasts::{oslo, oslo_zone};
 /// The rows of the temperature now.
 const DEGREES: &str = include_str!("fixtures/units/degrees.tsv");
 
-/// Requirement: the temperature now is written in whole degrees of the
+/// The temperature now is written in whole degrees of the
 /// measurement system with its unit (CONTRIBUTING §5d rule 55). Technique:
 /// equivalence classes and boundary values -- a half, a negative half, a
 /// negative value that rounds to nought, each system. Oracle: upstream's
@@ -59,7 +59,7 @@ fn the_temperature_now_is_written_with_its_unit() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: no figure is written with a hyphen-minus or as a
+    /// No figure is written with a hyphen-minus or as a
     /// negative nought (lg#145, gw#374). Technique: random values about
     /// nought and far from it. Oracle: the rule's signs.
     #[test]
@@ -124,7 +124,7 @@ impl Reader {
 /// units, and how it reads in `en_US` and in `de_DE`.
 type Row<'a> = (&'a str, &'a dyn Fn(Units) -> Option<Text>, &'a str, &'a str);
 
-/// Requirement: every quantity the forecast shows is written as atomos
+/// Every quantity the forecast shows is written as atomos
 /// writes a quantity (CONTRIBUTING §5d rule 55, decision 0206 §6): a
 /// temperature in one form with its unit -- now, felt, a day's range --,
 /// a pressure and precipitation to the rule's precision, a measured nought

@@ -64,7 +64,7 @@ fn pulled_in() -> String {
     )
 }
 
-/// Requirement: Q-230 and breakersheld -- a claim's breaker that stops a
+/// Q-230 and breakersheld -- a claim's breaker that stops a
 /// unit keeps it stopped while the claim is asked, whatever starts a unit
 /// that pulls it in, and its mend leaves no hold behind. Technique:
 /// scenario on the system manager of an atomos image -- the class of the

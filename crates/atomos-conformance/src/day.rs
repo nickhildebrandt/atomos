@@ -96,6 +96,7 @@ mod tests {
     /// Partition and boundary: the epoch, the leap days the rules of 4,
     /// 100 and 400 make or refuse, the ends of the years the form holds;
     /// the oracle is the Gregorian calendar itself.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_day_is_read_only_where_the_calendar_has_it() {
@@ -136,6 +137,7 @@ mod tests {
     /// Boundary: adding days across a quarter and back over the epoch, and
     /// at the ends of the range, where the sum saturates; the oracle is the
     /// proleptic Gregorian calendar (ISO 8601).
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn days_are_added_without_overflowing() {
@@ -158,6 +160,7 @@ mod tests {
     /// Example: a date of jiff's calendar is the day it names -- the day
     /// after a leap day, and the calendar's last; the oracle is the count
     /// of days since 1970 GNU `date -u` gives each.
+    ///
     /// Verifies: M3.376
     #[test]
     fn a_date_is_the_day_it_names() {
@@ -174,6 +177,7 @@ mod tests {
     /// Boundary: the days between two days across a leap day, both ways,
     /// and between the calendar's ends; the oracle is the count of days
     /// since 1970 each was made from.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn the_days_between_two_days_are_counted_whole() {
@@ -191,6 +195,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (round trip): every day of the form's years is written
         /// and read back as itself, and consecutive days are one apart.
+        ///
         /// Verifies: C-LISTS-1
         #[test]
         fn every_day_of_the_form_reads_back_as_itself(days in -719_528_i64..2_932_896) {

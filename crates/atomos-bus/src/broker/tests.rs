@@ -1834,7 +1834,7 @@ fn of_unit(unit: &str) -> Identity {
 
 #[test]
 fn a_hello_waits_until_who_it_is_is_settled_and_is_answered_then() {
-    // Requirement: Hello's reply waits until the connection's identity
+    // Hello's reply waits until the connection's identity
     // settles (research dbus-broker.md §4.1). Technique: state
     // transition. Oracle: the D-Bus Specification's Hello and its
     // NameAcquired, once and only then.
@@ -1869,7 +1869,7 @@ fn a_hello_waits_until_who_it_is_is_settled_and_is_answered_then() {
     assert!(bus.broker.is_connected(peer));
 }
 
-/// Requirement: authentication is not held, only the first message
+/// Authentication is not held, only the first message
 /// (§4.1). Technique: state transition. Oracle: the D-Bus spec's SASL.
 #[test]
 fn authentication_goes_on_while_who_it_is_is_judged() {
@@ -1893,7 +1893,7 @@ fn authentication_goes_on_while_who_it_is_is_judged() {
 
 #[test]
 fn a_connection_that_has_no_identity_is_refused_alone() {
-    // Requirement: a connection that cannot be judged is refused, and
+    // A connection that cannot be judged is refused, and
     // the bus serves the others (decision 0228, CVE-2026-16730's rule).
     // Technique: partition over the verdicts. Oracle: the endings the
     // bus names.
@@ -1918,7 +1918,7 @@ fn a_connection_that_has_no_identity_is_refused_alone() {
     );
 }
 
-/// Requirement: a held message is judged once read. Technique: state
+/// A held message is judged once read. Technique: state
 /// transition. Oracle: the spec's header, a broken one ending its sender.
 #[test]
 fn a_held_connection_s_broken_message_ends_it_once_it_is_judged() {
@@ -1935,7 +1935,7 @@ fn a_held_connection_s_broken_message_ends_it_once_it_is_judged() {
 
 #[test]
 fn a_reload_is_answered_once_the_policy_is_handed_in_and_the_next_request_meets_it() {
-    // Requirement: ReloadConfig compiles the policy again and what the
+    // ReloadConfig compiles the policy again and what the
     // next request meets is the new one (roadmap M22.37). Technique:
     // state transition. Oracle: dbus-daemon(1), "ReloadConfig";
     // decision 0240's AccessDenied.
@@ -2072,7 +2072,7 @@ fn a_policy_of_no_rule_denies_every_call_and_says_so() {
     assert!(bus.take(callee).is_empty(), "nothing arrived");
 }
 
-/// Requirement: `ReloadConfig` takes none and costs a pending reply.
+/// `ReloadConfig` takes none and costs a pending reply.
 /// Technique: partition, boundary. Oracle: dbus-daemon(1), decision 0240.
 #[test]
 fn a_reload_with_arguments_or_over_the_budget_is_refused() {
@@ -2094,7 +2094,7 @@ fn a_reload_with_arguments_or_over_the_budget_is_refused() {
     assert_eq!(bus.take(peer).len(), 1, "the one waiting answered");
 }
 
-/// Requirement: one user holds at most [`Limits::connections`]
+/// One user holds at most [`Limits::connections`]
 /// connections at once; one more is refused as it is accepted, naming
 /// its user, while another user still connects, and one leaving makes
 /// room (decision 0240, amended 2026-12-26: `dbus-daemon`'s
@@ -2143,7 +2143,7 @@ pub(in crate::broker) fn asking_with_fds(destination: &str, member: &str, count:
         .with_fds(nulls(count))
 }
 
-/// Requirement: whatever a user does as a sender -- its connections each
+/// Whatever a user does as a sender -- its connections each
 /// sent a message's descriptors not yet whole, and calls with descriptors
 /// sent to another user's connections that read nothing -- every other
 /// user's connections are read, its unit's holder within its reserve and a
@@ -2242,7 +2242,7 @@ fn a_flooding_sender_leaves_every_other_user_read_and_served() {
     assert!(bus.broker.descriptors_held() <= bus.broker.descriptors_charged());
 }
 
-/// Requirement: whatever a user does as a receiver -- its connections take
+/// Whatever a user does as a receiver -- its connections take
 /// nothing of the descriptors another user's calls passed them, more than a
 /// read's -- the sender is read on, its descriptors charged to the
 /// receiver's user once queued, the receiver's user held to its share of
@@ -2393,7 +2393,7 @@ fn a_reply_s_and_a_lent_descriptor_beyond_the_caller_s_part_are_refused() {
     }
 }
 
-/// Requirement: a pidfd the bus lends is posted to its caller before a
+/// A pidfd the bus lends is posted to its caller before a
 /// monitor's copy of the answer is charged, so that no monitor takes the
 /// room its caller's call was found to have: the caller is answered with
 /// it, and the monitor is shown the answer where its own part holds it
@@ -2557,7 +2557,7 @@ fn a_connection_is_refused_where_its_user_s_share_or_the_room_holds_no_reserve()
     assert!(none.connect(credentials(1000)).is_err());
 }
 
-/// Requirement: a connection is read only while what waits in it admits
+/// A connection is read only while what waits in it admits
 /// one read more within [`super::CONNECTION_DESCRIPTORS`]; the one of its
 /// unit's that holds descriptors waiting is read within its unit's
 /// reserve, another of its unit's within its part of the pool; a bus whose
@@ -2618,7 +2618,7 @@ fn a_connection_is_read_within_its_bound_and_its_unit_s_reserve_or_share() {
     assert!(!bus.broker.admits_read(PeerId::new(999)));
 }
 
-/// Requirement: each descriptor the bus holds is counted once in what it
+/// Each descriptor the bus holds is counted once in what it
 /// holds, and charged to each user whose connection's outbox holds it --
 /// a broadcast's to each of its receivers' users, by its sender's doing --
 /// until written; a process's pidfd counted with its connection and
@@ -2716,7 +2716,7 @@ fn of_length(length: usize) -> Vec<u8> {
         .expect("a length a text reaches")
 }
 
-/// Requirement: a bus takes no message longer than its longest
+/// A bus takes no message longer than its longest
 /// ([`Limits::longest_message`], `dbus-daemon`'s `max_message_size`):
 /// one of exactly the longest is taken, one a byte longer ends its
 /// sender as soon as its first bytes say its length, and one its

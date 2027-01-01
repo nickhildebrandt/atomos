@@ -248,7 +248,7 @@ mod tests {
         assert_eq!(message(&bare), "hardware claim suspend held");
     }
 
-    /// Requirement: the journal's sentence says a verdict in the one
+    /// The journal's sentence says a verdict in the one
     /// vocabulary a person reads, the record's own word kept in its
     /// VERDICT field (docs/cli/standard.md, "Outcomes"; the review of
     /// outcomewords, finding 5). Technique: decision table over the

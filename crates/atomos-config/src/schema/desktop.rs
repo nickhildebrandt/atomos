@@ -567,7 +567,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the scan service runs on a machine that declares a
+    /// The scan service runs on a machine that declares a
     /// desktop session, where the Desktop root takes it, and on no other
     /// -- and on none while it is not carried, until its reach is held to
     /// the scanners a browse found (decision 0224, roadmap M22.130, the
@@ -611,7 +611,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the compositor's watchdog is written as the unit's
+    /// The compositor's watchdog is written as the unit's
     /// `WatchdogSec=` reads it and as systemd says it when it ends the
     /// compositor, in whole seconds (roadmap M22.634). Technique: example.
     /// Oracle: `systemd.time(7)`'s span, `Watchdog timeout (limit 10s)!`.

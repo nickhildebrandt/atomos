@@ -86,7 +86,7 @@ pub fn admitted(stream: &UnixStream, agent: &Agent, roots: &Roots) -> Result<u32
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: the observation is served only where the road is
+    //! The observation is served only where the road is
     //! declared, from the verified root's path alone, and only to root in
     //! the unit it names (D-20261227-1526-4, roadmap M22.709). Technique:
     //! equivalence partitioning of where a marker lies and what it says,

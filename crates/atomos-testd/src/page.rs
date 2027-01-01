@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn the_world_serves_its_pages_as_a_server_of_the_outside_speaks_tls() {
-        // Requirement: the world's pages are served over the TLS every
+        // The world's pages are served over the TLS every
         // server of atomos's speaks to the outside, which a machine's
         // strict client reaches without an exception (D-20261227-1555-8),
         // from the file of pages the prober wrote. Technique: one request
@@ -385,7 +385,7 @@ mod tests {
             .map(|()| String::from_utf8_lossy(&exchange.answered).into_owned())
     }
 
-    // Requirement: a page with nothing in it is answered whole, its length
+    // A page with nothing in it is answered whole, its length
     // nought; one whose status or content no answer can carry -- a status
     // no status line holds, an interim one, content to a `204` -- is said
     // and never answered. Technique: boundary and partition of the statuses

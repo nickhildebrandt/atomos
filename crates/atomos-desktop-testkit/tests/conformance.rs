@@ -992,6 +992,7 @@ fn menu_tab_overview() {
     window.destroy();
 }
 
+/// Verifies: R7.3.
 fn keys_kept() {
     let application = application();
     application.set_accels_for_action("app.quit", &["<Control>q"]);
@@ -1006,6 +1007,7 @@ fn keys_kept() {
     assert_eq!(keys::violations(&application, &table), Vec::<String>::new());
 }
 
+/// Verifies: R7.3.
 fn keys_broken() {
     let application = application();
     application.set_accels_for_action("app.quit", &["<Control>q"]);
@@ -1032,6 +1034,7 @@ fn keys_broken() {
     );
 }
 
+/// Verifies: R23.7.
 fn conditions() {
     assert_eq!(
         layout::conditions(&fixture("ui"), &[Breakpoint::Compact, Breakpoint::Narrow]),
@@ -1050,6 +1053,7 @@ fn conditions() {
     );
 }
 
+/// Verifies: R23.7.
 fn fits() {
     let window = adw::ApplicationWindow::builder()
         .application(&application())
@@ -1066,6 +1070,7 @@ fn fits() {
     window.destroy();
 }
 
+/// Verifies: R23.7.
 fn too_wide() {
     // Without a breakpoint, GTK makes the window as wide as its content.
     let window = gtk::Window::builder()
@@ -1668,6 +1673,7 @@ fn key(name: &'static [u8]) -> &'static gtk::glib::GStr {
     gtk::glib::GStr::from_utf8_with_nul(name).expect("a log field's key is UTF-8 ending in a zero")
 }
 
+/// Verifies: R23.7.
 fn coded() {
     // A Rust source among the fixtures would be held to the project's own
     // rules for sources, so the sources are written for the test.
@@ -2086,6 +2092,7 @@ fn path_bars() {
     clippy::disallowed_types,
     reason = "a test makes stacks to prove the test kit's checks of them (rulebook R20.8)"
 )]
+/// Verifies: R20.8.
 fn motions() {
     let content = identified::<adw::ViewStack>("AdwViewStack", "content");
     kit_motion::content(&content);
@@ -2189,6 +2196,7 @@ fn motion_typed() {
     assert_eq!(motion::violations(&root), Vec::<String>::new());
 }
 
+/// Verifies: R20.8.
 fn motion_templates() {
     assert_eq!(
         motion::templates(&fixture("motion")),
@@ -2232,6 +2240,7 @@ fn sources_written(prefix: &str, written: &[(&str, &[u8])]) -> tempfile::TempDir
     directory
 }
 
+/// Verifies: R20.8.
 fn motion_coded() {
     let directory = sources_written(
         "motion-coded-",
@@ -2270,6 +2279,7 @@ fn motion_coded() {
     );
 }
 
+/// Verifies: R20.8.
 fn motion_declared() {
     // allowed.ui's stacks are given their kinds in its widget's module;
     // departing.ui has none of its own, so all of the code is read, which

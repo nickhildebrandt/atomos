@@ -2285,7 +2285,7 @@ pub(crate) fn url_host(url: &atomos_uri::Written) -> Option<String> {
 mod tests {
     use super::{Location, https_url, named_by_a_test, operator_tests, reached, url_host};
 
-    /// Requirement: an `https` URL a block names is read by atomos-uri, an
+    /// An `https` URL a block names is read by atomos-uri, an
     /// IPv6 literal as one host -- which no project names (Q-570).
     /// Technique: partition, a name, an IPv4 address, an IPv6 literal with
     /// a port and without, one without brackets, a query asked and not.
@@ -2321,7 +2321,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a name a test reaches is its site's or its page's host,
+    /// A name a test reaches is its site's or its page's host,
     /// an IPv6 literal read as one -- an address, which names no name.
     /// Technique: partition, each kind of test with a name and with an
     /// IPv6 literal, and the auditor's `ssh`. Oracle: RFC 3986 section

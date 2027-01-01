@@ -231,7 +231,7 @@ fn a_record_that_cannot_be_kept_fails_a_passed_test_and_is_said_beside_a_failed_
     assert_eq!(failed.downcast_ref::<&str>(), Some(&"a claim did not hold"));
 }
 
-/// Requirement: a machine's monitors' bus is reached at its address through
+/// A machine's monitors' bus is reached at its address through
 /// the machine's directory, however deep that lies (CONTRIBUTING §5d rule
 /// 40), what a machine before left there taken away; every other socket is
 /// the launch's (`atomos_qemu::launch`). Technique: partition -- with
@@ -615,7 +615,7 @@ fn daemon_line(machine: &Machine) -> std::os::unix::net::UnixStream {
 
 #[test]
 fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
-    // Requirement: a monitor plugged in while the machine runs reaches
+    // A monitor plugged in while the machine runs reaches
     // QEMU as one told before it ran: the head's console told its
     // size. Technique: state transition (plugged). Oracle: QEMU
     // 10.0.13's `SetUIInfo(qqiiuu)` of the head's console, as a
@@ -647,7 +647,7 @@ fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
 
 #[test]
 fn a_monitors_bus_that_cannot_be_served_starts_no_tpm() {
-    // Requirement: a machine that fails before it is made leaves
+    // A machine that fails before it is made leaves
     // nothing running: its monitors' bus is served before its TPM
     // starts, which only the machine made stops. Technique: error
     // guessing (a directory where the bus's socket goes). Oracle: the
@@ -681,7 +681,7 @@ fn a_monitors_bus_that_cannot_be_served_starts_no_tpm() {
 
 #[test]
 fn a_machine_s_buttons_and_cables_are_told_to_its_qmp_as_qemu_takes_them() {
-    // Requirement: the reset button, a card's cable and a connection of
+    // The reset button, a card's cable and a connection of
     // the test's own each reach the machine's QMP. Technique: one case
     // per method. Oracle: QEMU 10.0's QMP commands `system_reset` and
     // `set_link` of the card's netdev, as a stand-in of QMP hears them.
@@ -792,7 +792,7 @@ fn a_recent_picture_that_cannot_be_written_is_said_in_its_place() {
     assert!(!gone.exists());
 }
 
-/// Requirement: a test's own constant that is no hardware address fails
+/// A test's own constant that is no hardware address fails
 /// the test saying so.
 /// Technique: error guessing. Oracle: the panic's words.
 #[test]
@@ -801,7 +801,7 @@ fn a_card_whose_address_is_none_fails_the_test() {
     let _ = card("no address", None, user_network());
 }
 
-/// Requirement: as above, for a disk's serial number. Technique: boundary
+/// As above, for a disk's serial number. Technique: boundary
 /// value, the empty one. Oracle: the panic's words.
 #[test]
 #[should_panic(expected = "a test's disk: ")]
@@ -857,6 +857,7 @@ pub(in crate::qemu) fn failed_saying<T: std::fmt::Debug>(test: impl FnOnce() -> 
 /// into on the console is read whole from the transcript, and one whose
 /// record QEMU ended in the middle of is red, in the transcript's own
 /// words, never a summary read short.
+///
 /// Verifies: REQ-TEST-893. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_summary_torn_on_the_console_is_read_whole_and_one_really_cut_is_red() {
@@ -902,6 +903,7 @@ fn a_summary_torn_on_the_console_is_read_whole_and_one_really_cut_is_red() {
 /// ends `Halted`; one whose machine goes on saying nothing ends at its
 /// patience; one whose line was said returns the whole lines, a line
 /// found by its words where escape sequences lie inside them.
+///
 /// Verifies: STD-TEST-12, M5.191
 #[test]
 #[expect(
@@ -1007,6 +1009,7 @@ fn a_wait_ends_with_its_line_or_says_how_it_ended_without_it() {
 /// fails each wait, naming what was not said, how the wait ended and
 /// the machine's last lines, escape sequences gone; a wait for several
 /// names only those not said.
+///
 /// Verifies: STD-TEST-12, M5.191
 #[test]
 fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_lines() {
@@ -1108,6 +1111,7 @@ fn a_wait_that_ends_without_its_line_fails_saying_what_it_awaited_and_the_last_l
 /// with the session watched from power-on in each. Oracle: the serial log
 /// written beforehand, the layers claim's id in the failure, and whether
 /// the session was made.
+///
 /// Verifies: M0.455
 #[test]
 fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_claim() {
@@ -1198,6 +1202,7 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
 /// test's own that writes the picture it is asked for: a machine watched
 /// reads what it said, and waits for it, the picture its screen shows and
 /// QEMU's process, the same as the machine itself.
+///
 /// Verifies: M0.455
 #[test]
 #[expect(
@@ -1257,7 +1262,7 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
 
 #[test]
 fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_runs_out() {
-    // Requirement: a machine still running is read again until what is
+    // A machine still running is read again until what is
     // waited for is said, and no longer than the patience; then all it
     // said is answered (the harness's waiting, §5d rule 35). Technique:
     // boundary of the patience, on a machine whose QEMU stands in as a
@@ -1277,7 +1282,7 @@ fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_r
 
 #[test]
 fn a_machine_s_kernel_that_found_secure_boot_as_its_firmware_enforces_it_is_read_on() {
-    // Requirement: every machine starts under Secure Boot (decision
+    // Every machine starts under Secure Boot (decision
     // 0063). Technique: state transition over the readings of one boot,
     // before the kernel's verdict, after it, and after more lines.
     // Oracle: the kernel's verdict and the store's, which agree.
@@ -2122,6 +2127,7 @@ fn a_test_s_workspace_lies_under_var_tmp_named_for_the_file_that_asks() {
     assert!(!path.exists(), "taken away once the test passed");
 }
 
+/// Verifies: C-TESTCODE-8.
 #[test]
 fn a_workspace_is_named_for_the_file_that_asks_for_it() {
     let under = tempfile::tempdir().expect("a directory of the test's own");
@@ -2249,7 +2255,7 @@ fn a_workspace_is_locked_by_a_file_beside_it_so_a_write_in_it_never_waits_for_it
     // directory, `atomos` locks every directory it writes in for the write
     // (roadmap M0.646), and every `atomos admin init` a test ran in its
     // workspace waited for the test's own process until its 60 s were up.
-    // Requirement: what the test runs may lock the workspace's directory
+    // What the test runs may lock the workspace's directory
     // while the test holds it; another run of the test may not take it.
     // Technique: the directory locked as a writer locks it, beside a held
     // workspace and a second taking; a link at the lock's name. Oracle:
@@ -2887,7 +2893,7 @@ mod quitting {
 mod answers {
     use std::io::BufRead as _;
 
-    /// Requirement: docs/boot/testd.md, "Asked on its line" -- the claim
+    /// Docs/boot/testd.md, "Asked on its line" -- the claim
     /// asked by its id on the line,
     /// and its answer read from what the machine said after the line,
     /// never before it. Technique: state transition (an answer of an
@@ -2927,7 +2933,7 @@ mod answers {
         assert_eq!(answer, "TESTD ok backup:pulled/files [machines.site:3]\n");
     }
 
-    /// Requirement: as above -- `break <id>` and `mend <id>` told on the
+    /// As above -- `break <id>` and `mend <id>` told on the
     /// line, each read from what the machine said after its own line.
     /// Technique: state transition (broken, then mended); oracle: the
     /// lines the daemon heard and what it said of each.

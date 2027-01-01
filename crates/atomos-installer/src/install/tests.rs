@@ -58,7 +58,7 @@ fn target(member: u32) -> Target {
 
 #[test]
 fn a_pool_s_disks_are_its_numbered_members_and_exactly_as_many_as_it_declares() {
-    // Requirement: Q-370, the machine creates the pool on exactly the
+    // Q-370, the machine creates the pool on exactly the
     // members its configuration says it has, and waits for every one.
     // Technique: boundary of the count -- as many as declared, one fewer --
     // and a pool the image does not declare. Oracle: Q-370's member names
@@ -173,7 +173,7 @@ proptest! {
         least in MINIMUM_POOL..(8u64 << 30),
         spare in 0u64..(4u64 << 30),
     ) {
-        // Requirement: Q-070 and decision 0061 -- every disk holds the boot
+        // Q-070 and decision 0061 -- every disk holds the boot
         // region (ESP, both slots) and its member at least its pool's least,
         // refused before anything is written where it does not. Technique:
         // property over (disk count, least, size), partitioned at the
@@ -192,7 +192,7 @@ proptest! {
 
 #[test]
 fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
-    // Requirement: Q-370, a member listed as carried as the machine finds
+    // Q-370, a member listed as carried as the machine finds
     // it. Technique: partition -- a removable device, a fixed one, a file,
     // numbers the kernel has no name for. Oracle: the kernel's `removable`
     // as `atomos_hardware::transport` reads it.
@@ -262,7 +262,7 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
 
 #[test]
 fn a_machine_is_held_here_only_where_every_disk_is_fixed_in_it() {
-    // Requirement: decision 0099 and 0102 -- the machine an installation
+    // Decision 0099 and 0102 -- the machine an installation
     // is for is this one only where every disk is a device fixed in it and
     // the front end does not say otherwise. Technique: partition of the
     // disks' kinds. Oracle: the decision's three cases.
@@ -287,7 +287,7 @@ fn a_machine_is_held_here_only_where_every_disk_is_fixed_in_it() {
 
 #[test]
 fn an_installation_says_the_machine_its_id_and_each_pool_s_disk() {
-    // Requirement: §6b, an installation says what it did. Technique: one
+    // §6b, an installation says what it did. Technique: one
     // example with entries, one without. Oracle: the summary's rows as
     // decision 0102 words them.
     let on = |member: u32, bytes: u64| Target {
@@ -352,7 +352,7 @@ fn an_installation_says_the_machine_its_id_and_each_pool_s_disk() {
 
 #[test]
 fn each_disk_of_its_own_is_given_a_boot_entry_first_and_with_no_load_options() {
-    // Requirement: decision 0102, every disk of this machine's own
+    // Decision 0102, every disk of this machine's own
     // installation named first in its boot order, the first disk first,
     // by an entry for the systemd-boot at its fallback path that hands it
     // nothing, by the disk's path as the firmware names it where the
@@ -493,7 +493,7 @@ fn on(numbers: (u32, u32)) -> Target {
 
 #[test]
 fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
-    // Requirement: decision 0102 -- another's firmware, or one this
+    // Decision 0102 -- another's firmware, or one this
     // machine cannot write, is given none and said; a boot order that is
     // no list leaves no entry written before it. Technique: partition of
     // the firmware's states, and a failure injected. Oracle: the
@@ -587,7 +587,7 @@ fn where_no_boot_entry_can_be_written_why_is_said_and_none_stays() {
 
 #[test]
 fn a_disk_written_as_a_file_is_read_back_and_one_with_another_uki_is_said() {
-    // Requirement: §7, what the installer writes it reads back. Technique:
+    // §7, what the installer writes it reads back. Technique:
     // the UKI written, another asked for, and a disk that does not read.
     // Oracle: the UKI's bytes, and the disk named as not read back.
     let directory = tempfile::tempdir().expect("a directory");
@@ -650,7 +650,7 @@ fn a_disk_written_as_a_file_is_read_back_and_one_with_another_uki_is_said() {
 
 #[test]
 fn a_device_s_image_larger_than_the_room_where_it_is_laid_out_is_refused_before_a_byte() {
-    // Requirement: atomos Setup refuses in words, before it writes, an
+    // Atomos Setup refuses in words, before it writes, an
     // image that does not fit the memory it lays it out in (setupinstall
     // review, finding 3; until M8.44 streams it). Technique: boundary --
     // no room, exactly the room, a file's disk, which is not laid out
@@ -711,7 +711,7 @@ fn a_device_s_image_larger_than_the_room_where_it_is_laid_out_is_refused_before_
 
 #[test]
 fn every_disk_the_settings_name_is_a_target_of_its_pool_in_their_order() {
-    // Requirement: the-installer.md 5a.2, the disks pool by pool as the
+    // The-installer.md 5a.2, the disks pool by pool as the
     // settings name them. Technique: example of two pools, and the
     // boundary of none. Oracle: the settings' order, members from one.
     let directory = tempfile::tempdir().expect("a directory");
@@ -767,7 +767,7 @@ fn every_disk_the_settings_name_is_a_target_of_its_pool_in_their_order() {
 
 #[test]
 fn a_machine_id_is_as_machine_id_5_writes_one() {
-    // Requirement: Q-130, the machine's ID on every ESP. Technique: example
+    // Q-130, the machine's ID on every ESP. Technique: example
     // and two draws. Oracle: machine-id(5), a version 4 UUID's hex.
     let id = machine_id().expect("an ID");
     let digits = id.trim_end();
@@ -784,7 +784,7 @@ fn a_machine_id_is_as_machine_id_5_writes_one() {
 
 #[test]
 fn every_esp_carries_the_machine_s_id_its_settings_and_its_members_list() {
-    // Requirement: Q-130 and Q-370, the same files on every disk's ESP.
+    // Q-130 and Q-370, the same files on every disk's ESP.
     // Technique: example. Oracle: the names `atomos-init` and
     // `atomos-pools` read them by.
     let files = super::beside("0123\n", b"hostname: gw\n", "data:1 x internal\n");

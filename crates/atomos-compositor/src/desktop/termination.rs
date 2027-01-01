@@ -501,7 +501,7 @@ mod tests {
             .ino()
     }
 
-    /// Requirement: an application's whole unit is ended only where its
+    /// An application's whole unit is ended only where its
     /// process runs in an app's unit directly in the apps' slice -- its
     /// own, an instance or a scope of it, a launcher's among them --, and
     /// then the run it connected from, told by its group's number; an
@@ -549,7 +549,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a terminal's shell, any other unit and anything outside
+    /// A terminal's shell, any other unit and anything outside
     /// the person's manager end the process alone, a unit that does not
     /// read too, and a process gone before it was placed reaches nothing.
     /// Technique: equivalence partitioning of the placements that are no
@@ -681,7 +681,7 @@ mod tests {
         Termination { reached, signalled }
     }
 
-    /// Requirement: an end of an app's run says what was ended -- the run,
+    /// An end of an app's run says what was ended -- the run,
     /// or why not --; a process already gone is no failure, a run over or
     /// run anew since is none either, a group's write refused is an error
     /// the journal says, and a run that could not be told a warning.
@@ -755,7 +755,7 @@ mod tests {
         );
     }
 
-    /// Requirement: an end of a process alone says why, an end with no
+    /// An end of a process alone says why, an end with no
     /// reach says the signal alone; a signal refused is an error, a unit
     /// that could not be told a warning. Technique: equivalence
     /// partitioning of why a process ends alone, and of the signal's
@@ -819,7 +819,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a group is ended by `1` written to its `cgroup.kill`,
+    /// A group is ended by `1` written to its `cgroup.kill`,
     /// and a group with no such file is refused, never given one.
     /// Technique: a directory standing for the hierarchy, its file there
     /// and not. Oracle: cgroups(7), "cgroup.kill".
@@ -861,7 +861,7 @@ mod tests {
         std::os::unix::process::ExitStatusExt::signal(&child.wait().expect("its status"))
     }
 
-    /// Requirement: a client with no process named ends nothing but its
+    /// A client with no process named ends nothing but its
     /// connection; a process ended to its own extent is signalled through
     /// its pidfd, and no group is written, though it ran in an app's unit.
     /// Technique: the test's own child, ended alone. Oracle: the child's
@@ -892,7 +892,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&kill).expect("read"), "");
     }
 
-    /// Requirement: where a process ran is read once, as its client
+    /// Where a process ran is read once, as its client
     /// connects, by its pidfd -- nothing of a process ended by then --; its
     /// app's unit's run is ended whole at Force Quit, by `1` in its
     /// `cgroup.kill`, its process ended or not by then (a process it forked
@@ -968,7 +968,7 @@ mod tests {
         assert_eq!(at_connect(&child, &pidfd), None);
     }
 
-    /// Requirement: a run of the unit other than the one a client
+    /// A run of the unit other than the one a client
     /// connected from is never ended for it -- a later run under the same
     /// name, none where the run is over --, a group whose file is not there
     /// is refused and one that cannot be told is said so, the process

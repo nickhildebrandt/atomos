@@ -1016,7 +1016,7 @@ mod tests {
         packaged, postinst, recipe, results, tarball_name, unpacked, userland,
     };
 
-    /// Requirement: a pin that is no value of its kind refuses the build
+    /// A pin that is no value of its kind refuses the build
     /// with what is wrong with it. Technique: error guessing, a SHA-256 of
     /// the wrong length. Oracle: the recipe's own reason.
     #[test]
@@ -1040,7 +1040,7 @@ mod tests {
         super::released(&signed)
     }
 
-    /// Requirement: OpenZFS's build is dated by the day its project signed
+    /// OpenZFS's build is dated by the day its project signed
     /// the release, derived from the one moment written, so that a raise of
     /// the release cannot leave the date behind (the coordinator's ruling on
     /// kernelfirmware2's review, 2(c)). Technique: boundary values, a
@@ -1572,7 +1572,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the recipe list's OpenZFS entry is this module's: the
+    /// The recipe list's OpenZFS entry is this module's: the
     /// source its build record names, and the module an image has on it
     /// for its libraries to be there -- so that the effect stage, which
     /// judges a library of a module's by whether the module is on the image
@@ -1774,7 +1774,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the keys OpenZFS's halves are kept under are the same
+    /// The keys OpenZFS's halves are kept under are the same
     /// for a build of the recipes alone, whose image the steps before laid
     /// with public halves made for the run, as for a build of the image,
     /// whose steps laid the project's own -- so that a store warmed by the
@@ -2520,7 +2520,7 @@ mod tests {
     #[test]
     fn the_userland_is_one_result_for_every_kernel_and_one_with_the_sysroot_s_where_the_locks_agree()
      {
-        // Requirement: the sysroot from the same recipe as an image's
+        // The sysroot from the same recipe as an image's
         // (zfssysroot, item 2), and one key with an image's where their lock
         // lists give the same packages (ruling 1). Technique: the public
         // entry and an image's step against the stand-in facility, whose

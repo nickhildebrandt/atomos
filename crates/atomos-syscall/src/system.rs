@@ -247,7 +247,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the build host's clock is judged by the kernel's own
+    /// The build host's clock is judged by the kernel's own
     /// state (M15.54, `build.clock`). Technique: equivalence -- the answer
     /// and the status the same call wrote. Oracle: adjtimex(2): the state
     /// is `TIME_ERROR` exactly where `STA_UNSYNC` (or a PPS error, which no

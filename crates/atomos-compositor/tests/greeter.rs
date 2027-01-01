@@ -111,7 +111,7 @@ fn session_listening(
     (session, event_loop, path)
 }
 
-/// Requirement: a greeter's compositor serves the login screen's unit
+/// A greeter's compositor serves the login screen's unit
 /// alone, and closes every other connection before a byte of it is read
 /// -- another process of the greeter's account among them, which this
 /// test's own process, of the compositor's user and of no such unit, is

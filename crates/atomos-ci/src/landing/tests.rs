@@ -153,7 +153,7 @@ fn stage_words() -> Vec<&'static str> {
         .collect()
 }
 
-// Requirement: decision 0424 point 1, runs prove a tree for the landing's
+// Decision 0424 point 1, runs prove a tree for the landing's
 // tier where they ran that tree in the feature tier and their ended jobs
 // cover its plan: one whole run, or runs of the tier's stages that
 // together are its plan. Technique: the passing cases. Oracle: status 0, a
@@ -195,7 +195,7 @@ fn a_whole_run_or_runs_of_stages_that_together_are_the_plan_prove_the_tree() {
     assert_eq!(twice.status(), 0, "{twice:?}");
 }
 
-// Requirement: decision 0424 point 1, a job of the tier's plan that no
+// Decision 0424 point 1, a job of the tier's plan that no
 // run ended is missing from the proof, and named; on another machine the
 // plan is that machine's. Technique: boundary on the union -- one stage
 // short of the plan, no run at all. Oracle: the job named with the machine
@@ -246,7 +246,7 @@ fn a_job_missing_from_the_union_of_the_runs_is_a_red() {
     );
 }
 
-// Requirement: decision 0424 point 1, a run of another tree, a run of the
+// Decision 0424 point 1, a run of another tree, a run of the
 // commit tier -- stages named without --tier -- and a whole run whose jobs
 // are not the tier's plan prove nothing, and the jobs only they ended stay
 // missing. Technique: partition, one field of a run changed at a time.
@@ -298,7 +298,7 @@ fn a_run_of_another_tree_or_tier_or_plan_is_a_red() {
     );
 }
 
-// Requirement: decision 0424 point 1, every run closes on the tree it
+// Decision 0424 point 1, every run closes on the tree it
 // opened on: a tree changed during a run is a red, as is a run cut short.
 // Technique: partition over the closing. Oracle: the run named with both
 // trees.
@@ -320,7 +320,7 @@ fn a_tree_changed_during_a_run_is_a_red() {
     );
 }
 
-// Requirement: decision 0424 point 4, a failure lands only where its run
+// Decision 0424 point 4, a failure lands only where its run
 // classified it, each named: 2; an unclassified failure, or a skip, is a
 // red. Technique: decision table over a job's end -- quarantined with its
 // tests, failed, skipped. Oracle: status 2 with the failure named, else 1
@@ -387,7 +387,7 @@ fn a_classified_failure_gives_two_and_an_unclassified_one_or_a_skip_fails() {
     assert_eq!((skipped.skips.len(), skipped.status()), (0, 1));
 }
 
-// Requirement: decision 0424 points 1 and 4, a job two runs of the tree
+// Decision 0424 points 1 and 4, a job two runs of the tree
 // ran must be accepted by both or by neither: a pass beside a failure its
 // run classified agrees, as either lands; a pass beside a failure, or a
 // classified failure beside a skip, disagrees, and proves neither.
@@ -483,7 +483,7 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
     );
 }
 
-// Requirement: decision 0424 point 1 and roadmap M0.306, runs that are
+// Decision 0424 point 1 and roadmap M0.306, runs that are
 // parts of a stage prove it only as one division, each part once.
 // Technique: state -- one part of two beside a whole run. Oracle: the part
 // missing named.
@@ -519,7 +519,7 @@ fn parts_among_the_runs_are_one_division_of_their_stage() {
     );
 }
 
-// Requirement: decision 0424 point 1, a run that failed as a whole -- by
+// Decision 0424 point 1, a run that failed as a whole -- by
 // its times, a second run of a slow stage, a case its property tests kept
 // that could not be read -- proves nothing, whatever its jobs say; and a
 // run whose events never said its status was cut short. Technique: state,
@@ -566,7 +566,7 @@ fn a_run_that_failed_as_a_whole_or_never_said_its_exit_is_a_red() {
     );
 }
 
-// Requirement: decision 0424 point 1, a run told what to look at, or handed
+// Decision 0424 point 1, a run told what to look at, or handed
 // an input that makes a check do less, proves nothing of the tree; an input
 // that narrows nothing does not stand in its way. Technique: partition over
 // the opening's arguments and inputs. Oracle: the run named with what
@@ -615,7 +615,7 @@ fn a_narrowed_run_is_a_red() {
     assert_eq!(judged(&[passed("run", &based)], TREE).status(), 0);
 }
 
-// Requirement: decision 0424 points 1 and 3, the plan a landing holds the
+// Decision 0424 points 1 and 3, the plan a landing holds the
 // runs to is the tier's as the tree's own driver makes it, which the runs
 // record, never the plan of the build that judges: a tree that adds a job
 // is proven by its own whole run, and runs of one tree on one machine that
@@ -648,7 +648,7 @@ fn the_plan_held_to_is_the_one_the_runs_record() {
     );
 }
 
-// Requirement: decision 0424 point 1, one run counts once: a run named
+// Decision 0424 point 1, one run counts once: a run named
 // twice is a red; and the parts of a stage are no two runs of one job,
 // whose ends may differ. Technique: the same evidence twice; two parts of
 // the effect stage, one passed and one classified. Oracle: the run named;
@@ -792,7 +792,7 @@ fn the_parts_images_are_one_build_or_the_landing_is_a_red() {
     );
 }
 
-// Requirement: decision 0424 point 1 and roadmap M0.306, a part of a stage
+// Decision 0424 point 1 and roadmap M0.306, a part of a stage
 // on another tree, or of the commit tier, proves nothing: the landing
 // names it, and the division of its stage names it beside the part it
 // differs from. Technique: partition, one field of the second part changed
@@ -845,7 +845,7 @@ fn a_part_of_another_tree_or_of_the_commit_tier_is_a_red() {
     );
 }
 
-// Requirement: decision 0424 point 1 (the coordinator's ruling of
+// Decision 0424 point 1 (the coordinator's ruling of
 // 2026-12-28 on the review's finding 1), every run judged its change
 // against the commit the tree lands onto, or one before it: a run that
 // names no base, or one the landing brings -- a checkout without develop
@@ -908,7 +908,7 @@ fn written(under: &std::path::Path, evidence: &Evidence) -> String {
     place.display().to_string()
 }
 
-// Requirement: decision 0424 point 1, `landing verify --tree TREE --onto
+// Decision 0424 point 1, `landing verify --tree TREE --onto
 // COMMIT RUN...` is asked in the repository whose history holds the commit the
 // tree lands onto, and gives one exit code: 0 proven, 2 every failure
 // classified, 1 not proven -- a place that holds no run, a commit landed
@@ -999,7 +999,7 @@ fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
     );
 }
 
-// Requirement: `landing verify` read by the tree (decision 0285): a tree,
+// `landing verify` read by the tree (decision 0285): a tree,
 // a commit and a run each required by the reader, and a tree or a commit
 // that is no object's full name refused as the verdict refuses it.
 // Technique: error guessing over the words. Oracle: the reader's refusals

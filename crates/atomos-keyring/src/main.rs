@@ -1948,7 +1948,7 @@ mod tests {
         );
     }
 
-    /// Requirement: Q-499 -- the keyring opens the vault written at its
+    /// Q-499 -- the keyring opens the vault written at its
     /// path the way its unit names; a vault it cannot read, or one its way
     /// does not open, is a cause the machine runs on without it, and a way
     /// no unit names is a failure that ends the keyring. Technique: state
@@ -2352,7 +2352,9 @@ mod tests {
         assert_eq!(heard.said(), [KEYRING_MACHINE_UNNAMED.name], "{heard:?}");
     }
 
-    /// Verifies: REQ-VAULT-367. Requirement: Q-499, M7.34 and the
+    /// Verifies: REQ-VAULT-367.
+    ///
+    /// Q-499, M7.34 and the
     /// coordinator's ruling of 2026-12-24 -- `atomos-vault-opened.service`
     /// succeeds exactly where the keyring holds the vault open, ends with
     /// the status declared its success where the machine's measured state
@@ -2493,7 +2495,7 @@ mod tests {
             .collect()
     }
 
-    /// Requirement: Q-499 and the coordinator's ruling of 2026-12-24 -- a
+    /// Q-499 and the coordinator's ruling of 2026-12-24 -- a
     /// vault that does not open is a cause the machine runs on without it,
     /// the machine's measured state one cause among them and the only one
     /// told apart; what failed once it was open, or in an image built
@@ -2536,7 +2538,7 @@ mod tests {
         ));
     }
 
-    /// Requirement: Q-499, M7.34 and the coordinator's ruling of
+    /// Q-499, M7.34 and the coordinator's ruling of
     /// 2026-12-24 -- where the vault did not open, the keyring stays up and
     /// answers whoever hands it something to keep with a typed "not opened"
     /// and the cause; it leaves its mark for the gate where the machine's

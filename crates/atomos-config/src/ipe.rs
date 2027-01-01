@@ -89,7 +89,7 @@ mod tests {
     /// A person's account, for a desktop session.
     const PERSON: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n";
 
-    /// Requirement: Q-578 as amended 2026-12-23 (D-20261223-0828) -- an
+    /// Q-578 as amended 2026-12-23 (D-20261223-0828) -- an
     /// image loads the IPE policy where nothing of its configuration runs
     /// what the image does not hold, and leaves it off, naming each reason,
     /// where something does. Technique: partition over the configuration's

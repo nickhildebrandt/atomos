@@ -374,7 +374,7 @@ fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
 mod tests {
     use super::{Directive, WATCHED, watched_line};
 
-    // Requirement: no configuration gives `smartd` a directive that changes
+    // No configuration gives `smartd` a directive that changes
     // a disk (roadmap M7.92): `-s` (a self-test), `-o` (off-line data
     // collection), `-S` (attribute autosave), `-e` (a setting). Technique:
     // exhaustive over the closed list of directives. Oracle: smartd.conf(5),
@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(WATCHED, Directive::ALL);
     }
 
-    // Requirement: the line the module writes is the one the image's claim
+    // The line the module writes is the one the image's claim
     // holds `/etc/smartd.conf` to. Technique: equality with the claims' own
     // constant. Oracle: atomos-config's claims.
     #[test]

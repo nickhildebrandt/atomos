@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn a_disk_attached_late_is_waited_for_and_one_never_attached_is_said() {
-        // Requirement: the install program waits for a disk not attached
+        // The install program waits for a disk not attached
         // yet with one deadline, said, no polling and no pause (setupinstall
         // review, finding 4; the ruling of 2026-12-27), and finds it by the
         // one rule (`serial::found`). Technique: example -- found at once,
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn a_node_or_a_link_put_in_place_ends_the_wait_and_none_ends_it_by_its_deadline() {
-        // Requirement: a wait ends as the kernel adds a device's node or
+        // A wait ends as the kernel adds a device's node or
         // udev puts a link by serial in place, and by its deadline where
         // neither comes -- a write or a removal there puts none in place
         // (finding 4; the ruling of 2026-12-27; roadmap M22.622).
@@ -548,7 +548,7 @@ mod tests {
 
     #[test]
     fn writes_that_put_nothing_in_place_neither_end_the_wait_nor_start_it_anew() {
-        // Requirement: the wait for a disk ends at the one deadline it was
+        // The wait for a disk ends at the one deadline it was
         // given, however often the loop is woken meanwhile and dispatched
         // again by what puts no node or link in place, never one `longest`
         // after the last wake (coretech-r43 (2); roadmap M22.622). A signal

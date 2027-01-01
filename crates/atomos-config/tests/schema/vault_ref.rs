@@ -112,6 +112,7 @@ fn every_secret_written_out_is_refused_as_it_is_read_before_any_other_mistake() 
     }
 }
 
+/// Verifies: S-SECRET-1.
 #[test]
 fn a_reference_is_read_and_printed_as_the_reference_it_is() {
     let config = on(
@@ -220,6 +221,7 @@ fn a_vault_reference_keeps_its_entry_name() {
     assert_eq!(wifi.passphrase.value.to_string(), "vault:office-wifi");
 }
 
+/// Verifies: S-SECRET-1.
 #[test]
 fn every_secret_a_configuration_names_is_collected_in_one_place() {
     // A field added without being collected is a secret nothing checks, which

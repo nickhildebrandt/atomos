@@ -83,7 +83,7 @@ fn judged(runs: &[Evidence]) -> (Verdict, usize) {
     (verdict, opened)
 }
 
-// Requirement: decision 0424 point 1, every run opens its events with its
+// Decision 0424 point 1, every run opens its events with its
 // tree, tier, whole run or part, revision, machine, strictness and jobs,
 // and closes them with its tree read again or why not: written as one line
 // each, read back as written. Technique: round trip over the forms -- a
@@ -174,7 +174,7 @@ fn an_opening_and_a_closing_are_read_back_as_they_were_written() {
     assert!(exited(&directory.path().join("gone"), 0).is_err());
 }
 
-// Requirement: decision 0424 point 1, a run's events end with the status
+// Decision 0424 point 1, a run's events end with the status
 // it exited with, written by the one JSON writer and read back as written.
 // Technique: round trip over the statuses -- each a landing takes, a
 // failure's, a timeout's, the largest. Oracle: the status read back, and
@@ -194,7 +194,7 @@ fn an_exit_is_read_back_as_it_was_written() {
     }
 }
 
-// Requirement: decision 0424 point 4, the status of a verdict has one
+// Decision 0424 point 4, the status of a verdict has one
 // meaning each: 0 every job passed, 2 every failure classified, 4 a check
 // did not run, 1 anything failed -- a skip outranks a classified failure,
 // and a red outranks both. Technique: state transitions, one finding
@@ -240,7 +240,7 @@ fn a_verdict_s_status_moves_from_passed_to_classified_to_incomplete_to_failed() 
     );
 }
 
-// Requirement: decision 0424 point 1, every run must have opened, closed
+// Decision 0424 point 1, every run must have opened, closed
 // on the tree it opened on, and ended every job it planned, passed or
 // skipped or failed by classified failures alone, each named. Technique:
 // partition over a run's ends -- passed, skipped, classified, classified
@@ -329,7 +329,7 @@ fn each_run_opened_closed_on_its_tree_and_ended_every_job() {
     );
 }
 
-// Requirement: decision 0424 point 1, every run closes on the tree it
+// Decision 0424 point 1, every run closes on the tree it
 // opened on. Technique: partition over its closing -- none, unread, another
 // tree. Oracle: each named with its run.
 #[test]
@@ -361,7 +361,7 @@ fn each_run_closed_on_the_tree_it_opened_on() {
     );
 }
 
-// Requirement: decision 0424 point 1, every run ends its events with the
+// Decision 0424 point 1, every run ends its events with the
 // status it exited with, said once, and a landing takes 0, 2 or 4 alone;
 // each job ends once. Technique: partition over the exit -- none, twice,
 // without a status, a timeout's -- and a job's end said twice. Oracle:
@@ -411,7 +411,7 @@ fn each_run_said_its_exit_once_and_ended_each_job_once() {
     );
 }
 
-// Requirement: a verdict reads every place named, and says each it could
+// A verdict reads every place named, and says each it could
 // not read with why. Technique: partition -- a run's directory, a place
 // that is none. Oracle: the evidence found, and the error's words.
 #[test]
@@ -575,7 +575,7 @@ fn a_run_s_images_are_read_beside_its_events() {
     );
 }
 
-// Requirement: M0.306, a verdict reads a run's directory, or the
+// M0.306, a verdict reads a run's directory, or the
 // directory vm-gate.sh brings a gate's evidence home to, which holds
 // one run. Technique: partition -- a run, one run beneath, none,
 // several. Oracle: the events found, or why not.
@@ -634,7 +634,7 @@ fn a_run_s_events_are_found_in_its_directory_or_the_one_beneath() {
     }),);
 }
 
-// Requirement: decision 0424 point 1, a run's opening records what
+// Decision 0424 point 1, a run's opening records what
 // narrows it -- the arguments its stage was handed and the inputs its jobs
 // were -- and the jobs its tier's whole run plans on its machine, whatever
 // it runs itself. Technique: example, a run of the commit stage over a

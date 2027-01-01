@@ -98,7 +98,7 @@ fn changed(snapshot: &Snapshot, change: &Change) -> Snapshot {
 
 #[test]
 fn each_direction_publishes_its_default_device_and_the_devices() {
-    // Requirement: M22.12, the volume of the default output and input and
+    // M22.12, the volume of the default output and input and
     // the devices to choose from. Technique: partition (a default listed,
     // one not listed, none). Oracle: decision 0241's Sound page.
     let published = Published::of(Some(&laptop_sound()));
@@ -139,7 +139,7 @@ fn each_direction_publishes_its_default_device_and_the_devices() {
 
 #[test]
 fn a_level_of_nought_mutes_and_any_other_unmutes() {
-    // Requirement: M22.12, the slider as gnome-shell's (`_sliderChanged`:
+    // M22.12, the slider as gnome-shell's (`_sliderChanged`:
     // a volume under one unit is nought and muted, any other unmutes).
     // Technique: state transition, decision table over the level asked and
     // the device muted or not. Oracle: volume.js.
@@ -179,7 +179,7 @@ fn a_level_of_nought_mutes_and_any_other_unmutes() {
 
 #[test]
 fn the_icon_mutes_and_unmuting_a_silent_device_raises_it_to_a_quarter() {
-    // Requirement: M22.12, mute by the icon. Technique: state transition.
+    // M22.12, mute by the icon. Technique: state transition.
     // Oracle: volume.js's `icon-clicked` and `UNMUTE_DEFAULT_VOLUME`.
     let snapshot = laptop_sound();
     let muted = changed(&snapshot, &Change::Muted(Direction::Input, true));
@@ -201,7 +201,7 @@ fn the_icon_mutes_and_unmuting_a_silent_device_raises_it_to_a_quarter() {
 
 #[test]
 fn a_device_is_chosen_only_where_the_server_offers_it() {
-    // Requirement: M22.12, the device submenu. Technique: partition (a
+    // M22.12, the device submenu. Technique: partition (a
     // listed device, an output asked as an input, an unknown name; no
     // default device). Oracle: decision 0241, the default the session
     // manager is told to keep.
@@ -253,7 +253,7 @@ fn a_device_is_chosen_only_where_the_server_offers_it() {
 
 #[test]
 fn headphones_are_known_by_what_the_device_is_built_as_or_its_port() {
-    // Requirement: M22.12, the output's icon as upstream. Technique:
+    // M22.12, the output's icon as upstream. Technique:
     // partition. Oracle: volume.js's `_findHeadphones`.
     let mut speakers = device("speakers", 50, false);
     assert!(!headphones(&speakers));
@@ -273,7 +273,7 @@ fn headphones_are_known_by_what_the_device_is_built_as_or_its_port() {
 
 #[test]
 fn any_recording_shows_the_input() {
-    // Requirement: M22.12, the input slider shown while something records.
+    // M22.12, the input slider shown while something records.
     // Technique: partition (none, one). Oracle: volume.js's
     // `_maybeShowInput`, without its skipped applications: a recording is
     // never passed over by the name its program gives itself (the
@@ -296,7 +296,7 @@ proptest! {
         muted in any::<bool>(),
         level in 0_u8..=100,
     ) {
-        // Requirement: the brief's property -- a slider's position written
+        // The brief's property -- a slider's position written
         // and read back without drift, 0 and 100 % exact. Technique:
         // property (round trip, idempotence) over any balance and level.
         // Oracle: the scale's definition, percent of the cubic norm -- the
@@ -335,7 +335,7 @@ fn written_for(shown: &Shown, change: &Change) -> Vec<Write> {
 
 #[test]
 fn nothing_is_shown_before_a_reading_and_the_same_reading_changes_nothing() {
-    // Requirement: decision 0217, what is shown is the owner's word, read
+    // Decision 0217, what is shown is the owner's word, read
     // whole. Technique: state transition. Oracle: the readings given.
     let mut nothing = Shown::new();
     assert_eq!(nothing.snapshot(), None);
@@ -358,7 +358,7 @@ fn nothing_is_shown_before_a_reading_and_the_same_reading_changes_nothing() {
 
 #[test]
 fn a_change_is_held_over_each_reading_until_one_shows_it() {
-    // Requirement: M22.12, the slider not pulled back by a reading that does
+    // M22.12, the slider not pulled back by a reading that does
     // not show the person's change yet. Technique: state transition.
     // Oracle: PipeWire takes a change after the sync that follows it -- a
     // card's route sets the node's volumes, and the node then says its
@@ -395,7 +395,7 @@ fn a_change_is_held_over_each_reading_until_one_shows_it() {
 
 #[test]
 fn a_change_asking_what_the_server_last_said_lets_no_other_change_go() {
-    // Requirement: M22.12, the slider moves the volume and unmuting a
+    // M22.12, the slider moves the volume and unmuting a
     // silent device raises it, shown as asked until the server shows it.
     // Technique: state transition, a reading that says the state from
     // before the person's changes, as PipeWire's may before it takes them.
@@ -437,7 +437,7 @@ fn a_change_asking_what_the_server_last_said_lets_no_other_change_go() {
 
 #[test]
 fn a_muting_again_after_one_not_yet_taken_lets_no_other_change_go() {
-    // Requirement: M22.12, the slider moves the volume and unmuting a
+    // M22.12, the slider moves the volume and unmuting a
     // silent device raises it, shown as asked until the server shows it.
     // Technique: state transition, three quick changes -- silenced, unmuted,
     // muted again -- and a reading of the server that took only the first.
@@ -482,7 +482,7 @@ fn a_muting_again_after_one_not_yet_taken_lets_no_other_change_go() {
 
 #[test]
 fn a_change_the_server_never_shows_is_let_go_at_its_bound() {
-    // Requirement: decision 0217, what is shown is the owner's -- within
+    // Decision 0217, what is shown is the owner's -- within
     // the bound of an answer. Technique: state transition with boundary
     // values (written at the bound, and before it). Oracle: the bound the
     // connection judges by.
@@ -513,7 +513,7 @@ fn a_change_the_server_never_shows_is_let_go_at_its_bound() {
 
 #[test]
 fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
-    // Requirement: M22.12, the daemon bounded by what it serves; review
+    // M22.12, the daemon bounded by what it serves; review
     // finding 1 of the volume's fix round (the changes held grew with every
     // step of a drag the server did not show yet). Technique: state
     // transition under a flood; equivalence classes of a change (the same
@@ -562,7 +562,7 @@ fn a_slider_dragged_holds_one_change_of_each_kind_and_direction() {
 
 #[test]
 fn a_refused_change_lets_every_change_go_and_shows_the_server_s_word() {
-    // Requirement: decision 0217, what is shown is the owner's. Technique:
+    // Decision 0217, what is shown is the owner's. Technique:
     // state transition (refused with changes held and without). Oracle:
     // the reading last taken.
     let now = Instant::now();
@@ -634,7 +634,7 @@ const WRITABLE: [&str; 6] = [
 
 #[test]
 fn the_object_answers_its_properties_and_hands_on_each_write() {
-    // Requirement: M22.19, the interface on the session bus (Q-629).
+    // M22.19, the interface on the session bus (Q-629).
     // Technique: decision table over each method, property and value type.
     // Oracle: the D-Bus Specification's properties interface, the
     // introspection.
@@ -712,7 +712,7 @@ fn the_object_answers_its_properties_and_hands_on_each_write() {
 
 #[test]
 fn each_write_is_handed_on_as_its_change_and_a_wrong_one_refused() {
-    // Requirement: M22.19, the writable properties. Technique: decision
+    // M22.19, the writable properties. Technique: decision
     // table over each property and value type. Oracle: the introspection's
     // access and types, the D-Bus Specification's errors.
     let published = Published::of(Some(&laptop_sound()));
@@ -799,7 +799,7 @@ fn each_write_is_handed_on_as_its_change_and_a_wrong_one_refused() {
 
 #[test]
 fn a_change_s_answer_names_why_it_was_refused() {
-    // Requirement: M22.19, a refusal the shell can tell apart. Technique:
+    // M22.19, a refusal the shell can tell apart. Technique:
     // partition of the refusals. Oracle: the interface's error names.
     let asked = set("OutputVolume", Value::Int32(10));
     assert_eq!(
@@ -821,7 +821,7 @@ fn a_change_s_answer_names_why_it_was_refused() {
 
 #[test]
 fn only_what_changed_is_announced() {
-    // Requirement: M22.19, every change announced by PropertiesChanged.
+    // M22.19, every change announced by PropertiesChanged.
     // Technique: partition (nothing, one property). Oracle: the D-Bus
     // Specification's PropertiesChanged.
     let before = Published::of(Some(&laptop_sound()));
@@ -894,7 +894,7 @@ fn server(machine: &Machine) -> &played::Sound {
 
 #[test]
 fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
-    // Requirement: M22.12, the volume through PipeWire (decision 0241,
+    // M22.12, the volume through PipeWire (decision 0241,
     // amended 2026-12-29); M22.19, every change announced. Technique: state
     // transition over the server's changes. Oracle: the played daemon's
     // graph.
@@ -931,7 +931,7 @@ fn the_daemon_publishes_the_server_s_sound_and_follows_its_changes() {
 
 #[test]
 fn a_write_reaches_the_server_and_is_published_before_its_answer() {
-    // Requirement: M22.12, the slider moves the volume, mutes at nought and
+    // M22.12, the slider moves the volume, mutes at nought and
     // chooses the device. Technique: state transition through the bus.
     // Oracle: the requests the played server took, and the property read
     // right after the write's answer.
@@ -988,7 +988,7 @@ fn a_write_reaches_the_server_and_is_published_before_its_answer() {
 
 #[test]
 fn a_change_the_server_refuses_is_said_and_its_state_shown_again() {
-    // Requirement: decision 0217, what is shown is the owner's word.
+    // Decision 0217, what is shown is the owner's word.
     // Technique: state transition. Oracle: the played server's graph.
     let mut graph = Graph::laptop();
     graph.refusing = true;
@@ -1005,7 +1005,7 @@ fn a_change_the_server_refuses_is_said_and_its_state_shown_again() {
 
 #[test]
 fn without_a_server_nothing_is_known_and_a_change_is_refused_until_it_comes() {
-    // Requirement: M22.19, the daemon serves the rest without the sound;
+    // M22.19, the daemon serves the rest without the sound;
     // the server tried again. Technique: state transition (absent, come).
     // Oracle: the interface's -1 and its NoSoundServer.
     let mut machine = Machine::serving(Setup {
@@ -1043,7 +1043,7 @@ fn without_a_server_nothing_is_known_and_a_change_is_refused_until_it_comes() {
 
 #[test]
 fn a_server_that_ends_the_session_is_reached_again_at_once() {
-    // Requirement: a socket-activated server restarted is spoken to again
+    // A socket-activated server restarted is spoken to again
     // at once. Technique: state transition. Oracle: the played server's
     // count of clients.
     let mut machine = sounding(Graph::laptop());
@@ -1059,7 +1059,7 @@ fn a_server_that_ends_the_session_is_reached_again_at_once() {
 
 #[test]
 fn a_server_that_ends_every_session_is_reached_again_at_once_once_a_first_wait() {
-    // Requirement: R22.5, idle means silent -- a server that ends each
+    // R22.5, idle means silent -- a server that ends each
     // session as soon as it has said its state is no loop. Technique: state
     // transition over time. Oracle: the test's pace (a first wait of 50 ms,
     // a longest of 100 ms): the sixth client comes after a first wait and a
@@ -1084,7 +1084,7 @@ fn a_server_that_ends_every_session_is_reached_again_at_once_once_a_first_wait()
 
 #[test]
 fn a_server_that_never_stops_sending_holds_back_none_of_the_daemon_s_work() {
-    // Requirement: decision 0241's bounds; M22.19, the daemon's other
+    // Decision 0241's bounds; M22.19, the daemon's other
     // functions beside the sound. Technique: error guessing (a hostile
     // server). Oracle: the daemon's own object answering while the server
     // sends.
@@ -1113,7 +1113,7 @@ fn a_server_that_never_stops_sending_holds_back_none_of_the_daemon_s_work() {
 
 #[test]
 fn an_answer_that_came_in_time_is_read_before_its_deadline_is_judged() {
-    // Requirement: decision 0217's bound, a server's fault alone ending a
+    // Decision 0217's bound, a server's fault alone ending a
     // session. Technique: boundary value (served first past the deadline,
     // the answer waiting in the socket). Oracle: the played server answers
     // each request at once.
@@ -1155,7 +1155,7 @@ fn an_answer_that_came_in_time_is_read_before_its_deadline_is_judged() {
 
 #[test]
 fn a_socket_full_closed_or_reset_ends_the_session() {
-    // Requirement: decision 0241's bounds -- what waits to be sent within
+    // Decision 0241's bounds -- what waits to be sent within
     // the queue -- and a server gone over what was sent to it. Technique:
     // error guessing over the socket's failures. Oracle: the kernel's
     // sockets: a full one takes no more and is waited on for writing, and a
@@ -1254,7 +1254,7 @@ fn a_socket_full_closed_or_reset_ends_the_session() {
 
 #[test]
 fn a_device_chosen_where_nothing_keeps_the_defaults_is_refused_unwritten() {
-    // Requirement: decision 0241, amended 2026-12-29 -- a default is the
+    // Decision 0241, amended 2026-12-29 -- a default is the
     // session manager's key. Technique: partition (no `default` metadata).
     // Oracle: the played daemon's changes.
     let directory = tempfile::tempdir().expect("a directory");
@@ -1316,7 +1316,7 @@ fn hung_up(connection: &Connection) -> bool {
 
 #[test]
 fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
-    // Requirement: decision 0217's ten seconds (a fifth here), decision
+    // Decision 0217's ten seconds (a fifth here), decision
     // 0241's bounds. Technique: partition of the server's failures. Oracle:
     // the journal's words and the played server's count of clients.
     let mut machine = sounding(Graph::laptop());
@@ -1350,7 +1350,7 @@ fn a_server_that_hangs_garbles_or_refuses_is_left_and_tried_again() {
 
 #[test]
 fn the_daemon_idle_with_the_sound_followed_wakes_for_its_watchdog_alone() {
-    // Requirement: M22.19, "event-driven only, at most 60 wakeups an hour"
+    // M22.19, "event-driven only, at most 60 wakeups an hour"
     // (R22.5). Technique: counting over a watched interval. Oracle: the
     // watchdog's beats bound the rounds -- with the sound read and nothing
     // changing, every round is a beat.

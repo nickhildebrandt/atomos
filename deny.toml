@@ -123,7 +123,7 @@ deny = [
     { crate = "git-hash", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
     { crate = "git-repository", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
     { crate = "git2", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
-    { crate = "gix", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
+    { crate = "gix", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20) (C-CRATES-5)" },
     { crate = "gix-hash", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
     { crate = "libgit2-sys", reason = "no Git library in atomos's own code: its history is atomos's own, in Rust, and Git a person's optional tool outside it (C-DEPS-2, class S; Q-491, Q-423 amended 2026-12-20)" },
     # Two crates no crate may bring back (decision 0068, amended 2026-12-20):
@@ -131,8 +131,8 @@ deny = [
     # own that gitoxide brought, beside OpenSSL's and the one shared zlib every
     # program maps (§4; decision 0300: libz.so.1, built from zlib-rs's C
     # interface by its recipe).
-    { crate = "sha1dc", reason = "a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068)" },
-    { crate = "zlib-rs", reason = "a zlib compiled into a program beside the one shared libz.so.1 every program maps (decision 0300, decision 0068)" },
+    { crate = "sha1dc", reason = "a SHA-1 beside OpenSSL's, the one library for hashes (§4, decision 0068) (C-CRYPTO-3)" },
+    { crate = "zlib-rs", reason = "a zlib compiled into a program beside the one shared libz.so.1 every program maps (decision 0300, decision 0068) (C-LINKING-1)" },
     # The codec of hexadecimal atomos replaced (decision 0053, amended
     # 2026-12-27): hex, unmaintained since 2021, whose place
     # atomos-hexadecimal took; mdBook's renderer alone still brings it.
@@ -144,21 +144,21 @@ deny = [
     # contract stage's reading of the manifests). Both draw their few lines
     # themselves today, so each library is banned outright; the one that takes
     # one names itself here as its wrapper.
-    { crate = "console", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
-    { crate = "crossterm", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
-    { crate = "cursive", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
-    { crate = "dialoguer", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
-    { crate = "indicatif", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
-    { crate = "inquire", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
-    { crate = "ratatui", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
-    { crate = "termion", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b)" },
+    { crate = "console", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)" },
+    { crate = "crossterm", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)" },
+    { crate = "cursive", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)" },
+    { crate = "dialoguer", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)" },
+    { crate = "indicatif", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)" },
+    { crate = "inquire", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)" },
+    { crate = "ratatui", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)" },
+    { crate = "termion", reason = "one terminal interface: a terminal library is atomos-tui's and atomos-output's alone, named here as its wrapper when one takes it (CONTRIBUTING.md §6b) (C-COMMAND-2)" },
     # anyhow, the command line's alone (CONTRIBUTING.md §6): only atomos-cli, at
     # the boundary where an error becomes what a person reads, and the manual's
     # toolchain, which atomos-manual-build alone reaches, may depend on it, so no
     # library can return its untyped error -- a crate without the dependency
     # cannot name it (in place of the contract stage's scan of the manifests and
     # the sources, decision 0259 §14).
-    { crate = "anyhow", wrappers = ["atomos-cli", "mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product" },
+    { crate = "anyhow", wrappers = ["atomos-cli", "mdbook-core", "mdbook-driver", "mdbook-html", "mdbook-preprocessor", "mdbook-renderer", "mdbook-summary"], reason = "the command line's boundary alone: every library returns a typed error of its own crate, made with thiserror (CONTRIBUTING.md §6, §5d rule 22); the manual's toolchain brings it to atomos-manual-build, which links no product (C-ERROR-9)" },
     # serde_json, adopted as atomos-json (decision 0007 as amended 2026-12-27,
     # roadmap M3.104): atomos's JSON is atomos-json's alone, so a crate that
     # takes serde_json again does not build, whatever it names, and a branch
@@ -191,8 +191,8 @@ deny = [
     # no other crate depends on it, and none on wayland-protocols, whose modules
     # are the scanner's output. wayland-server, which ran it too, is adopted as
     # atomos-wayland-server (M22.5) and gone from the graph.
-    { crate = "wayland-scanner", wrappers = ["wayland-client"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74)" },
-    { crate = "wayland-protocols", reason = "protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74)" },
+    { crate = "wayland-scanner", wrappers = ["wayland-client"], reason = "generates protocol code at build time: atomos-wayland-protocols checks its code in (M22.74) (C-GENERATED-2)" },
+    { crate = "wayland-protocols", reason = "protocol code the scanner generates at build time: atomos-wayland-protocols checks its code in (M22.74) (C-GENERATED-2)" },
     # STD-SEC-40 (foreign input is hostile and bounded): a C decoder's binding
     # is reached only through the safe crate built on it, which the reader of
     # its format depends on (CONTRIBUTING.md §4, one owner per core technology), so
@@ -515,15 +515,15 @@ deny = [
 # service links (roadmap M5.29): a crate of downcasting traits, shipped,
 # but in programs that never share one, so the two cannot meet.
 skip = [
-    { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104)" },
-    { crate = "syn@2", reason = "serde_derive, zerocopy-derive and derive_builder's darling, procedural macros compiled for the compiler and in no binary" },
-    { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23)" },
-    { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235)" },
+    { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104) (C-DEPS-7)" },
+    { crate = "syn@2", reason = "serde_derive, zerocopy-derive and derive_builder's darling, procedural macros compiled for the compiler and in no binary (C-DEPS-7)" },
+    { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23) (C-DEPS-7)" },
+    { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235) (C-DEPS-7)" },
     { crate = "darling@0.20", reason = "derive_builder's, beside diesel_derives' 0.24, procedural macros compiled for the compiler and in no binary (D-20261223-0140)" },
     { crate = "darling_core@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },
     { crate = "darling_macro@0.20", reason = "derive_builder's darling 0.20, beside diesel_derives' 0.24, in no binary (D-20261223-0140)" },
     { crate = "downcast-rs@1", reason = "wayland-backend's, in the compositor and the Wayland clients, beside diesel's 2 in atomos-db, which a service links; never in one binary (roadmap M5.29)" },
-    { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary" },
+    { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary (C-DEPS-7)" },
 ]
 
 [sources]

@@ -20,9 +20,9 @@ use crate::{
     atomos_test_told, atomos_typed, changed_in_its_project, with_its_vault,
 };
 
+/// Verifies: STD-SEC-50
 #[test]
 fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_carries() {
-    // Verifies: STD-SEC-50
     // Class: C.
     // The protection matrix (Q-494, M5.69): its cells are read off the
     // claims each built topology's machine derives, and each of those
@@ -111,9 +111,9 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
     }
 }
 
+/// Verifies: STD-SEC-50
 #[test]
 fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
-    // Verifies: STD-SEC-50
     // Class: C.
     // The router as the only switch (T1, the gateway) booted to break the
     // claim of every cell its protection matrix holds (Q-230, roadmap
@@ -195,9 +195,9 @@ fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
     }
 }
 
+/// Verifies: STD-SEC-50. Technique: error guessing -- two claims of the
 #[test]
 fn a_claim_is_ticked_by_its_whole_id_never_by_one_it_begins() {
-    // Verifies: STD-SEC-50. Technique: error guessing -- two claims of the
     // gateway's cells, one id the beginning of the other's; a step line;
     // a claim nothing broke. Oracle: the command reference, a claim broken as it
     // should is ticked, one nothing broke is said with `-`.
@@ -303,9 +303,9 @@ fn cell_claims(tested: &Path) -> BTreeSet<String> {
     cells
 }
 
+/// Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197, REQ-FIREWALL-198
 #[test]
 fn a_router_s_protections_refuse_a_stop_by_hand_hold_through_it_and_stop_at_its_reboot() {
-    // Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197, REQ-FIREWALL-198
     // Class: C.
     // Nobody switches a protection off on a running machine
     // (D-20261224-1421): each unit that holds one refuses root's stop, and

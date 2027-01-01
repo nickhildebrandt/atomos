@@ -204,7 +204,7 @@ mod tests {
 
     #[test]
     fn an_ssh_signing_key_is_made_of_an_ed25519_kind_alone() {
-        // Verifies: EX-4 (SSH's keys are Ed25519) by the register's kinds.
+        // EX-4 (SSH's keys are Ed25519) by the register's kinds.
         // Technique: partition of the kinds by algorithm (oracle: the
         // register's algorithm of each).
         assert!(SigningKey::made(KeyKind::SshHostAuthority).is_ok());

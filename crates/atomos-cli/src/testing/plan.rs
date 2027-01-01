@@ -1181,7 +1181,7 @@ mod tests {
 
     #[test]
     fn the_help_of_memory_says_the_rule_the_memory_a_test_boots_in_follows() {
-        // Requirement: `atomos test --memory` says the default it takes
+        // `atomos test --memory` says the default it takes
         // without it (Q-289; decision 0061 part 2 removed the rule of
         // measurement 0089). Technique: boundary values of the UKI's size
         // where the memory steps -- its copies one byte below and one byte

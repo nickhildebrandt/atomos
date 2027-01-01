@@ -1300,7 +1300,7 @@ mod tests {
 
     #[test]
     fn an_opening_that_cannot_be_read_drops_its_stream_alone() {
-        // Requirement: decision 0241, the page's own streams. Technique:
+        // Decision 0241, the page's own streams. Technique:
         // partition (a reply naming its channel alone, one naming nothing,
         // one of a meter no longer shown). Oracle: what the page sends.
         let mut streams = Streams::default();
@@ -1344,7 +1344,7 @@ mod tests {
 
     #[test]
     fn a_stream_not_answered_within_the_page_s_bound_is_given_up_and_closed_when_answered() {
-        // Requirement: decision 0241, every opening within the page's
+        // Decision 0241, every opening within the page's
         // bound. Technique: state transition (waited for, given up, a late
         // reply or refusal). Oracle: what the page sends, and that a given
         // up meter is not asked again for its device.
@@ -1419,7 +1419,7 @@ mod tests {
 
     #[test]
     fn a_stream_is_held_to_the_bound_only_while_the_page_holds_its_streams() {
-        // Requirement: decision 0241, every opening within the page's
+        // Decision 0241, every opening within the page's
         // bound, and a page closed meanwhile gives nothing up. Technique:
         // state transition (held to the bound, the bound passed with the
         // window closed; the streams gone before the bound is set, and

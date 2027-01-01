@@ -87,7 +87,7 @@ fn the_flags_of(described: &atomos_qemu::machine::Machine) -> String {
 
 #[test]
 fn the_oldest_processor_hashes_with_the_best_its_model_has_whatever_the_host() {
-    // Requirement: a machine started on a named model is held to its
+    // A machine started on a named model is held to its
     // model's driver, never the host's (roadmap M15.87; the host of the
     // build machines has SHA-NI, Haswell has none). Technique: example of
     // the one model a test starts on. Oracle: Linux 6.12's `sha256_ssse3`
@@ -384,6 +384,7 @@ fn every_failure_the_summary_counts_is_read() {
 /// middle of the daemon's summary on the console. Oracle: the transcript,
 /// which no other writer shares: the verdict is the one the daemon said --
 /// its one failure read, the rest held -- never a summary read short.
+///
 /// Verifies: REQ-TEST-893. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_kernel_line_inside_the_console_s_summary_leaves_the_verdict_right() {
@@ -709,7 +710,7 @@ fn an_instance_failed(verdict: bool) -> (String, Transcript) {
 
 #[test]
 fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() {
-    // Requirement: a unit that fails is a failed boot, but for the
+    // A unit that fails is a failed boot, but for the
     // transient instance a claim the test declared untrue was asked in,
     // recognised by the claim's drop-in in its verdict of the same boot.
     // Technique: decision table over the verdict and the declaration.
@@ -749,7 +750,7 @@ fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() 
 
 #[test]
 fn a_unit_bound_to_a_card_is_excused_for_a_network_the_machine_lacks_alone() {
-    // Requirement: a network's units bound to its card -- the ingress
+    // A network's units bound to its card -- the ingress
     // program's, its Kea, the update receiver's socket -- not started
     // because the card is not there fail no boot (decision 0086) where the
     // test declares the machine lacks it, and are a failed boot for every
@@ -828,7 +829,7 @@ fn held_by_a_card(said: &str, lacking: &[&str]) -> Option<String> {
 
 #[test]
 fn a_boot_that_waited_for_a_missing_card_is_told() {
-    // Requirement: decision 0086 -- a missing card holds no boot. Technique:
+    // Decision 0086 -- a missing card holds no boot. Technique:
     // the two events in both orders, either missing, a second card. Oracle:
     // the lines systemd 257 said in the booted test of 2026-12-26 that
     // waited.

@@ -367,7 +367,7 @@ mod tests {
 
     #[test]
     fn a_boot_order_somebody_made_immutable_is_refused_said_and_undone() {
-        // Requirement: decision 0061 -- no flag is cleared: a boot order a
+        // Decision 0061 -- no flag is cleared: a boot order a
         // person pinned with `chattr +i` is a write refused, said with how
         // the flag is lifted, and what was written before it undone.
         // Technique: fault injection on the stand-in. Oracle: the order and

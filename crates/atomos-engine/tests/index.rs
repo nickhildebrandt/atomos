@@ -137,7 +137,7 @@ fn an_index_read_once_is_read_from_the_store_after() {
     let nothing = |url: &str| -> Result<Vec<u8>, atomos_engine::upstream::Unfetched> {
         panic!("fetched again: {url}")
     };
-    // Requirement: decision 0091, what a build is made of is its root's
+    // Decision 0091, what a build is made of is its root's
     // and used when it is. Technique: state transition, a warm read by a
     // build of its own. Oracle: the index the table was read from is in
     // that build's usage, and marked used now.
@@ -162,7 +162,7 @@ fn an_index_read_once_is_read_from_the_store_after() {
         .and_then(|found| found.modified())
         .expect("a time");
     assert!(marked > long_ago, "used now");
-    // Requirement: Q-307. Technique: state transition, warm to fresh.
+    // Q-307. Technique: state transition, warm to fresh.
     // Oracle: a fresh build reads the index again, from the xz form the
     // cache keeps under the hash its release file names, fetching nothing.
     let (fresh, _) =
@@ -552,6 +552,7 @@ fn the_record_names_the_commit_of_the_atomos_that_built_it_or_none() {
     );
 }
 
+/// Verifies: C-HARDENING-20, C-REPRODUCIBILITY-6.
 #[test]
 fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
     let sbom: atomos_json::Value =
@@ -655,7 +656,7 @@ fn the_sbom_is_cyclonedx_with_the_image_and_every_package_in_it() {
 
 #[test]
 fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
-    // Requirement: the bill names what the finished image holds (decision
+    // The bill names what the finished image holds (decision
     // 0162); the tooling taken out of it (decision 0064) is what formed
     // it, CycloneDX's `formulation`. Technique: exhaustive enumeration of
     // every choice of the tooling taken out. Oracle: the record -- the
@@ -721,7 +722,7 @@ fn the_tooling_taken_out_forms_the_image_and_is_no_component_of_it() {
 
 #[test]
 fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_its_crates() {
-    // Requirement: every program and tree atomos places itself is a
+    // Every program and tree atomos places itself is a
     // component -- its name, the atomos version and commit (decision 0068),
     // the SHA-256 of the bytes laid, and the crates it is built from as
     // nested components of `pkg:cargo` package URLs, as the list handed
@@ -830,7 +831,7 @@ fn every_thing_atomos_laid_is_a_component_of_its_hash_supplied_by_atomos_with_it
 
 #[test]
 fn the_object_and_the_trees_atomos_laid_are_components_of_the_image_too() {
-    // Requirement: the XDP object and every tree atomos places are
+    // The XDP object and every tree atomos places are
     // components of the image, by their hashes (roadmap M4.102).
     // Technique: an example of each kind. Oracle: the record.
     let mut record = record();
@@ -1332,7 +1333,7 @@ fn link_targets(read: &atomos_security_documents::cyclonedx::Document) -> Vec<(&
 
 #[test]
 fn a_copy_is_a_component_that_refers_to_its_supplier_s_documents() {
-    // Requirement: what the configuration copied is in the bill by the
+    // What the configuration copied is in the bill by the
     // SHA-256 the image holds, and each document its supplier attached is
     // referred to by its type and SHA-256, never nested; the serial covers
     // the digests referred to (decision 0281, R7 and R9; roadmap M4.105).
@@ -1443,7 +1444,7 @@ fn a_copy_is_a_component_that_refers_to_its_supplier_s_documents() {
 
 #[test]
 fn the_sbom_of_a_whole_record_is_its_golden() {
-    // Requirement: M4.242 -- the image's bill is written by the one writer
+    // M4.242 -- the image's bill is written by the one writer
     // of CycloneDX, byte for byte as the engine's own writer wrote it before
     // it moved there; the same record is the same bytes. Technique: worked
     // example of every member the engine writes -- an indexed package, an

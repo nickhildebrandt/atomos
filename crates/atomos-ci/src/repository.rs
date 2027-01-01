@@ -2048,7 +2048,7 @@ mod tests {
         );
     }
 
-    // Requirement: stage 1's figure counts the runs since its bound last
+    // Stage 1's figure counts the runs since its bound last
     // stepped (the brief rulescost's addendum): every commit that changed
     // its file, the last first, with its time. Technique: partition (the
     // commits and their times, none, a line out of the form). Oracle: Git's
@@ -2118,7 +2118,7 @@ mod tests {
         assert!(changes(&root.join("nowhere"), "bound").is_err());
     }
 
-    // Requirement: a tree's links are read from every entry of it, as the
+    // A tree's links are read from every entry of it, as the
     // rules over a change read every commit's (the brief rulescost).
     // Technique: partition (a link, a file, a conflict's stage, a field
     // that is no UTF-8, entries out of the form). Oracle: the form of `git
@@ -2519,6 +2519,7 @@ mod tests {
     /// commit's parent, a commit, and places beside the ones asked; the
     /// oracle is the history Git keeps. The base itself is the resolver's
     /// ([`crate::base`]).
+    ///
     /// Verifies: C-LISTS-2
     #[test]
     fn a_commit_s_files_are_read_from_git_s_objects_and_no_commit_is_refused() {

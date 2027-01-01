@@ -26,7 +26,7 @@ fn the_engine_starts_the_reader_with_words_its_tree_reads() {
 
 #[test]
 fn the_image_names_the_archive_manager_as_it_names_itself() {
-    // Requirement: the desktop carries the Archive Manager under its own
+    // The desktop carries the Archive Manager under its own
     // identifier, and the reader it starts where it starts it (decision
     // 0139). Technique: the table read against the program's own names.
     // Oracle: the Archive Manager's `PROGRAM` and `READER`.

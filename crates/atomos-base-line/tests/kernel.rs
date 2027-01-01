@@ -214,7 +214,7 @@ struct Check {
     passed: bool,
 }
 
-/// Requirement: the line's kernel passes at least its budget of
+/// The line's kernel passes at least its budget of
 /// kernel-hardening-checker's checks, and every check it fails is a
 /// departure named with its reason -- a new failure fails here until it is
 /// named, a departure mended fails here until it is struck (brief
@@ -295,7 +295,7 @@ fn the_line_s_kernel_meets_its_hardening_budget_and_names_each_departure() {
     assert!(named.values().all(|why| !why.is_empty()));
 }
 
-/// Requirement: the modules the tests load are built in the line's one
+/// The modules the tests load are built in the line's one
 /// kernel tree and moved apart from what an image lays -- each below a
 /// directory the recipe names as the tests' (`build.kernel.test_modules`),
 /// none a device-role controller of hardware's -- so the owner's blocklist

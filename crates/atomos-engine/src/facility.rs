@@ -1196,7 +1196,7 @@ mod tests {
     use crate::resolve::Universe;
     use crate::store::{Cache, Retention};
 
-    /// Requirement: the facility fetches a pinned source as a file, by its
+    /// The facility fetches a pinned source as a file, by its
     /// SHA-256 and size, and refuses one pinned by its content, naming it
     /// (roadmap M24.15). Technique: equivalence partitioning, each kind of
     /// pin of the line's own sources. Oracle: the pins as the line writes
@@ -1307,7 +1307,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a pinned source is retained, where a pinned download is
+    /// A pinned source is retained, where a pinned download is
     /// collected (debianexit's addendum, item 3: "a build never needs the
     /// upstream server once a source is pinned"), served to every build,
     /// a fresh one's too, held to its digest on every read (Q-307), and goes
@@ -1431,7 +1431,7 @@ mod tests {
         assert_eq!(cache.blob(&digest, None), None, "nothing kept of it");
     }
 
-    /// Requirement: a cache whose recipes are served only -- an acceptance
+    /// A cache whose recipes are served only -- an acceptance
     /// test's -- serves what the recipes job kept and refuses a recipe it
     /// does not hold at once, by its key, never building or keeping one
     /// (effectpool's sketch; the coordinator's ruling of 2026-12-25 on

@@ -1212,7 +1212,7 @@ fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
     assert_eq!(refusal(Ok(&caller), uid), None);
 }
 
-/// Requirement: the owner's D-20261225-0413-3 -- what the person kept is
+/// The owner's D-20261225-0413-3 -- what the person kept is
 /// never made again, empty: a store whose key is there and which is not is
 /// lost, said, and the provider serves nothing in its place. Technique: a
 /// provider's first start over the real file system and a real session bus
@@ -1223,6 +1223,7 @@ fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
 /// store") -- `secret-store-lost` at the error level naming the store, no
 /// store written, no socket bound and `org.freedesktop.secrets` owned by
 /// nobody on the bus.
+///
 /// Verifies: D-20261225-0413-3
 #[test]
 fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {

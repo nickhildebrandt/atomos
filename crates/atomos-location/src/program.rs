@@ -989,7 +989,7 @@ mod tests {
         assert_eq!(journal, Recording::default());
     }
 
-    /// Requirement: a caller refused again and again fills no journal (the
+    /// A caller refused again and again fills no journal (the
     /// module's comment, rulebook R22.35): its refusals are counted, and
     /// said at the first, the second, the fourth, the eighth and on.
     /// Technique: boundary values, a refusal before and after each power of

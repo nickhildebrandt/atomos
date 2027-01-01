@@ -1946,7 +1946,7 @@ fn a_disk_s_sectors_are_read_off_where_its_table_s_header_is_in_every_format() {
 
 #[test]
 fn on_an_installer_medium_the_uki_its_menu_starts_where_nobody_chooses_is_read() {
-    // Requirement: what a medium starts is its first machine's UKI, by its
+    // What a medium starts is its first machine's UKI, by its
     // entry (decision 0133 as amended 2026-12-26), which `atomos test`'s
     // overlay and a test of Setup put a UKI of theirs in place of. Technique:
     // partition -- every link from systemd-boot's settings to the UKI there,

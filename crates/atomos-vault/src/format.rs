@@ -830,7 +830,7 @@ mod tests {
 
     #[test]
     fn a_key_the_cryptography_would_not_make_is_said_as_it_said_it() {
-        // Verifies: the vault's keys are made by their kinds (M4.62), and a
+        // The vault's keys are made by their kinds (M4.62), and a
         // refusal reaches the caller in the cryptography's own words, a
         // kind's refusal as one and never as the machine's randomness.
         // Technique: specification-based (oracle: `random::Unmade::Kind`'s

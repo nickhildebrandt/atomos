@@ -826,6 +826,7 @@ mod tests {
     /// that made it ended -- another thread of the test may log in on it
     /// still -- and is ended and waited for as the test's thread ends.
     /// Oracle: the stand-in master's process, `cat` waiting on its input.
+    ///
     /// Verifies: M0.572
     #[test]
     fn a_master_is_the_test_s_and_outlives_the_thread_that_made_it() {
@@ -877,6 +878,7 @@ mod tests {
     /// at once -- a connection costs two seconds of allowance; and four
     /// sessions on a connection, as sshd is told, of which this side takes
     /// three.
+    ///
     /// Verifies: M0.572
     #[test]
     fn the_limit_is_the_firewall_s_for_ssh() {
@@ -888,6 +890,7 @@ mod tests {
     /// burst of connections at once is allowed at once, the next a cost
     /// later, the one after two; a machine quiet for a whole burst's cost
     /// is whole again, and one quiet for longer is never more than whole.
+    ///
     /// Verifies: M0.572
     #[test]
     fn a_burst_is_allowed_at_once_and_each_after_it_a_cost_apart() {
@@ -921,6 +924,7 @@ mod tests {
     /// Partitions of the time between connections: one that comes while an
     /// earlier waits holds its place after it; one half a cost after an
     /// empty bucket waits the half that is left.
+    ///
     /// Verifies: M0.572
     #[test]
     fn a_connection_waits_what_is_left_of_its_cost() {
@@ -941,6 +945,7 @@ mod tests {
     /// A resumed machine's firewall grew nothing while it stood: what was
     /// left at its last connection is what is left, and a place held ahead
     /// stays where it is.
+    ///
     /// Verifies: M0.572
     #[test]
     fn a_resumed_machine_s_allowance_grew_nothing_meanwhile() {
@@ -972,6 +977,7 @@ mod tests {
     /// by its name, the master to run nothing of its own and to end with its
     /// connection and to give a silent machine up, a login to be carried by
     /// the master alone.
+    ///
     /// Verifies: M0.572
     #[test]
     fn a_master_and_its_logins_name_one_socket() {

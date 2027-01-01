@@ -10,7 +10,9 @@ use atomos_recipe::system::Build;
 
 use super::recipe;
 
-/// Verifies: REQ-BUILD-783. Requirement: every meson recipe of the line
+/// Verifies: REQ-BUILD-783.
+///
+/// Every meson recipe of the line
 /// runs the line's ninja -- a `run` input of each, the one meson is told
 /// by `NINJA` -- and no other recipe is told it; ninja itself is built by
 /// `CMake` (the coordinator, 2026-12-30 16:50). Technique: every recipe of

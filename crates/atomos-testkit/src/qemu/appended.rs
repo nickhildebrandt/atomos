@@ -134,7 +134,7 @@ mod tests {
 
     #[test]
     fn a_machine_s_own_part_begins_where_the_workspace_s_file_ended_as_it_started() {
-        // Requirement: a machine's own part of a file of its workspace is
+        // A machine's own part of a file of its workspace is
         // what QEMU appended after the machines before it, nothing where
         // nothing was appended yet, and the whole file holds both.
         // Technique: state transition (no file, an earlier machine's

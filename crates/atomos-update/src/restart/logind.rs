@@ -595,7 +595,7 @@ mod tests {
 
     #[test]
     fn a_session_counts_as_a_person_only_at_a_seat_of_the_class_user_and_not_remote() {
-        // Requirement: M9.63 -- the restart waits for a person in
+        // M9.63 -- the restart waits for a person in
         // front of the machine, never for a login from afar. Technique:
         // decision table over the seat, the class and `Remote`, each as
         // logind may answer it. Oracle: logind's D-Bus API
