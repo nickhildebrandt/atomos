@@ -1,0 +1,50 @@
+bench	variant	n	median	least	most	sd	ratio_to_jit_median	ratio_least	ratio_most	pairs	peak_pss_mib_median	busy_run_median	wall_s_median	ended	errors
+load	jit	0	-	-	-	-	-	-	-	0	631	21.9	14	term:0	-
+load	jitless	0	-	-	-	-	-	-	-	0	620	13.2	14	term:0	-
+load	noopt	0	-	-	-	-	-	-	-	0	624	13.4	14	term:0	-
+sp3	jit	4	33.75	31.90	34.80	1.22	-	-	-	0	1225	13.4	20	term:0	-
+sp3	jitless	4	21.45	21.10	21.70	0.25	0.640	0.606	0.671	4	1060	7.7	26	term:0	-
+sp3	noopt	4	30.70	29.80	31.80	0.83	0.913	0.876	0.969	4	1314	8.9	21	term:0	-
+sp3-mdwe	jitless-mdwe	1	18.40	18.40	18.40	-	0.577	0.577	0.577	1	1257	32.1	30	term:0	-
+
+== JetStream: tests per variant (score median; FAILED counted)
+
+== page loads: median load end (ms) per page, first load (cold cache) and second (warm), per variant
+charts/dist/chartjs.html                                               cold  jit      n=2 median=15.8 least=15.4 most=16.1
+charts/dist/chartjs.html                                               cold  jitless  n=2 median=17.0 least=16.7 most=17.2
+charts/dist/chartjs.html                                               cold  noopt    n=2 median=17.4 least=16.4 most=18.5
+charts/dist/chartjs.html                                               warm  jit      n=2 median=10.4 least=6.9 most=13.9
+charts/dist/chartjs.html                                               warm  jitless  n=2 median=7.4 least=6.9 most=7.9
+charts/dist/chartjs.html                                               warm  noopt    n=2 median=7.9 least=7.1 most=8.6
+editors/dist/codemirror.html                                           cold  jit      n=2 median=43.4 least=42.8 most=44.0
+editors/dist/codemirror.html                                           cold  jitless  n=2 median=46.5 least=46.2 most=46.8
+editors/dist/codemirror.html                                           cold  noopt    n=2 median=43.0 least=42.6 most=43.3
+editors/dist/codemirror.html                                           warm  jit      n=2 median=10.0 least=9.7 most=10.2
+editors/dist/codemirror.html                                           warm  jitless  n=2 median=12.3 least=12.1 most=12.5
+editors/dist/codemirror.html                                           warm  noopt    n=2 median=12.6 least=10.6 most=14.7
+newssite/news-next/dist/index.html                                     cold  jit      n=2 median=46.5 least=40.7 most=52.2
+newssite/news-next/dist/index.html                                     cold  jitless  n=2 median=48.8 least=46.0 most=51.5
+newssite/news-next/dist/index.html                                     cold  noopt    n=2 median=51.1 least=41.5 most=60.8
+newssite/news-next/dist/index.html                                     warm  jit      n=2 median=21.7 least=16.6 most=26.9
+newssite/news-next/dist/index.html                                     warm  jitless  n=2 median=27.7 least=16.3 most=39.1
+newssite/news-next/dist/index.html                                     warm  noopt    n=2 median=16.0 least=15.9 most=16.0
+newssite/news-nuxt/dist/index.html                                     cold  jit      n=2 median=85.7 least=85.1 most=86.2
+newssite/news-nuxt/dist/index.html                                     cold  jitless  n=2 median=106.9 least=105.8 most=107.9
+newssite/news-nuxt/dist/index.html                                     cold  noopt    n=2 median=87.8 least=87.6 most=88.0
+newssite/news-nuxt/dist/index.html                                     warm  jit      n=2 median=43.7 least=43.0 most=44.4
+newssite/news-nuxt/dist/index.html                                     warm  jitless  n=2 median=56.0 least=55.3 most=56.7
+newssite/news-nuxt/dist/index.html                                     warm  noopt    n=2 median=39.3 least=38.9 most=39.8
+todomvc/architecture-examples/preact-complex/dist/index.html           cold  jit      n=2 median=46.6 least=46.3 most=47.0
+todomvc/architecture-examples/preact-complex/dist/index.html           cold  jitless  n=2 median=47.7 least=46.7 most=48.7
+todomvc/architecture-examples/preact-complex/dist/index.html           cold  noopt    n=2 median=46.6 least=46.3 most=46.9
+todomvc/architecture-examples/preact-complex/dist/index.html           warm  jit      n=2 median=48.9 least=32.4 most=65.4
+todomvc/architecture-examples/preact-complex/dist/index.html           warm  jitless  n=2 median=40.3 least=35.2 most=45.4
+todomvc/architecture-examples/preact-complex/dist/index.html           warm  noopt    n=2 median=52.9 least=35.7 most=70.1
+sum of the five pages' medians, cold, jit: 237.9 ms
+sum of the five pages' medians, cold, jitless: 266.8 ms
+sum of the five pages' medians, cold, noopt: 245.9 ms
+sum of the five pages' medians, warm, jit: 134.7 ms
+sum of the five pages' medians, warm, jitless: 143.7 ms
+sum of the five pages' medians, warm, noopt: 128.7 ms
+
+== wasm probe and load runs
