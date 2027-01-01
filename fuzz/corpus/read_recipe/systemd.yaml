@@ -27,7 +27,8 @@
 # and journal-upload -- atomos-node (0122); the initrd's units -- atomos-init
 # is the initramfs. environment.d and the XDG autostart generator serve a
 # person's service manager, which atomos does not run (D-20261223-0802).
-# oomd is off until it is measured on the laptop (decision 0354).
+# oomd is never built: it judges a group by its pressure or swap, never by
+# what the program does (decision 0464 item 4).
 #
 # What is kept and why it needs its switch: SELinux, atomos's mandatory
 # access control (D-20261229-2247): PID 1 loads the policy before any unit
@@ -188,7 +189,7 @@ build:
       - set: oomd
         value: "false"
         verified_in: ["meson_options.txt:235-236"]
-        reason: {decision: "0354"}
+        reason: {decision: "0464"}
       - set: portabled
         value: "false"
         verified_in: ["meson_options.txt:237-238"]
