@@ -1147,14 +1147,54 @@ mod restarted {
         for deadline in [Some(critical()), None] {
             let root = tempfile::tempdir().expect("a directory");
             let written = machine(root.path(), "", &[Restart::Written], deadline);
+            let mark = root.path().join(crate::machine::WAITING);
+            std::fs::create_dir_all(mark.parent().expect("its directory")).expect("made");
+            written.wait_marked().expect("marked");
             assert_eq!(
                 pending(&written).expect("read"),
                 Some(crate::report::Pending {
                     version: "20261213t1200z".to_owned(),
                     deadline,
+                    waited: crate::report::Waited::For,
                 })
             );
         }
+        // Requirement: the coordinator's choice A of 2027-01-01 -- a
+        // version written whose wait did not mark that it waits is said
+        // not waited for, with what the machine's journal holds of the
+        // wait: here nothing, in a journal of another unit's lines; and,
+        // where the journal's directory is not named, why no words are
+        // said.
+        let root = tempfile::tempdir().expect("a directory");
+        let unwaited = machine(root.path(), "", &[Restart::Written], None);
+        let read = |machine: &Machine| match pending(machine).expect("read") {
+            Some(crate::report::Pending {
+                waited: crate::report::Waited::Not(said),
+                ..
+            }) => said,
+            other => panic!("not said unwaited: {other:?}"),
+        };
+        let unnamed = read(&unwaited);
+        assert!(
+            unnamed.starts_with("its words were not read: ")
+                && unnamed.contains("etc/machine-id does not read"),
+            "{unnamed}"
+        );
+        std::fs::create_dir_all(root.path().join("etc")).expect("made");
+        std::fs::write(
+            root.path().join("etc/machine-id"),
+            "0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5\n",
+        )
+        .expect("named");
+        let journal = root
+            .path()
+            .join("var/log/journal/0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5");
+        std::fs::create_dir_all(&journal).expect("made");
+        std::fs::write(journal.join("system.journal"), atomos_testkit::stepped::SET).expect("laid");
+        assert_eq!(
+            read(&unwaited),
+            "the machine's journal holds nothing of it since the version was written"
+        );
         // A reason that does not read: said, as the report fails.
         let root = tempfile::tempdir().expect("a directory");
         let unread = machine(root.path(), "", &[], None);

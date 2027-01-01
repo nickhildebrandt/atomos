@@ -1076,6 +1076,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`update-restart-reasons-gone`](#update-restart-reasons-gone) | `atomos-update` | The restart waits for the version a push writes |
 | [`update-restart-decided-anew`](#update-restart-decided-anew) | `atomos-update` | The restart is decided anew for the version written now |
 | [`update-restart-undecided`](#update-restart-undecided) | `atomos-update` | When the machine starts again could not be decided |
+| [`update-restart-unmarked`](#update-restart-unmarked) | `atomos-update` | The restart's wait could not mark that it waits |
 | [`update-restart-comes`](#update-restart-comes) | `atomos-update` | The machine starts again into the version written |
 | [`update-restart-warned`](#update-restart-warned) | `atomos-update` | The machine starts again in a quarter of an hour |
 | [`update-restart-awaited`](#update-restart-awaited) | `atomos-update` | The machine starts again into the version written later |
@@ -13972,6 +13973,18 @@ The unit that decides when the machine starts again into a version written could
 ### What to do
 
 Mend what the entry names. Where logind or the bus failed for a moment, nothing: the next run reads anew, and a person in front of the machine is warned anew.
+
+## update-restart-unmarked
+
+**The restart's wait could not mark that it waits.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=782fc03de70a4939a409156379db77f5`
+
+### What it says
+
+The unit that waits for the moment the machine starts again into a version written marks that it waits in its own runtime directory, /run/atomos-update-waiting, which the machine's report reads: a version written whose restart nothing waits for is said so there, and atomos publish stops at it. It could not leave the mark, so the report says that nothing waits, with this entry among the unit's last words, while it waits all the same. The entry says what failed.
+
+### What to do
+
+Mend what the entry names; the next start of the unit marks anew.
 
 ## update-restart-comes
 

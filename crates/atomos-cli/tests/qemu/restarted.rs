@@ -20,6 +20,16 @@
 //! of `acceptance::slots` with a desktop for `ada`, built once, its disk
 //! and its project copied for each of five runs side by side.
 //!
+//! And where nothing waits (the coordinator's choice A of 2027-01-01):
+//! two more runs, side by side, of a machine whose wait does not run for
+//! the version written -- its profile's name broken by a drop-in, so that
+//! systemd refuses every start of it for want of the profile
+//! (`status=231/APPARMOR`), and the wait killed as it waits -- in each of
+//! which the machine's report says the version written and that nothing
+//! waits for its restart, with the wait's last words, never that it waits
+//! (`atomos_update::report::Waited`); and, killed, that it waits again
+//! once systemd started it again.
+//!
 //! The wait runs under its own `AppArmor` profile, enforced (roadmap M4.9,
 //! the coordinator's ruling of 2027-01-01): the run as built reads the
 //! kernel's label of its process before the kill, the start of the
@@ -522,6 +532,188 @@ fn restarted_a_quarter_after_its_warning(logged_in: &PushSeen) {
         restarted >= quarter - GRAIN && restarted <= quarter + GRAIN,
         "warned at {warned}, restarted at {restarted}:\n{}",
         tail(&logged_in.said)
+    );
+}
+
+/// The name a drop-in gives the wait's profile in the run whose wait
+/// never starts ([`unwaited`]): one no loader loads, as a profile the
+/// parser refused leaves it.
+const UNLOADED: &str = "atomos-update-restart-unloaded";
+
+/// What a run of [`unwaited`] saw.
+struct Unwaited {
+    /// The wait's `Result` and `ExecMainStatus` after a start of it, and
+    /// its journal, as root reads them, after the report that follows.
+    journal: String,
+    /// The report's pending line as the wait ran -- killed: before the
+    /// kill; refused: none, as it never ran.
+    before: Option<atomos_update::report::Pending>,
+    /// The report's pending line once the wait did not run.
+    after: Option<atomos_update::report::Pending>,
+    /// The report's pending line once systemd started the killed wait
+    /// again, a minute later: none for the refused wait.
+    again: Option<atomos_update::report::Pending>,
+}
+
+/// The pending line of `update`'s report, read from the machine on `port`.
+fn pending_of(update: &Updated, port: u16) -> Option<atomos_update::report::Pending> {
+    update.report(port).pending
+}
+
+/// The push of `update`'s version, in a run of its own in `at` named
+/// `name`, to a machine whose person is in front of it, holding no
+/// inhibitor, so that the wait warns her and waits a quarter of an hour
+/// -- and then does not wait: `refused`, its
+/// profile's name broken by a drop-in before the push, so that systemd
+/// refuses every start of it (`231/APPARMOR`); otherwise killed as it
+/// waits, and started again by systemd a minute later. The report read as
+/// it waits, once it does not, and once it was started again.
+fn unwaited(at: &Path, update: &Updated, (name, refused): (&str, bool)) -> Unwaited {
+    let run = at.join(name);
+    let update = update.for_a_run_in(&run);
+    let (Started { mut machine, port }, ssh) = update.started_reachable(at, &run);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let root = at.join("first/keys/ssh-root");
+    readied(&machine, (ssh, &root), Restart::Unheld);
+    if refused {
+        // The kernel records a refused start's change to a profile it does
+        // not hold only at times: excused, never wanted.
+        machine.excusing(
+            atomos_test_world::refusal::Provoked::of(
+                "apparmor",
+                "unconfined",
+                &format!("change_onexec {UNLOADED}"),
+            )
+            .expect("an enforcer's refusal"),
+        );
+        let directory = format!("{}/{UNIT}.d", BROKEN.0);
+        said_over_ssh(
+            "root",
+            (ssh, &root),
+            &format!(
+                "mkdir -p {directory} && printf '[Service]\\nAppArmorProfile={UNLOADED}\\n' \
+                 > {directory}/{} && systemctl daemon-reload",
+                BROKEN.1
+            ),
+        );
+    }
+    let publishing = update.publishing(port);
+    let wrote = written_into(&update.after);
+    until_said(&machine, &wrote, Timeout::Scenario.duration());
+    let before = if refused {
+        // Started once more, refused as every start of it is; bounded,
+        // should it start after all and wait for its moment.
+        said_over_ssh(
+            "root",
+            (ssh, &root),
+            &format!("timeout 60 systemctl start {UNIT}; true"),
+        );
+        None
+    } else {
+        // Waiting: warned, and waiting its quarter of an hour.
+        let _ = warned_of(&machine, &wrote);
+        let before = pending_of(&update, port);
+        // Killed as it waits, and its end said by systemd before the
+        // report is asked.
+        said_over_ssh(
+            "root",
+            (ssh, &root),
+            &format!(
+                "systemctl kill --signal=SIGKILL {UNIT}; for _ in $(seq 1 40); do journalctl -b \
+                 -q --no-pager -u {UNIT} | grep -q status=9/KILL && break; sleep 0.5; done"
+            ),
+        );
+        before
+    };
+    let after = pending_of(&update, port);
+    let again = (!refused).then(|| {
+        // systemd starts the killed wait again a minute later, which marks
+        // anew that it waits, and warns anew -- a quarter of an hour
+        // before it would restart the machine.
+        let _ = machine.waiting_for(
+            &format!("{WARNS:?} a second time after {wrote:?}"),
+            Timeout::Start.duration() + Timeout::Answer.duration(),
+            |said| {
+                let said = plain(said);
+                said.find(&wrote)
+                    .is_some_and(|at| said[at..].matches(WARNS).count() > 1)
+            },
+        );
+        pending_of(&update, port)
+    });
+    let journal = said_over_ssh(
+        "root",
+        (ssh, &root),
+        &format!(
+            "systemctl show --property=Result --property=ExecMainStatus {UNIT}; journalctl -b \
+             -q --no-pager -u {UNIT}"
+        ),
+    );
+    drop(publishing);
+    Unwaited {
+        journal,
+        before,
+        after,
+        again: again.flatten(),
+    }
+}
+
+#[test]
+fn a_version_written_whose_wait_does_not_run_is_said_so_with_its_last_words() {
+    // The coordinator's choice A of 2027-01-01: a version written whose
+    // restart nothing waits for is never reported as waiting for it. Its
+    // wait's start refused for want of its profile (`231/APPARMOR`), and
+    // the wait killed as it waits, are each said so in the machine's
+    // report, with the wait's last words on the machine -- systemd's of
+    // its end -- and the killed wait, started again by systemd, is said to
+    // wait again. Technique: state transitions of the wait -- waiting,
+    // killed, started again; never started -- read in the report. Oracle:
+    // systemd.exec(5) (`231/APPARMOR` for a profile not loaded,
+    // `RuntimeDirectory=` removed as the unit stops) and the journal's own
+    // lines, which the words are read from.
+    use atomos_update::report::Waited;
+    let at = workspace();
+    let update = a_desktop_updated(&at);
+    let (at, update) = (&at, &update);
+    let [refused, killed] = std::thread::scope(|scope| {
+        [("unloaded", true), ("killed", false)]
+            .map(|run| scope.spawn(move || unwaited(at, update, run)))
+            .map(|run| {
+                run.join()
+                    .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked))
+            })
+    });
+    let words = |pending: &Option<atomos_update::report::Pending>| match pending {
+        Some(pending) if pending.version == update.after => pending.unwaited().map(str::to_owned),
+        other => panic!("no version written said: {other:?}"),
+    };
+    // Refused: every start of it, said by systemd, and the report says
+    // nothing waits, with those words.
+    assert!(
+        refused.journal.contains("ExecMainStatus=231")
+            && refused.journal.contains("status=231/APPARMOR"),
+        "the wait's start was not refused for its profile:\n{}",
+        refused.journal
+    );
+    let said =
+        words(&refused.after).unwrap_or_else(|| panic!("said waited for:\n{}", refused.journal));
+    assert!(said.contains("231/APPARMOR"), "{said}\n{}", refused.journal);
+    // Killed: waited for before, not after, with systemd's word of the
+    // kill, and waited for again once started again.
+    assert_eq!(
+        killed.before.as_ref().map(|pending| &pending.waited),
+        Some(&Waited::For),
+        "{}",
+        killed.journal
+    );
+    let said = words(&killed.after)
+        .unwrap_or_else(|| panic!("said waited for once killed:\n{}", killed.journal));
+    assert!(said.contains("status=9/KILL"), "{said}\n{}", killed.journal);
+    assert_eq!(
+        killed.again.as_ref().map(|pending| &pending.waited),
+        Some(&Waited::For),
+        "{}",
+        killed.journal
     );
 }
 
