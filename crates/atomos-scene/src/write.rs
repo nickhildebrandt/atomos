@@ -3,6 +3,8 @@
 //! The writer of the serial form: one writing of each scene, the one the
 //! reader takes (the crate's page says the form).
 
+use atomos_leb128::{write_signed, write_unsigned};
+
 use crate::{
     Area, Clip, ClipShape, Colour, Item, Layer, Mask, MaskKind, MaskRun, Node, Opacity, Outline,
     Reference, Scene, Shadow, Texture, TextureKind, Transform,
@@ -40,12 +42,12 @@ pub(crate) mod tag {
 #[must_use]
 pub fn write(scene: &Scene) -> Vec<u8> {
     let mut out = Vec::new();
-    unsigned(&mut out, scene.scale().in_120ths().into());
-    unsigned(&mut out, scene.root().0.into());
+    write_unsigned(&mut out, scene.scale().in_120ths().into());
+    write_unsigned(&mut out, scene.root().0.into());
     let order = scene.order();
-    unsigned(&mut out, length(order.len()));
+    write_unsigned(&mut out, length(order.len()));
     for (node, fragment) in order {
-        unsigned(&mut out, node.0.into());
+        write_unsigned(&mut out, node.0.into());
         area(&mut out, fragment.bounds());
         items(&mut out, fragment.items());
     }
@@ -57,38 +59,19 @@ const fn length(count: usize) -> u64 {
     count as u64
 }
 
-/// `value` as LEB128: seven bits a byte, the lowest first, the high bit
-/// set on every byte but the last, in the fewest bytes.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "each byte cast holds seven bits of the value, masked or checked below 0x80"
-)]
-fn unsigned(out: &mut Vec<u8>, mut value: u64) {
-    while value >= 0x80 {
-        out.push((value & 0x7f) as u8 | 0x80);
-        value >>= 7;
-    }
-    out.push(value as u8);
-}
-
-/// `value` zigzagged -- 0, -1, 1, -2 become 0, 1, 2, 3 -- as LEB128.
-fn signed(out: &mut Vec<u8>, value: i64) {
-    unsigned(out, ((value << 1) ^ (value >> 63)).cast_unsigned());
-}
-
 /// An area: its left and top edges, its width and its height.
 fn area(out: &mut Vec<u8>, area: Area) {
-    signed(out, area.left().into());
-    signed(out, area.top().into());
-    unsigned(out, area.width().into());
-    unsigned(out, area.height().into());
+    write_signed(out, area.left().into());
+    write_signed(out, area.top().into());
+    write_unsigned(out, area.width().into());
+    write_unsigned(out, area.height().into());
 }
 
 /// An outline: its area and its four radii, clockwise from the top left.
 fn outline(out: &mut Vec<u8>, outline: Outline) {
     area(out, outline.area());
     for radius in outline.radii().clockwise() {
-        unsigned(out, radius.into());
+        write_unsigned(out, radius.into());
     }
 }
 
@@ -99,7 +82,7 @@ fn colour(out: &mut Vec<u8>, colour: Colour) {
 
 /// A count of items, and each.
 fn items(out: &mut Vec<u8>, items: &[Item]) {
-    unsigned(out, length(items.len()));
+    write_unsigned(out, length(items.len()));
     for item in items {
         self::item(out, item);
     }
@@ -123,7 +106,7 @@ fn item(out: &mut Vec<u8>, item: &Item) {
             outline(out, border.outline());
             let widths = border.widths();
             for width in [widths.top, widths.right, widths.bottom, widths.left] {
-                unsigned(out, width.into());
+                write_unsigned(out, width.into());
             }
             colour(out, border.colour());
         }
@@ -158,7 +141,7 @@ fn item(out: &mut Vec<u8>, item: &Item) {
             for coefficient in [
                 affine.xx, affine.yx, affine.xy, affine.yy, affine.x, affine.y,
             ] {
-                signed(out, coefficient.into());
+                write_signed(out, coefficient.into());
             }
             self::items(out, items);
         }
@@ -169,7 +152,7 @@ fn item(out: &mut Vec<u8>, item: &Item) {
         }
         Item::Layer(Layer { key, area, items }) => {
             out.push(tag::LAYER);
-            unsigned(out, (*key).into());
+            write_unsigned(out, (*key).into());
             self::area(out, *area);
             self::items(out, items);
         }
@@ -179,9 +162,9 @@ fn item(out: &mut Vec<u8>, item: &Item) {
             y,
         }) => {
             out.push(tag::NODE);
-            unsigned(out, (*node).into());
-            signed(out, (*x).into());
-            signed(out, (*y).into());
+            write_unsigned(out, (*node).into());
+            write_signed(out, (*x).into());
+            write_signed(out, (*y).into());
         }
     }
 }
@@ -191,10 +174,10 @@ fn item(out: &mut Vec<u8>, item: &Item) {
 fn shadow(out: &mut Vec<u8>, shadow: &Shadow) {
     outline(out, shadow.outline);
     colour(out, shadow.colour);
-    signed(out, shadow.x.into());
-    signed(out, shadow.y.into());
-    signed(out, shadow.spread.into());
-    unsigned(out, shadow.blur.into());
+    write_signed(out, shadow.x.into());
+    write_signed(out, shadow.y.into());
+    write_signed(out, shadow.spread.into());
+    write_unsigned(out, shadow.blur.into());
     out.push(shadow.inset.into());
 }
 
@@ -205,22 +188,22 @@ fn masks(out: &mut Vec<u8>, run: &MaskRun) {
     match run.kind {
         MaskKind::Glyph { face, size } => {
             out.push(0);
-            unsigned(out, face.into());
-            unsigned(out, size.into());
+            write_unsigned(out, face.into());
+            write_unsigned(out, size.into());
         }
         MaskKind::Icon { size } => {
             out.push(1);
-            unsigned(out, size.into());
+            write_unsigned(out, size.into());
         }
         MaskKind::Path => out.push(2),
     }
     colour(out, run.colour);
-    unsigned(out, length(run.masks.len()));
+    write_unsigned(out, length(run.masks.len()));
     let mut before = (0, 0);
     for &Mask { key, x, y } in &run.masks {
-        unsigned(out, key.into());
-        signed(out, i64::from(x) - before.0);
-        signed(out, i64::from(y) - before.1);
+        write_unsigned(out, key.into());
+        write_signed(out, i64::from(x) - before.0);
+        write_signed(out, i64::from(y) - before.1);
         before = (x.into(), y.into());
     }
 }
@@ -232,6 +215,6 @@ fn texture(out: &mut Vec<u8>, texture: &Texture) {
         TextureKind::DmaBuffer => 1,
         TextureKind::Tile => 2,
     });
-    unsigned(out, texture.handle.number.into());
+    write_unsigned(out, texture.handle.number.into());
     area(out, texture.area);
 }
