@@ -220,6 +220,14 @@ const GENERATED: &str = "# kind: data\n\
      held: the deps stage's graph job\tthe dependency tables\n\
      ci/pins.tsv\tcargo xtask build generated pins\trust-toolchain.toml, ci/tools.tsv\tthe pins\n";
 
+/// The product's threat model at its least, which C-THREATS-1 reads
+/// (\u{a7}7a rule 13): its review's dates, one asset, and an index of no
+/// record.
+const THREAT_MODEL: &str = "# The threat model\n\n**Reviewed:** 2026-12-31 \u{b7} **Next review:** \
+     2027-12-31\n\n| Asset | Where it lives | Level | What its loss costs |\n\
+     | --- | --- | --- | --- |\n| the vault | the ESP | critical | every secret |\n\n\
+     | Record | What it models | Boundaries |\n| --- | --- | --- |\n";
+
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
     /// the workspace and fuzz targets' project the deps fixture writes, which
@@ -302,7 +310,8 @@ impl Fixture {
                 "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
                  [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
                  [the modules](modules/README.md), [the test kinds](test-kinds.md), \
-                 [performance](planning/performance.md), [the escape ledger](escapes.md)\n",
+                 [performance](planning/performance.md), [the escape ledger](escapes.md), \
+                 [the threat model](threat-model.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
             // The technology table, which the technologies' rules read
@@ -318,6 +327,7 @@ impl Fixture {
                 "docs/test-kinds.md",
                 "| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n",
             ),
+            ("docs/threat-model.md", THREAT_MODEL),
             // A formal model in its form, which C-MODELS-1 reads (\u{a7}7
             // formal models).
             (
@@ -330,14 +340,7 @@ impl Fixture {
         }
         fixture.character_database();
         fixture_texts::ledger(&fixture);
-        // An rgb.txt of one colour and the table of names it makes: what
-        // the rule of the terminal emulator's tables (C-TERMINAL-1) reads.
-        let rgb = "255 250 250\t\tsnow\n";
-        fixture.write(atomos_conformance::terminal_tables::RGB, rgb);
-        fixture.write(
-            atomos_conformance::terminal_tables::NAMES,
-            &atomos_conformance::terminal_tables::colour_names(rgb).expect("a table of names"),
-        );
+        fixture.terminal_tables();
         let said = Run::new("date")
             .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
             .output()
@@ -360,6 +363,17 @@ impl Fixture {
         std::fs::write(index, text).expect("written");
         fixture.git(&["add", "."]);
         fixture
+    }
+
+    /// An rgb.txt of one colour and the table of names it makes: what the
+    /// rule of the terminal emulator's tables (C-TERMINAL-1) reads.
+    fn terminal_tables(&self) {
+        let rgb = "255 250 250\t\tsnow\n";
+        self.write(atomos_conformance::terminal_tables::RGB, rgb);
+        self.write(
+            atomos_conformance::terminal_tables::NAMES,
+            &atomos_conformance::terminal_tables::colour_names(rgb).expect("a table of names"),
+        );
     }
 
     /// The fixture's own `RUSTUP_HOME`, which holds the machine's
