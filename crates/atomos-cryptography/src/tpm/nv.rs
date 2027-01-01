@@ -24,6 +24,7 @@ use tss_esapi::structures::{Auth, CapabilityData, MaxNvBuffer, NvPublic};
 use tss_esapi::tss2_esys::TPM2_ALG_ID;
 
 use super::{Error, Step, Tpm, refused, refused_in_policy};
+use crate::tpm_policy::nv::{NvIndex, owners};
 
 /// Who authorises a write of an index.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,14 +55,68 @@ impl NvFound {
 }
 
 impl Tpm {
-    /// What the TPM holds at the NV index `handle`: its public area and
+    /// What the TPM holds at atomos's NV index `index`: its public area and
     /// Name; none where it holds no index there.
+    ///
+    /// atomos's indices are named by their [`NvIndex`] alone, never by a
+    /// bare handle, so that no call reaches another index than the one the
+    /// caller means (coretech-r81 K-3):
+    ///
+    /// ```no_run
+    /// use atomos_cryptography::tpm::{Device, Tpm};
+    /// use atomos_cryptography::tpm_policy::nv::NvIndex;
+    ///
+    /// # fn main() -> Result<(), atomos_cryptography::tpm::Error> {
+    /// let mut tpm = Tpm::open(Device::Kernel)?;
+    /// let index = NvIndex::Minimum;
+    /// let name = index.name(&[], false);
+    /// tpm.nv_found(index)?;
+    /// tpm.nv_define(0x8100_0001, index, &[])?;
+    /// tpm.nv_increment(0x8100_0001, index, &name)?;
+    /// tpm.nv_undefine(0x8100_0001, index, &name)?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// ```compile_fail,E0308
+    /// # fn bare(tpm: &mut atomos_cryptography::tpm::Tpm) {
+    /// // A bare handle, the minimum's: refused by the compiler.
+    /// let _ = tpm.nv_found(0x01A7_0001);
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// [`Error::Unfit`] for a handle outside the NV indices' range;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
-    pub fn nv_found(&mut self, handle: u32) -> Result<Option<NvFound>, Error> {
+    pub fn nv_found(&mut self, index: NvIndex) -> Result<Option<NvFound>, Error> {
+        self.found_at(index.handle())
+    }
+
+    /// What the TPM holds at the NV index `handle` that is none of
+    /// atomos's -- one its maker defined, the endorsement key's
+    /// certificate among them (TCG EK Credential Profile) --: its public
+    /// area and Name; none where it holds no index there. A handle of the
+    /// owner's range, where atomos's own indices stand, is refused: those
+    /// are named by their [`NvIndex`] alone ([`Self::nv_found`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unfit`] for a handle outside the NV indices' range or in
+    /// the owner's; [`Error::Refused`] or [`Error::Busy`] where the TPM
+    /// refused.
+    pub fn nv_makers(&mut self, handle: u32) -> Result<Option<NvFound>, Error> {
+        if owners(handle) {
+            return Err(Error::Unfit(format!(
+                "{handle:#010x} is in the owner's range of NV indices, where atomos names its \
+                 own by their NvIndex alone"
+            )));
+        }
+        self.found_at(handle)
+    }
+
+    /// What the TPM holds at the NV index `handle`: its public area and
+    /// Name; none where it holds no index there.
+    fn found_at(&mut self, handle: u32) -> Result<Option<NvFound>, Error> {
         let Some(mut object) = self.nv_handle(handle)? else {
             return Ok(None);
         };
@@ -79,19 +134,29 @@ impl Tpm {
         }))
     }
 
-    /// The index of `public` -- `TPMS_NV_PUBLIC` as TPM 2.0 marshals it --
-    /// defined with an empty authorization value, under the owner hierarchy
-    /// by the authorization the context was given ([`Tpm::owner`]), in a
-    /// session salted by `parent`.
+    /// atomos's index `index` defined, its public area built from the
+    /// index's own attributes and size (`NvIndex::public`) with `policy` --
+    /// the digest of its write policy, empty for one written by its own
+    /// authorization value -- and an empty authorization value, under the
+    /// owner hierarchy by the authorization the context was given
+    /// ([`Tpm::owner`]), in a session salted by `parent`: the handle it
+    /// defines cannot be another index's.
+    ///
+    /// ```compile_fail,E0308
+    /// # fn bare(tpm: &mut atomos_cryptography::tpm::Tpm) {
+    /// // A bare handle, the minimum's: refused by the compiler.
+    /// let _ = tpm.nv_define(0x8100_0001, 0x01A7_0001, &[]);
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
-    /// [`Error::Unmarshalled`] for bytes that are no `TPMS_NV_PUBLIC`;
+    /// [`Error::Unmarshalled`] for a public area the binding does not take;
     /// [`Error::Refused`] where the TPM refused, among it an index already
     /// there (`TPM_RC_NV_DEFINED`) and an owner's authorization not `owner`
     /// (`TPM_RC_BAD_AUTH`); [`Error::Busy`] where it could not for now.
-    pub fn nv_define(&mut self, parent: u32, public: &[u8]) -> Result<(), Error> {
-        let public = unmarshalled(public)?;
+    pub fn nv_define(&mut self, parent: u32, index: NvIndex, policy: &[u8]) -> Result<(), Error> {
+        let public = unmarshalled(&index.public(policy, false).marshalled())?;
         let parent = self.kept(parent)?;
         let session = self.session(parent, SessionType::Hmac)?;
         let defined = owned(
@@ -106,18 +171,25 @@ impl Tpm {
         Ok(())
     }
 
-    /// The index at `handle`, named `name`, taken away under the owner
+    /// atomos's index `index`, named `name`, taken away under the owner
     /// hierarchy by the authorization the context was given
     /// ([`Tpm::owner`]), in a session salted by `parent`.
+    ///
+    /// ```compile_fail,E0308
+    /// # fn bare(tpm: &mut atomos_cryptography::tpm::Tpm) {
+    /// // A bare handle, the minimum's: refused by the compiler.
+    /// let _ = tpm.nv_undefine(0x8100_0001, 0x01A7_0001, &[]);
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
     /// [`Error::Empty`] where the TPM holds no index there;
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
-    pub fn nv_undefine(&mut self, parent: u32, handle: u32, name: &[u8]) -> Result<(), Error> {
+    pub fn nv_undefine(&mut self, parent: u32, index: NvIndex, name: &[u8]) -> Result<(), Error> {
         let parent = self.kept(parent)?;
-        let object = self.nv_named(handle, name)?;
+        let object = self.nv_named(index.handle(), name)?;
         let session = self.session(parent, SessionType::Hmac);
         let undefined = session.and_then(|session| {
             let undefined = esys(
@@ -136,7 +208,7 @@ impl Tpm {
         undefined
     }
 
-    /// The count the index at `handle`, named `name`, holds -- its
+    /// The count atomos's index `index`, named `name`, holds -- its
     /// [`COUNT_SIZE`] bytes, the most significant first, as a counter holds
     /// its count (TPM 2.0 Part 2, `TPM_NT_COUNTER`) -- read by its own
     /// authorization value in a session salted by `parent`.
@@ -148,13 +220,17 @@ impl Tpm {
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused, among it
     /// an index never written (`TPM_RC_NV_UNINITIALIZED`), and an answer of
     /// another size than eight bytes.
-    pub fn nv_count(&mut self, parent: u32, handle: u32, name: &[u8]) -> Result<u64, Error> {
-        self.nv_act(parent, handle, name, SessionType::Hmac, |tpm, index, _| {
-            tpm.read_count(index)
-        })
+    pub fn nv_count(&mut self, parent: u32, index: NvIndex, name: &[u8]) -> Result<u64, Error> {
+        self.nv_act(
+            parent,
+            index.handle(),
+            name,
+            SessionType::Hmac,
+            |tpm, index, _| tpm.read_count(index),
+        )
     }
 
-    /// `data` written at the start of the index at `handle`, named `name`,
+    /// `data` written at the start of atomos's index `index`, named `name`,
     /// authorised as `writer` says, in a session salted by `parent`. A PCR
     /// measured while a policy session is open fails it, and a new session
     /// is started and walked through the policy again, as [`Self::sign`]
@@ -171,7 +247,7 @@ impl Tpm {
     pub fn nv_write(
         &mut self,
         parent: u32,
-        handle: u32,
+        index: NvIndex,
         name: &[u8],
         data: &[u8],
         writer: &NvWriter<'_>,
@@ -187,7 +263,7 @@ impl Tpm {
             NvWriter::Policy(_) => SessionType::Policy,
         };
         super::policy::attempted(self, |tpm| {
-            tpm.nv_act(parent, handle, name, kind, |tpm, index, session| {
+            tpm.nv_act(parent, index.handle(), name, kind, |tpm, index, session| {
                 if let NvWriter::Policy(steps) = writer {
                     tpm.walked(session, steps)?;
                 }
@@ -205,22 +281,35 @@ impl Tpm {
         })
     }
 
-    /// The counter at `handle`, named `name`, counted once by its own
+    /// atomos's counter `index`, named `name`, counted once by its own
     /// authorization value in a session salted by `parent`.
+    ///
+    /// ```compile_fail,E0308
+    /// # fn bare(tpm: &mut atomos_cryptography::tpm::Tpm) {
+    /// // A bare handle, the minimum's: refused by the compiler.
+    /// let _ = tpm.nv_increment(0x8100_0001, 0x01A7_0001, &[]);
+    /// # }
+    /// ```
     ///
     /// # Errors
     ///
     /// [`Error::Empty`] where the TPM holds no index there;
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
-    pub fn nv_increment(&mut self, parent: u32, handle: u32, name: &[u8]) -> Result<(), Error> {
-        self.nv_act(parent, handle, name, SessionType::Hmac, |tpm, index, _| {
-            let counted = tpm.context.nv_increment(NvAuth::NvIndex(index), index);
-            esys("TPM2_NV_Increment", counted)
-        })
+    pub fn nv_increment(&mut self, parent: u32, index: NvIndex, name: &[u8]) -> Result<(), Error> {
+        self.nv_act(
+            parent,
+            index.handle(),
+            name,
+            SessionType::Hmac,
+            |tpm, index, _| {
+                let counted = tpm.context.nv_increment(NvAuth::NvIndex(index), index);
+                esys("TPM2_NV_Increment", counted)
+            },
+        )
     }
 
-    /// The counter at `handle`, named `name` and written, counted up to
+    /// atomos's counter `index`, named `name` and written, counted up to
     /// `target` by its own authorization value in one session salted by
     /// `parent`: read, and while it holds less, counted once and read again
     /// -- what it holds at the end, `target` or more. Each count follows a
@@ -241,20 +330,26 @@ impl Tpm {
     pub fn nv_counted(
         &mut self,
         parent: u32,
-        handle: u32,
+        index: NvIndex,
         name: &[u8],
         target: u64,
     ) -> Result<u64, Error> {
-        self.nv_act(parent, handle, name, SessionType::Hmac, |tpm, index, _| {
-            loop {
-                let count = tpm.read_count(index)?;
-                if count >= target {
-                    return Ok(count);
+        self.nv_act(
+            parent,
+            index.handle(),
+            name,
+            SessionType::Hmac,
+            |tpm, index, _| {
+                loop {
+                    let count = tpm.read_count(index)?;
+                    if count >= target {
+                        return Ok(count);
+                    }
+                    let counted = tpm.context.nv_increment(NvAuth::NvIndex(index), index);
+                    esys("TPM2_NV_Increment", counted)?;
                 }
-                let counted = tpm.context.nv_increment(NvAuth::NvIndex(index), index);
-                esys("TPM2_NV_Increment", counted)?;
-            }
-        })
+            },
+        )
     }
 
     /// How long the TPM says it needs before it accepts another command that
@@ -633,7 +728,34 @@ mod tests {
         CapabilityData, HandleList, TaggedProperty, TaggedTpmPropertyList,
     };
 
-    use super::{Lockout, count_of, lockout, owner_set, write_recovery};
+    use super::{Lockout, count_of, lockout, marshalled, owner_set, unmarshalled, write_recovery};
+    use crate::tpm::Error;
+    use crate::tpm_policy::nv::NvIndex;
+
+    /// Verifies: REQ-TPM-22. Technique: boundary -- a public area too
+    /// short, a byte longer than it says, of a hash no TPM names, and the
+    /// one an index of atomos's is defined with. Oracle: specification
+    /// (TPM 2.0 Part 2, §13.6, `TPMS_NV_PUBLIC`).
+    #[test]
+    fn a_public_area_is_read_whole_as_tpm_2_0_lays_it_out_and_no_other() {
+        let public = NvIndex::Minimum.public(&[], false).marshalled();
+        let read = unmarshalled(&public).expect("read");
+        assert_eq!(read.data_size(), 8);
+        assert_eq!(marshalled(&read).expect("written"), public);
+        let mut longer = public.clone();
+        longer.push(0);
+        let mut unnamed = public.clone();
+        unnamed[4..6].copy_from_slice(&[0xff, 0xff]);
+        for bytes in [&public[..5], &longer[..], &unnamed[..]] {
+            assert!(
+                matches!(
+                    unmarshalled(bytes),
+                    Err(Error::Unmarshalled("TPMS_NV_PUBLIC"))
+                ),
+                "{bytes:02x?}"
+            );
+        }
+    }
 
     /// The TPM's properties as `TPM2_GetCapability` answers them: `listed`,
     /// each property with its value, in the order given.

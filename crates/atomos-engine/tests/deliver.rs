@@ -1585,7 +1585,8 @@ fn a_tpm_opens_what_is_sealed_to_the_ready_key_in_the_ready_phase_alone() {
             fingerprint: first.fingerprint().expect("a print"),
             policy,
             signature,
-        }]),
+        }])
+        .expect("a .pcrsig"),
     )
     .expect("written");
     tpm.extend(11, b"sysinit");

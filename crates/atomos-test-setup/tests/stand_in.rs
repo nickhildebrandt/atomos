@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::password::Cost;
 use atomos_cryptography::tpm::{self as binding, Device, Tpm};
+use atomos_cryptography::tpm_policy::nv::NvIndex;
 use atomos_journal::message::test_setup::{
     TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FAILED, TEST_SETUP_FOREIGN_INDEX,
     TEST_SETUP_INDEX_RESTORED, TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND,
@@ -32,8 +33,7 @@ use atomos_testkit::tpm::{
 };
 use atomos_tpm::device::Kept;
 use atomos_tpm::nv::Held;
-use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy, policy_pcr};
-use atomos_tpm_model::NvIndex;
+use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy, policed};
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::{Escrow, MasterWrap, UnlockKey, Vault};
 
@@ -180,11 +180,9 @@ fn opened(tpm: &Emulator, image: &Image, place: &Path, directory: &Path) -> Unlo
     let parent = atomos_tpm::parent::take(&mut opened).expect("a parent");
     let moment = Moment::of(&mut opened, key).expect("the moment");
     let now = opened.pcrs(&[11]).expect("read")[0];
-    let signature = image.policy.signed(
-        &policy_pcr(&[0u8; 32], &[11], &[now]),
-        &moment.key().fingerprint(),
-        directory,
-    );
+    let signature = image
+        .policy
+        .signed(&policed(&now), &moment.key().fingerprint(), directory);
     let signed = SignedPolicy::read(&signature, moment.key(), Some(&now)).expect("signed");
     let sealed =
         atomos_tpm::vault::Sealed::read(&std::fs::read(place).expect("a seal")).expect("a seal");
@@ -1012,7 +1010,7 @@ fn the_nv_indices_are_defined_once_as_setup_defines_them() {
     opened
         .nv_undefine(
             parent.handle(),
-            NvIndex::Minimum.handle(),
+            NvIndex::Minimum,
             &NvIndex::Minimum.name(&[], true),
         )
         .expect("taken away");
@@ -1111,8 +1109,12 @@ fn a_lay_a_restart_cut_off_is_finished_at_the_next_start() {
         atomos_tpm::nv::define(&mut opened, &parent, index, policy).expect("defined");
     }
     for _ in 0..2 {
-        atomos_tpm::nv::increment(&mut opened, &parent, atomos_tpm_model::Counter::Minimum)
-            .expect("counted");
+        atomos_tpm::nv::increment(
+            &mut opened,
+            &parent,
+            atomos_cryptography::tpm_policy::nv::Counter::Minimum,
+        )
+        .expect("counted");
     }
     drop(opened);
     let mut said = Recording::default();
@@ -1327,11 +1329,11 @@ fn another_program_s_index_is_set_at_the_anchor_s_handle_and_atomos_s_put_back()
     let mut opened = Tpm::open(device()).expect("the TPM");
     let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
     let found = opened
-        .nv_found(NvIndex::LedgerAnchor.handle())
+        .nv_found(NvIndex::LedgerAnchor)
         .expect("asked")
         .expect("there");
     opened
-        .nv_undefine(parent.handle(), NvIndex::LedgerAnchor.handle(), &found.name)
+        .nv_undefine(parent.handle(), NvIndex::LedgerAnchor, &found.name)
         .expect("taken away");
     drop(opened);
     let touched = run(device(), &words("own"), &mut said);
@@ -1424,7 +1426,7 @@ fn each_nv_act_refuses_what_it_cannot_do_and_puts_back_what_it_took() {
     atomos_tpm::nv::increment(
         &mut opened,
         &parent,
-        atomos_tpm_model::Counter::LedgerAnchor,
+        atomos_cryptography::tpm_policy::nv::Counter::LedgerAnchor,
     )
     .expect("begun");
     drop(opened);
@@ -1445,7 +1447,7 @@ fn each_nv_act_refuses_what_it_cannot_do_and_puts_back_what_it_took() {
     atomos_tpm::nv::write(
         &mut opened,
         &parent,
-        atomos_tpm_model::Record::AnchorBegun,
+        atomos_cryptography::tpm_policy::nv::Record::AnchorBegun,
         &[],
         &atomos_cryptography::tpm::NvWriter::Own,
         5,
@@ -1491,7 +1493,7 @@ fn indices_in_states_setup_never_leaves_are_said_for_what_they_are() {
     opened
         .nv_undefine(
             parent.handle(),
-            NvIndex::Proven.handle(),
+            NvIndex::Proven,
             &NvIndex::Proven.name(&policy, true),
         )
         .expect("taken away");
@@ -1500,14 +1502,14 @@ fn indices_in_states_setup_never_leaves_are_said_for_what_they_are() {
     opened
         .nv_undefine(
             parent.handle(),
-            NvIndex::AnchorBegun.handle(),
+            NvIndex::AnchorBegun,
             &NvIndex::AnchorBegun.name(&[], false),
         )
         .expect("taken away");
     atomos_tpm::nv::increment(
         &mut opened,
         &parent,
-        atomos_tpm_model::Counter::LedgerAnchor,
+        atomos_cryptography::tpm_policy::nv::Counter::LedgerAnchor,
     )
     .expect("counted");
     drop(opened);

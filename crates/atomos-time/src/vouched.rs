@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The latest time the machine vouches for (decision 0207, amended
-//! 2026-12-29; roadmap M5.179): the time its clock read once it was set
-//! and the quorum of its servers held, kept in the TPM beside the minimum
-//! version ([`atomos_tpm_model::NvIndex::Vouched`], decision 0094's table)
-//! -- the floor no step of an unset clock lands below.
+//! 2026-12-29; roadmap M5.179): the time its clock read once it was set and
+//! the quorum of its servers held, kept in the TPM beside the minimum
+//! version ([`atomos_cryptography::tpm_policy::nv::NvIndex::Vouched`],
+//! decision 0094's table) -- the floor no step of an unset clock lands
+//! below.
 //!
 //! The image's date alone is a floor as old as the image. Whoever holds the
 //! keys of a time operator's retired certificate -- one that ended after
@@ -60,8 +61,8 @@
 //! and not taken, and nothing is written over it until it is forgotten.
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
+use atomos_cryptography::tpm_policy::nv::{NvIndex, Record};
 use atomos_tpm::nv::{self, Held};
-use atomos_tpm_model::{NvIndex, Record};
 
 use crate::steering::{Bounds, Moment};
 
