@@ -406,7 +406,10 @@ fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_
 /// That the start `said` opened the seal, then measured `atomos-pools` into
 /// PCR 11, then read the pool -- created, where it is new, and imported --
 /// as systemd and the early unit say it on the console (roadmap M4.60): the
-/// moment the seal opens in is over before anything of a pool is read.
+/// moment the seal opens in is over before anything of a pool is read. Each
+/// place is that of systemd's own line, `systemd[1]: `, as the keyring's is:
+/// its status lines on the console shorten a long unit's name and not a
+/// short one's, and come before the journal's (the red of 2027-01-01).
 fn the_seal_closed_before_the_pool(said: &str, which: &str) {
     let at = |line: &str| {
         said.find(line).unwrap_or_else(|| {
@@ -417,10 +420,10 @@ fn the_seal_closed_before_the_pool(said: &str, which: &str) {
         })
     };
     let opened = at(&super::vault_sealed::opened_by_the_tpm());
-    let closed = at("Finished atomos-pcrphase-pools.service");
+    let closed = at("systemd[1]: Finished atomos-pcrphase-pools.service");
     for read in [
-        "Starting atomos-pool-create-data.service",
-        "Starting atomos-pool-import-data.service",
+        "systemd[1]: Starting atomos-pool-create-data.service",
+        "systemd[1]: Starting atomos-pool-import-data.service",
     ] {
         let read = at(read);
         assert!(
@@ -991,7 +994,7 @@ fn the_seal_is_shut_at_once_after_the_import_and_opens_there_where_the_phase_is_
                 .find(line)
                 .unwrap_or_else(|| panic!("{line:?} at {name}:\n{}", tail(&first)))
         };
-        let imported = at_line(&format!("Finished {import}"));
+        let imported = at_line(&format!("systemd[1]: Finished {import}"));
         let (answer, ended) = if measured {
             (
                 "the TPM refused the vault's seal",
