@@ -44,7 +44,7 @@
 //! type states its class: technical, or personal detail; a secret is none
 //! of them, and is no field. A piece of work across components is said
 //! as an entry of its own, its identities and times fields of it, kept or
-//! not by one sampling rule ([`span`]).
+//! not by one sampling rule ([`span`](mod@span)).
 //! `atomos-init` alone writes the kernel's log, before journald runs, each
 //! record in the one form [`Entry::kernel_record`](entry::Entry::kernel_record)
 //! writes.

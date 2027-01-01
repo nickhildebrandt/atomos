@@ -7,7 +7,7 @@
 //! slices -- and the drop-ins it lays over the image's own, rendered here as
 //! every unit of atomos's is, through the one writer of unit files' typed
 //! form, and read back by the one reader before they are handed on
-//! ([`unknown_to_systemd`]).
+//! (`unknown_to_systemd`).
 //!
 //! **A case of its own** ([`Tester`]), neither of root's cases nor an
 //! exception: those are a shipped unit's, and each lifts a closed set -- an
@@ -23,7 +23,7 @@
 //! **Rendered, never placed.** No function here writes a tree: each
 //! hands back the files a test's layer lays ([`Laid`]), and no shipped
 //! module can lay one in an image -- the module kit's tree refuses every
-//! file in systemd's directories but through [`super::Builder`]'s grant,
+//! file in systemd's directories but through `super::Builder`'s grant,
 //! which this module neither takes nor hands out. So the test's units reach
 //! the archive a test image carries after the image's own, and no image
 //! that ships.

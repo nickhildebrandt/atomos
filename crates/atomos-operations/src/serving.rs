@@ -194,7 +194,7 @@ enum Placed {
 /// `kept` handed back to the work they are of: until a stop signal came
 /// and every run has stopped -- which signal. An app's claim is proven by
 /// the person's manager as PID 1 names it, asked on the system bus at
-/// `system` ([`proven`]).
+/// `system` (`proven`).
 ///
 /// # Errors
 ///
