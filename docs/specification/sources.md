@@ -292,6 +292,7 @@ entered by the block that adds it.
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 | [0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md) | amended 2027-01-01 | in force | REQ-NET-881, REQ-NET-882, REQ-TIME-287, REQ-TIME-288, REQ-VAULT-336, REQ-VAULT-339, REQ-VAULT-364, REQ-VAULT-365, REQ-VAULT-366 |
 | [0393](../decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md) | amended by [0459](../decisions/0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md) | in force | REQ-BUS-165, REQ-DISPLAY-12, REQ-RENDERER-1, REQ-RENDERER-2, REQ-RENDERER-3, REQ-RENDERER-4, REQ-RENDERER-5, REQ-RENDERER-6, REQ-RENDERER-7, REQ-RENDERER-8, REQ-RENDERER-9, REQ-SCENE-1, REQ-SCENE-2, REQ-SCENE-3, REQ-SCENE-4, REQ-SCENE-5, REQ-SCENE-6, REQ-SCENE-7, REQ-SCENE-8, REQ-SCENE-9, REQ-SCENE-10, REQ-SCENE-11, REQ-SCENE-14, REQ-SCENE-15, REQ-TEXT-3 |
+| [0396](../decisions/0396-every-application-of-a-person-runs-under-an-app-uid-of-its-own.md) | - | in force | R18.1 |
 | [0397](../decisions/0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md) | - | in force | REQ-TEXT-1, REQ-TEXT-2, REQ-TEXT-3, REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
 | [0414](../decisions/0414-one-system-for-testing-measuring-and-debugging.md) | - | in force | none: no requirement of the TEST or CI pages names it yet |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
@@ -885,7 +886,7 @@ entered by the block that adds it.
 | Q-588 | amended 2026-12-25 | in force | REQ-CLUSTER-257, REQ-NET-160, REQ-NET-180, REQ-NET-520, REQ-NET-521, REQ-NET-522, REQ-NET-523, REQ-NET-714, REQ-OBSERVE-288, REQ-NET-801, REQ-NET-802, REQ-NET-806, REQ-NET-807 |
 | Q-589 | - | in force | none: a product plan (the Archive Manager into Files), no rule |
 | Q-590 | amended by Q-629 | in force | REQ-BUS-94, REQ-BUS-96, REQ-BUS-98, REQ-BUS-99, REQ-BUS-100, REQ-BUS-152, REQ-IMAGE-239, REQ-IMAGE-356, REQ-PERM-112, REQ-PERM-116, REQ-PERM-258, R14.2, R18.5 |
-| Q-591 | - | in force | REQ-PERM-88, REQ-PERM-115, REQ-PERM-269, REQ-PERM-270, REQ-PERM-271, REQ-PERM-272, REQ-PERM-273, REQ-SEC-135, REQ-SEC-136, R1.4, R18.1, R18.5, R22.51 |
+| Q-591 | amended 2026-12-31 | in force | REQ-PERM-88, REQ-PERM-115, REQ-PERM-269, REQ-PERM-270, REQ-PERM-271, REQ-PERM-272, REQ-PERM-273, REQ-SEC-135, REQ-SEC-136, R1.4, R18.1, R18.5, R22.51 |
 | Q-592 | - | in force | REQ-PERM-84, REQ-PERM-88, REQ-PERM-89, REQ-PERM-90, REQ-PERM-91, R1.4, R21.5, REQ-PERM-176, REQ-DOC-1 |
 | Q-593 | - | in force | REQ-CONFIG-465, REQ-IMAGE-233, REQ-MODULE-31, REQ-MODULE-32, REQ-PERIPHERAL-78, REQ-PERIPHERAL-79, REQ-PERM-96, R18.7 |
 | Q-594 | amended by [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | in force | REQ-FLEET-155, REQ-IMAGE-88, REQ-IMAGE-98, REQ-IMAGE-108, REQ-INSTALL-156, REQ-NET-719, REQ-OBSERVE-200, REQ-OBSERVE-253, REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-80, REQ-PERIPHERAL-81, REQ-PERIPHERAL-82, REQ-PERIPHERAL-83, REQ-PERIPHERAL-84, REQ-PERIPHERAL-85, REQ-PERIPHERAL-91, REQ-PERIPHERAL-93, REQ-PERIPHERAL-94, REQ-PERIPHERAL-99, REQ-PERIPHERAL-105, REQ-PERIPHERAL-109, REQ-PERIPHERAL-112, REQ-PERIPHERAL-113, REQ-PERIPHERAL-114, REQ-PERIPHERAL-117, REQ-PERIPHERAL-119 |
@@ -2414,7 +2415,7 @@ entered by the block that adds it.
 | M21.59 | - | in force | REQ-FIREWALL-155, REQ-FIREWALL-156, REQ-FIREWALL-157, REQ-FIREWALL-194, REQ-FIREWALL-229, REQ-SERVING-15 |
 | M22.1 | amended 2026-12-23 | in force | REQ-DEP-64, REQ-DEP-215, REQ-DEP-216, REQ-IMAGE-239, REQ-IMAGE-356, R6.3, R6.5, R14.1, R14.2, R22.1, R22.2, R22.43 |
 | M22.2 | amended 2026-12-23 | in force | REQ-PERM-76, REQ-PERM-82, REQ-SYSCALL-30, REQ-SYSCALL-68, R22.35 |
-| M22.3 | amended by [0334](../decisions/0334-the-document-store.md); amended 2026-12-30 | in force | REQ-BOOT-231, REQ-PERIPHERAL-79, REQ-PERM-92, REQ-PERM-93, REQ-PERM-288, REQ-SEC-131, REQ-SEC-135, REQ-SEC-136, REQ-SEC-173, REQ-SEC-174, REQ-SEC-175, REQ-SEC-176, R1.4, R18.1, R18.4, R18.5, R22.14, R22.15, R22.46, R22.51, R22.52, R22.64 |
+| M22.3 | amended by [0334](../decisions/0334-the-document-store.md); amended 2026-12-31 | in force | REQ-BOOT-231, REQ-PERIPHERAL-79, REQ-PERM-92, REQ-PERM-93, REQ-PERM-288, REQ-SEC-131, REQ-SEC-135, REQ-SEC-136, REQ-SEC-173, REQ-SEC-174, REQ-SEC-175, REQ-SEC-176, R1.4, R18.1, R18.4, R18.5, R22.14, R22.15, R22.46, R22.51, R22.52, R22.64 |
 | M22.4 | amended 2026-12-20 | superseded by Q-590 | REQ-BUS-94, REQ-BUS-105, REQ-BUS-106 |
 | M22.5 | amended 2026-12-23 | in force | REQ-PERM-99, R22.33, R22.34, R22.37, R22.62 |
 | M22.6 | amended 2026-12-23 | in force | R22.11, R22.25, R22.26, R22.27, R22.29, R22.31, R22.42, R22.43, R22.57 |

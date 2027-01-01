@@ -623,6 +623,9 @@ fn narrowed(mut program: ProgramManifest, which: u8, pick: usize) -> ProgramMani
             program.user = match program.user {
                 User::Root(_) => User::Fixed("atomos-thing".to_owned()),
                 User::Fixed(_) | User::Dynamic => User::Dynamic,
+                // An app's number and the person are no wider than their
+                // own: kept.
+                kept @ (User::App(_) | User::Person(_)) => kept,
             };
         }
         10 if !program.writable.is_empty() => {

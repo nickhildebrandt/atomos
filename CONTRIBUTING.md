@@ -2901,7 +2901,7 @@ can test.
 | `atomos-append` | The append form of a program's state (§5d rule 52): payloads framed by their length and CRC-32C, read back whole with a torn tail named by its offset and every other fault refused, and appended and cut with their data synced |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos, its tokeniser adopted from quick-xml: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, held to every well-formedness rule of XML 1.0 and Namespaces in XML 1.0, with no entity of its own and no document type but one the caller names, whose internal subset declares element types and attribute lists alone, every element and every refusal at its line and column; the document as written, and its Exclusive XML Canonicalization 1.0 (decision 0321); and the escaping it is written with |
-| `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, the system accounts sysusers.d(5) declares with the four databases they make, the subordinate ids subuid(5), subgid(5) and nsswitch's subid source give as shadow reads them, and SSSD's NSS questions and answers, as text and bytes, without input or output |
+| `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, the system accounts sysusers.d(5) declares with the four databases they make, the subordinate ids subuid(5), subgid(5) and nsswitch's subid source give as shadow reads them, and SSSD's NSS questions and answers, as text and bytes, without input or output; and the rule that numbers a person's apps, each under a user id of its own (decision 0396) |
 | `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names, their orientation and the states of capture ported |
 | `atomos-encoding` | The one catalogue of encodings (decision 0296, roadmap M22.213): formats, what each container accepts, the encoders of each codec in order with the graphics card first, the five quality steps measured at equal perceived quality, the machine's ability read at run time, and the sentence that explains each choice's effect on quality, size and load -- without GTK or GStreamer, which the Camera records by and Files converts by |
@@ -2944,7 +2944,7 @@ can test.
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
 | `atomos-pipewire` | PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, a client on one thread that waits for each answer or posts its calls without a wait, and the person's sound as the settings daemon reads and changes it (decisions 0332, 0241) |
 | `atomos-attestation` | What a machine's TPM attests, worked out without a TPM: the firmware's event log read, replayed into the PCRs it yields and held to the values a TPM reads, and PCR 7 predicted after a change of PK, KEK, db or dbx, by one computation every sealer and verifier of atomos's asks; the TPM's own structures -- a public area and its Name, an attestation and its signature -- read by one reader, the endorsement key's templates, and a credential made without a TPM |
-| `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls and a system service's AppArmor profile -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine |
+| `atomos-program-manifest` | One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls and a system service's AppArmor profile -- with the table of apps, each app's index and short name, by which a person's app runs under a number of its own (decision 0396) -- a leaf but for that table, the one vocabulary of an address's prefix (decision 0364), the rule of the apps' numbers and the names of apps' units, nothing of it on the machine |
 | `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 | `atomos-intake` | The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike -- and the one reader of Google's listing of Chromium's releases |
 | `atomos-statistics` | The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile for a measurement (Hyndman and Fan's eighth) and the lower and upper quantile for a reading that leans one way or equals another's, the robust spread, the shift between two versions with its exact distribution-free interval, a quantile's confidence sequence, valid at whatever sample a run stops, and two coders' agreement beyond chance (Cohen's kappa); a leaf |
@@ -17842,6 +17842,31 @@ root that keeps running: the keyring and its early half, which find who
 asks them in `/proc/<pid>`, and the serial line's password agent -- each a
 case of the unit module's that writes the declaration itself (the rule of
 2026-12-14, roadmap M19.5).
+
+**A person's app runs under a number of its own** ([decision
+0396](docs/decisions/0396-every-application-of-a-person-runs-under-an-app-uid-of-its-own.md)),
+never as a service user and, once its manifest says so (`User::App`), never as
+the person: app `a` of person `p` under `1 900 000 000 + 1000 p + a`, `a` below
+999, the group of the person's apps at `999` -- the rule written once,
+`atomos_accounts::app` -- and `a` the index of its row of the table of apps
+(`atomos_program_manifest::apps::APPS`). Its user and group are named `<short
+name>-<p>` by its row, and only its row's template, `app-<AppID>@.service`, says
+them, as `<short name>-%i`; the programs of the person, a closed list
+(`PersonCase`: Files, the Console, the System Monitor and System Settings), run
+as the person. **The table only grows** (C-APPS-1, `atomos-conformance`, class
+S, the lint stage, over every commit of a change and the change as a whole): a
+row's index, short name, application ID -- its program's in atomos's table of
+programs, compared by its value -- and first release never change, no row is
+taken out and a retired row stays retired, so that no index is given twice and
+nothing an app left on a person's disk becomes another's; and a row for every
+app of the catalogue, every program of that table with an application ID, held
+by the table's own test (`atomos-program-manifest`'s `tests/apps.rs`). The unit
+module refuses an app's unit that leaves its row -- another name or slice, a
+group or a writable path of its own choosing, a directory beside its own, a
+retired row --, and the build's audit refuses an image in which another unit
+names an app's user or group, or the group of a person's apps, any unit names
+one of the rule's numbers by its number, or an app's template runs as anybody
+but its app, user and group, or the person.
 
 **Enforcement:** the `account` module is the only place an account comes into
 existence (§5a), and a service account made through it has no shell, no home and

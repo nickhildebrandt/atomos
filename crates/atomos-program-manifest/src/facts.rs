@@ -61,6 +61,15 @@ pub const PROFILES_LOADER: &str = "atomos-apparmor-profiles";
 /// (01-systemdrecipe).
 pub const SYSTEMD: &str = "systemd 257 (257.13-1~deb13u1)";
 
+/// The group the GPUs' render nodes belong to under [`SYSTEMD`]: Debian's
+/// systemd makes each `0660`, group `render` (its `debian/rules`), and
+/// logind's access list names the person of the seat's session alone, so a
+/// program under a number of its own that draws on one -- a person's app
+/// (decision 0396), granted the node ([`crate::Device::GraphicsCompute`])
+/// -- is a member of it. It goes with the switch to atomos's own systemd
+/// (roadmap M24.78), whose render nodes are systemd's default `0666`.
+pub const RENDER_GROUP: &str = "render";
+
 /// What [`SYSTEMD`] reads in a unit file: the output of its own
 /// `systemd --dump-configuration-items`, kept as it printed it -- each
 /// section's header, then a line for each directive it knows there.

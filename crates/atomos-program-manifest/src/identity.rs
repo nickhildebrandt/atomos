@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Who a program runs as: a user of the moment, an account of its own, or
-//! root for one of a closed list of cases.
+//! Who a program runs as: a user of the moment, an account of its own,
+//! root for one of a closed list of cases, a person's app under a number
+//! of its own, or the person, for one of a closed list of the person's
+//! programs.
+
+use atomos_accounts::app::AppIndex;
 
 /// Who a service runs as.
 ///
@@ -20,6 +24,13 @@
 /// positively, as [`crate::ProgramManifest::leaves_nothing`]; the unit writer refuses one that
 /// does not, and one that makes a dataset whatever it says.
 ///
+/// A person's app runs under a number of its own for each person
+/// ([`User::App`], decision 0396): the kernel separates it from every other
+/// app of the person's and from the person's session. Only the person's own
+/// programs -- a closed list of cases, argued once here as root's are
+/// ([`PersonCase`]) -- run as the person ([`User::Person`]). Both are a
+/// template's, `app-<AppID>@.service`, whose instance is the person's uid.
+///
 /// [§12b]: ../../../CONTRIBUTING.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum User {
@@ -37,6 +48,97 @@ pub enum User {
     /// with only the capabilities the service is granted, under the whole
     /// baseline, and no network.
     Root(Root),
+    /// A person's app, under the number decision 0396's rule gives the app
+    /// of this index for each person (`atomos_accounts::app::app_uid`):
+    /// the user and group of its row's short name for the person its unit's
+    /// instance names, `<short name>-%i`, which the image's record of the
+    /// number answers, and the group of the person's apps beside it. Its
+    /// unit is its row's template (`crate::apps::App::template`), in the
+    /// person's app slice ([`Slice::Apps`]); systemd makes its directories
+    /// under the person's apps, its own alone, once, under its number.
+    App(AppIndex),
+    /// The person the unit's instance names (`User=%i`), for one of the
+    /// person's own programs ([`PersonCase`]): an app of the catalogue
+    /// that acts on the person's files, processes or settings as the
+    /// person, by what it is for. Its unit is its row's template, in the
+    /// person's app slice ([`Slice::Apps`]).
+    Person(PersonCase),
+}
+
+/// Why an app of the catalogue runs as the person rather than under a
+/// number of its own (decision 0396, point 7): a closed list of cases, each
+/// argued once here, as [`Root`]'s are. Each is the person by what it is
+/// for -- it acts on the person's files, processes or settings as the
+/// person would at a terminal -- so a number of its own would cut it off
+/// from what it is for, or would need a grant past Unix's rights, which are
+/// never passed by (D-20261226-1705). What each runs is the person, and
+/// a defect in one is the person's: the list stays this short.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonCase {
+    /// Files, and the Archive Manager while it stands beside it (Q-589:
+    /// it becomes part of Files): it opens, makes, moves and deletes the
+    /// person's files as the person, and draws the file chooser, by which a
+    /// document saved from an app is made as the person and is the
+    /// person's.
+    Files,
+    /// The Console, with each of its tabs and what runs in it: a terminal
+    /// is the person, and what is started there may do all the person may
+    /// (Q-575, R18.4).
+    Console,
+    /// The System Monitor: it sees every process and ends the person's own
+    /// (the owner, 2026-12-26 17:0x: nothing is hidden from the person),
+    /// which it reads and signals as the person.
+    SystemMonitor,
+    /// System Settings: it acts for the person towards the services that
+    /// keep the person's account, time and language, which ask who it is
+    /// by its user, and writes the desktop's settings, which are the
+    /// person's.
+    SystemSettings,
+}
+
+impl PersonCase {
+    /// Every case, in the order they are declared.
+    pub const ALL: [Self; 4] = [
+        Self::Files,
+        Self::Console,
+        Self::SystemMonitor,
+        Self::SystemSettings,
+    ];
+
+    /// The programs of the case, by their names as installed: each the
+    /// program of a row of the table of apps (`crate::apps::APPS`).
+    #[must_use]
+    pub fn programs(self) -> &'static [&'static str] {
+        match self {
+            Self::Files => &["atomos-files", "atomos-archive-manager"],
+            Self::Console => &["atomos-console"],
+            Self::SystemMonitor => &["atomos-system-monitor"],
+            Self::SystemSettings => &["atomos-system-settings"],
+        }
+    }
+
+    /// Why, in the unit, for whoever reads it there.
+    #[must_use]
+    pub fn because(self) -> &'static str {
+        match self {
+            Self::Files => {
+                "opens, makes, moves and deletes the person's files as the person, and makes the \
+                 documents the file chooser saves, which are the person's"
+            }
+            Self::Console => {
+                "is the person's terminal, and what runs in it may do all the person may \
+                 (Q-575)"
+            }
+            Self::SystemMonitor => {
+                "sees every process and ends the person's own, as the person, from whom nothing \
+                 is hidden"
+            }
+            Self::SystemSettings => {
+                "acts for the person towards the services that keep the person's account, time \
+                 and language, and writes the desktop's settings, which are the person's"
+            }
+        }
+    }
 }
 
 /// Why a service runs as `root`: a closed list of cases, each one where a
@@ -720,4 +822,10 @@ pub enum Slice {
     /// parts, the session manager, the sound stack -- held as the person's
     /// work with the rest of it (D-20261223-0720-3, D-20261223-0822).
     Session(u32),
+    /// The slice of the apps of the person the unit's instance names,
+    /// `user-%i-app.slice` inside that person's own slice
+    /// (`atomos_peer::unit::apps_slice`), root's: where a template of a
+    /// person's app runs ([`User::App`], [`User::Person`]), and nothing
+    /// else, counted and bounded as the person's work (D-20261223-0720-3).
+    Apps,
 }

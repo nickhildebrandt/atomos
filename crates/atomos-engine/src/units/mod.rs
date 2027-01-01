@@ -986,16 +986,96 @@ pub(crate) fn services_of(image: &Rootfs, manager: Manager) -> Vec<Loaded> {
 /// manager's directories as [`services_of`] reads a service, the
 /// assignments of its section `own` in [`Loaded::service`].
 fn loaded_of(image: &Rootfs, manager: Manager, kind: &str, own: &str) -> Vec<Loaded> {
-    let suffix = format!(".{kind}");
     let directories = manager.directories();
     let entries = image.entries();
-    let text = |path: &str| match entries.get(path).map(|entry| &entry.content) {
-        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
-        _ => None,
-    };
-    // Whatever is at a name in the directory that takes precedence decides
-    // it: a link there is an alias, read under the name it points at, or a
-    // unit masked, read by nobody.
+    unit_files(entries, directories, kind)
+        .into_iter()
+        .filter_map(|(name, path)| {
+            let within = drop_in_directories(name, kind);
+            load(entries, directories, (within.as_slice(), path), path, own)
+        })
+        .collect()
+}
+
+/// Every instance of a template service of the machine's manager that the
+/// image names by a drop-in directory of the instance's own --
+/// `a@b.service.d` beside `a@.service` -- and by no file of its own, as
+/// systemd loads it when it starts: the template's file, then every drop-in
+/// over the template ([`drop_in_directories`]) and the instance's own. What [`services`] does not hold, which reads
+/// the files alone. Its [`Loaded::path`] is its name in its template's
+/// directory, which no file holds, so that its name, and the instance its
+/// specifiers fill in, are its own. (What an image lays under `/run` is
+/// hidden at every start by the memory systemd mounts there:
+/// `/run/systemd/system` is a running machine's, never an image's.)
+pub(crate) fn instances(image: &Rootfs) -> Vec<Loaded> {
+    let (kind, directories) = ("service", Manager::System.directories());
+    let entries = image.entries();
+    let files = unit_files(entries, directories, kind);
+    let suffix = format!(".{kind}");
+    let mut named: BTreeSet<&str> = BTreeSet::new();
+    for directory in directories {
+        for (path, _) in entries.range(directory.to_string()..) {
+            let Some(under) = path.strip_prefix(directory) else {
+                break;
+            };
+            let Some((name, file)) = under
+                .split_once('/')
+                .and_then(|(within, file)| Some((within.strip_suffix(".d")?, file)))
+            else {
+                continue;
+            };
+            let an_instance = name
+                .strip_suffix(&suffix)
+                .and_then(|stem| stem.split_once('@'))
+                .is_some_and(|(_, instance)| !instance.is_empty());
+            if an_instance && a_drop_in_file(file) && !files.contains_key(name) {
+                named.insert(name);
+            }
+        }
+    }
+    named
+        .into_iter()
+        .filter_map(|name| {
+            let (prefix, _) = name.split_once('@')?;
+            let template_name = format!("{prefix}@{suffix}");
+            let template = *files.get(template_name.as_str())?;
+            let directory = template
+                .rsplit_once('/')
+                .map_or("", |(directory, _)| directory);
+            let path = format!("{directory}/{name}");
+            // Its template's, then its own (systemd.unit(5), "Description").
+            let mut within = drop_in_directories(&template_name, kind);
+            within.push(format!("{name}.d"));
+            load(
+                entries,
+                directories,
+                (within.as_slice(), template),
+                &path,
+                "Service",
+            )
+        })
+        .collect()
+}
+
+/// Whether `file`, a name within a drop-in directory, is a drop-in systemd
+/// reads: a `.conf` file of that directory itself.
+fn a_drop_in_file(file: &str) -> bool {
+    !file.contains('/')
+        && std::path::Path::new(file)
+            .extension()
+            .is_some_and(|extension| extension == "conf")
+}
+
+/// The file of each unit of the type `kind` in `directories`, by its name:
+/// whatever is at a name in the directory that takes precedence decides it
+/// -- a link there is an alias, read under the name it points at, or a unit
+/// masked, read by nobody.
+fn unit_files<'a>(
+    entries: &'a BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    directories: &[&str],
+    kind: &str,
+) -> BTreeMap<&'a str, &'a str> {
+    let suffix = format!(".{kind}");
     let mut units: BTreeMap<&str, &str> = BTreeMap::new();
     for directory in directories {
         for (path, _) in entries.range(directory.to_string()..) {
@@ -1008,54 +1088,65 @@ fn loaded_of(image: &Rootfs, manager: Manager, kind: &str, own: &str) -> Vec<Loa
         }
     }
     units
-        .into_iter()
-        .filter(|(_, path)| text(path).is_some())
-        .map(|(name, path)| {
-            // Of drop-ins of one name, the one of the directory that takes
-            // precedence, which is read last here.
-            let mut drop_ins: BTreeMap<&str, (&str, String)> = BTreeMap::new();
-            for directory in directories.iter().rev() {
-                for within in drop_in_directories(name, kind) {
-                    let prefix = format!("{directory}{within}/");
-                    for (file, _) in entries.range(prefix.clone()..) {
-                        let Some(own) = file.strip_prefix(&prefix) else {
-                            break;
-                        };
-                        if !own.contains('/')
-                            && std::path::Path::new(own)
-                                .extension()
-                                .is_some_and(|extension| extension == "conf")
-                            && let Some(contents) = text(file)
-                        {
-                            drop_ins.insert(own, (file, contents));
-                        }
-                    }
+}
+
+/// A unit read from the file `file` as systemd loads it, with every
+/// drop-in over it -- in each of the drop-in directories `within`, least
+/// specific first ([`drop_in_directories`]), of each of `directories`; of
+/// drop-ins of one name, the one of the directory that takes precedence --,
+/// keyed as `path`, the assignments of its section `own` in
+/// [`Loaded::service`]; none where `file` is no file: a unit masked, or an
+/// alias.
+fn load(
+    entries: &BTreeMap<String, atomos_modulekit::rootfs::Entry>,
+    directories: &[&str],
+    (within, file): (&[String], &str),
+    path: &str,
+    own: &str,
+) -> Option<Loaded> {
+    let text = |path: &str| match entries.get(path).map(|entry| &entry.content) {
+        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
+        _ => None,
+    };
+    let contents = text(file)?;
+    // Of drop-ins of one name, the one of the directory that takes
+    // precedence, which is read last here.
+    let mut drop_ins: BTreeMap<&str, (&str, String)> = BTreeMap::new();
+    for directory in directories.iter().rev() {
+        for under in within {
+            let prefix = format!("{directory}{under}/");
+            for (found, _) in entries.range(prefix.clone()..) {
+                let Some(its) = found.strip_prefix(&prefix) else {
+                    break;
+                };
+                if a_drop_in_file(its)
+                    && let Some(contents) = text(found)
+                {
+                    drop_ins.insert(its, (found, contents));
                 }
             }
-            let files: Vec<(&str, String, Read)> = text(path)
-                .map(|contents| (path, contents, Read::Own))
-                .into_iter()
-                .chain(
-                    drop_ins
-                        .into_values()
-                        .map(|(file, contents)| (file, contents, Read::After)),
-                )
-                .collect();
-            let of = |name: &str| {
-                Section(
-                    files
-                        .iter()
-                        .flat_map(|(file, contents, read)| lines_of(file, contents, name, *read))
-                        .collect(),
-                )
-            };
-            Loaded {
-                path: format!("/{path}"),
-                unit: of("Unit"),
-                service: of(own),
-            }
-        })
-        .collect()
+        }
+    }
+    let files: Vec<(&str, String, Read)> = std::iter::once((file, contents, Read::Own))
+        .chain(
+            drop_ins
+                .into_values()
+                .map(|(file, contents)| (file, contents, Read::After)),
+        )
+        .collect();
+    let of = |name: &str| {
+        Section(
+            files
+                .iter()
+                .flat_map(|(file, contents, read)| lines_of(file, contents, name, *read))
+                .collect(),
+        )
+    };
+    Some(Loaded {
+        path: format!("/{path}"),
+        unit: of("Unit"),
+        service: of(own),
+    })
 }
 
 /// How many connections a socket accepts at once where it says none:

@@ -111,6 +111,19 @@ pub fn session_slice(uid: u32) -> String {
     format!("user-{uid}-session.slice")
 }
 
+/// The slice of the apps of the person `person`: `user-<person>-app.slice`,
+/// a slice of the system's service manager inside the person's own
+/// `user-<uid>.slice`, root's as [`session_slice`] is -- where each app of
+/// the person's runs as a unit of the system's manager, under its own
+/// number or as the person (decision 0396; D-20261223-0720-3, the person's
+/// apps in the person's slice). `person` is the person's uid in digits, or
+/// `%i` in a template of the person's instances, whose instance is the
+/// uid. The one writer of the name.
+#[must_use]
+pub fn apps_slice(person: &str) -> String {
+    format!("user-{person}-app.slice")
+}
+
 /// The groups, outermost first, of the system manager's slice `slice` and
 /// of the slices systemd places it in, as its group's path below the
 /// hierarchy's root: systemd nests a slice by its name's dashes
@@ -1014,6 +1027,26 @@ mod tests {
             slices: slices.iter().map(|slice| (*slice).to_owned()).collect(),
             unit: unit.to_owned(),
         }
+    }
+
+    /// Verifies: R18.1. Technique: partition. Oracle: specification
+    /// (decision 0396 point 4: the person's app slice; systemd.slice(5):
+    /// a slice nested by its name's dashes).
+    ///
+    /// The person's apps' slice lies beside the session's in the person's
+    /// own, and a template of the person's instances names it by `%i`.
+    #[test]
+    fn the_person_s_apps_slice_is_beside_the_session_s_in_the_person_s_own() {
+        assert_eq!(super::apps_slice("1000"), "user-1000-app.slice");
+        assert_eq!(super::apps_slice("%i"), "user-%i-app.slice");
+        assert_eq!(
+            super::slice_groups(&super::apps_slice("990")),
+            Some(vec![
+                "user.slice".to_owned(),
+                "user-990.slice".to_owned(),
+                "user-990-app.slice".to_owned()
+            ])
+        );
     }
 
     /// Requirement: a part of the session is the system unit the image
