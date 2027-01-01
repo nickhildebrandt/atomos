@@ -18,7 +18,7 @@
 //! a program this module may not run ([Q-031](../../../docs/QUESTIONS.md)) —
 //! but the `locales` package runs it from its own maintainer script, for what
 //! `/etc/locale.gen` lists, when the package module installs it. So a locale
-//! other than `C.UTF-8`, which the C library carries built in, is a package.
+//! other than `C.UTF-8`, which every image carries compiled, is a package.
 //!
 //! [§11c]: ../../../CONTRIBUTING.md
 
@@ -47,7 +47,8 @@ const LOCALE_GEN: &str = "/etc/locale.gen";
 /// The package that compiles them, from its maintainer script.
 const PACKAGE: &str = "locales";
 
-/// The locale the C library has built in, which nothing compiles.
+/// The locale every image carries compiled with its C library -- Debian's
+/// `libc-bin`, the base line's glibc recipe -- which nothing compiles here.
 const BUILT_IN: &str = "C.UTF-8";
 
 /// The module.
@@ -122,9 +123,9 @@ impl Legacy for Locale {
             },
         )?;
 
-        // `C.UTF-8` is built into the C library and has nothing to generate;
-        // asking for it in locale.gen is asking for a locale that is not in
-        // the list of ones that can be built.
+        // `C.UTF-8` comes compiled with the C library, not built into it;
+        // asking for it in locale.gen would compile a second copy into the
+        // archive and install the package that compiles it for nothing.
         if locale != BUILT_IN {
             systemfile::install(
                 rootfs,
