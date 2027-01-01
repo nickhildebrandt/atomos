@@ -485,6 +485,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-collection"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-cryptography",
+ "atomos-hexadecimal",
+ "atomos-ledger",
+ "atomos-recovery",
+ "atomos-secret",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-colour"
 version = "0.1.0"
 dependencies = [
@@ -1387,6 +1400,7 @@ dependencies = [
  "atomos-ci",
  "atomos-clocks-model",
  "atomos-code-coverage",
+ "atomos-collection",
  "atomos-colour",
  "atomos-compliance",
  "atomos-composition",
