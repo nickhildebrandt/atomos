@@ -24,6 +24,7 @@ mod delivery;
 mod desktop;
 mod dns;
 pub(crate) mod dyndns;
+mod egress;
 mod engines;
 mod exhaustion;
 mod files;
@@ -957,6 +958,15 @@ pub enum Check {
         /// The network the two are on.
         network: String,
     },
+    /// A DHCP client on `network` that asks for option 252 -- the address
+    /// of a proxy's configuration, WPAD's (draft-ietf-wrec-wpad-01) -- by
+    /// its parameter request list, as a Windows client asks for it, is
+    /// handed an address and no such option: the network declares no proxy
+    /// (Q-568, roadmap M5.61).
+    ProxyUntold {
+        /// The network, which this machine's DHCP server serves.
+        network: String,
+    },
     /// What the atomos Network Manager's model holds of the link `link`'s
     /// neighbours (REQ-NET-809): whether a neighbour that describes itself
     /// as the prober on `network` -- the test world's LLDP agent on that
@@ -1720,6 +1730,12 @@ pub struct NameFrom {
     /// Whether it is to resolve: answered with an address, or `address`
     /// among them -- else answered with no address, or not `address`.
     pub answered: bool,
+    /// The resolver it is asked of, where it is not this machine at its
+    /// address on `on`: one beyond the machine, whose questions from
+    /// `network` the firewall turns to the machine's own resolver
+    /// (roadmap M5.61) -- so that only the machine's answer is the one
+    /// asked for.
+    pub at: Option<String>,
 }
 
 /// A page, asked from a network as a browser asks it: what [`Check::Page`]
@@ -2591,6 +2607,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     ));
     out.extend(media::derive(config));
     out.extend(firewall::derive(config));
+    out.extend(egress::derive(config));
     out.extend(ingress::derive(config));
     out.extend(kept::derive(config));
     out.extend(reflect::derive(config));

@@ -721,6 +721,28 @@ pub fn named(name: &str) -> Option<&'static ApplicationProtocol> {
     CATALOGUE.iter().find(|protocol| protocol.name == name)
 }
 
+/// The families an internal network reaches the internet without by
+/// default: the outward denylist of M5.124 (Q-561, the owner, 2026-12-15
+/// ~22:50), the legacy protocols of a LAN and mail between servers --
+/// what worms and spam leave by, and what Wi-Fi calling, telephony,
+/// games, video calls and every kind of VPN never use.
+pub const DENIED_OUTWARD: [Family; 2] = [Family::MailTransfer, Family::LegacyLan];
+
+/// The ports the IANA registry assigns the protocols of `families`, each
+/// once, in order: what a list that selects traffic by its use reads
+/// ([`ApplicationProtocol::registered`]), never a second table of ports.
+#[must_use]
+pub fn registered(families: &[Family]) -> Vec<Port> {
+    let mut ports: Vec<Port> = CATALOGUE
+        .iter()
+        .filter(|protocol| families.contains(&protocol.family))
+        .flat_map(|protocol| protocol.registered.iter().copied())
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+}
+
 /// Why a service that speaks what the catalogue does not describe is said
 /// where the internet reaches it: nobody has judged it.
 pub const UNLISTED: &str = "a protocol atomos's catalogue does not know, which it cannot judge -- \
@@ -1031,8 +1053,8 @@ mod tests {
     use atomos_objects::NetworkControl;
 
     use super::{
-        ApplicationProtocol, Assignment, CATALOGUE, Family, Judgement, Spoken, UNLISTED, Unspoken,
-        named,
+        ApplicationProtocol, Assignment, CATALOGUE, DENIED_OUTWARD, Family, Judgement, Spoken,
+        UNLISTED, Unspoken, named, registered,
     };
     use crate::schema::firewall::Port;
 
@@ -1236,12 +1258,7 @@ mod tests {
     /// number over TCP and UDP alike.
     #[test]
     fn the_legacy_lan_and_mail_transfer_families_are_m5_124_s_denylist() {
-        let mut selected: Vec<Port> = CATALOGUE
-            .iter()
-            .filter(|protocol| matches!(protocol.family, Family::LegacyLan | Family::MailTransfer))
-            .flat_map(|protocol| protocol.registered.iter().copied())
-            .collect();
-        selected.sort_unstable();
+        let selected = registered(&DENIED_OUTWARD);
         let mut owners: Vec<Port> = [25, 135, 136, 137, 138, 139, 445, 23, 161, 162]
             .into_iter()
             .flat_map(|number| [Port::tcp(number), Port::udp(number)])

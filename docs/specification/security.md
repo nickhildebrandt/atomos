@@ -280,6 +280,7 @@ traced the same way and are this page's provenance.
 | REQ-SEC-278 | Every file of an image's system and of its pools shall carry the SELinux label its place is given, written into the system by atomos's squashfs writer and kept on the pools as an extended attribute (`xattr=sa`). | [0451](../decisions/0451-selinux-is-atomos-s-mandatory-access-control.md) | in force; not met until M4.9 | security.integrity | critical | test: partition, scenario |
 | REQ-SEC-279 | The SELinux policy of every image shall state `handleunknown reject`. | [0451](../decisions/0451-selinux-is-atomos-s-mandatory-access-control.md) | in force; not met until M4.9 | security.integrity | major | test: partition |
 | REQ-SEC-280 | Every image shall hold `/etc/selinux/config` as exactly `SELINUX=enforcing` and atomos's policy type, and no other configuration file of SELinux's user space. | [0451](../decisions/0451-selinux-is-atomos-s-mandatory-access-control.md) | in force; not met until M4.9 | security.integrity | critical | test: partition |
+| REQ-SEC-284 | Every image shall set, in `/etc/sysctl.d/90-atomos.conf`, `net.ipv4.conf.all.bc_forwarding=0`, `net.ipv4.icmp_ratelimit=1000` and `net.ipv6.icmp.ratelimit=1000`, each asked of the running kernel. | M5.293 | in force | security.integrity | minor | test: partition, scenario |
 
 What REQ-SEC-11 leaves open, and the owner has not accepted (R5 of
 [the sandbox's security](../build/sandbox-security.md)): an unconfined

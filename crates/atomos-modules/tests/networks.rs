@@ -364,6 +364,61 @@ fn a_client_is_told_where_its_router_its_names_and_its_time_come_from() {
     );
 }
 
+/// Verifies: REQ-NET-609. Technique: decision table, the options a lease
+/// on a served network carries, held to exactly these four. Oracle:
+/// specification (RFC 2132: 3, 6, 42 and 15; Q-568: a network that
+/// declares no proxy is told of none, option 252 among what is not told).
+#[test]
+fn a_lease_carries_the_router_the_resolver_the_clock_and_the_domain_and_nothing_else() {
+    let pooled = text(&common::build_on(PROJECT, GATEWAY, &Nothing), POOL);
+    let told: Vec<&str> = pooled
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("{ \"name\": \""))
+        .filter_map(|rest| rest.split_once('"').map(|(name, _)| name))
+        .collect();
+    assert_eq!(
+        told,
+        [
+            "routers",
+            "domain-name-servers",
+            "ntp-servers",
+            "domain-name"
+        ],
+        "{pooled}"
+    );
+}
+
+/// Verifies: REQ-NET-609. Technique: decision table, each name a client
+/// asks to find a resolver, a proxy or a router elsewhere, beneath each
+/// domain it searches. Oracle: specification (Mozilla's canary domain;
+/// WPAD and ISATAP, RFC 5214, beneath the network's subdomain and the
+/// project's domain, as a client devolves).
+#[test]
+fn what_would_take_a_client_s_traffic_elsewhere_is_answered_absent_in_its_view() {
+    let served = text(&common::build_on(PROJECT, GATEWAY, &Nothing), SERVED);
+    let view = served.find("view:\n").expect("the network's view");
+    let absent: Vec<&str> = served[view..]
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("local-zone: \""))
+        .filter_map(|rest| rest.strip_suffix(".\" always_nxdomain"))
+        .collect();
+    assert_eq!(
+        absent,
+        [
+            "use-application-dns.net",
+            "wpad",
+            "wpad.lan.office.example.com",
+            "wpad.office.example.com",
+            "wpad.example.com",
+            "isatap",
+            "isatap.lan.office.example.com",
+            "isatap.office.example.com",
+            "isatap.example.com",
+        ],
+        "{served}"
+    );
+}
+
 #[test]
 fn the_names_on_a_network_we_run_are_answered_here() {
     // A query that leaves for a name under our own domain is a name somebody
@@ -1821,8 +1876,8 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
         ),
         (
             "networks:lease_name_never_given/lan",
-            "wpad",
-            "wpad.lan.office.example.com",
+            "localhost",
+            "localhost.lan.office.example.com",
             ASKING.never_given,
         ),
     ] {
@@ -1896,8 +1951,8 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
         );
         leased
     };
-    let (mail, wpad) = (leased("mail"), leased("wpad"));
-    assert_ne!(mail, wpad, "{said}");
+    let (mail, loopback) = (leased("mail"), leased("localhost"));
+    assert_ne!(mail, loopback, "{said}");
     assert_eq!(
         answers,
         [
@@ -1905,9 +1960,9 @@ fn a_breaker_of_a_lease_s_name_gives_the_name_it_refuses_and_its_mending_takes_i
             format!("mail-broken={mail}"),
             "mail-mended=".to_owned(),
             "drifted=1".to_owned(),
-            "wpad-before=".to_owned(),
-            format!("wpad-broken={wpad}"),
-            "wpad-mended=".to_owned(),
+            "localhost-before=".to_owned(),
+            format!("localhost-broken={loopback}"),
+            "localhost-mended=".to_owned(),
         ],
         "{said}\n{}",
         logs()

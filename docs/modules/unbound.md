@@ -49,6 +49,15 @@ view of its own -- `access-control-view: <subnet> <network>`, `view-first:
 yes` -- holding the machine's names as its address on that network: a client
 is answered from its network's view first, and from the global records after.
 The machine itself, asking on the loopback, is answered from the global ones.
+The view also answers NXDOMAIN (`local-zone: "<name>." always_nxdomain`) for
+what a client asks to find a service that would take its traffic elsewhere:
+Firefox's canary `use-application-dns.net`, and `wpad` and `isatap` alone
+and beneath the network's domain and every parent of it of two labels or
+more, as a client devolves its search (roadmap M5.61, REQ-NET-609;
+`atomos_config::egress::answered_absent`). The firewall turns every
+question a client sends to port 53 of another resolver to this one
+([firewall](firewall.md#what-leaves-the-networks-it-serves)), so the view
+answers it whatever resolver the client chose.
 
 On a member of a router pair (`instances: pair`,
 [decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)),

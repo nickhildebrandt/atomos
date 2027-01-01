@@ -436,6 +436,11 @@ fn closing() -> atomos_modulekit::step::Step {
         ))
         .with("carried", "")
         .with("carried_sent", "")
+        .with("egress_objects", "")
+        .with("unforwarded", "")
+        .with("withheld", "")
+        .with("unrouted", "")
+        .with("redirection", "")
         .with("openings", "")
         .with("named_limits", "")
         .with("guards", "")
@@ -785,11 +790,17 @@ fn nothing_crosses_between_networks_that_no_route_named() {
         .map(str::trim)
         .filter(|line| line.contains("oifname") && !line.starts_with("meta skuid "))
         .collect();
+    // And what the network without a route sends out, said and counted
+    // before the policy drops it: a containment signal (roadmap M5.124).
     assert_eq!(
         forwarded,
         [
             "iifname \"private\" oifname \"private\" update @network.private.peer_attempts { ip \
-             saddr counter } drop"
+             saddr counter } drop",
+            "iifname \"private\" oifname \"external\" limit rate 10/second burst 20 packets log \
+             prefix \"atomos-egress-unrouted private: \" level warn",
+            "iifname \"private\" oifname \"external\" counter name \"egress.unrouted.private\" \
+             drop",
         ],
         "{baseline}"
     );
@@ -870,11 +881,14 @@ fn a_route_that_names_ports_carries_those_and_nothing_else() {
     assert!(baseline.contains("tcp dport { 443 } accept"), "{baseline}");
     assert!(baseline.contains("udp dport { 123 } accept"), "{baseline}");
     // The resolver's wall holds both protocols to port 53 of what the
-    // machine sends itself, which is no route's.
+    // machine sends itself, which is no route's; and the DNS bypass's rules
+    // redirect and drop both, accepting nothing.
     assert!(
         !baseline
             .lines()
-            .any(|line| line.contains("meta l4proto { tcp, udp }") && !line.contains("meta skuid ")),
+            .any(|line| line.contains("meta l4proto { tcp, udp }")
+                && line.contains(" accept")
+                && !line.contains("meta skuid ")),
         "a route that named ports does not also permit everything:\n{baseline}"
     );
 }

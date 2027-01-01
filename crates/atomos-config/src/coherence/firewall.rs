@@ -10,7 +10,10 @@
 //! 53, 67, 68 and 123 in any route, and it was too blunt: those are numbers,
 //! and a user may perfectly well run their own service on one. What needs
 //! protecting is atomos's *own* resolver, DHCP server and time service — and
-//! that is not a property of a user's route.
+//! that is not a property of a user's route. One exception since roadmap
+//! M5.61: from a network whose names the machine serves, every question to
+//! port 53 is the machine's resolver's and nothing crosses on 853, so a
+//! route from it that names either says what the firewall does not do.
 //!
 //! Their reachability follows from the network role and from this matrix
 //! together: Unbound is one process on several addresses, not a resolver per
@@ -36,6 +39,54 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     each_permission_is_stated_once(path, config)?;
     a_machine_that_serves_nothing_routes_nothing(path, config)?;
     a_network_s_rate_has_a_route_to_limit(path, config)?;
+    no_route_names_a_question_the_machine_answers(path, config)?;
+    Ok(())
+}
+
+/// A route from a network whose names this machine serves never names DNS's
+/// port, 53, nor DNS over TLS's or QUIC's, 853 (roadmap M5.61): the
+/// firewall answers every question its clients send to 53 with the
+/// machine's own resolver, and lets nothing cross on 853, so such a route
+/// would be written as though it let something through that it does not
+/// ([`crate::egress`]). A network whose clients are to ask a resolver of
+/// their own leaves its names out of the machine's (`without: [dns, ntp]`,
+/// as the clock is asked by name).
+fn no_route_names_a_question_the_machine_answers(path: &str, config: &Config) -> Result<(), Error> {
+    let closed = crate::egress::closed_dns(config);
+    for route in &config.firewall.routes {
+        if !closed
+            .iter()
+            .any(|network| network.name.value == route.from.value)
+        {
+            continue;
+        }
+        let answered = [crate::egress::DNS, crate::egress::ENCRYPTED_DNS];
+        if let Some(written) = route.ports.iter().find(|written| {
+            parse_port(&written.value).is_some_and(|port| answered.contains(&port.number))
+        }) {
+            return Err(pair(
+                path,
+                format!(
+                    "the route from {} names {}, which this machine answers itself or lets \
+                     nothing cross on",
+                    route.from.value, written.value
+                ),
+                (
+                    location(written),
+                    "firewall.routes.ports",
+                    format!(
+                        "{}'s questions to any resolver are answered by this machine's (roadmap \
+                         M5.61)",
+                        route.from.value
+                    ),
+                ),
+                None,
+                "take the port out of the route; for the network's clients to ask a resolver \
+                 of their own, leave its names out of this machine's (`without: [dns, ntp]` on \
+                 the project's network)",
+            ));
+        }
+    }
     Ok(())
 }
 

@@ -867,6 +867,7 @@ impl Prober {
             // A client kept apart reaching the machine, as Windows and macOS
             // take a neighbour's answer (Q-492).
             ("reached-apart", [network, port]) => self.reached_apart(network, port, &run),
+            ("proxy-untold", [network]) => self.untold(network),
             ("no-route" | "forwards-port", [from, to, written]) => {
                 self.crossing(from, to, written, claim.kind == "forwards-port")
             }
@@ -893,6 +894,32 @@ impl Prober {
         }
     }
 
+    /// Where a name is asked from on `network`, and of which resolver: the
+    /// machine at its address on `on` -- or, where `beyond` names a resolver
+    /// past the machine, that one, whose questions the machine's firewall
+    /// turns to its own resolver (roadmap M5.61).
+    fn resolver_asked(
+        &self,
+        (network, on): (&str, &str),
+        beyond: &[&str],
+    ) -> Result<(&Side, Ipv4Addr), String> {
+        let beyond = match beyond {
+            [] => None,
+            [at] => Some(
+                at.parse::<Ipv4Addr>()
+                    .map_err(|_| format!("{at:?} is no resolver's address"))?,
+            ),
+            more => {
+                return Err(format!(
+                    "{} resolvers are named beyond the machine",
+                    more.len()
+                ));
+            }
+        };
+        let (from, machine) = self.approach(network, on)?;
+        Ok((from, beyond.unwrap_or(machine)))
+    }
+
     /// The answer to one of the kinds only the operator's tests ask
     /// (Q-186), if it is one: an echo, a name, a page, a certificate, the
     /// time and an address -- each, but the echo, turned round by its
@@ -909,8 +936,8 @@ impl Prober {
             (kind @ ("echoed" | "not-echoed"), [from, to]) => {
                 self.crossing(from, to, ECHO, kind == "echoed")
             }
-            ("resolves", [network, on, name, address, how @ ("dnssec" | "plain")]) => {
-                match self.approach(network, on) {
+            ("resolves", [network, on, name, address, how @ ("dnssec" | "plain"), ..]) => {
+                match self.resolver_asked((network, on), fields.get(5..).unwrap_or_default()) {
                     Ok((from, resolver)) => resolved(
                         (&from.namespace, network),
                         resolver,
@@ -2295,6 +2322,60 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-176. Technique: partition, the claim's
+    /// resolver beyond the machine -- whose question the machine's firewall
+    /// turns to its own (roadmap M5.61) -- named, not named, named by no
+    /// address and named twice, of a prober standing nowhere and of one on
+    /// the network. Oracle: specification (docs/boot/testd.md's `resolves`:
+    /// asked of the resolver named, else of the machine at its address on
+    /// the network; not asked, saying why -- the network it has no wire on,
+    /// or the address it cannot read).
+    #[test]
+    fn a_name_asked_of_a_resolver_beyond_the_machine_reads_its_address() {
+        let (claims, _) = crate::claim::read(
+            "firewall:dns_redirected/lan\t4\tdns.upstream:1\tresolves\tlan\tlan\tgw.example.org\t\
+             192.168.10.1\tplain\t9.9.9.9\n\
+             networks:absent/lan/wpad\t4\tnetworks.role:1\tresolves\tlan\tlan\twpad\t-\tplain\n\
+             firewall:dns_redirected/guests\t4\tdns.upstream:1\tresolves\tlan\tlan\t\
+             gw.example.org\t192.168.10.1\tplain\tnine\n\
+             firewall:dns_redirected/lab\t4\tdns.upstream:1\tresolves\tlan\tlan\t\
+             gw.example.org\t192.168.10.1\tplain\t9.9.9.9\t149.112.112.112\n",
+        );
+        assert_eq!(claims.len(), 4);
+        let answered: Vec<Option<Answer>> = claims
+            .iter()
+            .map(|claim| standing_nowhere().answered(claim, false))
+            .collect();
+        let nowhere = || Some(Answer::Failed("not asked: no wire is on lan".to_owned()));
+        assert_eq!(
+            answered,
+            [
+                nowhere(),
+                nowhere(),
+                Some(Answer::Failed(
+                    "not asked: \"nine\" is no resolver's address".to_owned()
+                )),
+                Some(Answer::Failed(
+                    "not asked: 2 resolvers are named beyond the machine".to_owned()
+                )),
+            ]
+        );
+        let on_lan = on_lan();
+        let asked = |beyond: &[&str]| {
+            on_lan
+                .resolver_asked(("lan", "lan"), beyond)
+                .map(|(from, resolver)| (from.namespace.clone(), resolver))
+        };
+        assert_eq!(
+            asked(&[]),
+            Ok(("probe0".to_owned(), Ipv4Addr::new(192, 0, 2, 1)))
+        );
+        assert_eq!(
+            asked(&["9.9.9.9"]),
+            Ok(("probe0".to_owned(), Ipv4Addr::new(9, 9, 9, 9)))
+        );
+    }
+
     #[test]
     fn a_name_asked_for_is_asked_on_the_network_the_claim_names_from_its_addresses() {
         // Both kinds read as the prober's: the name refused from the one
@@ -2359,6 +2440,7 @@ mod tests {
             ("leased", &["lan", "192.168.10.100-192.168.10.200"][..]),
             ("not-leased", &["lan", "192.168.10.100-192.168.10.200"][..]),
             ("apart", &["lan"][..]),
+            ("proxy-untold", &["lan"][..]),
         ] {
             let claim = crate::claim::Claim {
                 id: kind.to_owned(),

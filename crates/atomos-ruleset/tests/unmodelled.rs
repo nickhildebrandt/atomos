@@ -11,7 +11,14 @@ use atomos_ruleset::evaluation::{
     Unmodelled,
 };
 use atomos_ruleset::rules::{self, Interval, families, protocols, states};
-use atomos_ruleset::space::{Atoms, Boundaries, Dimension, Inconsistent, NO_INTERFACE};
+use atomos_ruleset::space::{
+    Atoms, Boundaries, Dimension, Inconsistent, NO_INTERFACE, destination,
+};
+
+/// Where the classes of a crossing end: whether each is addressed to the
+/// machine, and the chain and rule that accepted it -- none where a chain's
+/// policy did.
+type Ends = BTreeSet<(bool, Option<(usize, Option<usize>)>)>;
 
 /// A table holding `body`, its first line the table's.
 fn table(body: &str) -> String {
@@ -49,8 +56,17 @@ fn chain(hook: &str, priority: &str, rule: &str) -> String {
 fn a_construct_the_evaluation_does_not_model_is_refused_at_its_line() {
     let cases: Vec<(String, &str)> = vec![
         (
-            table("chain c {\ntype nat hook prerouting priority dstnat; policy accept;\n}"),
-            "line 2: a translation of destinations, which the evaluation does not model",
+            chain("prerouting", "0", "udp dport 53 redirect"),
+            "line 6: a redirect outside a chain of type nat on the prerouting hook, which the \
+             evaluation does not model",
+        ),
+        (
+            table(
+                "chain c {\ntype nat hook postrouting priority srcnat; policy accept;\n\
+                 udp dport 53 redirect\n}",
+            ),
+            "line 4: a redirect outside a chain of type nat on the prerouting hook, which the \
+             evaluation does not model",
         ),
         (
             chain("prerouting", "raw", "ct state new drop"),
@@ -525,6 +541,105 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
             "{outcome:?}"
         );
     }
+}
+
+/// Verifies: REQ-FIREWALL-176. Technique: state transition, a question to
+/// port 53 crossing the machine in each state the tracker gives it, and one
+/// to another port. Oracle: specification (netfilter: a nat chain on the
+/// prerouting hook translates every packet of a connection whose first
+/// packet it met, before the routing decision; an established or related
+/// packet of a connection kept from before is not translated; an invalid
+/// or untracked packet has no connection to translate by and goes on as it
+/// came).
+#[test]
+fn a_redirect_turns_a_connection_crossing_the_machine_to_it() {
+    let text = table(
+        "chain redirection {\ntype nat hook prerouting priority dstnat; policy accept;\n\
+         iifname \"a\" udp dport 53 redirect\n}\n\
+         chain arrived {\ntype filter hook input priority 0; policy drop;\n\
+         udp dport 53 accept\n}\n\
+         chain crossing {\ntype filter hook forward priority 0; policy accept;\n}",
+    );
+    let ruleset = rules::read(&text).expect("reads");
+    let boundaries = Boundaries {
+        names: vec!["a".to_owned(), "b".to_owned()],
+        ..Boundaries::default()
+    };
+    let evaluation = Evaluation::new(&ruleset, &[], &[], &boundaries).expect("modelled");
+    let space = evaluation.space();
+    let crossing = |port: u128, state: u128| {
+        space
+            .everything()
+            .set(
+                Dimension::InputInterface,
+                space.only(Dimension::InputInterface, space.interface("a")),
+            )
+            .and_then(|class| {
+                class.set(
+                    Dimension::Protocol,
+                    space.covering(Dimension::Protocol, &[Interval::of(protocols::UDP)]),
+                )
+            })
+            .and_then(|class| {
+                class.set(
+                    Dimension::DestinationPort,
+                    space.covering(Dimension::DestinationPort, &[Interval::of(port)]),
+                )
+            })
+            .and_then(|class| {
+                class.set(
+                    Dimension::State,
+                    space.covering(Dimension::State, &[Interval::of(state)]),
+                )
+            })
+            .and_then(|class| {
+                class.set(
+                    Dimension::Destination,
+                    space.covering(Dimension::Destination, &[Interval::of(destination::REMOTE)]),
+                )
+            })
+            .expect("of one space")
+    };
+    // Where each class ends: accepted at the machine by the input chain's
+    // rule, or accepted crossing to an interface by the forward chain's
+    // policy.
+    let ends = |port: u128, state: u128| -> Ends {
+        evaluation
+            .arriving(&crossing(port, state), Load::Any)
+            .expect("of its space")
+            .iter()
+            .map(|outcome| {
+                assert_eq!(outcome.fate, Fate::Accepted, "{outcome:?}");
+                let addressed = outcome
+                    .class
+                    .atoms(Dimension::OutputInterface)
+                    .contains(NO_INTERFACE);
+                let by = outcome
+                    .trail
+                    .accepted_by
+                    .last()
+                    .map(|place| (place.chain, place.rule));
+                (addressed, by)
+            })
+            .collect()
+    };
+    let at_the_machine = BTreeSet::from([(true, Some((1, Some(0))))]);
+    let crossed = BTreeSet::from([(false, None)]);
+    assert_eq!(ends(53, states::NEW), at_the_machine);
+    // A connection the tracker kept from before the redirect was loaded
+    // goes on untranslated: both ways are followed.
+    for state in [states::ESTABLISHED, states::RELATED] {
+        assert_eq!(
+            ends(53, state),
+            at_the_machine.union(&crossed).copied().collect(),
+            "state {state}"
+        );
+    }
+    // Untracked, it does not arrive: the tracker leaves only ICMPv6's
+    // essentials so.
+    assert_eq!(ends(53, states::INVALID), crossed);
+    assert_eq!(ends(53, states::UNTRACKED), BTreeSet::new());
+    assert_eq!(ends(54, states::NEW), crossed);
 }
 
 /// A table with the set of interfaces `links`, declared `declared`, and an

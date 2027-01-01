@@ -350,6 +350,7 @@ fn every_verdict_and_statement_reads_to_its_term() {
             vec![Term::Verdict(Verdict::Synproxy)],
         ),
         ("synproxy", vec![Term::Verdict(Verdict::Synproxy)]),
+        ("redirect", vec![Term::Verdict(Verdict::Redirect)]),
         (
             "counter accept",
             vec![Term::Statement(Statement::Counter), ACCEPT],
@@ -1107,6 +1108,11 @@ fn a_departure_in_a_rule_s_terms_is_refused_at_its_line() {
             "line 3: `ct foo`, which the proof does not model",
         ),
         ("jump x", "line 3: `jump`, which the proof does not model"),
+        // To a port of its own: a translation of the port.
+        (
+            "redirect to :5353",
+            "line 3: `redirect to`, which the proof does not model",
+        ),
         (
             "exthdr hbh exists",
             "line 3: `exthdr hbh`, which the proof does not model",

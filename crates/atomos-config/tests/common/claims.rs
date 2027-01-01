@@ -2,7 +2,7 @@
 
 //! What a machine built from a file is asked.
 
-use atomos_config::expectations::{Expectation, derive};
+use atomos_config::expectations::{Breaker, Expectation, derive};
 
 use super::projects::{alone, on};
 
@@ -34,4 +34,12 @@ pub(crate) fn claim<'a>(claims: &'a [Expectation], id: &str) -> &'a Expectation 
                 claims.iter().map(|claim| &claim.id).collect::<Vec<_>>()
             )
         })
+}
+
+/// The script a breaker of `claim` breaks it with.
+pub(crate) fn breaks(claim: &Expectation) -> &str {
+    match &claim.breaker {
+        Breaker::Commands { breaks, .. } => breaks,
+        other => panic!("{}: {other:?}", claim.id),
+    }
 }

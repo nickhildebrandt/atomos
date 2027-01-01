@@ -372,6 +372,14 @@ pub enum Verdict {
     Drop,
     /// `synproxy ...`: answered by the SYN proxy, which takes the packet.
     Synproxy,
+    /// `redirect`, in a chain of type `nat` on the prerouting hook: the
+    /// destination translated to the machine's own address on the
+    /// interface the packet came in on, its port kept -- on to the next
+    /// chain of the hook, addressed to the machine. The kernel translates a
+    /// connection's first packet so, and every packet of the connection
+    /// after it in the same way; a packet the tracker finds invalid or
+    /// leaves untracked it never translates.
+    Redirect,
 }
 
 /// A field of a packet, or of its connection, that a rule reads.

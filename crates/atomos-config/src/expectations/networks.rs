@@ -1815,7 +1815,7 @@ pub struct Asking {
     pub held: &'static str,
     /// The client that asks for [`PUBLISHED`].
     pub published: &'static str,
-    /// The client that asks for the first label [`NEVER_GIVEN`].
+    /// The client that asks for the last label [`NEVER_GIVEN`].
     pub never_given: &'static str,
     /// The client that asks for the name of a machine of the project.
     pub reserved: &'static str,
@@ -1957,18 +1957,22 @@ fn lease_names(config: &Config) -> Vec<Expectation> {
             // The network's leases named under the instance's domain.
             breaker: named_under(on, &leased, &domain.value),
         });
+        // The loopback's label: the view answers `wpad` and `isatap` absent
+        // whatever a lease is named (roadmap M5.61), so only the last label
+        // shows a lease named by one.
+        let never = NEVER_GIVEN[2];
         out.push(Expectation {
             id: format!("networks:lease_name_never_given/{on}"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::NameRefused {
                 network: on.clone(),
-                name: format!("{}.{leased}", NEVER_GIVEN[0]),
+                name: format!("{never}.{leased}"),
                 asking: ASKING.never_given.to_owned(),
                 holder: None,
             },
             // The label taken off the network's list.
-            breaker: names_edited(on, &format!("sed -i '/^refused {}$/d'", NEVER_GIVEN[0])),
+            breaker: names_edited(on, &format!("sed -i '/^refused {never}$/d'")),
         });
         // The first of the project's machines that takes its address there,
         // as the prober can stand in for one.

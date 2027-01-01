@@ -1,0 +1,23 @@
+flush ruleset
+
+table inet t {
+	set dns.redirected.lan {
+		type ipv4_addr
+		size 65535
+	}
+	chain redirection {
+		type nat hook prerouting priority dstnat; policy accept;
+		iifname "lan" meta nfproto ipv4 fib daddr type != { local, broadcast, multicast } meta l4proto { tcp, udp } th dport 53 update @dns.redirected.lan { ip saddr counter }
+		iifname "lan" meta nfproto ipv4 fib daddr type != { local, broadcast, multicast } meta l4proto { tcp, udp } th dport 53 redirect
+	}
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iifname "lan" udp dport 53 accept
+	}
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related accept
+		iifname "lan" meta l4proto { tcp, udp } th dport 853 counter drop
+		iifname "lan" oifname "wan" accept
+	}
+}

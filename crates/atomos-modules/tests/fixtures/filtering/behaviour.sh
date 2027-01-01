@@ -63,6 +63,17 @@
 #              and after each, once that check has judged it, how many its
 #              interface's source check has dropped: `from <source>:
 #              dropped <n>`
+#   egress     the world holding, beside its own, an address of the
+#              documentation's (198.51.100.7), a private one (10.9.9.9) and
+#              three no router forwards (169.254.1.1, 192.0.0.8, 240.0.0.1,
+#              whose answers the early chain drops as a martian's too): the
+#              client
+#              connecting to each on 443, and to the world's own on 443, on
+#              25 (the denylist's) and on 853 (DNS over TLS), each answer
+#              said as `<what> connected: <n> of 1`; a question to the
+#              world's port 53, and who heard it (`heard: ... at <address>`);
+#              the client's element of the set of redirected questions; and
+#              every named counter
 #
 # The router's namespace runs under the per-interface IPv4 settings the
 # image applies at its start, "$3" -- its /etc/sysctl.d, in the order
@@ -508,5 +519,44 @@ RULES
         judged "$sent" "$source"
         echo "from $source: dropped $(dropped)"
     done
+    ;;
+egress)
+    # 240.0.0.53 the world's too, so that a question to it that crosses is
+    # heard there: the redirect takes it first, and no router forwards it.
+    for address in 198.51.100.7 10.9.9.9 169.254.1.1 192.0.0.8 240.0.0.1 240.0.0.53; do
+        $W $P/ip addr add "$address/32" dev wire0
+    done
+    # The internet's own port, one of each family of the denylist -- mail
+    # between servers, the legacy LAN's SMB -- and DNS over TLS.
+    for port in 443 25 445 853; do
+        serve $W python3 "$H/listen.py" tcp 0.0.0.0 "$port" 60
+    done
+    for address in 198.51.100.7 10.9.9.9 169.254.1.1 192.0.0.8 240.0.0.1; do
+        echo "to $address $($C python3 "$H/packets.py" connect "$address" 443 1)"
+    done
+    for port in 443 25 445 853; do
+        echo "port $port $($C python3 "$H/packets.py" connect "${GATEWAY:-5.1.0.1}" "$port" 1)"
+    done
+    start python3 "$H/listen.py" udp 192.168.10.1 53 3
+    mine=$started
+    start $W python3 "$H/listen.py" udp 0.0.0.0 53 3
+    theirs=$started
+    # NetBIOS's name service, the legacy LAN's over UDP.
+    start $W python3 "$H/listen.py" udp 0.0.0.0 137 3
+    legacy=$started
+    $C python3 "$H/packets.py" udp 192.168.10.7 40053 "${GATEWAY:-5.1.0.1}" 53
+    # Where nothing answers and no router forwards: answered only as
+    # redirected, which `atomos dns why` asks to tell a redirect.
+    $C python3 "$H/packets.py" udp 192.168.10.7 40054 240.0.0.53 53
+    $C python3 "$H/packets.py" udp 192.168.10.7 40137 "${GATEWAY:-5.1.0.1}" 137
+    wait "$mine" "$theirs" "$legacy"
+    $P/nft list set inet atomos dns.redirected.private |
+        sed -n 's/.*192\.168\.10\.7[^,}]*counter packets \([0-9]*\).*/redirected 192.168.10.7: \1/p'
+    $P/nft list counters table inet atomos |
+        awk '$1 == "counter" { name = $2 } $1 == "packets" { print "counted " name ": " $2 }'
+    # What each rule that says a signal said: where the oracle counts its
+    # lines, a counter beside its log statement.
+    $P/nft list chain inet atomos forward |
+        sed -n 's/.*counter packets \([0-9]*\) bytes [0-9]* log prefix "\([^"]*\): ".*/logged \2: \1/p'
     ;;
 esac
