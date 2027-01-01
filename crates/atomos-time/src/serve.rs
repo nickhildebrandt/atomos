@@ -482,7 +482,7 @@ pub fn credentialed(directory: Option<&Path>) -> Result<Option<(NtsServer, Vec<u
 /// come.
 ///
 /// A server of the key exchange follows its own chain's standing
-/// ([`following`]) by the machine's revocation source, which `source`
+/// (`following`) by the machine's revocation source, which `source`
 /// makes -- the program's one ([`Machine::open`]), made here, where there
 /// is a chain to follow, and nowhere else: the server asks no client for a
 /// certificate, so that it has nothing else to judge.
