@@ -3,7 +3,7 @@
 //! The ssh block: who may log in, from where, and with which key.
 
 use atomos_config::error::Location;
-use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
+use atomos_config::expectations::{Argv, Breaker, Check, Level, Stopped, derive};
 use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_test_world::answer::Outcome;
 use indoc::indoc;
@@ -385,12 +385,7 @@ fn ssh_behind_somebody_else_s_router_is_claimed_from_the_subnet_alone() {
         &format!("{outbound}    range: 192.168.1.0/24\n"),
         &source(""),
     );
-    let nft = vec![
-        "nft".to_owned(),
-        "-t".to_owned(),
-        "list".to_owned(),
-        "ruleset".to_owned(),
-    ];
+    let nft = Argv::new(["nft", "-t", "list", "ruleset"]);
     for (id, needle) in [
         (
             "firewall:within/home/tcp/22",
@@ -708,7 +703,7 @@ fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed()
     assert_eq!(
         claim.check,
         Check::CommandRefused {
-            argv: [
+            argv: Argv::new([
                 "systemd-run",
                 "--quiet",
                 "--wait",
@@ -719,9 +714,7 @@ fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed()
                 "--property=ReadOnlyPaths=-/efi",
                 "/usr/lib/atomos/atomos-init",
                 "keep-the-sealed-host-key",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "the sealing left no credential at /run/atomos-ssh-host-key-seal/host.tpm"
                 .to_owned(),
         }
@@ -752,7 +745,7 @@ fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed()
     assert_eq!(
         handed.check,
         Check::CommandRefused {
-            argv: [
+            argv: Argv::new([
                 "systemd-run",
                 "--quiet",
                 "--wait",
@@ -764,9 +757,7 @@ fn putting_a_sealed_key_on_the_esp_is_claimed_refused_where_nothing_was_sealed()
                 "--property=BindReadOnlyPaths=/dev/null:/run/atomos-init/ssh-host-key.tpm",
                 "/usr/lib/atomos/atomos-init",
                 "keep-the-sealed-host-key",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "PID 1 handed the sealed key on at this start \
                      (/run/atomos-init/ssh-host-key.tpm)"
                 .to_owned(),

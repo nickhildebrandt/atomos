@@ -10,7 +10,7 @@ mod common;
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level, Stopped, derive};
+use atomos_config::expectations::{Argv, Breaker, Check, Level, Stopped, derive};
 use atomos_config::openings::{Of, openings};
 use atomos_config::protocols::{Assignment, CATALOGUE, Family, Judgement, Spoken};
 use atomos_config::schema::Config;
@@ -18,7 +18,7 @@ use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_config::schema::secret_floor::SecretField;
 use atomos_test_world::answer::Outcome;
 
-use common::claims::claim;
+use common::claims::{claim, held_under_its_ceiling};
 use common::projects::on;
 use common::refusals::{expect_contradiction, expect_contradiction_on, expect_invalid_on};
 
@@ -806,10 +806,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     let confined = claim(&claims, "services:confined/releases");
     assert_eq!(confined.level, Level::Three);
     // Under the ceiling its unit says, which the unit builder derived.
-    assert_eq!(
-        confined.check,
-        atomos_config::expectations::under_its_ceiling("releases.service")
-    );
+    assert!(held_under_its_ceiling(&confined.check, "releases.service"));
     assert!(matches!(&confined.breaker, Breaker::Commands {
             breaks,
             outcome: atomos_test_world::answer::Outcome::Otherwise,
@@ -2392,11 +2389,7 @@ fn its_credentials_are_claimed_where_its_program_reads_them() {
     assert_eq!(
         delivered.check,
         Check::CommandSucceeds {
-            argv: vec![
-                "test".to_owned(),
-                "-s".to_owned(),
-                "/run/credentials/tunnel.service/auth-key".to_owned()
-            ]
+            argv: Argv::new(["test", "-s", "/run/credentials/tunnel.service/auth-key"])
         }
     );
     assert_eq!(
@@ -2409,7 +2402,7 @@ fn its_credentials_are_claimed_where_its_program_reads_them() {
     assert_eq!(
         claim(&claims, "services:after_the_keyring/tunnel").check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::new([
                 "timeout",
                 "5",
                 "systemctl",
@@ -2417,9 +2410,7 @@ fn its_credentials_are_claimed_where_its_program_reads_them() {
                 "--property=After",
                 "--value",
                 "tunnel.service",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "atomos-keyring.service".to_owned()
         }
     );
@@ -2482,12 +2473,7 @@ fn its_grants_and_state_are_claimed_on_the_running_machine() {
     assert_eq!(
         claim(&claims, "services:root/tunnel").check,
         Check::CommandOutputContains {
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=User".to_owned(),
-                "tunnel.service".to_owned()
-            ],
+            argv: Argv::new(["systemctl", "show", "--property=User", "tunnel.service"]),
             needle: "User=root\n".to_owned()
         }
     );

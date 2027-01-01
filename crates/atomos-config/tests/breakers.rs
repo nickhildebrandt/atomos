@@ -13,7 +13,7 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Guarded, Why, derive, wire};
+use atomos_config::expectations::{Argv, Breaker, Check, Expectation, Guarded, Why, derive, wire};
 use atomos_test_world::answer::Outcome;
 
 use common::configurations;
@@ -295,7 +295,7 @@ fn every_module_s_breaker_plants_an_outcome_its_claim_s_check_can_fail_with() {
         .next()
         .expect("a claim");
     claim.check = Check::CommandSucceeds {
-        argv: vec!["true".to_owned()],
+        argv: Argv::new(["true"]),
     };
     claim.breaker = Breaker::Commands {
         breaks: "false".to_owned(),

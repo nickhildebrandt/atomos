@@ -24,7 +24,7 @@
 
 use atomos_mounts::Reach;
 
-use crate::expectations::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use crate::expectations::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::{Config, HOMES};
 
 /// No set-user-ID or set-group-ID file runs as its owner or group: the
@@ -306,7 +306,7 @@ fn own_namespace(person: &str, home: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: [
+            argv: Argv::new([
                 "setpriv",
                 &format!("--reuid={person}"),
                 &format!("--regid={person}"),
@@ -323,10 +323,7 @@ fn own_namespace(person: &str, home: &str, origin: Origin) -> Expectation {
                 "ro",
                 home,
                 home,
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+            ]),
         },
     }
 }
