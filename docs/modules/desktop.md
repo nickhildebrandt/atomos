@@ -646,12 +646,13 @@ the browse's window, and nothing else of multicast DNS.
   boot for the machine's one person with nothing asked -- an automatic
   login. A desktop for more than one person is refused until the walls
   between persons stand (REQ-LOGIN-175), which the wiring alone does not
-  build. Whoever can
-  reach the machine's keyboard is that person. A session that opens at
-  boot with nothing asked is decided to be a finding on every machine
-  (D-20261230-0028-4), read from no physical fact: atomos keeps none
-  (decision [0080](../decisions/0080-physical-access-and-the-pin.md),
-  amended 2026-12-30).
+  build. Whoever holds the machine is that person, and the risk analysis
+  says so on every machine where a session opens so, read from no physical
+  fact, which atomos keeps none of (D-20261230-0028-4; decision
+  [0080](../decisions/0080-physical-access-and-the-pin.md), amended
+  2026-12-30):
+  [`session-opens-unasked`](../warnings/session-opens-unasked.md), held
+  until the machine's file acknowledges it (Q-338 as confirmed by Q-479).
 - **Apps on use** (roadmap M22.430, rulebook R22.63): no app starts at
   login. The session's target, `atomos-desktop.target`, wants no unit; an
   app's unit is started by the session bus when the app is used -- the
@@ -1509,6 +1510,11 @@ users:
     shell: /bin/bash
 desktop:
   users: [ben]
+
+acknowledge:
+  - warning: session-opens-unasked
+    digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
+    because: the workstation stands in ben's own room, which nobody else enters
 ```
 
 The same desktop without the Text Editor, every other application with it,
@@ -1523,6 +1529,11 @@ users:
 desktop:
   users: [ben]
   without: [text_editor]
+
+acknowledge:
+  - warning: session-opens-unasked
+    digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
+    because: the workstation stands in ben's own room, which nobody else enters
 ```
 
 A desktop of Files and the Calculator alone -- the session and those two:
@@ -1536,6 +1547,11 @@ users:
 desktop:
   users: [ben]
   applications: [files, calculator]
+
+acknowledge:
+  - warning: session-opens-unasked
+    digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
+    because: the workstation stands in ben's own room, which nobody else enters
 ```
 
 The choice is said one way:

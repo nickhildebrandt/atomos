@@ -39,7 +39,7 @@ use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY};
 use super::pooled::as_root;
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, looked_up_as_recommended};
-use crate::common::fixtures::edited;
+use crate::common::fixtures::{edited, session_acknowledged};
 
 /// What the bounded fixture is given beside its desktop: a pool whose one
 /// dataset is `ada`'s home, and the vault that opens at boot by the
@@ -108,6 +108,7 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(
     });
     looked_up_as_recommended(at);
     admitted(at.as_os_str());
+    session_acknowledged(at, "bounded.atomos.yaml");
     signing_keys(&at.join("keys"));
     built_answering(
         at,
