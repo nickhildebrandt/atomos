@@ -74,12 +74,6 @@ impl Paste {
     pub fn text(&self) -> Foreign<'_> {
         Foreign::new(&self.bytes)
     }
-
-    /// How many bytes were pasted.
-    #[must_use]
-    pub fn length(&self) -> usize {
-        self.bytes.len()
-    }
 }
 
 impl Drop for Paste {
@@ -109,7 +103,6 @@ mod tests {
     fn a_paste_is_reached_as_foreign_text() {
         let paste = Paste::new(b"rm -rf /\x1b[2J".to_vec());
         assert_eq!(paste.text(), Foreign::new(b"rm -rf /\x1b[2J"));
-        assert_eq!(paste.length(), 12);
     }
 
     /// Verifies: REQ-CLI-287. Technique: partition. Oracle: specification (its

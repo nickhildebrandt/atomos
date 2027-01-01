@@ -83,24 +83,6 @@ impl Curve {
         &self.points
     }
 
-    /// Whether the curve leaves every value as it is.
-    #[must_use]
-    pub fn is_identity(&self) -> bool {
-        match (self.points.first(), self.points.last()) {
-            (Some(first), Some(last)) => {
-                // Exactly the diagonal's ends and points: a curve placed
-                // by hand near it is a curve.
-                first.x.to_bits() == 0.0_f32.to_bits()
-                    && last.x.to_bits() == 1.0_f32.to_bits()
-                    && self
-                        .points
-                        .iter()
-                        .all(|point| point.x.to_bits() == point.y.to_bits())
-            }
-            _ => true,
-        }
-    }
-
     /// The output for `x`, 0 to 1.
     #[must_use]
     pub fn at(&self, x: f32) -> f32 {
@@ -203,10 +185,8 @@ mod tests {
     #[test]
     fn the_identity_leaves_every_value() {
         let identity = Curve::default();
-        assert!(identity.is_identity());
         assert!((identity.at(0.3) - 0.3).abs() < f32::EPSILON);
         let diagonal = Curve::new(&[point(0.0, 0.0), point(1.0, 1.0)]).expect("a diagonal");
-        assert!(diagonal.is_identity());
         assert!((diagonal.at(0.25) - 0.25).abs() < 1e-6);
         assert_eq!(identity.points(), []);
     }
@@ -214,9 +194,6 @@ mod tests {
     #[test]
     fn a_single_point_is_a_flat_curve() {
         let flat = Curve::new(&[point(0.5, 0.25)]).expect("one point");
-        assert!(!flat.is_identity());
-        let inner = Curve::new(&[point(0.2, 0.2), point(0.8, 0.8)]).expect("two inner points");
-        assert!(!inner.is_identity());
         assert!((flat.at(0.9) - 0.25).abs() < f32::EPSILON);
     }
 

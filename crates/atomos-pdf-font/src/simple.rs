@@ -236,13 +236,16 @@ pub(crate) fn non_nul_to_unicode(to_unicode: Option<&CMap>, code: u32) -> Option
 #[cfg(test)]
 mod tests {
     use atomos_budget::{Budget, Limits};
-    use atomos_pdf_syntax::object::{Dictionary, FromBytes};
+    use atomos_pdf_syntax::object::{self, Dictionary, Object};
 
     use super::{Encoding, SimpleEncoding, Widths, non_nul_to_unicode};
     use crate::cmap::{BfString, CMap};
 
     fn dictionary(text: &str) -> Dictionary<'_> {
-        Dictionary::from_bytes(text.as_bytes()).unwrap_or_default()
+        object::read(text.as_bytes())
+            .ok()
+            .and_then(Object::cast)
+            .unwrap_or_default()
     }
 
     fn widths(text: &str) -> Widths {

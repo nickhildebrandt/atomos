@@ -235,12 +235,6 @@ impl Text {
         }
     }
 
-    /// A literal text.
-    #[must_use]
-    pub fn literal(text: impl Into<String>) -> Self {
-        Self::Literal(text.into())
-    }
-
     /// The em dash of a value MET did not give.
     #[must_use]
     pub fn missing() -> Self {
@@ -917,10 +911,10 @@ mod tests {
     #[test]
     fn a_message_is_written_in_english_without_a_catalogue() {
         assert_eq!(Text::of(NOW).to_string(), "Now");
-        assert_eq!(Text::literal("7").to_string(), "7");
+        assert_eq!(Text::Literal("7".to_owned()).to_string(), "7");
         assert_eq!(Text::missing().to_string(), MISSING);
         assert_eq!(
-            Text::counted(UPDATED_MINUTES, 2, vec![Text::literal("2")]).to_string(),
+            Text::counted(UPDATED_MINUTES, 2, vec![Text::Literal("2".to_owned())]).to_string(),
             "Updated 2 minutes ago."
         );
     }

@@ -177,7 +177,7 @@ fn a_cleared_option_is_set_to_nothing_and_held_to_the_empty_value() {
     };
     assert_eq!(switch.toggle(), &Toggle::Clear(word("a")));
     assert_eq!(switch.toggle().kind(), "clear");
-    assert!(!switch.turns_on());
+    assert!(!switch.toggle().turns_on());
     assert_eq!(switch.spelled(), "-Da=");
     let held = switch.held().expect("held");
     assert_eq!((held.key.as_str(), held.value.as_deref()), ("a", Some("")));
@@ -297,7 +297,7 @@ fn a_switch_without_its_reason_is_refused() {
     assert_eq!(switch.spelled(), "-Da=OFF");
     assert_eq!(switch.reason().at("v1"), "row M24.2");
     assert_eq!(switch.verified_in().iter().count(), 1);
-    assert!(!switch.turns_on());
+    assert!(!switch.toggle().turns_on());
 }
 
 /// Requirement: an autotools switch names what of `config.log` it
@@ -1235,7 +1235,7 @@ fn a_feature_is_enabled_with_a_value_by_configure_alone() {
         autotools.switches()[0].spelled(),
         "--enable-hashes=yescrypt"
     );
-    assert!(autotools.switches()[0].turns_on());
+    assert!(autotools.switches()[0].toggle().turns_on());
     for kind in [
         "meson:\n",
         "cmake:\n",

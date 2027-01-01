@@ -2,12 +2,12 @@
 
 //! The client against the IPP Everywhere simulator
 //! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client for a
-//! device: a printer described, a job validated, printed with its
-//! document streamed, followed and cancelled; a printer whose key nobody
-//! confirmed, an impostor and a printer without TLS never sent a job; a
-//! job created and its document sent after it, and a person's jobs
-//! listed; each fault real printers show said by what it is, and whether a
-//! request whose answer was lost may have been taken.
+//! device: a printer described, a job printed with its document streamed,
+//! followed and cancelled; a printer whose key nobody confirmed, an
+//! impostor and a printer without TLS never sent a job; a job created and
+//! its document sent after it, and a person's jobs listed; each fault real
+//! printers show said by what it is, and whether a request whose answer
+//! was lost may have been taken.
 
 mod common;
 
@@ -113,7 +113,6 @@ fn a_page_is_printed_over_ipps_to_a_printer_whose_key_a_person_confirmed() {
         ..ticket()
     };
     ticket.held_to(&described).expect("supported");
-    assert_eq!(printer.validate(&ticket).expect("valid"), [] as [String; 0]);
     let job = printer.print(&ticket, &mut &PAGE[..]).expect("printed");
     assert_eq!(job.id, 1);
     assert_eq!(job.state, JobState::Processing);
@@ -157,10 +156,7 @@ fn a_page_is_printed_over_ipps_to_a_printer_whose_key_a_person_confirmed() {
         refused(printer.cancel(1, "person").expect_err("printed already")),
         Status(0x0404)
     );
-    assert_eq!(
-        simulated.operations(),
-        [0x000B, 0x0004, 0x0002, 0x0009, 0x0008]
-    );
+    assert_eq!(simulated.operations(), [0x000B, 0x0002, 0x0009, 0x0008]);
 }
 
 #[test]
@@ -320,7 +316,11 @@ fn a_format_the_printer_does_not_take_is_refused_by_the_ticket_and_by_the_printe
         })
     );
     assert_eq!(
-        refused(printer.validate(&ticket()).expect_err("no PDF")),
+        refused(
+            printer
+                .print(&ticket(), &mut &PAGE[..])
+                .expect_err("no PDF")
+        ),
         Status(0x040A)
     );
 }
@@ -339,7 +339,6 @@ fn attributes_the_printer_ignored_are_kept_with_the_job_it_took() {
         sides: Some("two-sided-short-edge".to_owned()),
         ..ticket()
     };
-    assert_eq!(printer.validate(&ticket).expect("taken"), ["sides"]);
     let job = printer.print(&ticket, &mut &PAGE[..]).expect("printed");
     assert_eq!(job.status, Status(0x0001));
     assert_eq!(job.ignored, ["sides"]);

@@ -277,12 +277,6 @@ impl Section {
         &self.name
     }
 
-    /// The name read as a glob.
-    #[must_use]
-    pub fn glob(&self) -> &Glob {
-        &self.glob
-    }
-
     /// The pairs, in their order.
     #[must_use]
     pub fn pairs(&self) -> &[Pair] {
@@ -625,12 +619,6 @@ impl Properties {
             .iter()
             .find(|pair| pair.key.eq_ignore_ascii_case(key))
             .map(|pair| pair.value.as_str())
-    }
-
-    /// The pairs, in the order their keys first applied.
-    #[must_use]
-    pub fn pairs(&self) -> &[Pair] {
-        &self.pairs
     }
 
     /// `indent_style`, where it is `tab` or `space`.

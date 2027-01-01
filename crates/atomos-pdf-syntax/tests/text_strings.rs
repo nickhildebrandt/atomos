@@ -12,7 +12,7 @@
 mod common;
 
 use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
-use atomos_pdf_syntax::object::{self, Dictionary, FromBytes};
+use atomos_pdf_syntax::object::{self, Dictionary};
 use proptest::prelude::{Strategy, any, prop, proptest};
 
 use common::{Place, Writer, identifier, one_page, open};
@@ -21,7 +21,10 @@ use common::{Place, Writer, identifier, one_page, open};
 /// whether its decode repaired it.
 fn text_of(bytes: &[u8]) -> (String, bool) {
     let written = format!("<{}>", atomos_hexadecimal::encode_upper(bytes));
-    let string = object::String::from_bytes(written.as_bytes()).expect("a string");
+    let string = object::read(written.as_bytes())
+        .expect("an object")
+        .cast::<object::String>()
+        .expect("a string");
     let text = string
         .text()
         .expect("bytes on their own are held of no budget");
@@ -106,7 +109,9 @@ fn a_document_says_each_departure_of_a_text_string_of_the_object_it_is_in() {
 #[test]
 fn a_literal_string_reads_as_text_by_its_decoded_bytes() {
     let text = |written: &[u8]| {
-        object::String::from_bytes(written)
+        object::read(written)
+            .expect("an object")
+            .cast::<object::String>()
             .expect("a string")
             .text()
             .expect("held of no budget")

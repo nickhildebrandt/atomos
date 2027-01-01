@@ -227,11 +227,25 @@ fn pressed(input: &str) -> (Modifiers, &str) {
             "shift" => Modifiers::SHIFT,
             "alt" => Modifiers::ALT,
             "control" => Modifiers::CONTROL,
-            "num-lock" => Modifiers::NUM_LOCK,
+            "num-lock" => num_lock(),
             other => panic!("a modifier no row names: {other}"),
         }
     });
     (held, name)
+}
+
+/// Num Lock, which the set names no constant for: the modifiers Up is
+/// read with under the modifier parameter 129, one more than Num Lock's
+/// bit, held to that bit alone by the set's own word for it.
+fn num_lock() -> Modifiers {
+    let mut decoder = Decoder::new(PASTE_LIMIT);
+    let mut events = Vec::new();
+    decoder.decode(b"\x1b[1;129A", &mut events);
+    let [Event::Key(key)] = events.as_slice() else {
+        panic!("Up with Num Lock read as {events:?}");
+    };
+    assert_eq!(format!("{:?}", key.modifiers), "NUM_LOCK");
+    key.modifiers
 }
 
 /// The character a text key types, and with Shift, in the US layout the

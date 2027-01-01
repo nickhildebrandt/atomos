@@ -101,12 +101,12 @@ impl Connection {
     }
 
     /// Issue an initial set of connection IDs to the peer upon connection
-    pub(super) fn issue_first_cids(&mut self, now: Instant) {
+    pub(super) fn issue_first_cids(&mut self) {
         // An atomos endpoint's own IDs are never empty
         // (`ConnectionIdGenerator::cid_len`), so it always has some to issue.
         // Subtract 1 to account for the CID we supplied while handshaking
         let count = self.peer_params.issue_cids_limit().saturating_sub(1);
         self.endpoint_events
-            .push_back(EndpointEventInner::NeedIdentifiers(now, count));
+            .push_back(EndpointEventInner::NeedIdentifiers(count));
     }
 }

@@ -291,15 +291,21 @@ mod tests {
     fn wind_speed_and_unit_come_from_one_system() {
         assert_eq!(
             METRIC.wind_speed(Some(3.5)),
-            Text::libgweather(text::KILOMETRES_PER_HOUR, vec![Text::literal("12.6")])
+            Text::libgweather(
+                text::KILOMETRES_PER_HOUR,
+                vec![Text::Literal("12.6".to_owned())]
+            )
         );
         assert_eq!(
             CUSTOMARY.wind_speed(Some(10.0)),
-            Text::libgweather(text::MILES_PER_HOUR, vec![Text::literal("22.4")])
+            Text::libgweather(text::MILES_PER_HOUR, vec![Text::Literal("22.4".to_owned())])
         );
         assert_eq!(
             METRIC.wind_speed(Some(30.0)),
-            Text::libgweather(text::KILOMETRES_PER_HOUR, vec![Text::literal("108")])
+            Text::libgweather(
+                text::KILOMETRES_PER_HOUR,
+                vec![Text::Literal("108".to_owned())]
+            )
         );
         assert_eq!(METRIC.wind_speed(Some(0.0)).to_string(), "Calm");
         assert_eq!(METRIC.wind_speed(None).to_string(), "\u{2014}");
@@ -323,12 +329,15 @@ mod tests {
         };
         assert_eq!(
             german.pressure(Some(1000.8)),
-            Text::libgweather(text::HECTOPASCALS, vec![Text::literal("1.001")])
+            Text::libgweather(text::HECTOPASCALS, vec![Text::Literal("1.001".to_owned())])
         );
         assert_eq!(METRIC.pressure(Some(1000.8)).to_string(), "1001 hPa");
         assert_eq!(
             CUSTOMARY.pressure(Some(1013.25)),
-            Text::libgweather(text::INCHES_OF_MERCURY, vec![Text::literal("29.92")])
+            Text::libgweather(
+                text::INCHES_OF_MERCURY,
+                vec![Text::Literal("29.92".to_owned())]
+            )
         );
         assert_eq!(METRIC.pressure(None).to_string(), "\u{2014}");
         assert_eq!(METRIC.percentage(Some(98.5)).to_string(), "99%");

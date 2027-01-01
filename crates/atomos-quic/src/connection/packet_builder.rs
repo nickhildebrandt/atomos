@@ -268,7 +268,6 @@ impl PacketBuilder {
             &mut connection.spaces[space_id],
         );
         connection.stats.path.sent_packets += 1;
-        connection.reset_keep_alive(now);
         if size != 0 {
             if ack_eliciting {
                 connection.spaces[space_id].time_of_last_ack_eliciting_packet = Some(now);

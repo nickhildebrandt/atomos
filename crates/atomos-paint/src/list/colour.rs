@@ -191,12 +191,6 @@ impl Colour {
         }
     }
 
-    /// The colour with `alpha`.
-    #[must_use]
-    pub fn with_alpha(self, alpha: f32) -> Self {
-        Self { alpha, ..self }
-    }
-
     /// The colour in sRGB, its red, green, blue and alpha straight, each
     /// from nought to one: converted from its space at the item, an ICC
     /// space's by its transform in `store`. A component the space lacks is

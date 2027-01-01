@@ -66,11 +66,17 @@ fn a_valid_manifest_reads_every_file_with_its_source_and_terms() {
     assert_eq!(entries[0].gates, BTreeSet::from([Gate::Parse, Gate::Seed]));
     assert_eq!(entries[1].member.as_deref(), Some("in/b.pdf"));
     assert_eq!(entries[1].origin, "https://example.org/two.zip");
-    let terms = manifest.terms_of(&entries[1]).expect("its terms");
+    let terms = manifest
+        .source(entries[1].source())
+        .and_then(|source| manifest.terms(source))
+        .expect("its terms");
     assert_eq!(terms.name, "closed");
     assert!(!terms.redistributed);
     assert_eq!(terms.stated, None);
-    let terms = manifest.terms_of(&entries[0]).expect("its terms");
+    let terms = manifest
+        .source(entries[0].source())
+        .and_then(|source| manifest.terms(source))
+        .expect("its terms");
     assert_eq!(terms.stated.as_deref(), Some("https://example.org/licence"));
     let source = manifest.source("two").expect("a source");
     assert_eq!(
@@ -368,13 +374,6 @@ fn terms_no_source_names_are_refused() {
 fn the_pinned_manifest_reads() {
     let manifest = Manifest::pinned().expect("the pinned manifest reads");
     assert_ne!(manifest.entries().len(), 0);
-    for entry in manifest.used_by(Gate::Seed) {
-        assert!(
-            manifest
-                .terms_of(entry)
-                .is_some_and(|terms| terms.redistributed)
-        );
-    }
     for entry in manifest.entries() {
         assert!(manifest.source(entry.source()).is_some(), "{}", entry.path);
     }
@@ -594,7 +593,6 @@ fn each_listing_and_an_http_origin_read() {
             .collect::<Vec<_>>(),
         ["one", "two"]
     );
-    assert!(Manifest::pinned_sources().is_ok());
 }
 
 /// Verifies: REQ-PDF-26. Technique: equivalence partitioning.

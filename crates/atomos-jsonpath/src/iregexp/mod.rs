@@ -72,13 +72,6 @@ impl Regexp {
         })
     }
 
-    /// Whether the whole of `text` matches: RFC 9535's `match()`.
-    #[must_use]
-    pub fn is_match(&self, text: &str) -> bool {
-        self.matches(text, true, &mut Work::unbounded())
-            .is_ok_and(|matched| matched)
-    }
-
     /// Whether a part of `text` matches, the empty part at any place among
     /// them: RFC 9535's `search()`.
     #[must_use]
@@ -110,6 +103,7 @@ impl Regexp {
 #[cfg(test)]
 mod tests {
     use super::Regexp;
+    use crate::work::Work;
 
     /// Equivalence partition of how a class recurs in a program -- copied
     /// by a repetition, inside a repeated group beside another, of many
@@ -134,6 +128,7 @@ mod tests {
         let written = format!("[{many}]{{1000}}");
         assert_eq!(classes(&written), Some(1));
         let read: String = many.chars().rev().take(1000).collect();
-        assert!(Regexp::read(&written).is_ok_and(|regexp| regexp.is_match(&read)));
+        let whole = |regexp: Regexp| regexp.matches(&read, true, &mut Work::unbounded());
+        assert_eq!(Regexp::read(&written).map(whole).ok(), Some(Ok(true)));
     }
 }

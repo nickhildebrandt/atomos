@@ -24,8 +24,3 @@
 //! A request hands the module that keeps its descriptor the very `Kept` it
 //! was admitted as, its count going with it: what a module keeps is what
 //! it was handed, never counted again.
-
-/// What a client past [`crate::quota::DESCRIPTORS`] is told: the server's
-/// own sentence, whether a request's descriptor or one sent beside none
-/// went past it, said of its display (`wl_display#1: ` before it).
-pub const EXHAUSTED: &str = atomos_wayland_server::bounds::EXHAUSTED;

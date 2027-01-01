@@ -33,10 +33,6 @@ pub const DEFINITION: Interface = Interface::new(
 /// The interface's name.
 pub const INTERFACE: &str = DEFINITION.name().word();
 
-/// The interface's description, in Varlink's interface definition
-/// language.
-pub const DESCRIPTION: &str = DEFINITION.description();
-
 /// Where the daemon listens, in its runtime directory (decision 0319): the
 /// path its unit is to give it by `--socket`, and its clients -- the
 /// greeter, the lock screen, `pam_exec`'s `verify` -- to connect to. No
@@ -378,7 +374,7 @@ mod tests {
     use atomos_varlink::service::Failure;
 
     use super::{
-        Call, DESCRIPTION, Error, Method, Note, NoteKind, Person, Prompt, PromptStyle, Reply, Step,
+        Call, DEFINITION, Error, Method, Note, NoteKind, Person, Prompt, PromptStyle, Reply, Step,
         Unreadable, read, write,
     };
 
@@ -513,8 +509,9 @@ mod tests {
             r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"de.ts13.atomos.Login"}}"#,
         )
         .expect("answered");
-        assert_eq!(described.parameters["description"], DESCRIPTION);
-        assert!(DESCRIPTION.contains("interface de.ts13.atomos.Login\n"));
+        let description = DEFINITION.description();
+        assert_eq!(described.parameters["description"], description);
+        assert!(description.contains("interface de.ts13.atomos.Login\n"));
         let unknown = answered(
             r#"{"method":"org.varlink.service.GetInterfaceDescription","parameters":{"interface":"org.example"}}"#,
         )

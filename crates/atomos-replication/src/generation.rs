@@ -25,8 +25,8 @@
 //! A generation comes into being in three ways only, so that no token exists
 //! that neither a reading nor its predecessor gave: [`read`] from its written
 //! form, [`Generation::next_home`] as the successor of another, and
-//! [`Generation::FIRST`], the generation before any home. Its parts are read
-//! by [`Generation::site`] and [`Generation::in_site`], never written.
+//! [`Generation::FIRST`], the generation before any home. Its site token is
+//! read by [`Generation::site`]; neither part is written.
 
 use std::fmt;
 use std::str::FromStr;
@@ -61,12 +61,6 @@ impl Generation {
     #[must_use]
     pub const fn site(self) -> u32 {
         self.site
-    }
-
-    /// The generation in the site: how many homes the volume had there.
-    #[must_use]
-    pub const fn in_site(self) -> u32 {
-        self.in_site
     }
 
     /// The generation a new home in the site writes: the one in the site
@@ -184,7 +178,7 @@ mod tests {
         let generation = generation(2, 7);
         assert_eq!(generation.to_string(), "2.7");
         assert_eq!(read("2.7"), Ok(generation));
-        assert_eq!((generation.site(), generation.in_site()), (2, 7));
+        assert_eq!((generation.site(), generation.in_site), (2, 7));
         assert_eq!("0.0".parse::<Generation>(), Ok(Generation::FIRST));
     }
 
@@ -193,7 +187,7 @@ mod tests {
         // Technique: boundary value; oracle: decision 0127 rule 2 (the pair
         // compared in its order, both parts from nought).
         assert_eq!(
-            (Generation::FIRST.site(), Generation::FIRST.in_site()),
+            (Generation::FIRST.site(), Generation::FIRST.in_site),
             (0, 0)
         );
         assert!(generation(0, 1) > Generation::FIRST);
@@ -351,7 +345,7 @@ mod tests {
             for generation in [generation(site, in_site), generation(site, low)] {
                 let next = generation.next_home();
                 prop_assert!(next.is_none_or(|next| next >= generation));
-                prop_assert_eq!(next.is_none(), generation.in_site() == MOST_IN_SITE);
+                prop_assert_eq!(next.is_none(), generation.in_site == MOST_IN_SITE);
             }
         }
     }

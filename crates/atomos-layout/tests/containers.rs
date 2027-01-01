@@ -82,7 +82,12 @@ fn an_overlay_is_its_first_child_s_size_and_places_the_others_over_it() {
         Item {
             horizontal: Alignment::End,
             vertical: Alignment::End,
-            margin: Insets::uniform(4),
+            margin: Insets {
+                top: 4,
+                end: 4,
+                bottom: 4,
+                start: 4,
+            },
             ..Item::default()
         },
     );

@@ -13,12 +13,12 @@
 //!
 //! - the reply is read by the interface's own reader
 //!   (`atomos_forecasts_interface::reply`), the one definition the service
-//!   writes it by (CONTRIBUTING §5d rule 4): every field at its exact
-//!   type, a field the interface does not declare refused, at most
-//!   [`STEPS`] steps strictly in order of time, the periods of a step of 1,
-//!   6 and 12 hours each once and the shortest first, every symbol of a
-//!   symbol's form; an error reply's name and parameters are read by
-//!   [`failed`];
+//!   writes it by (CONTRIBUTING §5d rule 4): every field at its exact type,
+//!   a field the interface does not declare refused, at most the
+//!   interface's [`STEPS`](interface::STEPS) steps strictly in order of
+//!   time, the periods of a step of 1, 6 and 12 hours each once and the
+//!   shortest first, every symbol of a symbol's form; an error reply's name
+//!   and parameters are read by [`failed`];
 //! - what it reads is then made this engine's: every number in its
 //!   quantity's range (a temperature within ±100 °C, a fraction or
 //!   probability within 0 to 100 %, a direction within 0 to 360 degrees),
@@ -36,10 +36,6 @@ use atomos_json::Value;
 use jiff::{SignedDuration, Timestamp};
 
 use crate::condition::Symbol;
-
-/// The steps a forecast holds at most, as the interface bounds them: MET's
-/// `complete` gives about 85.
-pub const STEPS: usize = interface::STEPS;
 
 /// The characters of a value an error repeats at most.
 const QUOTED: usize = 64;

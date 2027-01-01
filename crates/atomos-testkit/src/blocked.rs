@@ -26,8 +26,8 @@
 //! (`kernel/seccomp.c:1184-1203@v7.3.10`): a caller set aside between the
 //! two was `running` to a listener that looked once, in 6 runs of 1,000 on
 //! an unloaded build machine and 29 under load ([measurement 0545]).
-//! [`Task::until`] and [`all_until`] look again until the kernel says what
-//! the test waits for, within the test's bound.
+//! [`Task::until`] looks again until the kernel says what the test waits
+//! for, within the test's bound.
 //!
 //! **Why it yields between two looks.** The kernel says nothing when a
 //! task goes to sleep: no descriptor turns readable, ptrace(2)'s stop at a
@@ -374,63 +374,6 @@ pub struct Unseen {
     pub within: Duration,
 }
 
-/// What the kernel says of each of `tasks`, in their order, once `holds`
-/// holds of them together: looked at now, and again after each yield
-/// between two looks (the module's words), within `within`.
-///
-/// Its bound is a category, never a bare duration (CONTRIBUTING.md
-/// §5d rule 35): this compiles,
-///
-/// ```
-/// # use std::time::Duration;
-/// # use atomos_testkit::blocked::{Task, all_until};
-/// # use atomos_testkit::timeout::Timeout;
-/// let _waited = |tasks: &[Task]| all_until(tasks, Timeout::Answer, |calls| !calls.is_empty());
-/// ```
-///
-/// and the same with a bare duration in its place does not:
-///
-/// ```compile_fail
-/// # use std::time::Duration;
-/// # use atomos_testkit::blocked::{Task, all_until};
-/// # use atomos_testkit::timeout::Timeout;
-/// let _waited = |tasks: &[Task]| all_until(tasks, Duration::ZERO, |calls| !calls.is_empty());
-/// ```
-///
-/// # Errors
-///
-/// Where `holds` did not hold within `within`: what the last look said.
-///
-/// # Panics
-///
-/// As [`Task::call`].
-pub fn all_until(
-    tasks: &[Task],
-    within: Timeout,
-    holds: impl FnMut(&[Call]) -> bool,
-) -> Result<Vec<Call>, Unseen> {
-    all_until_by(tasks, within.duration(), holds)
-}
-
-/// [`all_until`] with a bound of any length: its tests show the answer at
-/// a bound of none, which no category is.
-///
-/// # Errors
-///
-/// As [`all_until`].
-pub(crate) fn all_until_by(
-    tasks: &[Task],
-    within: Duration,
-    mut holds: impl FnMut(&[Call]) -> bool,
-) -> Result<Vec<Call>, Unseen> {
-    let mut last = Vec::new();
-    bounded(within, || {
-        last = tasks.iter().map(Task::call).collect();
-        holds(&last).then(|| last.clone())
-    })
-    .ok_or(Unseen { last, within })
-}
-
 /// What `look` finds, looked for now and again after each yield between
 /// two looks, until it finds something or `within` has passed: nothing
 /// then.
@@ -457,7 +400,7 @@ mod tests {
     use atomos_syscall::seccomp::SystemCall;
     use atomos_syscall_process::Errno;
 
-    use super::{Call, Task, Unread, Unseen, all_until, all_until_by, bounded};
+    use super::{Call, Task, Unread, Unseen, bounded};
     use crate::timeout::Timeout;
 
     /// A call of the kernel's table, by its name.
@@ -557,9 +500,14 @@ mod tests {
         assert_eq!(asleep, Ok(()));
         // A thread that does not sleep in the call within the bound: what
         // the last look said, this thread in its own read.
-        let Unseen { last, within } = Task::current()
+        let unseen = Task::current()
             .asleep_in_by(call("futex"), Duration::ZERO)
             .expect_err("asleep in futex(2) while it reads");
+        assert!(
+            atomos_error::said(&unseen).starts_with("not said within 0ns; the last look said ["),
+            "{unseen:?}"
+        );
+        let Unseen { last, within } = unseen;
         assert_eq!(within, Duration::ZERO);
         assert!(
             matches!(last.as_slice(), [own] if own.is(call("read"))),
@@ -567,43 +515,6 @@ mod tests {
         );
         // Past pid_max's limit, 2^22: no process's.
         assert_eq!(Task::first_of(u32::MAX).call(), Call::Ended);
-    }
-
-    /// State transition of several threads looked at together, oracle
-    /// proc(5): this one in its read beside one that ended, found at once;
-    /// and a state they never reach, said with what each was in at the
-    /// last look.
-    #[test]
-    fn threads_looked_at_together_are_said_in_their_order() {
-        let tasks = [Task::current(), Task::first_of(u32::MAX)];
-        let found = all_until(
-            &tasks,
-            Timeout::Answer,
-            |calls| matches!(calls, [own, Call::Ended] if own.is(call("read"))),
-        );
-        assert!(
-            found
-                .as_ref()
-                .is_ok_and(|calls| calls.len() == 2 && calls.ends_with(&[Call::Ended])),
-            "{found:?}"
-        );
-        let unseen = all_until_by(&tasks, Duration::ZERO, <[Call]>::is_empty)
-            .expect_err("two threads looked at as none");
-        assert_ne!(
-            unseen,
-            Unseen {
-                last: Vec::new(),
-                within: Duration::ZERO,
-            }
-        );
-        assert!(
-            matches!(unseen.last.as_slice(), [_, Call::Ended]),
-            "{unseen:?}"
-        );
-        assert!(
-            atomos_error::said(&unseen).starts_with("not said within 0ns; the last look said ["),
-            "{unseen:?}"
-        );
     }
 
     /// The wait's boundaries: what the first look finds is the wait's,

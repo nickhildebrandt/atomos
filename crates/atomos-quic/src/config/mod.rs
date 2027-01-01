@@ -35,8 +35,6 @@ pub struct EndpointConfig {
     /// The key of the MAC in its own connection IDs, drawn for the
     /// endpoint.
     pub(crate) cid_key: Arc<mac::Key>,
-    /// How long one of its connection IDs lives before it is retired.
-    pub(crate) cid_lifetime: Option<Duration>,
     /// The largest UDP payload it takes from a peer.
     pub(crate) max_udp_payload_size: VarInt,
     /// The QUIC versions it speaks, the first the one it prefers.
@@ -62,7 +60,6 @@ impl EndpointConfig {
         Ok(Self {
             reset_key: Arc::new(drawn_mac_key(KeyKind::QuicReset)?),
             cid_key: Arc::new(drawn_mac_key(KeyKind::QuicConnectionId)?),
-            cid_lifetime: None,
             // Ethernet's MTU less the IP and UDP headers.
             max_udp_payload_size: (1500u32 - 28).into(),
             supported_versions: versions,
@@ -70,13 +67,6 @@ impl EndpointConfig {
             stateless_reset: true,
             min_reset_interval: Duration::from_millis(20),
         })
-    }
-
-    /// How long one of its own connection IDs lives before the connection
-    /// that holds it retires it; never, by default.
-    pub fn cid_lifetime(&mut self, lifetime: Option<Duration>) -> &mut Self {
-        self.cid_lifetime = lifetime;
-        self
     }
 
     /// The largest UDP payload it takes from a peer, without the UDP and
@@ -111,7 +101,6 @@ impl fmt::Debug for EndpointConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("EndpointConfig")
-            .field("cid_lifetime", &self.cid_lifetime)
             .field("max_udp_payload_size", &self.max_udp_payload_size)
             .field("supported_versions", &self.supported_versions)
             .field("grease_quic_bit", &self.grease_quic_bit)

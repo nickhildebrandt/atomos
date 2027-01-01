@@ -13,8 +13,8 @@ use std::time::Duration;
 use atomos_confinement::launch;
 use atomos_confinement::parent::Failure;
 use atomos_files_model::thumbnail::{
-    CONTENT_TYPES, Error, LIMIT, MAXIMUM_SIZE, MINIMUM_ICON_SIZE, Stop, Thumbnail, decodes, make,
-    oriented, shown_at, size_for_scale, thumbnailed,
+    CONTENT_TYPES, Error, MAXIMUM_SIZE, Stop, Thumbnail, decodes, make, oriented, size_for_scale,
+    thumbnailed,
 };
 use atomos_metadata::Orientation;
 use atomos_picture::client;
@@ -38,32 +38,27 @@ fn png_and_jpeg_files_up_to_the_limit_are_thumbnailed_and_no_others() {
     assert!(!decodes("image/gif"));
     assert!(!decodes("image/svg+xml"));
     assert!(!decodes("IMAGE/PNG"));
-    assert_eq!(LIMIT, 50_000_000);
-    assert!(thumbnailed("image/png", 0, LIMIT));
-    assert!(thumbnailed("image/jpeg", LIMIT, LIMIT));
-    assert!(!thumbnailed("image/jpeg", LIMIT + 1, LIMIT));
-    assert!(!thumbnailed("text/plain", 10, LIMIT));
+    // The limit is the caller's: upstream's default, 50 megabytes.
+    let limit = 50_000_000;
+    assert!(thumbnailed("image/png", 0, limit));
+    assert!(thumbnailed("image/jpeg", limit, limit));
+    assert!(!thumbnailed("image/jpeg", limit + 1, limit));
+    assert!(!thumbnailed("text/plain", 10, limit));
     // A limit beyond what the helper reads is the helper's.
     assert!(thumbnailed("image/png", MAXIMUM_IMAGE_BYTES, u64::MAX));
     assert!(!thumbnailed("image/png", MAXIMUM_IMAGE_BYTES + 1, u64::MAX));
     assert!(!thumbnailed("image/png", 1, 0));
 }
 
-/// Verifies: upstream's `get_thumbnail_scale` and
-/// `NAUTILUS_THUMBNAIL_MINIMUM_ICON_SIZE`. Technique: boundary values.
+/// Verifies: upstream's `get_thumbnail_scale`. Technique: boundary values.
 /// Oracle: the freedesktop thumbnail specification's sizes.
 #[test]
-fn thumbnails_are_made_at_the_size_of_the_largest_scale_and_shown_from_32_pixels() {
+fn thumbnails_are_made_at_the_size_of_the_largest_scale() {
     assert_eq!(
         [0, 1, 2, 3, 4, u32::MAX].map(size_for_scale),
         [256, 256, 512, 1024, 1024, 1024]
     );
     assert_eq!(MAXIMUM_SIZE, 1024);
-    assert_eq!(MINIMUM_ICON_SIZE, 32);
-    assert!(!shown_at(16));
-    assert!(!shown_at(31));
-    assert!(shown_at(32));
-    assert!(shown_at(256));
 }
 
 /// Verifies: decision 0139 (the client says why) and decision 0247's
