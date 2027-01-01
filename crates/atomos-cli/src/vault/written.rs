@@ -15,18 +15,31 @@
 //! one sealed to a key the vault written now is not sealed to -- an
 //! administrator removed, a recovery key replaced -- is not carried on.
 //!
+//! What such a write takes out of the vault is kept all the same, in the
+//! same write, and in the clear alone: the fingerprint of every key the
+//! vault was sealed to and is no more, with who held it
+//! (`<keys>/<vault's file>.taken-out`; putbackremoved, realuse-r35-2). That
+//! record never rotates with the copies -- every build writes the vault --
+//! and a key leaves it only where a write here seals the vault to that key
+//! again, or `atomos vault accept` gives it the vault back.
+//!
 //! A build, a test and a publication hold the project's vault to the newest
 //! copy before they write anything ([`held_to_written`]) -- what they find
 //! not in step judged again under the vault's lock, so that a write another
 //! command makes meanwhile is never taken for a put-back -- and every write
 //! through the guard does again under the lock: a vault this computer wrote
-//! before the last one, or one that lacks an entry or a compartment the
-//! last one holds, is refused in one sentence naming the two commands that
-//! settle it -- `atomos vault restore`, which puts the last one back
+//! before the last one, one that lacks an entry or a compartment the last
+//! one holds, or one sealed to a key a write here took out of it -- a
+//! removal reverted, or the key admitted again on another computer, which
+//! this computer cannot tell apart (decision 0057: leaving rotates what the
+//! leaver could read) -- is refused in one sentence naming the two commands
+//! that settle it -- `atomos vault restore`, which puts the last one back
 //! ([`restore`]), and `atomos vault accept`, which keeps the vault as it is,
 //! the last one kept as an older copy ([`accept`]) -- and no file to delete
 //! by hand. By the names in the clear (decision 0012), asking nobody
-//! anything.
+//! anything. A computer that never wrote the removal -- a clone made
+//! afterwards, another administrator's -- keeps no record of it and finds
+//! nothing.
 //!
 //! A copy is put back only into its own project: held to the project's
 //! file by its anchor, as every vault opened is, and to the project's own
@@ -40,7 +53,7 @@
 //! directory with it, takes them back with it, and a folder deleted takes
 //! them away.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
@@ -63,14 +76,132 @@ pub(crate) const KEPT: usize = 3;
 /// vault made since, or none, is in step with it, and no vault comes back.
 const NONE: &str = "";
 
+/// What the file of the keys taken out ([`TakenOut`]) is named after the
+/// vault's file name: `atomos.project.vault.taken-out`.
+const TAKEN_OUT: &str = "taken-out";
+
+/// The columns of the keys taken out ([`TakenOut`]): each key's
+/// fingerprint, as the vault names its recipients, and who held it -- an
+/// administrator's name, or the recovery key -- as the project's file said
+/// when it was taken out; left empty where the file named nobody for it.
+const TAKEN_OUT_FORM: atomos_tsv::Form<2> =
+    atomos_tsv::Form::new(["fingerprint", "holder"]).with_optional(&["holder"]);
+
+/// What the file of the keys taken out ([`TakenOut`]) begins with: its
+/// prose, which a reader of a table passes over.
+const TAKEN_OUT_PROSE: &str = "# The keys a write on this computer took out of the project's \
+                             vault: a vault sealed to one again is refused as put back.\n";
+
 /// The last [`KEPT`] vaults this computer wrote of one project, newest
-/// first, as their files hold them.
+/// first, as their files hold them, and the keys its writes took out of
+/// the vault.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Written {
     /// Where each is kept.
     paths: [PathBuf; KEPT],
     /// What each holds; none where it is not there.
     texts: [Option<String>; KEPT],
+    /// The keys taken out.
+    taken_out: TakenOut,
+}
+
+/// The keys a write of the project's vault on this computer took out of
+/// it -- an administrator removed or left without `full`, a key renewed,
+/// the recovery key replaced -- each by its fingerprint, in the clear:
+/// kept in `<keys>/<vault's file>.taken-out` and written in the same write as
+/// the vault and its copies. It never rotates with the copies: a key
+/// leaves it only where a write here seals the vault to it again -- an
+/// admission of the same key -- or `atomos vault accept` keeps a vault
+/// sealed to it. A vault sealed to one of them is one put back, or one the
+/// key was admitted to again on another computer, which this computer
+/// cannot tell apart ([`Standing::Readmitted`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TakenOut {
+    /// Where it is kept.
+    path: PathBuf,
+    /// What its file holds; none where it is not there.
+    text: Option<String>,
+}
+
+impl TakenOut {
+    /// Each key taken out, by its fingerprint, with its holder: empty where
+    /// the project's file named nobody for it.
+    ///
+    /// # Errors
+    ///
+    /// A line that is no row of its table.
+    fn keys(&self) -> Result<BTreeMap<String, String>, Error> {
+        let Some(text) = &self.text else {
+            return Ok(BTreeMap::new());
+        };
+        TAKEN_OUT_FORM
+            .rows(text)
+            .map(|row| {
+                let [fingerprint, holder] = row?.values;
+                Ok((fingerprint.to_owned(), holder.to_owned()))
+            })
+            .collect::<Result<_, atomos_tsv::Refused>>()
+            .with_context(|| {
+                format!(
+                    "reading {}, the keys this computer took out of the project's vault, which \
+                     atomos alone writes: it was changed by hand or damaged, and nothing is \
+                     written until the keys directory is put back from its backup -- taking the \
+                     file away gives up every key it keeps",
+                    self.path.display()
+                )
+            })
+    }
+
+    /// The file that holds `keys`, where it changes: none where no key is
+    /// left.
+    ///
+    /// # Errors
+    ///
+    /// A holder's name that is no column of a table.
+    fn changed_to(&self, keys: &BTreeMap<String, String>) -> Result<Option<Replacement>, Error> {
+        let after = if keys.is_empty() {
+            None
+        } else {
+            let mut text = TAKEN_OUT_PROSE.to_owned();
+            for (fingerprint, holder) in keys {
+                text.push_str(&TAKEN_OUT_FORM.write([fingerprint, holder])?);
+                text.push('\n');
+            }
+            Some(text)
+        };
+        Ok((after != self.text).then(|| Replacement {
+            path: self.path.clone(),
+            before: self.text.clone(),
+            after,
+            mode: PRIVATE,
+        }))
+    }
+}
+
+/// The key `fingerprint`, held by `holder`, said: `ada (SHA256:...)`, or
+/// the fingerprint alone where the project's file named nobody for it.
+fn key_said(fingerprint: &str, holder: &str) -> String {
+    if holder.is_empty() {
+        fingerprint.to_owned()
+    } else {
+        format!("{holder} ({fingerprint})")
+    }
+}
+
+/// The recipients of the project's vault `text`, in the clear; none where
+/// there is no vault.
+///
+/// # Errors
+///
+/// A text that does not read as a project's vault.
+fn recipients_of(text: Option<&str>) -> Result<BTreeSet<String>, Error> {
+    Ok(text
+        .map(project::read)
+        .transpose()?
+        .iter()
+        .flat_map(project::Sealed::recipients)
+        .map(str::to_owned)
+        .collect())
 }
 
 impl Written {
@@ -86,15 +217,18 @@ impl Written {
         let paths = [1, 2, 3].map(|at| keys.join(format!("{name}.{at}")));
         let mut texts = [None, None, None];
         for (text, path) in texts.iter_mut().zip(&paths) {
-            *text = match std::fs::read_to_string(path) {
-                Ok(read) => Some(read),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-                Err(error) => {
-                    return Err(error).with_context(|| format!("reading {}", path.display()));
-                }
-            };
+            *text = read_if_there(path)?;
         }
-        Ok(Self { paths, texts })
+        let path = taken_out_at(vault);
+        let taken_out = TakenOut {
+            text: read_if_there(&path)?,
+            path,
+        };
+        Ok(Self {
+            paths,
+            texts,
+            taken_out,
+        })
     }
 
     /// The newest copy kept: its file and its text, [`NONE`] where the
@@ -106,14 +240,55 @@ impl Written {
             .find_map(|(path, text)| Some((path.as_path(), text.as_deref()?)))
     }
 
-    /// The files that keep `text`, the vault about to be written, whose
-    /// recipients are `recipients`, as the newest copy: the copies before it
+    /// The files that keep `text`, the vault about to be written in the
+    /// place of `before` -- none where there is no vault -- as the newest
+    /// copy, and the keys it takes out of the vault: the copies before it
     /// moved one place back and the oldest let go, each one sealed to a key
-    /// `recipients` lacks not carried on. Where the vault is `anew`, none
+    /// the vault written now is not sealed to not carried on; and every key
+    /// `before` is sealed to and `text` is not kept as taken out, each with
+    /// its holder as `holders` names them -- read only where a key is taken
+    /// out -- and every key `text` is sealed to and `before` is not, an
+    /// admission written here, no longer. Where the vault is made anew, none
     /// was there when its lock was taken: the copies of a vault that is no
-    /// more are none of this one's. Nothing where `text` is the newest
+    /// more are none of this one's. No copy where `text` is the newest
     /// already.
+    ///
+    /// # Errors
+    ///
+    /// `text` or `before` that does not read as a project's vault, the
+    /// keys taken out that do not read, or `holders`'s error.
     pub(crate) fn keeping(
+        &self,
+        text: &str,
+        before: Option<&str>,
+        holders: impl FnOnce() -> Result<BTreeMap<String, String>, Error>,
+    ) -> Result<Vec<Replacement>, Error> {
+        let recipients = recipients_of(Some(text)).context("reading the vault written")?;
+        let was = recipients_of(before).context("reading the vault it is written over")?;
+        let mut taken = self.taken_out.keys()?;
+        let out_now: Vec<&String> = was.difference(&recipients).collect();
+        if !out_now.is_empty() {
+            let holders = holders()?;
+            for fingerprint in out_now {
+                // A holder the file names no more -- a vault put back alone,
+                // taken out again by a restore -- keeps the name it had.
+                let kept = taken.entry(fingerprint.clone()).or_default();
+                if let Some(holder) = holders.get(fingerprint) {
+                    holder.clone_into(kept);
+                }
+            }
+        }
+        for admitted in recipients.difference(&was) {
+            taken.remove(admitted);
+        }
+        let mut replacements = self.copies_keeping(text, &recipients, before.is_none());
+        replacements.extend(self.taken_out.changed_to(&taken)?);
+        Ok(replacements)
+    }
+
+    /// The copies of [`Written::keeping`]: nothing where `text` is the
+    /// newest already.
+    fn copies_keeping(
         &self,
         text: &str,
         recipients: &BTreeSet<String>,
@@ -160,10 +335,19 @@ impl Written {
             .collect()
     }
 
-    /// The files that put the copies back as `found` held them: what a
-    /// vault's founding taken back takes back with it.
+    /// The files that put the copies and the keys taken out back as `found`
+    /// held them: what a vault's founding taken back takes back with it.
     pub(crate) fn back_to(&self, found: &Self) -> Vec<Replacement> {
-        self.changed_to(found.texts.clone())
+        let mut replacements = self.changed_to(found.texts.clone());
+        if self.taken_out.text != found.taken_out.text {
+            replacements.push(Replacement {
+                path: self.taken_out.path.clone(),
+                before: self.taken_out.text.clone(),
+                after: found.taken_out.text.clone(),
+                mode: PRIVATE,
+            });
+        }
+        replacements
     }
 
     /// What `atomos vault accept` makes of the copies where the vault beside
@@ -171,20 +355,29 @@ impl Written {
     /// where it is not there, the newest, and every copy before kept one
     /// place back -- the one it holds already, the one past the last
     /// [`KEPT`] and one that is no vault let go. Moved, no copy is sealed to
-    /// a key it was not sealed to.
+    /// a key it was not sealed to. Every key taken out here that `vault` is
+    /// sealed to is given the vault back: taken off the keys taken out.
     ///
     /// # Errors
     ///
-    /// A vault that does not read as a project's vault.
+    /// A vault that does not read as a project's vault, or keys taken out
+    /// that do not read.
     pub(crate) fn accepting(
         &self,
         project: &Path,
         vault: Option<&str>,
     ) -> Result<Accepting, Error> {
         let path = super::beside(project);
-        if let Some(text) = vault {
-            project::read(text).with_context(|| format!("reading {}", path.display()))?;
-        }
+        let recipients =
+            recipients_of(vault).with_context(|| format!("reading {}", path.display()))?;
+        let mut taken = self.taken_out.keys()?;
+        let given_back: Vec<String> = recipients
+            .iter()
+            .filter_map(|fingerprint| {
+                let holder = taken.remove(fingerprint)?;
+                Some(key_said(fingerprint, &holder))
+            })
+            .collect();
         let first = vault.unwrap_or(NONE);
         let in_step = matches!(self.standing(project, vault), Ok(Standing::InStep));
         let mut after: [Option<String>; KEPT] = [Some(first.to_owned()), None, None];
@@ -208,40 +401,63 @@ impl Written {
                 None => let_go.push(from.clone()),
             }
         }
+        // In step, nothing is accepted: none of them changes.
+        let replacements = if in_step {
+            Vec::new()
+        } else {
+            let mut replacements = self.changed_to(after);
+            replacements.extend(self.taken_out.changed_to(&taken)?);
+            replacements
+        };
         Ok(Accepting {
             in_step,
             there: vault.is_some(),
-            // In step, nothing is accepted: none of them changes.
-            replacements: if in_step {
-                Vec::new()
-            } else {
-                self.changed_to(after)
-            },
+            replacements,
             kept,
             let_go,
+            given_back,
         })
     }
 
-    /// The copies as `replacements`, put in place, left them.
+    /// The copies and the keys taken out as `replacements`, put in place,
+    /// left them.
     pub(crate) fn wrote(&mut self, replacements: &[Replacement]) {
         for replacement in replacements {
             if let Some(at) = self.paths.iter().position(|path| *path == replacement.path) {
                 self.texts[at].clone_from(&replacement.after);
+            } else if replacement.path == self.taken_out.path {
+                self.taken_out.text.clone_from(&replacement.after);
             }
         }
     }
 
     /// Where the vault beside the project whose file is `project`, which
     /// holds `vault` -- none where it is not there -- stands to the newest
-    /// copy.
+    /// copy and to the keys taken out: one sealed to a key taken out here
+    /// is [`Standing::Readmitted`], whatever the copies say.
     ///
     /// # Errors
     ///
     /// The vault, or the newest copy, that does not read as a project's
     /// vault -- the copy said with the way out: the vault accepted as it
-    /// is.
+    /// is -- or keys taken out that do not read.
     pub(crate) fn standing(&self, project: &Path, vault: Option<&str>) -> Result<Standing, Error> {
         let path = super::beside(project);
+        let taken = self.taken_out.keys()?;
+        if let Some(text) = vault.filter(|_| !taken.is_empty()) {
+            let sealed =
+                project::read(text).with_context(|| format!("reading {}", path.display()))?;
+            let keys: Vec<String> = sealed
+                .recipients()
+                .filter_map(|fingerprint| {
+                    let holder = taken.get(fingerprint)?;
+                    Some(key_said(fingerprint, holder))
+                })
+                .collect();
+            if !keys.is_empty() {
+                return self.readmitted(keys, &sealed);
+            }
+        }
         let Some((copy, newest)) = self.newest() else {
             return Ok(Standing::InStep);
         };
@@ -289,11 +505,31 @@ impl Written {
             }
         })
     }
+
+    /// [`Standing::Readmitted`] of `vault`, sealed again to `keys`, each
+    /// said: what the newest copy, the vault to put back in its place, holds
+    /// apart from it -- none where none is kept.
+    ///
+    /// # Errors
+    ///
+    /// The newest copy that does not read as a project's vault.
+    fn readmitted(&self, keys: Vec<String>, vault: &project::Sealed) -> Result<Standing, Error> {
+        let copy = match self.newest() {
+            Some((copy, newest)) if newest != NONE => {
+                let newest =
+                    project::read(newest).with_context(|| format!("reading {}", copy.display()))?;
+                Some((copy.to_owned(), vault.apart(&newest)))
+            }
+            _ => None,
+        };
+        Ok(Standing::Readmitted { keys, copy })
+    }
 }
 
 /// Every copy kept of the vault at `vault` taken away, each by its name:
 /// what a test that lays a project's vault down by hand, as no command
-/// does, takes with it, so that what it lays is held to no copy.
+/// does, takes with it, so that what it lays is held to no copy. The keys
+/// taken out stay: no such test lays a vault sealed to one.
 #[cfg(test)]
 pub(crate) fn forgotten(vault: &Path) {
     let written = Written::read(vault).expect("the copies");
@@ -308,12 +544,12 @@ pub(crate) fn forgotten(vault: &Path) {
 }
 
 /// Where the project's vault stands to the newest copy this computer kept
-/// of it.
+/// of it, and to the keys its writes took out of it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Standing {
-    /// Nothing kept, the vault the newest copy, or one that holds every
-    /// entry and compartment the newest holds -- written since on another
-    /// computer, or by hand.
+    /// Sealed to no key taken out here, and nothing kept, the vault the
+    /// newest copy, or one that holds every entry and compartment the
+    /// newest holds -- written since on another computer, or by hand.
     InStep,
     /// The vault one this computer wrote before the newest, or not there:
     /// put back, the newest to take its place whole.
@@ -336,9 +572,35 @@ pub(crate) enum Standing {
         /// lacks, never empty.
         apart: project::Apart,
     },
+    /// The vault is sealed to a key a write on this computer took out of it
+    /// (decision 0057: leaving rotates what the leaver could read): put
+    /// back -- by a revert, a copy laid back -- or the key admitted again on
+    /// another computer, which this computer cannot tell apart; the newest
+    /// copy to take its place whole, or the key given the vault back.
+    Readmitted {
+        /// Each key, said with its holder.
+        keys: Vec<String>,
+        /// The newest copy, and what the vault holds apart from it; none
+        /// where none is kept.
+        copy: Option<(PathBuf, project::Apart)>,
+    },
 }
 
 impl Standing {
+    /// Refused as [`Standing::held`] says where `atomos vault restore` has
+    /// nothing to put back in the vault's place: one sealed again to a key
+    /// taken out here, where this computer keeps no vault it wrote.
+    ///
+    /// # Errors
+    ///
+    /// As said.
+    fn restorable(&self, project: &Path) -> Result<(), Error> {
+        match self {
+            Self::Readmitted { copy: None, .. } => self.held(project),
+            _ => Ok(()),
+        }
+    }
+
     /// Refused, in one sentence, where the vault beside the project whose
     /// file is `project` is not in step with the newest copy: what it is,
     /// and the two commands that settle it -- the newest state put back, or
@@ -391,8 +653,47 @@ impl Standing {
                 copy.display(),
                 listed(&apart.only_here)
             ),
+            Self::Readmitted { keys, copy } => {
+                let given = format!(
+                    "{} is sealed to {}, which a write on this computer took out of it ({} \
+                     keeps that): it was sealed to {} again -- by a revert or a copy put back, \
+                     or by an admission made on another computer, which this computer cannot \
+                     tell apart --",
+                    vault.display(),
+                    listed(keys),
+                    taken_out_at(&vault).display(),
+                    if keys.len() == 1 { "it" } else { "them" }
+                );
+                let give_back = format!(
+                    "where {} admitted again on purpose, {accept} gives {} the vault back",
+                    if keys.len() == 1 {
+                        "it was"
+                    } else {
+                        "they were"
+                    },
+                    if keys.len() == 1 { "it" } else { "them" }
+                );
+                match copy {
+                    Some((copy, _)) => anyhow::bail!(
+                        "{given} and {restore} puts the vault this computer wrote last, which {} \
+                         keeps, back in its place (`--dry-run` says what comes back), or, \
+                         {give_back}, {older}",
+                        copy.display()
+                    ),
+                    None => anyhow::bail!(
+                        "{given} and this computer keeps no vault it wrote to put back in its \
+                         place: {give_back}"
+                    ),
+                }
+            }
         }
     }
+}
+
+/// Where the keys taken out of the vault at `vault` are kept ([`TakenOut`]).
+fn taken_out_at(vault: &Path) -> PathBuf {
+    let name = vault.file_name().unwrap_or_default().to_string_lossy();
+    crate::material::beside(vault).join(format!("{name}.{TAKEN_OUT}"))
 }
 
 /// The command that keeps the vault beside the project whose file is
@@ -415,6 +716,9 @@ pub(crate) struct Accepting {
     pub(super) kept: Vec<PathBuf>,
     /// Each copy let go, by where it was.
     pub(super) let_go: Vec<PathBuf>,
+    /// Each key taken out here that the vault is sealed to, said with its
+    /// holder: given the vault back.
+    pub(super) given_back: Vec<String>,
 }
 
 impl Accepting {
@@ -452,6 +756,9 @@ impl Accepting {
             };
             summary.row(["Kept as older", &paths(&self.kept)]);
             summary.row(["Let go", &paths(&self.let_go)]);
+            if !self.given_back.is_empty() {
+                summary.row(["Given the vault back", &listed(&self.given_back)]);
+            }
         }
         output.summary(&summary);
     }
@@ -509,22 +816,30 @@ pub(super) fn judged(project: &Path, found: (Written, Option<String>)) -> Result
 ///
 /// A copy or the vault that is there and cannot be read.
 fn as_found(vault: &Path) -> Result<(Written, Option<String>), Error> {
-    let written = Written::read(vault)?;
-    let text = match std::fs::read_to_string(vault) {
-        Ok(text) => Some(text),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error).with_context(|| format!("reading {}", vault.display())),
-    };
-    Ok((written, text))
+    Ok((Written::read(vault)?, read_if_there(vault)?))
+}
+
+/// What the file at `path` holds; none where it is not there.
+///
+/// # Errors
+///
+/// A file that is there and cannot be read.
+fn read_if_there(path: &Path) -> Result<Option<String>, Error> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error).with_context(|| format!("reading {}", path.display())),
+    }
 }
 
 /// `atomos vault restore`: the project's vault beside the project whose
 /// file is `project` put back as this computer wrote it last. A vault it
-/// wrote before the last one, or none, is given the last one whole, as it
-/// was sealed; one that lacks what the last one holds and is none it wrote
-/// is given what it lacks, each entry and compartment opened from the copy
-/// and sealed into it, and keeps what it holds. Under `--dry-run`, said by
-/// the names in the clear, asking nothing.
+/// wrote before the last one, none, or one sealed to a key a write here
+/// took out of it is given the last one whole, as it was sealed -- refused
+/// where none is kept; one that lacks what the last one holds and is none
+/// it wrote is given what it lacks, each entry and compartment opened from
+/// the copy and sealed into it, and keeps what it holds. Under
+/// `--dry-run`, said by the names in the clear, asking nothing.
 ///
 /// The copy is a vault of this project as its file says it now -- held to
 /// its anchor, as every vault opened is -- or refused, never put back: a
@@ -548,6 +863,7 @@ pub(crate) fn restore(
         said(output, &vault, &standing, rehearsal.dry_run);
         return Ok(());
     }
+    standing.restorable(project)?;
     if rehearsal.dry_run {
         // Refused where the run would be: the run asks for the passphrase
         // of the administrator's key (CLI-055); the rehearsal asks nothing.
@@ -619,20 +935,7 @@ fn said(output: &Output, vault: &Path, standing: &Standing, rehearsed: bool) {
                 "everything the vault this computer wrote last holds",
             ]);
         }
-        Standing::Older { copy, apart, .. } => {
-            summary.row([
-                "From",
-                &format!("{}, whole, as it was sealed", copy.display()),
-            ]);
-            let back: Vec<String> = apart
-                .only_there
-                .iter()
-                .chain(&apart.otherwise)
-                .cloned()
-                .collect();
-            summary.row(["Comes back", &listed(&back)]);
-            summary.row(["Goes again", &listed(&apart.only_here)]);
-        }
+        Standing::Older { copy, apart, .. } => whole(&mut summary, copy, apart),
         Standing::Lacking { copy, apart } => {
             summary.row([
                 "From",
@@ -641,6 +944,15 @@ fn said(output: &Output, vault: &Path, standing: &Standing, rehearsed: bool) {
             summary.row(["Comes back", &listed(&apart.only_there)]);
             summary.row(["Kept as the vault holds it", &listed(&apart.only_here)]);
             summary.row(["Kept, held otherwise there", &listed(&apart.otherwise)]);
+        }
+        Standing::Readmitted { keys, copy } => {
+            // A vault sealed again to a key taken out here is put back whole,
+            // as one put back to one written before is; none kept is refused
+            // before it is said ([`Standing::restorable`]).
+            if let Some((copy, apart)) = copy {
+                whole(&mut summary, copy, apart);
+            }
+            summary.row(["Sealed no more to", &listed(keys)]);
         }
     }
     if !in_step && rehearsed {
@@ -653,18 +965,38 @@ fn said(output: &Output, vault: &Path, standing: &Standing, rehearsed: bool) {
     output.summary(&summary);
 }
 
+/// What the newest copy at `copy`, put back whole in the place of a vault
+/// that holds `apart` from it, brings back and takes again, said in
+/// `summary`.
+fn whole(summary: &mut Summary, copy: &Path, apart: &project::Apart) {
+    summary.row([
+        "From",
+        &format!("{}, whole, as it was sealed", copy.display()),
+    ]);
+    let back: Vec<String> = apart
+        .only_there
+        .iter()
+        .chain(&apart.otherwise)
+        .cloned()
+        .collect();
+    summary.row(["Comes back", &listed(&back)]);
+    summary.row(["Goes again", &listed(&apart.only_here)]);
+}
+
 /// The vault `guard` holds put back as `standing` says, opened with `key`:
 /// the newest copy whole, or what the vault lacks of it put into it.
 ///
 /// # Errors
 ///
-/// A copy that does not open, or is of another project; one that cannot
-/// be written.
+/// Nothing to put back in the place of a vault sealed to a key taken out
+/// ([`Standing::restorable`]), a copy that does not open, or is of another
+/// project; one that cannot be written.
 pub(super) fn put_back(
     guard: &mut Guard,
     standing: &Standing,
     key: &PrivateKey,
 ) -> Result<(), Error> {
+    standing.restorable(guard.project())?;
     let Some((copy, newest)) = guard.written.newest() else {
         return Ok(());
     };
@@ -696,7 +1028,13 @@ pub(super) fn put_back(
         Ok(theirs) => theirs,
         Err(refused) => {
             let now = super::anchor_now(&project)?;
-            return Err(refused.context(if of_this_project(kept.as_ref(), &now) {
+            // A vault sealed again to a key taken out here was put back, and
+            // the project's file with it where a revert put back both: the
+            // copy is the one this computer wrote after the removal, whose
+            // first administrator the removal may have changed.
+            let this_project = matches!(standing, Standing::Readmitted { .. })
+                || of_this_project(kept.as_ref(), &now);
+            return Err(refused.context(if this_project {
                 format!(
                     "{} is this project's vault from after a change of its administrators, which \
                      the project's file was put back from, and nothing was put back: put back the \
@@ -797,6 +1135,7 @@ pub(super) fn of_this_project(kept: Option<&project::Anchor>, now: &project::Anc
 /// (realuse-r21-1, the coordinator's ruling of 2026-12-31).
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::path::{Path, PathBuf};
 
     use atomos_vault::administrator::PrivateKey;
@@ -883,6 +1222,12 @@ mod tests {
         )
     }
 
+    /// Who holds the keys taken out, where a write takes none out: asked of
+    /// nobody.
+    fn nobody() -> Result<BTreeMap<String, String>, anyhow::Error> {
+        panic!("who held a key is read only where a write takes a key out")
+    }
+
     /// `atomos vault accept` of `project`, rehearsed where `dry_run` says.
     fn accepted(project: &Path, dry_run: bool) -> Result<(), String> {
         accept(
@@ -917,15 +1262,11 @@ mod tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600, "its owner's alone");
         }
-        // The newest written again changes no copy.
+        // The newest written again changes no copy, and takes no key out.
         let kept = Written::read(&beside(&project)).expect("read");
-        let recipients = project::read(&written[0])
-            .expect("read")
-            .recipients()
-            .map(str::to_owned)
-            .collect();
         assert_eq!(
-            kept.keeping(&written[0], &recipients, false),
+            kept.keeping(&written[0], Some(&written[0]), nobody)
+                .expect("kept"),
             Vec::<atomos_yaml_edit::Replacement>::new()
         );
         assert_eq!(held(&project), None, "in step");
@@ -964,8 +1305,9 @@ mod tests {
         vault.put("d", &secret("4")).expect("put");
         let written = Written::read(&beside(&project)).expect("read");
         let text = guard.prepared(&vault).expect("sealed").text().to_owned();
-        let recipients = vault.recipients().map(str::to_owned).collect();
-        let keeping = written.keeping(&text, &recipients, false);
+        let keeping = written
+            .keeping(&text, Some(&vault_of(&project)), nobody)
+            .expect("kept");
         assert_eq!(
             keeping
                 .iter()
@@ -1559,8 +1901,9 @@ mod tests {
     }
 
     /// Technique: fault injection -- a directory where the vault or a copy
-    /// is, a copy that is no vault, a vault that is no vault. Oracle: each
-    /// said by its file, never taken for one in step.
+    /// is, a copy that is no vault, a vault that is no vault, keys taken out
+    /// that are no table. Oracle: each said by its file, never taken for one
+    /// in step.
     #[test]
     fn a_vault_or_a_copy_that_cannot_be_read_is_said() {
         let (_at, project, theirs, key) = a_project_s_vault();
@@ -1604,6 +1947,20 @@ mod tests {
                 "{said}"
             );
         }
+        // The keys taken out, in a line that is no row of their table.
+        std::fs::remove_dir(beside(&project)).expect("taken");
+        std::fs::write(beside(&project), &vault).expect("as written");
+        std::fs::write(taken_out_file(&project), "SHA256:a\tada\tmore\n").expect("damaged");
+        assert_eq!(
+            held(&project),
+            Some(format!(
+                "reading {}, the keys this computer took out of the project's vault, which atomos \
+                 alone writes: it was changed by hand or damaged, and nothing is written until the \
+                 keys directory is put back from its backup -- taking the file away gives up every \
+                 key it keeps: line 1 has more columns than its 2, from `more` on",
+                taken_out_file(&project).display()
+            ))
+        );
     }
 
     /// Technique: partition -- a guard with no copy, and a vault in step.
@@ -1626,6 +1983,316 @@ mod tests {
                 .standing(&project, Some(&vault))
                 .expect("read"),
             Standing::InStep
+        );
+    }
+
+    /// `others` admitted to the vault beside `project` by a write here,
+    /// opened with `key`.
+    fn admitted_here(project: &Path, key: &PrivateKey, others: &[&PrivateKey]) {
+        let mut guard = Guard::taken(project).expect("taken");
+        let mut vault = guard.opened_with(key).expect("it opens");
+        for other in others {
+            vault
+                .admit(&other.public().expect("public"))
+                .expect("admitted");
+        }
+        guard.write(&vault).expect("written");
+    }
+
+    /// The vault beside `project` sealed anew by a write here, opened with
+    /// `key`, to `key` alone: every other key it was sealed to taken out.
+    fn removed_here(project: &Path, key: &PrivateKey) {
+        let mut guard = Guard::taken(project).expect("taken");
+        let vault = guard.opened_with(key).expect("it opens");
+        let rekeyed = vault
+            .rekeyed(&[key.public().expect("public")])
+            .expect("sealed anew");
+        guard.write(&rekeyed).expect("written");
+    }
+
+    /// Where the keys taken out of the vault beside `project` are kept.
+    fn taken_out_file(project: &Path) -> PathBuf {
+        copy(project, 1).with_extension("taken-out")
+    }
+
+    /// The rows of the keys taken out beside `project`: none where none are.
+    fn taken_out(project: &Path) -> Vec<String> {
+        let text = std::fs::read_to_string(taken_out_file(project)).unwrap_or_default();
+        let rows = text.lines().filter(|line| !line.starts_with('#'));
+        rows.map(str::to_owned).collect()
+    }
+
+    /// The fingerprint of `key`, as the vault names its recipients.
+    fn fingerprint(key: &PrivateKey) -> String {
+        key.public().expect("public").fingerprint()
+    }
+
+    /// The vault beside `project` sealed to `keys` again, each said, taken
+    /// out here -- `them` where more than one -- refused in the words a
+    /// refusal has to its ways out.
+    fn sealed_again(project: &Path, keys: &str, them: bool) -> String {
+        format!(
+            "{} is sealed to {keys}, which a write on this computer took out of it ({} keeps \
+             that): it was sealed to {} again -- by a revert or a copy put back, or by an \
+             admission made on another computer, which this computer cannot tell apart --",
+            beside(project).display(),
+            taken_out_file(project).display(),
+            if them { "them" } else { "it" }
+        )
+    }
+
+    /// The refusal of the vault beside `project` sealed again to `keys`
+    /// taken out here, where the vault this computer wrote last is kept.
+    fn readmitted(project: &Path, keys: &str, them: bool) -> String {
+        let (were, it) = if them {
+            ("they were", "them")
+        } else {
+            ("it was", "it")
+        };
+        format!(
+            "{} and {} puts the vault this computer wrote last, which {} keeps, back in its \
+             place (`--dry-run` says what comes back), or, where {were} admitted again on \
+             purpose, {} gives {it} the vault back, the last one kept as an older copy",
+            sealed_again(project, keys, them),
+            restore_of(project),
+            copy(project, 1).display(),
+            accept_of(project)
+        )
+    }
+
+    /// Verifies: REQ-VAULT-368; decision 0057 ("leaving rotates what the leaver
+    /// could read") and decision 0096 as amended 2027-01-01 (realuse-r35-2).
+    /// Technique: state transition over the guarded writes since a key was
+    /// taken out here -- none, and one more than [`KEPT`] -- the vault of
+    /// before the removal put back after each. Oracle: the key's fingerprint on
+    /// the record, in the clear, for its owner alone; the one refusal after
+    /// either, and nothing written under it. Breakers: without the record, the
+    /// vault put back holds the names the newest copy holds and reads as in
+    /// step (the first row); a record that rotated with the copies would be
+    /// gone in the second. Escape: ESC-64.
+    #[test]
+    fn a_vault_put_back_with_a_key_taken_out_here_is_refused_however_much_is_written_after() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        let other = PrivateKey::generate().expect("a key");
+        admitted_here(&project, &key, &[&other]);
+        let sealed_to_both = vault_of(&project);
+        assert_eq!(taken_out(&project), Vec::<String>::new(), "none taken out");
+        removed_here(&project, &key);
+        let row = format!("{}\t", fingerprint(&other));
+        for writes in [0, KEPT + 1] {
+            for at in 0..writes {
+                put(&project, &key, &format!("after-{at}"), "x").expect("written");
+            }
+            let written = vault_of(&project);
+            assert_eq!(
+                taken_out(&project),
+                std::slice::from_ref(&row),
+                "after {writes} writes"
+            );
+            let mode = std::fs::metadata(taken_out_file(&project))
+                .expect("the record")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "its owner's alone");
+            std::fs::write(beside(&project), &sealed_to_both).expect("put back");
+            let refused = readmitted(&project, &fingerprint(&other), false);
+            assert_eq!(held(&project), Some(refused.clone()));
+            let why = put(&project, &key, "late", "x").expect_err("refused");
+            assert_eq!(why, format!("nothing is written: {refused}"));
+            assert_eq!(vault_of(&project), sealed_to_both, "nothing written");
+            assert_eq!(taken_out(&project), std::slice::from_ref(&row));
+            std::fs::write(beside(&project), &written).expect("as written");
+        }
+        assert!(!copies(&project).contains(&sealed_to_both));
+    }
+
+    /// Verifies: the same. Technique: state transition -- two keys taken out
+    /// by one write, an entry deleted after, the vault of before put back,
+    /// rehearsed and restored. Oracle: both keys named; the rehearsal says
+    /// what comes back, what goes again and whom the vault is sealed to no
+    /// more; the vault this computer wrote last back, byte for byte, and
+    /// both keys still taken out, by the names they had.
+    #[test]
+    fn a_removal_put_back_is_restored_whole_and_its_keys_stay_taken_out() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let [first, second] = [(); 2].map(|()| PrivateKey::generate().expect("a key"));
+        admitted_here(&project, &key, &[&first, &second]);
+        put(&project, &key, "shared", "x").expect("written");
+        let sealed_to_all = vault_of(&project);
+        removed_here(&project, &key);
+        let mut guard = Guard::taken(&project).expect("taken");
+        let mut vault = guard.opened_with(&key).expect("it opens");
+        assert!(vault.remove("shared"));
+        guard.write(&vault).expect("written");
+        drop(guard);
+        let written = vault_of(&project);
+        std::fs::write(beside(&project), &sealed_to_all).expect("put back");
+        let mut both = [fingerprint(&first), fingerprint(&second)];
+        both.sort();
+        let keys = format!("{} and {}", both[0], both[1]);
+        assert_eq!(held(&project), Some(readmitted(&project, &keys, true)));
+        let (output, kept) = atomos_output::Output::kept(false);
+        restore(
+            &project,
+            Rehearsal { dry_run: true },
+            &Asking::new(true),
+            &output,
+        )
+        .expect("rehearsed");
+        // A summary frames and wraps its values: read as its words.
+        let words = kept.answered();
+        let framed = words.split_whitespace().filter(|word| word.is_ascii());
+        let rehearsed = framed.collect::<Vec<_>>().join(" ");
+        for row in [
+            "Vault would be restored",
+            "whole, as it was sealed",
+            "Goes again",
+            "shared",
+            "Sealed no more to",
+            &both[0],
+            &both[1],
+        ] {
+            assert!(rehearsed.contains(row), "{row}: {rehearsed}");
+        }
+        assert_eq!(vault_of(&project), sealed_to_all, "nothing written");
+        // Named when they were taken out, by a file that names them no more.
+        let named = [
+            format!("{}\tfirst", both[0]),
+            format!("{}\tsecond", both[1]),
+        ];
+        std::fs::write(taken_out_file(&project), named.join("\n")).expect("named");
+        restored(&project, false, &theirs).expect("restored");
+        assert_eq!(vault_of(&project), written, "as it was sealed");
+        assert_eq!(held(&project), None);
+        assert_eq!(taken_out(&project), named, "the names kept");
+    }
+
+    /// Verifies: the same, and its way out where the key was admitted
+    /// again on purpose. Technique: state transition -- the key taken out
+    /// here, admitted again on another computer, that vault brought here,
+    /// accepted rehearsed and for real, and taken out here again. Oracle:
+    /// refused as a vault put back is, which this computer cannot tell
+    /// apart; the acceptance's summary names the key it gives the vault
+    /// back; the record without it then, and with it after the next
+    /// removal.
+    #[test]
+    fn a_key_admitted_again_on_another_computer_is_given_the_vault_back_by_accept() {
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        let other = PrivateKey::generate().expect("a key");
+        admitted_here(&project, &key, &[&other]);
+        removed_here(&project, &key);
+        let (_there, elsewhere) = another_computer(&project);
+        admitted_here(&elsewhere, &key, &[&other]);
+        let admitted = vault_of(&elsewhere);
+        std::fs::write(beside(&project), &admitted).expect("brought here");
+        assert_eq!(
+            held(&project),
+            Some(readmitted(&project, &fingerprint(&other), false))
+        );
+        for dry_run in [true, false] {
+            let (output, kept) = atomos_output::Output::kept(false);
+            accept(&project, Rehearsal { dry_run }, &output).expect("accepted");
+            let said = kept.answered();
+            assert!(
+                said.contains("Given the vault back") && said.contains(&fingerprint(&other)),
+                "{said}"
+            );
+            assert_eq!(taken_out(&project).is_empty(), !dry_run, "{said}");
+        }
+        assert!(!taken_out_file(&project).exists(), "no key left, no record");
+        assert_eq!(held(&project), None);
+        assert_eq!(copies(&project)[0], admitted);
+        put(&project, &key, "after", "x").expect("written");
+        removed_here(&project, &key);
+        assert_eq!(taken_out(&project), [format!("{}\t", fingerprint(&other))]);
+    }
+
+    /// Verifies: "a fingerprint leaves it only when this computer writes an
+    /// admission of that same key again", and what the amended decision
+    /// 0096 says this computer does not find. Technique: partition -- the
+    /// key admitted again here; the removal written on another computer,
+    /// its vault brought here. Oracle: no record here, and the vault of
+    /// before the removal put back judged by the copies alone, in step.
+    #[test]
+    fn a_key_no_write_here_keeps_taken_out_is_on_no_record_here() {
+        for again_here in [true, false] {
+            let (_at, project, _theirs, key) = a_project_s_vault();
+            let other = PrivateKey::generate().expect("a key");
+            admitted_here(&project, &key, &[&other]);
+            let sealed_to_both = vault_of(&project);
+            let (_there, elsewhere) = another_computer(&project);
+            let removing = if again_here { &project } else { &elsewhere };
+            removed_here(removing, &key);
+            assert_eq!(taken_out(removing), [format!("{}\t", fingerprint(&other))]);
+            if again_here {
+                admitted_here(&project, &key, &[&other]);
+            } else {
+                std::fs::write(beside(&project), vault_of(&elsewhere)).expect("brought");
+                assert_eq!(held(&project), None, "every name the newest holds");
+            }
+            assert!(!taken_out_file(&project).exists(), "no record here");
+            std::fs::write(beside(&project), &sealed_to_both).expect("put back");
+            assert_eq!(held(&project), None);
+        }
+    }
+
+    /// Verifies: the same. Technique: state transition -- the key taken
+    /// out, the vault taken away and accepted as none, the vault of before
+    /// laid back. Oracle: refused, the restore too, where this computer
+    /// keeps no vault it wrote to put back; the acceptance the one way out.
+    #[test]
+    fn a_vault_sealed_again_where_none_is_kept_is_given_back_by_accept_alone() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let other = PrivateKey::generate().expect("a key");
+        admitted_here(&project, &key, &[&other]);
+        let sealed_to_both = vault_of(&project);
+        removed_here(&project, &key);
+        std::fs::remove_file(beside(&project)).expect("taken away");
+        accepted(&project, false).expect("that there is none");
+        std::fs::write(beside(&project), &sealed_to_both).expect("laid back");
+        let said = format!(
+            "{} and this computer keeps no vault it wrote to put back in its place: where it was \
+             admitted again on purpose, {} gives it the vault back",
+            sealed_again(&project, &fingerprint(&other), false),
+            accept_of(&project)
+        );
+        assert_eq!(held(&project), Some(said.clone()));
+        for dry_run in [true, false] {
+            assert_eq!(restored(&project, dry_run, &theirs), Err(said.clone()));
+        }
+        assert_eq!(vault_of(&project), sealed_to_both, "nothing written");
+        accepted(&project, false).expect("given back");
+        assert_eq!(held(&project), None);
+    }
+
+    /// Technique: state transition -- a key taken out here, the vault taken
+    /// away and accepted as none, one made anew sealed to that key, and
+    /// that founding taken back. Oracle: a vault made anew sealed to it an
+    /// admission written here, the record without it; the record as the
+    /// lock found it after the take-back.
+    #[test]
+    fn a_founding_taken_back_puts_the_keys_taken_out_back_as_they_were() {
+        let (_at, project, _theirs, key) = a_project_s_vault();
+        let other = PrivateKey::generate().expect("a key");
+        admitted_here(&project, &key, &[&other]);
+        removed_here(&project, &key);
+        let record = std::fs::read_to_string(taken_out_file(&project)).expect("the record");
+        std::fs::remove_file(beside(&project)).expect("taken away");
+        accepted(&project, false).expect("that there is none");
+        let made = project::Vault::create(&[
+            key.public().expect("public"),
+            other.public().expect("public"),
+        ])
+        .expect("a vault");
+        let mut guard = Guard::taken(&project).expect("taken");
+        guard.write_anew(&made).expect("written");
+        assert!(!taken_out_file(&project).exists(), "admitted again here");
+        guard.taken_back().expect("taken back");
+        assert_eq!(
+            std::fs::read_to_string(taken_out_file(&project)).expect("the record"),
+            record
         );
     }
 }
