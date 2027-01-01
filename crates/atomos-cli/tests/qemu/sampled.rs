@@ -29,13 +29,16 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
         &at.join("sampled"),
     );
     // A degraded link's rounds are the project test's to prove
-    // (`atomos_test_boots_a_project_s_machines_beside_each_other`): here what
-    // is asked is that two devices of a class keep out of each other's way.
+    // (`atomos_test_boots_a_project_s_machines_beside_each_other`), a
+    // hostile lease the aside test's: here what is asked is that two
+    // devices of a class keep out of each other's way.
     let (said, passed) = atomos_test_told(
         &project.join("desk.atomos.yaml"),
         &at,
         &[
             "--yes",
+            "--leave-out",
+            "routes",
             "--leave-out",
             "breaking",
             "--leave-out",

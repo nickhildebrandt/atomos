@@ -120,9 +120,9 @@ pub use memory::{HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING, MEMO
 pub use mounts::{Held, MACHINE_MOUNTS};
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, DISPATCHER, DISPATCHER_BUS_NAME,
-    DISPATCHER_NOT_UNPACKED, HELD, KEA_SOCKETS, KEA_SUBNETS, LEASE_NAMES, NAMES_RELOADED,
-    NEVER_GIVEN, PUBLISHED, RELOADED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit,
-    lease_names_file,
+    DISPATCHER_NOT_UNPACKED, HELD, KEA_SOCKETS, KEA_SUBNETS, LEASE_NAMES, LeaseAside,
+    NAMES_RELOADED, NEVER_GIVEN, PUBLISHED, RELOADED, kea_configuration, kea_interfaces,
+    kea_subnet_file, kea_unit, lease_names_file,
 };
 pub use origin::{Origin, Unsaid};
 pub use power::POWER_SOCKET;
@@ -1266,6 +1266,9 @@ pub enum Check {
         /// The address it is sent to.
         destination: std::net::Ipv4Addr,
     },
+    /// A lease on a network that is no way out answers for no more than it
+    /// may ([`LeaseAside`]; Q-330; finding acts-r5-1).
+    LeaseAside(LeaseAside),
     /// The build produced this artefact.
     ///
     /// Checked offline against what the build wrote, not inside the image:

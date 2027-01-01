@@ -48,12 +48,16 @@ fn ctrl_c_stops_every_machine_a_project_s_test_started() {
         ],
         &at.join("neighbours"),
     );
-    let mut atomos = atomos_test_command(&project, &at, &["--yes", "--leave-out", "breaking"])
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .expect("atomos test started");
+    let mut atomos = atomos_test_command(
+        &project,
+        &at,
+        &["--yes", "--leave-out", "breaking", "--leave-out", "routes"],
+    )
+    .stdin(std::process::Stdio::piped())
+    .stdout(std::process::Stdio::null())
+    .stderr(std::process::Stdio::piped())
+    .spawn()
+    .expect("atomos test started");
     // Its vault's passphrase, as a person types it.
     atomos
         .stdin
@@ -189,7 +193,16 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
     let reports = at.join("reports");
     std::fs::create_dir_all(&reports).expect("a directory for the reports");
     let asked = every_report(&reports);
-    let mut arguments = vec!["--yes", "--leave-out", "breaking", "--leave-out", "disk"];
+    // A hostile lease on a network that is no way out is the aside test's.
+    let mut arguments = vec![
+        "--yes",
+        "--leave-out",
+        "breaking",
+        "--leave-out",
+        "disk",
+        "--leave-out",
+        "routes",
+    ];
     arguments.extend(asked.iter().map(String::as_str));
     let (said, passed) = atomos_test_told(&project, &deep, &arguments, &[PASSPHRASE]);
     planned_before_the_first_boot(&said, desk);
