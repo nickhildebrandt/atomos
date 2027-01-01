@@ -22,7 +22,7 @@ use std::collections::BTreeSet;
 
 use atomos_manual_pictures::{LIST, LOCK, PIN};
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id, written beside its paragraph, CONTRIBUTING.md's §8a.
 const ID: &str = "C-PICTURES-1";
@@ -55,9 +55,9 @@ const PINNED: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}8a",
-    holds: "every picture manual/pictures.yaml names has a pin in manual/pictures.lock, every pin \
+    statement: "every picture manual/pictures.yaml names has a pin in manual/pictures.lock, every pin \
             is a picture's, and each source's bytes are the ones its pin keeps the SHA-256 of",
+    verifies: &[],
     // It states that each picture's source is what its pin says.
     class: Class::Positive,
     set: Set::Lint,
@@ -66,8 +66,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a source blessed anew and not pinned",
             files: &[
                 LISTED,
@@ -75,13 +75,23 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/app/tests/golden/main/window.png", "two\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/app/tests/golden/main/window.png",
+                line: 0,
+                says: "is the picture app-main of the manual, and not the bytes its alt text and caption were read against",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a picture of no pin",
             files: &[LISTED, (LOCK, "# No pins.\n"), SOURCE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "names the picture app-main, which",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a pin of no picture",
             files: &[
                 LISTED,
@@ -95,8 +105,13 @@ pub(crate) const RULE: Rule = Rule {
                 SOURCE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LOCK,
+                line: 2,
+                says: "pins gone, which",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a pin of the lock's form before the source's digest",
             files: &[
                 LISTED,
@@ -107,24 +122,44 @@ pub(crate) const RULE: Rule = Rule {
                 SOURCE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LOCK,
+                line: 1,
+                says: "line 1, is not a picture's id, the SHA-256 of its pixels and the SHA-256 of its source",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list with no lock",
             files: &[LISTED, SOURCE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "names the picture app-main, which",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source not in the index",
             files: &[LISTED, PINNED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "names the picture app-main as crates/app/tests/golden/main/window.png, which is no file of the index",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list that does not read",
             files: &[(LIST, "pictures:\n  - id: a\n    colour: red\n"), PINNED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: LIST,
+                line: 0,
+                says: "does not read: ",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a picture pinned to its source's bytes",
             files: &[LISTED, PINNED, SOURCE],
@@ -135,7 +170,7 @@ pub(crate) const RULE: Rule = Rule {
             files: &[SOURCE],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A finding at `path` and `line` (nought for the file as a whole).

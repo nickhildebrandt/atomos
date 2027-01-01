@@ -44,7 +44,7 @@ use atomos_tsv::{Fields, Form, Refused};
 use crate::flat::{Delimiter, Group, Ident, Spacing, Span, Stream, Token};
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "R6.5";
@@ -81,8 +81,8 @@ const FOUR: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "R6.5",
-    holds: "only the gtk-rs macros ci/gtk-macros.tsv allows are written, each by its path",
+    statement: "only the gtk-rs macros ci/gtk-macros.tsv allows are written, each by its path",
+    verifies: &[],
     // A security invariant (measurement 0182): no `unsafe` of a macro's
     // expansion nobody looked at.
     class: Class::Security,
@@ -94,16 +94,21 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a macro nobody allowed",
             files: &[
                 FOUR,
                 ("crates/atomos-a/src/case.rs", "glib::g_message!(\"x\");"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/case.rs",
+                line: 1,
+                says: "uses the gtk-rs macro g_message, which ci/gtk-macros.tsv does not allow",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a derive nobody allowed",
             files: &[
                 FOUR,
@@ -113,8 +118,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/case.rs",
+                line: 1,
+                says: "uses the gtk-rs macro SharedBoxed, which ci/gtk-macros.tsv does not allow",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an attribute nobody allowed",
             files: &[
                 FOUR,
@@ -124,8 +134,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/case.rs",
+                line: 1,
+                says: "uses the gtk-rs macro async_test, which ci/gtk-macros.tsv does not allow",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a bare import",
             files: &[
                 FOUR,
@@ -135,8 +150,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/case.rs",
+                line: 1,
+                says: "imports the gtk-rs macro clone under a bare name",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a type is no macro",
             files: &[
                 FOUR,
@@ -146,8 +166,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/case.rs",
+                line: 1,
+                says: "imports the gtk-rs macro Properties under a bare name",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a macro nobody allowed in a fuzz target, in another macro's body",
             files: &[
                 FOUR,
@@ -158,13 +183,23 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read.rs",
+                line: 1,
+                says: "uses the gtk-rs macro g_print, which ci/gtk-macros.tsv does not allow",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[("crates/atomos-a/src/case.rs", "fn f() {}")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/gtk-macros.tsv",
+                line: 0,
+                says: "is no file of the tree, and every gtk-rs macro is held to it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list whose header declares other columns",
             files: &[
                 (
@@ -174,13 +209,23 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/case.rs", "fn f() {}"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/gtk-macros.tsv",
+                line: 0,
+                says: "declares the columns `macro why`, where its reader reads `name why`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[FOUR, ("fuzz/targets/read.rs", "fn main() {}")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row without a reason, and a row without a name",
             files: &[
                 (
@@ -190,13 +235,30 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() {}"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/gtk-macros.tsv",
+                    line: 3,
+                    says: "names no macro or gives no reason",
+                },
+                Expected {
+                    path: "ci/gtk-macros.tsv",
+                    line: 4,
+                    says: "names no macro or gives no reason",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that does not lex",
             files: &[FOUR, ("crates/atomos-a/src/case.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/case.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link to a Rust file, to a directory of them, and to any file",
             files: &[FOUR, ("crates/atomos-a/src/lib.rs", "fn f() {}")],
             links: &[
@@ -204,9 +266,26 @@ pub(crate) const RULE: Rule = Rule {
                 "crates/atomos-a/src/sys",
                 "crates/atomos-a/src/data.txt",
             ],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/data.txt",
+                    line: 0,
+                    says: "is a symbolic link",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/linked.rs",
+                    line: 0,
+                    says: "is a symbolic link",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/sys",
+                    line: 0,
+                    says: "is a symbolic link",
+                },
+            ]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "allowed macros",
             files: &[
@@ -253,7 +332,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Whether `name` is a lower-case name, as a module's or a function's is:
@@ -765,10 +844,11 @@ mod tests {
     #[test]
     fn each_breaker_is_found_for_what_it_breaks_where_it_breaks_it() {
         let expected = breakers();
-        assert_eq!(expected.len(), RULE.breakers.len());
+        assert_eq!(expected.len(), RULE.breakers.all().len());
         for (name, findings) in &expected {
             let breaker = RULE
                 .breakers
+                .all()
                 .iter()
                 .find(|breaker| breaker.name == *name)
                 .expect("a breaker of the name");

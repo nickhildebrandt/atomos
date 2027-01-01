@@ -52,7 +52,7 @@ use syn::visit::{self, Visit};
 use super::Exceptions;
 use crate::syntax::{self, is_punct_of, is_rust, is_test};
 use crate::unsafety::{streams_of, unread};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-NAMES-2";
@@ -92,9 +92,9 @@ const IMAGE: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 17",
-    holds: "no function named parse or from_text is visible beyond its module, and every fuzz \
+    statement: "no function named parse or from_text is visible beyond its module, and every fuzz \
             target read_* calls a read, but those ci/parser-names.tsv names",
+    verifies: &["REQ-CI-43"],
     // Mixed in measurement 0182: the naming positive, the refused names a
     // rule. Its construction is one `Read` trait whose every implementer
     // has a fuzz target (0182's row for module_names and parser_names),
@@ -109,8 +109,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a parse visible beyond its module",
             files: &[
                 LISTED,
@@ -118,8 +118,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "pub fn parse(text: &str) {}"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names a parser parse",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a from_text visible to its crate, in an impl, over two lines",
             files: &[
                 LISTED,
@@ -130,8 +135,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/units.rs",
+                line: 3,
+                says: "names a parser from_text",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an async parse, which the script's pattern missed",
             files: &[
                 LISTED,
@@ -142,8 +152,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names a parser parse",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a parse written out in a macro_rules! body, which the script found",
             files: &[
                 LISTED,
@@ -154,8 +169,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names a parser parse",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a read_ target that calls no read, behind a #![cfg(test)]",
             files: &[
                 LISTED,
@@ -164,8 +184,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("fuzz/targets/read_x.rs", "#![cfg(test)]\nfn main() {}"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_x.rs",
+                line: 0,
+                says: "calls no function named read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a read_ target that calls no read",
             files: &[
                 LISTED,
@@ -177,8 +202,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_dns.rs",
+                line: 0,
+                says: "calls no function named read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a read_ target that defines read and says it in a string, which the script \
                    took for a call",
             files: &[
@@ -192,8 +222,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_dns.rs",
+                line: 0,
+                says: "calls no function named read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a read_ target whose tests alone call read",
             files: &[
                 LISTED,
@@ -206,8 +241,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_dns.rs",
+                line: 0,
+                says: "calls no function named read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a listed target that calls read",
             files: &[
                 LISTED,
@@ -218,8 +258,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "pub fn read() {}"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/parser-names.tsv",
+                line: 2,
+                says: "lists fuzz/targets/read_image.rs, which names no parser otherwise now: take the row out, the list only shrinks",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row without its reason",
             files: &[
                 (LIST.path, "fuzz/targets/read_image.rs\n"),
@@ -227,24 +272,44 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "pub fn read() {}"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/parser-names.tsv",
+                line: 1,
+                says: "lists fuzz/targets/read_image.rs without all of its columns: write what it excepts, a tab, then why the name stays and what would end the exception",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[IMAGE, ("crates/atomos-a/src/lib.rs", "pub fn read() {}")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/parser-names.tsv",
+                line: 0,
+                says: "is no file of the tree, and the rule reads its exceptions there: restore the list -- its header alone, where nothing is excepted",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no Rust file of the crates to read",
             files: &[LISTED, IMAGE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no Rust file to read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source that does not parse",
             files: &[LISTED, IMAGE, ("crates/atomos-a/src/lib.rs", "pub fn (")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "parsers named read, the trait's parse, and parse in the tests and in comments",
         files: &[
             (
@@ -294,7 +359,7 @@ pub(crate) const RULE: Rule = Rule {
             ("fuzz/targets/read_notes.txt", "nothing"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The functions named as parsers in a crate's code outside its tests:

@@ -74,7 +74,7 @@ use std::collections::VecDeque;
 use std::fmt;
 
 use crate::change::{Change, ChangeRule, Compared, Pair, holds_the_file};
-use crate::{Class, Finding, Tree};
+use crate::{Cases, Class, Expected, Finding, PairBreaker, Tree};
 
 /// The id of the rule over the script.
 const SHRINKS_ID: &str = "C-LEGACY-1";
@@ -118,11 +118,11 @@ const SHELLS: [&[u8]; 7] = [b"sh", b"bash", b"dash", b"ash", b"ksh", b"mksh", b"
 /// The rule over each commit of a change against the tree before it.
 pub(crate) const SHRINKS: ChangeRule = ChangeRule {
     id: SHRINKS_ID,
-    paragraph: "\u{a7}10",
-    holds: "ci/legacy.sh only shrinks (decision 0200): each commit of a change made since the rule \
+    statement: "ci/legacy.sh only shrinks (decision 0200): each commit of a change made since the rule \
             was laid, and the change as a whole, holds the script's lines, its shell functions and \
             its checks at most as many as the tree before it, and once deleted the script is \
             never written again",
+    verifies: &[],
     class: Class::Budget,
     places: &[SCRIPT, DRIVER, RULE],
     compared: Some(Compared {
@@ -134,17 +134,17 @@ pub(crate) const SHRINKS: ChangeRule = ChangeRule {
         grown,
     }),
     held: None,
-    breakers: BREAKERS,
-    passers: PASSERS,
+    breakers: Cases::of(BREAKERS),
+    passers: Cases::of(PASSERS),
 };
 
 /// The rule over the shell files a commit adds under `ci/`.
 pub(crate) const SCRIPTS: ChangeRule = ChangeRule {
     id: SCRIPTS_ID,
-    paragraph: "\u{a7}10",
-    holds: "no commit of a change made since the rule was laid adds a shell file under ci/ -- none \
+    statement: "no commit of a change made since the rule was laid adds a shell file under ci/ -- none \
             written anew, none renamed there -- but ci/legacy.sh, which is C-LEGACY-1's; a script \
             that stands is mended in place (decision 0200)",
+    verifies: &[],
     class: Class::Budget,
     places: &[CI, DRIVER, RULE],
     compared: Some(Compared {
@@ -156,8 +156,8 @@ pub(crate) const SCRIPTS: ChangeRule = ChangeRule {
         grown: added,
     }),
     held: None,
-    breakers: SCRIPTS_BREAKERS,
-    passers: SCRIPTS_PASSERS,
+    breakers: Cases::of(SCRIPTS_BREAKERS),
+    passers: Cases::of(SCRIPTS_PASSERS),
 };
 
 /// Whether `tree` is one of decision 0200's CI: it holds the script, or the
@@ -600,10 +600,9 @@ const MANIFEST: &str = "[package]\nname = \"atomos-ci\"\n";
 const DAY: &str = "2026-12-30";
 
 /// Changes that break C-LEGACY-1.
-const BREAKERS: &[Pair] = &[
-    Pair {
+const BREAKERS: &[PairBreaker] = &[
+    PairBreaker {
         name: "a line added to a check",
-        says: "grows from 7 lines, 2 functions and 1 check to 8 lines, 2 functions and 1 check",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (
@@ -613,10 +612,14 @@ const BREAKERS: &[Pair] = &[
             (RULE, ""),
         ],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/legacy.sh",
+            line: 0,
+            says: "ci/legacy.sh grows from 7 lines, 2 functions and 1 check to 8 lines, 2 functions and 1 check -- new checks are written only in Rust from CI-2 on, each stage of",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a check added in place of one taken out, with more lines",
-        says: "grows from 7 lines, 2 functions and 1 check to 8 lines, 2 functions and 1 check",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (
@@ -626,10 +629,14 @@ const BREAKERS: &[Pair] = &[
             (RULE, ""),
         ],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/legacy.sh",
+            line: 0,
+            says: "ci/legacy.sh grows from 7 lines, 2 functions and 1 check to 8 lines, 2 functions and 1 check -- new checks are written only in Rust from CI-2 on, each stage of",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a check added, the lines kept fewer",
-        says: "grows from 7 lines, 2 functions and 1 check to 6 lines, 3 functions and 2 checks",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (
@@ -640,10 +647,14 @@ const BREAKERS: &[Pair] = &[
             (RULE, ""),
         ],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/legacy.sh",
+            line: 0,
+            says: "ci/legacy.sh grows from 7 lines, 2 functions and 1 check to 6 lines, 3 functions and 2 checks -- new checks are written only in Rust from CI-2 on, each stage",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a stage's lines turned into a check, the lines and functions kept",
-        says: "grows from 7 lines, 2 functions and 1 check to 7 lines, 2 functions and 2 checks",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (
@@ -653,10 +664,14 @@ const BREAKERS: &[Pair] = &[
             (RULE, ""),
         ],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/legacy.sh",
+            line: 0,
+            says: "ci/legacy.sh grows from 7 lines, 2 functions and 1 check to 7 lines, 2 functions and 2 checks -- new checks are written only in Rust from CI-2 on, each stage",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "the script written again after it was deleted",
-        says: "is written again, 1 line, 0 functions and 0 checks, where the tree before holds none",
         base: &[(DRIVER, MANIFEST), (RULE, "")],
         tree: &[
             (DRIVER, MANIFEST),
@@ -664,6 +679,11 @@ const BREAKERS: &[Pair] = &[
             (RULE, ""),
         ],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/legacy.sh",
+            line: 0,
+            says: "ci/legacy.sh is written again, 1 line, 0 functions and 0 checks, where the tree before holds none: once deleted, it is deleted for good -- new checks are",
+        }]),
     },
 ];
 
@@ -671,7 +691,6 @@ const BREAKERS: &[Pair] = &[
 const PASSERS: &[Pair] = &[
     Pair {
         name: "a check ported away",
-        says: "",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (SCRIPT, "#!/usr/bin/env bash\nstage_a() {\n    :\n}\n"),
@@ -681,7 +700,6 @@ const PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a check mended in place, no line or function more",
-        says: "",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (
@@ -694,7 +712,6 @@ const PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a check's name said in a stage, no function defined",
-        says: "",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (
@@ -707,14 +724,12 @@ const PASSERS: &[Pair] = &[
     },
     Pair {
         name: "the script deleted with its last stage",
-        says: "",
         base: &[(SCRIPT, BASE), (DRIVER, MANIFEST), (RULE, "")],
         tree: &[(DRIVER, MANIFEST), (RULE, "")],
         today: DAY,
     },
     Pair {
         name: "a commit older than the rule grows the script",
-        says: "",
         base: &[(SCRIPT, BASE)],
         tree: &[(
             SCRIPT,
@@ -728,33 +743,42 @@ const PASSERS: &[Pair] = &[
 const SETUP: &str = "#!/bin/sh\nset -eu\n";
 
 /// Changes that break C-LEGACY-2.
-const SCRIPTS_BREAKERS: &[Pair] = &[
-    Pair {
+const SCRIPTS_BREAKERS: &[PairBreaker] = &[
+    PairBreaker {
         name: "a shell script added under ci/",
-        says: "ci/new.sh is a shell file under ci/ that the tree before holds not -- ",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[(SCRIPT, BASE), ("ci/new.sh", SETUP), (RULE, "")],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/new.sh",
+            line: 0,
+            says: "ci/new.sh is a shell file under ci/ that the tree before holds not -- new checks are written only in Rust (decision 0200): a script of ci/ that stands is",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a script of ci/ renamed",
-        says: "ci/stages/setup.sh is a shell file under ci/ that the tree before holds not, \
-               ci/setup.sh renamed to it",
         base: &[(SCRIPT, BASE), ("ci/setup.sh", SETUP), (RULE, "")],
         tree: &[(SCRIPT, BASE), ("ci/stages/setup.sh", SETUP), (RULE, "")],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/stages/setup.sh",
+            line: 0,
+            says: "ci/stages/setup.sh is a shell file under ci/ that the tree before holds not, ci/setup.sh renamed to it -- new checks are written only in Rust (decision 0200):",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "the script itself moved to another name",
-        says: "ci/stages.sh is a shell file under ci/ that the tree before holds not, \
-               ci/legacy.sh renamed to it",
         base: &[(SCRIPT, BASE), (DRIVER, MANIFEST), (RULE, "")],
         tree: &[("ci/stages.sh", BASE), (DRIVER, MANIFEST), (RULE, "")],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/stages.sh",
+            line: 0,
+            says: "ci/stages.sh is a shell file under ci/ that the tree before holds not, ci/legacy.sh renamed to it -- new checks are written only in Rust (decision 0200): a",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a shell script without .sh, by its #! line through env",
-        says: "ci/check is a shell file under ci/",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (SCRIPT, BASE),
@@ -762,6 +786,11 @@ const SCRIPTS_BREAKERS: &[Pair] = &[
             (RULE, ""),
         ],
         today: DAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/check",
+            line: 0,
+            says: "ci/check is a shell file under ci/ that the tree before holds not -- new checks are written only in Rust (decision 0200): a script of ci/ that stands is mended",
+        }]),
     },
 ];
 
@@ -769,7 +798,6 @@ const SCRIPTS_BREAKERS: &[Pair] = &[
 const SCRIPTS_PASSERS: &[Pair] = &[
     Pair {
         name: "a script of ci/ mended in place",
-        says: "",
         base: &[(SCRIPT, BASE), ("ci/setup.sh", SETUP), (RULE, "")],
         tree: &[
             (SCRIPT, BASE),
@@ -780,14 +808,12 @@ const SCRIPTS_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a script of ci/ taken out",
-        says: "",
         base: &[(SCRIPT, BASE), ("ci/setup.sh", SETUP), (RULE, "")],
         tree: &[(SCRIPT, BASE), (RULE, "")],
         today: DAY,
     },
     Pair {
         name: "a list and a program of no shell added under ci/",
-        says: "",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (SCRIPT, BASE),
@@ -801,7 +827,6 @@ const SCRIPTS_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "the script grown, which is C-LEGACY-1's",
-        says: "",
         base: &[(SCRIPT, BASE), (RULE, "")],
         tree: &[
             (SCRIPT, "#!/usr/bin/env bash\n:\n:\n:\n:\n:\n:\n:\n:\n"),
@@ -811,7 +836,6 @@ const SCRIPTS_PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a commit older than the rule adds a shell script",
-        says: "",
         base: &[(SCRIPT, BASE)],
         tree: &[(SCRIPT, BASE), ("ci/new.sh", SETUP)],
         today: DAY,
@@ -1091,7 +1115,7 @@ mod tests {
                  on, each stage of the script ported out of it and deleted there, the script with \
                  the last (decision 0200, slice CI-8); a mend of the script gives back in its \
                  commit the lines and functions it takes (C-LEGACY-1) -- by first, against base \
-                 (C-LEGACY-1, \u{a7}10)"
+                 (C-LEGACY-1)"
             ]
         );
     }
@@ -1120,11 +1144,11 @@ mod tests {
         ];
         let found = said(base.clone(), steps.clone());
         assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].ends_with("-- by 3333, against 2222 (C-LEGACY-1, \u{a7}10)"));
+        assert!(found[0].ends_with("-- by 3333, against 2222 (C-LEGACY-1)"));
         let found = judged(SCRIPTS, base, steps);
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(found[0].starts_with("ci/two.sh:0:0: ci/two.sh is a shell file"));
-        assert!(found[0].ends_with("-- by 3333, against 2222 (C-LEGACY-2, \u{a7}10)"));
+        assert!(found[0].ends_with("-- by 3333, against 2222 (C-LEGACY-2)"));
     }
 
     /// State transition over the script's deletion: deleted by one commit
@@ -1148,7 +1172,7 @@ mod tests {
             found[0].starts_with(
                 "ci/legacy.sh:0:0: ci/legacy.sh is written again, 1 line, 0 functions and 0 \
                  checks, where the tree before holds none"
-            ) && found[0].ends_with("-- by second, against first (C-LEGACY-1, \u{a7}10)"),
+            ) && found[0].ends_with("-- by second, against first (C-LEGACY-1)"),
             "{found:?}"
         );
         let found = said(
@@ -1164,18 +1188,17 @@ mod tests {
             found[0].contains(
                 "grows from 1 line, 0 functions and 0 checks to 2 lines, 0 functions and 0 \
                  checks -- "
-            ) && found[0].ends_with("-- by the index, against first (C-LEGACY-1, \u{a7}10)"),
+            ) && found[0].ends_with("-- by the index, against first (C-LEGACY-1)"),
             "{found:?}"
         );
         assert!(
             found[1].contains("is written again, 1 line, 0 functions and 0 checks,")
-                && found[1].ends_with("-- by first, against base (C-LEGACY-1, \u{a7}10)"),
+                && found[1].ends_with("-- by first, against base (C-LEGACY-1)"),
             "{found:?}"
         );
         assert!(
             found[2].contains("is written again, 2 lines, 0 functions and 0 checks,")
-                && found[2]
-                    .ends_with("-- by the change as a whole, against base (C-LEGACY-1, \u{a7}10)"),
+                && found[2].ends_with("-- by the change as a whole, against base (C-LEGACY-1)"),
             "{found:?}"
         );
     }

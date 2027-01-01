@@ -52,7 +52,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_tsv::{Fields, Form, Refused};
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-BEHAVIOUR-1";
@@ -190,9 +190,9 @@ type Key<'a> = (&'a str, &'a str, &'a str);
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§13",
-    holds: "the program behaviour catalogue is of the lock's archive state and of its \
+    statement: "the program behaviour catalogue is of the lock's archive state and of its \
             generator's measurement, and its controls are held to its attempts both ways",
+    verifies: &[],
     // Positive (decision 0279): the catalogue matched to the lock and to its
     // controls, both ways.
     class: Class::Positive,
@@ -201,8 +201,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: BREAKERS,
-    passers: PASSERS,
+    breakers: Cases::of(BREAKERS),
+    passers: Cases::of(PASSERS),
 };
 
 /// A finding of the rule.
@@ -758,8 +758,8 @@ const WRITTEN: &str = "# package\tprogram\tcontrol\tevidence\n\
                        iwd\tiwd.service\twireless-supplicant@\tunobservable: nl80211 is not decoded\n";
 
 /// The rule's breakers.
-const BREAKERS: &[Case] = &[
-    Case {
+const BREAKERS: &[Breaker] = &[
+    Breaker {
         name: "a table of another archive state than the lock's",
         files: &[
             (GENERATOR, MEASURER),
@@ -773,8 +773,13 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 1,
+            says: "is of the archive state ffff, and ci/oracles/packages.lock pins aaaa",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a table of the lock's archive with a release file more",
         files: &[
             (GENERATOR, MEASURER),
@@ -790,23 +795,43 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 4,
+            says: "archive state in other lines than the lock's from here",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a table with no lock",
         files: &[(GENERATOR, MEASURER), (TABLE, QUIET), (CONTROLS, "")],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 0,
+            says: "names an archive state, and ci/oracles/packages.lock is gone",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a table with no control table",
         files: &[(GENERATOR, MEASURER), (TABLE, QUIET), (LOCK, LOCKED)],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 0,
+            says: "has no crates/atomos-config/data/program-controls.tab beside it",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a control table with no table",
         files: &[(GENERATOR, MEASURER), (CONTROLS, WRITTEN), (LOCK, LOCKED)],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-controls.tab",
+            line: 0,
+            says: "has no crates/atomos-config/data/program-behaviour.tab beside it",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an attempt with no control row",
         files: &[
             (GENERATOR, MEASURER),
@@ -815,8 +840,13 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 7,
+            says: "chrony chrony.service attempted what takes control:clock",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a control row said observed whose attempt the table does not hold",
         files: &[
             (GENERATOR, MEASURER),
@@ -825,8 +855,13 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-controls.tab",
+            line: 2,
+            says: "takes control:clock as observed, and the table holds no such attempt",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a control row said unobservable whose attempt the table holds",
         files: &[
             (GENERATOR, MEASURER),
@@ -838,8 +873,13 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-controls.tab",
+            line: 1,
+            says: "takes control:clock unobservably, and the table holds its attempt",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a control row of a program the table does not hold",
         files: &[
             (GENERATOR, MEASURER),
@@ -852,8 +892,13 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-controls.tab",
+            line: 2,
+            says: "names chrony chronyd.service, of which the table holds no row",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a control row of no control, of no reason, of four fields and twice",
         files: &[
             (GENERATOR, MEASURER),
@@ -869,8 +914,30 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-config/data/program-controls.tab",
+                line: 2,
+                says: "chrony chrony.service clock has a row already",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-controls.tab",
+                line: 3,
+                says: "`clocks` is no control of the catalogue",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-controls.tab",
+                line: 4,
+                says: "the evidence is `observed`, or `unobservable: ` with why",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-controls.tab",
+                line: 5,
+                says: "a control row has 4 fields",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "attempts of a kind the rule does not know",
         files: &[
             (GENERATOR, MEASURER),
@@ -888,8 +955,13 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 6,
+            says: "2 attempt(s) from here of the kind `mapper`, which the rule does not know",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a header of a stray line, rows of no run and of five fields, run lines of four \
                fields and of an id alone, a run named twice with either line malformed, and a \
                run gone",
@@ -920,8 +992,60 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 5,
+                says: "names the run r1 twice",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 7,
+                says: "a run line has 7 fields",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 8,
+                says: "a run line has 7 fields",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 9,
+                says: "a run line has 7 fields",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 10,
+                says: "a run line has 7 fields",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 11,
+                says: "names the run r5 twice",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 12,
+                says: "in the header, a line is a comment, a state line or a run line",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 15,
+                says: "a row has 6 fields",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 14,
+                says: "2 row(s) from here name the run r9, which no run line of the table names",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 6,
+                says: "the run r0 measured no row and is not of the table's archive state",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "runs of an older measurement than their generator's",
         files: &[
             (GENERATOR, MEASURER),
@@ -942,8 +1066,13 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 5,
+            says: "2 run(s) from here are of another measurement than the 1",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a table beside a generator that says no measurement",
         files: &[
             (GENERATOR, "SETTLE = 6.0\n"),
@@ -952,8 +1081,13 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.py",
+            line: 0,
+            says: "says no `MEASUREMENT = <n>` line",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a table beside a generator whose measurement is no number",
         files: &[
             (GENERATOR, "MEASUREMENT = one\n"),
@@ -962,13 +1096,23 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.py",
+            line: 0,
+            says: "says no `MEASUREMENT = <n>` line",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a table with no generator beside it",
         files: &[(TABLE, QUIET), (CONTROLS, ""), (LOCK, LOCKED)],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 0,
+            says: "has no crates/atomos-config/data/program-behaviour.py beside it",
+        }]),
     },
-    Case {
+    Breaker {
         name: "fields of a run line and of rows that no generator writes",
         files: &[
             (GENERATOR, MEASURER),
@@ -989,8 +1133,30 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 5,
+                says: "a field holds a backslash that begins no escape the table writes",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 8,
+                says: "a field holds a backslash that begins no escape the table writes",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 9,
+                says: "a field holds a raw byte 0xc3 where the table escapes it",
+            },
+            Expected {
+                path: "crates/atomos-config/data/program-behaviour.tab",
+                line: 10,
+                says: "a field holds escapes that make no UTF-8",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a table without its columns line",
         files: &[
             (GENERATOR, MEASURER),
@@ -999,6 +1165,11 @@ const BREAKERS: &[Case] = &[
             (LOCK, LOCKED),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-config/data/program-behaviour.tab",
+            line: 0,
+            says: "has no columns line",
+        }]),
     },
 ];
 
@@ -1132,7 +1303,7 @@ mod tests {
             said("a table of another archive state than the lock's"),
             [format!(
                 "{TABLE}:1:0: is of the archive state ffff, and {LOCK} pins aaaa: generate it again \
-                 on a build VM after the lock's raise (docs/build/program-behaviour.md) (C-BEHAVIOUR-1, §13)"
+                 on a build VM after the lock's raise (docs/build/program-behaviour.md) (C-BEHAVIOUR-1)"
             )]
         );
         assert_eq!(
@@ -1140,7 +1311,7 @@ mod tests {
             [format!(
                 "{TABLE}:4:0: names {LOCK}'s archive state in other lines than the lock's from \
                  here: generate it again on a build VM after the lock's raise \
-                 (docs/build/program-behaviour.md) (C-BEHAVIOUR-1, §13)"
+                 (docs/build/program-behaviour.md) (C-BEHAVIOUR-1)"
             )]
         );
     }
@@ -1158,28 +1329,28 @@ mod tests {
             [format!(
                 "{TABLE}:7:0: chrony chrony.service attempted what takes control:clock, and {CONTROLS} \
                  has no row for it: after review, write `chrony chrony.service clock observed`, \
-                 tab-separated (C-BEHAVIOUR-1, §13)"
+                 tab-separated (C-BEHAVIOUR-1)"
             )]
         );
         assert_eq!(
             said("a control row said observed whose attempt the table does not hold"),
             [format!(
                 "{CONTROLS}:2:0: says chrony chrony.service takes control:clock as observed, and the \
-                 table holds no such attempt (C-BEHAVIOUR-1, §13)"
+                 table holds no such attempt (C-BEHAVIOUR-1)"
             )]
         );
         assert_eq!(
             said("a control row said unobservable whose attempt the table holds"),
             [format!(
                 "{CONTROLS}:1:0: says chrony chrony.service takes control:clock unobservably, and the \
-                 table holds its attempt: say `observed` (C-BEHAVIOUR-1, §13)"
+                 table holds its attempt: say `observed` (C-BEHAVIOUR-1)"
             )]
         );
         assert_eq!(
             said("a control row of a program the table does not hold"),
             [format!(
                 "{CONTROLS}:2:0: names chrony chronyd.service, of which the table holds no row: a \
-                 name mistyped, or a program no longer selected (C-BEHAVIOUR-1, §13)"
+                 name mistyped, or a program no longer selected (C-BEHAVIOUR-1)"
             )]
         );
     }
@@ -1199,7 +1370,7 @@ mod tests {
             [format!(
                 "{TABLE}:5:0: 2 run(s) from here are of another measurement than the 1 \
                  {GENERATOR} measures, the first, r9, of 0: their rows are measured again by a \
-                 generation on a build VM (docs/build/program-behaviour.md) (C-BEHAVIOUR-1, §13)"
+                 generation on a build VM (docs/build/program-behaviour.md) (C-BEHAVIOUR-1)"
             )]
         );
         for name in [
@@ -1210,7 +1381,7 @@ mod tests {
                 said(name),
                 [format!(
                     "{GENERATOR}:0:0: says no `MEASUREMENT = <n>` line, its digits, of which the \
-                     table's runs are: the generator beside the table says what it measures (C-BEHAVIOUR-1, §13)"
+                     table's runs are: the generator beside the table says what it measures (C-BEHAVIOUR-1)"
                 )],
                 "{name}"
             );
@@ -1218,7 +1389,7 @@ mod tests {
         assert_eq!(
             said("a table with no generator beside it"),
             [format!(
-                "{TABLE}:0:0: has no {GENERATOR} beside it (C-BEHAVIOUR-1, §13)"
+                "{TABLE}:0:0: has no {GENERATOR} beside it (C-BEHAVIOUR-1)"
             )]
         );
     }
@@ -1261,10 +1432,7 @@ mod tests {
         ] {
             let said = match expected {
                 Ok(text) => (Some(text.to_owned()), Vec::new()),
-                Err(why) => (
-                    None,
-                    vec![format!("{TABLE}:7:0: {why} (C-BEHAVIOUR-1, §13)")],
-                ),
+                Err(why) => (None, vec![format!("{TABLE}:7:0: {why} (C-BEHAVIOUR-1)")]),
             };
             assert_eq!(read(field), said, "{field:?}");
         }
@@ -1305,10 +1473,10 @@ mod tests {
         // of the run's id alone -- are none.
         assert!(said(stray).contains(&format!(
             "{TABLE}:14:0: 2 row(s) from here name the run r9, which no run line of the table \
-             names (C-BEHAVIOUR-1, §13)"
+             names (C-BEHAVIOUR-1)"
         )));
         let malformed = "a run line has 7 fields: run, id, date, archive state, settle seconds, \
-                         measurement, generator (C-BEHAVIOUR-1, §13)";
+                         measurement, generator (C-BEHAVIOUR-1)";
         for line in [7, 8, 9, 10] {
             assert!(said(stray).contains(&format!("{TABLE}:{line}:0: {malformed}")));
         }
@@ -1316,37 +1484,35 @@ mod tests {
         // two is malformed; the gone run at its own.
         for (line, id) in [(5, "r1"), (11, "r5")] {
             assert!(said(stray).contains(&format!(
-                "{TABLE}:{line}:0: names the run {id} twice (C-BEHAVIOUR-1, §13)"
+                "{TABLE}:{line}:0: names the run {id} twice (C-BEHAVIOUR-1)"
             )));
         }
         assert!(said(stray).contains(&format!(
-            "{TABLE}:6:0: the run r0 measured no row and is not of the table's archive state (C-BEHAVIOUR-1, §13)"
+            "{TABLE}:6:0: the run r0 measured no row and is not of the table's archive state (C-BEHAVIOUR-1)"
         )));
         assert_eq!(
             said("attempts of a kind the rule does not know"),
             [format!(
                 "{TABLE}:6:0: 2 attempt(s) from here of the kind `mapper`, which the rule does not \
                  know: name the control it takes in atomos-conformance's catalogue rule, or that \
-                 it takes none (C-BEHAVIOUR-1, §13)"
+                 it takes none (C-BEHAVIOUR-1)"
             )]
         );
         assert_eq!(
             said("a table without its columns line"),
             [format!(
                 "{TABLE}:0:0: has no columns line, `# package\tversion\tprogram\tfact\tvalue\trun`, \
-                 between its header and its rows (C-BEHAVIOUR-1, §13)"
+                 between its header and its rows (C-BEHAVIOUR-1)"
             )]
         );
         assert_eq!(
             said("fields of a run line and of rows that no generator writes"),
             [
+                format!("{TABLE}:10:0: a field holds escapes that make no UTF-8 (C-BEHAVIOUR-1)"),
+                format!("{TABLE}:5:0: {ESCAPES} (C-BEHAVIOUR-1)"),
+                format!("{TABLE}:8:0: {ESCAPES} (C-BEHAVIOUR-1)"),
                 format!(
-                    "{TABLE}:10:0: a field holds escapes that make no UTF-8 (C-BEHAVIOUR-1, §13)"
-                ),
-                format!("{TABLE}:5:0: {ESCAPES} (C-BEHAVIOUR-1, §13)"),
-                format!("{TABLE}:8:0: {ESCAPES} (C-BEHAVIOUR-1, §13)"),
-                format!(
-                    "{TABLE}:9:0: a field holds a raw byte 0xc3 where the table escapes it (C-BEHAVIOUR-1, §13)"
+                    "{TABLE}:9:0: a field holds a raw byte 0xc3 where the table escapes it (C-BEHAVIOUR-1)"
                 ),
             ]
         );
@@ -1360,8 +1526,8 @@ mod tests {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>(),
             [
-                format!("{TABLE}:0:0: is no UTF-8 text (C-BEHAVIOUR-1, §13)"),
-                format!("{LOCK}:0:0: is no UTF-8 text (C-BEHAVIOUR-1, §13)"),
+                format!("{TABLE}:0:0: is no UTF-8 text (C-BEHAVIOUR-1)"),
+                format!("{LOCK}:0:0: is no UTF-8 text (C-BEHAVIOUR-1)"),
             ]
         );
     }

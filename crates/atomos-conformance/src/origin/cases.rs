@@ -6,6 +6,7 @@
 //! and each way the record can disagree with itself or with the crate.
 
 use crate::Case;
+use crate::{Breaker, Cases, Expected};
 
 /// An adopted crate's `ATTRIBUTION.md` of the upstream `up` in the whole
 /// template: the head's row after `| up | crates.io | 1.0.0 |`, the lines
@@ -324,8 +325,8 @@ pub(super) const PASSERS: &[Case] = &[
 ];
 
 /// The trees the rule must find.
-pub(super) const BREAKERS: &[Case] = &[
-    Case {
+pub(super) const BREAKERS: &[Breaker] = &[
+    Breaker {
         name: "a file below a directory of upstream's bytes changed by one byte",
         files: &[
             P_MANIFEST,
@@ -340,8 +341,13 @@ pub(super) const BREAKERS: &[Case] = &[
             P_UNITS,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-p/ATTRIBUTION.md",
+            line: 37,
+            says: "says share/ is upstream's bytes by the digest 946208abff03fd1c98a90079d6ce257b24c585785db5aad945ac9b81090510a2, but its files digest to",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a file come below a directory of upstream's bytes",
         files: &[
             P_MANIFEST,
@@ -357,8 +363,20 @@ pub(super) const BREAKERS: &[Case] = &[
             P_UNITS,
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 37,
+                says: "says share/ is upstream's bytes by the digest 946208abff03fd1c98a90079d6ce257b24c585785db5aad945ac9b81090510a2, but its files digest to",
+            },
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 37,
+                says: "lists prog:share/new.p, which ci/adopted/prog.sha256 does not keep",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a directory listed with a relation other than upstream's bytes",
         files: &[
             P_MANIFEST,
@@ -369,16 +387,73 @@ pub(super) const BREAKERS: &[Case] = &[
             P_FILES[1],
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 0,
+                says: "has no `## Licence`, which the record of adopted code has",
+            },
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 0,
+                says: "has no `## What atomos changed`, which the record of adopted code has",
+            },
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 0,
+                says: "has no `## Changes taken`, which the record of adopted code has",
+            },
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 0,
+                says: "has no `## Upstream tests`, which the record of adopted code has",
+            },
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 0,
+                says: "has no `## Names`, which the record of adopted code has",
+            },
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 0,
+                says: "has no `## Not taken`, which the record of adopted code has",
+            },
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 9,
+                says: "names the directory share/, which a line lists only as upstream's bytes, `unchanged, digest <SHA-256>`, against an upstream directory it lists itself",
+            },
+            Expected {
+                path: "crates/atomos-p/ATTRIBUTION.md",
+                line: 0,
+                says: "does not count prog's documentation examples: `## Upstream tests` has a line `` - `prog` documentation examples: <N> -- <their fate> ``",
+            },
+            Expected {
+                path: "crates/atomos-p/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/prog.sha256 is missing: the SHA-256 of every file of prog the code follows",
+            },
+            Expected {
+                path: "crates/atomos-p/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/prog.units is missing: every unit of prog at the version followed, a file or a directory ending in /, by its path from prog's root, one a line -- of",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a crate that declares a kind of no name the declaration has",
         files: &[(
             "crates/atomos-own/Cargo.toml",
             "[package]\nname = \"atomos-own\"\n\n[package.metadata.atomos.origin]\nkind = \"forked\"\n",
         )],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-own/Cargo.toml",
+            line: 4,
+            says: "kind \"forked\" is none of own, adopted, ported, studied and generated",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an ATTRIBUTION.md without a table",
         files: &[
             PORTED,
@@ -388,8 +463,13 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-port/ATTRIBUTION.md",
+            line: 0,
+            says: "has no table, not the head of the template, | Upstream | Source | Version | Follows |",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a head that lacks an upstream of the manifest",
         files: &[
             (
@@ -402,21 +482,36 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-port/ATTRIBUTION.md",
+            line: 0,
+            says: "the head lacks the manifest's upstream | mutter | git+https://git.example/GNOME/mutter |",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a crate that declares no origin",
         files: &[(
             "crates/atomos-own/Cargo.toml",
             "[package]\nname = \"atomos-own\"\n",
         )],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-own/Cargo.toml",
+            line: 0,
+            says: "declares no [package.metadata.atomos.origin]",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a ported crate without its ATTRIBUTION.md",
         files: &[PORTED],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-port/Cargo.toml",
+            line: 4,
+            says: "crates/atomos-port/ATTRIBUTION.md is missing",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a head that says another version than the manifest",
         files: &[
             PORTED,
@@ -426,8 +521,13 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-port/ATTRIBUTION.md",
+            line: 5,
+            says: "the head says | gnome-shell | git+https://git.example/GNOME/gnome-shell | 48.6 | 48.7 |",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an ATTRIBUTION.md whose first table is not the head",
         files: &[
             PORTED,
@@ -437,8 +537,13 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-port/ATTRIBUTION.md",
+            line: 3,
+            says: "has the columns Project | Licence, not the head of the template, | Upstream | Source |",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a head with an upstream more than the manifest",
         files: &[
             PORTED,
@@ -448,8 +553,13 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-port/ATTRIBUTION.md",
+            line: 6,
+            says: "the head says | mutter | git+https://git.example/GNOME/mutter | 48.7 | 48.7 |",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an adopted crate's file of src/ in no line of its list",
         files: &[
             FIRST,
@@ -463,8 +573,20 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 0,
+                says: "lists no line of crates/atomos-a/src/new.rs",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an adopted crate without a file list",
         files: &[
             FIRST,
@@ -479,8 +601,30 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 0,
+                says: "has no `## Files`",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 0,
+                says: "has no `## Files`: adopted code lists every file of its src/, against the upstream file it follows or as own",
+            },
+            Expected {
+                path: "ci/adopted/up.sha256",
+                line: 1,
+                says: "keeps up's src/a.rs, which no adopting crate's ATTRIBUTION.md lists",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a file named both atomos's own and following an upstream file",
         files: &[
             FIRST,
@@ -499,8 +643,25 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 36,
+                says: "names src/lib.rs as own and as following an upstream file",
+            },
+            Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "opens its documentation with \"atomos's own.\", not the origin crates/atomos-a/ATTRIBUTION.md's `## Files` derives: Follows `up`: `src/a.rs`; <what atomos",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a line of the file list out of its form",
         files: &[
             FIRST,
@@ -520,8 +681,25 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 37,
+                says: "\"src/x.rs comes from up\" is no line of `## Files`: `<upstream>:<path>` -> `<file>` -- unchanged but for <names, format, bounds>, or -- <what changed>: <why>, a",
+            },
+            Expected {
+                path: "crates/atomos-a/src/a.rs",
+                line: 1,
+                says: "cites up issue 5, which no line of crates/atomos-a/ATTRIBUTION.md's `## Changes taken` names",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a line naming a file the crate does not have, of an upstream it does not declare",
         files: &[
             FIRST,
@@ -541,8 +719,35 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 36,
+                says: "names src/gone.rs, which is no file of crates/atomos-a",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 36,
+                says: "names other, which is no upstream the manifest declares",
+            },
+            Expected {
+                path: "crates/atomos-a/src/a.rs",
+                line: 1,
+                says: "cites up issue 5, which no line of crates/atomos-a/ATTRIBUTION.md's `## Changes taken` names",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 0,
+                says: "does not count other's documentation examples: `## Upstream tests` has a line `` - `other` documentation examples: <N> -- <their fate> ``",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an upstream file kept and listed by no adopting crate",
         files: &[
             FIRST,
@@ -552,8 +757,20 @@ pub(super) const BREAKERS: &[Case] = &[
             KEPT,
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/adopted/up.sha256",
+                line: 2,
+                says: "keeps up's src/b.rs, which no adopting crate's ATTRIBUTION.md lists",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an upstream file listed and not kept",
         files: &[
             FIRST,
@@ -566,8 +783,25 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/adopted/up.sha256",
+                line: 1,
+                says: "keeps up's src/b.rs, which no adopting crate's ATTRIBUTION.md lists",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 38,
+                says: "lists up:src/a.rs, which ci/adopted/up.sha256 does not keep",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "one upstream file listed by two crates",
         files: &[
             FIRST,
@@ -590,8 +824,25 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-b/src/lib.rs",
+                line: 1,
+                says: "opens its documentation with \"Follows `up`: `src/b.rs`; the b alone.\", not the origin crates/atomos-b/ATTRIBUTION.md's `## Files` derives: Follows `up`:",
+            },
+            Expected {
+                path: "crates/atomos-b/ATTRIBUTION.md",
+                line: 35,
+                says: "lists up:src/a.rs, which crates/atomos-a/ATTRIBUTION.md lists too: each part of an upstream is said by one crate",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "one upstream declared two ways by the crates that adopt it",
         files: &[
             FIRST,
@@ -614,13 +865,37 @@ pub(super) const BREAKERS: &[Case] = &[
             KEPT,
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-b/Cargo.toml",
+                line: 0,
+                says: "declares up 1.0.0 of crates.io, following 1.0.0, under MIT, its .crate's SHA-256",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an adopted upstream without its kept files",
         files: &[FIRST, FIRST_ATTRIBUTION, FIRST_SOURCES[0], FIRST_SOURCES[1]],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.sha256 is missing",
+            },
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "ci/adopted/up.units is missing",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a kept file out of its form",
         files: &[
             FIRST,
@@ -634,8 +909,13 @@ pub(super) const BREAKERS: &[Case] = &[
             UNITS,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/adopted/up.sha256",
+            line: 2,
+            says: "line 2 is no SHA-256, two spaces and a path",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a kept file outside the upstream's root",
         files: &[
             FIRST,
@@ -649,13 +929,40 @@ pub(super) const BREAKERS: &[Case] = &[
             UNITS,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/adopted/up.sha256",
+            line: 2,
+            says: "line 2 keeps ../b.rs, which is no file beneath the upstream's root",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an adopted crate without its ATTRIBUTION.md",
         files: &[FIRST, FIRST_SOURCES[0], KEPT, UNITS],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 4,
+                says: "crates/atomos-a/ATTRIBUTION.md is missing",
+            },
+            Expected {
+                path: "ci/adopted/up.sha256",
+                line: 1,
+                says: "keeps up's src/a.rs, which no adopting crate's ATTRIBUTION.md lists",
+            },
+            Expected {
+                path: "ci/adopted/up.sha256",
+                line: 2,
+                says: "keeps up's src/b.rs, which no adopting crate's ATTRIBUTION.md lists",
+            },
+            Expected {
+                path: "ci/adopted/up.units",
+                line: 3,
+                says: "up's src/c/ is neither followed nor listed as not taken",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an adopted upstream without its units",
         files: &[
             FIRST,
@@ -668,8 +975,13 @@ pub(super) const BREAKERS: &[Case] = &[
             FIRST_ATTRIBUTION,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/Cargo.toml",
+            line: 4,
+            says: "ci/adopted/up.units is missing",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a unit neither followed nor said not taken",
         files: &[
             FIRST,
@@ -686,8 +998,13 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/adopted/up.units",
+            line: 4,
+            says: "up's src/d.rs is neither followed nor listed as not taken",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a unit said not taken that holds a followed file",
         files: &[
             FIRST,
@@ -708,8 +1025,20 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/src/a.rs",
+                line: 1,
+                says: "cites up issue 5, which no line of crates/atomos-a/ATTRIBUTION.md's `## Changes taken` names",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 32,
+                says: "lists up:src/a.rs as not taken, which holds a file ci/adopted/up.sha256 keeps",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a unit said not taken that the upstream does not have",
         files: &[
             FIRST,
@@ -730,8 +1059,20 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/src/a.rs",
+                line: 1,
+                says: "cites up issue 5, which no line of crates/atomos-a/ATTRIBUTION.md's `## Changes taken` names",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 32,
+                says: "lists up:src/gone/ as not taken, which is no unit of ci/adopted/up.units",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a unit said not taken by two crates",
         files: &[
             FIRST,
@@ -752,8 +1093,13 @@ pub(super) const BREAKERS: &[Case] = &[
             UNITS,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-b/ATTRIBUTION.md",
+            line: 31,
+            says: "lists up:src/c/ as not taken, which crates/atomos-a/ATTRIBUTION.md lists too: each part of an upstream is said by one crate",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a unit said not taken without a reason, of an upstream not declared",
         files: &[
             FIRST,
@@ -774,8 +1120,30 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 31,
+                says: "\"`up:src/c/`\" is no line of `## Not taken`: `<upstream>:<unit>` -- why it was not taken",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 32,
+                says: "says other was not taken, which is no upstream the manifest declares",
+            },
+            Expected {
+                path: "crates/atomos-a/src/a.rs",
+                line: 1,
+                says: "cites up issue 5, which no line of crates/atomos-a/ATTRIBUTION.md's `## Changes taken` names",
+            },
+            Expected {
+                path: "ci/adopted/up.units",
+                line: 3,
+                says: "up's src/c/ is neither followed nor listed as not taken",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a kept file in no unit",
         files: &[
             FIRST,
@@ -789,8 +1157,13 @@ pub(super) const BREAKERS: &[Case] = &[
             ("ci/adopted/up.units", "src/a.rs\nsrc/c/\n"),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/adopted/up.sha256",
+            line: 2,
+            says: "keeps up's src/b.rs, which no line of ci/adopted/up.units holds",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a unit inside another",
         files: &[
             FIRST,
@@ -807,8 +1180,13 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/adopted/up.units",
+            line: 4,
+            says: "line 4: src/c/d.rs lies in src/c/, and no unit lies in another",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a unit outside the upstream's root beside kept files out of their form",
         files: &[
             FIRST,
@@ -819,8 +1197,20 @@ pub(super) const BREAKERS: &[Case] = &[
             ("ci/adopted/up.units", "src/a.rs\n../b.rs\n"),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/adopted/up.sha256",
+                line: 1,
+                says: "line 1 is no SHA-256, two spaces and a path",
+            },
+            Expected {
+                path: "ci/adopted/up.units",
+                line: 2,
+                says: "line 2 names ../b.rs, which is no unit beneath the upstream's root",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "the kept files of an upstream no crate adopts",
         files: &[
             OWN,
@@ -830,13 +1220,23 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/adopted/gone.sha256",
+            line: 0,
+            says: "is no upstream's record",
+        }]),
     },
-    Case {
+    Breaker {
         name: "the units of an upstream no crate adopts",
         files: &[OWN, ("ci/adopted/gone.units", "src/a.rs\n")],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/adopted/gone.units",
+            line: 0,
+            says: "is no upstream's record",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a record with a section of no name of the template",
         files: adopting!(
             first_record!(
@@ -849,8 +1249,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 21,
+            says: "has the heading \"Read\", which is no section of the template: its title, then `## Licence`, `## What atomos changed`, `## Changes taken`, `## Upstream tests`,",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a record with a section out of the template's order",
         files: adopting!(
             first_record!(
@@ -863,8 +1268,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 29,
+            says: "has `## Licence` out of the template's order: `## Licence`, `## What atomos changed`, `## Changes taken`, `## Upstream tests`, `## Names`, `## Not taken`, `##",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a record without a section its kind has",
         files: adopting!(
             "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Licence\n\nMIT.\n\n## What atomos changed\n\nIt holds.\n\n## Changes taken\n\n- `up` issue 5, commit `abcdef1` -> `src/a.rs` -- the fix\n\n## Upstream tests\n\n- `up` documentation examples: 1 -- a doc test\n\n## Not taken\n\n- `up:src/c/` -- the c module; atomos-c serves what it did\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- own -> `src/lib.rs`\n",
@@ -872,8 +1282,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 0,
+            says: "has no `## Names`, which the record of adopted code has",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a section of lines that holds none and does not say so",
         files: adopting!(
             first_record!(
@@ -886,8 +1301,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 25,
+            says: "`## Names` holds no line and does not say \"None.\"",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a section of prose that says nothing",
         files: adopting!(
             first_record!(
@@ -900,8 +1320,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 13,
+            says: "`## What atomos changed` says nothing",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a date in what atomos changed",
         files: adopting!(
             first_record!(
@@ -914,8 +1339,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 15,
+            says: "says 2026-12-20 in `## What atomos changed`, which says what holds now: the history is git's",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a line of the file list without its relation",
         files: adopting!(
             record!(
@@ -931,8 +1361,25 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 35,
+                says: "\"`up:src/a.rs` -> `src/a.rs` -- the a\" is no line of `## Files`: `<upstream>:<path>` -> `<file>` -- unchanged but for <names, format, bounds>, or -- <what",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 0,
+                says: "lists no line of crates/atomos-a/src/a.rs: name the upstream file it follows, or own if no line of it was translated",
+            },
+            Expected {
+                path: "ci/adopted/up.sha256",
+                line: 1,
+                says: "keeps up's src/a.rs, which no adopting crate's ATTRIBUTION.md lists",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a citation of an upstream's change that no line of the changes taken names",
         files: adopting!(
             first_record!(
@@ -945,8 +1392,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/src/a.rs",
+            line: 1,
+            says: "cites up issue 5, which no line of crates/atomos-a/ATTRIBUTION.md's `## Changes taken` names",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a citation whose line of the changes taken does not name the citing file",
         files: adopting!(
             first_record!(
@@ -959,8 +1411,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/src/a.rs",
+            line: 1,
+            says: "cites up issue 5, whose line of crates/atomos-a/ATTRIBUTION.md's `## Changes taken` (line 19) does not name src/a.rs",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a citation in another form than the one",
         files: adopting!(
             FIRST_ATTRIBUTION.1,
@@ -968,8 +1425,20 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "cites \"#5\": an upstream's change is cited as `<upstream> issue <N>` or `<upstream> pull request <N>`, another project's with `(<address>)` after it",
+            },
+            Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "cites \"PR 6\": an upstream's change is cited as `<upstream> issue <N>` or `<upstream> pull request <N>`, another project's with `(<address>)` after it",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "another project's issue and bug cited without their addresses",
         files: adopting!(
             FIRST_ATTRIBUTION.1,
@@ -977,8 +1446,20 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "cites pdf.js issue 7 without its address: an upstream's change is cited as `<upstream> issue 7` (the upstreams are up), another project's with `(<address>)`",
+            },
+            Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "cites a bug without its address: another project's bug is cited with `(<address>)` after it",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a change of an upstream the crate does not declare",
         files: adopting!(
             first_record!(
@@ -991,8 +1472,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 20,
+            says: "names other, which is no upstream the manifest declares",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a change naming a file the crate does not have",
         files: adopting!(
             first_record!(
@@ -1005,8 +1491,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 20,
+            says: "names src/gone.rs as following up pull request 9, which is no file of crates/atomos-a's src/ or tests/",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a change naming a file outside the crate's src/ and tests/",
         files: adopting!(
             first_record!(
@@ -1019,8 +1510,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 20,
+            says: "names Cargo.toml as following up pull request 9, which is no file of crates/atomos-a's src/ or tests/",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a ported upstream test naming a test its file does not declare",
         files: adopting!(
             first_record!(
@@ -1033,8 +1529,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 23,
+            says: "names the test gone, which src/a.rs does not declare",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a ported upstream test naming a file the crate does not have",
         files: adopting!(
             first_record!(
@@ -1047,8 +1548,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 23,
+            says: "names tests/gone.rs, which is no file of crates/atomos-a",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an upstream test of an upstream the crate does not declare",
         files: adopting!(
             first_record!(
@@ -1061,8 +1567,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 23,
+            says: "names other, which is no upstream the manifest declares",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an upstream's documentation examples not counted",
         files: adopting!(
             first_record!(
@@ -1075,8 +1586,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 0,
+            says: "does not count up's documentation examples: `## Upstream tests` has a line `` - `up` documentation examples: <N> -- <their fate> ``",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an upstream's documentation examples counted twice",
         files: adopting!(
             first_record!(
@@ -1089,8 +1605,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 24,
+            says: "counts up's documentation examples twice",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a name whose atomos side its file does not declare",
         files: adopting!(
             first_record!(
@@ -1103,8 +1624,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 27,
+            says: "says Old became Gone, which src/a.rs does not declare",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a name whose two files no line of the files pairs",
         files: adopting!(
             first_record!(
@@ -1117,8 +1643,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 27,
+            says: "pairs up:src/a.rs with src/lib.rs, which no line of `## Files` pairs",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a kept name of an upstream file no line of the files lists",
         files: adopting!(
             first_record!(
@@ -1131,8 +1662,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 27,
+            says: "keeps a name of up:src/z.rs, which no line of `## Files` names",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a name of an upstream the crate does not declare",
         files: adopting!(
             first_record!(
@@ -1145,8 +1681,13 @@ pub(super) const BREAKERS: &[Case] = &[
             A
         ),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/ATTRIBUTION.md",
+            line: 27,
+            says: "names other, which is no upstream the manifest declares",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a file whose documentation states another origin than its lines",
         files: adopting!(
             FIRST_ATTRIBUTION.1,
@@ -1154,13 +1695,40 @@ pub(super) const BREAKERS: &[Case] = &[
             "//! Follows `up`: `src/b.rs`; the fix of up issue 5.\n"
         ),
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 23,
+                says: "names the test holds, which src/a.rs does not declare",
+            },
+            Expected {
+                path: "crates/atomos-a/ATTRIBUTION.md",
+                line: 29,
+                says: "says Old became A, which src/a.rs does not declare",
+            },
+            Expected {
+                path: "crates/atomos-a/src/a.rs",
+                line: 1,
+                says: "opens its documentation with \"Follows `up`: `src/b.rs`; the fix of up issue 5.\", not the origin crates/atomos-a/ATTRIBUTION.md's `## Files` derives: Follows",
+            },
+            Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "opens its documentation with \"Follows `up`: `src/a.rs`.\", not the origin crates/atomos-a/ATTRIBUTION.md's `## Files` derives: atomos's own.",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a file without documentation to state its origin",
         files: adopting!(FIRST_ATTRIBUTION.1, "mod a;\n", A),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/src/lib.rs",
+            line: 0,
+            says: "opens with no //! paragraph; the first is to say its origin, as crates/atomos-a/ATTRIBUTION.md's `## Files` derives it: atomos's own.",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a file cut from one another crate does not list",
         files: &[
             W_MANIFEST,
@@ -1191,5 +1759,10 @@ pub(super) const BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-v/ATTRIBUTION.md",
+            line: 33,
+            says: "cuts a file from smithay:src/wayland/socket.rs as listed by atomos-x, whose ATTRIBUTION.md lists no such line",
+        }]),
     },
 ];

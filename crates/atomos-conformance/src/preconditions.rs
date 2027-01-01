@@ -51,7 +51,7 @@ use atomos_tsv::list;
 use syn::visit::Visit;
 
 use crate::syntax::{self, place, within_crate};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's stable id (decision 0279, in flight), which CONTRIBUTING writes beside
 /// §3's sentence.
@@ -194,7 +194,9 @@ impl Holders<'_, '_> {
     /// `function`'s `Verifies:` ids held by it, and each line of them
     /// written inside the paragraph before it found.
     fn hold(&mut self, function: &syn::ItemFn) {
-        let (said, joined) = holds(&function.attrs);
+        let crate::trace::Trace {
+            ids: said, joined, ..
+        } = crate::trace::read(&function.attrs);
         for attribute in joined {
             let (line, column) = place(attribute.pound_token.span);
             self.found.push(finding(
@@ -269,51 +271,6 @@ impl<'ast> Visit<'ast> for Holders<'_, 'ast> {
         }
         syn::visit::visit_item_fn(self, function);
     }
-}
-
-/// The ids `attributes`' documentation says the item holds: each of its
-/// `Verifies:` lines, the ids after it separated by commas, up to the end
-/// of its first sentence -- `Verifies: REQ-CI-8. Technique: ...` holds
-/// REQ-CI-8 -- beside them, the attributes of the lines that follow a line
-/// of text rather than begin a paragraph. The quarantine's rule over the
-/// tests of security reads a test's trace by it too.
-pub(crate) fn holds(attributes: &[syn::Attribute]) -> (Vec<String>, Vec<&syn::Attribute>) {
-    let mut said = Vec::new();
-    let mut joined = Vec::new();
-    // Whether the next line begins a paragraph: the first does.
-    let mut begins = true;
-    for attribute in attributes {
-        let syn::Meta::NameValue(pair) = &attribute.meta else {
-            continue;
-        };
-        if !pair.path.is_ident("doc") {
-            continue;
-        }
-        let syn::Expr::Lit(syn::ExprLit {
-            lit: syn::Lit::Str(text),
-            ..
-        }) = &pair.value
-        else {
-            continue;
-        };
-        // Split, not lines: a blank `///` is one empty line, which ends a
-        // paragraph.
-        for line in text.value().split('\n') {
-            if let Some(ids) = line.trim().strip_prefix("Verifies:") {
-                let ids = ids.split_once(". ").map_or(ids, |(ids, _)| ids);
-                if !begins {
-                    joined.push(attribute);
-                }
-                said.extend(
-                    ids.split(',')
-                        .map(|each| each.trim().trim_end_matches('.').to_owned())
-                        .filter(|each| !each.is_empty()),
-                );
-            }
-            begins = line.trim().is_empty();
-        }
-    }
-    (said, joined)
 }
 
 /// What the rule reads of one crate.
@@ -564,17 +521,17 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}3",
-    holds: "every SAFETY comment names its crate's preconditions, each defined once and held by a \
+    statement: "every SAFETY comment names its crate's preconditions, each defined once and held by a \
             test of its crate that says Verifies: with its id",
+    verifies: &[],
     class: Class::TestRegistry,
     set: Set::Unsafe,
     reach: Reach::Tree,
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a trace line written into the summary's paragraph",
             files: &[(
                 "crates/atomos-a/src/raw.rs",
@@ -582,8 +539,13 @@ pub(crate) const RULE: Rule = Rule {
                  #[cfg(test)]\nmod tests {\n    /// A string ends.\n    /// Verifies: AB-1\n    #[test]\n    fn a_string_ends() {}\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw.rs",
+                line: 7,
+                says: "the Verifies: line of a_string_ends goes on the paragraph before it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a precondition no test holds",
             files: &[(
                 "crates/atomos-a/src/raw.rs",
@@ -592,8 +554,13 @@ pub(crate) const RULE: Rule = Rule {
                  #[cfg(test)]\nmod tests {\n    /// Verifies: AB-1\n    #[test]\n    fn a_string_ends() {}\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw.rs",
+                line: 2,
+                says: "no test of atomos-a that runs holds AB-2",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a SAFETY comment that names no precondition",
             files: &[
                 (
@@ -610,8 +577,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw/io.rs",
+                line: 2,
+                says: "this SAFETY comment names none of atomos-a's preconditions",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a SAFETY comment naming a precondition the crate does not define",
             files: &[
                 (
@@ -624,8 +596,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw.rs",
+                line: 2,
+                says: "this SAFETY comment names AB-7, which atomos-a's raw module defines nowhere",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a precondition another crate's test holds",
             files: &[
                 (
@@ -638,8 +615,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw.rs",
+                line: 1,
+                says: "no test of atomos-a that runs holds AB-1",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a precondition defined twice",
             files: &[
                 (
@@ -656,8 +638,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw/mod.rs",
+                line: 1,
+                says: "defines AB-1 a second time",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test holding a precondition of the crate's kind that is not defined",
             files: &[
                 (
@@ -670,8 +657,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/a.rs",
+                line: 0,
+                says: "a test holds AB-9, which atomos-a's raw module defines nowhere",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a precondition only a function that is no test says it holds",
             files: &[
                 (
@@ -684,8 +676,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw.rs",
+                line: 1,
+                says: "no test of atomos-a that runs holds AB-1",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a precondition only a function no entry of a harness runs holds",
             files: &[
                 (
@@ -701,8 +698,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw.rs",
+                line: 1,
+                says: "no test of atomos-a that runs holds AB-1: say `Verifies: AB-1` in the documentation of the #[test] that fails where it does not hold (\u{a7}3: every precondition",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a precondition only an ignored test holds",
             files: &[
                 (
@@ -715,8 +717,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/raw.rs",
+                line: 1,
+                says: "no test of atomos-a that runs holds AB-1",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of the unpinned for a precondition a running test holds",
             files: &[
                 (
@@ -735,8 +742,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/unpinned-preconditions.tsv",
+                line: 4,
+                says: "atomos-a's AB-1 is held by a test that runs: take its row out",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list of the unpinned whose header declares other columns",
             files: &[
                 (
@@ -753,8 +765,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/unpinned-preconditions.tsv",
+                line: 0,
+                says: "declares the columns `crate precondition why`, where its reader reads `crate id decision or question why`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of the unpinned naming no precondition",
             files: &[
                 (
@@ -774,17 +791,39 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/unpinned-preconditions.tsv",
+                    line: 5,
+                    says: "names no precondition a raw module defines: a row is <crate>, <id>, then the columns its header declares; take it out, or name one",
+                },
+                Expected {
+                    path: "ci/unpinned-preconditions.tsv",
+                    line: 3,
+                    says: "names no precondition a raw module defines",
+                },
+                Expected {
+                    path: "ci/unpinned-preconditions.tsv",
+                    line: 4,
+                    says: "names no precondition a raw module defines: a row is <crate>, <id>, then the columns its header declares; take it out, or name one",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of a crate with a raw module that is no Rust",
             files: &[
                 ("crates/atomos-a/src/raw.rs", "//! A module.\n"),
                 ("crates/atomos-a/src/lib.rs", "fn ("),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "every comment and precondition tied to a test",
             files: &[
@@ -852,7 +891,7 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]

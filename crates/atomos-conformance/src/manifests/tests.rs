@@ -237,7 +237,7 @@ fn a_manifest_that_is_no_toml_is_one_finding_of_section_five() {
         WORKSPACE_NAMES,
         crate::dependencies::RULE,
     ] {
-        let mut tree: Tree = rule.passers[0].tree();
+        let mut tree: Tree = rule.passers.all()[0].tree();
         tree.insert("crates/atomos-broken/Cargo.toml", "[package\n");
         let found = (rule.check)(&tree);
         assert_eq!(found, Vec::new(), "{}", rule.id);
@@ -264,10 +264,10 @@ fn a_root_manifest_that_is_no_toml_is_said_by_section_five_alone() {
     // names, say nothing. Oracle: each rule's first passing tree, the
     // root broken.
     for rule in [WORKSPACE_NAMES, crate::dependencies::RULE] {
-        let mut tree: Tree = rule.passers[0].tree();
+        let mut tree: Tree = rule.passers.all()[0].tree();
         tree.insert(ROOT, "[workspace\n");
         let found = (rule.check)(&tree);
-        assert_eq!(found, Vec::new(), "{}", rule.paragraph);
+        assert_eq!(found, Vec::new(), "{}", rule.id);
     }
 }
 
@@ -276,7 +276,7 @@ fn a_member_of_no_atomos_name_is_said_by_c_workspace_1_alone() {
     // One finding per cause: §5's table has no row for a name it
     // cannot carry; C-WORKSPACE-1 says the name. Oracle: the table's
     // passing tree with a member named outside atomos.
-    let mut tree: Tree = CRATE_TABLE.passers[0].tree();
+    let mut tree: Tree = CRATE_TABLE.passers.all()[0].tree();
     let root = String::from_utf8_lossy(tree.file(ROOT).expect("a root"))
         .replace("members = [", "members = [\"crates/other\", ");
     tree.insert(ROOT, root.as_bytes());
@@ -1710,7 +1710,7 @@ fn every_breaker_is_found_for_its_own_reason() {
     // its row, and its row's words are among what it is found for.
     let mut named = 0;
     for rule in &crate::of(crate::Set::Deps) {
-        for breaker in rule.breakers {
+        for breaker in rule.breakers.all() {
             // A breaker of no row finds no words, and fails here.
             let words = EXPECTED
                 .iter()

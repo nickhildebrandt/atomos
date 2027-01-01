@@ -22,7 +22,7 @@
 //! there alike. The directory the code belongs in must hold it: a tree
 //! where it holds nothing is a finding, never a pass (D8).
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-GENERATED-2";
@@ -43,9 +43,9 @@ const PLACES: &[&str] = &[CRATES];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "M22.74",
-    holds: "generated code is in crates/atomos-wayland-protocols/src/generated/ and \
+    statement: "generated code is in crates/atomos-wayland-protocols/src/generated/ and \
             crates/atomos-web-protocol/src/generated/ alone, and is there",
+    verifies: &["REQ-CI-54"],
     // Positive (decision 0279): the directories named for generated code
     // are matched to the one the decision names, and it is present. That
     // what it holds is its generator's output is the protocols' crate's
@@ -56,8 +56,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "generated code in another crate",
             files: &[
                 (
@@ -74,16 +74,33 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/generated/mod.rs",
+                line: 0,
+                says: "is generated code outside",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no generated code where it belongs",
             files: &[(
                 "crates/atomos-wayland-protocols/src/lib.rs",
                 "//! The protocols.\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-wayland-protocols/src/generated/",
+                    line: 0,
+                    says: "holds no file, and its code is generated into it: run cargo xtask build generated wayland",
+                },
+                Expected {
+                    path: "crates/atomos-web-protocol/src/generated/",
+                    line: 0,
+                    says: "holds no file, and its code is generated into it: run cargo xtask build generated web-protocol",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a src/generated/ deeper in a crate, the protocols' own too",
             files: &[
                 (
@@ -104,8 +121,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/tests/fixtures/src/generated/x.rs",
+                    line: 0,
+                    says: "is generated code outside",
+                },
+                Expected {
+                    path: "crates/atomos-wayland-protocols/tests/src/generated/x.rs",
+                    line: 0,
+                    says: "is generated code outside",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a symbolic link in another crate's src/generated/",
             files: &[
                 (
@@ -118,9 +147,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &["crates/atomos-a/src/generated/mod.rs"],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/generated/mod.rs",
+                line: 0,
+                says: "is generated code outside",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the protocols' generated code, and names like it elsewhere",
         files: &[
             (
@@ -148,7 +182,7 @@ pub(crate) const RULE: Rule = Rule {
             ("docs/src/generated/x.md", "# Elsewhere\n"),
         ],
         links: &["crates/atomos-wayland-protocols/src/generated/linked.rs"],
-    }],
+    }]),
 };
 
 /// What a generated file outside [`HELD`] is told.
@@ -263,10 +297,11 @@ mod tests {
                 vec![outside("crates/atomos-a/src/generated/mod.rs")],
             ),
         ];
-        assert_eq!(expected.len(), RULE.breakers.len());
+        assert_eq!(expected.len(), RULE.breakers.all().len());
         for (name, findings) in &expected {
             let breaker = RULE
                 .breakers
+                .all()
                 .iter()
                 .find(|breaker| breaker.name == *name)
                 .expect("a breaker of the name");

@@ -96,10 +96,7 @@ use syn::visit::Visit;
 use crate::lists::BUILT_SHARE;
 use crate::syntax::{self, is_production, is_rust, is_test};
 use crate::workspace::{self, Member, Workspace};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
-
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5 shipping";
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SHIPPING-1";
@@ -1233,14 +1230,14 @@ const CHOSEN_APP_CODE: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every program an image carries is carried with every program that serves a name \
+    statement: "every program an image carries is carried with every program that serves a name \
             within atomos's namespace or a standard's its code asks, or -- unless it is an app a \
             person chooses -- waits for it until a roadmap row not yet built while no image \
             carries it, a program only a test image's preview carries is waited for and never \
             needed, and no ordinary image's set holds it; a name atomos takes on is asked only \
             where a program serves it; and every name a program declares it serves is one its \
             code spells",
+    verifies: &[],
     // Positive (decision 0279): what each program's code asks matched to
     // what the programs serve and carry, and the declarations of serving
     // and waiting matched to the code, both ways.
@@ -1250,19 +1247,29 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a carried app whose model spells the name of a host no image carries",
             files: &[ROOT, APP, APP_CODE, MODEL, MODEL_CODE, HOST, HOST_CODE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "atomos-alpha, which an image carries, asks de.ts13.atomos.AlphaHost (crates/atomos-alpha-model/src/lib.rs:1), which atomos-alpha-host serves, and no image",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a carried program asking a service no image carries by its socket and by a \
                    name beneath another program's, in a byte string in a macro's tokens",
             files: &[ROOT, SERVICE, SERVICE_CODE, CLIENT, CLIENT_CODE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma, which an image carries, asks de.ts13.atomos.Beta (crates/atomos-gamma/src/main.rs:1), which atomos-beta serves, and no image carries atomos-beta:",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program waiting for a service an image carries",
             files: &[
                 ROOT,
@@ -1282,8 +1289,13 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-alpha-host, which an image carries: `needs` takes it along",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program waiting for a service its product does not ask",
             files: &[
                 ROOT,
@@ -1294,8 +1306,13 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-beta, whose names no code atomos-gamma builds spells",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program waiting for no program of atomos's",
             files: &[
                 ROOT,
@@ -1308,8 +1325,13 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-delta, no program of atomos's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program no image carries waiting for another",
             files: &[
                 ROOT,
@@ -1324,8 +1346,13 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-beta, and no image carries atomos-gamma either: `waits` is a carried program's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a name declared served that the program's code does not spell",
             files: &[
                 ROOT,
@@ -1338,8 +1365,13 @@ pub(crate) const RULE: Rule = Rule {
                 SERVICE_CODE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 0,
+                says: "atomos-beta declares that it serves de.ts13.atomos.Epsilon, which no code it builds spells: `serves` names what the program owns or listens as",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a declaration of a form the rule cannot read",
             files: &[
                 ROOT,
@@ -1352,8 +1384,35 @@ pub(crate) const RULE: Rule = Rule {
                 SERVICE_CODE,
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta declares `carried`, which is true or false, in [package.metadata.atomos]",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta declares `identifier`, which is a string, in [package.metadata.atomos]",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta declares `serves` \"Beta\", which is a name within atomos's namespace or a standard's, written whole, in [package.metadata.atomos]",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta declares `serves` 2, which is a name within atomos's namespace or a standard's, written whole, in [package.metadata.atomos]",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta declares `waits` atomos-alpha = 3, which is a roadmap row's id, in [package.metadata.atomos]",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a declaration whose lists are no lists",
             files: &[
                 ROOT,
@@ -1365,8 +1424,20 @@ pub(crate) const RULE: Rule = Rule {
                 SERVICE_CODE,
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta declares `serves`, which is strings, in [package.metadata.atomos]",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta declares `waits`, which is a table of programs' rows, in [package.metadata.atomos]",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a program's source that does not parse",
             files: &[
                 ROOT,
@@ -1374,8 +1445,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-gamma/src/main.rs", "fn main( {"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/src/main.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 10: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a carried app whose host an image carries but the app does not need",
             files: &[
                 ROOT,
@@ -1387,8 +1463,13 @@ pub(crate) const RULE: Rule = Rule {
                 HOST_CODE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "atomos-alpha, which the atomos Desktop root takes, asks de.ts13.atomos.AlphaHost (crates/atomos-alpha-model/src/lib.rs:1), which atomos-alpha-host serves, and",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two programs declaring one name served",
             files: &[
                 ROOT,
@@ -1402,8 +1483,13 @@ pub(crate) const RULE: Rule = Rule {
                 CLIENT_CODE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma declares that it serves de.ts13.atomos.Beta, which atomos-beta serves too: a name has one server",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a carried program asking, in plain byte and C strings, a name beneath a \
                    carried app's that a service no image carries serves",
             files: &[
@@ -1420,8 +1506,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma, which an image carries, asks de.ts13.atomos.Alpha.Beta.Get (crates/atomos-gamma/src/main.rs:2), which atomos-beta serves, and no image carries",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a carried program the Desktop root takes by `desktop` whose host an image \
                    carries but it does not need",
             files: &[
@@ -1439,8 +1530,13 @@ pub(crate) const RULE: Rule = Rule {
                 HOST_CODE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "atomos-alpha, which the atomos Desktop root takes, asks de.ts13.atomos.AlphaHost (crates/atomos-alpha-model/src/lib.rs:1), which atomos-alpha-host serves, and",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program waiting until what is no roadmap row's id",
             files: &[
                 ROOT,
@@ -1455,8 +1551,13 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-beta until soon, which is no roadmap row, written M<milestone>.<item>",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program waiting until a row the roadmap does not hold",
             files: &[
                 ROOT,
@@ -1471,8 +1572,13 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-beta until M22.99, which the roadmap does not hold: name the row whose work lays atomos-beta",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program waiting until a row built",
             files: &[
                 ROOT,
@@ -1487,8 +1593,13 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-beta until M22.12, which is built (95 %): take atomos-beta along by `needs`, or name the row whose work still lays it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program waiting until a row with no share done",
             files: &[
                 ROOT,
@@ -1503,13 +1614,23 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-beta until M22.13, whose Done column says no share: ?: give the row its share, a whole number of per cent",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program waiting until a row of a tree without its roadmap",
             files: &[ROOT, SERVICE, SERVICE_CODE, CLIENT_WAITING, CLIENT_CODE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma waits for atomos-beta until M22.72, and docs/planning/roadmap.md, which holds the row, is not there",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a carried program needing a service only a test image's preview carries, and \
                    asking it without waiting for it",
             files: &[
@@ -1526,8 +1647,20 @@ pub(crate) const RULE: Rule = Rule {
                 RECORD,
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-gamma/Cargo.toml",
+                    line: 0,
+                    says: "atomos-gamma needs atomos-beta, which only a test image's preview carries (decision 0338): the need would lay it in every image that carries atomos-gamma --",
+                },
+                Expected {
+                    path: "crates/atomos-gamma/Cargo.toml",
+                    line: 0,
+                    says: "atomos-gamma, which an image carries, asks de.ts13.atomos.Beta (crates/atomos-gamma/src/main.rs:1), which atomos-beta serves, and only a test image's preview",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a service only a test image's preview carries that the Desktop root takes, by \
                    a decision no record holds, until a row built",
             files: &[
@@ -1544,8 +1677,25 @@ pub(crate) const RULE: Rule = Rule {
                 RECORD,
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta is carried by a test image's preview alone (decision 0001), and the atomos Desktop root takes it: no ordinary image's set holds a preview",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta is carried by a test image's preview by decision 0001, which docs/decisions/ holds no record of",
+                },
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 0,
+                    says: "atomos-beta is carried by a test image's preview until M22.12, which is built (95 %): take atomos-beta along by `needs`, or name the row whose work still lays",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a preview of a form the rule cannot read",
             files: &[
                 ROOT,
@@ -1558,8 +1708,13 @@ pub(crate) const RULE: Rule = Rule {
                 SERVICE_CODE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 0,
+                says: "atomos-beta declares `preview`, which is a table of the `decision` that makes the preview and the roadmap row it lasts `until`, in [package.metadata.atomos]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a carried app a person chooses asking a portal's name, a standard's, that a \
                    service no image carries serves",
             files: &[
@@ -1574,8 +1729,13 @@ pub(crate) const RULE: Rule = Rule {
                 PORTAL_CODE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "atomos-alpha, which an image carries, asks org.freedesktop.portal.Desktop (crates/atomos-alpha/src/main.rs:1), which atomos-beta serves, and no image carries atomos-beta: take it into every image that carries atomos-alpha by `needs`, or carry no atomos-alpha (`carried = false`) until an image carries it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an app a person chooses waiting for the service it asks, which no image \
                    carries, until a row not built",
             files: &[
@@ -1592,21 +1752,36 @@ pub(crate) const RULE: Rule = Rule {
                 ROWS,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "atomos-alpha, an app the atomos Desktop root takes by its `set`, waits for atomos-beta: an app is carried with the programs whose names it asks or by no image (D-20261227-1526-22): take atomos-beta along by `needs`, or carry no atomos-alpha (`carried = false`) until an image carries atomos-beta",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a standard's namespace by itself declared served by a program whose code \
                    spells only names beneath it",
             files: &[ROOT, BARE, PORTAL_CODE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/Cargo.toml",
+                line: 0,
+                says: "atomos-beta declares that it serves org.freedesktop, which no code it builds spells: `serves` names what the program owns or listens as",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a carried program asking, in a string and in a macro's byte string, a name \
                    atomos takes on that no program serves",
             files: &[ROOT, CLIENT, ADOPTING_CODE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-gamma/Cargo.toml",
+                line: 0,
+                says: "atomos-gamma, which an image carries, asks org.freedesktop.FileManager1 (crates/atomos-gamma/src/main.rs:1), which no program of atomos's serves:",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a carried program asking a name atomos takes on, which a carried program \
                    declares served, and a name that only begins as it does",
@@ -1831,7 +2006,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -1840,7 +2015,7 @@ mod tests {
 
     /// What `rule` says of its breaker `case`, a line each, in order.
     fn said(rule: &Rule, case: usize) -> Vec<String> {
-        (rule.check)(&rule.breakers[case].tree())
+        (rule.check)(&rule.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -1861,7 +2036,7 @@ mod tests {
                  de.ts13.atomos.AlphaHost (crates/atomos-alpha-model/src/lib.rs:1), which \
                  atomos-alpha-host serves, and no image carries atomos-alpha-host: take it into \
                  every image that carries atomos-alpha by `needs`, or carry no atomos-alpha \
-                 (`carried = false`) until an image carries it (C-SHIPPING-1, \u{a7}5 shipping)"
+                 (`carried = false`) until an image carries it (C-SHIPPING-1)"
             ]
         );
         assert_eq!(
@@ -1871,7 +2046,7 @@ mod tests {
                  de.ts13.atomos.Beta (crates/atomos-gamma/src/main.rs:1), which atomos-beta \
                  serves, and no image carries atomos-beta: take it into every image that \
                  carries atomos-gamma by `needs`, or name in its `waits` the roadmap row that \
-                 lays it (C-SHIPPING-1, \u{a7}5 shipping)"
+                 lays it (C-SHIPPING-1)"
             ]
         );
     }
@@ -1883,7 +2058,7 @@ mod tests {
     #[test]
     fn a_declaration_that_is_not_so_is_refused_naming_its_program() {
         let messages = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .into_iter()
                 .map(|finding| finding.message)
                 .collect()
@@ -1968,7 +2143,7 @@ mod tests {
     #[test]
     fn the_longest_served_name_serves_and_a_desktop_program_is_held_as_an_app() {
         let messages = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .into_iter()
                 .map(|finding| finding.message)
                 .collect()
@@ -1999,7 +2174,7 @@ mod tests {
     #[test]
     fn a_wait_until_a_row_missing_built_or_unread_is_refused_naming_the_row() {
         let messages = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .into_iter()
                 .map(|finding| finding.message)
                 .collect()
@@ -2067,7 +2242,7 @@ mod tests {
     #[test]
     fn a_preview_needed_or_taken_by_the_desktop_root_is_refused_naming_both() {
         let messages = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .into_iter()
                 .map(|finding| finding.message)
                 .collect()
@@ -2266,7 +2441,7 @@ mod tests {
                  org.freedesktop.portal.Desktop (crates/atomos-alpha/src/message/portal.rs:3), \
                  which atomos-beta serves, and no image carries atomos-beta: take it into every \
                  image that carries atomos-alpha by `needs`, or name in its `waits` the roadmap \
-                 row that lays it (C-SHIPPING-1, \u{a7}5 shipping)"
+                 row that lays it (C-SHIPPING-1)"
             ]
         );
     }
@@ -2287,7 +2462,7 @@ mod tests {
                  org.freedesktop.portal.Desktop (crates/atomos-alpha/src/main.rs:1), which \
                  atomos-beta serves, and no image carries atomos-beta: take it into every image \
                  that carries atomos-alpha by `needs`, or carry no atomos-alpha (`carried = \
-                 false`) until an image carries it (C-SHIPPING-1, \u{a7}5 shipping)"
+                 false`) until an image carries it (C-SHIPPING-1)"
             ]
         );
         assert_eq!(
@@ -2297,7 +2472,7 @@ mod tests {
                  root takes by its `set`, waits for atomos-beta: an app is carried with the \
                  programs whose names it asks or by no image (D-20261227-1526-22): take \
                  atomos-beta along by `needs`, or carry no atomos-alpha (`carried = false`) \
-                 until an image carries atomos-beta (C-SHIPPING-1, \u{a7}5 shipping)"
+                 until an image carries atomos-beta (C-SHIPPING-1)"
             ]
         );
     }
@@ -2315,7 +2490,7 @@ mod tests {
                 "crates/atomos-gamma/Cargo.toml:0:0: atomos-gamma, which an image carries, asks \
                  org.freedesktop.FileManager1 (crates/atomos-gamma/src/main.rs:1), which no \
                  program of atomos's serves: org.freedesktop.FileManager1 is asked only once the \
-                 program that serves it declares it in `serves` (C-SHIPPING-1, \u{a7}5 shipping)"
+                 program that serves it declares it in `serves` (C-SHIPPING-1)"
             ]
         );
     }
@@ -2333,11 +2508,12 @@ mod tests {
             [
                 "crates/atomos-beta/Cargo.toml:0:0: atomos-beta declares that it serves \
                  org.freedesktop, which no code it builds spells: `serves` names what the \
-                 program owns or listens as (C-SHIPPING-1, \u{a7}5 shipping)"
+                 program owns or listens as (C-SHIPPING-1)"
             ]
         );
         assert!(
             RULE.passers
+                .all()
                 .last()
                 .is_some_and(|case| (RULE.check)(&case.tree()).is_empty()),
             "an app asking beneath org.freedesktop is not refused for the program serving it alone"

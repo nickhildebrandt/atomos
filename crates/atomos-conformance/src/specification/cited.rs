@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use super::{SOURCES, milestones, requirements, tables, text};
-use crate::{ChangeRule, Class, Day, Finding, LastTree, Pair};
+use crate::{Cases, ChangeRule, Class, Day, Expected, Finding, LastTree, Pair, PairBreaker};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-6";
@@ -605,13 +605,17 @@ macro_rules! whole {
 /// A breaker of the table: its name, what its finding says, and the rows
 /// after the head and the well-formed rows.
 macro_rules! breaker {
-    ($name:expr, $says:expr, $rows:expr) => {
-        Pair {
+    ($name:expr, $line:expr, $says:expr, $rows:expr) => {
+        PairBreaker {
             name: $name,
-            says: $says,
             base: &[],
             tree: &[ROADMAP, PAGE, inventory!(concat!(head!(), whole!(), $rows))],
             today: TODAY,
+            expects: Cases::of(&[Expected {
+                path: SOURCES,
+                line: $line,
+                says: $says,
+            }]),
         }
     };
 }
@@ -619,126 +623,154 @@ macro_rules! breaker {
 /// The rule.
 pub(crate) const RULE: ChangeRule = ChangeRule {
     id: ID,
-    paragraph: "\u{a7}7a.2",
-    holds: "the inventory of sources holds one table of cited standards in its form -- each \
+    statement: "the inventory of sources holds one table of cited standards in its form -- each \
             standard once, its edition a date, its state current, older and followed with why, or \
             replaced by a row not replaced itself and moved by a row of the roadmap's milestones, \
             its check a day at most one after the run's -- and no requirement in force cites a \
             standard the table says is replaced",
+    verifies: &[],
     class: Class::Positive,
     places: PLACES,
     compared: None,
     held: Some(held),
-    breakers: &[
-        Pair {
+    breakers: Cases::of(&[
+        PairBreaker {
             name: "an inventory without the section",
-            says: "has no \"## Cited standards\" section",
             base: &[],
             tree: &[(
                 "docs/specification/sources.md",
                 "# Sources\n\n| Source | Newest amendment | Status | Yields |\n| --- | --- | --- | --- |\n",
             )],
             today: TODAY,
+            expects: Cases::of(&[Expected {
+                path: SOURCES,
+                line: 0,
+                says: "has no \"## Cited standards\" section",
+            }]),
         },
-        Pair {
+        PairBreaker {
             name: "a section of no table",
-            says: "holds no table under",
             base: &[],
             tree: &[inventory!("The table is to come.\n")],
             today: TODAY,
+            expects: Cases::of(&[Expected {
+                path: SOURCES,
+                line: 9,
+                says: "holds no table under",
+            }]),
         },
-        Pair {
+        PairBreaker {
             name: "a table of other columns",
-            says: "heads the table of cited standards otherwise",
             base: &[],
             tree: &[inventory!(
                 "| Standard | Edition | Checked |\n| --- | --- | --- |\n| RFC 9000 | 2021 | 2026-12-30 |\n"
             )],
             today: TODAY,
+            expects: Cases::of(&[Expected {
+                path: SOURCES,
+                line: 11,
+                says: "heads the table of cited standards otherwise",
+            }]),
         },
-        Pair {
+        PairBreaker {
             name: "a table without its delimiter row",
-            says: "heads the table of cited standards otherwise",
             base: &[],
             tree: &[inventory!(
                 "| Standard | Edition | State | Checked |\n| RFC 9000 | 2021 | current | 2026-12-30 |\n"
             )],
             today: TODAY,
+            expects: Cases::of(&[Expected {
+                path: SOURCES,
+                line: 11,
+                says: "heads the table of cited standards otherwise",
+            }]),
         },
         breaker!(
             "a second table in the section",
+            21,
             "is a second table under",
             "\nAnd more:\n\n| Standard | Edition | State | Checked |\n| --- | --- | --- | --- |\n"
         ),
         breaker!(
             "a row of three cells",
+            18,
             "has 3 cells, not the table's four",
             "| RFC 9001 | 2021-05 | current |\n"
         ),
         breaker!(
             "a row of no standard",
+            18,
             "names no standard",
             "|  | 2021-05 | current | 2026-12-30 |\n"
         ),
         breaker!(
             "a standard given twice",
+            18,
             "RFC 9000 has a row on line",
             "| RFC 9000 | 2021-05 | current | 2026-12-30 |\n"
         ),
         breaker!(
             "an edition that is no date",
+            18,
             "'the second' is no edition",
             "| RFC 9001 | the second | current | 2026-12-30 |\n"
         ),
         breaker!(
             "an edition of a thirteenth month",
+            18,
             "'2021-13' is no edition",
             "| RFC 9001 | 2021-13 | current | 2026-12-30 |\n"
         ),
         breaker!(
             "a state of none of the three forms",
+            18,
             "'newest' is no state",
             "| RFC 9001 | 2021-05 | newest | 2026-12-30 |\n"
         ),
         breaker!(
             "an older edition followed without why",
+            18,
             "'older, followed:' is no state",
             "| RFC 9001 | 2021-05 | older, followed: | 2026-12-30 |\n"
         ),
         breaker!(
             "a replacement without the row that moves it",
+            18,
             "'replaced by RFC 9000' is no state",
             "| RFC 9001 | 2021-05 | replaced by RFC 9000 | 2026-12-30 |\n"
         ),
         breaker!(
             "a replacement by a standard the table has no row for",
+            18,
             "RFC 9002 is replaced by RFC 9999, which is no row of the table",
             "| RFC 9002 | 2021-05 | replaced by RFC 9999; moved by M4.13 | 2026-12-30 |\n"
         ),
         breaker!(
             "a replacement by a standard replaced itself",
+            18,
             "RFC 9002 is replaced by RFC 8446, which the table says is replaced itself",
             "| RFC 9002 | 2021-05 | replaced by RFC 8446; moved by M4.13 | 2026-12-30 |\n"
         ),
         breaker!(
             "a replacement moved by no row of the roadmap",
+            18,
             "RFC 9002 is moved by M9.99, which is no row of the roadmap's milestones",
             "| RFC 9002 | 2021-05 | replaced by RFC 9000; moved by M9.99 | 2026-12-30 |\n"
         ),
         breaker!(
             "a check on no day of the calendar",
+            18,
             "'2026-02-30' is no day of the calendar",
             "| RFC 9001 | 2021-05 | current | 2026-02-30 |\n"
         ),
         breaker!(
             "a check dated after tomorrow",
+            18,
             "RFC 9001 says it was checked on 2027-01-01, after the day of the run",
             "| RFC 9001 | 2021-05 | current | 2027-01-01 |\n"
         ),
-        Pair {
+        PairBreaker {
             name: "a requirement in force that cites a standard replaced",
-            says: "REQ-VAULT-1 cites RFC 9000, which the table of cited standards says RFC 9846 \
-                   replaced (M4.13 moves its citations)",
             base: &[],
             tree: &[
                 ROADMAP,
@@ -750,17 +782,22 @@ pub(crate) const RULE: ChangeRule = ChangeRule {
                 )),
             ],
             today: TODAY,
+            expects: Cases::of(&[Expected {
+                path: "docs/specification/vault.md",
+                line: 3,
+                says: "REQ-VAULT-1 cites RFC 9000, which the table of cited standards says RFC 9846 \
+                       replaced (M4.13 moves its citations)",
+            }]),
         },
-    ],
-    passers: &[Pair {
+    ]),
+    passers: Cases::of(&[Pair {
         name: "rows of each state, a check of tomorrow, a requirement in force citing a current \
                standard whose key begins with a replaced one's, and a superseded requirement \
                keeping a replaced one",
-        says: "",
         base: &[],
         tree: &[ROADMAP, PAGE, inventory!(concat!(head!(), whole!()))],
         today: TODAY,
-    }],
+    }]),
 };
 
 #[cfg(test)]

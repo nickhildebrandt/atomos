@@ -56,7 +56,9 @@ use std::fmt;
 use syn::visit::Visit;
 
 use crate::lists::questions::{is_question, questions};
-use crate::{Change, ChangeRule, Class, Compared, Finding, Reach, Reads, Rule, Set, Tree, syntax};
+use crate::{
+    Cases, Change, ChangeRule, Class, Compared, Finding, Reach, Reads, Rule, Set, Tree, syntax,
+};
 
 /// The id of the rule over the table's rows.
 const ROWS_ID: &str = "C-BUDGETS-1";
@@ -1020,12 +1022,12 @@ fn is_rule_id(text: &str) -> bool {
 /// The rule over the table's rows.
 pub(crate) const ROWS: Rule = Rule {
     id: ROWS_ID,
-    paragraph: "\u{a7}5d rule 45",
-    holds: "every budget is a row of ci/budgets.tsv in its form: a unit its class of rule 45 \
+    statement: "every budget is a row of ci/budgets.tsv in its form: a unit its class of rule 45 \
             admits -- no wall clock in a gate --, a bound of its class, a measurement record of \
             docs/measurements, an instrument and a breaker test that the crates hold, its id \
             once; and every scenario of the bench has one row of its processor time's shift and \
             one of its wall time's",
+    verifies: &[],
     // A table matched to the tree: each row's record, instrument and
     // breaker are the tree's own, and the bench's scenarios the table's.
     class: Class::Positive,
@@ -1034,19 +1036,19 @@ pub(crate) const ROWS: Rule = Rule {
     places: &[LIST, MEASUREMENTS, CRATES],
     reads: Reads::Rust,
     check: held_rows,
-    breakers: cases::ROWS_BREAKERS,
-    passers: cases::ROWS_PASSERS,
+    breakers: Cases::of(cases::ROWS_BREAKERS),
+    passers: Cases::of(cases::ROWS_PASSERS),
 };
 
 /// The rule over each commit of a change against the tree before it.
 pub(crate) const BASE: ChangeRule = ChangeRule {
     id: BASE_ID,
-    paragraph: "\u{a7}5d rule 45",
-    holds: "against the base, a budget's bound, unit or instrument loosens, its gate becomes a \
+    statement: "against the base, a budget's bound, unit or instrument loosens, its gate becomes a \
             measurement, or a shift is accepted for a release only with its justification -- for a \
             count the reason the change cites, for processor time the owner's grant settled on the \
             base, for wall time a measurement record the change brings -- and a gate's row goes \
             only once it is a measurement",
+    verifies: &[],
     class: Class::Budget,
     places: &[LIST, FORMER[0], FORMER[1], MEASUREMENTS, QUESTIONS],
     compared: Some(Compared {
@@ -1060,8 +1062,8 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
         grown: held_against_base,
     }),
     held: None,
-    breakers: cases::BASE_BREAKERS,
-    passers: cases::BASE_PASSERS,
+    breakers: Cases::of(cases::BASE_BREAKERS),
+    passers: Cases::of(cases::BASE_PASSERS),
 };
 
 /// The tables that held budgets before [`LIST`] took them over: the

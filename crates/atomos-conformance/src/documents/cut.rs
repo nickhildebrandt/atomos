@@ -22,7 +22,7 @@ use pulldown_cmark::HeadingLevel;
 use super::{missing, module, read};
 use crate::day::Day;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DOCS-7";
@@ -49,9 +49,9 @@ const SECTION: &str = "Cut to atomos";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}12e",
-    holds: "the page of every module that confines a daemon, and of Debian's own, says how it is cut \
+    statement: "the page of every module that confines a daemon, and of Debian's own, says how it is cut \
             to atomos: its sources, its measurement and the day it was checked",
+    verifies: &[],
     // The pages matched to the modules in scope.
     class: Class::Positive,
     set: Set::Docs,
@@ -59,8 +59,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[SOURCES, PAGES],
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a page without the section",
             files: &[
                 (
@@ -73,8 +73,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/modules/journal.md",
+                line: 0,
+                says: "has no \"## Cut to atomos\" section",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a section without a source, a measurement or a day, of a module that hardens",
             files: &[
                 (
@@ -89,22 +94,56 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/modules/ssh.md",
+                    line: 0,
+                    says: "says how it is cut to atomos and names no source",
+                },
+                Expected {
+                    path: "docs/modules/ssh.md",
+                    line: 0,
+                    says: "says how it is cut to atomos and links no measurement",
+                },
+                Expected {
+                    path: "docs/modules/ssh.md",
+                    line: 0,
+                    says: "says how it is cut to atomos and not when it was checked",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the modules and their pages moved",
             files: &[],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-modules/src/",
+                    line: 0,
+                    says: "is not there, and the cut-to-atomos check reads it",
+                },
+                Expected {
+                    path: "docs/modules/",
+                    line: 0,
+                    says: "is not there, and the cut-to-atomos check reads it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a module that is no Rust",
             files: &[
                 ("crates/atomos-modules/src/ssh.rs", "fn f( {"),
                 ("docs/modules/README.md", "# Modules\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/ssh.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a page cut to atomos, a module that does not harden, and one without its page",
         files: &[
             (
@@ -132,7 +171,7 @@ pub(crate) const RULE: Rule = Rule {
             ("docs/modules/locale.md", "## Summary\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// A page in scope, as the rule reads it: what it lacks, and the day it was
@@ -337,6 +376,7 @@ mod tests {
         // check's wording.
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| {
                 (RULE.check)(&case.tree())
@@ -375,7 +415,7 @@ mod tests {
     fn a_page_says_the_day_of_its_last_check_which_lapses_after_half_a_year() {
         // Boundary: 183 days is within the half year, the 184th past it;
         // the oracle is the legacy check's count.
-        let tree = RULE.passers[0].tree();
+        let tree = RULE.passers.all()[0].tree();
         let day = |text: &str| Day::written(text).expect("a day");
         let kiosk = Checked {
             page: "docs/modules/kiosk.md".to_owned(),
@@ -393,9 +433,9 @@ mod tests {
             "## Cut to atomos\n\n**Checked:** 2026-10-17\n",
         );
         assert_eq!(checked(&sourceless), Ok(vec![kiosk]));
-        assert_eq!(checked(&RULE.breakers[1].tree()), Ok(Vec::new()));
-        assert!(checked(&RULE.breakers[2].tree()).is_err());
-        assert!(checked(&RULE.breakers[3].tree()).is_err());
+        assert_eq!(checked(&RULE.breakers.all()[1].tree()), Ok(Vec::new()));
+        assert!(checked(&RULE.breakers.all()[2].tree()).is_err());
+        assert!(checked(&RULE.breakers.all()[3].tree()).is_err());
     }
 
     #[test]

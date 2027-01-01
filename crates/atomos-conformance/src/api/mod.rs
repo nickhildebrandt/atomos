@@ -37,15 +37,12 @@ use atomos_openapi::document::Document;
 use atomos_openapi::json::Pointer;
 
 use crate::markdown;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 pub(crate) use context::Context;
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-API-2";
-
-/// The rule's paragraph: Q-355's checks in CI, its lint.
-const PARAGRAPH: &str = "Q-355 lint";
 
 /// The standard's page.
 pub(crate) const STANDARD: &str = "docs/api/standard.md";
@@ -269,9 +266,9 @@ const EXAMPLE: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every OpenAPI document of the workspace keeps every rule of the API Standard whose check \
+    statement: "every OpenAPI document of the workspace keeps every rule of the API Standard whose check \
             is lint, and the lint holds exactly those rules",
+    verifies: &[],
     // The documents matched to the standard's rules, and the standard's
     // table matched to the lint's checks.
     class: Class::Positive,
@@ -282,16 +279,21 @@ pub(crate) const RULE: Rule = Rule {
     places: &[STANDARD, "crates/", "docs/api/"],
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a description that is no JSON",
             files: &[
                 PAGE,
                 ("crates/atomos-example/openapi.json", "{\"openapi\": "),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-example/openapi.json",
+                line: 1,
+                says: "API-010: the description is no I-JSON text",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a description with a webhook",
             files: &[
                 PAGE,
@@ -302,8 +304,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-example/openapi.json",
+                line: 0,
+                says: "API-829 at '/webhooks'",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a description of the profile that keeps no rule",
             files: &[
                 PAGE,
@@ -313,13 +320,65 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-013 at '/info/version': expected the API's version, MAJOR.MINOR.PATCH",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-013 at '/info/description': expected the API's description",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-013 at '/info/license': expected the API's licence",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-013 at '/info/contact/name': expected the project's name",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-013 at '/info/contact/url': expected the project's website",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-013 at '/info/contact/email': expected the project's one address",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-013 at '/info/x-api-id': expected a UUID given once",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-013 at '/info/x-audience': expected one of external-partner, component-internal",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-023 at '/components/securitySchemes': expected a scheme of type mutualTLS",
+                },
+                Expected {
+                    path: "crates/atomos-example/openapi.json",
+                    line: 0,
+                    says: "API-023 at '/security': expected a top-level security requiring a declared scheme",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the standard and its example, and a JSON file of another name",
         files: &[PAGE, EXAMPLE, ("crates/atomos-example/data.json", "{")],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

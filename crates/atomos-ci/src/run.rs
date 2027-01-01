@@ -394,7 +394,7 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Ran, std::io::Error
         // Each running job that ended, accounted for.
         for (index, job) in plan.jobs.iter().enumerate() {
             let slot = &mut slots[index];
-            let Some(done) = ended(&job.work, slot, ending.is_some(), setting.jobserver)? else {
+            let Some(done) = ended(job, slot, ending.is_some(), setting.jobserver)? else {
                 continue;
             };
             allotment.give(&job.need);
@@ -777,7 +777,7 @@ fn let_go(slot: &mut Slot, output: &Output) {
     }
 }
 
-/// How the job of `slot`, doing `work`, ended, where it has since the
+/// How `job`, of `slot`, ended, where it has since the
 /// last look: a test job's once the judging of its tests ended too, which
 /// starts as its program ends -- unless the run is `ending` -- and runs in
 /// what is left of its deadline, holding its token and its share of the
@@ -789,11 +789,12 @@ fn let_go(slot: &mut Slot, output: &Output) {
     reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
 )]
 fn ended(
-    work: &Work,
+    job: &Job,
     slot: &mut Slot,
     ending: bool,
     jobserver: &atomos_syscall_process::jobserver::Server,
 ) -> Result<Option<Done>, std::io::Error> {
+    let work = &job.work;
     let end = match &mut slot.running {
         None => None,
         Some(Supervised { started, .. }) => started.ended_at()?,
@@ -844,7 +845,7 @@ fn ended(
         // they skipped; cargo knows no skip.
         let skips =
             (work.is_own() || matches!(work, Work::Legacy { .. })).then_some(slot.skips.as_path());
-        let outcome = reasoned(outcome_of(exit, skips, asked), work, &slot.log);
+        let outcome = job.reasoned(outcome_of(exit, skips, asked), &slot.log);
         let judging = slot.judging.take().filter(|_| {
             !ending
                 && matches!(
@@ -984,23 +985,6 @@ fn outcome_of(exit: Exit, skips: Option<&Path>, asked: bool) -> Outcome {
         (Exit::Signal(signal), _) => Outcome::Failed(format!(
             "it was ended by signal {signal}, which the driver did not send"
         )),
-    }
-}
-
-/// `outcome`, and where a job of the driver's own failed, what it said
-/// last of why ([`crate::replay::job_s_last_words`]) -- that the summary
-/// names what failed, as the job said it (decision 0154).
-fn reasoned(outcome: Outcome, work: &Work, log: &Path) -> Outcome {
-    match outcome {
-        Outcome::Failed(how) if work.is_own() => {
-            let said = std::fs::read_to_string(log).unwrap_or_default();
-            let words = crate::replay::job_s_last_words(&said);
-            match words.strip_prefix("error: ").unwrap_or(&words) {
-                "" => Outcome::Failed(how),
-                why => Outcome::Failed(format!("{how}: {why}")),
-            }
-        }
-        other => other,
     }
 }
 
@@ -1421,6 +1405,7 @@ mod tests {
                 need,
                 why: String::new(),
                 handed: &[],
+                holds: &[],
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1555,6 +1540,7 @@ mod tests {
                 need: need_of(stage, Tier::Feature, &machine),
                 why: String::new(),
                 handed: &[],
+                holds: &[],
             };
             let mut slot = super::slots(
                 &crate::plan::Plan {
@@ -1660,6 +1646,19 @@ mod tests {
             .expect("looked")
             .is_none()
         );
+    }
+
+    /// A job of the lint stage doing `work` and holding `holds`.
+    fn doing(work: Work, holds: &'static [atomos_conformance::Held]) -> Job {
+        Job {
+            stage: crate::model::Stage::Lint,
+            name: "job",
+            work,
+            need: crate::plan::OWN,
+            why: "named".to_owned(),
+            handed: &[],
+            holds,
+        }
     }
 
     #[test]
@@ -1785,47 +1784,6 @@ mod tests {
         }
     }
 
-    // Requirement: a failed job of the driver's own is named in the summary
-    // by what it said of why, as a thread of the driver's was (decision
-    // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
-    // job's work (the driver's own, the shell script's), by its outcome,
-    // and by its log (a reason last, nothing). Oracle: the log's last line.
-    #[test]
-    fn a_failed_job_of_the_driver_s_own_is_said_with_its_own_reason() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let log = directory.path().join("lint-rules.log");
-        std::fs::write(
-            &log,
-            "  FAIL  a finding\nerror: 1 finding(s) of the repository's rules\n",
-        )
-        .expect("written");
-        let failed = || Outcome::Failed("it ended with status 1".to_owned());
-        let reasoned = Outcome::Failed(
-            "it ended with status 1: 1 finding(s) of the repository's rules".to_owned(),
-        );
-        assert_eq!(
-            super::reasoned(failed(), &Work::Rules(Set::Lint), &log),
-            reasoned
-        );
-        assert_eq!(super::reasoned(failed(), &Work::Replay, &log), reasoned);
-        // The shell script's stage says its own in its log, above.
-        let legacy = Work::Legacy {
-            arguments: Vec::new(),
-        };
-        assert_eq!(super::reasoned(failed(), &legacy, &log), failed());
-        // A log that says nothing, and an outcome that is no failure.
-        let silent = directory.path().join("silent.log");
-        std::fs::write(&silent, "").expect("written");
-        assert_eq!(
-            super::reasoned(failed(), &Work::Rules(Set::Lint), &silent),
-            failed()
-        );
-        assert_eq!(
-            super::reasoned(Outcome::Passed, &Work::Rules(Set::Lint), &log),
-            Outcome::Passed
-        );
-    }
-
     // Requirement: each job's processor time is kept beside its wall time
     // (CONTRIBUTING §5d rule 45, decision 0279 section 4): what its
     // program spent, read as the job is reaped. Technique: state transition
@@ -1884,9 +1842,14 @@ mod tests {
             Ok(true),
             "its program never ended within Timeout::Build"
         );
-        let done = ended(&Work::Rules(Set::Lint), &mut slot, false, &jobserver)
-            .expect("looked")
-            .expect("the job ended with its program");
+        let done = ended(
+            &doing(Work::Rules(Set::Lint), &[]),
+            &mut slot,
+            false,
+            &jobserver,
+        )
+        .expect("looked")
+        .expect("the job ended with its program");
         assert_eq!(done.outcome, Outcome::Passed);
         let spent = done.processor.expect("accounted");
         let (_, took) = done.ran.expect("it ran");
@@ -1945,9 +1908,14 @@ mod tests {
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
         };
-        let done = ended(&Work::Rules(Set::Lint), &mut slot, false, &jobserver)
-            .expect("looked")
-            .expect("it ended");
+        let done = ended(
+            &doing(Work::Rules(Set::Lint), &[]),
+            &mut slot,
+            false,
+            &jobserver,
+        )
+        .expect("looked")
+        .expect("it ended");
         let Outcome::Overran(overrun) = done.outcome else {
             panic!("not an overrun: {:?}", done.outcome);
         };
@@ -2013,7 +1981,7 @@ mod tests {
             arguments: Vec::new(),
         };
         assert!(
-            ended(&work, &mut slot, false, &jobserver)
+            ended(&doing(work.clone(), &[]), &mut slot, false, &jobserver)
                 .expect("looked")
                 .is_none(),
             "its judging runs"
@@ -2023,7 +1991,7 @@ mod tests {
             .expect("its judging")
             .started
             .after_its_end();
-        let done = ended(&work, &mut slot, false, &jobserver)
+        let done = ended(&doing(work, &[]), &mut slot, false, &jobserver)
             .expect("looked")
             .expect("its judging ended");
         // It wrote no judgement: the job failed, as a judging that fails.
@@ -2156,6 +2124,7 @@ mod tests {
             },
             why: String::new(),
             handed: &[],
+            holds: &[],
         }
     }
 
@@ -2381,6 +2350,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            holds: &[],
         };
         let slot = finished(Path::new("/run/flakes-rounds.log"));
         assert_eq!(
@@ -2426,6 +2396,7 @@ mod tests {
             need: crate::plan::OWN,
             why: String::new(),
             handed: &[],
+            holds: &[],
         };
         let slot = finished(Path::new("/run/a.log"));
         let deps = job(

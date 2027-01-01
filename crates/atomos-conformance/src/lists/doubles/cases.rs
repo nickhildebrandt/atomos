@@ -5,18 +5,15 @@
 //! set holds them, which it must pass. Every case is judged on
 //! 2026-12-30, the day the set was taken.
 
-use crate::Pair;
+use crate::{Cases, Expected, Pair, PairBreaker};
 
 /// The day every case is judged on.
 const TODAY: &str = "2026-12-30";
 
 /// The changes C-LISTS-4 must find.
-pub(super) const BREAKERS: &[Pair] = &[
-    Pair {
+pub(super) const BREAKERS: &[PairBreaker] = &[
+    PairBreaker {
         name: "a crate granted the doubles that is no key of the set",
-        says: "the crate y cites the grant of the doubles, Q-715, and is no double that stood on \
-               develop when the one-technology rule came: ci/doubles.tsv, the set of them taken \
-               at 791a8dd49cb, has no row of it",
         base: &[],
         tree: &[
             (
@@ -36,10 +33,14 @@ pub(super) const BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/dependencies.tsv",
+            line: 4,
+            says: "the crate y cites the grant of the doubles, Q-715, and is no double that stood on develop when the one-technology rule came: ci/doubles.tsv, the set of them",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a double of the owner table that is no key of the set",
-        says: "the type a::C cites the grant of the doubles, Q-715, and is no double that stood",
         base: &[],
         tree: &[
             (
@@ -59,11 +60,14 @@ pub(super) const BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/owners.tsv",
+            line: 4,
+            says: "the type a::C cites the grant of the doubles, Q-715, and is no double that stood on develop when the one-technology rule came: ci/doubles.tsv, the set of them",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a key of the set whose crate's row is gone",
-        says: "the crate z stands in the set, and ci/dependencies.tsv holds no row of it that \
-               cites Q-715: the set shrinks with its doubles",
         base: &[],
         tree: &[
             (
@@ -83,11 +87,14 @@ pub(super) const BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/doubles.tsv",
+            line: 4,
+            says: "the crate z stands in the set, and ci/dependencies.tsv holds no row of it that cites Q-715: the set shrinks with its doubles -- take its row out with the",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a key of the set whose row of the owner table cites the grant no longer",
-        says: "the type a::B stands in the set, and ci/owners.tsv holds no row of it that cites \
-               Q-715",
         base: &[],
         tree: &[
             (
@@ -106,11 +113,14 @@ pub(super) const BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/doubles.tsv",
+            line: 3,
+            says: "the type a::B stands in the set, and ci/owners.tsv holds no row of it that cites Q-715: the set shrinks with its doubles -- take its row out with the double's",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a double of the owner table granted a file beyond its ceiling",
-        says: "the type a::B grants crates/a/src/d.rs, beyond the owners its row of \
-               ci/doubles.tsv stood with at 791a8dd49cb",
         base: &[],
         tree: &[
             (
@@ -129,10 +139,14 @@ pub(super) const BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/owners.tsv",
+            line: 3,
+            says: "the type a::B grants crates/a/src/d.rs, beyond the owners its row of ci/doubles.tsv stood with at 791a8dd49cb: a double reaches no further than it stood (the",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a key written twice in the set",
-        says: "is a second row of the crate x: one row a double",
         base: &[],
         tree: &[
             (
@@ -152,11 +166,14 @@ pub(super) const BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/doubles.tsv",
+            line: 4,
+            says: "is a second row of the crate x: one row a double",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a key of a kind neither list holds",
-        says: "names the kind \"trait\", which is none of crate, a row of ci/dependencies.tsv, \
-               and method, type and macro, rows of ci/owners.tsv",
         base: &[],
         tree: &[(
             "ci/doubles.tsv",
@@ -166,11 +183,14 @@ pub(super) const BREAKERS: &[Pair] = &[
             ),
         )],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/doubles.tsv",
+            line: 3,
+            says: "names the kind \"trait\", which is none of crate, a row of ci/dependencies.tsv, and method, type and macro, rows of ci/owners.tsv",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a crate's key with a ceiling",
-        says: "gives the crate x `owners:`: ci/dependencies.tsv names no users of a crate, whose \
-               fence is its crate row of ci/owners.tsv",
         base: &[],
         tree: &[
             (
@@ -189,11 +209,14 @@ pub(super) const BREAKERS: &[Pair] = &[
             ),
         ],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/doubles.tsv",
+            line: 3,
+            says: "gives the crate x `owners:`: ci/dependencies.tsv names no users of a crate, whose fence is its crate row of ci/owners.tsv -- take the column off",
+        }]),
     },
-    Pair {
+    PairBreaker {
         name: "a set that declares other columns",
-        says: "declares the columns `kind item why`, where its reader reads `kind item [owners:] \
-               why`: the set is read by its own columns, as its header declares them",
         base: &[],
         tree: &[(
             "ci/doubles.tsv",
@@ -201,6 +224,11 @@ pub(super) const BREAKERS: &[Pair] = &[
              crate\tx\tuntil: 2027-03-26\trow: M0.8\tstood\n",
         )],
         today: TODAY,
+        expects: Cases::of(&[Expected {
+            path: "ci/doubles.tsv",
+            line: 0,
+            says: "declares the columns `kind item why`, where its reader reads `kind item [owners:] why`: the set is read by its own columns, as its header declares them",
+        }]),
     },
 ];
 
@@ -208,7 +236,6 @@ pub(super) const BREAKERS: &[Pair] = &[
 pub(super) const PASSERS: &[Pair] = &[
     Pair {
         name: "every double a key of the set, within its ceiling, and every key a double",
-        says: "",
         base: &[],
         tree: &[
             (
@@ -241,7 +268,6 @@ pub(super) const PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a double of the owner table whose owners shrank",
-        says: "",
         base: &[],
         tree: &[
             (
@@ -263,7 +289,6 @@ pub(super) const PASSERS: &[Pair] = &[
     },
     Pair {
         name: "a double whose day moved earlier",
-        says: "",
         base: &[],
         tree: &[
             (
@@ -285,7 +310,6 @@ pub(super) const PASSERS: &[Pair] = &[
     },
     Pair {
         name: "no double and no set",
-        says: "",
         base: &[],
         tree: &[(
             "ci/dependencies.tsv",

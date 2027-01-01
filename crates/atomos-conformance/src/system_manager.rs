@@ -30,7 +30,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_rust, is_test};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §3.
 const ID: &str = "C-MANAGER-1";
@@ -265,9 +265,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}3 the system's manager",
-    holds: "the system's manager is addressed by its well-known name, Instance::System, only in \
+    statement: "the system's manager is addressed by its well-known name, Instance::System, only in \
             the files that hold the system bus, listed",
+    verifies: &[],
     // A positive set (decision 0279): the files that name the variant are
     // among those the list names, which hold the system bus.
     class: Class::Positive,
@@ -280,16 +280,21 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the compositor's start addressed to the system's manager on the session bus",
             files: &[(
                 "crates/atomos-compositor/src/starting.rs",
                 "fn f() { manager::start_unit(manager::Instance::System, \"a.target\", m); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-compositor/src/starting.rs",
+                line: 1,
+                says: "addresses the system's manager by its well-known name, which on a person's session bus any program of hers may hold; the person's manager is Instance::User as",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the variant imported, every variant imported, the enum renamed",
             files: &[(
                 "crates/atomos-console/src/host.rs",
@@ -299,8 +304,30 @@ pub(crate) const RULE: Rule = Rule {
                  use atomos_systemd_client::manager::Instance::{User, System as S};\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-console/src/host.rs",
+                    line: 1,
+                    says: "addresses the system's manager by its well-known name, which on a person's session bus any program of hers may hold; the person's manager is Instance::User as",
+                },
+                Expected {
+                    path: "crates/atomos-console/src/host.rs",
+                    line: 2,
+                    says: "addresses the system's manager by its well-known name, which on a person's session bus any program of hers may hold; the person's manager is Instance::User as",
+                },
+                Expected {
+                    path: "crates/atomos-console/src/host.rs",
+                    line: 3,
+                    says: "addresses the system's manager by its well-known name, which on a person's session bus any program of hers may hold; the person's manager is Instance::User as",
+                },
+                Expected {
+                    path: "crates/atomos-console/src/host.rs",
+                    line: 4,
+                    says: "addresses the system's manager by its well-known name, which on a person's session bus any program of hers may hold; the person's manager is Instance::User as",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the variant in a macro's tokens and in a pattern",
             files: &[(
                 "crates/atomos-console-host/src/manager.rs",
@@ -308,14 +335,31 @@ pub(crate) const RULE: Rule = Rule {
                  if let Instance::System = to {}\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-console-host/src/manager.rs",
+                    line: 2,
+                    says: "addresses the system's manager by its well-known name, which on a person's session bus any program of hers may hold; the person's manager is Instance::User as",
+                },
+                Expected {
+                    path: "crates/atomos-console-host/src/manager.rs",
+                    line: 3,
+                    says: "addresses the system's manager by its well-known name, which on a person's session bus any program of hers may hold; the person's manager is Instance::User as",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f( {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 7: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the listed files, the client, the person's manager, and the variant in comments and \
                tests",
         files: &[
@@ -347,7 +391,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -374,7 +418,7 @@ mod tests {
     #[test]
     fn each_way_of_naming_the_system_s_manager_off_the_list_is_found_at_its_place() {
         assert_eq!(
-            found(RULE.breakers[1].files),
+            found(RULE.breakers.all()[1].files),
             [
                 "crates/atomos-console/src/host.rs:1:47",
                 "crates/atomos-console/src/host.rs:2:47",
@@ -383,7 +427,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            found(RULE.breakers[2].files),
+            found(RULE.breakers.all()[2].files),
             [
                 "crates/atomos-console-host/src/manager.rs:2:55",
                 "crates/atomos-console-host/src/manager.rs:3:22",
@@ -395,7 +439,7 @@ mod tests {
     /// the finding says where, what the file did and where the list is.
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
@@ -403,8 +447,7 @@ mod tests {
                  by its well-known name, which on a person's session bus any program of hers \
                  may hold; the person's manager is Instance::User as the anchoring names it, \
                  and Instance::System is for the files that hold the system bus, the list of \
-                 crates/atomos-conformance/src/system_manager.rs (C-MANAGER-1, \u{a7}3 the \
-                 system's manager)"
+                 crates/atomos-conformance/src/system_manager.rs (C-MANAGER-1)"
             ]
         );
     }

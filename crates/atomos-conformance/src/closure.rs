@@ -29,7 +29,9 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use crate::manifests::ROOT;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, workspace};
+use crate::{
+    Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree, workspace,
+};
 
 /// The rule's id (decision 0279, section 1).
 const ID: &str = "C-CRATES-5";
@@ -363,10 +365,10 @@ const DRIVER_TABLE: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§5 the driver's closure",
-    holds: "decision 0200's table has a row for every crate of the workspace a build of the CI's \
+    statement: "decision 0200's table has a row for every crate of the workspace a build of the CI's \
             driver links, from atomos-xtask through every crate between, and none beside, each \
             row's Links every package its crate's build links",
+    verifies: &[],
     // Positive (decision 0279): two enumerations of one closure, the
     // manifests' and the table's, held equal.
     class: Class::Positive,
@@ -375,8 +377,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a crate of the product reached through a leaf's build script",
             files: &[
                 ROOT_OF_FOUR,
@@ -391,8 +393,13 @@ pub(crate) const RULE: Rule = Rule {
                 DRIVER_TABLE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-leaf/Cargo.toml",
+                line: 0,
+                says: "atomos-leaf links atomos-product (atomos-xtask -> atomos-ci -> atomos-leaf -> atomos-product), which its row in decision 0200's table does not list: the driver",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate of crates.io the driver links beyond its row",
             files: &[
                 ROOT_OF_FOUR,
@@ -407,8 +414,13 @@ pub(crate) const RULE: Rule = Rule {
                 DRIVER_TABLE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-ci/Cargo.toml",
+                line: 0,
+                says: "atomos-ci links regex (atomos-xtask -> atomos-ci -> regex), which its row in decision 0200's table does not list: name it in the Links of atomos-ci's row",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a link a row lists that its crate does not make",
             files: &[
                 ROOT_OF_FOUR,
@@ -422,8 +434,13 @@ pub(crate) const RULE: Rule = Rule {
                 DRIVER_TABLE,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/0200-the-ci-in-rust.md",
+                line: 6,
+                says: "lists thiserror in the Links of atomos-ci (atomos-xtask -> atomos-ci), which no build of atomos-ci links: the table and the manifests are two halves of one",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of a crate the driver starts rather than links",
             files: &[
                 ROOT_OF_FOUR,
@@ -441,8 +458,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/0200-the-ci-in-rust.md",
+                line: 6,
+                says: "has a row for atomos-product, which no build of the CI's driver links: the table lists the driver's closure, nothing beside it; take the row out, and say in",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate the driver links that has no row",
             files: &[
                 ROOT_OF_FOUR,
@@ -458,8 +480,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/0200-the-ci-in-rust.md",
+                line: 1,
+                says: "has no row for atomos-leaf, which the CI's driver links (atomos-xtask -> atomos-ci -> atomos-leaf): write what it holds and every package it links",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the decision without its table",
             files: &[
                 ROOT_OF_FOUR,
@@ -470,24 +497,39 @@ pub(crate) const RULE: Rule = Rule {
                 (DECISION, "# The CI in Rust\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/0200-the-ci-in-rust.md",
+                line: 0,
+                says: "has no table headed `| Crate | Holds | Links |`, so nothing says which crates the CI's driver links",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the decision moved away",
             files: &[ROOT_OF_FOUR, XTASK, CI, LEAF, PRODUCT],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/0200-the-ci-in-rust.md",
+                line: 0,
+                says: "is not in the index, so nothing says which crates the CI's driver links",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the entry the table names gone from the workspace",
             files: &[ROOT_WITHOUT_ENTRY, CI, LEAF, PRODUCT, DRIVER_TABLE],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/decisions/0200-the-ci-in-rust.md",
+                line: 5,
+                says: "holds the CI's driver's closure from atomos-xtask, its one entry, and the workspace has no such member: without it nothing is held; name the driver's entry as",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a driver whose closure -- a leaf renamed by the workspace, a crate of crates.io \
                and a development dependency on the product aside -- is the table's",
         files: &[ROOT_OF_FOUR, XTASK, CI, LEAF, PRODUCT, DRIVER_TABLE],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -496,7 +538,7 @@ mod tests {
 
     /// The rule's findings over the breaker `case`, said.
     fn said(case: usize) -> Vec<String> {
-        (RULE.check)(&RULE.breakers[case].tree())
+        (RULE.check)(&RULE.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -521,7 +563,7 @@ mod tests {
                  decision 0200's table does not list: the driver links nothing of the product, \
                  so that it builds while the product does not (decisions 0059 and 0200); take \
                  the edge out, or, for a leaf, name it in the Links of atomos-leaf's row and \
-                 give it a row of its own (C-CRATES-5, §5 the driver's closure)"
+                 give it a row of its own (C-CRATES-5)"
             ]
         );
         assert_eq!(
@@ -529,7 +571,7 @@ mod tests {
             [
                 "crates/atomos-ci/Cargo.toml:0:0: atomos-ci links regex (atomos-xtask -> \
                  atomos-ci -> regex), which its row in decision 0200's table does not list: \
-                 name it in the Links of atomos-ci's row (C-CRATES-5, §5 the driver's closure)"
+                 name it in the Links of atomos-ci's row (C-CRATES-5)"
             ]
         );
         assert_eq!(
@@ -538,7 +580,7 @@ mod tests {
                 "docs/decisions/0200-the-ci-in-rust.md:6:0: lists thiserror in the Links of \
                  atomos-ci (atomos-xtask -> atomos-ci), which no build of atomos-ci links: the \
                  table and the manifests are two halves of one statement; change both \
-                 (C-CRATES-5, §5 the driver's closure)"
+                 (C-CRATES-5)"
             ]
         );
         assert_eq!(
@@ -547,7 +589,7 @@ mod tests {
                 "docs/decisions/0200-the-ci-in-rust.md:6:0: has a row for atomos-product, which \
                  no build of the CI's driver links: the table lists the driver's closure, \
                  nothing beside it; take the row out, and say in prose what starts \
-                 atomos-product rather than linking it (C-CRATES-5, §5 the driver's closure)"
+                 atomos-product rather than linking it (C-CRATES-5)"
             ]
         );
         assert_eq!(
@@ -555,22 +597,21 @@ mod tests {
             [
                 "docs/decisions/0200-the-ci-in-rust.md:1:0: has no row for atomos-leaf, which \
                  the CI's driver links (atomos-xtask -> atomos-ci -> atomos-leaf): write what it \
-                 holds and every package it links (C-CRATES-5, §5 the driver's closure)"
+                 holds and every package it links (C-CRATES-5)"
             ]
         );
         assert_eq!(
             said(5),
             [
                 "docs/decisions/0200-the-ci-in-rust.md:0:0: has no table headed `| Crate | Holds \
-                 | Links |`, so nothing says which crates the CI's driver links (C-CRATES-5, \
-                 §5 the driver's closure)"
+                 | Links |`, so nothing says which crates the CI's driver links (C-CRATES-5)"
             ]
         );
         assert_eq!(
             said(6),
             [
                 "docs/decisions/0200-the-ci-in-rust.md:0:0: is not in the index, so nothing says \
-                 which crates the CI's driver links (C-CRATES-5, §5 the driver's closure)"
+                 which crates the CI's driver links (C-CRATES-5)"
             ]
         );
         assert_eq!(
@@ -579,7 +620,7 @@ mod tests {
                 "docs/decisions/0200-the-ci-in-rust.md:5:0: holds the CI's driver's closure from \
                  atomos-xtask, its one entry, and the workspace has no such member: without it \
                  nothing is held; name the driver's entry as it is now in the table and in the \
-                 rule (C-CRATES-5, §5 the driver's closure)"
+                 rule (C-CRATES-5)"
             ]
         );
     }
@@ -593,10 +634,10 @@ mod tests {
     /// said.
     #[test]
     fn a_manifest_unread_calls_no_row_unlinked() {
-        let mut tree = RULE.passers[0].tree();
+        let mut tree = RULE.passers.all()[0].tree();
         tree.insert("crates/atomos-ci/Cargo.toml", "[package\n");
         assert_eq!((RULE.check)(&tree), []);
-        let mut tree = RULE.passers[0].tree();
+        let mut tree = RULE.passers.all()[0].tree();
         tree.insert("crates/atomos-xtask/Cargo.toml", "[package\n");
         assert_eq!((RULE.check)(&tree), []);
         // A workspace without the driver holds nothing to it.
@@ -604,7 +645,7 @@ mod tests {
         // Nor does one read whole without the entry whose decision, or
         // the decision's table, is gone too: a tree without the driver.
         let mut tree = crate::Tree::new();
-        for (path, text) in RULE.breakers[7].files {
+        for (path, text) in RULE.breakers.all()[7].files {
             if *path != super::DECISION {
                 tree.insert(*path, *text);
             }
@@ -629,7 +670,7 @@ mod tests {
                 "docs/decisions/0200-the-ci-in-rust.md:1:0: holds the CI's driver's closure from \
                  atomos-xtask, its one entry, and the workspace has no such member: without it \
                  nothing is held; name the driver's entry as it is now in the table and in the \
-                 rule (C-CRATES-5, §5 the driver's closure)"
+                 rule (C-CRATES-5)"
             ]
         );
     }
