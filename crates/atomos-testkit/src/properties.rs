@@ -183,11 +183,17 @@ pub fn with_cases(cases: u32) -> Config {
 
 /// [`with_cases`] for a test that runs its own `TestRunner` -- a model
 /// stepped through generated sequences -- rather than a `proptest!` block,
-/// which names its file to proptest itself: its failing cases kept beside
-/// `source`, its own file as `file!()` gives it.
+/// which names its file to proptest itself: its failing cases kept as a
+/// block's are, beside `source`, its own file as `file!()` gives it, or in
+/// the place the run names.
 #[must_use]
 pub fn with_cases_beside(cases: u32, source: &'static str) -> Config {
-    let mut configuration = with_cases(cases);
+    beside(cases, source, &|name| std::env::var(name).ok())
+}
+
+/// [`with_cases_beside`], the run's place as `variable` says it.
+fn beside(cases: u32, source: &'static str, variable: &dyn Fn(&str) -> Option<String>) -> Config {
+    let mut configuration = kept(Config::with_cases(cases), variable);
     configuration.source_file = Some(source);
     configuration
 }
@@ -372,17 +378,34 @@ mod tests {
         assert!(!directory.path().join("next").exists());
     }
 
-    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: partition (a model's own runner, the product's run and a breaker's). Oracle: specification.
+    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: partition (a model's own runner, the product's run and a breaker's). Oracle: specification. Escape: ESC-69.
     ///
-    /// A run of a test's own `TestRunner` keeps its failing cases beside
-    /// the file it names, as a `proptest!` block's are; a breaker's keeps
-    /// none; both run the count asked.
+    /// A run of a test's own `TestRunner` keeps its failing cases as a
+    /// `proptest!` block's are: beside the file it names, or in the place
+    /// the run names; a breaker's keeps none; both run the count asked.
     #[test]
-    fn a_runner_s_own_run_keeps_its_cases_beside_its_file_and_a_breaker_s_none() {
-        let beside = super::with_cases_beside(64, file!());
+    fn a_runner_s_own_run_keeps_its_cases_where_a_block_s_are_and_a_breaker_s_none() {
+        let beside = super::beside(64, file!(), &|_| None);
         assert!(kept_beside_the_test(&beside), "{beside:?}");
         assert_eq!(beside.source_file, Some(file!()));
         assert_eq!(beside.cases, 64);
+        let placed = super::beside(64, file!(), &|name| {
+            (name == KEPT).then(|| "/run/kept".to_owned())
+        });
+        assert!(
+            kept_as(
+                &placed,
+                &Persistence {
+                    kept: Some("/run/kept".into())
+                }
+            ),
+            "{placed:?}"
+        );
+        assert_eq!(unkept(placed), unkept(beside.clone()));
+        let this_run = Persistence::named(|name| std::env::var(name).ok());
+        let asked = super::with_cases_beside(64, file!());
+        assert!(kept_as(&asked, &this_run), "{asked:?}");
+        assert_eq!(unkept(asked), unkept(beside));
         let breaker = super::with_cases_unkept(64);
         assert!(breaker.failure_persistence.is_none(), "{breaker:?}");
         assert_eq!(breaker, unkept(Config::with_cases(64)));
