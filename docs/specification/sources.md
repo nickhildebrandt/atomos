@@ -2941,6 +2941,7 @@ another standard enters when a change next touches a place that cites it.
 | NIST SP 800-88 Rev. 2 | 2025-09 | current | 2026-12-30 |
 | OpenAPI 3.1 | 2025-09-19 | replaced by OpenAPI 3.2; moved by M3.370 | 2026-12-30 |
 | OpenAPI 3.2 | 2026-09-10 | current | 2026-12-30 |
+| PC Client Platform Reset Attack Mitigation 1.2 | 2025-11-18 | current | 2026-12-31 |
 | PC Client Platform TPM Profile 1.07 | 2026-03-23 | current | 2026-12-30 |
 | PFP 1.06 | 2023-12-04 | current | 2026-12-30 |
 | POSIX.1-2001 | 2001 | older, followed: the Wayland presentation-time protocol's own text names the edition that defined clock_gettime | 2026-12-30 |

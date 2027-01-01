@@ -166,6 +166,10 @@ pub enum Claim {
     /// again for a PCR measured meanwhile, and its time
     /// ([`crate::claims::opening`]).
     SealOpening,
+    /// How long this start's firmware took before the boot loader, beside
+    /// the Memory Overwrite Request as this start set it -- atomos-init's
+    /// `0x11` over the kernel's `0x01` ([`crate::claims::memory_overwrite`]).
+    MemoryOverwrite,
     /// How fast the kept storage writes a stream and reads it back from
     /// the medium ([`crate::claims::restore`]).
     RestoreRate,
@@ -186,7 +190,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 48] = [
+    pub const ALL: [Self; 49] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -230,6 +234,7 @@ impl Claim {
         Self::AppSearches,
         Self::Storm,
         Self::SealOpening,
+        Self::MemoryOverwrite,
         Self::RestoreRate,
         Self::UndrivenGraphics,
         Self::Dmabuf,
@@ -284,6 +289,7 @@ impl Claim {
             Self::AppSearches => crate::claims::app_searches::CLAIM,
             Self::Storm => crate::claims::storm::CLAIM,
             Self::SealOpening => crate::claims::opening::CLAIM,
+            Self::MemoryOverwrite => crate::claims::memory_overwrite::CLAIM,
             Self::RestoreRate => crate::claims::restore::CLAIM,
             Self::UndrivenGraphics => "undriven-graphics",
             Self::Dmabuf => crate::claims::dmabuf::CLAIM,
@@ -383,6 +389,7 @@ impl Claim {
             Self::AppSearches => &["frame-longest"],
             Self::Storm => &["start-longest"],
             Self::SealOpening => &["restarts"],
+            Self::MemoryOverwrite => &["firmware"],
             Self::RestoreRate => &["read-per-gibibyte"],
             Self::UndrivenGraphics => &["awake-functions"],
             Self::Dmabuf => &["shared-buffers"],

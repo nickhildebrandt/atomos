@@ -436,6 +436,15 @@ pub enum Check {
         /// The account's name.
         account: String,
     },
+    /// The firmware is asked to overwrite the machine's memory before its
+    /// next start, whatever ends this one: the TCG Memory Overwrite
+    /// Request's `ClearMemory` and `DisableAutoDetect` bits set (TCG PC
+    /// Client Platform Reset Attack Mitigation 1.2, section 4.1), as
+    /// atomos-init writes them at every start (decision 0250) -- read from
+    /// efivarfs by the test daemon itself (roadmap M4.332). A firmware that keeps no request
+    /// makes the claim its own question, `elsewhere`, naming the firmware:
+    /// it neither holds nor fails.
+    MemoryOverwriteRequested,
     /// A directory's contents match the tree it was declared to be copied
     /// from, with the dot-file answer that was given.
     ///

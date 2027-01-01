@@ -159,7 +159,7 @@ pub(crate) fn asking(
 ) -> impl Fn(&Claim, &Asking) -> Answer {
     move |claim, asking| {
         if alone && (the_clusters(claim) || waits_for_the_rejoin(claim, &after)) {
-            Answer::Elsewhere(THE_CLUSTER_AWAY)
+            Answer::elsewhere(THE_CLUSTER_AWAY)
         } else {
             ask(claim, asking)
         }
@@ -445,7 +445,7 @@ mod tests {
         let fresh = Asking::default();
         for (claim, clusters) in &claims {
             let expected = if *clusters {
-                Answer::Elsewhere(THE_CLUSTER_AWAY)
+                Answer::elsewhere(THE_CLUSTER_AWAY)
             } else {
                 held()
             };
@@ -522,7 +522,7 @@ mod tests {
         let fresh = Asking::default();
         for (claim, waits) in &claims {
             let expected = if *waits {
-                Answer::Elsewhere(THE_CLUSTER_AWAY)
+                Answer::elsewhere(THE_CLUSTER_AWAY)
             } else {
                 held()
             };

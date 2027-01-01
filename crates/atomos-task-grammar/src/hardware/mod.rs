@@ -144,7 +144,9 @@ pub static MACHINE_VERIFY: Command = Command {
                   mark /var/lib/atomos-hardware-harness/test-machine, and one that acts in \
                   the session first waits for 30 minutes without a person's input, on top \
                   of its time. seal-opening says how this start opened what the TPM \
-                  seals: ask it once after each start. restore-rate writes a scratch file of \
+                  seals: ask it once after each start. memory-overwrite says how long this \
+                  start's firmware took before the boot loader, beside the Memory Overwrite \
+                  Request: ask it once after each start. restore-rate writes a scratch file of \
                   /srv/work for --seconds, at most --samples MiB, and reads it back past the \
                   cache. undriven-graphics holds an NVIDIA card no driver takes asleep and \
                   cut from its power. dmabuf reads the Calculator as the person opened it, \
@@ -257,7 +259,7 @@ pub static MACHINE: Command = Command {
 };
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 45] = [
+pub const CLAIMS: [&str; 46] = [
     "suspend",
     "power",
     "thermal",
@@ -298,6 +300,7 @@ pub const CLAIMS: [&str; 45] = [
     "app-searches",
     "storm",
     "seal-opening",
+    "memory-overwrite",
     "restore-rate",
     "undriven-graphics",
     "dmabuf",
