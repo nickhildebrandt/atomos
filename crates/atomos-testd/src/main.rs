@@ -121,6 +121,7 @@ mod tls;
 mod tracked;
 mod transcript;
 mod translated;
+mod undumpable;
 mod units;
 mod unsynchronised;
 mod usurped;
@@ -648,6 +649,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // Threads held above a machine's base, up to a most, until stopped:
         // the attack of `exhaustion:thread_bomb` (decision 0152).
         Some("hold-threads") => threads::hold_threads(rest),
+        // A secret holder of the person's own, undumpable: who may trace a
+        // process, its namespace's condition (finding attack-r48-1).
+        Some("hold-undumpable") => undumpable::hold_undumpable(rest),
         // Memory no compressor shrinks, filled at memory's speed above a
         // machine's base, its own or a file's of a file system in memory:
         // the attack of `exhaustion:memory_bomb` and `memory_files`

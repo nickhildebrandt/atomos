@@ -181,7 +181,10 @@ given: the kernel names the peer by its pidfd, the process must be alive
 once judged, and no other process of the account can reach the greeter's
 (`kernel.yama.ptrace_scope=1`, as on every machine with a desktop
 session, Q-577: a process attaches only to what it started, PID 1 starts
-the greeter, and none of the account's holds `CAP_SYS_PTRACE`).
+the greeter in the machine's user namespace, and none of the account's
+holds `CAP_SYS_PTRACE` there --
+[a namespace of its own](../modules/hardening.md#who-may-trace-a-process)
+would give it that).
 No second greeter: the unit is one, and the system manager runs it once.
 
 The lock screen keeps the leader's check: its compositor connects and

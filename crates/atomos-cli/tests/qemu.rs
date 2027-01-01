@@ -89,11 +89,10 @@ mod desktop_session;
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
 mod desktop_places;
-// Who may trace a process: Yama's scope 1 with a desktop session, its
-// debugger tracing what it starts and no secret holder, and 2 without one
-// (Q-575, Q-577).
-#[path = "qemu/traced.rs"]
-mod traced;
+// A developer at a desktop session: who may trace a process, and her
+// workflows meeting no wall (Q-575, Q-577; M4.79).
+#[path = "qemu/developing.rs"]
+mod developing;
 
 // The project's SSH host certificates: a machine taken by its certificate,
 // re-keyed too, and refused foreign or revoked (decision 0268).

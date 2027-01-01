@@ -2060,6 +2060,29 @@ GTK's `Center` covers every app.
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md), amended 2026-12-24; M22.43; M22.312 | in force | security.confidentiality | critical | test: decision-table, fault-injection |
+- **R18.10 Isolation never stands in the way of use** (the owner's
+  isolation rule, 2026-12-20; CONTRIBUTING §12, "Isolation never stands in
+  the way of use"). Every applicable systemd restriction, the mandatory
+  access control where it makes sense, least privilege -- never at the
+  cost of use, and no prompt for an ordinary action; a refusal a person
+  meets explains itself and names the way forward. The classes and the
+  one owner of each class's confinement are R18.5's, the terminal's
+  freedom R18.4's. Every restriction is to name the case of the workflow
+  suite (roadmap M4.79) that proves it takes nothing a person uses; today
+  the suite proves the sum -- a developer's real programs run as the
+  person from a terminal of the session, on one boot, every wall they hit
+  counted and none expected; a refusal that counts nothing -- a chain's
+  policy, a rule without a counter -- fails its case by its missing output
+  alone, with no layer named -- beside the breakers that prove, each by its
+  own wall alone, that a program the person did not start, the Secret
+  Service and a holder executed in the machine's user namespace stay out of
+  reach of the person's debugger, and that `/dev/kvm` is the person's at the
+  seat by systemd's own `uaccess` tag; the registry of each restriction's
+  case, with its check, is roadmap M4.173.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | Q-575; Q-576; Q-577; M4.79 | in force; not met until M4.173 | interaction.operability | major | test: scenario, fault-injection |
 
 ## 19. Upstream, afterwards
 
@@ -4338,7 +4361,7 @@ cleared -- so that the target's later tests do not pay for it.
 | R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target, on the library plain tests in the test world; `Test::ignored`; reference pictures looked at, then three unblessed runs, on the library drawn by the shipped renderer and compared exactly; coverage by restructuring |
 | R16.1-R16.3 | §14 | start-up and memory budgets against upstream and absolute; what makes the first frame fast |
 | R17 | §5d rules 14, 15, 18 | the desktop's names: ids, domain, GType (the kit's `AtomosKit<Type>`), actions, style classes |
-| R18.1-R18.8 | §6, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared |
+| R18.1-R18.10 | §6, §12, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared; files handed to an app only by an action the image installed; isolation never in the way of use, proven by the workflow suite |
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations, on the library motion by `atomos-motion`'s values alone, by construction |
 | R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them; on the library, each kind made by the library |

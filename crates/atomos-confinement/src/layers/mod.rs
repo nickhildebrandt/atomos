@@ -25,7 +25,10 @@
 //! 3. [`forbid_privileges`]: `no_new_privs`, which Landlock and an
 //!    unprivileged seccomp filter require, and the process made
 //!    undumpable, so that no other process of its user can trace it or read
-//!    its memory -- what it decoded, a password it was handed.
+//!    its memory -- what it decoded, a password it was handed -- where it
+//!    was executed in the machine's user namespace, or in one root owns, as
+//!    the session's apps execute their helpers: in one of its user's own,
+//!    the user holds the capability the kernel asks of a tracer.
 //! 4. [`restrict_access`]: a Landlock domain that handles every right of
 //!    ABI 6 and grants none -- no file opened or made, no TCP port -- but
 //!    the rights a helper is granted beneath the descriptors it was

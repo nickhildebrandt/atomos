@@ -73,7 +73,12 @@
 //! program is executable and not readable by the person it runs as
 //! (`atomos_programs::Program::undumpable`), so that the kernel starts it
 //! undumpable and no other process of the person's reaches the lock's
-//! record it is handed at its start. Two claims hold it, for it takes
+//! record it is handed at its start. PID 1 executes it in the machine's
+//! user namespace; and the kernel keeps a program its person cannot read
+//! the machine's even where she starts it in a namespace of her own
+//! (`would_dump` in `fs/exec.c`), where she would hold the capability it
+//! asks of a tracer (`docs/modules/hardening.md`, "Who may trace a
+//! process"). Two claims hold it, for it takes
 //! both: the file's mode, whose breaker lays a readable copy over it, the
 //! compositor's program as it was laid before; and its owner, root, whose
 //! breaker lays a copy of the same mode another user owns -- who may read

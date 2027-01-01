@@ -22,10 +22,13 @@
 //! start; where a person runs programs from a terminal of a desktop session
 //! (Q-575), scope 1 lets a process trace what it started and nothing else,
 //! a program the person started in another terminal included, and every
-//! secret holder of the session is undumpable besides. The kernel's command
-//! line goes with it: under scope 1 a process's own tracer may write its
-//! breakpoints through `/proc/<pid>/mem` (`proc_mem.force_override=ptrace`),
-//! under scope 2 nobody (`never`) ([`PtraceScope::forced_writes`]).
+//! secret holder of the session is undumpable besides. Both hold of what
+//! runs in the machine's user namespace, or in one root owns: in one she
+//! made, a person holds `CAP_SYS_PTRACE` (`docs/modules/hardening.md`).
+//! The kernel's command line goes with it: under scope 1 a process's own
+//! tracer may write its breakpoints through `/proc/<pid>/mem`
+//! (`proc_mem.force_override=ptrace`), under scope 2 nobody (`never`)
+//! ([`PtraceScope::forced_writes`]).
 //!
 //! Every setting here is already claimed by the derived expectations, which is
 //! the order this project works in: the claim exists, and this is what makes

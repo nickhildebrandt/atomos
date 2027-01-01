@@ -12,8 +12,11 @@ GDB, or watch its system calls with strace.
 
 - A machine with the atomos Desktop, and you signed in to it. Only there
   may a program of yours trace another: on a machine without a desktop
-  session nothing of a person's traces anything, and a debugger started
-  there is refused.
+  session a debugger you start is refused. Inside a user namespace of your
+  own (`unshare --user --map-root-user`), where you hold every right within
+  it, strace traces what you start there, but GDB only runs the program: it
+  sets no breakpoint, as nobody may write into a program's code through
+  `/proc/<pid>/mem` on such a machine.
 - GDB and strace on the machine: its configuration lists them under
   `packages`, for example `packages: [gdb, strace]`, as Debian names
   them.
@@ -55,14 +58,21 @@ itself, so that no program of yours can read the memory of one it did not
 start, such as the store of your passwords -- and no program you started
 in another terminal is one GDB started.
 Becoming root to get around it is not a way either: only an administrator
-may.
+may. The one exception is a program you started inside a user namespace
+of your own (`unshare --user`): you hold every right within that
+namespace, so your debugger attaches to it from any terminal of yours
+([the hardening module](https://github.com/nickhildebrandt/atomos/blob/main/docs/modules/hardening.md#who-may-trace-a-process)
+says why).
 
 Start the program under the debugger instead, as the preceding section shows,
 and make the fault happen again there.
 
 The programs of your session that hold secrets -- the desktop itself, the
 clipboard history and the store of your passwords -- refuse every debugger,
-GDB started by you included.
+GDB started by you included. The machine starts each of them, outside any
+user namespace of yours; a program that guards itself the same way but
+that you start inside a namespace of your own does not refuse your
+debugger.
 
 ## Verify
 
@@ -76,7 +86,8 @@ Breakpoint 1, my_function () at my-program.c:12
 and `bt` prints the frames of the stopped program, the innermost first, as
 `#0`. Where GDB or strace instead says `Operation not permitted` of a
 program it started, the machine has no desktop session: no program of a
-person's traces another there.
+person's traces another there, outside a user namespace of their own, and
+inside one GDB stops at no breakpoint.
 
 ## Related
 

@@ -71,6 +71,13 @@ pub const APPARMOR_TYPES: std::ops::RangeInclusive<u32> = 1500..=1599;
 /// (`include/uapi/linux/audit.h`).
 pub const USER_AVC: u32 = 1107;
 
+/// The type of the record the kernel makes where a seccomp filter's
+/// answer to a system call is to be logged -- a process ended by its filter,
+/// or an answer the filter flagged to log: `AUDIT_SECCOMP`
+/// (`include/uapi/linux/audit.h`, `kernel/seccomp.c`'s `seccomp_log`). Its
+/// fields name the process and the call; no reader here reads them.
+pub const AUDIT_SECCOMP: u32 = 1326;
+
 /// `AppArmor`'s verdicts that refuse: `DENIED`, what was asked was refused;
 /// `KILLED`, refused, and the process ended too.
 pub const REFUSING: [&str; 2] = ["DENIED", "KILLED"];
