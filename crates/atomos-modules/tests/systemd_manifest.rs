@@ -15,8 +15,8 @@ use std::collections::BTreeSet;
 use atomos_modules::systemd::{Halted, Service};
 use atomos_program_manifest::{
     BASELINE, Capability, ClockAccess, Device, Directories, Exception, Failing, GroupAccess,
-    Helpers, Kind, Limits, Mounting, Network, Patience, ProgramManifest, Restart, Root, Stopped,
-    SystemCalls, User,
+    Helpers, Kind, Limits, Memory, Mounting, Network, PASSWORD_QUESTIONS, Patience,
+    ProgramManifest, Restart, Root, Shown, Stopped, SystemCalls, User,
 };
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -48,6 +48,7 @@ fn programs() -> Vec<ProgramManifest> {
             network: Network::Internet,
             netlink: true,
             credentials: vec![("secret".to_owned(), "/run/keyring/give".to_owned())],
+            limits: Limits::throttled(1 << 20, 4),
             ..ProgramManifest::new("thing", "A thing that reaches out")
         },
         ProgramManifest {
@@ -62,6 +63,7 @@ fn programs() -> Vec<ProgramManifest> {
                 ..Directories::default()
             },
             network: Network::Internet,
+            limits: Limits::throttled(1 << 20, 4),
             ..ProgramManifest::new("shipper", "A thing that ships")
         },
         ProgramManifest {
@@ -74,10 +76,7 @@ fn programs() -> Vec<ProgramManifest> {
             refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
             private_devices: true,
             start_patience: Some(Patience::APerson),
-            limits: Limits {
-                unswapped: true,
-                ..Limits::default()
-            },
+            limits: Limits::throttled(1 << 20, 4),
             imported_credentials: vec!["atomos.vault".to_owned()],
             ..ProgramManifest::new("keyring", "A thing that holds a key")
         },
@@ -119,7 +118,8 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         devices: vec![Device::Tunnel],
         capabilities: vec![Capability::BindPrivilegedPort],
         limits: Limits {
-            memory: Some("64M".to_owned()),
+            memory: Some(Memory::Throttled(64 << 20)),
+            tasks: Some(4),
             ..Limits::default()
         },
         imported_credentials: vec!["thing.key".to_owned()],
@@ -138,7 +138,7 @@ fn what_a_manifest_says_of_its_start_end_and_identity_reaches_its_unit() {
         "InaccessiblePaths=-/etc/other",
         "DeviceAllow=/dev/net/tun rw",
         "CapabilityBoundingSet=CAP_NET_BIND_SERVICE",
-        "MemoryMax=64M",
+        "MemoryHigh=64M",
         "ImportCredential=thing.key",
         // The default where the keyring gives nothing: the words systemd 257
         // takes, as it takes no empty one (Q-499).
@@ -157,7 +157,8 @@ fn a_program_of_atomos_s_own_is_started_where_its_table_says_it_lies() {
     // programs, never by a path of its own: the unit's command line begins
     // with the entry's path, and every argument after it as it was said.
     let program = ProgramManifest::new("atomos-time", "Keep the clock")
-        .program(&atomos_programs::TIME, &["synchronise", "100%"]);
+        .program(&atomos_programs::TIME, &["synchronise", "100%"])
+        .bounded(Limits::throttled(1 << 20, 4));
     assert_eq!(program.own, Some(&atomos_programs::TIME));
     assert_eq!(
         program.argv(),
@@ -188,6 +189,7 @@ fn a_service_whose_helpers_confine_themselves_is_allowed_the_calls_that_do_it() 
             start: vec!["/usr/lib/atomos/media".to_owned()],
             helpers,
             refused_calls: vec![SystemCalls::Privileged],
+            limits: Limits::throttled(1 << 20, 4),
             ..ProgramManifest::new("media", "A thing that starts confined helpers")
         }));
         unit.lines()
@@ -213,6 +215,7 @@ fn a_unit_that_says_what_the_shipped_systemd_does_not_know_is_refused() {
     // unit runs as though it held: refused as it is written, naming it.
     let mut service = Service::declared(ProgramManifest {
         start: vec!["/usr/bin/thing".to_owned()],
+        limits: Limits::throttled(1 << 20, 4),
         ..ProgramManifest::new("thing", "A thing that runs")
     });
     service.conditions = vec![("ConditionPathExist".to_owned(), "/etc/thing".to_owned())];
@@ -307,6 +310,7 @@ fn bytes(value: &str) -> u64 {
         "K" => 1 << 10,
         "M" => 1 << 20,
         "G" => 1 << 30,
+        "T" => 1 << 40,
         _ => panic!("{value} is no size this property writes"),
     };
     number.parse::<u64>().expect("a number") * factor
@@ -378,7 +382,13 @@ impl Exposure {
                 "DynamicUser" => exposure.user = 0,
                 "User" => exposure.user = if value == "root" { 2 } else { 1 },
                 "ReadWritePaths" => exposure.writable.extend(words()),
-                "MemoryMax" => exposure.memory = Some(bytes(value)),
+                // Its memory's bound, a throttle or an end: what it may hold
+                // before the kernel takes it back or ends it -- the larger,
+                // the end, where it says both.
+                "MemoryMax" | "MemoryHigh" => {
+                    let said = bytes(value);
+                    exposure.memory = Some(exposure.memory.map_or(said, |held| held.max(said)));
+                }
                 "TasksMax" => exposure.tasks = Some(value.parse().expect("a number")),
                 "TemporaryFileSystem" if value == "/run" => exposure.run = Run::Own,
                 _ if BASELINE.iter().any(|(said, _)| *said == directive) => {
@@ -547,8 +557,8 @@ fn installable() -> impl Strategy<Value = ProgramManifest> {
             select(vec![GroupAccess::None, GroupAccess::Read]),
             any::<bool>(),
             subsequence(vec!["/srv/a".to_owned(), "/srv/b".to_owned()], 0..=2),
-            proptest::option::of(select(vec!["64M", "128M", "1G"])),
-            proptest::option::of(select(vec![4_u32, 16, 64])),
+            select(vec![64_u64 << 20, 128 << 20, 1 << 30]),
+            select(vec![4_u32, 16, 64]),
             select(vec![ClockAccess::Closed, ClockAccess::Read]),
         ),
     )
@@ -579,9 +589,12 @@ fn installable() -> impl Strategy<Value = ProgramManifest> {
                         Mounting::Never
                     },
                     writable,
+                    // Every program that runs beyond its start is bounded
+                    // (decision 0411 item 8): its memory's throttle and its
+                    // tasks drawn.
                     limits: Limits {
-                        memory: memory.map(str::to_owned),
-                        tasks,
+                        memory: Some(Memory::Throttled(memory)),
+                        tasks: Some(tasks),
                         ..Limits::default()
                     },
                     ..ProgramManifest::new("thing", "A thing that runs")
@@ -629,14 +642,15 @@ fn narrowed(mut program: ProgramManifest, which: u8, pick: usize) -> ProgramMani
             program.writable.remove(pick % program.writable.len());
         }
         11 => {
-            let lower = ["32M", "64M"][pick % 2];
-            if program
-                .limits
-                .memory
-                .as_deref()
-                .is_none_or(|memory| bytes(lower) <= bytes(memory))
-            {
-                program.limits.memory = Some(lower.to_owned());
+            let lower = [32_u64 << 20, 64 << 20][pick % 2];
+            let held = match program.limits.memory {
+                Some(Memory::Throttled(most) | Memory::Ended { most, .. }) => Some(most),
+                Some(Memory::Persons | Memory::Delegated | Memory::Unthrottled { .. }) | None => {
+                    None
+                }
+            };
+            if held.is_none_or(|memory| lower <= memory) {
+                program.limits.memory = Some(Memory::Throttled(lower));
             }
             let tasks = program.limits.tasks.map_or(2, |tasks| tasks / 2);
             program.limits.tasks = Some(tasks.max(1));
@@ -667,6 +681,63 @@ proptest! {
         );
     }
 
+    /// Requirement: decision 0411 item 8 -- a unit handed a secret keeps it
+    /// from swap and from a core dump by construction, never by its
+    /// caller's word. Technique: property over any manifest the writer
+    /// takes, each way of holding a secret drawn -- a credential from
+    /// outside `/usr`, one imported, a program that declares it holds one,
+    /// a key file it reads, the keyring's socket shown it, the password
+    /// agents' questions shown it -- beside a credential the verified
+    /// `/usr` holds and a public key read, which are none. Oracle: `MemorySwapMax=0`,
+    /// `MemoryZSwapMax=0` and `LimitCORE=0` (systemd.resource-control(5),
+    /// systemd.exec(5)) in the unit exactly where the manifest holds a
+    /// secret.
+    #[test]
+    fn a_manifest_handed_a_secret_is_kept_from_swap_whoever_declares_it(
+        program in installable(),
+        way in 0_u8..8,
+    ) {
+        let shown = |path: &str| Some(vec![Shown::read(path)]);
+        let program = match way {
+            0 => ProgramManifest {
+                credentials: vec![("key".to_owned(), "/run/atomos-keyring/give".to_owned())],
+                ..program
+            },
+            1 => ProgramManifest {
+                imported_credentials: vec!["atomos.vault".to_owned()],
+                ..program
+            },
+            2 => program.program(&atomos_programs::KEYRING, &[]),
+            3 => ProgramManifest {
+                readable: vec!["/etc/atomos/time/nts.key".to_owned()],
+                ..program
+            },
+            4 => ProgramManifest {
+                own_run: shown("/run/atomos-keyring/keep"),
+                ..program
+            },
+            5 => ProgramManifest {
+                own_run: shown(PASSWORD_QUESTIONS),
+                ..program
+            },
+            6 => ProgramManifest {
+                readable: vec!["/etc/ssh/ssh_host_ed25519_key.pub".to_owned()],
+                ..program
+            },
+            _ => ProgramManifest {
+                credentials: vec![("rules".to_owned(), "/usr/share/atomos/rules".to_owned())],
+                ..program
+            },
+        };
+        let unit = unit_written_from(&program);
+        let unswapped = ["MemorySwapMax=0", "MemoryZSwapMax=0", "LimitCORE=0"]
+            .iter()
+            .filter(|line| unit.lines().any(|written| written == **line))
+            .count();
+        prop_assert_eq!(program.holds_a_secret(), way < 6, "{}", unit);
+        prop_assert_eq!(unswapped, if way < 6 { 3 } else { 0 }, "{}", unit);
+    }
+
     #[test]
     fn any_manifest_s_walls_are_its_unit_s_in_their_order(program in installable()) {
         let lines: Vec<String> = program.walls().lines();
@@ -680,8 +751,15 @@ fn the_measure_sees_each_widening_as_wider() {
     // The measure itself, held to a case for each of its parts where one
     // side is plainly wider: without it, a measure that saw nothing would
     // let every case of the property pass.
+    // Bounded at the widest a unit says, as every program that runs beyond
+    // its start is bounded (decision 0411 item 8).
     let nothing = ProgramManifest {
         start: vec!["/usr/lib/atomos/thing".to_owned()],
+        limits: Limits {
+            memory: Some(Memory::Throttled(1 << 40)),
+            tasks: Some(1 << 20),
+            ..Limits::default()
+        },
         ..ProgramManifest::new("thing", "A thing that runs")
     };
     let narrow = Exposure::of(&unit_written_from(&nothing));
@@ -734,7 +812,7 @@ fn the_measure_sees_each_widening_as_wider() {
     let ceiling = |memory: &str, tasks| {
         Exposure::of(&unit_written_from(&ProgramManifest {
             limits: Limits {
-                memory: Some(memory.to_owned()),
+                memory: Some(Memory::Throttled(bytes(memory))),
                 tasks: Some(tasks),
                 ..Limits::default()
             },
@@ -755,6 +833,7 @@ fn the_measure_reads_a_wall_left_unsaid_as_the_widest() {
     // dropped the line would pass for a narrower one.
     let said = unit_written_from(&ProgramManifest {
         start: vec!["/usr/lib/atomos/thing".to_owned()],
+        limits: Limits::throttled(1 << 20, 4),
         ..ProgramManifest::new("thing", "A thing that runs")
     });
     for directive in [

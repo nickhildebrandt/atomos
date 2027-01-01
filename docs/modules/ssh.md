@@ -237,6 +237,41 @@ key and what `sshd` starts after, and the keygen's is confined; none confines
 confine every session too. Every drop-in is written by
 [`systemd-unit`](systemd-unit.md), which renders all unit text (§5a).
 
+**`sshd` is bounded where it is placed** ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)
+item 8): the drop-in that places `ssh.service` in the agent's layer,
+`40-atomos-layer.conf`, says why, then `TasksMax=243` and `MemoryHigh=160M`.
+A bound is no confinement: it is of the unit's own control group, which a
+login leaves -- `pam_systemd`, in every image's sessions (`UsePAM yes`),
+moves the login's processes into its session's scope ([measurement
+0398](../measurements/0398-the-session-s-programs-nobody-ordered.md)) -- so
+what the unit holds is `sshd` before anybody logs in, which a flood of
+connections makes grow. Its tasks: the listener; two processes for each
+connection that has not logged in, the monitor `sshd-session` and
+`sshd-auth`, which reads the client; 60 such at most, the last of
+`MaxStartups 10:30:60`, from which on `sshd` refuses every new one; as many
+again after a restart, as Debian's unit leaves the old listener's
+connections beside the new one's until their grace ends
+(`KillMode=process`); and the two of a reload, `sshd -t` and the `kill`: 1 +
+2 × 2 × 60 + 2. Its memory: the listener's 7,668 kB ([measurement
+0037](../measurements/0037-ssh.md)) and about 2 MiB of each connection's own
+-- two processes' heaps, stacks, page tables and the libraries' data they
+relocate, which no record has read yet --, with a quarter to spare in whole
+mebibytes (`atomos_program_manifest::spared`). Throttled, never ended:
+`sshd` itself bounds what a client makes it hold, and systemd stops a whole
+unit once the kernel ends one of its processes for its memory
+(`OOMPolicy=stop`), which would take the listener -- the administrators'
+way in -- with the flood. The claim `memory:within-bounds` reads the unit's
+peaks against both on every run; `the_server_s_bounds_count_what_its_policy_lets_it_hold`
+holds the two numbers to the policy's `MaxStartups` and `UsePAM`.
+The same drop-in keeps its memory where the keys of every session pass
+through it, as a unit that holds a secret does (`systemd::Given::Handed`,
+decision 0411 item 8): `MemorySwapMax=0`, `MemoryZSwapMax=0` and
+`LimitCORE=0` -- the last inherited by what a login starts, so that nothing
+of a session dumps a core either; the keygen's hardening drop-in says the
+same three, as it makes the host key and, where the vault keeps it, hands it
+to the keyring's socket.
+
 ## Guesses, records and a neighbour's silent connections
 
 What the main part's limits on a connection that has not logged in hold,
@@ -882,7 +917,10 @@ holds the key all the same (below: what it does not buy).
   is told; the unit counts as started once both have run.
 - Its sandbox is the baseline and a network namespace of its own, `AF_UNIX`
   its one family, no capability, a `/dev` of the pseudo devices alone,
-  `MemoryMax=64M`, `TasksMax=8`. `systemd-analyze security` scores it 0.8.
+  `MemoryHigh=6M` -- its measured peak with a quarter to spare
+  ([measurement 0570](../measurements/0570-each-long-running-unit-s-peak-and-its-bound.md)),
+  throttled above it, never ended for it --,
+  `TasksMax=8`. `systemd-analyze security` scores it 0.8.
 - None of its memory is swapped out: `MemorySwapMax=0` and
   `MemoryZSwapMax=0`. `ssh-agent` locks no page in memory itself, and a
   page swapped out would leave the key on the swap device -- every image's

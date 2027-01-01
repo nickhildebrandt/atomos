@@ -202,7 +202,7 @@ pub static LISTEN: Command = Command {
         Operand::new(
             Argument::new("PORT", Kind::Text).read_as::<Listened>(),
             Arity::Any,
-            "a port, tcp/NUMBER or udp/NUMBER",
+            "a port, tcp/NUMBER or udp/NUMBER, or a held echo's, held/NUMBER",
         ),
     ],
     exits: &EXITS,

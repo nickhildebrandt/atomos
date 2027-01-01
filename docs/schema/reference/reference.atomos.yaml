@@ -360,6 +360,10 @@ services:
     # The other services of the project's it requires: started after each,
     # not where one fails to start. Default: none.
     requires: [readings]
+    # The memory it needs at most: its unit is throttled above it, never
+    # ended for it, and runs as many tasks as an eighth of it holds processes.
+    # At least 16MiB. Default: 256MiB.
+    memory_needed: 512MiB
   - name: readings
     # A program the image has -- coreutils' dd -- copying what the sensor
     # sends on its serial line into what the service keeps, its own

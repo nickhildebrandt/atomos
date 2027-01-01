@@ -32,6 +32,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(devices(service));
         out.extend(groups(service));
         out.extend(requires(service));
+        out.push(memory(service));
         out.extend(reachability(config, service));
     }
     out.extend(device_rules(config));
@@ -280,6 +281,38 @@ fn requires(service: &Service) -> Vec<Expectation> {
             },
         })
         .collect()
+}
+
+/// Its bounds, as systemd holds its unit to them: throttled above the
+/// memory it says it needs -- or the default where it says none -- and as
+/// many tasks as an eighth of it holds processes of
+/// `atomos_layer_memory::PROCESS_COST` each (`schema::services::bounds`,
+/// decision 0411 item 8).
+fn memory(service: &Service) -> Expectation {
+    let unit = service.unit();
+    let (high, tasks) = service.bounds();
+    Expectation {
+        breaker: dropped_in(&unit, Section::Service, "MemoryHigh=infinity\n"),
+        id: format!("services:memory/{}", service.name.value),
+        level: Level::Two,
+        origin: service.memory_needed.as_ref().map_or_else(
+            || Origin::defaulted("services.memory_needed"),
+            |memory| Origin::placed("services.memory_needed", memory),
+        ),
+        // Each property asked alone: systemd says several in an order of
+        // its own, not the one asked in.
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "[ \"$(systemctl show --property=MemoryHigh --value {unit})\" = {high} ] && [ \
+                     \"$(systemctl show --property=TasksMax --value {unit})\" = {tasks} ]",
+                    unit = quoted(&unit),
+                ),
+            ],
+        },
+    }
 }
 
 /// Each path it reads, among what its unit reads: the path systemd waits for,

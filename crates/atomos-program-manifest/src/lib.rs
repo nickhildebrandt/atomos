@@ -26,7 +26,7 @@
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`BluetoothAccess`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
-//! | Resources | [`Limits`] |
+//! | Resources | [`Limits`], [`Memory`], [`spared`]; whether it holds a secret, [`ProgramManifest::holds_a_secret`]; and the refusal of a long-running program without its bounds, [`ProgramManifest::unbounded`] |
 //! | The baseline | [`BASELINE`], [`OPENS_BENEATH`], [`Realtime`], [`REALTIME_LIMITED_BECAUSE`] |
 //! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`], held by it as [`Enforcement`] says |
 //! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
@@ -64,10 +64,11 @@ pub use lifecycle::{
     Succeeding,
 };
 pub use paths::{
-    Alone, BUS_DIRECTORY, DevSeen, Directories, GroupAccess, JOURNAL_CONTROL, NOTIFY_SOCKET,
-    PASSWORD_QUESTIONS, PCR_EXTENSION, PCR_POLICY, Preserved, SESSION_RECORDS, Shown,
+    Alone, BUS_DIRECTORY, DevSeen, Directories, GroupAccess, JOURNAL_CONTROL, KEYRING_RUN,
+    NOTIFY_SOCKET, PASSWORD_QUESTIONS, PCR_EXTENSION, PCR_POLICY, Preserved, SESSION_RECORDS,
+    Shown, is_a_key_file, reaches_a_secret,
 };
-pub use resources::Limits;
+pub use resources::{Limits, Memory, spared};
 pub use session::{
     COMPOSITOR_OWN, COMPOSITOR_TOLD, COMPOSITOR_UNSET, DECODER_RANKS, HANDED_BACK,
     MESA_ENVIRONMENT, PERSON_UMASK, PersonBus, PersonsOwn, RUNTIME_DIRECTORY, SCHEMA_DIRECTORY,
@@ -81,6 +82,16 @@ pub use walls::{
     ClockAccess, Departure, Device, Exception, Mounting, Network, RUNS, Runs, SystemCalls, borne,
     run_by,
 };
+
+/// Whether `program`, of atomos's own, holds a secret by what it is: as
+/// its crate declares it ([`Program::holds_secrets`]). The one answer a
+/// system unit's [`ProgramManifest::holds_a_secret`] and a person's unit
+/// both take, so that what keeps a program's memory from swap is decided
+/// once.
+#[must_use]
+pub const fn runs_a_secret_holder(program: &Program) -> bool {
+    program.holds_secrets
+}
 
 /// Whether a program starts helpers that confine themselves (decision
 /// 0139): each lays a Landlock domain and a seccomp filter of its own
@@ -523,6 +534,132 @@ impl ProgramManifest {
         })
     }
 
+    /// Whether its memory holds a secret, so that none of it may leave it
+    /// -- neither for a swap device nor the kernel's compressed cache of
+    /// one (`MemorySwapMax=0`, `MemoryZSwapMax=0`), nor as a core dump
+    /// (`LimitCORE=0`), each of which would leave the secret on a device
+    /// root reads (decision 0411 item 8). Decided here alone, from what it
+    /// is handed and what it runs, never by its caller:
+    ///
+    /// - a credential its manager reads into it from anywhere but the
+    ///   verified `/usr`, whose files every reader of the image reads: the
+    ///   keyring's answer or a key (decision 0033);
+    /// - a credential imported from what the machine was handed at boot --
+    ///   a hypervisor's passphrase;
+    /// - the password agents' directory shown it ([`PASSWORD_QUESTIONS`]),
+    ///   where a question is asked or answered: a person's passphrase
+    ///   passes through what asks it and what answers it alike;
+    /// - a key file it may read or is handed, by any road -- among what it
+    ///   reads, the files its manager opens for it, what of `/run` it is
+    ///   shown, a credential's source --: a path [`is_a_key_file`] says is
+    ///   one;
+    /// - the keyring's sockets reached ([`KEYRING_RUN`]): what it asks the
+    ///   keyring and is answered passes through its memory -- this and the
+    ///   key file the one rule of a path, [`reaches_a_secret`], which a
+    ///   package's daemon a module confines is decided by too;
+    /// - a program of atomos's own it runs that declares it holds a secret
+    ///   ([`runs_a_secret_holder`]): the keyring, which holds every key of
+    ///   the vault.
+    #[must_use]
+    pub fn holds_a_secret(&self) -> bool {
+        let handed = self
+            .credentials
+            .iter()
+            .any(|(_, source)| !source.starts_with("/usr/"))
+            || !self.imported_credentials.is_empty();
+        let shown = self
+            .own_run
+            .iter()
+            .flatten()
+            .map(|shown| shown.path.as_str());
+        let asked = shown
+            .clone()
+            .any(|path| path.trim_end_matches('/') == PASSWORD_QUESTIONS);
+        let mut reached = self
+            .readable
+            .iter()
+            .chain(&self.writable)
+            .map(String::as_str)
+            .chain(self.open_files.iter().map(|(_, path)| path.as_str()))
+            .chain(self.credentials.iter().map(|(_, source)| source.as_str()))
+            .chain(shown);
+        let keyed = reached.any(reaches_a_secret);
+        let declared = self.programs_run().any(|path| {
+            atomos_programs::PROGRAMS
+                .iter()
+                .any(|program| program.path == path && runs_a_secret_holder(program))
+        });
+        handed || asked || keyed || declared
+    }
+
+    /// Why its unit cannot be written for want of its bounds, if it cannot
+    /// (decision 0411 item 8): a program that runs beyond its start
+    /// ([`Kind::runs_beyond_its_start`]) has a bound of its tasks, which is
+    /// cheap and safe, and one of its memory ([`Memory`]) -- the one its
+    /// own need sizes, or its account's or the workload's where it is
+    /// theirs, and only there -- the workload's tasks as well for a unit
+    /// that divides its group among what the operator runs in it, whose
+    /// case says `TasksMax=infinity` with its reason. Nothing for one whose
+    /// start is its run, nor for one bounded so.
+    #[must_use]
+    pub fn unbounded(&self) -> Option<String> {
+        if !self.kind.runs_beyond_its_start() {
+            return None;
+        }
+        let name = &self.name;
+        let why = match (self.limits.tasks, self.limits.memory) {
+            // Both of its bounds the workload's, which the case says in its
+            // unit beside `TasksMax=infinity`.
+            (None, Some(Memory::Delegated)) if self.exception == Some(Exception::ContainerHost) => {
+                return None;
+            }
+            (None, _) => "has no bound of its tasks (`Limits::tasks`)",
+            (Some(0), _) => "has a bound of its tasks of 0, which systemd reads as none",
+            (_, None) => "has no bound of its memory (`Limits::memory`)",
+            (_, Some(Memory::Throttled(0) | Memory::Ended { high: 0, .. })) => {
+                "has a bound of its memory of 0 bytes, which systemd reads as none"
+            }
+            (_, Some(Memory::Ended { high, most, .. })) if most <= high => {
+                "is ended at or below its throttle, so that it is ended before it is throttled"
+            }
+            (_, Some(Memory::Ended { parses: "", .. })) => {
+                "is ended above its memory's bound without saying the hostile input it parses, \
+                 the one reason an end is its bound"
+            }
+            (_, Some(Memory::Unthrottled { because: "" })) => {
+                "is neither throttled nor ended without saying why"
+            }
+            (_, Some(Memory::Unthrottled { .. })) if !self.runs_the_keyring() => {
+                "is neither throttled nor ended, which the keyring alone may be: every unit \
+                 that needs a secret of the vault waits for it, and its derivation takes the \
+                 vault's own cost (the coordinator's ruling of 2026-12-31)"
+            }
+            (_, Some(Memory::Persons)) if self.slice == Slice::Layer && self.session.is_none() => {
+                "is bounded as its account's memory, and runs in its layer's slice with no \
+                 login session: nothing of an account's bounds it"
+            }
+            (_, Some(Memory::Delegated)) if self.exception != Some(Exception::ContainerHost) => {
+                "is bounded as the workload it divides, and divides no control group among \
+                 what it runs"
+            }
+            _ => return None,
+        };
+        Some(format!(
+            "{name} runs beyond its start and {why}: every such unit is bounded in its tasks \
+             and its memory (decision 0411 item 8)"
+        ))
+    }
+
+    /// Whether its unit is atomos's keyring ([`atomos_programs::KEYRING`]),
+    /// the one program whose memory may be neither throttled nor ended
+    /// ([`Memory::Unthrottled`]): the program it runs as its own ([`Self::own`])
+    /// alone -- a unit that runs the keyring before or after its start, or
+    /// as a step, is a client of it and is bounded as every other is.
+    fn runs_the_keyring(&self) -> bool {
+        self.own
+            .is_some_and(|program| program.path == atomos_programs::KEYRING.path)
+    }
+
     /// The path of every program its unit runs: its start's, each step's
     /// of a oneshot, and what runs before it, after it, once it has
     /// stopped and on a reload -- each line's first word.
@@ -543,6 +680,14 @@ impl ProgramManifest {
                 )
                 .map(String::as_str),
         )
+    }
+
+    /// What bounds it: its memory, its tasks and the rest of its share
+    /// (decision 0411 item 8).
+    #[must_use]
+    pub fn bounded(mut self, limits: Limits) -> Self {
+        self.limits = limits;
+        self
     }
 
     /// What it may reach.

@@ -122,6 +122,28 @@ const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 /// measured (roadmap M9.98).
 pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 
+/// The most tasks NetworkManager's unit holds (decision 0411 item 8): its
+/// own threads -- its main loop, GLib's and GDBus's, and GLib's pool for
+/// blocking work -- and what it starts in its group -- `pppd` for a `PPPoE`
+/// session, `nm-daemon-helper` for each name it looks up, `modprobe`, and
+/// `busctl` for a reload --, all of which a restart leaves beside its
+/// successor (`KillMode=process`, Debian's unit). A few tens at the most,
+/// and twice that for the restart: a thread GLib cannot start ends the
+/// daemon (`g_thread_new` aborts), and every network with it.
+const TASKS: u32 = 64;
+
+/// What NetworkManager's memory is throttled above (decision 0411 item 8):
+/// more than three times the 19,544 kB it held resident on a machine of one
+/// network (measurement 0040). That is a reading of its process at rest,
+/// never its group's peak, which counts the pages it reads and grows with
+/// what it keeps of the kernel's interfaces, addresses and routes -- a
+/// router's networks, k3s's for its pods -- and with `pppd` for a `PPPoE`
+/// session. No record has read its peak; the claim `memory:within-bounds`
+/// reads it against this on every run. The image's requirements count it
+/// in the rest of the machine (`atomos_config::requirements::THE_REST`),
+/// not by a share of its own.
+const THROTTLE: u64 = 64 << 20;
+
 /// What NetworkManager can live with (Q-091). Debian's unit keeps it from
 /// little -- `systemd-analyze security` scores it 7.8 -- and it is the one
 /// daemon that configures every network the machine is on. What it keeps is
@@ -138,7 +160,19 @@ pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
     unit: UNIT,
     layer: Layer::Network,
-    tasks: None,
+    bounds: Some(systemd::Bounds {
+        tasks: TASKS,
+        throttle: THROTTLE,
+        because: &[
+            "Its tasks: its own threads -- its main loop, GLib's, GDBus's and GLib's pool for",
+            "blocking work -- and what it starts in its group: pppd for a PPPoE session,",
+            "nm-daemon-helper for a name it looks up, modprobe, and busctl for a reload, which",
+            "a restart leaves beside its successor (KillMode=process); a thread GLib cannot",
+            "start ends it, and the network with it. Its memory: 19,544 kB resident on a",
+            "machine of one network (measurement 0040), and more for each interface, address",
+            "and route of the kernel's it keeps -- a router's networks, k3s's for its pods.",
+        ],
+    }),
     because: &[
         "NetworkManager brings up every network this machine is on.",
         "It configures interfaces, addresses and routes (CAP_NET_ADMIN), asks DHCP over a",
@@ -163,6 +197,13 @@ pub(crate) const HARDENED: systemd::Daemon<'static> = systemd::Daemon {
         Capability::OverridePermissions,
         Capability::WriteAudit,
     ],
+    // The secrets a profile leaves to an agent, which the keyring hands it
+    // over the bus: a wireless network's key, a PPPoE session's password
+    // (decision 0032). Its memory holds them, and none of it leaves it.
+    given: &[systemd::Given::Handed(
+        "the secrets of its networks -- a wireless network's key, a PPPoE session's password \
+         -- which the keyring hands it over the bus as its secret agent (decision 0032)",
+    )],
     user: systemd::DaemonUser::Root(Root::NetworkManager),
     writes: &["/etc/NetworkManager", "/var/lib/NetworkManager"],
     runtime: Some("NetworkManager"),
@@ -269,8 +310,9 @@ pub fn own_the_interfaces(
         "what waits for the network to be online waits for NetworkManager to say it is",
     )?;
     // The one the package runs beside its daemon stands where it does: the
-    // wait for the network (decision 0152).
-    systemd::place(build.image, ONLINE, Layer::Network)?;
+    // wait for the network (decision 0152), which ends once the network is
+    // up (`Type=oneshot`) and so holds nothing to bound.
+    systemd::place(build.image, ONLINE, Layer::Network, None, &[])?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
     // It asks the keyring for a network's secrets (Q-120) once the keyring
     // registered as its agent, and is ordered after nothing above the

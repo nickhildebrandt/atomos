@@ -10,10 +10,10 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Device, Kind, Network, ProgramManifest, Restart, SOFTWARE_RASTERISER, User,
+    Device, Kind, Memory, Network, ProgramManifest, Restart, SOFTWARE_RASTERISER, User,
 };
 
-use super::{DRAWING, DRAWING_FILE, DRAWING_PART, ID, PART, SESSION};
+use super::{DRAWING, DRAWING_FILE, DRAWING_MEMORY, DRAWING_PART, ID, PART, SESSION};
 use crate::account::{self, Account};
 use crate::systemd::{self, Service, Starts};
 
@@ -90,6 +90,10 @@ pub(super) fn drawing_unit() -> Service {
     // at systemd's stop once nothing needs it. Never started again by
     // itself: the session's next start runs it.
     program.limits.time = Some("30s".to_owned());
+    // Throttled above what Mesa holds, never ended for it; its threads --
+    // the rasteriser's one a processor up to its most -- and room.
+    program.limits.memory = Some(Memory::Throttled(DRAWING_MEMORY));
+    program.limits.tasks = Some(128);
     program.restart = Restart::Never;
     program.user = User::Fixed(DRAWING.to_owned());
     program.groups.push("render".to_owned());

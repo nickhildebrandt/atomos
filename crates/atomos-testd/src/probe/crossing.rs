@@ -41,7 +41,10 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 /// each datagram back: what a probe asks is whether it gets an answer, and
 /// a UDP port that never answers is not open to a scanner. Each LLDP agent
 /// among them, `lldp/<network>`, is started on the side's card
-/// ([`super::announcing`]).
+/// ([`super::announcing`]). Each `held/<port>` is a UDP echo that answers
+/// as a server does, out of memory of its own taken for the request
+/// ([`answered_holding`]): the runaway's sibling
+/// (`exhaustion:runaway_service`).
 ///
 /// # Errors
 ///
@@ -51,21 +54,34 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[Listened]) -> Result<(), String
         .iter()
         .filter_map(|listened| match listened {
             Listened::Agent(written) => Some(written.clone()),
-            Listened::Port { .. } => None,
+            Listened::Port { .. } | Listened::Held { .. } => None,
         })
         .collect();
     let (mut answering, _) = super::announcing::announced(&agents)?;
     for listened in ports {
-        let Listened::Port {
-            written,
-            tcp,
-            number,
-        } = listened
-        else {
-            continue;
+        let unbound = |written: &str, error: std::io::Error| {
+            format!("{address}:{written}: {}", atomos_error::said(&error))
         };
-        let held =
-            |error: std::io::Error| format!("{address}:{written}: {}", atomos_error::said(&error));
+        let (written, tcp, number) = match listened {
+            Listened::Agent(_) => continue,
+            Listened::Held { written, number } => {
+                let socket = std::net::UdpSocket::bind((address, *number))
+                    .map_err(|error| unbound(written, error))?;
+                answering.push(std::thread::spawn(move || {
+                    let mut datagram = [0_u8; 2048];
+                    while let Ok((length, sender)) = socket.recv_from(&mut datagram) {
+                        let _ = socket.send_to(&answered_holding(&datagram[..length]), sender);
+                    }
+                }));
+                continue;
+            }
+            Listened::Port {
+                written,
+                tcp,
+                number,
+            } => (written, tcp, number),
+        };
+        let held = |error: std::io::Error| unbound(written, error);
         if *tcp {
             let listener = std::net::TcpListener::bind((address, *number)).map_err(held)?;
             let socket = format!("{address}:{written}");
@@ -92,6 +108,32 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[Listened]) -> Result<(), String
         let _ = thread.join();
     }
     Ok(())
+}
+
+/// How much memory a held echo takes for each request it answers
+/// ([`answered_holding`]), in bytes: 64 MiB, above the most the C library
+/// ever serves from its heap (`M_MMAP_THRESHOLD`'s ceiling, 32 MiB on a
+/// 64-bit machine; mallopt(3)), so that each request's is mapped afresh and
+/// unmapped once answered -- charged to the echo's group anew each time,
+/// never a page a request before it left behind.
+pub(crate) const REQUEST_HELD: usize = 64 << 20;
+
+/// `datagram`'s echo, made in [`REQUEST_HELD`] bytes of memory taken for it,
+/// every page of it written before the answer is: what a server does that
+/// reads a request into working memory of its own. A group over its
+/// throttle -- its own or one above it -- makes the echo wait for every
+/// page it takes (the kernel's `memory.high`: cgroup-v2.rst), as a server
+/// beside a runaway waits; an echo that takes nothing would answer however
+/// throttled its group stood (the gateway's QEMU run of
+/// `exhaustion:runaway_service`'s breaker, 2026-12-31: the runaway's own
+/// throttle lifted, the workload holding 11.66 GB, over its throttle, and the
+/// plain echo answered every request).
+fn answered_holding(datagram: &[u8]) -> Vec<u8> {
+    let mut held = vec![0xa5_u8; REQUEST_HELD.max(datagram.len())];
+    held[..datagram.len()].copy_from_slice(datagram);
+    std::hint::black_box(&mut held);
+    held.truncate(datagram.len());
+    held
 }
 
 /// Each of `connections` taken and closed, for as long as they come: one
@@ -692,9 +734,10 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- a TCP port, a UDP
-    /// port, an LLDP agent, and each class of word that is none. Oracle:
-    /// specification (`listen`'s word, `tcp/NUMBER` or `udp/NUMBER`, a
-    /// number up to 65535, or `lldp/NETWORK`).
+    /// port, a held echo's port, an LLDP agent, and each class of word that
+    /// is none. Oracle: specification (`listen`'s word, `tcp/NUMBER`,
+    /// `udp/NUMBER` or `held/NUMBER`, a number up to 65535, or
+    /// `lldp/NETWORK`).
     #[test]
     fn a_port_listened_on_is_read_by_its_protocol_and_number() {
         assert_eq!(
@@ -713,7 +756,24 @@ mod tests {
             listened("lldp/lan"),
             super::Listened::Agent("lldp/lan".to_owned())
         );
-        for none in ["sctp/9", "tcp/none", "tcp/70000", "443", "", "lldp/"] {
+        assert_eq!(
+            listened("held/5353"),
+            super::Listened::Held {
+                written: "held/5353".to_owned(),
+                number: 5353
+            }
+        );
+        for none in [
+            "sctp/9",
+            "tcp/none",
+            "tcp/70000",
+            "443",
+            "",
+            "lldp/",
+            "held/port",
+            "held/70000",
+            "held/",
+        ] {
             assert!(
                 <super::Listened as atomos_arguments::FromArgument>::from_argument(
                     std::ffi::OsStr::new(none)
@@ -722,6 +782,150 @@ mod tests {
                 "{none}"
             );
         }
+    }
+
+    /// Verifies: `exhaustion:runaway_service`'s sibling, a held echo.
+    /// Technique: the listener asked on a `held/` port as the claim asks it,
+    /// the answer's making held to the memory it took, and a held port
+    /// written wrong or had already. Oracle: [`super::REQUEST_HELD`] -- a
+    /// held echo answers what it was sent, out of that much memory of its
+    /// own, every page written.
+    #[test]
+    fn a_held_echo_answers_out_of_memory_taken_for_the_request() {
+        use std::time::Instant;
+        let started = Instant::now();
+        // Drawn ports until a listener takes them: one another holds is
+        // refused at once, and the next drawn (`listening::candidate`).
+        let answer = std::iter::repeat_with(|| {
+            assert!(
+                started.elapsed() < Timeout::Start.duration(),
+                "no held echo answered"
+            );
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the listener binds its ports by number; one that cannot is started again on others (CONTRIBUTING.md §5d rule 37)"
+            )]
+            let (tcp, udp) = (listening::candidate(), listening::candidate());
+            let ports = vec![
+                listened(&format!("tcp/{tcp}")),
+                listened(&format!("held/{udp}")),
+            ];
+            let (told, heard) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = told.send(listen(Ipv4Addr::LOCALHOST, &ports));
+            });
+            asked((tcp, udp), &heard)
+        })
+        .find_map(std::convert::identity);
+        assert_eq!(answer.as_deref(), Some(&b"atomos"[..]));
+        let made = super::answered_holding(b"ask");
+        assert_eq!(made, b"ask");
+        assert!(
+            made.capacity() >= super::REQUEST_HELD,
+            "the answer was made in {} bytes, not the request's {}",
+            made.capacity(),
+            super::REQUEST_HELD
+        );
+        let holder = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
+        let number = holder.local_addr().expect("its address").port();
+        let why = listen(Ipv4Addr::LOCALHOST, &[listened(&format!("held/{number}"))])
+            .expect_err("the port is held");
+        assert!(
+            why.starts_with(&format!("127.0.0.1:held/{number}: ")),
+            "{why}"
+        );
+    }
+
+    /// What the workload held beside the runaway of `exhaustion:runaway_service`
+    /// between its sibling's requests, the runaway at its own throttle, in bytes:
+    /// the held echo at rest, and the kernel's for the two units -- measurement
+    /// 0570 ("The runaway's sibling"), read on the gateway's QEMU run of the
+    /// claim of 2026-12-31. With [`super::REQUEST_HELD`] the most the sibling takes
+    /// beside a service at its bound, which the room an image keeps for a
+    /// service's siblings is sized from (`SERVICE_SIBLINGS_ROOM`).
+    const SIBLING_AT_REST: u64 = 1_933_312;
+
+    /// Verifies: the room an image's least memory keeps beside a service at
+    /// its bound (`SERVICE_SIBLINGS_ROOM`) is the runaway's sibling's most
+    /// with a quarter to spare, as a measured unit's throttle is, and the
+    /// measurement it is read in says so. Technique: specification. Oracle:
+    /// measurement 0570 ("The runaway's sibling") -- a request's memory
+    /// ([`super::REQUEST_HELD`]) and what the workload held beside the
+    /// runaway between requests ([`SIBLING_AT_REST`]) -- and the rule
+    /// a measured unit is throttled by (`atomos_program_manifest::spared`).
+    #[test]
+    fn a_held_echo_fits_the_room_left_beside_a_service_at_its_bound() {
+        const MEASURED: &str = include_str!(
+            "../../../../docs/measurements/0570-each-long-running-unit-s-peak-and-its-bound.md"
+        );
+        let held = u64::try_from(super::REQUEST_HELD).expect("a size");
+        let most = held + SIBLING_AT_REST;
+        let room = atomos_config::schema::services::SERVICE_SIBLINGS_ROOM;
+        assert_eq!(atomos_program_manifest::spared(most), room, "{most}");
+        let section = section(MEASURED, "## The runaway's sibling")
+            .expect("measurement 0570 reads the runaway's sibling");
+        for figure in [SIBLING_AT_REST, held, most, room] {
+            let written = thousands(figure);
+            assert!(section.contains(&written), "{written} in:\n{section}");
+        }
+    }
+
+    /// The section of the Markdown `text` under the heading `heading` -- from
+    /// the line after it to the next heading of its level or above, or the
+    /// end -- and none where `text` has no such heading: a figure the test
+    /// asks of a section is the section's, never a later one's.
+    fn section<'a>(text: &'a str, heading: &str) -> Option<&'a str> {
+        let (_, after) = text.split_once(&format!("{heading}\n"))?;
+        let level = heading.chars().take_while(|mark| *mark == '#').count();
+        let ends = |line: &str| {
+            let marks = line.chars().take_while(|mark| *mark == '#').count();
+            (1..=level).contains(&marks) && line[marks..].starts_with(' ')
+        };
+        let end = after
+            .split_inclusive('\n')
+            .scan(0, |at, line| {
+                let start = *at;
+                *at += line.len();
+                Some((start, line))
+            })
+            .find(|(_, line)| ends(line))
+            .map_or(after.len(), |(start, _)| start);
+        Some(&after[..end])
+    }
+
+    /// Verifies: the section a figure of measurement 0570 is asked of is the
+    /// section alone. Technique: partition -- a figure in the section, one
+    /// only below the next heading of its level, one under a deeper heading
+    /// within it, and a heading that is not there. Oracle: CommonMark's ATX
+    /// headings, a section running to the next heading of its level or above.
+    #[test]
+    fn a_section_ends_at_the_next_heading_of_its_level() {
+        let text = "# 0570\n\n## The runaway's sibling\n\n1,933,312 bytes.\n\n\
+                    ### At rest\n\n69,042,176\n\n## Conclusion\n\n87,031,808 bytes.\n";
+        let read = section(text, "## The runaway's sibling").expect("the section");
+        assert!(read.contains("1,933,312"), "{read}");
+        assert!(read.contains("69,042,176"), "{read}");
+        assert!(!read.contains("87,031,808"), "{read}");
+        assert!(!read.contains("Conclusion"), "{read}");
+        assert_eq!(section(text, "## The runaway's sibling twice"), None);
+        assert_eq!(
+            section("## Last\nall of it\n", "## Last"),
+            Some("all of it\n")
+        );
+    }
+
+    /// `figure` as the measurements write a count of bytes: its thousands
+    /// set apart by commas.
+    fn thousands(figure: u64) -> String {
+        let digits = figure.to_string();
+        let mut written = String::new();
+        for (at, digit) in digits.chars().enumerate() {
+            if at > 0 && (digits.len() - at) % 3 == 0 {
+                written.push(',');
+            }
+            written.push(digit);
+        }
+        written
     }
 
     #[test]

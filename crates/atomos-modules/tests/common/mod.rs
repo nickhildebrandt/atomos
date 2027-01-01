@@ -345,11 +345,18 @@ pub(crate) fn debian_units_into(image: &mut Rootfs) -> Vec<(String, String)> {
     units
 }
 
-/// Each unit of a Debian package a module runs: the account it runs as, and
-/// its `[Install]` section, as Debian 13's package has them (read from a
-/// built image's root, 2026-12-23).
+/// Each unit of a Debian package a module runs: the account it runs as, its
+/// type where it ends once started (`Type=oneshot`, which a unit placed or
+/// confined without bounds is refused without), and its `[Install]`
+/// section, as Debian 13's package has them (read from a built image's
+/// root, 2026-12-23; the types from the package's texts among the
+/// fixtures, `tests/fixtures/units`).
 const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
-    ("nftables.service", "", "WantedBy=sysinit.target"),
+    (
+        "nftables.service",
+        "Type=oneshot\n",
+        "WantedBy=sysinit.target",
+    ),
     (
         "smartmontools.service",
         "",
@@ -366,7 +373,7 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
     ),
     (
         "NetworkManager-wait-online.service",
-        "",
+        "Type=oneshot\n",
         "WantedBy=network-online.target",
     ),
     ("unbound.service", "", "WantedBy=multi-user.target"),
@@ -383,7 +390,7 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
     ),
     (
         "sshd-keygen.service",
-        "",
+        "Type=oneshot\n",
         "WantedBy=ssh.service sshd.service sshd@.service ssh.socket",
     ),
     ("keyboard-setup.service", "", "WantedBy=sysinit.target"),

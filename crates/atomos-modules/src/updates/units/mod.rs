@@ -39,8 +39,21 @@ use crate::systemd::{
 
 /// The memory one instance of the receiver may take, in mebibytes: the
 /// program, OpenSSL and a piece of a file in flight are a few megabytes; a
-/// connection that makes it take more is cut, and no other's is.
+/// connection that makes it take more is cut, and no other's is: an end,
+/// above its throttle ([`RECEIVER_HELD`]), as what it parses any client of
+/// its network writes until its handshake is done.
 const RECEIVER_MEBIBYTES: u32 = 64;
+
+/// The most the check of a version's networks held in the acceptance runs,
+/// in bytes (measurement 0570, 40 runs): what it is throttled above, with a
+/// quarter to spare (decision 0411 item 8).
+const NETWORKS_HELD: u64 = 2_633_728;
+
+/// The most one instance of the receiver held in the pushed runs, in bytes,
+/// as it said it ending (measurement 0240, the receiver's peak a push is
+/// counted by): what its unit is throttled above, with a quarter to spare
+/// (decision 0411 item 8), below the end of [`RECEIVER_MEBIBYTES`].
+const RECEIVER_HELD: u64 = 3_460_301;
 
 /// The tasks one instance of the receiver may run: it runs one, and starts
 /// none.
@@ -232,7 +245,11 @@ fn receiver(listened: &[String]) -> Service {
     program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program.limits.time = Some(A_PUSH.to_owned());
-    program.limits.memory = Some(format!("{RECEIVER_MEBIBYTES}M"));
+    program.limits.memory = Some(atomos_program_manifest::Memory::Ended {
+        high: atomos_program_manifest::spared(RECEIVER_HELD),
+        most: u64::from(RECEIVER_MEBIBYTES) << 20,
+        parses: "what any client of the update network sends before it is authenticated",
+    });
     program.limits.tasks = Some(RECEIVER_TASKS);
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {
@@ -1085,9 +1102,10 @@ pub(super) fn networks(networks: &str) -> Service {
     program.kind = Kind::Standing;
     program.user = User::Fixed(NETWORKS_ACCOUNT.to_owned());
     program.restart = Restart::Never;
-    program.limits.memory = Some("64M".to_owned());
-    program.limits.tasks = Some(4);
-    program.limits.time = Some("2min".to_owned());
+    program.limits = atomos_program_manifest::Limits {
+        time: Some("2min".to_owned()),
+        ..atomos_program_manifest::Limits::throttled(NETWORKS_HELD, 4)
+    };
     let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
         Stage::MultiUser,
         "a version's own administration and update networks are checked at every start, as a \

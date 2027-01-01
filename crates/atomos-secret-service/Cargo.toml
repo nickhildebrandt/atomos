@@ -11,6 +11,11 @@ description = "A person's own Secret Service (decision 0242): the freedesktop Se
 [package.metadata.atomos]
 desktop = true
 domain = "desktop/session/secret-service"
+# Its memory holds the person's secrets: they are in secret memory, which is
+# never swapped, and what passes through its other memory on the way -- a
+# message on the bus, a secret being sealed -- its unit keeps from swap and
+# from a core dump too (decision 0411 item 8).
+holds_secrets = true
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.

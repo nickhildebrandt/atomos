@@ -13,6 +13,9 @@ description = "The login daemon of the atomos Desktop: who may log in at the mac
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 domain = "desktop/session/login"
+# A person's password passes through it to PAM: its unit keeps its memory
+# from swap and from a core dump (decision 0411 item 8).
+holds_secrets = true
 # The TPM a person's store key is sealed with, through Debian's TPM
 # Software Stack as atomos-cryptography's module tpm links it, and the
 # TCTI of the kernel's resource manager its loader opens (decision 0316

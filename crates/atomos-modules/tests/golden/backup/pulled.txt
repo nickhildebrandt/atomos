@@ -558,6 +558,12 @@ Restart=on-failure
 User=atomos-backup
 Group=atomos-backup
 LoadCredential=host:/run/atomos-keyring/give
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=80M
+TasksMax=256
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
@@ -667,6 +673,9 @@ User=atomos-snapshot
 Group=atomos-snapshot
 LoadCredential=key:/run/atomos-keyring/give
 ReadWritePaths=-/srv/.atomos-backup
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -737,6 +746,9 @@ User=root
 Group=root
 PrivatePIDs=yes
 LoadCredential=key:/run/atomos-keyring/give
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -797,6 +809,9 @@ Group=atomos-restore
 LoadCredential=key:/run/atomos-keyring/give
 RuntimeDirectory=atomos-restore-fetch-data
 RuntimeDirectoryMode=0700
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

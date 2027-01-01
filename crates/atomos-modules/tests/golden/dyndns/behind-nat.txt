@@ -74,6 +74,12 @@ ExecStart=/usr/lib/atomos/atomos-dyndns
 Restart=on-failure
 DynamicUser=yes
 LoadCredential=secret:/run/atomos-keyring/give
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=6M
+TasksMax=8
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

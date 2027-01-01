@@ -205,9 +205,100 @@ const ED25519: &str = "ssh_host_ed25519_key";
 /// whole life -- systemd's own 1024 would leave the thousandth unsigned.
 const AGENT_FILES: u32 = 65_536;
 
+/// The most the host key's agent held in the acceptance runs, in bytes
+/// (measurement 0570, 84 runs): what it is throttled above, with a
+/// quarter to spare (decision 0411 item 8).
+const AGENT_HELD: u64 = 5_029_888;
+
+/// The most connections `sshd` holds before they log in: the last of
+/// `MaxStartups`' three numbers in the server's policy ([`SSH_POLICY`],
+/// `10:30:60`), from which on it refuses every new one.
+const UNAUTHENTICATED: u32 = 60;
+
+/// The most tasks `ssh.service` holds (decision 0411 item 8): its
+/// listener; two processes for each connection that has not logged in --
+/// `sshd-session`, the monitor, and `sshd-auth`, OpenSSH 10's reader of
+/// what the client sends before then --, [`UNAUTHENTICATED`] of them, and
+/// as many again after a restart, as Debian's unit leaves the old
+/// listener's beside the new one's until their grace ends
+/// (`KillMode=process`, `LoginGraceTime`); and the two of a reload, the
+/// check `sshd -t` and the `kill` beside the listener. A login leaves the
+/// unit: `pam_systemd`, in every image's sessions (`UsePAM yes`), moves
+/// its processes into its session's own scope (measurement 0398), so
+/// nothing of a session counts here.
+const SSHD_TASKS: u32 = 1 + 2 * 2 * UNAUTHENTICATED + 2;
+
+/// What `sshd`'s listener held resident, in bytes: measurement 0037's
+/// reading after the cut, 7,668 kB.
+const LISTENER_HELD: u64 = 7_668 << 10;
+
+/// What a connection that has not logged in holds of its own, in bytes:
+/// its two processes, each its heap, its stack, its page tables and the
+/// data of the libraries it relocates, about a mebibyte -- their code is
+/// the listener's, counted once. From what they do: no record has read it,
+/// and the claim `memory:within-bounds` reads the unit's peak on every run.
+const UNAUTHENTICATED_HELD: u64 = 2 << 20;
+
+/// What `ssh.service`'s memory is throttled above (decision 0411 item 8),
+/// in bytes: its listener's and [`UNAUTHENTICATED`] connections' at
+/// [`UNAUTHENTICATED_HELD`] each, with the margin
+/// [`atomos_program_manifest::spared`] gives it -- 160 MiB. Never ended:
+/// `sshd` itself bounds what a client makes it hold -- so many
+/// connections, each read by `sshd-auth`, alone and without privilege, a
+/// packet of OpenSSH's own size at a time --, and systemd stops the whole
+/// unit once the kernel ends one of its processes for its memory
+/// (`OOMPolicy=stop`, its default), so an end would take the listener,
+/// the administrators' way in, with the flood. The image's requirements
+/// count it in the rest of the machine
+/// (`atomos_config::requirements::THE_REST`), not by a share of its own.
+fn sshd_throttle() -> u64 {
+    atomos_program_manifest::spared(
+        LISTENER_HELD + u64::from(UNAUTHENTICATED) * UNAUTHENTICATED_HELD,
+    )
+}
+
+/// Why `ssh.service`'s bounds are what they are, a line each, as its
+/// drop-in says it: [`SSHD_TASKS`] and [`sshd_throttle`], worked out of
+/// the same constants.
+fn sshd_bounds_because() -> Vec<String> {
+    vec![
+        "Its tasks: its listener, and two processes of each connection that has not logged in"
+            .to_owned(),
+        format!(
+            "-- the monitor, and sshd-auth, which reads the client --, {UNAUTHENTICATED} at most \
+             (MaxStartups),"
+        ),
+        "twice over after a restart (KillMode=process) until their grace ends, and the two of a"
+            .to_owned(),
+        "reload. A login leaves the unit for its session's scope (pam_systemd). Its memory: the"
+            .to_owned(),
+        format!(
+            "listener's {} kB (measurement 0037), and {} MiB of each connection's own. Throttled,",
+            LISTENER_HELD >> 10,
+            UNAUTHENTICATED_HELD >> 20
+        ),
+        "never ended: sshd bounds what a client makes it hold, and an end stops the unit, its"
+            .to_owned(),
+        "listener with the flood (OOMPolicy=stop) -- the administrators' way in.".to_owned(),
+    ]
+}
+
 /// Where `sshd-keygen` makes it, as this image runs it, and the key the TPM
 /// keeps is opened to: under `/run`, never in `/etc/ssh` (STD-STRUCT-27).
 const MADE: &str = SSH_HOST_KEY_MADE;
+
+/// How the key is made: Ed25519 alone, quietly, with no passphrase, at
+/// [`MADE`].
+const MAKE: [&str; 8] = [
+    "/usr/bin/ssh-keygen",
+    "-q",
+    "-t",
+    "ed25519",
+    "-N",
+    "",
+    "-f",
+    MADE,
+];
 
 /// The table of who is given and who keeps the host key: this module's part
 /// of the keyring's.
@@ -679,8 +770,25 @@ fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<
         UNIT,
         "an administrator reaches the machine over the network through it, at every start",
     )?;
-    // The agent's way in, which stands in the base (decision 0152).
-    systemd::place(build.image, UNIT, Layer::Agent)?;
+    // The agent's way in, which stands in the base (decision 0152),
+    // bounded while it runs (decision 0411 item 8). The host key is the
+    // agent's, never its own; the keys of every session are, and none of
+    // its memory leaves it.
+    let because = sshd_bounds_because();
+    let because: Vec<&str> = because.iter().map(String::as_str).collect();
+    systemd::place(
+        build.image,
+        UNIT,
+        Layer::Agent,
+        Some(&systemd::Bounds {
+            tasks: SSHD_TASKS,
+            throttle: sshd_throttle(),
+            because: &because,
+        }),
+        &[systemd::Given::Handed(
+            "the keys of every connection's session, which it agrees with each client",
+        )],
+    )?;
     // The way its administrators reach the machine: a version without it is
     // one nobody mends from afar (Q-383).
     systemd::boot_check(build.image, ID, &CHECKED, systemd::Failed::declared(step)?)
@@ -732,18 +840,12 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             asked: &asked,
         },
     )?;
-    let make = [
-        "/usr/bin/ssh-keygen",
-        "-q",
-        "-t",
-        "ed25519",
-        "-N",
-        "",
-        "-f",
-        MADE,
-    ];
     let keep = [PROGRAM, KEEP, ED25519, MADE];
     let once_made = [&keep[..]];
+    let given = [
+        systemd::Given::Path(MADE),
+        systemd::Given::Path(atomos_program_manifest::KEYRING_RUN),
+    ];
     systemd::change(
         image,
         &Changed {
@@ -768,7 +870,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             // taken from where it was made -- by the unit module's rule for what hands
             // the keyring something to keep (Q-499).
             after: &[],
-            start: &make,
+            start: &MAKE,
             then: if kept { &once_made } else { &[] },
             credentials: &[],
             environment: &[],
@@ -791,7 +893,12 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         &Daemon {
             unit: KEYGEN,
             layer: Layer::Agent,
-            tasks: None,
+            // It makes the key and ends (`Type=oneshot`): nothing of it
+            // runs on to bound.
+            bounds: None,
+            // The key it makes, which its memory holds, and -- where the
+            // machine keeps it -- the keyring's socket it hands the key over.
+            given: if kept { &given } else { &given[..1] },
             because: &[
                 "sshd-keygen makes this machine's host key on a boot that has none,",
                 "as root, in a directory of root's alone under /run, and -- where the",
@@ -880,12 +987,13 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             runtime: vec![SSH_HOST_KEY_AGENT.to_owned()],
             ..atomos_program_manifest::Directories::default()
         },
+        // Throttled above its measured need, never ended for it: the host
+        // key's holder, whose end takes every login over SSH with it. Its
+        // memory holds the key: kept from swap and from a core dump, as it
+        // is handed the key (`ProgramManifest::holds_a_secret`).
         limits: Limits {
-            memory: Some("64M".to_owned()),
-            tasks: Some(8),
             files: Some(AGENT_FILES),
-            unswapped: true,
-            ..Limits::default()
+            ..Limits::throttled(AGENT_HELD, 8)
         },
         ..ProgramManifest::new(
             SSH_HOST_KEY_AGENT,
@@ -1303,7 +1411,37 @@ fn directory_of_the_sealed_key() -> Service {
 mod tests {
     use atomos_cryptography::ssh::wire::TooLong;
 
-    use super::unwritten;
+    use super::{SSH_POLICY, SSHD_TASKS, UNAUTHENTICATED, sshd_throttle, unwritten};
+
+    /// The value the server's policy gives `keyword`.
+    fn policy(keyword: &str) -> &'static str {
+        let said = SSH_POLICY
+            .iter()
+            .find(|directive| directive.keyword == keyword);
+        assert!(said.is_some(), "the policy says {keyword}");
+        said.map_or("", |directive| directive.value)
+    }
+
+    /// Requirement: decision 0411 item 8 -- `ssh.service`'s bounds count
+    /// what the server's policy lets `sshd` hold: the connections it holds
+    /// before they log in, the last of `MaxStartups`' numbers, and no
+    /// session's, which PAM moves out of the unit; throttled at the
+    /// listener's and theirs with a quarter to spare. Technique: the
+    /// policy's own lines read. Oracle: `sshd_config(5)`, `MaxStartups`
+    /// `start:rate:full`, refusing every connection from `full` on, and
+    /// `UsePAM`; measurement 0037's listener.
+    #[test]
+    fn the_server_s_bounds_count_what_its_policy_lets_it_hold() {
+        assert_eq!(
+            policy("MaxStartups").rsplit(':').next(),
+            Some(UNAUTHENTICATED.to_string().as_str())
+        );
+        // A session leaves the unit only through PAM's session.
+        assert_eq!(policy("UsePAM"), "yes");
+        // The listener, two of each connection twice over, a reload's two.
+        assert_eq!(SSHD_TASKS, 243);
+        assert_eq!(sshd_throttle(), 160 << 20);
+    }
 
     /// Verifies: a revocation list the vault refuses to write stops the
     /// build, naming this module and the field. Technique: partition (the

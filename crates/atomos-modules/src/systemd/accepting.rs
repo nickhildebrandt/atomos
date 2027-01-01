@@ -493,7 +493,9 @@ mod tests {
         Service {
             accepting: Some(accepting),
             ..Service::declared(
-                ProgramManifest::new("thing", "A thing at 100%").running(&["/usr/bin/thing"]),
+                ProgramManifest::new("thing", "A thing at 100%")
+                    .running(&["/usr/bin/thing"])
+                    .bounded(atomos_program_manifest::Limits::throttled(1 << 20, 4)),
             )
         }
     }
@@ -1033,7 +1035,9 @@ mod tests {
             accepting: Some(at_a_port()),
             ..Service::declared(ProgramManifest {
                 standard_error: Output::JournalAndConsole,
-                ..ProgramManifest::new("thing", "A thing at 100%").running(&["/usr/bin/thing"])
+                ..ProgramManifest::new("thing", "A thing at 100%")
+                    .running(&["/usr/bin/thing"])
+                    .bounded(atomos_program_manifest::Limits::throttled(1 << 20, 4))
             })
         };
         let mut rootfs = Rootfs::new();
