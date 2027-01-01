@@ -221,8 +221,8 @@ fn validate_locale(path: &str, locale: &Spanned<String>) -> Result<(), Error> {
     };
     // One spelling, the one /etc/locale.gen and the C library's list of the
     // locales it can build use. The C library reads the others as the same
-    // codeset, but `C.utf8` is not the `C.UTF-8` it carries built in, and
-    // would be a package installed to compile what was already there.
+    // codeset, but `C.utf8` is not the `C.UTF-8` every image carries
+    // compiled, and would be a package installed to compile it again.
     if codeset != "UTF-8" {
         let utf8 = codeset
             .chars()

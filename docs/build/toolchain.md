@@ -23,7 +23,7 @@ for the line's own):
 | --- | --- |
 | `environment` | The Debian stable packages laid besides Debian's required set -- tools, and the development files the official Clang compiles the tools against, never the line's root -- and `requires`: each least version of a tool a release's own installation notes ask, with the package that brings it and where the release says it. |
 | `compiler` | The official LLVM release, pinned by its SHA-256 and size, unpacked into `/opt/llvm`: its Clang builds the tools and the root's runtime, and proves the root; and `comments`, what its Clang and its LLD write into a file's `.comment`, which the leak check takes as the line's own. |
-| `passes` | Each pass a recipe of the line built for a place -- `tools`, `sysroot` or `destination` -- with `because`, why the line needs it, and its own switches after the recipe's, each cited at the release and with its reason; a pass may leave the recipe's own switches out (`own: false`) and name the Makefile's targets it makes and installs by. A `cmake` pass -- the runtime's -- is built into the destination alone, against the root, by `CMake`'s own build and install (no make targets), and may say that nothing links against the root yet (`links: false`). A recipe built in several passes into the destination declares its outputs with its last. |
+| `passes` | Each pass a recipe of the line built for a place -- `tools`, `sysroot` or `destination` -- with `because`, why the line needs it, and its own switches after the recipe's, each cited at the release and with its reason; a pass may leave the recipe's own switches out (`own: false`) and name the Makefile's targets it makes and installs by. The C library's pass into the destination names the one `locale` it compiles into the root after its install -- `C.UTF-8`, the only name the field takes, with where the release says it and why -- and its recipe ships the locale's directory: a locale on any pass but its recipe's last into the destination, an autotools build apart from its source by its Makefile's default targets, of a recipe that ships it, or a locale shipped and laid by no pass, is refused. A `cmake` pass -- the runtime's -- is built into the destination alone, against the root, by `CMake`'s own build and install (no make targets), and may say that nothing links against the root yet (`links: false`). A recipe built in several passes into the destination declares its outputs with its last. |
 
 `Toolchain::plan` prints every pass's plan, each titled with its reason,
 which the golden `crates/atomos-base-line/tests/fixtures/plans/toolchain.txt`
@@ -61,6 +61,7 @@ Debian stable environment + official LLVM 23.1.8 (/opt/llvm)
   5 gcc --------------------> /tools        the whole cross GCC, C and C++
   6 linux-headers ----------> /destination  \
   7 glibc ------------------> /destination   |
+    (with C.UTF-8, by its own localedef)     |
   8 llvm-runtimes ----------> /destination   | the line's root: what ships and
     (compiler-rt: builtins, start files)     | what every recipe compiles against;
   9 llvm-runtimes ----------> /destination   | 8 to 11 by the official Clang
@@ -86,10 +87,11 @@ the line would lack without it.
   distribution. The tools run on it and make code for
   `x86_64-pc-linux-gnu`; everything for the sysroot and the destination is
   built for `x86_64-pc-linux-gnu` as its host. So configure never runs a
-  program it built for the line, and a cross compiler searches only its
-  sysroot (`--with-sysroot`): no header, library or `pkg-config` file of
-  the environment is ever found. An optional library configure would
-  detect -- zstd, isl -- is switched off where the release names it.
+  program it built for the line -- the one a pass runs is glibc's
+  `localedef`, after its install (below) -- and a cross compiler searches
+  only its sysroot (`--with-sysroot`): no header, library or `pkg-config`
+  file of the environment is ever found. An optional library configure
+  would detect -- zstd, isl -- is switched off where the release names it.
 - **No three-stage bootstrap.** GCC's bootstrap builds a native compiler
   three times and compares the last two; a compiler for another root than
   the one it runs in is built once (`gcc/doc/install.texi`, "Building a
@@ -103,6 +105,24 @@ the line would lack without it.
   The sysroot's passes and glibc's in the destination are compiled by the
   line's own GCC against the line's own glibc; the runtime's by the
   official Clang against the root alone ([the runtime](#the-runtime)).
+- **The root carries C.UTF-8, and no other locale.** glibc builds no
+  locale in and its install lays none (its `NEWS` of 2.35: C.UTF-8 "is not
+  built into glibc, and must be installed"), yet the sandbox gives every
+  program `LANG` and `LC_ALL` `C.UTF-8`, and every image's services take
+  it. So the C library's pass into the destination compiles it after its
+  install by the library's own make target for its locales as files, in
+  its build directory, held to the one locale by the list the target reads
+  (`make localedata/install-locale-files SUPPORTED-LOCALES=C.UTF-8/UTF-8
+  DESTDIR=/destination`, glibc's `INSTALL`): the `localedef` of the same
+  build, run by that build's own loader under the C locale, compiles the
+  release's `localedata` into `/usr/lib/locale/C.utf8`, which the recipe
+  ships, before the debug information is separated. Like the probe, the
+  step runs a program built for the line; configure still runs none. Built
+  twice in two build directories, and the step run twice, it gave the same
+  12 files, 374,805 bytes ([measurement
+  0585](../measurements/0585-c-utf8-laid-by-glibc-s-own-make-target.md)).
+  A language is an image's matter, never the root's: the field takes no
+  other name.
 - **The links of the merged layout** come first: `/lib` and `/lib64` to
   `usr/lib` in the sysroot and the destination, and in the destination
   `/sbin` to `usr/sbin` and `/usr/lib64` to `lib`. glibc puts `ldconfig`
@@ -323,20 +343,25 @@ manual's. What they cost, from measurement 0355: pass 3 about 2.8 minutes
 
 On the build VMs only: the passes took about 26 minutes of wall time on 48
 jobs of a build VM of 64 vCPUs with GCC's runtime pass, ten of them
-glibc's suite, which they run no more (D-20261225-0414-8), and the most
-of the rest GCC (measurement 0355); the
-runtime's four passes take about a minute and a half where GCC's took six
-([measurement 0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)). Every pass runs in a
-sandbox over the Debian environment with the fixed places `/source`,
-`/build`, `/tools`, `/sysroot`, `/destination` and `/opt/llvm`, a clean
-environment, `PATH=/tools/bin:/opt/llvm/bin:/usr/bin`,
-`SOURCE_DATE_EPOCH` and glibc's heap step, as every recipe's build but a
-cargo build's (`GLIBC_TUNABLES`, [the recipes](recipes.md)). The programs a build runs on the build machine
+glibc's suite, which they run no more (D-20261225-0414-8), and the most of
+the rest GCC (measurement 0355); the runtime's four passes take about a
+minute and a half where GCC's took six ([measurement
+0480](../measurements/0480-the-line-s-runtime-from-llvm-s-source.md)).
+Every pass runs in a sandbox over the Debian environment with the fixed
+places `/source`, `/build`, `/tools`, `/sysroot`, `/destination` and
+`/opt/llvm`, a clean environment,
+`PATH=/tools/bin:/opt/llvm/bin:/usr/bin`, `SOURCE_DATE_EPOCH` and glibc's
+heap step, as every recipe's build but a cargo build's (`GLIBC_TUNABLES`,
+[the recipes](recipes.md)). The programs a build runs on the build machine
 while it builds -- glibc's and GCC's generators -- are compiled by the
 official Clang too: the passes say `BUILD_CC=clang` and
 `CC_FOR_BUILD=clang`, `CXX_FOR_BUILD=clang++`, which configure would
 otherwise take as `gcc` from `PATH` (glibc's `configure.ac:54-56`, GCC's
-`configure.ac:1452-1457`).
+`configure.ac:1452-1457`). One program built for the line runs in a pass:
+glibc's `localedef`, which compiles C.UTF-8 into the destination by that
+build's own loader (above, "The root carries C.UTF-8"); as the probe's
+programs, it needs a build machine that runs the line's processor level
+and a kernel the line's glibc takes.
 
 ## Caveats
 
