@@ -742,6 +742,19 @@ impl SslContextBuilder {
         unsafe { ffi::SSL_CTX_set_max_cert_list(self.as_ptr(), c_long::from(bytes)) };
     }
 
+    /// `SSL_CTX_set_read_ahead()` (`openssl/ssl.h`): whether the context's
+    /// sessions read all their stream has, up to their buffer, rather than
+    /// a record's header and then its body (`SSL_CTX_set_read_ahead`):
+    /// records read so are held whole, past the one a read hands over,
+    /// where the stream says nothing of them -- [`SslRef::has_pending`]
+    /// says whether a session holds any.
+    #[doc(alias = "SSL_CTX_set_read_ahead")]
+    pub fn set_read_ahead(&mut self, read_ahead: bool) {
+        // SAFETY: OS-3: the context is live and ours; the control answers
+        // the setting it replaced, which nothing needs.
+        unsafe { ffi::SSL_CTX_set_read_ahead(self.as_ptr(), c_long::from(read_ahead)) };
+    }
+
     /// `SSL_CTX_set1_groups_list()` (`openssl/ssl.h`): the groups of a key
     /// exchange the context's sessions offer, their names joined by `:` in the
     /// order of preference (`SSL_CTX_set1_groups_list`).
@@ -1327,6 +1340,17 @@ impl SslRef {
     pub fn session_reused(&self) -> bool {
         // SAFETY: OS-3: the session is live; the flag is only read.
         unsafe { ffi::SSL_session_reused(self.as_ptr()) != 0 }
+    }
+
+    /// `SSL_has_pending()` (`openssl/ssl.h`): whether the session holds bytes
+    /// its peer sent that no read has handed over -- decrypted, or a whole
+    /// record or a part of one read ahead and not processed yet
+    /// (`SSL_has_pending`). A part answers nothing until the rest is read.
+    #[doc(alias = "SSL_has_pending")]
+    #[must_use]
+    pub fn has_pending(&self) -> bool {
+        // SAFETY: OS-3: the session is live; the count is only read.
+        unsafe { ffi::SSL_has_pending(self.as_ptr()) != 0 }
     }
 
     /// `SSL_set_alpn_protos()` (`openssl/ssl.h`): the protocols a client offers
