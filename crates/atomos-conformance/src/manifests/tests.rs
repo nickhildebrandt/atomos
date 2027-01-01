@@ -1592,6 +1592,21 @@ const EXPECTED: &[(&str, &str, &str)] = &[
         "[profile.dev] says no debug",
     ),
     (
+        "C-PROFILE-1",
+        "what runs while the workspace is built without its lines",
+        "[profile.dev.build-override] says no debug",
+    ),
+    (
+        "C-PROFILE-1",
+        "what runs while the fuzz targets are built at full debug information",
+        "[profile.dev.build-override] says debug = true",
+    ),
+    (
+        "C-PROFILE-1",
+        "what runs while the workspace is built stripped, and its own level for the tests",
+        "[profile.dev.build-override] says strip = true",
+    ),
+    (
         "C-UNICODE-2",
         "ICU4X's glue to unicode-bidi turned on",
         "turns on the feature unicode_bidi of icu_properties",

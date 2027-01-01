@@ -1969,6 +1969,12 @@ debug = "line-tables-only"
 opt-level = 1
 debug = "line-tables-only"
 
+# The build scripts and procedural macros keep the same lines, as the
+# workspace's do: a crate a target links and a procedural macro links too is
+# then built once (measurement 0598).
+[profile.dev.build-override]
+debug = "line-tables-only"
+
 # The template engine optimised, as the workspace builds it for its tests and
 # as `cargo afl` builds every target: unoptimised, its frames are so much
 # larger that `render_template`'s seed of the deepest `if` chain the parser
