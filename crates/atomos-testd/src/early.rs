@@ -11,7 +11,8 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_test_world::early::{EarlyTasks, PREFIX};
+use atomos_syscall_process::control_group::Group;
+use atomos_test_world::early::{EarlyTasks, PREFIX, UNBOUNDED};
 
 /// How long systemd is given to say what it knows: it answers at once.
 const SHOWING: Duration = Duration::from_secs(10);
@@ -72,11 +73,13 @@ fn read(systemctl: Systemctl<'_>, groups: &Path) -> Result<EarlyTasks, String> {
     let loaded = microseconds("UnitsLoadTimestampMonotonic", None)?;
     let default = shown("DefaultTasksMax", None)?;
     let group = shown("ControlGroup", Some(JOURNAL))?;
-    let bound = groups.join(group.trim_start_matches('/')).join("pids.max");
-    let journal = std::fs::read_to_string(&bound)
-        .map_err(|why| format!("{}: {why}", bound.display()))?
-        .trim()
-        .to_owned();
+    // The journal's bound as systemd says `DefaultTasksMax`, beside which it
+    // is held: a count, or `infinity` where the kernel bounds nothing
+    // (`max`).
+    let journal = Group::at(groups.join(group.trim_start_matches('/')))
+        .pids_bound()
+        .map_err(|why| atomos_error::said(&why))?
+        .map_or_else(|| UNBOUNDED.to_owned(), |bound| bound.to_string());
     Ok(EarlyTasks {
         journal,
         default,
@@ -90,7 +93,7 @@ fn read(systemctl: Systemctl<'_>, groups: &Path) -> Result<EarlyTasks, String> {
 mod tests {
     use std::path::Path;
 
-    use atomos_test_world::early::EarlyTasks;
+    use atomos_test_world::early::{EarlyTasks, Unproved};
 
     use super::said;
 
@@ -174,7 +177,11 @@ mod tests {
                 "x",
                 "systemd said its UnitsLoadTimestampMonotonic as \"x\"",
             ),
-            (4, "/system.slice/gone.service", "gone.service/pids.max: "),
+            (
+                4,
+                "/system.slice/gone.service",
+                "gone.service/pids.max could not be read",
+            ),
         ] {
             let mut figures = HELD;
             figures[at] = moved;
@@ -185,6 +192,31 @@ mod tests {
             );
             assert_eq!(EarlyTasks::read(&line), None, "{line}");
         }
+        // A journal the kernel bounds at nothing, `max`, is said as systemd
+        // says a default that bounds nothing, and held to it.
+        bounded(groups.path(), "max");
+        let mut unbounded = HELD;
+        unbounded[3] = "infinity";
+        let line = said(&manager(unbounded), groups.path());
+        let early = EarlyTasks::read(&line).expect("read back");
+        assert_eq!(early.journal, "infinity", "{line}");
+        assert_eq!(early.proves(), Ok(()), "{line}");
+        let line = said(&manager(HELD), groups.path());
+        assert!(
+            matches!(
+                EarlyTasks::read(&line).expect("read back").proves(),
+                Err(Unproved::Bounded { journal, default })
+                    if journal == "infinity" && default == "9441"
+            ),
+            "{line}"
+        );
+        bounded(groups.path(), "many");
+        let line = said(&manager(HELD), groups.path());
+        assert!(
+            line.starts_with("TESTD early-tasks unread\t")
+                && line.contains("systemd-journald.service/pids.max says no count"),
+            "{line}"
+        );
         let refused = |_: &[&str]| -> Result<String, String> { Err("no bus".to_owned()) };
         assert_eq!(
             said(&refused, groups.path()),
