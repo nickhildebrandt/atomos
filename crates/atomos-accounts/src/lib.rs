@@ -37,9 +37,15 @@
 //! `newuidmap` reads them ([`subid`]); and the questions and answers by
 //! which SSSD serves a directory's accounts and their ranges ([`sssd`]),
 //! as bytes, the socket the caller's.
+//!
+//! And the rule by which a person's apps are numbered ([`app`], decision
+//! 0396): each app of a person runs under a user id of its own, given by
+//! arithmetic alone, beside the ranges of the ids above, and the names
+//! the records of those numbers are found by.
 
 #![forbid(unsafe_code)]
 
+pub mod app;
 pub mod group;
 pub mod name;
 pub mod passwd;

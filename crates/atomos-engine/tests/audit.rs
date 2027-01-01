@@ -2993,3 +2993,6 @@ fn linked(files: &[(&str, &str)], links: &[(&str, &str)]) -> Rootfs {
 fn seeded(entries: std::collections::BTreeMap<String, Entry>) -> Rootfs {
     Rootfs::seeded(entries).expect("a tree the image can hold")
 }
+
+#[path = "audit/apps.rs"]
+mod apps;

@@ -2470,7 +2470,8 @@ and why:
   expansion and a function pointer are all the same call to Clippy.
 - **A change, commit by commit, from its base.** The rules over a change
   (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2, C-QUARANTINE-1, C-LEGACY-1
-  and C-LEGACY-2, §13, C-TECHNOLOGY-2, and §7a rule 2, C-SPEC-6) read from
+  and C-LEGACY-2, §13, C-TECHNOLOGY-2, §7a rule 2, C-SPEC-6, and §12b,
+  C-APPS-1) read from
   Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
   branch parts from `develop` (a block's commits, or QA's stack), else, on
   `develop`, `HEAD` where a tracked file has changes and `HEAD~1` where
@@ -2488,7 +2489,12 @@ and why:
   changes with a look older than 60 days, or after the day of the run,
   fails (C-TECHNOLOGY-2), and so does a step that grows `ci/legacy.sh` by
   a line, a shell function or a check, or writes it again once deleted
-  (C-LEGACY-1), or adds or renames a shell file under `ci/` (C-LEGACY-2).
+  (C-LEGACY-1), or adds or renames a shell file under `ci/` (C-LEGACY-2),
+  or takes a row out of the table of apps, changes a row's index, short
+  name, application ID or first release, gives an index or a short name
+  twice or brings a retired row back (C-APPS-1: for now judged of the
+  change as a whole, its last tree against its base; commit by commit
+  once the table's introduction stands on develop, roadmap M22.545).
   The table of cited standards of the change's last tree is held on the
   day of the run, its form, each replacement and each day, and no
   requirement in force citing a row replaced (C-SPEC-6).

@@ -115,6 +115,9 @@
 //! The unit module refuses it as it writes one; this is where the units
 //! nobody wrote through it are asked too.
 //!
+//! **A person's app's number in another unit** (decision 0396): the
+//! rule of [`runs_as`].
+//!
 //! **Root asking the keyring.** The keyring gives a unit's credential to a
 //! process of root's in that unit, and takes it for systemd setting the
 //! unit's credentials up: a unit's own program is never root and able to
@@ -330,6 +333,7 @@
 
 mod cards;
 mod needs;
+mod runs_as;
 
 use atomos_accounts::{Database, passwd};
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, STOP_ANSWERED, WHOLE_PROC};
@@ -641,6 +645,25 @@ pub enum Carries {
     WholeProc {
         /// The unit, as the image keys its file.
         unit: String,
+    },
+
+    /// A unit that runs as a person's app's user or group but is no unit of
+    /// that app's, or an app's unit that runs as anybody but its app or the
+    /// person.
+    #[error(
+        "{unit:?} in the finished image says {line}: {why}. A person's app runs under its own \
+         number (decision 0396) as the user and group of its row's short name, \
+         `<short name>-%i`, in its row's template alone -- or, a program of the person's, as the \
+         person, `%i` --, so that the number an app's process runs under is the rule's and \
+         nobody else's"
+    )]
+    AnotherAppsNumber {
+        /// The unit, as the image keys its file.
+        unit: String,
+        /// The line, as the unit says it.
+        line: String,
+        /// What makes it no app's own.
+        why: String,
     },
 
     /// A state directory the state model does not know.
@@ -2472,23 +2495,29 @@ fn primary_group(image: &Rootfs, user: &str) -> Option<String> {
         .map(|identity| identity.name.to_owned())
 }
 
-/// The two rules of who a service runs as, alone (§12b): no user of the
-/// moment that may leave something behind, and no unit of root's the
-/// keyring gives a credential to that may reach the keyring -- asked of
-/// every service unit of the tree, whoever wrote it, with every drop-in
-/// over it. What [`fit_to_ship`] asks of them, and what a module's test asks
-/// of the units the module wrote.
+/// The rules of who a service runs as, alone (§12b): no user of the moment
+/// that may leave something behind, no unit of root's the keyring gives a
+/// credential to that may reach the keyring, none of root's among the
+/// machine's processes or seeing the whole of `/proc` unsaid, and a
+/// person's app's number given to its own unit alone (decision 0396) --
+/// asked of every service unit of the tree, whoever wrote it, with every
+/// drop-in over it, and of every instance of a template the tree lays a
+/// drop-in over (`units::instances`). What [`fit_to_ship`] asks of
+/// them, and what a module's test asks of the units the module wrote.
 ///
 /// # Errors
 ///
-/// [`Carries::LeftBehind`] or [`Carries::RootAsksTheKeyring`], naming the
-/// first such unit in the order of their names.
+/// [`Carries::LeftBehind`], [`Carries::RootAsksTheKeyring`],
+/// [`Carries::RootSharesProcesses`], [`Carries::WholeProc`] or
+/// [`Carries::AnotherAppsNumber`], naming the first such unit in the order
+/// of their names, the instances after the files.
 pub fn who_the_services_run_as(image: &Rootfs) -> Result<(), Carries> {
-    let services = services(image);
-    no_user_of_the_moment_leaves_anything(&services)?;
-    no_root_asks_the_keyring(&services)?;
-    no_root_shares_the_machines_processes(&services)?;
-    no_unit_sees_the_whole_of_proc_unsaid(&services)
+    let services = [services(image), crate::units::instances(image)].concat();
+    runs_as::no_user_of_the_moment_leaves_anything(&services)?;
+    runs_as::no_root_asks_the_keyring(&services)?;
+    runs_as::no_root_shares_the_machines_processes(&services)?;
+    runs_as::no_unit_sees_the_whole_of_proc_unsaid(&services)?;
+    runs_as::every_app_runs_under_its_own_number(&services)
 }
 
 /// A service unit of an image as the audit reads it, its drop-ins over it:
@@ -2795,155 +2824,6 @@ fn starts_what_the_image_has(image: &Rootfs, path: &str, contents: &[u8]) -> Res
             why,
         })
     })
-}
-
-/// The seventh rule: no unit that runs as a user of the moment may write a
-/// path beside its own directories, or open `/dev/zfs`, unless it says why it
-/// makes nothing that outlasts it.
-fn no_user_of_the_moment_leaves_anything(services: &[Loaded]) -> Result<(), Carries> {
-    for unit in services {
-        let declared = unit
-            .service
-            .last(LEAVES_NOTHING)
-            .is_some_and(|why| !why.trim().is_empty());
-        if !unit.of_the_moment() || declared {
-            continue;
-        }
-        let own: Vec<String> = [
-            ("StateDirectory", "/var/lib/"),
-            ("StateDirectory", "/var/lib/private/"),
-            ("CacheDirectory", "/var/cache/"),
-            ("CacheDirectory", "/var/cache/private/"),
-            ("LogsDirectory", "/var/log/"),
-            ("LogsDirectory", "/var/log/private/"),
-            ("RuntimeDirectory", "/run/"),
-        ]
-        .into_iter()
-        .flat_map(|(key, under)| {
-            unit.service.listed(key).into_iter().map(move |name| {
-                // `name:link` names a link to it as well, which systemd makes.
-                let name = name.split(':').next().unwrap_or_default().to_owned();
-                format!("{under}{name}")
-            })
-        })
-        .collect();
-        let beside = ["ReadWritePaths", "BindPaths"]
-            .into_iter()
-            .flat_map(|key| unit.service.listed(key))
-            .map(|path| {
-                // Whether its missing is no failure, and for a bound path
-                // where it is seen: what is written is the path itself.
-                let path = path.trim_start_matches(['-', '+']);
-                path.split(':').next().unwrap_or(path).to_owned()
-            })
-            .find(|path| {
-                !own.iter().any(|own| {
-                    path == own
-                        || path
-                            .strip_prefix(own.as_str())
-                            .is_some_and(|rest| rest.starts_with('/'))
-                })
-            });
-        let zfs = unit.service.listed("DeviceAllow").iter().any(|device| {
-            // `char-misc` names every device of the class `/dev/zfs` is of.
-            device == "/dev/zfs" || device == "char-misc"
-        });
-        let what = match (beside, zfs) {
-            (Some(path), _) => format!("may write {path}, beside its own directories"),
-            (None, true) => "may open /dev/zfs, and a dataset it made would be its".to_owned(),
-            (None, false) => continue,
-        };
-        return Err(Carries::LeftBehind {
-            unit: unit.path.clone(),
-            what,
-        });
-    }
-    Ok(())
-}
-
-/// The eighth rule: no unit given a credential by the keyring runs as root
-/// and may open a socket of the family `AF_UNIX`, by which it could ask the
-/// keyring itself -- and be taken for systemd.
-fn no_root_asks_the_keyring(services: &[Loaded]) -> Result<(), Carries> {
-    for unit in services {
-        if !unit.as_root() || !unit.may_open("AF_UNIX") {
-            continue;
-        }
-        let given = ["LoadCredential", "LoadCredentialEncrypted"]
-            .into_iter()
-            .flat_map(|key| unit.service.assigned(key))
-            .find_map(|value| {
-                let (credential, source) = value.split_once(':')?;
-                let socket = [GIVE, EARLY_GIVE]
-                    .into_iter()
-                    .find(|socket| source == *socket)?;
-                Some((credential.to_owned(), socket))
-            });
-        if let Some((credential, socket)) = given {
-            return Err(Carries::RootAsksTheKeyring {
-                unit: unit.path.clone(),
-                credential,
-                socket,
-            });
-        }
-    }
-    Ok(())
-}
-
-/// The ninth rule: every service unit written for the machine -- its file in
-/// `/etc/systemd/system` -- that runs as root runs each process the first of
-/// a PID namespace of its own, or says why it needs the machine's. A
-/// package's unit is the package's: Debian's own run as root by the dozen.
-fn no_root_shares_the_machines_processes(services: &[Loaded]) -> Result<(), Carries> {
-    let written = format!("/{WRITTEN}");
-    for unit in services {
-        if !unit.path.starts_with(&written) || !unit.as_root() {
-            continue;
-        }
-        let own = unit
-            .service
-            .last("PrivatePIDs")
-            .is_some_and(crate::units::yes);
-        let declared = unit
-            .service
-            .last(MACHINE_PIDS)
-            .is_some_and(|why| !why.trim().is_empty());
-        if !own && !declared {
-            return Err(Carries::RootSharesProcesses {
-                unit: unit.path.clone(),
-            });
-        }
-    }
-    Ok(())
-}
-
-/// The tenth rule: every service unit written for the machine that keeps the
-/// baseline (§12) -- `NoNewPrivileges=yes` -- keeps `ProcSubset=pid` of it,
-/// or says why it lifts it, as only an exception §15 grants does (decision
-/// 0099): held of every unit of every image, the engine's own among them,
-/// rather than of the units one module writes.
-fn no_unit_sees_the_whole_of_proc_unsaid(services: &[Loaded]) -> Result<(), Carries> {
-    let written = format!("/{WRITTEN}");
-    for unit in services {
-        let keeps_the_baseline = unit
-            .service
-            .last("NoNewPrivileges")
-            .is_some_and(crate::units::yes);
-        if !unit.path.starts_with(&written) || !keeps_the_baseline {
-            continue;
-        }
-        let own = unit.service.last("ProcSubset") == Some("pid");
-        let declared = unit
-            .service
-            .last(WHOLE_PROC)
-            .is_some_and(|why| !why.trim().is_empty());
-        if !own && !declared {
-            return Err(Carries::WholeProc {
-                unit: unit.path.clone(),
-            });
-        }
-    }
-    Ok(())
 }
 
 /// The fifth rule: nothing that keeps a log of its own beside the journal.

@@ -1104,6 +1104,7 @@ dependencies = [
  "atomos-peer",
  "atomos-pki",
  "atomos-plugin-registries",
+ "atomos-program-manifest",
  "atomos-programs",
  "atomos-quantity-notation",
  "atomos-recipe",
@@ -3272,6 +3273,8 @@ dependencies = [
 name = "atomos-program-manifest"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
+ "atomos-app-id",
  "atomos-ip-address",
  "atomos-namespace",
  "atomos-programs",

@@ -276,7 +276,7 @@ const GPU: Grant = Grant {
     opens: &["/dev/dri/renderD128"],
     classes: &["drm"],
     admits: Admitted::GraphicsCompute,
-    groups: &["render"],
+    groups: &[atomos_program_manifest::facts::RENDER_GROUP],
 };
 
 /// `audio`: ALSA's devices but those that may capture -- each card's
