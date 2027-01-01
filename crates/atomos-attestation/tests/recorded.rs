@@ -24,7 +24,9 @@
 
 mod common;
 
-use atomos_attestation::event_log::prediction::{Change, Components, Database, Error, Loaded};
+use atomos_attestation::event_log::prediction::{
+    Change, Components, Database, Error, Identity, Loaded,
+};
 use atomos_attestation::event_log::replay::Disagreement;
 use atomos_attestation::event_log::variable;
 use atomos_attestation::event_log::{Algorithm, Digest, Event, Kind, Log, MEASUREMENT_ERROR, read};
@@ -341,11 +343,13 @@ fn read_with_pcr_7_of(log: &Log) -> Vec<(u32, [u8; 32])> {
         .collect()
 }
 
-/// Verifies: REQ-TPM-34. Technique: partition. Oracle: recorded (OVMF
-/// 2025.02 with swtpm). Both starts' PCR 7 is believed, and neither
-/// firmware measured its debug mode or a measurement error.
+/// Verifies: REQ-TPM-34, REQ-TPM-41. Technique: partition. Oracle:
+/// recorded (OVMF 2025.02 with swtpm). Both starts' PCR 7 is believed, and
+/// neither firmware measured its debug mode, a measurement error or any
+/// other extra event: OVMF measures Secure Boot's policy into PCR 7 and
+/// nothing else.
 #[test]
-fn both_starts_are_believed_and_measured_no_debug_mode() {
+fn both_starts_are_believed_and_measured_nothing_beyond_the_policy() {
     for (log, read_by_the_kernel) in [(LOG_2011, PCRS_2011), (LOG_2023, PCRS_2023)] {
         let log = read(log).expect("OVMF's log");
         let verified = log
@@ -353,6 +357,7 @@ fn both_starts_are_believed_and_measured_no_debug_mode() {
             .expect("the log and the TPM agree");
         assert_eq!(verified.believed(), Ok(()));
         assert_eq!(verified.debug_mode(), Ok(None));
+        assert_eq!(verified.extra_events(), Ok(Vec::new()));
         assert!(!log.events().iter().any(Event::is_measurement_error));
     }
 }
@@ -377,6 +382,22 @@ fn norms_r18_s_variants_of_the_2011_start_are_judged_as_the_pfp_says() {
         held.predicted(&[], Components::Unknown),
         Err(Error::MeasurementError { event: separator })
     );
+    // It is PCR 7's one extra event, known by the value 1's digest.
+    let extra = held.extra_events().expect("PCR 7 held");
+    assert_eq!(
+        extra
+            .iter()
+            .map(|extra| (extra.event, extra.identity))
+            .collect::<Vec<_>>(),
+        vec![(
+            separator,
+            Identity {
+                kind: Kind::Separator,
+                digest: standard(Standard::TcgPcClientEvent, &MEASUREMENT_ERROR),
+            }
+        )]
+    );
+    assert_eq!(held.debug_mode(), Ok(None));
     // The data of the error form, the digests of 0: no firmware's record.
     assert_eq!(
         error_form(&start, false).verify(&pcrs(PCRS_2011)),
@@ -407,6 +428,17 @@ fn norms_r18_s_variants_of_the_2011_start_are_judged_as_the_pfp_says() {
         .verify(&read_with_pcr_7_of(&second))
         .expect("the log holds");
     assert_eq!(held.believed(), Ok(()));
+    // It names no entry of db as the log measured it, so it is PCR 7's
+    // one extra event, held to a machine's record; and no debug mode was
+    // measured.
+    assert_eq!(
+        held.extra_events().map(|extra| extra
+            .iter()
+            .map(|extra| (extra.event, extra.identity.kind))
+            .collect::<Vec<_>>()),
+        Ok(vec![(authority + 1, Kind::VariableAuthority)])
+    );
+    assert_eq!(held.debug_mode(), Ok(None));
     // That authority relabelled, its digests kept: a separator's are no
     // longer the PFP's; an SPDM authority's are of its data, which name db,
     // not devdb, and it is not believed.
@@ -421,6 +453,13 @@ fn norms_r18_s_variants_of_the_2011_start_are_judged_as_the_pfp_says() {
     );
     let relabelled = foreign(&start, Kind::SpdmDeviceAuthority);
     let held = relabelled.verify(&pcrs).expect("the replay holds");
+    assert_eq!(
+        held.extra_events().map(|extra| extra
+            .iter()
+            .map(|extra| (extra.event, extra.identity.kind))
+            .collect::<Vec<_>>()),
+        Ok(vec![(authority + 1, Kind::SpdmDeviceAuthority)])
+    );
     assert_eq!(
         held.predicted(&[], Components::Unknown),
         Err(Error::Unbelieved {
