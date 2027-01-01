@@ -222,20 +222,20 @@ const DENIED_LONG: &str = "\u{201c}/home/person/Documents/Correspondence/\
 /// this one instant in its place, alike on every day and in every zone.
 const PICTURED_CHANGE: i64 = 1_798_459_200;
 
-/// [`PICTURED_CHANGE`] written as the program writes a time
-/// ([`atomos_text_editor::page::changed_at`]) in the run's locale, C.
+/// [`PICTURED_CHANGE`] written as a person reads a moment
+/// ([`super::MOMENT_AS_READ`]) in the run's locale, C.
 fn pictured_change() -> String {
     glib::DateTime::from_unix_utc(PICTURED_CHANGE)
-        .and_then(|at| at.format("%c"))
+        .and_then(|at| at.format(super::MOMENT_AS_READ))
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .to_string()
 }
 
-/// [`PICTURED_CHANGE`] as the program writes it where the person's locale
-/// is German, glibc's `de_DE`, whose `%c` is `%a %d %b %Y %T %Z`: the
-/// run's locale is C, which writes the day and the month in English, and
-/// a German picture holds no English.
-const PICTURED_CHANGE_GERMAN: &str = "Mo 28 Dez 2026 12:00:00 UTC";
+/// [`PICTURED_CHANGE`] as a person reads it ([`super::MOMENT_AS_READ`])
+/// where the person's locale is German, glibc's `de_DE`, whose weekday and
+/// month are "Montag" and "Dezember": the run's locale is C, which writes
+/// them in English, and a German picture holds no English.
+const PICTURED_CHANGE_GERMAN: &str = "Montag, 28 Dezember 2026, 12:00";
 
 /// Says `pictured`, [`PICTURED_CHANGE`] written in the picture's language,
 /// where `window`'s info bar names when its restored draft was last
