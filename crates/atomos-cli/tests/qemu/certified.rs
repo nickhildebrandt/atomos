@@ -359,7 +359,7 @@ fn started_and_asked(
         std::time::Duration::ZERO
     };
     let keys = host_keys_at(port, "ed25519", patience);
-    let _ = acceptance::connection::admitted_by_its_firewall(port);
+    let turn = acceptance::connection::admitted_by_its_firewall(port);
     let connected = atomos_testkit::run::command("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([
@@ -380,6 +380,7 @@ fn started_and_asked(
         .args(["-p", &port.to_string(), "-l", "nobody", "127.0.0.1", "true"])
         .output()
         .expect("ssh runs; the effect stage checks that it is installed");
+    drop(turn);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

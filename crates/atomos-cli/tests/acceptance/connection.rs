@@ -429,7 +429,8 @@ impl Master {
     /// Where `key` lies in no test's workspace, the directory or its file
     /// for what it says cannot be made, or ssh cannot be started.
     fn started(user: &str, port: u16, key: &Path) -> Result<Self, String> {
-        let waited = admitted_by_its_firewall(port);
+        let turn = admitted_by_its_firewall(port);
+        let waited = turn.waited();
         let directory = atomos_testkit::qemu::workspace_holding(key)
             .filter(|workspace| workspace.is_absolute())
             .unwrap_or_else(|| {
@@ -472,6 +473,8 @@ impl Master {
             .spawn()
             .expect("ssh runs; the effect stage checks that it is installed");
         let made = made_by(&directory.join(&name), &ssh, Timeout::Start.duration());
+        // Logged in, or ended: counted by now.
+        drop(turn);
         if made == Making::Overrun {
             let _ = ssh.kill();
         }
@@ -703,6 +706,43 @@ struct Admissions {
     bucket: Bucket,
     /// How many connections waited for it, and how long together.
     waits: (u32, Duration),
+    /// How many connections it was reckoned to have admitted.
+    begun: u32,
+}
+
+/// A connection's turn in the firewall's limit
+/// ([`admitted_by_its_firewall`]), held by its caller until the connection
+/// has ended or has shown that it stands. The firewall counts a connection
+/// as its handshake completes, which is after its turn came -- its client
+/// has to start, and QEMU's user network to hand it on -- and by then: as
+/// the turn is let go, the allowance is reckoned as if it counted only now
+/// ([`counted_by`]). A caller that holds its session open and lets the turn
+/// go at once has it reckoned from its turn.
+#[must_use = "the connection is reckoned as counted when its turn is let go"]
+#[derive(Debug)]
+pub(crate) struct Turn {
+    port: u16,
+    /// Which of the machine's connections it is, from one.
+    number: u32,
+    waited: Duration,
+}
+
+impl Turn {
+    /// How long the connection waited for the firewall.
+    pub(crate) const fn waited(&self) -> Duration {
+        self.waited
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        if let Some(admitted) = locked(&ADMISSIONS).get_mut(&self.port) {
+            // None on a port whose machine was started anew meanwhile.
+            if let Some(after) = admitted.begun.checked_sub(self.number) {
+                admitted.bucket = counted_by(admitted.bucket, Instant::now(), after + 1, limit());
+            }
+        }
+    }
 }
 
 /// `bucket` -- none for a machine nothing connected to since it started,
@@ -746,14 +786,34 @@ fn resumed(bucket: Bucket, now: Instant) -> Bucket {
     }
 }
 
+/// `bucket` once the firewall is known to have counted `connections` by
+/// `now`, the last of them perhaps only then: no more allowance than a
+/// whole one that they were all taken from now. What grew between a
+/// connection's turn and its count is no allowance where the bucket was
+/// whole until the count.
+fn counted_by(
+    bucket: Bucket,
+    now: Instant,
+    connections: u32,
+    (cost, burst): (Duration, u32),
+) -> Bucket {
+    let at = bucket.at.max(now);
+    let left = cost * burst.saturating_sub(connections);
+    Bucket {
+        at,
+        credit: (bucket.credit + (at - bucket.at)).min(left + (at - now)),
+    }
+}
+
 /// A new connection to the machine behind `port`, waited for until its
 /// firewall allows it, as this side reckons that ([`reckoned`]): never sent
-/// to be dropped and sent again by slirp six seconds later. Every
+/// to be refused with a reset, which ends its client at once. Every
 /// connection a test makes to the machine itself takes its turn here first.
 /// A wait is counted, the port's waits with it, and marked on the test's
-/// timeline. How long it waited.
-pub(crate) fn admitted_by_its_firewall(port: u16) -> Duration {
-    let (wait, waits) = {
+/// timeline. Its turn, to be held until the connection ended or stands
+/// ([`Turn`]).
+pub(crate) fn admitted_by_its_firewall(port: u16) -> Turn {
+    let (wait, waits, number) = {
         let mut admissions = locked(&ADMISSIONS);
         let before = admissions.get(&port).copied();
         let (bucket, wait) = reckoned(
@@ -767,8 +827,16 @@ pub(crate) fn admitted_by_its_firewall(port: u16) -> Duration {
         } else {
             (count + 1, together + wait)
         };
-        admissions.insert(port, Admissions { bucket, waits });
-        (wait, waits)
+        let begun = before.map_or(0, |admitted| admitted.begun) + 1;
+        admissions.insert(
+            port,
+            Admissions {
+                bucket,
+                waits,
+                begun,
+            },
+        );
+        (wait, waits, begun)
     };
     if !wait.is_zero() {
         let _marked = phase(
@@ -786,12 +854,16 @@ pub(crate) fn admitted_by_its_firewall(port: u16) -> Duration {
                       new SSH connections from an address at its limit's rate past its burst \
                       (`limit`, the firewall's own) and says when nowhere; a connection waits \
                       only once the allowance this side reckons is used up, until it has grown, \
-                      rather than be dropped and sent again by slirp (ci/owners.tsv names this \
+                      rather than be refused with a reset (ci/owners.tsv names this \
                       file, D-20261231-1857-2)"
         )]
         std::thread::sleep(wait);
     }
-    wait
+    Turn {
+        port,
+        number,
+        waited: wait,
+    }
 }
 
 /// What a login that failed says of its wait for the firewall: nothing
@@ -817,8 +889,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Again, Bucket, Claim, KEPT, Master, anew, limit, locked, logins_at_once, master_options,
-        owned_here, proxied, reckoned, resumed, sessions_at_most,
+        Again, Bucket, Claim, KEPT, Master, anew, counted_by, limit, locked, logins_at_once,
+        master_options, owned_here, proxied, reckoned, resumed, sessions_at_most,
     };
 
     /// A master the test made on a thread of its own, for a machine the
@@ -936,6 +1008,46 @@ mod tests {
         assert_eq!(first, cost);
         let (_, second) = reckoned(Some(waiting), start, (cost, burst));
         assert_eq!(second, cost * 2, "behind the one that waits");
+    }
+
+    /// The firewall counts a connection as its handshake completes, not as
+    /// its turn came: five connections 0.1 s each from their turn to their
+    /// end, the first from a whole allowance, leave the sixth to wait until
+    /// two seconds after the first one's end, never after its turn -- the
+    /// wait whose end came before the firewall's own on lj-cut8
+    /// (2027-01-01), where the sixth was reset. Oracle: a firewall that
+    /// counts each at its end, by `nft_limit_eval`'s arithmetic, admits it.
+    /// Verifies: M0.572
+    #[test]
+    fn a_connection_is_reckoned_as_counted_by_its_end_not_from_its_turn() {
+        let (cost, burst) = limit();
+        let start = Instant::now();
+        let took = cost / 20;
+        let (mut reckoning, mut firewall) = (None, None);
+        let mut now = start;
+        for _ in 0..burst {
+            let (after, wait) = reckoned(reckoning, now, (cost, burst));
+            assert_eq!(wait, Duration::ZERO);
+            now += took;
+            reckoning = Some(counted_by(after, now, 1, (cost, burst)));
+            firewall = Some(reckoned(firewall, now, (cost, burst)).0);
+        }
+        let (_, wait) = reckoned(reckoning, now, (cost, burst));
+        assert_eq!(now + wait, start + took + cost);
+        let (_, late) = reckoned(firewall, now + wait, (cost, burst));
+        assert_eq!(late, Duration::ZERO, "the firewall admits it");
+        // Two at once, the first's end known before the second's: both may
+        // have been counted only then.
+        let (one, _) = reckoned(None, start, (cost, burst));
+        let (two, _) = reckoned(Some(one), start, (cost, burst));
+        let counted = counted_by(two, start + took, 2, (cost, burst));
+        assert_eq!(counted.credit, cost * (burst - 2));
+        // A place held ahead by one that waits stays where it is.
+        let ahead = Bucket {
+            at: start + cost,
+            credit: Duration::ZERO,
+        };
+        assert_eq!(counted_by(ahead, start, 1, (cost, burst)), ahead);
     }
 
     /// A resumed machine's firewall grew nothing while it stood: what was

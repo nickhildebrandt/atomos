@@ -80,12 +80,14 @@ const BANNER: u64 = 6;
 /// How long a client waits for a machine's banner, in seconds. The product
 /// limits new SSH connections from one address to 30 a minute with a burst
 /// of 5 (the firewall's `update @ssh.<net> { ip saddr limit rate over
-/// 30/minute burst 5 packets } drop`, one more allowed every two seconds).
+/// 30/minute burst 5 packets }`, one more allowed every two seconds, and one
+/// past it refused with a reset).
 /// Every connection of a test's waits its turn first
 /// ([`admitted_by_its_firewall`]), as this side reckons it; where the
 /// reckoning and the machine's clock part -- a machine that stood still
-/// counts its allowance by its own clock -- a SYN is dropped, and slirp
-/// sends it again six seconds later. A build host can stand still for seconds on
+/// counts its allowance by its own clock -- the connection is reset, which
+/// ends its client at once. A SYN the machine loses slirp sends again six
+/// seconds later, and a build host can stand still for seconds on
 /// top of that -- 6.5 s on two build hosts in the look on 8d0b2706f7
 /// (2026-12-28), five machines' logins on one of them ending in the same
 /// half second -- and a bound of ten seconds gave up inside six and six and
@@ -131,7 +133,7 @@ pub(crate) fn client_options(port: u16) -> Vec<String> {
 ///
 /// Where sftp cannot be started, or has not ended within its bound.
 pub(crate) fn moved_by_sftp(user: &str, port: u16, key: &Path, batch: &Path) -> (bool, String) {
-    let waited = admitted_by_its_firewall(port);
+    let turn = admitted_by_its_firewall(port);
     let began = Instant::now();
     let out = atomos_testkit::run::Run::new("sftp")
         .args([OsStr::new("-i"), key.as_os_str()])
@@ -149,7 +151,7 @@ pub(crate) fn moved_by_sftp(user: &str, port: u16, key: &Path, batch: &Path) -> 
     let well = out.status.success();
     let mut told = said("sftp", &out, well, began.elapsed());
     if !well {
-        told.push_str(&said_of_its_own(Anew::Login, waited));
+        told.push_str(&said_of_its_own(Anew::Login, turn.waited()));
     }
     (well, told)
 }
@@ -284,17 +286,22 @@ fn ran_as(
     (within, anew): (Timeout, Option<Anew>),
     input: &[u8],
 ) -> LoginRan {
-    let (directory, arguments, session, waited) = match anew {
+    let (directory, arguments, session, turn) = match anew {
         Some(_) => {
-            let waited = admitted_by_its_firewall(port);
-            (None, ssh_arguments(user, port, key, script), None, waited)
+            let turn = admitted_by_its_firewall(port);
+            (
+                None,
+                ssh_arguments(user, port, key, script),
+                None,
+                Some(turn),
+            )
         }
         None => match connection::kept_session(user, port, key) {
             Ok(session) => (
                 Some(session.directory().to_owned()),
                 session.arguments(user, script),
                 Some(session),
-                Duration::ZERO,
+                None,
             ),
             Err(unkept) => {
                 return LoginRan {
@@ -324,7 +331,11 @@ fn ran_as(
         after.push_str(&how_it_ended("ssh", out.status, began.elapsed()));
         match (&session, anew) {
             (Some(session), _) if failed_itself(out.status) => after.push_str(&session.told()),
-            (_, Some(because)) => after.push_str(&said_of_its_own(because, waited)),
+            (_, Some(because)) => after.push_str(&said_of_its_own(
+                because,
+                turn.as_ref()
+                    .map_or(Duration::ZERO, connection::Turn::waited),
+            )),
             _ => {}
         }
     }
@@ -385,7 +396,7 @@ pub(crate) fn handed_as(
 pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String {
     use std::io::Write as _;
     use std::sync::mpsc::RecvTimeoutError;
-    let _ = admitted_by_its_firewall(port);
+    let turn = admitted_by_its_firewall(port);
     let mut ssh = ssh_command(port, key);
     // A terminal, though this side has none: sshd's login on a pty.
     ssh.args(["-tt", &format!("{user}@127.0.0.1")])
@@ -428,6 +439,8 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
             Err(RecvTimeoutError::Disconnected) => break,
         }
     }
+    // Greeted, or not to be: counted by now.
+    drop(turn);
     let _ = input.write_all(b"exit\n");
     drop(input);
     let ended = atomos_testkit::run::ended(&ssh, Timeout::Boot).unwrap_or(false);

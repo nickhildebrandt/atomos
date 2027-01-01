@@ -700,9 +700,10 @@ pub(crate) fn whoever_else_asks_is_refused(seated: &Seated) {
 struct HeldOpen(Child);
 
 impl HeldOpen {
-    /// The session, opened.
-    fn of(user: &str, port: u16, key: &Path) -> Self {
-        let _ = super::connection::admitted_by_its_firewall(port);
+    /// The session, opened, and its turn in the firewall's limit, for the
+    /// caller to let go once it has seen that the session stands.
+    fn of(user: &str, port: u16, key: &Path) -> (Self, super::connection::Turn) {
+        let turn = super::connection::admitted_by_its_firewall(port);
         let child = atomos_testkit::run::orphanless("ssh")
             .args(["-q", "-n", "-i"])
             .arg(key)
@@ -725,7 +726,7 @@ impl HeldOpen {
             .stderr(Stdio::null())
             .spawn()
             .expect("ssh runs; the effect stage checks that it is installed");
-        Self(child)
+        (Self(child), turn)
     }
 }
 
@@ -748,7 +749,7 @@ impl Drop for HeldOpen {
 pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
     seated.as_root("systemctl stop atomos-desktop.service");
     let uid = seated.as_ada("id -u").trim().to_owned();
-    let _held = HeldOpen::of("ada", seated.port, &seated.key);
+    let (_held, turn) = HeldOpen::of("ada", seated.port, &seated.key);
     let until = Instant::now() + Timeout::Start.duration();
     loop {
         let record = seated.as_root(&format!("cat /run/systemd/users/{uid}"));
@@ -760,6 +761,7 @@ pub(crate) fn a_person_at_no_screen_is_granted_nothing(seated: &Seated) {
             .any(|line| line.starts_with("SESSIONS=") && line.len() > "SESSIONS=".len());
         if logged_in && sessions && record.lines().any(|line| line == "ACTIVE_SEATS=") {
             println!("{READ}: ada, over SSH alone\n{record}");
+            drop(turn);
             break;
         }
         assert!(

@@ -375,7 +375,7 @@ pub(crate) fn a_desktop_with(
     // otherwise (`KillUserProcesses=no`, logind's default), and her session
     // with them. A connection of its own, its turn in the firewall's limit
     // taken first.
-    let _ = super::connection::admitted_by_its_firewall(port);
+    let turn = super::connection::admitted_by_its_firewall(port);
     let session = atomos_testkit::run::command("ssh")
         .args(["-q", "-n", "-tt", "-i"])
         .arg(&key)
@@ -421,6 +421,8 @@ pub(crate) fn a_desktop_with(
         )]
         std::thread::sleep(Duration::from_secs(1));
     }
+    // Logged in, logind says: counted by now.
+    drop(turn);
     (desktop, said)
 }
 
