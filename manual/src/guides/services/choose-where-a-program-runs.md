@@ -53,6 +53,10 @@ file:
   uses, the copies stay within the bounds and their number does not
   change.
 - The site's `cluster` names the machines that run it, here one.
+- `plane` says where the project's Management Plane runs: a site's
+  cluster always has one, here on the cluster's machine, which then never
+  sleeps. [The management plane](../../concepts/the-management-plane.md)
+  explains it.
 
 The machine's own file gives it a pool and a vault the hypervisor opens:
 
