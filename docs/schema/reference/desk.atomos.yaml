@@ -59,6 +59,9 @@ acknowledge:
   - warning: unbuilt-telemetry
     digest: fe21bd4b184eebac49d1de242fdbb68d3eef216daa741394bcb0791c79bd266a
     because: the class's devices ship their journal once each has a key of its own (M18.10), and keep it until then
+  - warning: session-opens-unasked
+    digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
+    because: the desks stand in the office, which only its staff enter
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 keyboard: us  # the console's layout, for a passphrase typed at boot

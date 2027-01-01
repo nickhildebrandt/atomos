@@ -38,7 +38,9 @@ A machine whose configuration has a `desktop` block starts straight into
 its person's session: there is no login screen yet, so the machine logs
 in the one person its `desktop` block names, with nothing asked. Whoever
 can reach the machine's keyboard uses it as that person, so keep such a
-machine where only that person can.
+machine where only that person can. Its build says so and stops until the
+machine's file acknowledges it, with that reason: the warning
+`session-opens-unasked`.
 
 **Which apps a computer has** is its project's to choose, and it need not
 choose: a desktop has every app in the preceding table, and an app atomos

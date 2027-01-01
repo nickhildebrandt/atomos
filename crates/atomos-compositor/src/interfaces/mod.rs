@@ -46,10 +46,12 @@
 //!
 //! What the interfaces answer anybody: `Introspect`, and `Ping` and
 //! `GetMachineId` of `org.freedesktop.DBus.Peer`, which its connection
-//! answers (atomos-dbus, decision 0150), as every D-Bus object does: none
-//! says anything of the screen.
+//! answers (atomos-dbus, decision 0150), as every D-Bus object does, none
+//! saying anything of the screen; and the lock's state ([`lock`]), which
+//! the session's every change of it signals.
 
 pub mod callers;
+pub mod lock;
 pub mod screenshot;
 
 use std::cell::RefCell;
@@ -305,6 +307,9 @@ pub struct Interfaces {
     /// is dropped with the send that fails.
     delivered: (mpsc::Sender<Taken>, mpsc::Receiver<Taken>),
     said: Vec<Noted>,
+    /// The lock's state last signalled ([`lock`]); none before the first
+    /// turn.
+    locked: Option<bool>,
 }
 
 /// An entry the interfaces said, held until their turn says it: [`Said`]
@@ -361,6 +366,7 @@ impl Interfaces {
             woken: None,
             delivered: mpsc::channel(),
             said: Vec::new(),
+            locked: None,
         })
     }
 
@@ -530,6 +536,12 @@ impl Interfaces {
     ///
     /// [`Error`] where the bus failed.
     pub fn serve<S: Screen>(&mut self, session: &mut Session<S>, now_us: i64) -> Result<(), Error> {
+        // The lock as it is, signalled where it changed, before a call is
+        // answered by it.
+        let locked = session.desktop().is_locked();
+        if self.locked.replace(locked) != Some(locked) {
+            self.send(&lock::changed(PATH, locked)?)?;
+        }
         for Served {
             call,
             asked,
@@ -595,6 +607,19 @@ impl Interfaces {
                 UNKNOWN_METHOD,
                 &format!("the interface {standard} has no method {member}"),
             )?,
+            (Some(asked), _) if asked == lock::INTERFACE.word() && path == PATH => {
+                // Locked where no turn said otherwise yet.
+                match lock::answer(&call, &member, &signature, self.locked.unwrap_or(true)) {
+                    Ok(answer) => answer?,
+                    Err(error) => {
+                        let name = match error {
+                            lock::Error::UnknownMethod(_) => UNKNOWN_METHOD,
+                            lock::Error::InvalidArgs(_) => INVALID_ARGS,
+                        };
+                        Message::error(&call, name, &atomos_error::said(&error))?
+                    }
+                }
+            }
             _ if of_screenshot && path == PATH => {
                 // A body that does not decode is of no method's signature.
                 let body = call.body().unwrap_or(&[]);
@@ -971,6 +996,8 @@ impl<F: FnMut(&Entry<'_>)> Turn<F> {
         let Some((mut interfaces, again)) = self.serving.take() else {
             return PostAction::Remove;
         };
+        // Woken by the session at each change of the lock, to signal it.
+        session.hear_lock_by(Some(again.clone()));
         let served = interfaces.serve(session, now_us);
         for noted in interfaces.take_said() {
             record_noted(&mut self.record, &noted);
@@ -988,6 +1015,7 @@ impl<F: FnMut(&Entry<'_>)> Turn<F> {
                 // bus lets go of the name at once and the socket's source,
                 // which holds a copy, hears the end too.
                 drop(again);
+                session.hear_lock_by(None);
                 interfaces.end();
                 (self.record)(&Entry::new(
                     Priority::Error,

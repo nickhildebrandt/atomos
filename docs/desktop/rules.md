@@ -4027,6 +4027,25 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | --- | --- | --- | --- | --- |
   | [0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md) | in force | security | major | analysis: the lint stage's repository rule R22.61 |
 
+- **R22.89** *(the coordinator's ruling r144-2, D-20261230-1224-2;
+  archreview-r145's finding R145-1)* "Locked" has one producer, the
+  compositor's own lock state, which it serves as
+  `de.ts13.atomos.Compositor.Lock`. logind's `LockedHint` is an output
+  only: the compositor sets it, and systemd lets the session's owner set
+  it without polkit, so nothing of atomos reads it. The lint stage's
+  repository rule R22.89 (`atomos-conformance`'s `locked_hint`) fails a
+  string of a crate's Rust that is exactly `LockedHint` -- the property's
+  name, as a read of it or a `PropertiesChanged`'s match uses it --
+  outside the files and directories its list names, each with its reason:
+  logind's stand-ins and the tests that send the hint, the hardware
+  harness's claim until it moves onto the typed client, and hotplug's
+  presence until it is re-laid onto the compositor's lock interface.
+  `SetLockedHint`, the setter, is no read.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | D-20261230-1224-2; M22.16 | in force | security | critical | analysis: the lint stage's repository rule R22.89 |
+
 **Presentation pacing**
 
 - **R22.62** *(decision D-20261224-0540, Wayland compatibility fully
@@ -4863,4 +4882,5 @@ cleared -- so that the target's later tests do not pay for it.
 | R22.1-R22.60 | §3, §6, §7, §14, §15 | desktop-quality §15's rules, those pending an owner question marked with its DQ number; on the library, media in the confined helper and frames through the external-buffer surface |
 | R22.61 | §12 | the screen lock no key switches off (decision 0340) |
 | R22.64 | §11d | an app's open files held below the session's programs', and what the compositor passes held to what its clients read, per holder (1,024) and with the shell's roles' part apart (the bus's with M22.108), so that no app stops the session's programs passing descriptors (`ETOOMANYREFS`, measurement 0497); ten holders at once fill the apps' part, app against app until M22.313 and M22.3 |
+| R22.89 | §12 | logind's `LockedHint` read by no part of atomos: "locked" has one producer, the compositor's lock (D-20261230-1224-2) |
 | R23.1-R23.16 | §6b, §8 | the interaction patterns: header bars, the primary menu and its kit-made standard group, tabs, search in the kit's path bar and the View Options, long work as the kit's operations and its one indicator (decision 0140), the question at closing while work writes, the dock's progress and the one inhibitor through the session (decision 0209), states and the kit's one empty state with the label style (decision 0267), label colours from libadwaita's accent palette, the three widths and 360×294, dialogs, keys, preferences without look settings, help through the local manual, the about dialog, window state, written on change on the library, the interaction review; the test kit's checks that hold them |

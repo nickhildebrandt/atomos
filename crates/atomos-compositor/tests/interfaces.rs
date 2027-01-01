@@ -29,6 +29,7 @@ use atomos_bus_policy::{Policy, Scope};
 use atomos_compositor::capture;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::interfaces::callers::Callers;
+use atomos_compositor::interfaces::lock::{self, CHANGED, LOCKED};
 use atomos_compositor::interfaces::screenshot::{AREA, INTERFACE, SCREEN};
 use atomos_compositor::interfaces::{
     self, INTROSPECTION, Interfaces, JUDGED_WITHIN, JUDGING, NAME, PATH,
@@ -890,6 +891,86 @@ fn one_call_of_a_sender_and_a_bounded_number_in_all_are_judged_at_once() {
     );
 }
 
+/// The lock's state a client of the bus heard: the next `Changed` signal
+/// of the lock's interface that reached `watcher`.
+fn heard_changed(watcher: &mut Connection) -> bool {
+    let start = Instant::now();
+    loop {
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        assert!(!left.is_zero(), "no change was signalled");
+        let Some(message) = watcher.receive(left).expect("received") else {
+            continue;
+        };
+        if message.kind() == Kind::Signal
+            && message.member().map(ToString::to_string).as_deref() == Some(CHANGED)
+        {
+            return message.body().expect("a body")[0]
+                .boolean()
+                .expect("a boolean");
+        }
+    }
+}
+
+/// Whether the session is locked, as the lock's interface answers a client
+/// in no unit allowed.
+fn asked_locked(place: &mut Place) -> bool {
+    let answer = place.asked(&call(PATH, Some(lock::INTERFACE), LOCKED, Vec::new()));
+    assert_eq!(answer.kind(), Kind::MethodReturn, "{answer:?}");
+    answer.body().expect("a body")[0]
+        .boolean()
+        .expect("a boolean")
+}
+
+/// Verifies: REQ-LOGIN-190. Technique: state-transition (unlocked, locked,
+/// unlocked again). Oracle: D-20261230-1224-2 -- "locked" has one producer,
+/// the compositor's own lock state, which every reader asks of it.
+///
+/// Breaker: the state signalled only at the first turn fails the change
+/// heard at the lock.
+#[test]
+fn the_lock_is_answered_to_anybody_and_each_change_of_it_is_signalled() {
+    let mut place = Place::in_unit(&OTHER);
+    let mut watcher = place.client();
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface(lock::INTERFACE.word())
+        .and_then(|rule| rule.member(CHANGED))
+        .expect("a rule");
+    watcher.add_match(&rule, PATIENCE).expect("matched");
+    assert!(!asked_locked(&mut place));
+    // Said once as the interfaces are first served.
+    assert!(!heard_changed(&mut watcher));
+    let mut locker = place.world.shell(ShellRole::Lock);
+    let lock = place.world.as_guest(&mut locker, |world| {
+        let lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock");
+        // Shown and told `locked`: the lock may let go of the session.
+        let surface = world.lock_surface(&lock, 0xff00_00ff);
+        world.until(|told| told.lock == ["locked"], "the lock told locked");
+        std::mem::forget(surface);
+        lock
+    });
+    assert!(asked_locked(&mut place));
+    assert!(heard_changed(&mut watcher));
+    place.world.as_guest(&mut locker, |world| {
+        lock.unlock_and_destroy();
+        world.until_session(|session| !session.desktop().is_locked(), "the unlock");
+    });
+    assert!(!asked_locked(&mut place));
+    assert!(!heard_changed(&mut watcher));
+    // Nothing of the screen is said for it.
+    assert_eq!(place.said(), Vec::new());
+    let (name, _) = refusal(&place.asked(&call(PATH, Some(lock::INTERFACE), "Unlock", Vec::new())));
+    assert_eq!(name, "org.freedesktop.DBus.Error.UnknownMethod");
+    let (name, _) = refusal(&place.asked(&call(
+        PATH,
+        Some(lock::INTERFACE),
+        LOCKED,
+        vec![true.into()],
+    )));
+    assert_eq!(name, "org.freedesktop.DBus.Error.InvalidArgs");
+}
+
 #[test]
 fn the_object_and_the_way_to_it_say_what_they_are() {
     let mut place = Place::in_unit(&OTHER);
@@ -1166,6 +1247,51 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
         .join()
         .expect("the bus's thread")
         .expect("the bus ran to its stop");
+}
+
+/// Verifies: REQ-LOGIN-190. Technique: state-transition, in the session's
+/// loop. Oracle: D-20261230-1224-2 -- every reader hears the compositor's
+/// own lock; the session wakes the interfaces at each change of it, and
+/// their turn signals it, though no call comes.
+///
+/// Breaker: the session not waking the interfaces at a change of the lock:
+/// no turn of theirs comes, and nothing is signalled.
+#[test]
+fn in_the_session_s_loop_a_change_of_the_lock_is_signalled_with_no_call() {
+    let Place {
+        mut world,
+        interfaces,
+        client: _client,
+        manager: _manager,
+        system: _system,
+        bus,
+        directory: _directory,
+    } = Place::in_unit(&OTHER);
+    let mut watcher = Connection::open(bus.address(), PATIENCE).expect("a watcher");
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface(lock::INTERFACE.word())
+        .and_then(|rule| rule.member(CHANGED))
+        .expect("a rule");
+    watcher.add_match(&rule, PATIENCE).expect("matched");
+    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
+    interfaces::register(&event_loop.handle(), interfaces, |_: &Entry<'_>| {}).expect("registered");
+    // The first turn, which the registration brings, says the lock once.
+    event_loop
+        .dispatch(Some(PATIENCE), &mut world.session)
+        .expect("a turn");
+    assert!(!heard_changed(&mut watcher));
+    let mut locker = world.shell(ShellRole::Lock);
+    let _lock = world.as_guest(&mut locker, |world| {
+        let lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock");
+        lock
+    });
+    // The session's turn that locked woke the interfaces' turn.
+    event_loop
+        .dispatch(Some(PATIENCE), &mut world.session)
+        .expect("a turn");
+    assert!(heard_changed(&mut watcher));
 }
 
 #[test]

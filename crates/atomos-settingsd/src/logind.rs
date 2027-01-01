@@ -227,8 +227,6 @@ pub enum Told {
     Lid(bool),
     /// The session became the active one, or stopped being it.
     Active(bool),
-    /// The session was locked, or unlocked.
-    Locked(bool),
     /// The machine is about to sleep, or woke.
     Sleeping(bool),
 }
@@ -276,7 +274,8 @@ fn property(path: &str, session: &str, name: &str, value: &Value) -> Option<Told
         (true, _, "BlockInhibited") => value.string().map(|_| Told::Inhibitors),
         (true, _, "LidClosed") => value.boolean().map(Told::Lid),
         (_, true, "Active") => value.boolean().map(Told::Active),
-        (_, true, "LockedHint") => value.boolean().map(Told::Locked),
+        // logind's `LockedHint` is no word of the lock: the session's owner
+        // sets it; the compositor says the lock (`crate::lock`).
         _ => None,
     }
 }
@@ -479,10 +478,8 @@ mod tests {
                 ("LidClosed", false.into()),
             ],
         );
-        assert_eq!(
-            told(&signal, SESSION),
-            [Told::Active(false), Told::Locked(true)]
-        );
+        // The hint the session's owner sets tells nothing (D-20261230-1224-2).
+        assert_eq!(told(&signal, SESSION), [Told::Active(false)]);
         let other = changed(
             "/org/freedesktop/login1/session/_33",
             vec![("Active", true.into())],
