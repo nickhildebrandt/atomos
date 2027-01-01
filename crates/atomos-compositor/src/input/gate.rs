@@ -28,7 +28,7 @@
 //! handed on. What it held back is counted and said, never which
 //! key.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 use super::Event;
 use super::queue::Held;
@@ -67,7 +67,7 @@ pub struct Gate {
     /// The latest change: when, and why.
     since: Option<(i64, Change)>,
     /// The presses held back whose releases are still to come.
-    withheld: HashSet<Held>,
+    withheld: BTreeSet<Held>,
     /// The events held back since they were last said.
     held_back: u64,
 }

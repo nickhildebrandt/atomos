@@ -20,9 +20,8 @@
 //! object order ([`Code::PageTreeRebuilt`]). A node with a missing or
 //! unknown `/Type` but no `/Kids` is read as a page, as other readers do.
 
-use std::collections::HashSet;
-
 use atomos_budget::{HeldVec, Stop};
+use atomos_lookup::Members;
 
 use crate::context::Context;
 use crate::cross_reference::{CrossReference, Entry};
@@ -303,7 +302,7 @@ impl PageIndex {
         // no identifier: a cycle through them shows only in the arrays
         // they share). An object is either, never both, so one set holds
         // them, its room held a step ahead: at most two are added a step.
-        let mut visited: HashSet<ObjectIdentifier> = HashSet::new();
+        let mut visited: Members<ObjectIdentifier> = Members::new();
         let mut visited_room = Tally::new(context.budget(), size_of::<ObjectIdentifier>());
         let mut pages = HeldVec::new(context.budget());
         let mut nodes: HeldVec<Inheritance> = HeldVec::new(context.budget());
@@ -605,7 +604,7 @@ impl<'a> Page<'a> {
 /// `/Kids` -- said as a cycle of the page tree; noted as visited where it
 /// is new.
 fn revisits(
-    visited: &mut HashSet<ObjectIdentifier>,
+    visited: &mut Members<ObjectIdentifier>,
     identifier: Option<ObjectIdentifier>,
     context: &Context,
 ) -> bool {

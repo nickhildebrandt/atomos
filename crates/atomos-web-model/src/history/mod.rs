@@ -29,7 +29,7 @@
 
 mod log;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::address::{Address, Site};
 use crate::moment::{Moment, Span};
@@ -271,7 +271,7 @@ pub struct Index {
     /// The pages, in the order their first visit was recorded.
     pages: Vec<Page>,
     /// Each page's index, by its address's text.
-    by_address: HashMap<String, usize>,
+    by_address: BTreeMap<String, usize>,
     /// Every visit, in the order recorded.
     visits: Vec<Visited>,
 }

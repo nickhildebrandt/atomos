@@ -78,6 +78,9 @@ atomos-error = { workspace = true }
 # atomos's one reader and writer of JSON: every value read and written,
 # jq's styles of output among them (roadmap M3.104).
 atomos-json = { workspace = true }
+# An object's members found by their names, which a document chooses, a
+# table no output walks (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # Where an error of a filter stands, as a line and a column (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
 # @uri, by the one percent-encoding of atomos (RFC 3986 section 2.1).

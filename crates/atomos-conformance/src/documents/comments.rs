@@ -51,7 +51,7 @@
 //! ([`crate::syntax`]), where the docs stage lexed them a second time for
 //! this rule alone.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use pulldown_cmark::LinkType;
 
@@ -401,7 +401,7 @@ fn may_hold_a_link(text: &str) -> bool {
 
 /// The rule's check.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let existing: HashSet<&str> = existing(tree);
+    let existing: BTreeSet<&str> = existing(tree);
     let mut anchors = BTreeMap::new();
     let mut findings = Vec::new();
     let mut files = 0;

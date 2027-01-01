@@ -18,7 +18,7 @@
 
 mod imp;
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_calculator_model::number::Number;
 use atomos_calculator_model::text::Text;
@@ -872,7 +872,7 @@ fn chosen_unit(combo: &gtk::DropDown) -> Option<&'static Unit> {
 }
 
 /// The units the settings keep, by the category each is of.
-fn by_category(units: &[String]) -> HashMap<String, String> {
+fn by_category(units: &[String]) -> BTreeMap<String, String> {
     units
         .iter()
         .filter_map(|unit| {

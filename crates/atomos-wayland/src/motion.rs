@@ -30,7 +30,7 @@
 //! destroyed before its commit applied runs nothing ([`Running::object`]
 //! is no longer alive).
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_motion::Motion;
 use atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::{
@@ -208,8 +208,8 @@ pub trait MotionHandler {
 /// it is removed, which this one never is.
 #[derive(Debug)]
 pub struct MotionState {
-    motions: HashMap<ClientId, usize>,
-    repeating: HashMap<ClientId, usize>,
+    motions: BTreeMap<ClientId, usize>,
+    repeating: BTreeMap<ClientId, usize>,
 }
 
 impl MotionState {
@@ -221,14 +221,14 @@ impl MotionState {
     {
         let _global = display.create_global::<D, AtomosMotionManagerV1, ()>(MOTION_VERSION, ());
         Self {
-            motions: HashMap::new(),
-            repeating: HashMap::new(),
+            motions: BTreeMap::new(),
+            repeating: BTreeMap::new(),
         }
     }
 }
 
 /// `client`'s count in `held` one less, its entry gone at nought.
-fn released(held: &mut HashMap<ClientId, usize>, client: ClientId) {
+fn released(held: &mut BTreeMap<ClientId, usize>, client: ClientId) {
     let count = held.get(&client).copied().unwrap_or(0).saturating_sub(1);
     if count == 0 {
         held.remove(&client);

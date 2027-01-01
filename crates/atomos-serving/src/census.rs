@@ -412,7 +412,7 @@ impl Drop for Place {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::hash::DefaultHasher;
     use std::hash::{BuildHasher as _, BuildHasherDefault};
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn the_fixed_hash_gives_the_tests_users_counters_of_their_own() {
         let census = census(Caps::new(cap(1), cap(1)));
-        let counters: std::collections::HashSet<[usize; 2]> =
+        let counters: BTreeSet<[usize; 2]> =
             (0..16).map(|uid| census.counters_of(&Uid(uid))).collect();
         assert_eq!(counters.len(), 16);
         // Both rows hash alike: a counter of its own in one row is one in
@@ -1006,7 +1006,7 @@ mod tests {
         ) {
             let census = Census::<Prefix>::new(Caps::per_source(cap(most)));
             let mut held = Vec::new();
-            let mut counted = HashMap::<u32, u32>::new();
+            let mut counted = BTreeMap::<u32, u32>::new();
             for peer in peers {
                 let source = Prefix::from(IpAddr::V4(Ipv4Addr::from_bits(peer % 64)));
                 match census.admit(&source, || false) {

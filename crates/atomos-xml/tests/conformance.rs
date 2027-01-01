@@ -41,7 +41,7 @@
 //! Technique: specification conformance over the suite's corpus, each case
 //! an example. Oracle: each case's `TYPE` in its catalogue.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_archive_decoder::{Bounds as Decoded, Decoder};
@@ -231,7 +231,7 @@ struct Case {
 
 /// Every regular file of the archive `tarball`, held to `digest` first, by
 /// its path from `xmlconf/`.
-fn unpacked(tarball: &[u8], digest: [u8; 32]) -> HashMap<String, Vec<u8>> {
+fn unpacked(tarball: &[u8], digest: [u8; 32]) -> BTreeMap<String, Vec<u8>> {
     assert_eq!(
         atomos_cryptography::digest::content(tarball),
         digest,
@@ -246,7 +246,7 @@ fn unpacked(tarball: &[u8], digest: [u8; 32]) -> HashMap<String, Vec<u8>> {
         },
     );
     let mut reader = atomos_archive_read::tar::Reader::new(decoded);
-    let mut files = HashMap::new();
+    let mut files = BTreeMap::new();
     while let Some(member) = reader.next_member().expect("a member") {
         if member.kind != atomos_archive::tar::Kind::Regular {
             continue;
@@ -263,7 +263,7 @@ fn unpacked(tarball: &[u8], digest: [u8; 32]) -> HashMap<String, Vec<u8>> {
 /// The catalogue at `path`, its cases read: a catalogue that is a
 /// fragment of `TEST` elements, which `xmlconf.xml` includes as an
 /// entity, read inside an element of its own.
-fn catalogue(files: &HashMap<String, Vec<u8>>, path: &str) -> Vec<Case> {
+fn catalogue(files: &BTreeMap<String, Vec<u8>>, path: &str) -> Vec<Case> {
     let text = std::str::from_utf8(&files[path]).expect("a catalogue in UTF-8");
     let body = text
         .strip_prefix("<?xml")
@@ -336,7 +336,7 @@ fn designed(why: &Refused) -> bool {
 
 /// How the cases of `catalogues` in `files` ended, by the suite's type,
 /// every case's verdict met.
-fn verdicts(files: &HashMap<String, Vec<u8>>, catalogues: &[&str]) -> Vec<(&'static str, Ending)> {
+fn verdicts(files: &BTreeMap<String, Vec<u8>>, catalogues: &[&str]) -> Vec<(&'static str, Ending)> {
     let mut endings: BTreeMap<&'static str, Ending> = ["error", "invalid", "not-wf", "valid"]
         .into_iter()
         .map(|kind| (kind, Ending::default()))

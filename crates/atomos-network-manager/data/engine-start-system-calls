@@ -29,7 +29,6 @@ recvfrom
 recvmsg
 rseq
 rt_sigaction
-rt_sigprocmask
 sched_getaffinity
 seccomp
 sendmsg

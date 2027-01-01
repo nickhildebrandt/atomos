@@ -46,11 +46,11 @@
 //! [`Dropped::Unreadable`]. Every header is read with the transport's own
 //! parser (`crate::packet`), the one the endpoint reads with.
 
-use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::num::{NonZeroU32, NonZeroUsize};
 
+use atomos_lookup::Lookup;
 use bytes::BytesMut;
 
 use crate::cid_generator::LENGTH;
@@ -193,7 +193,7 @@ impl Dropped {
 }
 
 /// A source whose datagrams share a budget.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Source {
     /// An IPv4 address.
     Version4(Ipv4Addr),
@@ -226,13 +226,14 @@ pub struct Prefilter {
     versions: Vec<u32>,
     /// The budgets.
     budgets: Budgets,
-    /// Each source's budget, as the time it is spent up to.
-    sources: HashMap<Source, Instant>,
+    /// Each source's budget, as the time it is spent up to: keyed by the
+    /// addresses datagrams claim, so held in a keyed hash.
+    sources: Lookup<Source, Instant>,
     /// The overall budget, as the time it is spent up to.
     overall: Option<Instant>,
     /// Each first destination ID held, with the source it first came from
     /// and when it is let go.
-    firsts: HashMap<ConnectionId, (Source, Instant)>,
+    firsts: Lookup<ConnectionId, (Source, Instant)>,
     /// When the table of sources was last swept.
     swept: Option<Instant>,
 }
@@ -247,9 +248,9 @@ impl Prefilter {
             crypto,
             versions,
             budgets,
-            sources: HashMap::new(),
+            sources: Lookup::new(),
             overall: None,
-            firsts: HashMap::new(),
+            firsts: Lookup::new(),
             swept: None,
         }
     }
@@ -370,7 +371,7 @@ impl Prefilter {
     /// Step 6: spends a datagram of `source`'s budget and of the
     /// overall one at `now`, where both have it.
     fn spend(&mut self, source: Source, now: Instant) -> Result<(), Dropped> {
-        if !self.sources.contains_key(&source) && self.sources.len() >= self.budgets.sources.get() {
+        if !self.sources.contains(&source) && self.sources.len() >= self.budgets.sources.get() {
             self.sweep(now);
             if self.sources.len() >= self.budgets.sources.get() {
                 return Err(Dropped::Sources);

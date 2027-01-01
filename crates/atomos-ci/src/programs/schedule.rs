@@ -76,7 +76,7 @@
 //! ends with 128 and the signal's number -- also where the signal came
 //! while the files were written.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
@@ -904,8 +904,8 @@ fn other_machines(times: &Path, say: &dyn Fn(String)) -> Vec<PathBuf> {
 fn planned(
     setting: &Setting,
     steps: &[StepLine],
-    (known, elsewhere): (&HashMap<String, Measured>, &HashMap<String, Vec<Timed>>),
-    own: &HashMap<String, Measured>,
+    (known, elsewhere): (&BTreeMap<String, Measured>, &BTreeMap<String, Vec<Timed>>),
+    own: &BTreeMap<String, Measured>,
     share: f64,
 ) -> Result<Vec<Planned>, Error> {
     let mut programs: Vec<Planned> = Vec::new();
