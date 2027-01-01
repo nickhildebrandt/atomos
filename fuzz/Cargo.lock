@@ -3031,6 +3031,7 @@ name = "atomos-picture"
 version = "0.1.0"
 dependencies = [
  "atomos-confinement",
+ "atomos-journal",
  "atomos-metadata",
  "atomos-programs",
  "atomos-syscall",
@@ -3049,6 +3050,7 @@ dependencies = [
  "atomos-metadata",
  "atomos-output",
  "atomos-picture",
+ "atomos-png",
  "atomos-resample",
  "atomos-syscall-process",
  "atomos-version",
