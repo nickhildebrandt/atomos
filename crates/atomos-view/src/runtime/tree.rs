@@ -16,26 +16,29 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::nodes::Bound;
-use super::{Checking, Instance, Mounted, MountedBody, MountedNode, Runtime};
-use crate::change::{Change, NodeId};
+use super::{Checking, Computation, Instance, Mounted, MountedBody, MountedNode, Runtime};
+use crate::change::{Change, ViewNodeId};
 use crate::element::{Body, Element, Held, Key, NodeBody};
 use crate::error::Error;
 use crate::record::{Cause, Flushed, Rerun};
-use crate::scope::{Run, Scope};
+use crate::scope::{Run, Scope, ScopePath, Step};
+use crate::signal::{Owner, Source};
 use crate::state::Tracked;
-use crate::view::Pass;
+use crate::view::{Pass, Stage};
 
 /// Where an element is shown.
 #[derive(Debug, Clone)]
 pub(super) struct Place {
     /// The node it is a child of; none at the root.
-    parent: Option<NodeId>,
+    parent: Option<ViewNodeId>,
     /// How many scopes are around it.
     depth: usize,
     /// The view function whose output it is in, as an error names it.
     view: &'static str,
     /// The scope whose output's root it is, if it is one's.
     above: Option<usize>,
+    /// Its path from the root.
+    path: ScopePath,
 }
 
 impl Place {
@@ -46,17 +49,44 @@ impl Place {
             depth: 0,
             view: "the root",
             above: None,
+            path: ScopePath::root(),
         }
     }
 
-    /// A child of `parent`, in the same scope.
-    fn child(&self, parent: &NodeId) -> Self {
+    /// Where the children of `parent`, in the same scope, are shown.
+    fn child(&self, parent: &ViewNodeId) -> Self {
         Self {
             parent: Some(parent.clone()),
             above: None,
-            ..*self
+            ..self.clone()
         }
     }
+
+    /// The place of the child at `step` among the children this place
+    /// holds.
+    fn at(&self, step: Step) -> Self {
+        Self {
+            path: self.path.child(step),
+            ..self.clone()
+        }
+    }
+}
+
+/// The steps of `children`'s paths: each child's key, or its place among
+/// the children without one.
+fn steps(children: &[Element]) -> Vec<Step> {
+    let mut ordinal = 0;
+    children
+        .iter()
+        .map(|child| {
+            if let Some(key) = child.key_of() {
+                Step::Key(key.clone())
+            } else {
+                ordinal += 1;
+                Step::Ordinal(ordinal - 1)
+            }
+        })
+        .collect()
 }
 
 /// A shown element and the new one in its place, where the one can show
@@ -164,7 +194,7 @@ impl<S: 'static> Runtime<S> {
     /// handlers of this runtime's state: refused where another runtime
     /// made one.
     fn bind(&self, held: Vec<Held>, view: &'static str) -> Result<Vec<Bound<S>>, Error> {
-        let brand = self.models.identity();
+        let brand = self.signals.identity();
         held.into_iter()
             .map(|Held { event, handler }| {
                 handler
@@ -195,7 +225,7 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// The root node of what `mounted` shows.
-    fn root_node(&self, mounted: &Mounted) -> NodeId {
+    fn root_node(&self, mounted: &Mounted) -> ViewNodeId {
         match &mounted.body {
             MountedBody::Node(node) => node.node.clone(),
             MountedBody::Scope { instance, .. } => self.scopes[*instance].node.clone(),
@@ -228,8 +258,9 @@ impl<S: 'static> Runtime<S> {
                 }
                 let mut children = Vec::with_capacity(body.children.len());
                 let inner = place.child(&node);
-                for child in body.children {
-                    let mounted = self.mount_element(child, &inner, flushed)?;
+                let steps = steps(&body.children);
+                for (child, step) in body.children.into_iter().zip(steps) {
+                    let mounted = self.mount_element(child, &inner.at(step), flushed)?;
                     flushed.change(Change::Insert {
                         parent: node.clone(),
                         node: self.root_node(&mounted),
@@ -254,6 +285,7 @@ impl<S: 'static> Runtime<S> {
                     depth: place.depth + 1,
                     view: self.scopes[instance].view.view(),
                     above: Some(instance),
+                    path: self.scopes[instance].path.clone(),
                 };
                 let output = self.mount_element(element, &inner, flushed)?;
                 self.scopes[instance].node = self.root_node(&output);
@@ -285,15 +317,22 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// Shows `element` made new at `place`, before the child `before`, or
-    /// as the root where `place` has no parent, and removes `old`.
+    /// as the root where `place` has no parent, and removes `old` -- taken
+    /// down first, so that what it keeps restorable is kept by its path
+    /// before a scope shown at that path asks for it.
     fn renew(
         &mut self,
         old: Option<Mounted>,
         element: Element,
         place: &Place,
-        before: Option<NodeId>,
+        before: Option<ViewNodeId>,
         flushed: &mut Flushed,
     ) -> Result<Mounted, Error> {
+        let removed = old.map(|old| {
+            let node = self.root_node(&old);
+            self.dispose(old);
+            node
+        });
         let mounted = self.mount_element(element, place, flushed)?;
         let node = self.root_node(&mounted);
         flushed.change(match &place.parent {
@@ -304,9 +343,7 @@ impl<S: 'static> Runtime<S> {
             },
             None => Change::Root { node },
         });
-        if let Some(old) = old {
-            let node = self.root_node(&old);
-            self.dispose(old);
+        if let Some(node) = removed {
             flushed.change(Change::Remove { node });
         }
         Ok(mounted)
@@ -398,13 +435,14 @@ impl<S: 'static> Runtime<S> {
     /// by place among the unkeyed, kept, made, removed and moved.
     fn children(
         &mut self,
-        parent: &NodeId,
+        parent: &ViewNodeId,
         old: Vec<Mounted>,
         new: Vec<Element>,
         place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Vec<Mounted>, Error> {
         distinct(&new, place.view)?;
+        let steps = steps(&new);
         let mut keyed = BTreeMap::new();
         let mut unkeyed = Vec::new();
         for (index, mounted) in old.iter().enumerate() {
@@ -446,7 +484,8 @@ impl<S: 'static> Runtime<S> {
             .collect();
         let mut shown = Vec::with_capacity(paired.len());
         let mut before = None;
-        for ((_, paired), staying) in paired.into_iter().zip(staying).rev() {
+        for (((_, paired), staying), step) in paired.into_iter().zip(staying).zip(steps).rev() {
+            let place = &place.at(step);
             let mounted = match paired {
                 Paired::Both(pair) => {
                     let mounted = self.update(pair, place, flushed)?;
@@ -472,9 +511,13 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// Removes what `mounted` shows: its nodes' names freed, its scopes
-    /// ended and their subscriptions dropped.
+    /// ended -- their reads dropped, their handlers taken down, their kept
+    /// effects dropped and the values they keep freed, a restorable one kept
+    /// by its scope's path. What outside the removed part read a freed value
+    /// runs again, and finds it freed.
     fn dispose(&mut self, mounted: Mounted) {
         let mut going = vec![mounted];
+        let mut freed = Vec::new();
         while let Some(mounted) = going.pop() {
             match mounted.body {
                 MountedBody::Node(node) => {
@@ -483,27 +526,78 @@ impl<S: 'static> Runtime<S> {
                 }
                 MountedBody::Scope { instance, .. } => {
                     self.unsubscribe(instance);
+                    for entry in std::mem::take(&mut self.scopes[instance].effects) {
+                        self.drop_effect(entry);
+                    }
                     let scope = &mut self.scopes[instance];
                     scope.live = false;
-                    scope.tracked = Tracked::new();
+                    let tracked = std::mem::replace(&mut scope.tracked, Tracked::new());
+                    tracked.retire();
                     going.extend(scope.output.take());
+                    let path = scope.path.clone();
+                    let record = tracked.record;
+                    for place in record.kept.into_iter().chain(record.dropped) {
+                        if let Some(signal) = place.index
+                            && let Some((value, generation)) =
+                                self.signals.free(signal, Owner::Scope(instance))
+                        {
+                            if let Some(word) = place.restorable {
+                                self.signals.save(path.clone(), word, value);
+                            }
+                            freed.push((signal, generation));
+                        }
+                    }
                     self.vacant.push(instance);
                 }
+            }
+        }
+        self.wake_freed(&freed);
+    }
+
+    /// Marks each signal of `freed`, just freed, by its place and the
+    /// generation it had, that something still reads -- it or an item of
+    /// its collection --, so that the reader runs again and its read is
+    /// refused.
+    fn wake_freed(&mut self, freed: &[(u32, u32)]) {
+        for &(index, generation) in freed {
+            let whole = Source::Signal { index, generation };
+            let items = Source::Item {
+                index,
+                generation,
+                item: 0,
+            }..=Source::Item {
+                index,
+                generation,
+                item: u64::MAX,
+            };
+            let read = self
+                .readers
+                .0
+                .get_key_value(&whole)
+                .map(|(source, _)| source);
+            for source in read
+                .into_iter()
+                .chain(self.readers.0.range(items).map(|(source, _)| source))
+            {
+                self.written.mark(*source);
             }
         }
     }
 
     /// A place among the scopes for `view` at `place`.
     fn allocate(&mut self, view: Box<dyn Run<S>>, place: &Place) -> usize {
+        let path = place.path.child(Step::View(view.view()));
         let instance = Instance {
             view,
             live: true,
             output: None,
-            node: NodeId::new(self.models.identity().clone(), 0, 0),
+            node: ViewNodeId::new(self.signals.identity().clone(), 0, 0),
             parent: place.parent.clone(),
             above: place.above,
             depth: place.depth + 1,
+            path,
             tracked: Tracked::new(),
+            effects: Vec::new(),
             ran: 0,
             judged: 0,
         };
@@ -531,6 +625,7 @@ impl<S: 'static> Runtime<S> {
             depth: scope.depth,
             view: scope.view.view(),
             above: Some(index),
+            path: scope.path.clone(),
         };
         let old = scope.output.take();
         let output = self.replace(old, element, &place, flushed)?;
@@ -545,12 +640,14 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// Runs the view function of the scope `index`, recording what it
-    /// reads, and under [`Checking::Twice`] a second time to compare.
+    /// reads, and under [`Checking::Twice`] a second time to compare; frees
+    /// the values its run no longer keeps, and takes in the effects it
+    /// declares.
     fn run(&mut self, index: usize, cause: Cause, flushed: &mut Flushed) -> Result<Element, Error> {
         self.unsubscribe(index);
         let Self {
             state,
-            models,
+            signals,
             scopes,
             checking,
             turn,
@@ -559,17 +656,24 @@ impl<S: 'static> Runtime<S> {
         let Instance {
             view,
             tracked,
+            path,
             ran,
             judged,
             ..
         } = &mut scopes[index];
-        let (element, _) = view.run(state, models, Pass::Tracking(tracked));
+        let stage = Stage {
+            signals: &*signals,
+            owner: index,
+            path: &*path,
+        };
+        let (element, _) = view.run(state, stage, Pass::Tracking(tracked));
+        let element = element?;
         if *checking == Checking::Twice {
-            let (again, finding) = view.run(state, models, Pass::Checking(tracked));
+            let (again, finding) = view.run(state, stage, Pass::Checking(&*tracked));
             if let Some(finding) = finding {
                 return Err(finding.refusal(view.view()));
             }
-            if again != element {
+            if again? != element {
                 return Err(Error::Unequal { view: view.view() });
             }
         }
@@ -580,7 +684,17 @@ impl<S: 'static> Runtime<S> {
             cause,
         });
         flushed.counts.ran += 1;
+        let mut freed = Vec::new();
+        for place in std::mem::take(&mut tracked.record.dropped) {
+            if let Some(signal) = place.index
+                && let Some((_, generation)) = signals.free(signal, Owner::Scope(index))
+            {
+                freed.push((signal, generation));
+            }
+        }
         self.subscribe(index);
+        self.keep_effects(index);
+        self.wake_freed(&freed);
         Ok(element)
     }
 
@@ -611,17 +725,17 @@ impl<S: 'static> Runtime<S> {
             }
     }
 
-    /// Records the scope `index` among the subscribers of what it read.
+    /// Records the scope `index` among the readers of what it read.
     fn subscribe(&mut self, index: usize) {
         for source in self.scopes[index].tracked.sources() {
-            self.subscribers.of(source).insert(index);
+            self.readers.add(source, Computation::Scope(index));
         }
     }
 
-    /// Takes the scope `index` off the subscribers of what it read.
+    /// Takes the scope `index` off the readers of what it read.
     fn unsubscribe(&mut self, index: usize) {
         for source in self.scopes[index].tracked.sources() {
-            self.subscribers.of(source).remove(&index);
+            self.readers.remove(source, Computation::Scope(index));
         }
     }
 }

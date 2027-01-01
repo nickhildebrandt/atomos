@@ -2,42 +2,58 @@
 
 //! The view runtime of atomos's own user interface library
 //! ([decision 0393](../../../docs/decisions/0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
-//! the desktop's rulebook R4.3): models, view functions, the element tree and
-//! its keyed difference.
+//! the desktop's rulebook R4.3): signals, view functions, the element tree
+//! and its keyed difference.
 //!
 //! A view is a plain Rust function of the window's state. It runs in a
-//! scope, reads the state only through its [`StateContext`], and returns an
-//! [`Element`]. The [`Runtime`] owns the state; a handler changes it through
-//! a [`WriteContext`], and the one flush of a turn runs again only the
-//! scopes whose reads changed, comparing each new output with the shown one
-//! into the [`Change`]s of the retained tree, each tagged with the
-//! [`Phase`] it invalidates. Every run is recorded with the read that caused
-//! it ([`Rerun`]), and a debug build runs each view function twice to find
-//! one that is no function of its props and its reads ([`Checking`]).
+//! scope, reads the state and the signals beside it only through its
+//! context, and returns an [`Element`]. The [`Runtime`] owns the state and
+//! the signals; a handler changes them through a [`WriteContext`], and the
+//! one flush of a turn runs again only the computations whose reads changed
+//! -- the scopes, comparing each new output with the shown one into the
+//! [`Change`]s of the retained tree, each tagged with the [`Phase`] it
+//! invalidates, and the effects. Every run is recorded with the read that
+//! caused it ([`Rerun`]), and a debug build runs each view function twice to
+//! find one that is no function of its props and its reads ([`Checking`]).
 //!
 //! The window's time is its module [`time`]: the one clock, the main loop
 //! whose turn runs the handlers, the flush and the frames in one order, the
 //! executor, timers, workers, the frame clock and the loop's watchdog.
 //!
-//! A component never sees the app's state type: a [`Node`] and an
+//! **Signals** ([`Signal`]) are the values the runtime owns beside the
+//! state: the app's own, living as long as the window, and those a
+//! component keeps ([`ViewContext::keep`]), owned by its scope and freed
+//! with it. Every read of one is tracked, and a write wakes exactly its
+//! readers. A control shows and changes one value through a [`Binding`],
+//! made from a signal -- the app's, one a model holds, or one the component
+//! keeps ([`ViewContext::binding`], the one form) -- and a list reads a
+//! [`Collection`]: its order in the list's view, each item in its row's, so
+//! that a change of one item runs only the computations that read it.
+//!
+//! A component never sees the app's state type: a [`NodeElement`] and an
 //! [`Element`] name none, a component's scope reads through a
 //! [`ViewContext`], which has none, and it takes [`Handler`]s typed by what
 //! their events carry alone, which the app's view makes from closures over
-//! its state ([`StateContext::handler`]). So a component is one function,
-//! compiled once in its own crate, for every app.
+//! its state ([`StateContext::handler`]), and [`Binding`]s. What it keeps
+//! and is bound to it writes by handlers of its own, closures over the
+//! signals alone ([`ViewContext::handler`], through a [`SignalContext`]).
+//! So a component is one function, compiled once in its own crate, for
+//! every app.
 //!
-//! A handle -- a [`Model`], a [`NodeId`], a [`Handler`] -- is `Clone` and
-//! not `Copy`: it holds its runtime's identity, an allocation the runtime
-//! and its handles share, so that a runtime refuses another's handle and no
-//! later runtime takes the address over while a handle lives, with no
-//! global of the process to count runtimes (CONTRIBUTING §5d rule 54).
+//! A handle of a node or a handler -- a [`ViewNodeId`], a [`Handler`] -- is
+//! `Clone` and not `Copy`: it holds its runtime's identity, an allocation
+//! the runtime and its handles share, so that a runtime refuses another's
+//! handle and no later runtime takes the address over while a handle lives,
+//! with no global of the process to count runtimes (CONTRIBUTING §5d rule
+//! 54). A [`Signal`] is `Copy`, and carries a stamp its runtime drew in its
+//! place: a freed or a foreign one is refused with a stated error.
 //!
 //! What it does not hold: the retained nodes themselves, their layout and
 //! drawing, events beyond a handler's dispatch, animations and the lists --
 //! the library's next blocks (design §5).
 //!
 //! ```
-//! use atomos_view::{Cause, Change, Event, Kind, Node, Phase, Property, Runtime, StateContext};
+//! use atomos_view::{Cause, Change, Event, Kind, NodeElement, Phase, Property, Runtime, StateContext};
 //!
 //! struct Button;
 //! impl Kind for Button {
@@ -59,9 +75,9 @@
 //!     clicks: u64,
 //! }
 //!
-//! fn counter(view: &mut StateContext<'_, Counter>) -> Node {
+//! fn counter(view: &mut StateContext<'_, Counter>) -> NodeElement {
 //!     let clicks = view.select(|counter: &Counter| counter.clicks);
-//!     Node::new(Button)
+//!     NodeElement::new(Button)
 //!         .set(Label, format!("{clicks} clicks"))
 //!         .on(Activate, view.handler(|counter, ()| counter.clicks += 1))
 //! }
@@ -83,30 +99,40 @@
 
 #![forbid(unsafe_code)]
 
+mod binding;
 mod change;
+mod collection;
+mod effect;
 mod element;
 mod error;
 mod handler;
-mod model;
 mod record;
 mod runtime;
 mod scope;
+mod sealed;
+mod signal;
 mod state;
 pub mod time;
 mod view;
 mod write;
 
-pub use change::{Change, NodeId, Phase};
-pub use element::{Element, Event, EventId, Key, Kind, KindId, Node, Property, PropertyId, Value};
+pub use binding::{Binding, Lock, Readable};
+pub use change::{Change, Phase, ViewNodeId};
+pub use collection::{Collection, Items};
+pub use effect::{EffectContext, ROUNDS};
+pub use element::{
+    Element, Event, EventId, Key, Kind, KindId, NodeElement, Property, PropertyId, PropertyValue,
+};
 pub use error::Error;
 pub use handler::Handler;
-pub use model::{Model, Models, Origin};
 pub use record::{Cause, Counts, Flushed, Rerun};
 pub use runtime::{Checking, Runtime};
-pub use scope::scope;
+pub use scope::{Output, scope};
+pub use signal::{Origin, Signal, Signals};
 pub use state::StateContext;
 pub use view::ViewContext;
-pub use write::{EffectContext, WriteContext};
+pub use write::SignalContext;
+pub use write::WriteContext;
 
 #[cfg(test)]
 mod tests {
@@ -145,18 +171,22 @@ mod tests {
     }
 
     /// The crate's sources, by their paths under `src`.
-    const SOURCES: [(&str, &str); 14] = [
+    const SOURCES: [(&str, &str); 18] = [
+        ("binding.rs", include_str!("binding.rs")),
         ("change.rs", include_str!("change.rs")),
+        ("collection.rs", include_str!("collection.rs")),
+        ("effect.rs", include_str!("effect.rs")),
         ("element.rs", include_str!("element.rs")),
         ("error.rs", include_str!("error.rs")),
         ("handler.rs", include_str!("handler.rs")),
         ("lib.rs", include_str!("lib.rs")),
-        ("model.rs", include_str!("model.rs")),
         ("record.rs", include_str!("record.rs")),
         ("runtime/mod.rs", include_str!("runtime/mod.rs")),
         ("runtime/nodes.rs", include_str!("runtime/nodes.rs")),
         ("runtime/tree.rs", include_str!("runtime/tree.rs")),
         ("scope.rs", include_str!("scope.rs")),
+        ("sealed.rs", include_str!("sealed.rs")),
+        ("signal.rs", include_str!("signal.rs")),
         ("state.rs", include_str!("state.rs")),
         ("view.rs", include_str!("view.rs")),
         ("write.rs", include_str!("write.rs")),
@@ -236,7 +266,7 @@ mod tests {
             "pub trait Kind {\n",
             "    fn any(&self) -> &dyn Any;\n",
             "}\n",
-            "pub enum Value {\n",
+            "pub enum PropertyValue {\n",
             "    Any(Box<dyn Any>),\n",
             "}\n",
             "impl AsRef<dyn Any> for Handler {\n",
@@ -254,7 +284,7 @@ mod tests {
                 "pub shown: u32,\n",
                 "pub fn as_any(\nself,\n) -> Box<dyn Any> {\n",
                 "pub trait Kind {\nfn any(&self) -> &dyn Any;\n}\n",
-                "pub enum Value {\nAny(Box<dyn Any>),\n}\n",
+                "pub enum PropertyValue {\nAny(Box<dyn Any>),\n}\n",
                 "impl AsRef<dyn Any> for Handler {\n",
                 "type Target = dyn Any;\n",
             ]
@@ -268,7 +298,7 @@ mod tests {
     fn no_public_signature_of_the_crate_gives_or_takes_an_any() {
         // Every module of the crate is read.
         let read: Vec<&str> = SOURCES.iter().map(|(path, _)| *path).collect();
-        for (directory, source) in [("", SOURCES[4].1), ("runtime/", SOURCES[7].1)] {
+        for (directory, source) in [("", SOURCES[7].1), ("runtime/", SOURCES[9].1)] {
             for module in source.lines().filter_map(|line| {
                 line.strip_prefix("mod ")
                     .and_then(|rest| rest.strip_suffix(';'))
@@ -294,6 +324,44 @@ mod tests {
             reached.is_empty(),
             "an app reaches a value of any type through: {reached:?}"
         );
+    }
+
+    /// Verifies: R4.3. Technique: exhaustive. Oracle: specification. The
+    /// one binding an app reaches is [`crate::Binding`]: no other public
+    /// type is named a binding, and no public type, type alias or field
+    /// holds a function or a closure a value could be read or written
+    /// through.
+    #[test]
+    fn the_one_binding_an_app_reaches_is_binding() {
+        let signatures: Vec<String> = SOURCES
+            .iter()
+            .flat_map(|(_, source)| public_signatures(source))
+            .collect();
+        let named: Vec<String> = signatures
+            .iter()
+            .filter_map(|signature| {
+                let rest = ["pub struct ", "pub enum ", "pub trait ", "pub type "]
+                    .iter()
+                    .find_map(|head| signature.strip_prefix(head))?;
+                Some(
+                    rest.chars()
+                        .take_while(|c| c.is_alphanumeric() || *c == '_')
+                        .collect(),
+                )
+            })
+            .filter(|name: &String| name.contains("Bind") || name.contains("Bound"))
+            .collect();
+        assert_eq!(named, ["Binding"]);
+        let holding: Vec<&String> = signatures
+            .iter()
+            .filter(|signature| {
+                !["pub fn ", "pub const fn ", "pub trait ", "impl", "type "]
+                    .iter()
+                    .any(|head| signature.starts_with(head))
+            })
+            .filter(|signature| signature.contains("Fn(") || signature.contains("fn("))
+            .collect();
+        assert_eq!(holding, Vec::<&String>::new());
     }
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.

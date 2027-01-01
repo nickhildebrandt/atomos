@@ -2,7 +2,9 @@
 
 //! What a flush did and why (frameworks §7 rule 15): the changes it hands
 //! the retained tree, each scope it ran with the read that made it run, and
-//! the counts the budgets of the test world are held to. The runtime keeps
+//! the counts of every computation it ran -- scopes, selections, effects --
+//! and of the changes by phase, which the budgets of the test world are
+//! held to. The runtime keeps
 //! nothing of it past the flush: the caller -- the display, the test world,
 //! the inspector -- takes what it needs.
 
@@ -10,21 +12,21 @@ use std::fmt;
 use std::panic::Location;
 
 use crate::change::{Change, Phase};
-use crate::model::Origin;
+use crate::signal::Origin;
 
 /// Why a scope ran.
 ///
 /// ```
-/// use atomos_view::{Cause, Kind, Node, Runtime, StateContext};
+/// use atomos_view::{Cause, Kind, NodeElement, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn number(view: &mut StateContext<'_, u64>) -> Node {
+/// fn number(view: &mut StateContext<'_, u64>) -> NodeElement {
 ///     let number = view.select(|number: &u64| *number);
-///     Node::new(Label).key(number)
+///     NodeElement::new(Label).key(number)
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| 0_u64);
@@ -75,15 +77,15 @@ impl fmt::Display for Cause {
 /// One run of a scope, and why.
 ///
 /// ```
-/// use atomos_view::{Kind, Node, Runtime, StateContext};
+/// use atomos_view::{Kind, NodeElement, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn title(_: &mut StateContext<'_, ()>) -> Node {
-///     Node::new(Label)
+/// fn title(_: &mut StateContext<'_, ()>) -> NodeElement {
+///     NodeElement::new(Label)
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| ());
@@ -112,16 +114,16 @@ impl fmt::Display for Rerun {
 /// a phase then reaches is the retained tree's own count.
 ///
 /// ```
-/// use atomos_view::{Counts, Kind, Node, Runtime, StateContext};
+/// use atomos_view::{Counts, Kind, NodeElement, Runtime, StateContext};
 ///
 /// struct Label;
 /// impl Kind for Label {
 ///     const WORD: &'static str = "label";
 /// }
 ///
-/// fn number(view: &mut StateContext<'_, u64>) -> Node {
+/// fn number(view: &mut StateContext<'_, u64>) -> NodeElement {
 ///     let even = view.select(|number: &u64| number % 2 == 0);
-///     Node::new(Label).key(u64::from(even))
+///     NodeElement::new(Label).key(u64::from(even))
 /// }
 ///
 /// let mut runtime = Runtime::new(|_| 0_u64);
@@ -140,6 +142,9 @@ pub struct Counts {
     pub skipped: usize,
     /// Selections computed again after a change of what they select from.
     pub evaluated: usize,
+    /// Effects run: kept effects woken or just declared, and one-off
+    /// effects the handlers left.
+    pub effects: usize,
     /// Changes that invalidate the paint alone.
     pub paint: usize,
     /// Changes that invalidate the layout.
@@ -192,15 +197,15 @@ mod tests {
     use std::panic::Location;
 
     use super::{Cause, Counts, Flushed, Rerun};
-    use crate::change::{Change, NodeId};
-    use crate::model::Identity;
-    use crate::model::Origin;
+    use crate::change::{Change, ViewNodeId};
+    use crate::signal::Identity;
+    use crate::signal::Origin;
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
     #[test]
     fn a_run_is_said_with_its_view_and_its_cause() {
         let at = Location::caller();
-        let origin = Origin::Model {
+        let origin = Origin::Signal {
             index: 2,
             type_path: "files::Listing",
         };
@@ -228,7 +233,7 @@ mod tests {
         assert_eq!(
             said[2],
             format!(
-                "files::row ran: model 2 (files::Listing), which it read whole at {at}, changed"
+                "files::row ran: signal 2 (files::Listing), which it read whole at {at}, changed"
             )
         );
         assert_eq!(
@@ -241,7 +246,7 @@ mod tests {
     #[test]
     fn a_change_is_counted_by_its_phase() {
         let mut flushed = Flushed::default();
-        let node = NodeId::new(Identity::new(), 0, 0);
+        let node = ViewNodeId::new(Identity::new(), 0, 0);
         flushed.change(Change::Root { node: node.clone() });
         flushed.change(Change::Remove { node: node.clone() });
         assert_eq!(

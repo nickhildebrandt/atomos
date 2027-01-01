@@ -14,8 +14,8 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use atomos_view::{
-    Change, Checking, Element, Error, Event, Handler, Node, NodeId, Runtime, StateContext,
-    ViewContext, scope,
+    Change, Checking, Element, Error, Event, Handler, NodeElement, Runtime, StateContext,
+    ViewContext, ViewNodeId, scope,
 };
 
 use common::kinds::{Activate, Button, Column, Label, Text, Typed};
@@ -68,8 +68,8 @@ fn control(
     typed: Handler<String>,
     scrolled: Handler<f64>,
     picked: Handler<Pick>,
-) -> Node {
-    Node::new(Button)
+) -> NodeElement {
+    NodeElement::new(Button)
         .on(Activate, pressed)
         .on(Typed, typed)
         .on(Scrolled, scrolled)
@@ -78,7 +78,7 @@ fn control(
 
 /// The app's view: the control, its handlers made from closures over the
 /// app's state at the call site.
-fn receiving(view: &mut StateContext<'_, Vec<Received>>) -> Node {
+fn receiving(view: &mut StateContext<'_, Vec<Received>>) -> NodeElement {
     control(
         view.handler(|received, ()| received.push(Received::Pressed)),
         view.handler(|received, text: &String| received.push(Received::Typed(text.clone()))),
@@ -88,7 +88,7 @@ fn receiving(view: &mut StateContext<'_, Vec<Received>>) -> Node {
 }
 
 /// The root a flush shows first.
-fn root_of(changes: &[Change]) -> NodeId {
+fn root_of(changes: &[Change]) -> ViewNodeId {
     let Some(Change::Root { node }) = changes.last() else {
         panic!("the first flush shows the root last");
     };
@@ -140,12 +140,12 @@ struct Steps {
 }
 
 /// A row given its handler as its props: a component's scope.
-fn step_row(view: &mut ViewContext<'_, Handler<()>>) -> Node {
-    Node::new(Label).on(Activate, view.props().clone())
+fn step_row(view: &mut ViewContext<'_, Handler<()>>) -> NodeElement {
+    NodeElement::new(Label).on(Activate, view.props().clone())
 }
 
 /// The steps: a heading saying the step, and the row given the press.
-fn steps(view: &mut StateContext<'_, Steps>) -> Node {
+fn steps(view: &mut StateContext<'_, Steps>) -> NodeElement {
     let step = view.select(|steps: &Steps| steps.step);
     let down = view.select(|steps: &Steps| steps.down);
     let press = if down {
@@ -153,13 +153,13 @@ fn steps(view: &mut StateContext<'_, Steps>) -> Node {
     } else {
         view.handler(move |steps, ()| steps.total += step)
     };
-    Node::new(Column)
-        .child(Node::new(Label).set(Text, step.to_string()))
+    NodeElement::new(Column)
+        .child(NodeElement::new(Label).set(Text, step.to_string()))
         .child(scope(press, step_row))
 }
 
 /// The row's node in `mirror`.
-fn step_node(mirror: &Mirror) -> NodeId {
+fn step_node(mirror: &Mirror) -> ViewNodeId {
     mirror.children(&mirror.root().expect("a root is shown"))[1].clone()
 }
 
@@ -240,7 +240,7 @@ fn smuggling<T: 'static>(own: T, shared: &Rc<RefCell<Smuggled>>) -> Runtime<Smug
 
 /// Leaves a handler of its own and a view of its state in the shared cell,
 /// and shows a button that answers with the handler.
-fn maker<T: 'static>(view: &mut StateContext<'_, Smuggling<T>>) -> Node {
+fn maker<T: 'static>(view: &mut StateContext<'_, Smuggling<T>>) -> NodeElement {
     let handler = view.handler(|made, ()| made.gives = true);
     let element = view.scope((), maker_label::<T>);
     let shared = &view.state().shared;
@@ -248,19 +248,19 @@ fn maker<T: 'static>(view: &mut StateContext<'_, Smuggling<T>>) -> Node {
         handler: Some(handler.clone()),
         element: Some(element),
     };
-    Node::new(Button).on(Activate, handler)
+    NodeElement::new(Button).on(Activate, handler)
 }
 
 /// A label, as a view of the state `T`.
-fn maker_label<T: 'static>(_: &mut StateContext<'_, Smuggling<T>>) -> Node {
-    Node::new(Label)
+fn maker_label<T: 'static>(_: &mut StateContext<'_, Smuggling<T>>) -> NodeElement {
+    NodeElement::new(Label)
 }
 
 /// A button that answers with the handler in the shared cell, once its
 /// state says to give it.
-fn handler_taker<T: 'static>(view: &mut StateContext<'_, Smuggling<T>>) -> Node {
+fn handler_taker<T: 'static>(view: &mut StateContext<'_, Smuggling<T>>) -> NodeElement {
     let gives = view.select(|taker: &Smuggling<T>| taker.gives);
-    let button = Node::new(Button);
+    let button = NodeElement::new(Button);
     match view.state().shared.borrow().handler.clone() {
         Some(handler) if gives => button.on(Activate, handler),
         _ => button,
@@ -269,9 +269,9 @@ fn handler_taker<T: 'static>(view: &mut StateContext<'_, Smuggling<T>>) -> Node 
 
 /// A column that shows the element in the shared cell, once its state says
 /// to give it.
-fn element_taker<T: 'static>(view: &mut StateContext<'_, Smuggling<T>>) -> Node {
+fn element_taker<T: 'static>(view: &mut StateContext<'_, Smuggling<T>>) -> NodeElement {
     let gives = view.select(|taker: &Smuggling<T>| taker.gives);
-    let column = Node::new(Column);
+    let column = NodeElement::new(Column);
     match view.state().shared.borrow_mut().element.take() {
         Some(element) if gives => column.child(element),
         _ => column,
