@@ -28,6 +28,24 @@ use crate::tls::nonblocking::{Acceptor, Step, Want};
 use crate::tls::tests::{certificates, directory};
 use crate::tls::{Certified, Client, Server};
 
+/// Whether one of `descriptors` -- a holder's connection and its alarm --
+/// becomes readable within the test's bound: each waited on in turn for a
+/// slice far below the holder's deadline, so that whichever is readable
+/// first is seen within a slice of it.
+fn one_readable(descriptors: &[BorrowedFd<'_>]) -> bool {
+    let slice = HOLDER_DEADLINE / 50;
+    let deadline = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
+    while Instant::now() < deadline {
+        if descriptors
+            .iter()
+            .any(|descriptor| atomos_testkit::peers::readable_within(descriptor, slice))
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// What the test's holder does when it is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Behaviour {
@@ -238,14 +256,8 @@ fn shaken(acceptor: &Acceptor, root: &[u8]) -> (Result<(), String>, Result<(), S
         match session.handshake() {
             Ok(Step::Done(())) => break Ok(()),
             Ok(Step::Wants(Want::Holder)) => {
-                let descriptors = session.holder_descriptors();
                 assert!(
-                    descriptors.iter().any(|descriptor| {
-                        atomos_testkit::peers::readable(
-                            descriptor,
-                            atomos_testkit::timeout::Timeout::Answer,
-                        )
-                    }),
+                    one_readable(&session.holder_descriptors()),
                     "the holder's descriptors within the test's bound"
                 );
             }

@@ -560,12 +560,20 @@ mod tests {
                     Step::Wants(want) => {
                         assert_eq!(want, Want::Holder, "a blocking socket waits for nothing");
                         let descriptors = session.holder_descriptors();
-                        assert!(
-                            descriptors.iter().any(|descriptor| {
-                                atomos_testkit::peers::readable(descriptor, Timeout::Answer)
-                            }),
-                            "the holder's descriptors within the test's bound"
-                        );
+                        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+                        // Each waited on in turn for a slice, so that whichever
+                        // is readable first is seen within a slice of it.
+                        while !descriptors.iter().any(|descriptor| {
+                            atomos_testkit::peers::readable_within(
+                                descriptor,
+                                std::time::Duration::from_millis(10),
+                            )
+                        }) {
+                            assert!(
+                                std::time::Instant::now() < deadline,
+                                "the holder's descriptors within the test's bound"
+                            );
+                        }
                     }
                 }
             }
