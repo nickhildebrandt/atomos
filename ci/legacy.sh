@@ -76,10 +76,10 @@ STAGES=(deps contract clippy coverage fuzz effect package readme bench outstandi
 # hands each job.
 # The acceptance tests of the release tier alone, which it boots with every
 # other and the effect stage named alone leaves out, each for the time it
-# takes: a router left to itself on the virtual clock (P3, the ageing test),
+# takes: a router living eight real hours beside its desk (P3, ageing),
 # every example built again from a cache past its hour (roadmap M15.90,
 # some six minutes), and a pool at rest (up to ten rests of ten minutes, M19.78).
-RELEASE_TIER_TESTS=(a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds pools::a_pooled_machine_at_rest_writes_nothing_to_its_pool_while_its_journal_takes_no_line
+RELEASE_TIER_TESTS=(a_router_lives_eight_hours_beside_its_desk_on_the_real_clock_and_every_claim_holds pools::a_pooled_machine_at_rest_writes_nothing_to_its_pool_while_its_journal_takes_no_line
                     warmed::every_example_built_again_runs_no_step_where_it_was_built_and_from_a_fresh_checkout clocked::rested::an_installed_desktop_at_rest_writes_nothing_to_its_pool_while_its_journal_takes_no_line)
 
 # ---------------------------------------------------------------------------
@@ -5073,12 +5073,12 @@ run_acceptance() {
     local tests=("$@")
     # An acceptance test's: a quarter of an hour at the least; where it
     # never passed, an hour (no limit holds the tier as a whole, F14), in
-    # the release tier a night's eight -- the release tier's own tests and
+    # the release tier nine and a half -- the release tier's own tests and
     # every pairwise variant disturbed and broken run there alone: the long
-    # run went 4,270 s and 5,369 s before it failed (atomos-build, 12-22 and
-    # 12-23), and a variant took up to 4,454 s by itself (v6, 2026-12-24).
+    # run eight real hours, nine at most (Timeout::LongRun), and its build
+    # beside; a variant took up to 4,454 s by itself (v6, 2026-12-24).
     local unmeasured=3600
-    [ "$TIER" = release ] && unmeasured=28800
+    [ "$TIER" = release ] && unmeasured=34200
     local deadlines
     deadlines="$(deadlines_of "$history" 900 "$unmeasured" "ok high moved" "${tests[@]}")" || {
         fail "acceptance: the tests' deadlines could not be drawn"
