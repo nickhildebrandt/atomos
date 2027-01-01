@@ -302,12 +302,11 @@ outputs:
       mode: "0755"
   left_out:
     # libtool's archives (dependency_libs) name the libraries each was
-    # linked with by their installed path, /usr/lib/<name>.la, which a
-    # recipe built against it does not have where its inputs are laid at
-    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
-    # run of 2026-12-28). pkg-config and the linker need none of them, and
-    # no install switch leaves them out (the coordinator's ruling of
-    # 2026-12-28 on giacfamily's review).
+    # linked with by their installed path, /usr/lib/<name>.la. pkg-config
+    # and the linker need none of them, and no install switch leaves them
+    # out (the coordinator's ruling of 2026-12-28 on giacfamily's review);
+    # libtool stopped at them while each input was laid at a place of its
+    # own (MPFI against MPFR, the plans run of 2026-12-28).
     - path: /usr/lib/libcurl.la
       reason: {decision: D-20261223-0556-4}
 

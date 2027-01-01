@@ -372,6 +372,7 @@ mod tests {
                 layers: vec!["standing/1".to_owned()],
                 executable: true,
             }],
+            unrun: vec!["/usr/lib/libz.so.1".to_owned()],
         };
         let jobserver = std::path::Path::new("/tmp/.jobserver-0/jobserver");
         for (shape, order, jobserver) in [

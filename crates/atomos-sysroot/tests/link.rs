@@ -289,10 +289,10 @@ fn a_changed_sysroot_an_unknown_library_or_none_ends_the_build_in_one_sentence()
         );
     }
     // Both given: the pins this crate carries, held to a sysroot that is
-    // none of theirs.
+    // none of theirs -- the first of them, FFmpeg's, refused.
     let lines = link(&["zfs"], given(&[VARIABLE, "OUT_DIR"], root.clone()));
     assert!(
-        lines[0].starts_with("cargo::error=the sysroot cannot be linked against: openzfs's "),
+        lines[0].starts_with("cargo::error=the sysroot cannot be linked against: ffmpeg's "),
         "{lines:?}"
     );
     // A test is no build script: cargo gives it no `OUT_DIR`.
@@ -471,4 +471,70 @@ fn a_program_links_the_sysroot_s_library_and_never_the_machine_s_of_the_same_nam
         breaker.contains(&"libzfs_core.so.1".to_owned()),
         "{breaker:?}"
     );
+}
+
+/// Verifies: REQ-BUILD-704. Technique: the real sysroot -- FFmpeg's
+/// component, built by the base line's recipes in one root and pinned
+/// (brief 00-oneinputroot, item 5). Oracle: rustc, linking as cargo has it
+/// link from what `directives` says for the four libraries a program of
+/// atomos's links, and each ELF's `DT_NEEDED` as it says it: the program
+/// needs each library by its soname, and FFmpeg's libavcodec needs the
+/// Vorbis encoder's library it found through pkg-config in the line's
+/// directories, and libvorbis' own library, which it declares too.
+#[test]
+fn a_program_links_ffmpeg_s_libraries_from_the_sysroot() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let work = directory.path();
+    let lines = directives(
+        &components().expect("the pins read"),
+        &["avcodec", "avformat", "avutil", "swresample"],
+        (&sysroot(), &work.join("out")),
+    )
+    .expect("linkable");
+    let source = work.join("versions.rs");
+    std::fs::write(
+        &source,
+        "unsafe extern \"C\" {\n    safe fn avcodec_version() -> u32;\n    \
+         safe fn avformat_version() -> u32;\n    safe fn avutil_version() -> u32;\n    \
+         safe fn swresample_version() -> u32;\n}\n\n\
+         fn main() {\n    let versions = [avcodec_version(), avformat_version(), \
+         avutil_version(), swresample_version()];\n    \
+         std::process::exit(i32::from(versions.contains(&0)));\n}\n",
+    )
+    .expect("written");
+    let output = work.join("versions");
+    let ran = atomos_testkit::run::command("rustc")
+        .args(["--edition", "2024", "--crate-type", "bin", "-o"])
+        .arg(&output)
+        .arg(&source)
+        .args(handed(&lines))
+        .output()
+        .expect("rustc runs");
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    let needed = atomos_elf::read(&std::fs::read(&output).expect("linked"))
+        .expect("a program")
+        .needed;
+    for soname in [
+        "libavcodec.so.63",
+        "libavformat.so.63",
+        "libavutil.so.61",
+        "libswresample.so.7",
+    ] {
+        assert!(needed.contains(&soname.to_owned()), "{soname}: {needed:?}");
+    }
+    let libavcodec = atomos_elf::read(
+        &std::fs::read(sysroot().join("usr/lib/libavcodec.so.63")).expect("FFmpeg's libavcodec"),
+    )
+    .expect("a library")
+    .needed;
+    for soname in ["libvorbisenc.so.2", "libvorbis.so.0"] {
+        assert!(
+            libavcodec.contains(&soname.to_owned()),
+            "{soname}: {libavcodec:?}"
+        );
+    }
 }
