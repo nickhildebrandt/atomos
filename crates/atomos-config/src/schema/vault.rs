@@ -44,6 +44,23 @@ pub const DEVICE_VAULT_DATASET: &str = "atomos-keyring";
 /// (roadmap M4.60). Root's, as the keyring is.
 pub const EARLY_UNIT: &str = "atomos-early-unlock.service";
 
+/// The target reached once the keyring runs, which [`EARLY_UNIT`] gave the
+/// unlock key to, or gives it now: it requires the keyring running already
+/// (`Requisite=`) and is ordered after its start, so where that start ends
+/// without a running keyring -- failed, cut short by a unit it needs, or
+/// skipped by a condition -- this target fails, and its failure starts
+/// [`EARLY_ENDED_TARGET`]. `multi-user.target` wants it; where the TPM opens
+/// the vault it wants the early unit, which the keyring waits for and
+/// wants no more, so that nothing the keyring pulls in pulls this in
+/// again.
+pub const EARLY_HANDED_TARGET: &str = "atomos-early-handed.target";
+
+/// The target whose start stops [`EARLY_UNIT`] (`Conflicts=`) and the keys
+/// it holds with it: started where [`EARLY_HANDED_TARGET`] fails, the
+/// keyring's start ended without a keyring that runs -- so that a key held
+/// for a keyring that never comes is held no longer than that start.
+pub const EARLY_ENDED_TARGET: &str = "atomos-early-ended.target";
+
 /// The barrier before the pools (roadmap M4.60; decision 0065 as amended
 /// 2026-12-29): the unit that measures [`POOLS_PHASE`] into PCR 11 before
 /// any pool of a machine whose vault opens at boot is created or imported

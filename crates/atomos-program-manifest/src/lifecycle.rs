@@ -100,7 +100,10 @@ pub enum Stopped {
     /// that is the first of a PID namespace of its own
     /// ([`crate::Pids::Own`]) and may handle `SIGTERM` -- which then reaches it, as nothing else but
     /// `SIGKILL` does -- and whose stop stands between a screen and the next
-    /// start: a kiosk's program, stopped with its compositor.
+    /// start: a kiosk's program, stopped with its compositor. And a program
+    /// whose stop is the end of the keys it holds, which no minute and a
+    /// half may hold up: the early unit, stopped where the keyring it holds
+    /// the vault's unlock key for never ran.
     WithinSeconds,
     /// At once, by `SIGKILL` (`KillSignal=SIGKILL`), and given up where the
     /// kernel holds the process after each of systemd's four phases of a
