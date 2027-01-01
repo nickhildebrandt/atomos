@@ -133,6 +133,7 @@ mod read_cost;
 mod refusals;
 mod reloaded;
 mod resident_pages;
+mod resolved;
 mod resolver;
 mod rest_trace;
 mod restricted;
