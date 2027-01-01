@@ -1774,12 +1774,15 @@ mod tests {
     }
 
     /// State transition, oracle unix(7) (a listener's queue holds its
-    /// backlog and one more) and `unix_listen` (`net/unix/af_unix.c`, a
-    /// backlog raised on a listening socket): a connect that does not wait
+    /// backlog and one more) and accept(2): a connect that does not wait
     /// is refused for want of room (`EAGAIN`) while the queue is full, and
-    /// taken once the queue is given room for one more.
+    /// taken once the listener accepts one and so makes room for it.
     #[test]
-    fn a_full_queue_refuses_a_connect_for_want_of_room_until_it_is_given_room() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_full_queue_refuses_a_connect_for_want_of_room_until_one_is_accepted() {
         // In a shallow directory, for the length of the socket's path
         // (§5d rule 31).
         let directory = atomos_testkit::shallow::directory("full-queue").expect("a directory");
@@ -1800,8 +1803,8 @@ mod tests {
             atomos_syscall::net::connect(client(), &address),
             Err(atomos_syscall_process::Errno::AGAIN)
         );
-        atomos_syscall::net::listen(&listener, 1).expect("a longer queue");
+        let accepted = atomos_syscall::net::accept(&listener).expect("the first accepted");
         assert_eq!(atomos_syscall::net::connect(client(), &address), Ok(()));
-        drop(queued);
+        drop((accepted, queued));
     }
 }
