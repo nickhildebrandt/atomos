@@ -122,6 +122,28 @@ theirs is in the crate:
 - `clutter/clutter/clutter-stage.c`'s redraw clips -> `scene`: a raised
   actor's own area queued for redraw.
 
+Attached modal dialogs (roadmap M22.7, block xdgdialog) follow these files
+of Mutter 51.1, the release this crate ports, and of gnome-shell 51.0 in
+behaviour, read for it and not translated; no code of theirs is in the
+crate. They were read in Mutter 51.0 and compared with 51.1's: the
+functions named are the same in both.
+
+- `src/core/constraints.c`, `constrain_modal_dialog` -> `desktop::place`:
+  a dialog centred on its parent across and down.
+- `src/core/window.c`, `meta_window_should_attach_to_parent`,
+  `meta_window_recalc_features`, `get_modal_transient`,
+  `should_propagate_focus_appearance`, `ancestor_is_minimized` and
+  `detach_foreach_func` -> `desktop::dialog`, `desktop::focus`: which
+  windows are attached, what an attached one may not be, the focus handed
+  to it and its parent shown focused, and a dialog whose parent went.
+- `src/compositor/meta-window-drag.c`, `get_first_freefloating_window` and
+  the doubled motion of an attached dialog's resize -> `desktop::pointer`,
+  `desktop::dialog`.
+- gnome-shell's `js/ui/windowManager.js`, `_checkDimming` and
+  `WindowDimmer`, and `data/00_org.gnome.shell.gschema.override`'s
+  `attach-modal-dialogs` -> `desktop::dialog`: the parent darkened, and
+  dialogs attached by default.
+
 ## What was left out, for now
 
 Of `clutter-frame-clock.c`: variable refresh, the passive mode,

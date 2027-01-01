@@ -606,6 +606,7 @@ impl Desktop {
         if let Some((_, at)) = &mut window.pending {
             *at = location;
         }
+        self.follow_parents();
     }
 
     /// Where the window at `index` would go if let go with the pointer at
@@ -678,7 +679,18 @@ impl Desktop {
     /// largest, asked of its client, told it is being resized -- and asked
     /// whether it answers, as the person waits for it to draw that size.
     fn resize_to(&mut self, index: usize, resizing: &Resizing, x: f64, y: f64) {
-        let (dx, dy) = (whole(x - resizing.pointer.0), whole(y - resizing.pointer.1));
+        // A modal dialog attached to its parent grows on both sides, as it
+        // stays centred on it: Mutter doubles the pointer's motion for it
+        // (`meta-window-drag.c`, [`super::dialog`]).
+        let sides = if self.windows[index].attached_to.is_some() {
+            2
+        } else {
+            1
+        };
+        let (dx, dy) = (
+            whole(x - resizing.pointer.0).saturating_mul(sides),
+            whole(y - resizing.pointer.1).saturating_mul(sides),
+        );
         let start = resizing.start.size;
         let width = match resizing.edges.across {
             Some(Side::Left) => start.width.saturating_sub(dx),
@@ -1060,15 +1072,22 @@ impl Desktop {
 
     /// The window of the surface `window` follows the pointer from now
     /// until the last button is let go; the surface under the pointer is
-    /// told the pointer left.
+    /// told the pointer left. A modal dialog attached to its parent is not
+    /// moved on its own: the window it is attached to follows, and it with
+    /// that ([`super::dialog`]).
     fn follow(&mut self, window: &ObjectId) {
-        let Some(location) = self
+        let Some((window, location)) = self
             .index_of(window)
+            .map(|index| self.attached_root(index))
             .filter(|index| self.windows[*index].part.is_none())
-            .and_then(|index| self.windows[index].location)
+            .and_then(|index| {
+                let held = &self.windows[index];
+                Some((held.toplevel.wl_surface().id(), held.location?))
+            })
         else {
             return;
         };
+        let window = &window;
         self.pointer.moving = Some(Moving {
             window: window.clone(),
             pointer: (self.pointer.x, self.pointer.y),
