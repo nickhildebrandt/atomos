@@ -43,6 +43,41 @@ pub const KNOWN: [Upstream; 1] = [Upstream {
     debian: "zfs-linux",
 }];
 
+/// A recipe of atomos's base line whose runtime part an image takes above
+/// its base (roadmap M24.21), named in its bill as
+/// `pkg:generic/atomos/<recipe>@<version>`: matched, as a package atomos
+/// built is, as the source package Debian packages its upstream as, at the
+/// recipe's version, in upstream's order of versions ([`order`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lined {
+    /// The recipe, by its name in the line.
+    pub recipe: &'static str,
+    /// The upstream project it builds.
+    pub project: &'static str,
+    /// The source package Debian packages that project as.
+    pub debian: &'static str,
+}
+
+/// Every recipe of the line a scan holds to Debian's feeds, as an image
+/// takes it above its base: glibc, the line's C library -- the entry form
+/// of D-20261231-2152's check 4 (both C libraries in the watch for
+/// vulnerabilities) for the cluster member's k3s stack once that stack is
+/// taken beside Debian's, proven here on a bill; no image takes it today,
+/// and the watch on an image is 06-k3sfromrecipes'. A recipe an image may
+/// take adds its row here; one that has none is not assessed, and holds
+/// the scan to exit 3.
+pub const LINE: [Lined; 1] = [Lined {
+    recipe: "glibc",
+    project: "the GNU C Library",
+    debian: "glibc",
+}];
+
+/// The recipe of the line named `recipe`, where [`LINE`] has it.
+#[must_use]
+pub fn lined(recipe: &str) -> Option<Lined> {
+    LINE.iter().copied().find(|lined| lined.recipe == recipe)
+}
+
 /// What stands for the version in [`Upstream::release`].
 const VERSION: &str = "{version}";
 

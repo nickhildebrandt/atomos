@@ -706,6 +706,7 @@ fn a_member_s_bill(modules: Option<&str>) -> String {
         packages: Vec::new(),
         tooling: atomos_engine::manifest::Tooling::default(),
         laid: Vec::new(),
+        taken: Vec::new(),
         accounts: atomos_engine::manifest::Accounts::default(),
         copied: Vec::new(),
         downloaded,
