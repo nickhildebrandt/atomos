@@ -876,6 +876,9 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
             let (stream, _) = listener.accept().expect("a connection");
+            // Each piece sent at once, not held back until the client has
+            // acknowledged the one before.
+            stream.set_nodelay(true).expect("sent at once");
             let mut stream = crate::tests::served(stream);
             let mut asked = Vec::new();
             let mut byte = [0_u8];
@@ -935,19 +938,37 @@ mod tests {
         }
     }
 
-    /// `body` as `framing` sends it.
-    fn framed(framing: &str, body: &[u8]) -> Vec<u8> {
+    /// `body` as `framing` sends it, in chunks of `size` bytes where it is
+    /// chunked, its last chunk after them.
+    fn framed(framing: &str, body: &[u8], size: usize) -> Vec<u8> {
         if framing != "chunked" {
             return body.to_vec();
         }
         let mut sent = Vec::new();
-        for chunk in body.chunks(7) {
+        for chunk in body.chunks(size) {
             sent.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
             sent.extend_from_slice(chunk);
             sent.extend_from_slice(b"\r\n");
         }
         sent.extend_from_slice(b"0\r\n\r\n");
         sent
+    }
+
+    /// How many bytes of a body of `length` bytes, framed as `framing` says
+    /// in chunks of `size` bytes, the first `sent` bytes of its framing
+    /// carry: every byte of a chunk whose size line came whole.
+    fn carried(framing: &str, length: usize, size: usize, sent: usize) -> usize {
+        if framing != "chunked" {
+            return sent.min(length);
+        }
+        let (mut at, mut carried) = (0, 0);
+        for start in (0..length).step_by(size) {
+            let chunk = size.min(length - start);
+            at += format!("{chunk:x}\r\n").len();
+            carried += sent.saturating_sub(at).min(chunk);
+            at += chunk + 2;
+        }
+        carried
     }
 
     /// Boundary, in each framing HTTP/1.1 has (RFC 9112 section 6): a body
@@ -965,7 +986,12 @@ mod tests {
                     let body: Vec<u8> = (0..length)
                         .map(|at| u8::try_from(at % 251).expect("below 251"))
                         .collect();
-                    let read = read(head(framing, length), framed(framing, &body), piece, bound);
+                    let read = read(
+                        head(framing, length),
+                        framed(framing, &body, 7),
+                        piece,
+                        bound,
+                    );
                     let case = format!("{framing}, {length} bytes in pieces of {piece}");
                     if length <= MOST {
                         assert_eq!(read.expect(&case), body, "{case}");
@@ -1277,6 +1303,102 @@ mod tests {
                 let refused = matches!(unread, Unread::Oversized { most: said, .. } if said == most);
                 prop_assert!(refused);
                 prop_assert_eq!(&taken[..], &body[..usize::try_from(most).expect("small")]);
+            }
+        }
+
+        /// Verifies: CONTRIBUTING.md §5d rule 38 (the one bounded read). Technique: property. Oracle: specification.
+        ///
+        /// However a server's answer over plain TCP arrives -- its head and
+        /// body split at any byte, each piece sent at once --, in whatever
+        /// reads its caller takes it, framed by its length, by chunks of any
+        /// size or by the connection's end, and cut at any byte: what the
+        /// body's reader hands on is the body's own beginning, each byte once
+        /// and in its place -- all that came of it, and all of it where
+        /// nothing was cut, or where only its last chunk's trailer was --,
+        /// and a body cut before its length or its last chunk is said cut
+        /// short. A right answer never comes out with a stretch twice, as
+        /// gmplib.org's server sent GMP's archive (fetchsplice). The cut
+        /// falls anywhere, around the head's end and a few bytes before the
+        /// answer's end, beside none; lengths, pieces, chunks and reads small
+        /// and large. The oracle is RFC 9112 sections 6 to 8 and the body
+        /// sent, a count of four bytes a position, so that no stretch of it
+        /// can stand twice unseen.
+        #[test]
+        fn what_a_body_hands_on_is_its_own_beginning_however_it_arrives_and_is_cut(
+            length in prop_oneof![Just(0_usize), 1_usize..64, 0_usize..40_000],
+            framing in prop_oneof![Just("length"), Just("chunked"), Just("close")],
+            chunk in prop_oneof![1_usize..16, 1_usize..20_000],
+            piece in prop_oneof![1_usize..64, 1_usize..20_000],
+            taking in prop_oneof![1_usize..64, 1_usize..70_000],
+            spot in prop_oneof![
+                Just(Spot::Nowhere),
+                any::<proptest::sample::Index>().prop_map(Spot::Anywhere),
+                (-3_isize..=3).prop_map(Spot::Head),
+                (0_usize..12).prop_map(Spot::End),
+            ],
+        ) {
+            let body: Vec<u8> = (0_u32..)
+                .flat_map(u32::to_be_bytes)
+                .take(length)
+                .collect();
+            let head = head(framing, length);
+            let mut answer = head.clone().into_bytes();
+            answer.extend(framed(framing, &body, chunk));
+            let whole = answer.len();
+            let sent = spot.at(head.len(), whole);
+            answer.truncate(sent);
+            let (url, server) = serving(String::new(), answer, piece, false);
+            let bound = Bound::new(1 << 20, Timeout::Answer.duration());
+            let Ok(asked) = client(&url).get(&url).call(bound) else {
+                server.join().expect("the server");
+                prop_assert!(sent < head.len(), "no answer, its head sent: {sent} bytes");
+                return Ok(());
+            };
+            let mut reader = asked.undecoded();
+            let (mut taken, mut buffer) = (Vec::new(), vec![0_u8; taking]);
+            let ended = loop {
+                match reader.read(&mut buffer) {
+                    Ok(0) => break Ok(()),
+                    Ok(read) => taken.extend_from_slice(&buffer[..read]),
+                    Err(error) => break Err(Unread::from(error)),
+                }
+            };
+            drop(reader);
+            server.join().expect("the server");
+            prop_assert_eq!(&taken[..], &body[..taken.len()]);
+            let came = carried(framing, length, chunk, sent.saturating_sub(head.len()));
+            match ended {
+                Ok(()) if framing == "close" => prop_assert_eq!(taken.len(), came),
+                Ok(()) => prop_assert_eq!(taken.len(), body.len()),
+                Err(unread) => {
+                    let cut = framing != "close" && sent < whole;
+                    prop_assert!(cut, "{framing}: {sent} of {whole}");
+                    prop_assert!(matches!(unread, Unread::CutShort { .. }), "{unread:?}");
+                    prop_assert_eq!(taken.len(), came);
+                }
+            }
+        }
+    }
+
+    /// Where the property's answer is cut: nowhere, at any byte, a few
+    /// bytes either side of its head's end, or a few before its own end.
+    #[derive(Debug, Clone)]
+    enum Spot {
+        Nowhere,
+        Anywhere(proptest::sample::Index),
+        Head(isize),
+        End(usize),
+    }
+
+    impl Spot {
+        /// How many bytes of an answer of `whole` bytes, its head `head`
+        /// long, are sent.
+        fn at(&self, head: usize, whole: usize) -> usize {
+            match self {
+                Self::Nowhere => whole,
+                Self::Anywhere(index) => index.index(whole + 1),
+                Self::Head(offset) => head.saturating_add_signed(*offset).min(whole),
+                Self::End(back) => whole.saturating_sub(*back),
             }
         }
     }
