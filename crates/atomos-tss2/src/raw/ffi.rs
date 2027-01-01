@@ -221,15 +221,15 @@ pub type TSS2_TCTI_RECEIVE_FCN = ::core::option::Option<
     ) -> TSS2_RC,
 >;
 /// tpm2-tss's `TSS2_TCTI_FINALIZE_FCN`, declared in `<tss2/tss2_tcti.h>`.
-#[rustfmt::skip]
-pub type TSS2_TCTI_FINALIZE_FCN =
+pub type TSS2_TCTI_FINALIZE_FCN = ::core::option::Option<
     // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
-    ::core::option::Option<unsafe extern "C" fn(tctiContext: *mut TSS2_TCTI_CONTEXT)>;
+    unsafe extern "C" fn(tctiContext: *mut TSS2_TCTI_CONTEXT),
+>;
 /// tpm2-tss's `TSS2_TCTI_CANCEL_FCN`, declared in `<tss2/tss2_tcti.h>`.
-#[rustfmt::skip]
-pub type TSS2_TCTI_CANCEL_FCN =
+pub type TSS2_TCTI_CANCEL_FCN = ::core::option::Option<
     // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.
-    ::core::option::Option<unsafe extern "C" fn(tctiContext: *mut TSS2_TCTI_CONTEXT) -> TSS2_RC>;
+    unsafe extern "C" fn(tctiContext: *mut TSS2_TCTI_CONTEXT) -> TSS2_RC,
+>;
 /// tpm2-tss's `TSS2_TCTI_GET_POLL_HANDLES_FCN`, declared in `<tss2/tss2_tcti.h>`.
 pub type TSS2_TCTI_GET_POLL_HANDLES_FCN = ::core::option::Option<
     // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.

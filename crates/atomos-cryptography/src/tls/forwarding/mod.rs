@@ -603,6 +603,63 @@ pub fn client_handshake_framing(messages: &[u8]) -> Result<(), Unformed> {
     Ok(())
 }
 
+/// The server's own certificate in `messages`, a TLS 1.2 client's
+/// handshake as [`client_handshake_framing`] holds it: the DER of the first
+/// certificate of the server's `Certificate` (RFC 5246 section 7.4.2), the
+/// one before its `ServerHelloDone`. What the client's `CertificateVerify`
+/// signs takes it in, so a signature over these messages answers only a
+/// server that sent this certificate: another server reads another
+/// transcript. A holder names the server by it, never by the name an asker
+/// gives.
+///
+/// # Errors
+///
+/// [`Unformed::Framing`] where `messages` are no client's handshake, the
+/// server sent no `Certificate`, or its list is empty or framed otherwise
+/// than its length says.
+pub fn server_certificate(messages: &[u8]) -> Result<&[u8], Unformed> {
+    use message::{CERTIFICATE, SERVER_HELLO_DONE};
+    client_handshake_framing(messages)?;
+    let mut rest = messages;
+    while let Some((&kind, after)) = rest.split_first() {
+        let (body, next) = lengthed(after)?;
+        if kind == SERVER_HELLO_DONE {
+            break;
+        }
+        if kind == CERTIFICATE {
+            let (list, trailing) = lengthed(body)?;
+            if !trailing.is_empty() {
+                return Err(Unformed::Framing(
+                    "the server's certificate list is shorter than its Certificate",
+                ));
+            }
+            let (first, _) = lengthed(list)?;
+            if first.is_empty() {
+                return Err(Unformed::Framing("the server's Certificate names none"));
+            }
+            return Ok(first);
+        }
+        rest = next;
+    }
+    Err(Unformed::Framing(
+        "no Certificate of the server's before its ServerHelloDone",
+    ))
+}
+
+/// `bytes`' first item, its 24-bit length and that many bytes, and what
+/// follows it.
+fn lengthed(bytes: &[u8]) -> Result<(&[u8], &[u8]), Unformed> {
+    let [a, b, c, ..] = *bytes else {
+        return Err(Unformed::Framing("a length cut short"));
+    };
+    let length = usize::from(a) << 16 | usize::from(b) << 8 | usize::from(c);
+    let after = bytes.get(3..).unwrap_or_default();
+    if after.len() < length {
+        return Err(Unformed::Framing("an item longer than what follows it"));
+    }
+    Ok(after.split_at(length))
+}
+
 /// Why a forwarded signature was not made, said whole to OpenSSL's error
 /// queue, which the handshake's error then says: the holder named, then
 /// why.

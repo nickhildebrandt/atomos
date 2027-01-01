@@ -102,6 +102,7 @@ atomos-ci	lib/atomos_ci	bench::tests::the_bench_writes_into_a_directory_of_its_o
 atomos-ci	lib/atomos_ci	bench::tests::the_studio_is_operated_as_atomos_asks_and_measured_as_its_administrator	-	starts atomos, chmod, cp, df, install, openssl
 atomos-ci	lib/atomos_ci	binding::generator::tests::a_binding_is_bindgen_s_output_annotated_over_exactly_the_list	-	starts bindgen, c-index-test, clang, install, rustfmt
 atomos-ci	lib/atomos_ci	binding::generator::tests::a_binding_of_the_sysroot_s_reads_its_headers_with_the_same_arguments_everywhere	-	starts a program, refused by the testkit in a shared process (train b3's fold, 2026-12-29)
+atomos-ci	lib/atomos_ci	binding::generator::tests::a_binding_split_by_subject_declares_the_one_list_s_symbols_once_each	-	starts bindgen, c-index-test, clang, install, rustfmt
 atomos-ci	lib/atomos_ci	binding::generator::tests::a_safety_comment_is_held_to_how_the_binding_s_library_is_linked	-	starts a program, refused by the testkit in a shared process (train b3's fold, 2026-12-29)
 atomos-ci	lib/atomos_ci	binding::generator::tests::a_tool_that_names_no_version_fails_the_generation	-	starts bindgen, c-index-test, clang, install, rustfmt
 atomos-ci	lib/atomos_ci	binding::generator::tests::what_cannot_be_read_run_or_held_to_the_list_fails_the_generation	-	starts bindgen, c-index-test, clang, install, no-such-rustfmt, rustfmt
@@ -1803,6 +1804,8 @@ atomos-shell	lib/atomos_shell	resources::tests::the_compiled_resource_is_glib_s	
 atomos-shell	test/window	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts atomos-shell, setpriv
 atomos-shell-interface	test/file_actions	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts setpriv
 atomos-shell-interface	test/serving	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts setpriv
+atomos-signer	lib/atomos_signer	client::tests::holder::a_holder_signs_its_own_purpose_s_content_alone_and_refuses_the_rest_naming_why	-	starts openssl
+atomos-signer	lib/atomos_signer	client::tests::holder::a_server_s_handshake_is_signed_by_its_holder_and_openssl_s_client_verifies_it	-	starts openssl
 atomos-sound-recorder	test/window	*	-	a harness = false target (atomos-test-harness), its tests one after another in its one process; starts atomos-sound-recorder, setpriv, systemd-socket-activate
 atomos-syscall	lib/atomos_syscall	process::tests::a_child_is_waited_for_by_its_pidfd_however_it_ended	-	starts sh, sleep
 atomos-syscall	lib/atomos_syscall	process::tests::a_process_s_descriptor_signals_it_and_waits_for_its_end	-	starts sleep
