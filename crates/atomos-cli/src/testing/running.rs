@@ -326,6 +326,7 @@ fn boot<'a>(
             logins,
             stood: Some(made.stood),
             left_out: (!left_ids.is_empty()).then_some(left_ids),
+            warn: asked.warn,
             ..Beside::default()
         },
         unbroken,

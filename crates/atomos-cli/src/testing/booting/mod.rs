@@ -488,7 +488,7 @@ impl Boot<'_> {
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
         // on one that disturbs it, the image is told on its line to answer
         // again, or to reboot.
-        let credentials = credentials(at, self.keys.left_out, begun.held.is_some())?;
+        let credentials = credentials(at, &self.keys, begun.held.is_some())?;
         let (mut image, prober) = machines(
             carried,
             (at, self.enrolled.firmware()),
@@ -547,30 +547,25 @@ impl Boot<'_> {
 /// The system credentials the image's daemon is handed, each a file of its
 /// own in `at`: the attack round asked, which a run makes of every attack it
 /// does not leave out (decision 0152) -- an ordinary start of a test machine
-/// makes none --; the claims `left_out`, where there are any, which the
-/// daemon reads before it asks anything; and on a boot the main world's
-/// record holds, `held`, the round left unasked: the daemon says it asked
-/// nothing, and answers on its line (docs/boot/testd.md).
+/// makes none --; the claims `keys` leaves out, which the daemon reads
+/// before it asks anything; on a boot the main world's record holds, `held`,
+/// the round left unasked (docs/boot/testd.md); and the line `keys` warns
+/// with (`--warn`), which the daemon says at `warning` as it begins.
 ///
 /// # Errors
 ///
 /// Where a credential's file cannot be written.
-fn credentials(at: &Path, left_out: Option<&str>, held: bool) -> Result<Vec<PathBuf>, Error> {
-    let credential = |name: &str, value: &str| {
-        let file = at.join(format!("{name}.credential"));
-        std::fs::write(
-            &file,
-            format!("io.systemd.credential:atomos.{name}={value}"),
-        )
-        .with_context(|| format!("writing {}", file.display()))
-        .map(|()| file)
-    };
+fn credentials(at: &Path, keys: &super::Beside<'_>, held: bool) -> Result<Vec<PathBuf>, Error> {
+    let credential = |name: &str, value: &str| super::credential(at, name, value);
     let mut credentials = vec![credential("attacks", "asked")?];
-    if let Some(left) = left_out {
+    if let Some(left) = keys.left_out {
         credentials.push(credential("left-out", left)?);
     }
     if held {
         credentials.push(credential("unasked", "main")?);
+    }
+    if let Some(line) = keys.warn {
+        credentials.push(credential("warned", line)?);
     }
     Ok(credentials)
 }

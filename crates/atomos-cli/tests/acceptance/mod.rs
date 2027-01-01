@@ -123,6 +123,7 @@ pub(crate) mod slots;
 pub(crate) mod slotted;
 pub(crate) mod sound_cards;
 pub(crate) mod sound_clock;
+pub(crate) mod start_said;
 pub(crate) mod starts;
 pub(crate) mod stop_ends;
 pub(crate) mod testd_held;

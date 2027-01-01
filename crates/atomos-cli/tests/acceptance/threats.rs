@@ -50,8 +50,8 @@ use atomos_feeds::floor;
 use atomos_modulekit::download::{MONTH, Pin};
 
 use super::atomos_test::{
-    atomos_test_narrowed, broken_and_mended, held_when_first_told, in_the_tier, left_unbroken,
-    release_tier,
+    atomos_test_narrowed, atomos_test_narrowed_keeping, broken_and_mended, held_when_first_told,
+    in_the_tier, left_unbroken, release_tier,
 };
 use super::building::{
     PinnedDownload, built_answering, its_lock_list, output, pinned_in_its_project,
@@ -823,7 +823,14 @@ fn alike_as_it_ships(
 /// reboot in their datasets, what each held before it there after it
 /// (`state:outlived<path>`); and booted again to break each of those two
 /// claims, every other one answered and left unbroken: each failed while
-/// broken and held once mended (the review of 2026-12-16, finding 5).
+/// broken and held once mended (the review of 2026-12-16, finding 5). Its
+/// test daemon told the breaker of a start's list at every boot
+/// (`--warn`), its start after the reboot said at `warning` exactly its
+/// list and that line ([`StartOf::RouterRebooted`], roadmap M22.420): a
+/// router's second start, its feeds fetched and kept, says none of their
+/// lines of before a fetch.
+///
+/// [`StartOf::RouterRebooted`]: super::start_said::StartOf::RouterRebooted
 pub(crate) fn kept_through_a_reboot(at: &Path) {
     use atomos_config::state::{FEEDS, LEASES};
     let gateway = changed_in_its_project(at, GATEWAY_CONFIGURATION, |shipped| {
@@ -845,7 +852,7 @@ pub(crate) fn kept_through_a_reboot(at: &Path) {
         .collect();
     kinds.sort();
     kinds.dedup();
-    let mut arguments = vec!["--yes"];
+    let mut arguments = vec!["--yes", "--warn", super::start_said::BREAKER];
     for left in [
         "time", "delay", "loss", "cables", "dhcp", "routes", "dns", "disk", "reset",
     ] {
@@ -857,12 +864,26 @@ pub(crate) fn kept_through_a_reboot(at: &Path) {
     for kind in &kinds {
         elsewhere.extend(["--unbroken", kind.as_str()]);
     }
-    let (said, passed) =
-        atomos_test_narrowed(&gateway, at, (&arguments, &elsewhere), &[PASSPHRASE]);
+    let consoles = at.join("kept consoles");
+    let (said, passed) = atomos_test_narrowed_keeping(
+        &gateway,
+        at,
+        ((&arguments, &elsewhere), &[PASSPHRASE]),
+        Some(&consoles),
+    );
     assert!(passed, "the gateway's claims did not all hold:\n{said}");
     assert!(
         said.contains("Disturbing passed") && said.contains("rebooted"),
         "{said}"
+    );
+    super::start_said::said_its_list_and_its_breaker(
+        super::start_said::StartOf::RouterRebooted,
+        &std::fs::read(its_journal(&consoles)).unwrap_or_else(|error| {
+            panic!(
+                "the run's journal of its machine: {}",
+                atomos_error::said(&error)
+            )
+        }),
     );
     for claim in &claims {
         assert!(
@@ -871,4 +892,21 @@ pub(crate) fn kept_through_a_reboot(at: &Path) {
         );
     }
     broken_and_mended(&said, &claims.each_ref().map(String::as_str));
+}
+
+/// The journal of the machine under test that the one run of `atomos
+/// test` kept in `consoles`: `<run>/image.journal.export`, every boot of
+/// its main world -- the breaking run's machine apart, under `broken/`.
+fn its_journal(consoles: &Path) -> PathBuf {
+    let runs: Vec<PathBuf> = std::fs::read_dir(consoles)
+        .unwrap_or_else(|error| panic!("{}: {}", consoles.display(), atomos_error::said(&error)))
+        .map(|entry| entry.expect("an entry of the kept consoles").path())
+        .collect();
+    let [run] = runs.as_slice() else {
+        panic!(
+            "one run's consoles kept in {}: {runs:?}",
+            consoles.display()
+        );
+    };
+    run.join("image.journal.export")
 }
