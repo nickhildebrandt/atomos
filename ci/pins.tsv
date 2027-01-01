@@ -60,7 +60,7 @@ adopted	rustix	1.1.7	checksum: 78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f
 adopted	s3s	0.17.0	checksum: 030a43692a1fd97bbd2c594eeaad8f5c1e452a9d29ad6a3eebce1650937c4a77
 adopted	s3s-rfc2047	0.17.0	checksum: 918b207c39474baef4774355100e712dfea46020e3289ddd5b4bc6e21927b826
 adopted	s3s-sigv4	0.17.0	checksum: 330996b9a24804b3df4ad37e62e7817968857d99cf6029c21512b6b64b97f645
-adopted	serde_json	1.0.157	checksum: debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc
+adopted	serde_json	1.0.158	checksum: 32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a
 adopted	smithay	0.7.0	checksum: 740cea6927892bc182d5bf70c8f79806c8bc9f68f2fb96e55a30be171b63af98
 adopted	ureq-proto	0.7.3	checksum: c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704
 adopted	wayland-backend	0.3.17	checksum: 38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078

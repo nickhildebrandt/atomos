@@ -10,7 +10,7 @@
 //! through `collect_str`; and a writer that fails.
 //!
 //! Technique: partition over serde's data model, each type a class, at
-//! the extremes of each numeric type. Oracle: `serde_json` 1.0.157 itself,
+//! the extremes of each numeric type. Oracle: `serde_json` 1.0.158 itself,
 //! unchanged, for every text written and every refusal; the value itself
 //! for what is read back.
 
@@ -255,7 +255,7 @@ struct ReadBack {
     octets: Octets,
 }
 
-/// Every writer writes each struct of the data model as `serde_json` 1.0.157
+/// Every writer writes each struct of the data model as `serde_json` 1.0.158
 /// writes it, compact and indented, and every reader reads it back.
 #[test]
 fn every_type_of_the_data_model_is_written_as_serde_json_writes_it() {
@@ -317,7 +317,7 @@ fn every_type_of_the_data_model_converts_to_a_value_and_back() {
 
 /// An empty tuple variant, converted to a `Value` as `{"V":[]}`, reads
 /// back from that `Value`, owned and borrowed, as from its text. `serde_json`
-/// 1.0.157 refuses this ("invalid type: null, expected tuple variant"):
+/// 1.0.158 refuses this ("invalid type: null, expected tuple variant"):
 /// its reader of a `Value` hands an empty array to the variant's visitor
 /// as a unit, which atomos-json does not.
 #[test]
@@ -517,10 +517,7 @@ fn a_key_of_every_type_is_written_or_refused_as_serde_json_does() {
     held(
         "Some(1)",
         key_written(Some(1)),
-        (
-            Ok("{\"1\":0}".to_owned()),
-            Err("key must be a string".to_owned()),
-        ),
+        (Ok("{\"1\":0}".to_owned()), Ok("{\"1\":0}".to_owned())),
     );
     held(
         stringify!(Octets(vec![1])),

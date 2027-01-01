@@ -9,7 +9,7 @@
 //!
 //! Technique: partition of the number's three kinds -- a non-negative
 //! integer, a negative one, a float -- and boundary at the extremes of each
-//! integer type, with differential against the unchanged `serde_json` 1.0.157
+//! integer type, with differential against the unchanged `serde_json` 1.0.158
 //! for the number as a deserializer. Oracle: the integer types' own range
 //! and Rust's conversions, and `serde_json`'s `Number`.
 
