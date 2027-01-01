@@ -29,8 +29,11 @@ use crate::acceptance::router::{
 use crate::clocked::{as_the_clock_starts, the_image_s_date, the_time_service_s};
 use crate::common::fixtures::WAY_OUT;
 
-/// What the router asks on its console for its vault.
-const QUESTION: &str = "the passphrase of this machine's vault";
+/// What the router asks on its console for its vault, in the keyring's
+/// own words: the machine `router`, its keyboard's layout at its default.
+fn question() -> String {
+    atomos_vault::passphrase_question("us", "router")
+}
 
 /// The router's claims that a frame a packet socket writes for the
 /// loopback, past every wall of Unbound's port of the front, is a martian:
@@ -119,9 +122,10 @@ fn every_name_a_client_asks_resolves_once_the_router_s_vault_is_opened_after_a_c
         &router_at,
         &router_described,
     );
-    let asked_for = said_times(&router, QUESTION, 1, Timeout::Scenario.duration());
+    let question = question();
+    let asked_for = said_times(&router, &question, 1, Timeout::Scenario.duration());
     assert!(
-        asked_for.contains(QUESTION),
+        asked_for.contains(&question),
         "the router did not ask for its passphrase:\n{}",
         tail(&asked_for)
     );
