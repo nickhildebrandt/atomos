@@ -52,7 +52,7 @@ use atomos_network_manager::engine::lldp::MOST_MANAGEMENT_ADDRESSES;
 use atomos_network_manager::engine::neighbours::MOST;
 use atomos_network_manager::engine::serve::{self, FRAMES_A_TURN};
 use atomos_network_manager::engine::slot::{CONNECTION, Slot, place};
-use atomos_network_manager::hosting::{Engines, Heard, Host, Machine};
+use atomos_network_manager::hosting::{Engines, Heard, Host, Machine, lldp_filter};
 use atomos_network_manager::netlink::{GROUPS, Socket};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{Filter, Instruction};
@@ -489,6 +489,143 @@ fn a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel
             "{what} under {under}: {status:?}"
         );
     }
+}
+
+/// `frame` as a switch sends it on a VLAN: each of `tags` -- a tag
+/// protocol's identifier and its tag control information -- after the
+/// source's address, the outermost first.
+fn tagged(frame: &[u8], tags: &[(u16, u16)]) -> Vec<u8> {
+    let mut out = frame[..12].to_vec();
+    for (protocol, control) in tags {
+        out.extend_from_slice(&protocol.to_be_bytes());
+        out.extend_from_slice(&control.to_be_bytes());
+    }
+    out.extend_from_slice(&frame[12..]);
+    out
+}
+
+/// 802.1Q's tag protocol identifier.
+const C_TAG: u16 = 0x8100;
+
+/// 802.1ad's, a service tag's.
+const S_TAG: u16 = 0x88a8;
+
+/// The last octet of the source address of each frame `socket` reads until
+/// the one from `last`, each waited for within its timeout.
+fn sources_until(socket: &OwnedFd, last: u8) -> Vec<u8> {
+    let mut sources = Vec::new();
+    loop {
+        let frame = frame_heard(socket);
+        sources.push(frame[11]);
+        if frame[11] == last {
+            return sources;
+        }
+    }
+}
+
+/// Verifies: REQ-NET-809. Technique: decision table -- untagged, tagged
+/// for the priority alone, tagged for a VLAN the card carries, for one it
+/// does not, behind a service tag -- and the breaker. Oracle: the kernel,
+/// measured (measurement 0593); the coordinator's ruling of 2026-12-30
+/// (D-20261230-2010-6): the program leaves a network once its sockets
+/// refuse tagged frames themselves.
+///
+/// A link's LLDP socket, as the machine makes it, reads an untagged frame,
+/// a priority-tagged one (VLAN 0, with and without its class) and one of a
+/// VLAN its card carries an interface of, and none tagged for a VLAN it
+/// does not or behind a service tag: the kernel hands it those with their
+/// tag taken off, marked for another host. The same filter without its
+/// first two instructions -- the breaker -- reads them as the link's own.
+fn a_link_s_lldp_socket_reads_no_frame_tagged_for_a_vlan_its_card_does_not_carry() {
+    two_wires();
+    // VLAN 20 is the card's: an interface of its own above it.
+    ip(&[
+        "link", "add", "link", "a0", "name", "a0.20", "type", "vlan", "id", "20",
+    ]);
+    ip(&["link", "set", "a0.20", "up"]);
+    let index = index_of("a0");
+    let mut machine = Machine {
+        socket: std::path::PathBuf::from("/nonexistent"),
+        notify: None,
+    };
+    let refusing = machine
+        .socket(Slot::Neighbours, index)
+        .expect("the link's socket, as the machine makes it");
+    let program = lldp_filter();
+    let unrefusing = net::packet_socket(
+        SocketType::RAW,
+        &SocketAddrLink::new(eth::LLDP, index, [0; 6]),
+        &Filter::new(&program[2..]).expect("the filter without its refusal"),
+        Waiting::Returns,
+    )
+    .expect("a packet socket in the namespace, whose root the test is");
+    let neighbour = lldp_socket("a1", Waiting::Blocks);
+    let sent = [
+        (0x21, &[][..]),
+        (0x22, &[(C_TAG, 0x0000)][..]),
+        (0x23, &[(C_TAG, 0xa000)][..]),
+        (0x24, &[(C_TAG, 20)][..]),
+        (0x25, &[(C_TAG, 99)][..]),
+        (0x26, &[(S_TAG, 30)][..]),
+        (0x27, &[(C_TAG, 20), (C_TAG, 99)][..]),
+        (0x28, &[][..]),
+    ];
+    for (source, tags) in sent {
+        net::send(&neighbour, &tagged(&announced_by(source, 120), tags)).expect("sent");
+    }
+    assert_eq!(
+        sources_until(&refusing, 0x28),
+        [0x21, 0x22, 0x23, 0x24, 0x28]
+    );
+    assert_eq!(
+        sources_until(&unrefusing, 0x28),
+        [0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28]
+    );
+}
+
+/// Verifies: REQ-NET-809. Technique: scenario. Oracle: observation -- what
+/// the reconciler's engine of a link tells.
+///
+/// A link's engine, hosted as the reconciler hosts it, tells no neighbour
+/// whose announcements come tagged for a VLAN the card does not carry or
+/// behind a service tag, and tells the untagged and the priority-tagged
+/// one that follow them.
+fn a_link_s_engine_tells_no_neighbour_tagged_for_a_vlan_its_card_does_not_carry() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let children = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut engines = Engines::new(
+        Box::new(Spawning {
+            directory: directory.path().to_owned(),
+            engines: std::rc::Rc::clone(&children),
+        }),
+        [name("a0")],
+        [],
+    );
+    assert_eq!(
+        engines.steer(&kernel_of(&["a0"]), Instant::now()),
+        Heard::default()
+    );
+    let a1 = lldp_socket("a1", Waiting::Blocks);
+    for (chassis, tags) in [
+        (0x31, &[(C_TAG, 99)][..]),
+        (0x32, &[(S_TAG, 30)][..]),
+        (0x33, &[(C_TAG, 0x0000)][..]),
+        (0x34, &[][..]),
+    ] {
+        net::send(&a1, &tagged(&announced_by(chassis, 120), tags)).expect("sent");
+    }
+    let heard = engines_heard_until(&mut engines, |heard| {
+        told_present(heard, "a0", 0x33) && told_present(heard, "a0", 0x34)
+    });
+    for never in [0x31, 0x32] {
+        assert!(!told_present(&heard, "a0", never), "{never}: {heard:?}");
+    }
+    // The link gone: its engine's connection ended, and the engine with it.
+    engines.steer(&kernel_of(&[]), Instant::now());
+    let mut engine = children.borrow_mut().remove(0);
+    let status = engine.wait().expect("the engine ended");
+    assert_eq!(status.code(), Some(0), "{status:?}");
 }
 
 /// Runs `inside` as root of a user and network namespace of its own: the
@@ -1743,7 +1880,7 @@ fn from_its_start(numbers: &[i32]) -> Vec<SystemCall> {
 }
 
 /// The tests, by name.
-const TESTS: [(&str, fn()); 17] = [
+const TESTS: [(&str, fn()); 19] = [
     (
         "a_reconciler_hosts_an_engine_that_hears_its_link_alone",
         a_reconciler_hosts_an_engine_that_hears_its_link_alone,
@@ -1811,6 +1948,14 @@ const TESTS: [(&str, fn()); 17] = [
     (
         "a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel_does",
         a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel_does,
+    ),
+    (
+        "a_link_s_lldp_socket_reads_no_frame_tagged_for_a_vlan_its_card_does_not_carry",
+        a_link_s_lldp_socket_reads_no_frame_tagged_for_a_vlan_its_card_does_not_carry,
+    ),
+    (
+        "a_link_s_engine_tells_no_neighbour_tagged_for_a_vlan_its_card_does_not_carry",
+        a_link_s_engine_tells_no_neighbour_tagged_for_a_vlan_its_card_does_not_carry,
     ),
 ];
 

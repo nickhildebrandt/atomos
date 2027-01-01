@@ -116,8 +116,28 @@ pub struct Topology {
     /// How it is built: by a fixture of the acceptance tests, or planned by
     /// a roadmap row.
     pub built: Built,
-    /// The layers that do not apply to it, each with why.
+    /// The layers that do not apply to it, each with why -- never the
+    /// ingress program's, which the one rule of where it is attached
+    /// answers for the topology's machine ([`Topology::not_applicable_to`]).
     pub not_applicable: &'static [(Layer, &'static str)],
+}
+
+impl Topology {
+    /// Why `layer` does not apply to this topology's machine, `config`, if
+    /// it does not: the ingress program's by the one rule of where it is
+    /// attached ([`crate::ingress::rule`]) -- each reason the matrix gives
+    /// the machine's networks, where the rule attaches it to none, joined
+    /// by `; and ` --, every other layer's by [`Topology::not_applicable`].
+    #[must_use]
+    pub fn not_applicable_to(&self, layer: Layer, config: &Config) -> Option<String> {
+        if layer == Layer::Ingress {
+            return matrix::unattached_everywhere(config).map(|reasons| reasons.join("; and "));
+        }
+        self.not_applicable
+            .iter()
+            .find(|(of, _)| *of == layer)
+            .map(|(_, why)| (*why).to_owned())
+    }
 }
 
 /// How a topology is built.
@@ -189,11 +209,6 @@ const ITS_OWN_INPUT_CHAIN: &str = "every flow it is the end of meets its own inp
                                    firewall's cell, and it runs no service that refuses beyond it \
                                    by itself: the destination is this machine";
 
-/// Why a machine reached by a PPPoE session alone has no ingress program.
-const SESSION_ALONE: &str = "its one network is a PPPoE session, which carries no hardware \
-                             address: the ingress program judges Ethernet's frames (decision \
-                             0086)";
-
 /// Every topology of the matrix, the reference projects' and the ones not
 /// built yet.
 pub const TOPOLOGIES: &[Topology] = &[
@@ -223,7 +238,6 @@ pub const TOPOLOGIES: &[Topology] = &[
         not_applicable: &[
             (Layer::Isolation, FORWARDS_NOTHING),
             (Layer::ThreatLists, ITS_PROVIDER_S_LISTS),
-            (Layer::Ingress, SESSION_ALONE),
             (Layer::DnsValidation, ASKS_ITS_PROVIDER),
             (Layer::Host, ITS_OWN_INPUT_CHAIN),
         ],

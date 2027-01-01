@@ -258,6 +258,16 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         ("state:outlived/var/lib/kea", 1),
         ("tests:the-router-keeps-the-prober-s-lease", 1),
         ("tests:the-router-keeps-the-desk-s-lease", 1),
+        // The ingress program on `lan` of both (D-20261230-2010-6): the
+        // router's, which serves it, and the desk's, whose DHCP client
+        // listens on it untagged -- the live program on each dropping an
+        // offer and a discovery tagged for a VLAN neither carries, as a
+        // host on a VLAN the switch trunked to the port would send them,
+        // and letting the offer through untagged; the desk's lease the
+        // router's all the same (above). The desk's case taken out of the
+        // rule, it keeps no program and tells neither claim.
+        ("ingress:attached/lan", 2),
+        ("ingress:uncarried/lan", 2),
     ] {
         assert_eq!(
             held_when_first_told(&said, claim),

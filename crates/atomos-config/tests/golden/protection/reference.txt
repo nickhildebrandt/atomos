@@ -19,7 +19,7 @@ C2 lan: this machine tcp/7443 (client to server, same network, allowed)
 C8 lan: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
-  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  XDP  design     absent by design: the ingress program runs only where it guards what the ruleset cannot -- a network this machine provides, one its DHCP client listens on untagged, a VLAN of a port it runs on -- since attaching it takes a virtual card's receive offloads (D-20261230-2010-6, decision 0086); here the ruleset's early chain drops what it would, for every packet
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
 
 # branch.atomos.yaml
@@ -178,7 +178,7 @@ C2 lan: this machine tcp/7443 (client to server, same network, allowed)
 C8 lan: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
-  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  XDP  design     absent by design: the ingress program runs only where it guards what the ruleset cannot -- a network this machine provides, one its DHCP client listens on untagged, a VLAN of a port it runs on -- since attaching it takes a virtual card's receive offloads (D-20261230-2010-6, decision 0086); here the ruleset's early chain drops what it would, for every packet
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
 
 # records.atomos.yaml
@@ -202,7 +202,7 @@ C2 lan: this machine tcp/7443 (client to server, same network, allowed)
 C8 lan: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lan`
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
-  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan`
+  XDP  design     absent by design: the ingress program runs only where it guards what the ruleset cannot -- a network this machine provides, one its DHCP client listens on untagged, a VLAN of a port it runs on -- since attaching it takes a virtual card's receive offloads (D-20261230-2010-6, decision 0086); here the ruleset's early chain drops what it would, for every packet
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
 
 # reference.atomos.yaml
@@ -552,21 +552,21 @@ C8 fibre: anything not opened (the internet to anything else)
 C7 lte: udp/51821 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lte`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/collection`
-  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lte`
+  XDP  design     absent by design: the ingress program runs only where it guards what the ruleset cannot -- a network this machine provides, one its DHCP client listens on untagged, a VLAN of a port it runs on -- since attaching it takes a virtual card's receive offloads (D-20261230-2010-6, decision 0086); here the ruleset's early chain drops what it would, for every packet
   IDS  M5.58      not built yet: roadmap row M5.58
   RL   held       the opening's limit per source, on each handshake begun unanswered or answered to an answered sender, held by `firewall:limit/lte/udp/51821`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C7 lte: udp/51822 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lte`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/collection`
-  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lte`
+  XDP  design     absent by design: the ingress program runs only where it guards what the ruleset cannot -- a network this machine provides, one its DHCP client listens on untagged, a VLAN of a port it runs on -- since attaching it takes a virtual card's receive offloads (D-20261230-2010-6, decision 0086); here the ruleset's early chain drops what it would, for every packet
   IDS  M5.58      not built yet: roadmap row M5.58
   RL   held       the opening's limit per source, on each handshake begun unanswered or answered to an answered sender, held by `firewall:limit/lte/udp/51822`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 lte: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/lte`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/collection`
-  XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lte`
+  XDP  design     absent by design: the ingress program runs only where it guards what the ruleset cannot -- a network this machine provides, one its DHCP client listens on untagged, a VLAN of a port it runs on -- since attaching it takes a virtual card's receive offloads (D-20261230-2010-6, decision 0086); here the ruleset's early chain drops what it would, for every packet
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
 C14 berlin-vaduz: branch (a link between two sites)
   ADM  held       the other end's WireGuard key, held by `links:keyed/berlin-vaduz`
