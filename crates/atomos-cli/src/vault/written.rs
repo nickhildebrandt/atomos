@@ -867,11 +867,11 @@ pub(crate) fn restore(
     if rehearsal.dry_run {
         // Refused where the run would be: the run asks for the passphrase
         // of the administrator's key (CLI-055); the rehearsal asks nothing.
-        asking.ready(&super::opening_asks(project))?;
+        asking.before_opening(&[super::Opening::AdministratorKey])?;
         said(output, &vault, &standing, true);
         return Ok(());
     }
-    super::asked_for_opening(project, asking)?;
+    super::asked_for_opening(asking)?;
     let route = output.route(format!("Restore {}", vault.display()));
     let opening = route.add(super::OPENING);
     let putting = route.add("Put back what the vault this computer wrote last holds");
@@ -1150,7 +1150,7 @@ mod tests {
         witnessed_as_kept,
     };
     use super::{KEPT, Standing, Written, accept, held_to_written, judged, put_back, restore};
-    use crate::command_line::arguments::Rehearsal;
+    use crate::command_line::arguments::{Rehearsal, Unlocking};
 
     /// Where the `at`th copy of the vault beside `project` is kept.
     fn copy(project: &Path, at: usize) -> PathBuf {
@@ -1188,6 +1188,19 @@ mod tests {
         held_to_written(project)
             .err()
             .map(|refused| atomos_error::said(refused.as_ref()))
+    }
+
+    /// A script's asking, the passphrase's file named and never read: what
+    /// a rehearsal under `--yes` is handed, which checks the file and reads
+    /// nothing (REQ-VAULT-241).
+    fn named_unread() -> (tempfile::TempDir, Asking) {
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let file = at.path().join("passphrase");
+        std::fs::write(&file, "never read\n").expect("written");
+        let unlocking = Unlocking {
+            passphrase_file: Some(file),
+        };
+        (at, Asking::new(true, &unlocking))
     }
 
     /// `atomos vault restore` of `project`, rehearsed where `dry_run` says,
@@ -1356,9 +1369,10 @@ mod tests {
         let why = put(&project, &key, "wifi", "x").expect_err("refused");
         assert!(why.starts_with("nothing is written: "), "{why}");
         assert_eq!(vault_of(&project), before);
-        // Rehearsed: nothing asked -- nobody is there and no key held --
-        // nothing written.
-        restored(&project, true, &Asking::new(true)).expect("rehearsed");
+        // Rehearsed: nothing asked -- the passphrase's file named and never
+        // read, no key held -- nothing written.
+        let (_named, unread) = named_unread();
+        restored(&project, true, &unread).expect("rehearsed");
         assert_eq!(vault_of(&project), before);
         restored(&project, false, &theirs).expect("restored");
         assert_eq!(vault_of(&project), built, "as it was sealed");
@@ -1368,7 +1382,8 @@ mod tests {
         assert_eq!(kept.kept, Kept::Unchanged);
         assert_eq!(identity_of(&kept), identity_of(&first));
         // In step: nothing to restore, nothing asked.
-        restored(&project, false, &Asking::new(true)).expect("nothing to restore");
+        restored(&project, false, &Asking::new(true, &Unlocking::default()))
+            .expect("nothing to restore");
     }
 
     /// Verifies: REQ-VAULT-359, the brief's "where both sides hold something
@@ -1400,7 +1415,8 @@ mod tests {
                 kept_as_it_is(&project, "it as it is")
             )
         );
-        restored(&project, true, &Asking::new(true)).expect("rehearsed");
+        let (_named, unread) = named_unread();
+        restored(&project, true, &unread).expect("rehearsed");
         assert_eq!(vault_of(&project), brought, "nothing merged");
         restored(&project, false, &theirs).expect("restored");
         let both = the_project_s(&project, &key);
@@ -2134,13 +2150,8 @@ mod tests {
         let keys = format!("{} and {}", both[0], both[1]);
         assert_eq!(held(&project), Some(readmitted(&project, &keys, true)));
         let (output, kept) = atomos_output::Output::kept(false);
-        restore(
-            &project,
-            Rehearsal { dry_run: true },
-            &Asking::new(true),
-            &output,
-        )
-        .expect("rehearsed");
+        let (_named, unread) = named_unread();
+        restore(&project, Rehearsal { dry_run: true }, &unread, &output).expect("rehearsed");
         // A summary frames and wraps its values: read as its words.
         let words = kept.answered();
         let framed = words.split_whitespace().filter(|word| word.is_ascii());

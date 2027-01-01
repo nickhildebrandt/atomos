@@ -160,14 +160,14 @@ atomos's; the annex says how atomos's own programs meet it.
 | CLI-106 | MUST | A | An operand or a path option of `-` is standard input, or standard output where it names an output; at most one `-` reads standard input in a run (B4: the reference's). | POSIX XBD 12.2 guideline 13; XCU 1.4 OPERANDS | review |
 | CLI-109 | MUST | A | What a program keeps goes under the XDG base directories -- `$XDG_CACHE_HOME`, `$XDG_CONFIG_HOME`, `$XDG_STATE_HOME`, `$XDG_DATA_HOME`, a relative value ignored -- in a directory named for the program or its package. | XDG Base Directory 0.8; 12 Factor CLI, factor 12 | review |
 | CLI-128 | MUST | A | Names and other text the program did not write: what it reads from its command line is bytes, never required to be UTF-8; in its human form such text is escaped before it reaches a terminal; under `--json` a string is UTF-8 and a name that is not UTF-8 is written in one declared form (journald's: an array of its byte values); a list of names meant for a script has a NUL-terminated form, `-z/--null` (B4: the reference's spelling, `-0`, `-z`, `--null`, `-print0`). | systemd's journal export format; coreutils' `--zero`; git `-z`; CONTRIBUTING §6b | review |
-| CLI-030 | MUST NOT | A | A flag or a variable carries a secret's value: a flag naming a passphrase, password, secret or token names its file (`--passphrase-file`), and a secret comes from a terminal, a file or `-`. | clig; Rulebook "Secrets" | tree (S): a value on the command line is read by every user of the machine from `/proc/<pid>/cmdline` and kept in the shell's history; the variables and the protocol run (P): 15-clisecrets |
+| CLI-030 | MUST NOT | A | A flag or a variable carries a secret's value: a flag naming a passphrase, password, secret or token names its file (`--passphrase-file`), and a secret comes from a terminal, a file or `-`. | clig; Rulebook "Secrets" | tree (S): a value on the command line is read by every user of the machine from `/proc/<pid>/cmdline` and kept in the shell's history; the variables and the protocol run (P): the partition of CLI-026's test, `atomos_tui::Secret` the one way a secret is read |
 
 ### A.3 Standard streams
 
 | Id | Level | Scope | Rule | Source | Check |
 | --- | --- | --- | --- | --- | --- |
 | CLI-040 | MUST | A | Standard output carries the answer and nothing else -- the summary, a listing, a rendered file, a script, a secret asked for with `--reveal`, or under `--json` one JSON document; the route, the log, notes, warnings, questions and errors go to standard error, through the program's one writer (annex). | decision 0028; clig | run (P): the contract stage's print check; 29-findingsmodel for every command's answer |
-| CLI-044 | MUST | A | A secret the program made and keeps nowhere -- a recovery key -- is written only to a terminal or to the file its `--<noun>-output` names; otherwise the command refuses before its first step. | clig | run (P): 15-clisecrets |
+| CLI-044 | MUST | A | A secret the program made and keeps nowhere -- a recovery key -- is written only to a terminal or to the file its `--<noun>-output` names; otherwise the command refuses before its first step. | clig | construction (C): an `atomos_output::Disclosure` is written by `Output::disclose` alone, which takes the `Terminal` only `Output::terminal` makes; run (P): `src/admin/recovery.rs`'s `a_new_key_s_words_go_where_the_table_of_its_conditions_says`, its table judged whole, and `tests/admin/read_back.rs`'s `a_new_recovery_key_goes_to_a_terminal_or_a_named_file_and_never_down_a_pipe` |
 | CLI-125 | MUST | A | Whether a stream is a terminal changes only how the answer looks -- colour, drawing, the whitespace of JSON, cutting to the terminal's width, the quoting of names -- never what it says (B4: the reference's terminal defaults, `ls`'s columns). | GNU Coding Standards, User Interfaces; clig; busctl `-j` | review |
 | CLI-126 | MUST | A | Progress goes to standard error alone: drawn -- a bar, an activity indicator, a line written over -- only where standard error is a terminal. Without one, a step is one line, written as it ends, and nothing at its start; a step that still runs after 30 s writes one line -- its place, its name and how long it has run, `still running after 30.0 s` -- and the next at 60 s, 2, 4 and 8 min, then every 10 min (18, 28, ...), counted from its start by the clock that draws a running step on a terminal, with or without `--verbose`; a step that ends at a bound writes its end alone. Under `--json` the lines go to standard error likewise, and standard output is unchanged. A filter shows no progress unless asked (`--progress`). | clig: "If `stdout` is not an interactive terminal, don't display any animations", "Show progress if something takes a long time"; GNU `dd status=progress`; decision 0028, 2026-12-30 (the coordinator's ruling of 2026-12-28); Bazel's progress line for a silent action, at 10 s, 30 s, then every 60 s, into a stream that is no terminal | run (P): the progress writer's tests (annex); `atomos-output`'s tests on a clock of their own (REQ-CLI-290) |
 | CLI-127 | MUST NOT | A | A program starts a pager. The person pipes into one. | CVE-2023-26604 (a pager run with its caller's privileges); GNU, POSIX, cargo, kubectl | review |
@@ -484,13 +484,14 @@ the build left it.
 The words every name is made of are a closed vocabulary too: a name's word
 the vocabulary lacks is a word entering the command line, argued as such in
 review against the glossary, CLI-028 and CLI-029 -- never a negation, never
-a unit.
+a unit. `passphrase` entered with 15-clisecrets (2026-12-26): CLI-030's own
+example, `--passphrase-file`, the file a secret's flag names.
 
 | Kind | Words |
 | --- | --- |
 | abbreviation | `admin`, `doc` |
 | acronym | `dns`, `json`, `sha256`, `ssh` |
-| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `following`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `statement`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `warn`, `why`, `wipe`, `write`, `yes` |
+| word | `accept`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `baseline`, `because`, `beside`, `bill`, `blank`, `brake`, `build`, `cache`, `clean`, `commits`, `completion`, `confirm`, `coverage`, `create`, `delete`, `device`, `diff`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `field`, `file`, `fingerprint`, `following`, `for`, `fresh`, `from`, `generate`, `identity`, `image`, `images`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keys`, `leave`, `ledger`, `length`, `lift`, `list`, `lock`, `locked`, `machine`, `mail`, `manager`, `manual`, `materials`, `memory`, `module`, `network`, `of`, `once`, `only`, `organisation`, `out`, `output`, `parallel`, `passphrase`, `peer`, `people`, `plan`, `planned`, `pool`, `port`, `preview`, `programs`, `project`, `protection`, `prune`, `publish`, `quorum`, `recipes`, `record`, `recovery`, `remove`, `rename`, `render`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `risk`, `role`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `sheet`, `show`, `sign`, `site`, `size`, `statement`, `subject`, `test`, `title`, `trust`, `unbroken`, `unlock`, `update`, `validate`, `vault`, `verbose`, `verify`, `version`, `warn`, `why`, `wipe`, `write`, `yes` |
 
 ### C.2 Verbs
 
@@ -559,8 +560,8 @@ is; `--role`, what it serves; `--site`, where it stands.
 | CLI-022 | MUST | C | The project is scope: `-p/--project <PATH>`, its file or directory; absent, the project found from the working directory upward to the repository's root, and said on the route's first line. | cargo, git | tree (P): no positional and no other flag's value is the project, `CONFIG`; the search upward with M3.41 |
 | CLI-023 | MUST | C | A machine is named by its name, never by a path: positional `[MACHINE]...` where machines are the object (none meaning all), `-m/--machine <NAME>` where one is scope. | API-132 | review, and the common table's `--machine` (CLI-035) |
 | CLI-024 | MUST | C | An artefact is a path flag named for its kind (`--image`, `--settings`, `--record`, `--journal`), never a positional told apart by its content. | builder; §6a | review, and the objects (CLI-020) |
-| CLI-025 | MUST | C | A path the command reads is `--<noun>` or `--<noun>-file`; one it writes is `-o/--output`, or `--<noun>-output` where it writes several; no flag reads in one command and writes in another. | builder | run (P): 15-clisecrets for the recovery key's file; review |
-| CLI-026 | MUST | C | `-` is standard input or output for a path flag, at most one `-` per run; nothing reads standard input otherwise. | POSIX 12.2 guideline 13 | run (P): 15-clisecrets |
+| CLI-025 | MUST | C | A path the command reads is `--<noun>` or `--<noun>-file`; one it writes is `-o/--output`, or `--<noun>-output` where it writes several; no flag reads in one command and writes in another. | builder | run (P): the recovery key's two flags, `--recovery-key-file` read and `--recovery-key-output` written (`tests/admin.rs`); review |
+| CLI-026 | MUST | C | `-` is standard input or output for a path flag, at most one `-` per run; nothing reads standard input otherwise. | POSIX 12.2 guideline 13 | run (P): `tests/vault/sources.rs`'s `a_secret_comes_from_the_terminal_a_named_file_or_standard_input_once`, and `atomos_tui::ready`'s tests |
 | CLI-028 | MUST | B1, C | A switch names its property positively: no long name begins with `no-`, `not-`, `disable-`, `enable-` or `is-`. | API-204 | review: a word entering the vocabulary (CLI-004) |
 | CLI-031 | MUST | C | An environment variable is a flag's counterpart, `ATOMOS_` and the flag's long name in upper snake case, declared in the model as the flag's `variable` so that `--help` and `atomos(1)` name it; the flag wins over the variable, the variable over the default; no variable without a flag, and a test hook is a flag of the development heading. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): there is no `atomos(1)`; `--help` and the manual's command reference name it. | 12 Factor CLI; GNU | construction (C): the model's `variable`, declared for each with 25-climove (M3.220); until then no variable can be declared |
 | CLI-033 | MUST | C | What can be made again goes under `$XDG_CACHE_HOME/atomos` (default `~/.cache/atomos`, relative values ignored); the administrator's key beside OpenSSH's, `~/.ssh/id_atomos`; everything else a command keeps is the project's. atomos has no configuration file of its own. | XDG 0.8; §11b | review |
@@ -937,7 +938,7 @@ table extends.
 | Flag | Short | Value | Global | Meaning |
 | --- | --- | --- | --- | --- |
 | `--verbose` | `-v` | -- | yes | Everything logged, between the steps; a switch, never a count (§6b) |
-| `--yes` | `-y` | `<NAME>` | yes | Nobody is there: every confirmation given, every answer from an argument, a file or `-`; `--yes=<NAME>` confirms writing over the device of that name (decision 0133) |
+| `--yes` | `-y` | `<NAME>` | yes | Nobody is there: every confirmation given, nothing typed -- every answer from an argument, a secret from its `--<secret>-file <PATH\|->` (one `-` a run); `--yes=<NAME>` confirms writing over the device of that name (decision 0133) |
 | `--json` | -- | -- | yes | The answer as one JSON document on standard output (CLI-041) |
 | `--dry-run` | `-n` | -- | no | Check everything, change nothing, say what would be done (CLI-060) |
 | `--project` | `-p` | `<PATH>` | no | The project (CLI-022) |
@@ -967,6 +968,25 @@ reason, as the YAML's `because`).
 | CLI-050 | MUST | C | Every exit is a variant of one `enum` of `atomos-cli`, the table of A.5; where several outcomes meet, the highest of 4, 3 and 1 wins. ~~Nothing else exits but `atomos-output`'s 141.~~ Struck 2026-12-28 (decision 0409): 141 is no exit status of atomos's (CLI-118). | sysexits(3)'s separation; Terraform, gh | construction (C): 26-clicontract (M3.42) |
 | CLI-051 | MUST | C | The table is written once, in the code, and `atomos(1)`'s EXIT STATUS, the manual and the surface file are generated from it; a command's help says which codes it gives, never what they mean. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): there is no `atomos(1)`; the manual and the surface file are generated from it. | GNU; clig | construction (C): 26-clicontract (M3.42) |
 | CLI-052 | -- | -- | Withdrawn 2026-12-16 (Q-501): exit 3 for "nothing changed" was a non-zero success; 3 is "no verdict" alone. | -- | -- |
+
+#### Where secret material is printed
+
+One policy, written here once, for the paths that print a secret -- three
+built, and a fourth that waits (15-clisecrets; the coordinator's ruling
+of 2026-12-24 for the vault's):
+
+| Path | Where it goes | Why |
+| --- | --- | --- |
+| The recovery key's words: `init`, `key create recovery`, `key rotate recovery`, `admin remove --rotate-recovery` | A terminal, or the file `--recovery-key-output` names; never a pipe | Made and kept nowhere: a pipe hands them to a program nobody sees and a log that keeps them (CLI-044) |
+| A word of the recovery key's paper the reader corrected: `admin add --recovery`, `approve --recovery` | A terminal; anywhere else its place alone, never the word | A word of the key: a pipe would hand a log part of it (CLI-044) |
+| A vault entry, `vault show --reveal` | Standard output, a pipe too | The answer asked for by name, to be handed to the program that needs it (CLI-040, Q-224) |
+| A person's credentials, block 31's tool -- not built: it waits for 31-credentialcli | A terminal; never a pipe | As the recovery key: the same `Disclosure` |
+
+All but the vault's are one construction, `atomos_output::Disclosure`:
+what it holds, and every text its layout makes of it, is wiped when it
+goes, it has no `Debug`, and it reaches standard output only through
+`Output::disclose`, which takes proof that standard output is a terminal.
+The vault's is not a disclosure but an answer.
 
 ### C.7 Outcomes
 
@@ -1063,8 +1083,8 @@ run tests of the blocks named, never by a row of the gaps list:
 
 | Rule | Held by |
 | --- | --- |
-| A secret atomos made reaches only a terminal or a named file (CLI-044) | 15-clisecrets |
-| A secret comes from a terminal, a named file or `-`, never by an implicit line protocol on standard input (CLI-026, CLI-030) | 15-clisecrets |
+| A secret atomos made reaches only a terminal or a named file (CLI-044) | 15-clisecrets: `tests/admin/read_back.rs` |
+| A secret comes from a terminal, a named file or `-`, never by an implicit line protocol on standard input (CLI-026, CLI-030) | 15-clisecrets: `tests/vault/sources.rs` |
 | A T2 act asks the typed name, and `--yes` carries it as `--yes=<NAME>` (CLI-056) | 26-clicontract |
 | Every command's `--json` answer is one valid document of its published schema (CLI-041) | 26-clicontract |
 

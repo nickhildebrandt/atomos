@@ -183,7 +183,8 @@ fn a_machine_s_vault_is_the_project_s_on_every_computer_and_a_lost_one_stops_the
             "--yes=fw names another machine than gw",
         ),
     ] {
-        let (ok, said) = run(&at, arguments, &[PHRASE]);
+        // Refused by the name before anything is asked: nothing handed.
+        let (ok, said) = run(&at, arguments, &[]);
         assert!(!ok && said.contains(refused), "{arguments:?}: {said}");
         assert!(keys.join("vault.kept").is_file(), "{said}");
     }

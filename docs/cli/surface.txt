@@ -27,7 +27,8 @@ atomos admin add
     --key <KEY>
     --fingerprint <FINGERPRINT>...
     --recovery
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --recovery-key-file <PATH>
+    --passphrase-file <PATH>
 
 atomos admin confirm
     [NAME]
@@ -35,10 +36,12 @@ atomos admin confirm
     --statement <STATEMENT>
     --because <BECAUSE>  required
     -n, --dry-run
+    --passphrase-file <PATH>
 
 atomos admin init
     <CONFIG> [NAME]  hidden
     --mail <MAIL>
+    --passphrase-file <PATH>
 
 atomos admin list
     [CONFIG]
@@ -46,8 +49,10 @@ atomos admin list
 atomos admin remove
     <CONFIG> [NAME]  hidden
     --rotate-recovery
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --passphrase-file <PATH>
+    --recovery-key-output <PATH>
     --blank-sheet-output <FILE>
+    --recovery-key-file <PATH>
 
 atomos admin set
     <NAME>
@@ -55,6 +60,7 @@ atomos admin set
     --right <RIGHT>...
     --external <TRUE_OR_FALSE>  one of true|false
     -n, --dry-run
+    --passphrase-file <PATH>
 
 atomos approve
     [STATEMENT]...
@@ -64,7 +70,8 @@ atomos approve
     --against <MANIFEST>
     --because <BECAUSE>
     --recovery
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --recovery-key-file <PATH>
+    --passphrase-file <PATH>
 
 atomos brake
 
@@ -86,6 +93,7 @@ atomos build
     --from-record <RECORD>
     --locked
     --recipes-only
+    --passphrase-file <PATH>
 
 atomos cache
 
@@ -120,6 +128,7 @@ atomos device admit
     -p, --project <PATH>
     -n, --dry-run
     <MACHINE>
+    --passphrase-file <PATH>
     --identity <FILE>  required
     --subject <SUBJECT>  one of device|guest|foreign, default device
     --role <ROLE>  one of infrastructure|endpoint, default endpoint
@@ -130,26 +139,31 @@ atomos device lift
     -p, --project <PATH>
     -n, --dry-run
     <MACHINE>
+    --passphrase-file <PATH>
 
 atomos device lock
     -p, --project <PATH>
     -n, --dry-run
     <MACHINE>
+    --passphrase-file <PATH>
 
 atomos device revoke
     -p, --project <PATH>
     -n, --dry-run
     <MACHINE>
+    --passphrase-file <PATH>
 
 atomos device unlock
     -p, --project <PATH>
     -n, --dry-run
     <MACHINE>
+    --passphrase-file <PATH>
 
 atomos device wipe
     -p, --project <PATH>
     -n, --dry-run
     <MACHINE>
+    --passphrase-file <PATH>
 
 atomos diff
     -p, --project <PATH>
@@ -179,8 +193,10 @@ atomos init
     [DIRECTORY]
     --administrator <ADMINISTRATOR>
     --mail <MAIL>
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --recovery-key-output <PATH>
     --blank-sheet-output <FILE>
+    --recovery-key-file <PATH>
+    --passphrase-file <PATH>
     --people <COUNT>
     --organisation <NAME>
     --title <TITLE>
@@ -196,6 +212,7 @@ atomos install
     --for-another-machine
     --image <UKI>
     --sector-size <BYTES>
+    --passphrase-file <PATH>
 
 atomos installer
 
@@ -206,11 +223,13 @@ atomos installer write
     --settings <MACHINE=FILE>...
     --cache <CACHE>
     --sector-size <BYTES>
+    --passphrase-file <PATH>
 
 atomos journal
 
 atomos journal verify
     [CONFIG]
+    --passphrase-file <PATH>
 
 atomos key
 
@@ -219,21 +238,26 @@ atomos key create
     -p, --project <PATH>
     -m, --machine <NAME>
     --keys <KEYS>
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --recovery-key-output <PATH>
     --blank-sheet-output <FILE>
+    --recovery-key-file <PATH>
     -n, --dry-run
+    --passphrase-file <PATH>
 
 atomos key retire
     <KEY>  one of administrator|ssh-host-authority
     -p, --project <PATH>
+    --passphrase-file <PATH>
 
 atomos key rotate
     <KEY>  one of recovery|administrator|ca-root|wireguard|pair-authority|receiver|backup|ssh-host-authority|workload-secret
     -p, --project <PATH>
     --of <NAME>
     --at-once
-    --recovery-key-file <RECOVERY_KEY_FILE>
+    --recovery-key-output <PATH>
     --blank-sheet-output <FILE>
+    --recovery-key-file <PATH>
+    --passphrase-file <PATH>
 
 atomos ledger
 
@@ -248,6 +272,7 @@ atomos lock update
     --cache <CACHE>
     --cache-size <CACHE_SIZE>
     --from-record <RECORD>
+    --passphrase-file <PATH>
 
 atomos module
 
@@ -273,6 +298,7 @@ atomos publish
     --keys <KEYS>
     --planned
     --risk-quorum
+    --passphrase-file <PATH>
     --following <SHA256>
 
 atomos restore
@@ -296,6 +322,7 @@ atomos ssh
 atomos ssh add
     -p, --project <PATH>
     -n, --dry-run
+    --passphrase-file <PATH>
 
 atomos ssh admit
     <CONFIG> [MACHINE]  hidden
@@ -321,12 +348,14 @@ atomos test
     --leave-out <WHAT>...
     --unbroken <CLAIMS>...
     --vault <VAULT>
+    --vault-passphrase-file <PATH>
     --keys <KEYS>
     --field-version
     --settings <FILE>...
     --network-manager-preview
     --peer <NETWORK/NAME=FILE>...
     --warn <LINE>
+    --passphrase-file <PATH>
 
 atomos validate
     [CONFIG]
@@ -343,30 +372,37 @@ atomos vault accept
 
 atomos vault delete
     <CONFIG> [ENTRY]  hidden
+    --passphrase-file <PATH>
 
 atomos vault init
     [CONFIG]
     --fingerprint <FINGERPRINT>...
+    --passphrase-file <PATH>
 
 atomos vault list
     [CONFIG]
 
 atomos vault rename
     <CONFIG> <FROM> [TO]  hidden
+    --passphrase-file <PATH>
 
 atomos vault restore
     -p, --project <PATH>
     -n, --dry-run
+    --passphrase-file <PATH>
 
 atomos vault set
     <CONFIG> [ENTRY]  hidden
-    --file <FILE>
+    --file <PATH>
     --generate
     --length <LENGTH>  default 32
+    --passphrase-file <PATH>
 
 atomos vault show
     <CONFIG> [ENTRY]  hidden
     --reveal
+    --passphrase-file <PATH>
 
 atomos vault verify
     [CONFIG]
+    --passphrase-file <PATH>

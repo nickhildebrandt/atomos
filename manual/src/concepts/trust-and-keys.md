@@ -72,14 +72,17 @@ way back.
   of the command's work.
 - **Nothing secret is typed on the command line.** An argument is visible in
   the process list to every account on the computer. A passphrase and a
-  secret are read from the terminal with the echo off. Where nobody is
-  there to type them, a passphrase is read from standard input, one line
-  each, in the order they would have been asked, and a secret with `atomos
-  vault set --file -`, standard input to its end after those lines. That is
-  what a script uses. A secret is typed only at a terminal: without one,
-  `atomos vault set` names where it is to come from. Under `--yes`, a
-  standard input that is the terminal is refused before anything is asked,
-  and the refusal names the answers that would have been read from it.
+  secret are typed on the terminal with the echo off, or read from the
+  file their flag names: `--passphrase-file` for your administrator key's
+  passphrase, `--file` for a vault entry's secret, `--recovery-key-file`
+  for the recovery key's words, `--vault-passphrase-file` for the vault
+  `atomos test --vault` opens. Where a flag names `-`, it is standard
+  input, for one secret of a run. That is what a script uses. Nothing else
+  reads standard input: where nobody is there to type, or under `--yes`, a
+  secret with no file named is refused before anything is asked, and the
+  refusal names its flag. While the echo is off, an interrupt, a hang-up,
+  a termination or a stop puts the terminal back first; a stopped prompt
+  asks again once it is continued.
 - **The names are in the clear, on purpose.** `atomos vault list` shows the
   entries without a passphrase, and `atomos validate` checks references
   without one.

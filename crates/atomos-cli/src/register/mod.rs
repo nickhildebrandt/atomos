@@ -1329,7 +1329,7 @@ fn performed(
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let key = vault::administrator_key(asking)?;
     let known = with_key(project, read, &key, output)?;
     let signed = signed_by(act, &key)?;
@@ -1351,7 +1351,7 @@ fn enacted(
     performance: &Performance,
     output: &Output,
 ) -> Result<(), Error> {
-    performance.ready(&vault::opening_asks(project))?;
+    performance.before_opening(&[vault::Opening::AdministratorKey])?;
     match performance {
         Performance::Rehearsed { .. } => rehearsed(project, (read, known), (act, machine), output),
         Performance::Performed(asking) => performed(project, read, (act, machine), asking, output),
@@ -1542,7 +1542,7 @@ pub(crate) fn decide(
             body: Body::Bare,
         })
     };
-    performance.ready(&vault::opening_asks(project))?;
+    performance.before_opening(&[vault::Opening::AdministratorKey])?;
     let asking = match performance {
         // A rehearsal asks for no key: it is held to the register the names
         // the vault keeps in the clear tell of, and where they cannot tell
@@ -1559,7 +1559,7 @@ pub(crate) fn decide(
         }
         Performance::Performed(asking) => asking,
     };
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let key = vault::administrator_key(asking)?;
     // Read again from the vault the key opens, and the machine in it.
     let register = with_key(project, &read, &key, output)?;

@@ -176,7 +176,9 @@ impl Reference {
         let project = std::fs::read_to_string(file.with_file_name(atomos_config::project::FILE))
             .expect("the project");
         let build = if project.contains("\nadministrators:") {
-            build.args(["--yes"]).stdin(format!("{PASSPHRASE}\n"))
+            build
+                .args(["--yes", "--passphrase-file", "-"])
+                .stdin(format!("{PASSPHRASE}\n"))
         } else {
             build
         };

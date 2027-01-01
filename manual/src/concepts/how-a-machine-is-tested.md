@@ -387,10 +387,12 @@ machine's own vault its build made from the project's vault, and
   <project> machines/<machine>/vault --reveal` prints it. The test asks
   for the passphrase of that file.
 
-What is asked is read from standard input under `--yes`. The test seals
-the copy again under a passphrase of the run's own. The master key stays
-the same, so the copy holds the same entries and the same key the device
-vault is wrapped with, under another wrapping.
+Each passphrase the test asks is typed, or read from the file its flag
+names: `--passphrase-file` for your key's, `--vault-passphrase-file` for a
+vault file's, `-` naming standard input. Under `--yes` only a named file
+counts. The test seals the copy again under a passphrase of the run's own.
+The master key stays the same, so the copy holds the same entries and the
+same key the device vault is wrapped with, under another wrapping.
 
 The copy is laid over the vault the image carries, in the test's archive.
 The machine is handed the run's passphrase as its hypervisor would hand it

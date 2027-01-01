@@ -358,10 +358,10 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
                 "pcr-policy",
                 "--machine",
                 "gw",
-                "--recovery-key-file",
+                "--recovery-key-output",
                 "r",
             ],
-            "--recovery-key-file",
+            "--recovery-key-output",
             "pcr-policy",
         ),
         (
@@ -377,8 +377,8 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
             "pcr-policy",
         ),
         (
-            &["create", "secure-boot-db", "--recovery-key-file", "r"],
-            "--recovery-key-file",
+            &["create", "secure-boot-db", "--recovery-key-output", "r"],
+            "--recovery-key-output",
             "secure-boot-db",
         ),
         (
@@ -403,8 +403,8 @@ fn a_flag_of_another_kind_of_key_is_refused_naming_both() {
             "administrator",
         ),
         (
-            &["rotate", "administrator", "--recovery-key-file", "r"],
-            "--recovery-key-file",
+            &["rotate", "administrator", "--recovery-key-output", "r"],
+            "--recovery-key-output",
             "administrator",
         ),
         (
@@ -470,10 +470,22 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
     common::asks(&at, &anna, "anna", PHRASE);
     admits(&at, &anna, "anna");
     let before = files_of(&at);
+    // No terminal here: the passphrase's file named, as the act's would be
+    // (CLI-060), and not read.
+    let (_held, passphrase) = common::passphrase_file(PHRASE);
+    let passphrase = passphrase.display().to_string();
 
     let (ok, said) = run(
         &at,
-        &["admin", "set", "anna", "--right=diagnostics", "--dry-run"],
+        &[
+            "admin",
+            "set",
+            "anna",
+            "--right=diagnostics",
+            "--dry-run",
+            "--passphrase-file",
+            &passphrase,
+        ],
         &[],
     );
     assert!(
@@ -486,18 +498,29 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
     );
     assert_eq!(files_of(&at), before, "{said}");
 
+    // A script's run: the words go to a file named, and are read back
+    // from it, as the act's would (CLI-044), and neither it nor the sheet
+    // is written.
     let sheet = at.join("sheet.txt");
     let sheet_text = sheet.display().to_string();
+    let words = at.join("words.txt");
+    let words_text = words.display().to_string();
+    let creating = [
+        "--yes",
+        "key",
+        "create",
+        "recovery",
+        "--recovery-key-output",
+        &words_text,
+        "--recovery-key-file",
+        &words_text,
+        "--passphrase-file",
+        &passphrase,
+        "-n",
+    ];
     let (ok, said) = run(
         &at,
-        &[
-            "key",
-            "create",
-            "recovery",
-            "--blank-sheet-output",
-            &sheet_text,
-            "-n",
-        ],
+        &[&creating[..], &["--blank-sheet-output", &sheet_text]].concat(),
         &[],
     );
     assert!(
@@ -510,7 +533,19 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
         "{said}"
     );
     assert_eq!(files_of(&at), before, "{said}");
-    assert!(!sheet.exists(), "{said}");
+    assert!(!sheet.exists() && !words.exists(), "{said}");
+
+    // A person's, on a terminal, with nothing named: the words shown there
+    // once and typed back from the paper -- and nothing asked, the line a
+    // person would type left untyped.
+    let (ok, said) = run(&at, &["key", "create", "recovery", "-n"], &[PHRASE]);
+    assert!(
+        ok && said.contains("Recovery key would be made")
+            && says_whole(&said, "shown once, and typed back from the paper")
+            && !said.contains("passphrase of your administrator key: "),
+        "{said}"
+    );
+    assert_eq!(files_of(&at), before, "{said}");
 
     // What the act refuses, the rehearsal refuses: no vault to keep it in.
     moved(
@@ -520,8 +555,16 @@ fn a_rehearsal_says_what_the_act_would_do_and_writes_and_asks_nothing() {
     )
     .expect("moved away");
     for arguments in [
-        &["admin", "set", "anna", "--right=diagnostics", "-n"][..],
-        &["key", "create", "recovery", "-n"],
+        &[
+            "admin",
+            "set",
+            "anna",
+            "--right=diagnostics",
+            "-n",
+            "--passphrase-file",
+            &passphrase,
+        ][..],
+        &creating,
     ] {
         let (ok, said) = run(&at, arguments, &[]);
         assert!(
@@ -549,6 +592,8 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
     );
     assert!(ok, "{said}");
     let before = files_of(&at);
+    let (_held, passphrase) = common::passphrase_file(PHRASE);
+    let passphrase = passphrase.display().to_string();
     for (rights, vault) in [
         (
             &["--right=diagnostics", "--right=lock"][..],
@@ -556,7 +601,14 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
         ),
         (&["--right=full"], "encrypted to their key as well"),
     ] {
-        let mut arguments = vec!["admin", "set", "anna", "-n"];
+        let mut arguments = vec![
+            "admin",
+            "set",
+            "anna",
+            "-n",
+            "--passphrase-file",
+            &passphrase,
+        ];
         arguments.extend_from_slice(rights);
         let (ok, said) = run(&at, &arguments, &[]);
         assert!(ok && says_whole(&said, vault), "{arguments:?}: {said}");
@@ -567,11 +619,16 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
     let (ok, said) = run(
         &at,
         &[
+            "--yes",
             "key",
             "create",
             "recovery",
+            "--recovery-key-output",
+            &paper_text,
             "--recovery-key-file",
             &paper_text,
+            "--passphrase-file",
+            &passphrase,
             "-n",
         ],
         &[],
@@ -579,7 +636,7 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
     assert!(
         ok && says_whole(
             &said,
-            &format!("Words written to {paper_text}, and typed back")
+            &format!("Words written to {paper_text}, and read back from {paper_text}")
         ),
         "{said}"
     );
@@ -588,7 +645,15 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
     let public = public_of(&common::administrator_key(&at));
     let kept = at.join("public-kept");
     moved(Name::path(&public), Name::path(&kept), Existing::Replaced).expect("moved away");
-    let rehearsed = ["admin", "set", "anna", "--right=full", "-n"];
+    let rehearsed = [
+        "admin",
+        "set",
+        "anna",
+        "--right=full",
+        "-n",
+        "--passphrase-file",
+        &passphrase,
+    ];
     let (ok, said) = run(&at, &rehearsed, &[]);
     assert!(
         !ok && said.contains("the public half of your administrator key, which tells a rehearsal"),
@@ -606,34 +671,36 @@ fn a_rehearsal_says_each_way_the_vault_goes_and_who_acts_by_the_public_half() {
 }
 
 /// Partition of the files a recovery key's words and emergency sheet go to
-/// (class P): one file named for both is refused before anything is
-/// written or asked.
+/// (class P): one file named for both, however it is spelt, is refused
+/// before anything is written or asked.
 #[test]
 fn one_file_for_the_words_and_the_blank_sheet_is_refused_before_anything_is_written() {
     let at = project_with("recovery-one-file", "");
     founded(&at);
     let before = files_of(&at);
     let paper_text = at.join("paper.txt").display().to_string();
-    let (ok, said) = run(
-        &at,
-        &[
-            "key",
-            "create",
-            "recovery",
-            "--recovery-key-file",
-            &paper_text,
-            "--blank-sheet-output",
-            &paper_text,
-        ],
-        &[],
-    );
-    assert!(
-        !ok && said.contains(
-            "--recovery-key-file and --blank-sheet-output name one file: the words and the \
-             emergency sheet go to two"
-        ),
-        "{said}"
-    );
-    assert_eq!(files_of(&at), before, "{said}");
-    assert!(!at.join("paper.txt").exists(), "{said}");
+    for sheet in [paper_text.as_str(), "./paper.txt"] {
+        let (ok, said) = run(
+            &at,
+            &[
+                "key",
+                "create",
+                "recovery",
+                "--recovery-key-output",
+                &paper_text,
+                "--blank-sheet-output",
+                sheet,
+            ],
+            &[],
+        );
+        assert!(
+            !ok && said.contains(
+                "--recovery-key-output and --blank-sheet-output name one file: the words and the \
+                 emergency sheet go to two"
+            ),
+            "{sheet}: {said}"
+        );
+        assert_eq!(files_of(&at), before, "{said}");
+        assert!(!at.join("paper.txt").exists(), "{said}");
+    }
 }
