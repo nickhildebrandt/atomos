@@ -129,6 +129,14 @@ fn served_over_tls(config: &Config) -> Vec<Expectation> {
             .into_iter()
             .flat_map(frames_to_the_loopback_martian),
     );
+    // The front asked itself, typed: on each network it serves, its name
+    // there asked over TLS of its address there, the chain proving the name,
+    // and the whole answer judged -- its address there, or the answer's
+    // response code and addresses said.
+    out.extend(
+        runs.iter()
+            .filter_map(|network| answered_over_tls(config, network)),
+    );
     // Issued at every start: one at least, as it runs a network.
     out.extend(runs.first().map(|first| Expectation {
         breaker: Breaker::OfItsKind,
@@ -146,6 +154,42 @@ fn served_over_tls(config: &Config) -> Vec<Expectation> {
         },
     }));
     out
+}
+
+/// `dns:answered_over_tls/<network>`: on a machine that serves DNS over TLS
+/// on `network`, its name there ([`crate::schema::time::served_name`])
+/// asked over TLS of its address there by the test daemon itself
+/// ([`Check::ResolvedHere`]), the front's certificate proving the name
+/// against the machine's store, which holds the instance's root -- and
+/// answered with that address, as the network's view of Unbound answers
+/// it (the connection comes from that address, so Unbound answers it as
+/// the network's client). A response code, an empty answer or another
+/// address is said whole. What the front's old claims asked by `dig`
+/// through a shell, typed (D-20261227-1526-3; the coordinator's condition
+/// of 2027-01-01 on clientdns in cut 8: a real front asked over TLS, the
+/// whole answer compared). Broken by the machine's resolver
+/// stopped: the front takes the connection and its question, reaches no
+/// Unbound, and closes it unanswered ([`Outcome::Refused`]).
+fn answered_over_tls(
+    config: &Config,
+    network: &crate::schema::networks::Network,
+) -> Option<Expectation> {
+    let name = crate::schema::time::served_name(config, network)?;
+    let address = config.served_address(network)?;
+    Some(Expectation {
+        breaker: super::stopped(RESOLVER_UNIT, Outcome::Refused),
+        id: format!("dns:answered_over_tls/{}", network.name.value),
+        level: Level::Four,
+        origin: Origin::placed("networks.role", &network.role),
+        check: Check::ResolvedHere(Lookup {
+            name: name.clone(),
+            of: Resolver::OverTls {
+                address: address.clone(),
+                name,
+            },
+            among: vec![address],
+        }),
+    })
 }
 
 /// The kernel's settings that make a frame for the loopback a martian on
