@@ -283,21 +283,15 @@ msgstr "Apune"
 msgid "Current timezone"
 msgstr "Fusul orar actual"
 
-#. Translators: The (possibly fractical) number hours in the past
-#. (relative to local) the clock/location is
-msgid "%s hour behind"
-msgid_plural "%s hours behind"
-msgstr[0] "%s oră în urmă"
-msgstr[1] "%s ore în urmă"
-msgstr[2] "%s de ore în urmă"
+# atomos's translation, after GNOME Clocks' own of "%s hours behind" in develop's catalogue, its word for the hours left out: the span names its own units.
+#. Translators: How far a place's clock is behind the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s behind"
+msgstr "%s în urmă"
 
-#. Translators: The (possibly fractical) number hours in the
-#. future (relative to local) the clock/location is
-msgid "%s hour ahead"
-msgid_plural "%s hours ahead"
-msgstr[0] "%s oră înainte"
-msgstr[1] "%s ore înainte"
-msgstr[2] "%s de ore înainte"
+# atomos's translation, after GNOME Clocks' own of "%s hours ahead" in develop's catalogue, its word for the hours left out: the span names its own units.
+#. Translators: How far a place's clock is ahead of the local one: %s is a span, written already, "4 h 45 min".
+msgid "%s ahead"
+msgstr "%s înainte"
 
 #. Translators: This is used in the repeat toggle for Monday
 msgctxt "Alarm|Repeat-On|Monday"

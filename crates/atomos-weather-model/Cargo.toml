@@ -54,6 +54,9 @@ atomos-places = { workspace = true }
 # measurement system, written and read by the one writer of a quantity
 # (§5d rule 55, decision 0206 §6).
 atomos-quantity-notation = { workspace = true }
+# The desktop's one writer of a time of day, the hours' and the trends'
+# (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # Instants, civil times and a place's zone: a forecast's days are split in
 # the place's own zone (decision 0107).
 jiff = { workspace = true }

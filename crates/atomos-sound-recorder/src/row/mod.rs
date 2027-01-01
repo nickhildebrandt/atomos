@@ -25,13 +25,13 @@
 
 mod imp;
 
-use atomos_desktop_kit::label;
+use atomos_desktop_kit::{calendar, label, numbers};
 use atomos_journal::message::sound_recorder::SOUND_RECORDER_FILE_NOT_CHANGED;
-use atomos_sound_recorder_model::age::Age;
-use atomos_sound_recorder_model::clock::Clock;
+use atomos_sound_recorder_model::clock;
 use atomos_sound_recorder_model::naming;
 use atomos_sound_recorder_model::playback::{Direction, STEP};
 use atomos_sound_recorder_model::text::Text;
+use atomos_time_notation::age::Detail;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 
@@ -105,9 +105,7 @@ impl Row {
             .build();
         recording
             .bind_property("duration", &*imp.duration, "label")
-            .transform_to(|_, duration: u64| {
-                Some(atomos_sound_recorder_model::clock::Clock::of(duration).markup())
-            })
+            .transform_to(|_, duration: u64| Some(clock::markup(duration, numbers::radix())))
             .sync_create()
             .build();
         recording
@@ -230,7 +228,7 @@ impl Row {
         let label = &self.imp().position;
         let loaded = player.recording().as_ref() == Some(&recording);
         label.set_visible(loaded);
-        let markup = format!("{} /", Clock::of(position).markup());
+        let markup = format!("{} /", clock::markup(position, numbers::radix()));
         if loaded && label.label() != markup {
             label.set_label(&markup);
         }
@@ -418,33 +416,62 @@ impl Row {
 }
 
 /// What a row says of a recording modified at `modified`, microseconds
-/// since 1970: its age in calendar days of the local time zone (D5), or
-/// the time of day where it is of today; nothing where GLib cannot place
-/// the time.
+/// since 1970: its age by the desktop's one scheme (roadmap M22.352) --
+/// the time of day where it is of today, "Yesterday", the weekday within
+/// the week, then its date --, counted in calendar days of the machine's
+/// zone (D5); nothing for a moment that is no instant.
 fn age(modified: i64) -> String {
-    let now = glib::DateTime::now_local().ok();
-    let then = glib::DateTime::from_unix_local(modified / 1_000_000).ok();
-    // Each local date as the one calendar has it (decision 0107): GLib's
-    // years 1 to 9999 are all jiff's, and the days between two dates are
-    // whole, whatever a day's length in hours.
-    let date = |at: &glib::DateTime| {
-        let (year, month, day) = at.ymd();
-        let (year, month, day) = (
-            i16::try_from(year).ok()?,
-            i8::try_from(month).ok()?,
-            i8::try_from(day).ok()?,
-        );
-        jiff::civil::Date::new(year, month, day).ok()
-    };
-    let days = now
-        .as_ref()
-        .zip(then.as_ref())
-        .and_then(|(now, then)| Some(i64::from((date(now)? - date(then)?).get_days())));
-    let (Some(then), Some(days)) = (then, days) else {
-        return String::new();
-    };
-    Age::of(days).text().map_or_else(
-        || then.format("%X").map_or_default(String::from),
-        |text| messages::text(&text),
+    age_at(
+        modified,
+        jiff::Timestamp::now(),
+        &jiff::tz::TimeZone::system(),
     )
+}
+
+/// [`age`] as it is seen at `now` in `zone`.
+fn age_at(modified: i64, now: jiff::Timestamp, zone: &jiff::tz::TimeZone) -> String {
+    jiff::Timestamp::from_microsecond(modified).map_or_default(|then| {
+        calendar::aged(
+            then,
+            now,
+            zone,
+            Detail::Day,
+            calendar::TWELVE_HOURS_BY_DEFAULT,
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use jiff::tz::TimeZone;
+    use jiff::{SignedDuration, Timestamp};
+
+    use super::age_at;
+
+    /// 2026-12-21 15:30 UTC, a Monday.
+    const NOW: Timestamp = Timestamp::constant(1_797_867_000, 0);
+
+    /// 2026-12-21 01:30 UTC, the same Monday: in Kiritimati (UTC+14) its
+    /// 15:30, the day before [`NOW`]'s Tuesday there.
+    const EARLY: Timestamp = Timestamp::constant(1_797_816_600, 0);
+
+    #[test]
+    fn a_recording_is_dated_by_how_long_ago_it_was_modified() {
+        let at = |days: i64| (NOW - SignedDuration::from_hours(24 * days)).as_microsecond();
+        let utc = TimeZone::UTC;
+        assert_eq!(age_at(at(0), NOW, &utc), "15\u{2236}30");
+        assert_eq!(age_at(at(1), NOW, &utc), "Yesterday");
+        assert_eq!(age_at(at(3), NOW, &utc), "Friday");
+        assert_eq!(age_at(at(30), NOW, &utc), "November 21");
+        assert_eq!(age_at(at(400), NOW, &utc), "November 16 2025");
+        // The days are the zone's: 15:30 UTC on Monday is already Tuesday,
+        // 05:30, in Kiritimati (UTC+14), where Monday's 01:30 UTC was
+        // Monday's 15:30, yesterday.
+        let kiritimati = TimeZone::fixed(jiff::tz::offset(14));
+        let early = EARLY.as_microsecond();
+        assert_eq!(age_at(early, NOW, &utc), "01\u{2236}30");
+        assert_eq!(age_at(early, NOW, &kiritimati), "Yesterday");
+        assert_eq!(age_at(at(0), NOW, &kiritimati), "05\u{2236}30");
+        assert_eq!(age_at(i64::MAX, NOW, &utc), "");
+    }
 }

@@ -101,7 +101,7 @@ impl Trend {
     pub fn text(&self, clock: &Clock, units: Units) -> Text {
         let time = |at: &ZonedDateTime| Text::Time {
             time: at.time(),
-            clock: clock.clone(),
+            clock: *clock,
         };
         match self {
             Self::Begins { kind, at } => {

@@ -79,12 +79,19 @@ const APPS: [&str; 15] = [
 ];
 
 /// The crates of the workspace with a `po/` directory that are no app: the
-/// one writer of quantities (CONTRIBUTING §5d rule 55), whose catalogue
-/// every app binds beside its own. Its messages came after the corpus was
-/// written, and the goldens hold Pango's layout, not the text of the day,
-/// so the corpus has none of them; the live catalogues' comparison with
-/// the library's own layout reads its catalogue as it reads the apps'.
-const SHARED: [&str; 1] = ["../atomos-quantity-notation"];
+/// libraries with a catalogue of their own, whose catalogues every app
+/// binds beside its own (`atomos_programs::CATALOGUE_LIBRARIES`, roadmap
+/// M22.352 and M22.628). Their messages came after the corpus was written,
+/// and the goldens hold Pango's layout, not the text of the day, so the
+/// corpus has none of them; the live catalogues' comparison with the
+/// library's own layout reads its catalogue as it reads the apps'. One
+/// line each, as there.
+const SHARED: [&str; 2] = [
+    // The one writer of quantities (CONTRIBUTING §5d rule 55).
+    "../atomos-quantity-notation",
+    // The desktop's one writer of times (roadmap M22.352).
+    "../atomos-time-notation",
+];
 
 /// The workspace's manifest, which lists its crates.
 const WORKSPACE: &str = "../../Cargo.toml";

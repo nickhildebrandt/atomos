@@ -90,7 +90,7 @@ impl Point {
         } else {
             Text::Time {
                 time: self.time.time(),
-                clock: clock.clone(),
+                clock: *clock,
             }
         }
     }
