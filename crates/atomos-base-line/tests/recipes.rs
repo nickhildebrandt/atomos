@@ -612,10 +612,15 @@ proptest! {
     fn every_compile_line_is_the_baseline_the_release_and_the_profile_with_exactly_its_departures(
         removed in proptest::collection::btree_set(0..=PROFILE.compile.len() + PROFILE.link.len(), 0..4),
         // A constraint takes away only the common part's (index 1 on), never
-        // the release's own flag.
-        constrained in proptest::collection::btree_set(1..=PROFILE.compile.len() + PROFILE.link.len(), 0..3),
+        // the release's own flag, nor the profile's -g (index 1).
+        constrained in proptest::collection::btree_set(2..=PROFILE.compile.len() + PROFILE.link.len(), 0..3),
         added in proptest::collection::btree_set(0..4_usize, 0..4),
     ) {
+        // No change takes the profile's -g away, index 1: the variadic check
+        // reads its debugging information (the refusal is profile.rs's
+        // breaker's).
+        let removed: std::collections::BTreeSet<usize> =
+            removed.into_iter().filter(|at| *at != 1).collect();
         // A departure that removes the release's level puts another (`-O3`)
         // in its place; the refusals of both are the breakers'.
         let mut added = added;
@@ -1359,8 +1364,9 @@ fn a_makefile_build_is_held_to_make_s_data_base_and_installs_by_its_targets() {
         "run in /source: make --directory=lib install CC=clang CXX=clang++ PREFIX=/usr \
          LIBDIR=/usr/lib BUILD_STATIC=no DESTDIR=/destination"
     );
-    assert_eq!(planned.steps[4], Step::SeparateDebug);
-    assert_eq!(planned.steps.len(), 5);
+    assert_eq!(planned.steps[4], Step::Variadic);
+    assert_eq!(planned.steps[5], Step::SeparateDebug);
+    assert_eq!(planned.steps.len(), 6);
     assert!(
         planned
             .environment
@@ -1818,6 +1824,7 @@ fn kind_of(step: &Step) -> &'static str {
         Step::Write { .. } => "write",
         Step::Install { .. } => "install",
         Step::Link { .. } => "link",
+        Step::Variadic => "variadic",
         Step::SeparateDebug => "separate-debug",
     }
 }
@@ -2005,15 +2012,26 @@ fn every_recipe_s_plan_is_its_kind_s_build_steps_alone() {
     let meson = &rows["meson"];
     assert!(sequence(
         meson,
-        &["run", "hold", "run", "run", "separate-debug"]
+        &["run", "hold", "run", "run", "variadic", "separate-debug"]
     ));
     assert!(!sequence(
         meson,
-        &["run", "hold", "run", "run", "run", "separate-debug"]
+        &[
+            "run",
+            "hold",
+            "run",
+            "run",
+            "run",
+            "variadic",
+            "separate-debug"
+        ]
     ));
-    assert!(!sequence(meson, &["run", "run", "run", "separate-debug"]));
+    assert!(!sequence(
+        meson,
+        &["run", "run", "run", "variadic", "separate-debug"]
+    ));
     let autotools = &rows["autotools"];
-    let plain = ["run", "hold", "run", "run", "separate-debug"];
+    let plain = ["run", "hold", "run", "run", "variadic", "separate-debug"];
     assert!(sequence(autotools, &plain));
     assert!(sequence(
         autotools,
@@ -2194,9 +2212,28 @@ fn a_recipe_s_profile_that_does_not_fit_or_lacks_its_tuning_row_is_refused() {
         (
             reprofiled(
                 openssl,
-                "  constraints:\n    - remove: -g\n      verified_in: []\n",
+                "  constraints:\n    - remove: -fdata-sections\n      verified_in: []\n",
             ),
             "says nowhere",
+        ),
+        // The profile's -g lowered, which the variadic check reads from
+        // (the review of clangvariadic's fix round 1, decision 2).
+        (
+            reprofiled(
+                openssl,
+                "  departures:\n    - remove: -g\n      add: -g1\n      measurement: 1\n",
+            ),
+            "takes away, replaces or changes the profile's -g",
+        ),
+        // A mode of debugging information among the release flags, which
+        // the profile's -g after it does not undo (the review of fix round
+        // 2, finding 1).
+        (
+            reprofiled(
+                openssl,
+                "  release:\n    flags: [-O3, -gsplit-dwarf]\n    verified_in: [Configure:1]\n  kept: none measured\n",
+            ),
+            "takes away, replaces or changes the profile's -g",
         ),
         // A Rust key set twice, the second value deciding by its order.
         (
