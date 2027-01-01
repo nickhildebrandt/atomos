@@ -7,7 +7,7 @@ kernel	Install Linux kernel, lay its devices' firmware and the microcode
 manuals	Install manual page viewer (man-db)
 memory	Swap to compressed memory (zRAM, zstd), and bound every login
 networks	Realise the 1 resource(s) networks declares
-nss	Find the accounts systemd makes up by name (libnss-systemd)
+nss	Find every account by asking systemd (libnss-systemd, systemd-userdbd)
 setup	Install the libraries atomos Setup's install program links
 telemetry	Install the OpenSSL, Zstandard and XZ atomos-node links
 time	Configure time synchronisation over NTS (atomos-time), serving 10.2.0.0/24

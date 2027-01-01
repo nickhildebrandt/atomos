@@ -5,6 +5,7 @@
 //! taken from: the kernel through [`crate::reader::Reader`], or what a test
 //! hands the program.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::accounts::Accounts;
@@ -40,6 +41,14 @@ pub struct Sample {
     /// The processes beyond [`reader::PROCESSES`], left out, which the
     /// program says; nought where the look did not ask for the processes.
     pub omitted: usize,
+}
+
+impl Sample {
+    /// The user IDs its processes run as, each once.
+    #[must_use]
+    pub fn uids(&self) -> BTreeSet<u32> {
+        self.processes.iter().map(|process| process.uid).collect()
+    }
 }
 
 /// One process, as a sample read it.
@@ -170,10 +179,12 @@ pub struct Details {
 /// never a look or a signal. So are one process's own files
 /// ([`Source::process_files`]): a browser's memory maps, which the kernel
 /// writes by walking every page of the process, hold up only the dialog
-/// that shows them, never the graphs or the table.
+/// that shows them, never the graphs or the table. And so are the
+/// accounts' names ([`Source::names`]): a user database that does not
+/// answer holds up only the table that asks it, never a signal.
 pub trait Source: Send + Sync {
-    /// A look at the machine now, with its processes and the accounts
-    /// read anew where `wanted` asks for them, each process's extra files
+    /// A look at the machine now, with its processes where `wanted` asks
+    /// for them, each process's extra files
     /// too where it asks for those: a look for the graphs alone reads
     /// neither, the costly part of a look on a machine of many processes.
     ///
@@ -201,8 +212,18 @@ pub trait Source: Send + Sync {
     /// The user ID of the person the program runs for.
     fn own_uid(&self) -> u32;
 
-    /// The accounts' names, as last read.
-    fn accounts(&self) -> &Accounts;
+    /// Where the accounts' names are asked, which the program asks
+    /// outside the source's lock.
+    fn names(&self) -> Arc<dyn Names>;
+}
+
+/// Where the accounts' names are asked: systemd's user database through
+/// [`crate::accounts::UserDatabase`], or what a test hands the program.
+pub trait Names: Send + Sync {
+    /// The names of the accounts `uids` run as -- the processes' of one
+    /// sample ([`Sample::uids`]) -- and what the program says of the
+    /// asking ([`Accounts::fault_begun`], [`Accounts::refusal_begun`]).
+    fn named(&self, uids: &BTreeSet<u32>) -> Arc<Accounts>;
 }
 
 /// Where one process's own files are read from, for the process a person

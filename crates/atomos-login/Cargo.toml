@@ -29,8 +29,10 @@ serves = ["de.ts13.atomos.Login"]
 kind = "own"
 
 [dependencies]
-# The persons' lines of passwd(5), read by the one reader of them
-# (decision 0290).
+# Debian's published rules of a person's account, its id's and its
+# name's, written once beside the reader (decision 0290, amended
+# 2026-12-28); the accounts themselves are asked of systemd's user
+# database.
 atomos-accounts = { workspace = true }
 # Its command line's tree, by which it reads its words and answers `--help`
 # and `--version` (D-20261223-0659-4).
@@ -91,6 +93,9 @@ atomos-systemd-client = { workspace = true }
 # A person's store key, sealed under their password and this machine's
 # TPM, opened at their login (decision 0316 point 4, roadmap M6.36).
 atomos-tpm = { workspace = true }
+# The persons and the greeter's account, asked of systemd's user database
+# (decision 0317).
+atomos-user-database = { workspace = true }
 # Varlink (decision 0136): the messages read and written, and
 # `org.varlink.service` answered.
 atomos-varlink = { workspace = true }
@@ -108,6 +113,8 @@ atomos-cryptography = { features = ["tpm-emulator"], workspace = true }
 # What the program is linked against (decision 0039), and the categories
 # a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database the daemon's tests ask, answering from their accounts.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # A parser's properties (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).

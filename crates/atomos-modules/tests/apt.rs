@@ -1332,9 +1332,10 @@ fn the_trigger_reads_the_switch(
 /// machine runs, or whose work atomos does itself (the owner,
 /// D-20261226-1707) -- pppd's hooks and those of ifupdown, ifplugd and
 /// pm-utils with what only they run, wg-quick, networkd, systemd's System V
-/// helper and its debug shell, the example scripts of the packages'
-/// documentation, the helpers no program calls, `pam_namespace`'s script
-/// and helper, man-db's cron jobs and reportbug's hooks -- for each pattern
+/// helper and its debug shell, systemd-userdbd's part of sshd's
+/// configuration, the example scripts of the packages' documentation, the
+/// helpers no program calls, `pam_namespace`'s script and helper, man-db's
+/// cron jobs and reportbug's hooks -- for each pattern
 /// one package of the images that ships a file it takes, or more where they
 /// differ in kind (reportbug's hooks: libvdpau1's directory,
 /// network-manager's control file, udev's script), not every such package.
@@ -1435,6 +1436,18 @@ const LEFT_OUT: &[(&str, &str)] = &[
         "/usr/lib/systemd/system/systemd-networkd.service",
     ),
     ("systemd", "/usr/lib/systemd/systemd-sysv-install"),
+    (
+        "systemd-userdbd",
+        "/etc/ssh/sshd_config.d/20-systemd-userdb.conf",
+    ),
+    (
+        "systemd-userdbd",
+        "/usr/lib/systemd/sshd_config.d/20-systemd-userdb.conf",
+    ),
+    (
+        "systemd-userdbd",
+        "/usr/lib/tmpfiles.d/20-systemd-userdb.conf",
+    ),
     ("udev", "/usr/share/bug/udev/script"),
     ("unbound", "/etc/apparmor.d/usr.sbin.unbound"),
     ("unbound", "/etc/init.d/unbound"),

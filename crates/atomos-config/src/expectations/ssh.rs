@@ -586,6 +586,17 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
     }
 }
 
+/// What `sshd -T` says of `AuthorizedKeysCommand` while nothing sets it:
+/// no program is asked for a person's keys beside the one file
+/// `AuthorizedKeysFile` names. `systemd-userdbd`, which the `nss` module
+/// installs (decision 0317), ships a fragment that would set it to
+/// `userdbctl ssh-authorized-keys`, as root; the `apt` module's settings
+/// of `dpkg` leave it out of the image, with the line of systemd-tmpfiles
+/// that would link it in again at every boot. Held, not written: OpenSSH
+/// keeps a written `AuthorizedKeysCommand none` as a command and says an
+/// error at every key it is offered, that no user is named to run it.
+const NO_KEYS_COMMAND: &str = "authorizedkeyscommand none";
+
 /// The server reads its policy as it was written: every line of
 /// [`SSH_POLICY`] in its own reading, `sshd -T` -- the key exchanges,
 /// ciphers and MACs it offers and nothing else among them, keys alone, no
@@ -599,13 +610,16 @@ fn root(ssh: &crate::schema::Ssh) -> Expectation {
 /// the cipher, SHA-256's MAC beside the MAC -- what the server offered before
 /// the register's lists were built.
 ///
+/// And that no program is asked for keys beside the one file:
+/// [`NO_KEYS_COMMAND`].
+///
 /// Verifies: STD-SEC-57, REQ-SEC-253
 /// Class: P.
 fn policy() -> Expectation {
     let lines: Vec<String> = SSH_POLICY
         .iter()
         .map(SshDirective::reported)
-        .chain(std::iter::once(format!("port {SSH_PORT}")))
+        .chain([format!("port {SSH_PORT}"), NO_KEYS_COMMAND.to_owned()])
         .map(|line| super::quoted(&line))
         .collect();
     Expectation {

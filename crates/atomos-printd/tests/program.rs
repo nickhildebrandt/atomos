@@ -22,6 +22,7 @@ use atomos_syscall::net::{AddressFamily, SocketType};
 use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::Database;
 
 /// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
 /// and a word it does not know. Oracle: specification (its tree,
@@ -155,7 +156,15 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     assert_eq!(&ready[..length], b"READY=1");
     assert!(state.join("jobs").is_dir());
     // CUPS-Get-Printers, as libcups asks it: the machine's directory hands
-    // this machine no printer, so none is listed.
+    // this machine no printer, so none is listed -- to a caller the
+    // machine's user database names by an account's name, which the program
+    // asks (decision 0317); where it names none, or does not answer, as on
+    // a host without `systemd-userdbd`, the caller is refused.
+    let uid = atomos_syscall::process::getuid().as_raw();
+    let expected = match atomos_user_database::accounts::named(&Database::machine(), uid) {
+        Ok(Some(_)) => 0x0000,
+        _ => 0x0401,
+    };
     let listed = |connection: UnixStream| {
         let mut connection = Uninterrupted::new(connection, Timeout::Answer.duration());
         connection.write_all(&cups_get_printers()).expect("sent");
@@ -166,7 +175,7 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
             .expect("a whole head");
         assert_eq!(head.head.status(), 200);
         let read = message::read(&answer[head.length..]).expect("an IPP answer");
-        assert_eq!(read.code, 0x0000);
+        assert_eq!(read.code, expected);
         assert_eq!(read.request, 1);
     };
     listed(UnixStream::connect(&path).expect("connected"));
@@ -185,19 +194,20 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     limited(pid, 1);
     let waiting = UnixStream::connect(&path).expect("connected");
     // Said as every serving loop says it (atomos_serving::accepting): an
-    // error, for want of a descriptor.
+    // error, for want of a descriptor -- past what the machine's user
+    // database said of the caller, where it said anything.
     let (_, first) = Failures::default().failed(
         atomos_printd::serving::SOCKET,
         &std::io::Error::from_raw_os_error(24),
     );
     let (priority, message, text) = first.expect("the first failure said");
     assert_eq!(message, &CONNECTION_NOT_ACCEPTED);
+    let failed = format!("<3>[{}] ", CONNECTION_NOT_ACCEPTED.id);
     assert_eq!(
-        format!("{}\n", seen(&|_| true)),
+        format!("{}\n", seen(&|line| line.starts_with(&failed))),
         atomos_journal::entry::Entry::new(priority, message, &text).text()
     );
     // Then at the second and the fourth failure.
-    let failed = format!("<3>[{}] ", CONNECTION_NOT_ACCEPTED.id);
     seen(&|line| line.starts_with(&failed));
     seen(&|line| line.starts_with(&failed));
     limited(pid, 1024);

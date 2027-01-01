@@ -97,7 +97,8 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    ClockAccess, Disconnected, Kind, Network, ProgramManifest, Restart, Root, User, Variable,
+    ClockAccess, Disconnected, Kind, Network, ProgramManifest, Restart, Root, Shown, USER_DATABASE,
+    User, Variable,
 };
 
 use crate::systemd::{self, First, Service, Timer};
@@ -632,9 +633,13 @@ fn unconfigured(image: &mut Rootfs) -> Result<(), Error> {
 /// journal to the pool, and so is named by `--optional` there
 /// ([`atomos_time::command_line::OPTIONAL`]). journald gives its
 /// directories to root, so root removes the files
-/// (`Root::JournalRetention`), with no capability, no network and its own
-/// PIDs; it may write those two directories alone, and read the kernel's
-/// discipline of the clock. Run by its timer ([`RETAINED_EVERY`]).
+/// (`Root::JournalRetention`), with no capability, its own PIDs, and of
+/// the network the local sockets alone: it asks systemd's user database
+/// for the steerer's account's number (decision 0317), over the
+/// multiplexer's socket, the one thing its own `/run` shows it
+/// ([`USER_DATABASE`]). It may write those two directories alone, and
+/// read the kernel's discipline of the clock. Run by its timer
+/// ([`RETAINED_EVERY`]).
 fn retention(kept: &Kept<'_>) -> Service {
     let Kept {
         days,
@@ -679,12 +684,32 @@ fn retention(kept: &Kept<'_>) -> Service {
     program.user = User::Root(Root::JournalRetention);
     program.clock = ClockAccess::Read;
     program.private_devices = true;
-    // Either may be missing to systemd, which then starts the unit all the
-    // same: the program says a directory the journal must be in and is not.
+    program.network = Network::Unix;
+    // Its `/run` is its own, as every case of root's that opens a local
+    // socket's: in it the user database's multiplexer, which its socket
+    // unit makes early in every boot, before the timer's first run
+    // (decision 0317 point 7), and journald's directory in memory, to
+    // write, which journald makes as it starts and keeps for the boot,
+    // its files moved out of it where the journal is on the pool.
+    program.own_run = Some(vec![
+        Shown {
+            path: USER_DATABASE.to_owned(),
+            needed: true,
+            writable: false,
+        },
+        Shown {
+            path: VOLATILE_DIRECTORY.to_owned(),
+            needed: true,
+            writable: true,
+        },
+    ]);
+    // The pool's may be missing to systemd, which then starts the unit all
+    // the same: the program says a directory the journal must be in and is
+    // not.
     program.writable = if pooled {
-        vec![format!("-{DIRECTORY}"), format!("-{VOLATILE_DIRECTORY}")]
+        vec![format!("-{DIRECTORY}")]
     } else {
-        vec![format!("-{VOLATILE_DIRECTORY}")]
+        Vec::new()
     };
     // The record's directory in the journal's is a link to its dataset.
     if pooled && recorded.is_some() {

@@ -16,10 +16,10 @@ use atomos_testd::command_line::{self, Hexadecimal, Parsed};
 
 use crate::answer::Asking;
 use crate::{
-    accessibility_bus, alone, answer, asked, attacks, breaking, claim, confinement, credentials,
-    devices, dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures, full, horizon,
-    ingress, io_uring, journal, manager, mapping, measured, memory, network_state, nts,
-    opened_beneath, opening, page, page_asked, probe, profiles, provider, quorum, radios,
+    accessibility_bus, account, alone, answer, asked, attacks, breaking, claim, confinement,
+    credentials, devices, dhcp, dns, draft_writes, early, endurance, evidence, fill, fixtures,
+    full, horizon, ingress, io_uring, journal, manager, mapping, measured, memory, network_state,
+    nts, opened_beneath, opening, page, page_asked, probe, profiles, provider, quorum, radios,
     read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
     signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
     unsynchronised, usurped, warned, way, woken, write_execute, written,
@@ -653,8 +653,9 @@ fn served(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
 }
 
 /// [`ran`]'s command where it asks the machine -- its clock, its journal,
-/// its scan service, its signer, its kernel, its manager, what reading it
-/// costs -- as one of its clients does: none where it is another.
+/// its scan service, its signer, its kernel, its manager, its user
+/// database, what reading it costs -- as one of its clients does: none
+/// where it is another.
 #[expect(
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
@@ -711,6 +712,16 @@ fn asked_of_the_machine(
         // Whether the kernel lays a helper's layers for a process without
         // privileges (decision 0139).
         ["confinement"] => exited("confinement", confinement::asked(one(invocation, 0)?)),
+        // The name and disposition systemd's user database gives a user ID,
+        // as a test asks it (decision 0317).
+        ["account"] => exited(
+            "account",
+            account::named(
+                &[one::<String>(invocation, 0)?],
+                &atomos_user_database::Database::machine(),
+                &mut std::io::stdout(),
+            ),
+        ),
         // systemd's manager asked through atomos's one client of it, its
         // answers as `systemctl show` writes them (D-20261223-0653).
         ["service-manager", question] => exited(

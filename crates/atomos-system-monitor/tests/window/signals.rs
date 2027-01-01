@@ -5,11 +5,16 @@
 //! person's own processes alone; and a refusal said, but for a process
 //! that ended meanwhile.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait::{LIVENESS, completed};
 use atomos_syscall_process::Errno;
+use atomos_system_monitor::sampler::{Asked, Sampler};
 use atomos_system_monitor::window::Window;
-use atomos_system_monitor_model::signal::{self, Action};
+use atomos_system_monitor_model::signal::{self, Action, Target};
 
 use super::source::{self, Scripted};
 use super::{drained, said, until, window};
@@ -29,6 +34,10 @@ pub(crate) fn signals_tests() -> Vec<Test> {
         Test::new("ctrl_c_in_the_search_copies_and_sends_nothing", copied),
         Test::new("ctrl_c_in_the_list_resumes_the_selection", resumed_by_key),
         Test::new("without_the_kill_dialog_nothing_is_asked", unconfirmed),
+        Test::new(
+            "a_user_database_that_hangs_holds_the_table_and_not_the_signal",
+            names_held,
+        ),
     ]
 }
 
@@ -354,4 +363,56 @@ fn unconfirmed() {
         ]
     );
     window.destroy();
+}
+
+/// A user database that does not answer -- its service stalled behind its
+/// socket -- holds the table that asks it for its names, and not the End
+/// a person chose meanwhile: the signal is sent while the table still
+/// waits, and the table comes once the database answers.
+fn names_held() {
+    let (machine, held) = Scripted::names_held();
+    let signals = machine.signals();
+    let sampler = Sampler::new(Box::new(machine));
+    let tabled = Rc::new(Cell::new(false));
+    glib::spawn_future_local({
+        let sampler = sampler.clone();
+        let tabled = Rc::clone(&tabled);
+        async move {
+            let reading = sampler
+                .read(Asked {
+                    table: Some(None),
+                    ..Asked::default()
+                })
+                .await;
+            assert!(
+                reading.and_then(|reading| reading.table).is_some(),
+                "the table, its names answered"
+            );
+            tabled.set(true);
+        }
+    });
+    let holding = held.holding.clone();
+    assert!(
+        completed(
+            "the table asks for its names",
+            gio::spawn_blocking(move || holding.taken(LIVENESS.duration())),
+        )
+        .unwrap_or(false),
+        "the table's names are asked of the database it holds"
+    );
+    let firefox = Target {
+        pid: source::FIREFOX,
+        start_ticks: 0,
+        uid: source::ADA,
+        name: String::from("firefox"),
+    };
+    let refused = completed("the End is sent", {
+        let sampler = sampler.clone();
+        async move { sampler.send(vec![firefox], Action::End).await }
+    });
+    assert!(refused.is_empty(), "{refused:?}");
+    assert_eq!(source::sent(&signals), [(source::FIREFOX, Action::End)]);
+    assert!(!tabled.get(), "the table still waits for its names");
+    held.multiplexer.release();
+    until("the table is read", || tabled.get());
 }

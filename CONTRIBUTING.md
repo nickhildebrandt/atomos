@@ -3073,6 +3073,7 @@ can test.
 | `atomos-git-object` | One object of a Git repository by Git's protocol version 2 (D-20261230-2239): the pkt-lines of its answers, the advertisement held to version 2 and a fetch that filters, the requests written, and a pack of exactly one object read as a stream -- inflated within its size, named by Git's SHA-1 and its trailer checked, no delta -- reading only, the transport the caller's |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
 | `atomos-selinux-compiler` | atomos's SELinux policy compiler: the base policy every image holds, written as values of the typed policy model -- the kernel's classes and permissions, its initial security identifiers, the policy capabilities, the labelling of every file system atomos mounts and the categories' skeleton --; the typed policy model's names resolved as CIL resolves them, its attributes expanded to their types and its rules to the pairs of types they reach, and every neverallow proven over what the policy grants, a violation refused naming both rules by their reasons; linked by the policy module alone |
+| `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
 | `atomos-web-model` | The browser's model, without an engine or a window: windows and tabs with their entries and page states, restored lazily and reopened, the policy that freezes and discards, the history as an append-only CBOR log with its index, bookmarks and their tags, downloads, each site's permissions and exceptions, the search engines, the address field's ranking and most visited, and the import of a Netscape bookmark file and a GNOME Web profile |
 | `atomos-collection` | A person's end-to-end collection, generic over its content and without input or output: device-signed batches as the leaves of a log of atomos-ledger, records sealed under keys used once, the collection's key per generation wrapped to the roster's devices and the recovery key with its commitment, the reseal and its pruning statement, and local collections in the same form |
 | `atomos-lookup` | A table looked up by its keys and a set asked for its members, the standard library's hash table under its keyed SipHash, walked only in the order of their keys or by a reduction no order changes, so that no output of atomos is ordered by a hash -- a leaf on the standard library alone, which every crate reaches |
@@ -3658,19 +3659,21 @@ inherited from the workspace, each by the crate it is:
   the answer in and whose one reader of HTTP dates reads MET's
   `Expires`, `Date` and `Last-Modified`, on
   `atomos-varlink`, over which it serves the forecasts, on
-  `atomos-peer`, by which it names who connected (decision 0216) and
-  reads the persons' lines of `/etc/passwd` by its one reader of the
-  machine's accounts, on
+  `atomos-peer`, by which it names who connected (decision 0216), on
   `atomos-syscall`, whose descriptors systemd handed it it takes, and
   `atomos-syscall-process`, the error number they fail with, on
-  `atomos-error`, which says an error whole, on `atomos-journal` and on
-  `atomos-version`, whose line it says to `--version`; of the libraries,
-  on `jiff`, the one calendar (decision 0107), whose days a forecast's
-  moments are counted in. MET's answer comes gzip-packed (decision 0206)
-  and is decoded by `atomos-https`, which asks for it so (roadmap M7.72).
-  It runs where the atomos Desktop's Weather app does, the one process
-  with the network for the weather; nothing depends on it, and the
-  Weather reads its answers through its interface alone.
+  `atomos-error`, which says an error whole, on `atomos-user-database`,
+  which it finds the accounts it keeps forecasts for with (decision 0317)
+  and by whose one rule of an account's name, `accounts`, it takes the
+  persons it keeps forecasts for,
+  on `atomos-journal` and on `atomos-version`, whose line it says to
+  `--version`; of the libraries, on `jiff`, the one calendar (decision
+  0107), whose days a forecast's moments are counted in. MET's answer
+  comes gzip-packed (decision 0206) and is decoded by `atomos-https`,
+  which asks for it so (roadmap M7.72). It runs where the atomos
+  Desktop's Weather app does, the one process with the network for the
+  weather; nothing depends on it, and the Weather reads its answers
+  through its interface alone.
 - `atomos-exchange-rates` depends on `atomos-https`, over which its
   fetcher asks the ECB, and `atomos-http-agent`, the policy, bounded read
   and failures it asks with (decision 0405), on `atomos-http`, whose table of content
@@ -4160,11 +4163,12 @@ inherited from the workspace, each by the crate it is:
 - `atomos-peer` depends on `atomos-syscall`, whose `SO_PEERCRED`,
   `SO_PEERPIDFD` and `poll(2)` name the peer and tell that it is still
   there (decision 0216), on `atomos-syscall-process`, the error number
-  they fail with, and on `atomos-accounts`, the one reader of the account
-  databases (decision 0290), by which it names the account a caller is,
-  and on `atomos-app-id`, by which a unit a process runs in is read as an
-  app's (decision 0239). It reads the files that say who a process is -- its
-  pidfd's information, logind's record of its person and its sessions, the
+  they fail with, and on `atomos-app-id`, by which a unit a process runs
+  in is read as an app's (decision 0239). The account a caller is, it
+  leaves to `atomos-user-database` (`accounts`, decision 0317), since
+  `atomos-varlink`'s server stands on it. It reads the files that say who a
+  process is -- its pidfd's information, logind's record of its person and
+  its sessions, the
   processes of a control group, the process's own control group, the
   users its status says it runs as -- and
   judges a caller by one typed rule each service gives as data
@@ -4215,7 +4219,9 @@ inherited from the workspace, each by the crate it is:
   steerer's caller (decision 0216), on `atomos-secret`, the one reader of
   the credentials its server's certificate and key are handed in (decision
   0156), on `atomos-time-record`, its status record's one definition, on
-  `jiff`, which writes a saved time as RFC 3339 says it, on
+  `atomos-user-database`, which numbers the steerer's account for the
+  journal's retention (decision 0317), on `jiff`, which writes a saved
+  time as RFC 3339 says it, on
   `atomos-version` and on `atomos-yaml`, which reads the file the build
   writes for it (decision 0207). It runs on the target,
   as the units of the `time` module ask it, and depends on nothing above it -- not the
@@ -4391,6 +4397,26 @@ inherited from the workspace, each by the crate it is:
   M21.23); and `atomos-config` reaches the name of the file alone,
   `atomos_ruleset::FILE`, which the firewall's file is, so that the file
   is named once.
+- `atomos-user-database` depends on `atomos-varlink`, over which it asks
+  the multiplexer, on `atomos-json`, atomos's one reader of JSON, which
+  reads a record, on `atomos-accounts` for Debian's published rule of a
+  system account's name, which every account a service names by it is
+  held to (`accounts`; decision 0290, amended 2026-12-28), and of the
+  libraries on `thiserror` (decision 0317). It
+  is the one way a program running on a machine finds who has an
+  account: the System Monitor's model, the login daemon, the polkit agent
+  and its model, the network manager, the forecast service, the print
+  service, the test daemon and the time service's
+  retention of the journal depend on it, and none reads `/etc/passwd` or
+  `/etc/group` to find one -- the bus's launcher, built since, waits for
+  its port, a block of its own (roadmap M0.680; 0317's consequences).
+  What a line of those files says is `atomos-accounts`' (decision 0290),
+  for the build, the modules, the configuration's check and the tests of
+  a tree, and so are the published rules of an account's name and of a
+  person's ids, which the login daemon and this crate's `accounts` hold
+  the database's records to (0290, amended 2026-12-28). Its test multiplexer is
+  behind the feature `multiplexer`, which only the tests turn on, and
+  waits on its socket by `atomos-syscall`'s `poll(2)` with it alone.
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
   drives the kernel towards, on `atomos-journal` and `atomos-error`,
   through which it says what it does and tells systemd, and on
@@ -4399,14 +4425,14 @@ inherited from the workspace, each by the crate it is:
   (decision 0312) and whose own messages its writes are built in, and on
   `atomos-syscall` and `atomos-syscall-process`, the socket they go over
   and its error number (decisions 0121, 0125), on `atomos-varlink`, over which it
-  serves its model (decision 0136), and on `atomos-peer`, by which it names
-  who connected (decision 0216); and, for Wi-Fi, on `atomos-dbus`, the
+  serves its model (decision 0136), on `atomos-peer`, by which it names
+  who connected (decision 0216), and on `atomos-user-database`, which it
+  finds its agents' service accounts with (decision 0317); and, for Wi-Fi, on `atomos-dbus`, the
   synchronous client it talks to `wpa_supplicant` with (decisions 0150,
   0243), on `atomos-cryptography`, whose HKDF derives a card's address on
   each network (decision 0137), and on `atomos-hexadecimal`, the SSID and
   the file name of a person's profile in hexadecimal (decision 0245); and on
-  `atomos-accounts`, by which it reads the uids of the accounts its scopes
-  are granted to (decision 0290); on `atomos-dns`, DNS's one reader of a
+  `atomos-dns`, DNS's one reader of a
   host name's text, by which it reads a served client's host name
   (decision 0271); on `atomos-confinement`, by which a link's engine
   confines itself, its list restricted by arguments to its slots, starting
@@ -4778,9 +4804,11 @@ inherited from the workspace, each by the crate it is:
   0290](docs/decisions/0290-one-reader-of-the-account-databases.md)): it
   reads a line of passwd(5) or group(5) as text and opens no file, so
   that the build reading an image's tree, the modules writing it, the
-  configuration's check against base-passwd, a service and the test
-  daemon on a machine, and a desktop model without a screen read the
-  same lines by one code.
+  configuration's check against base-passwd and the tests of a tree read
+  the same lines by one code. It says what a line says; who has an account
+  on a running machine is asked of `atomos-user-database` (decision 0317),
+  for which the bus's launcher, built since and reading a machine's files
+  through it still, waits (roadmap M0.680; 0317's consequences).
 - `atomos-desktop-entry` depends on nothing of this project ([decision
   0342](docs/decisions/0342-one-reader-of-desktop-entries.md)): it reads
   a key file, a desktop entry and an `Exec` line as text, opens no file
@@ -5794,10 +5822,11 @@ inherited from the workspace, each by the crate it is:
   take it by its key -- `atomos-mdns` and `atomos-dns` for the browse,
   `atomos-https`, `atomos-http-agent` and `atomos-cryptography` for the
   client, its policy and the key --,
-  on `atomos-peer` for who connected and the account it is,
-  `atomos-accounts` for the published rule of a system account's name,
-  which an account its directory names is held to,
-  `atomos-syscall` and `atomos-syscall-process` for the wait on its
+  on `atomos-peer` for who connected,
+  `atomos-user-database`, the systemd user database the account it is
+  is asked of, by its `accounts` (decision 0317), `atomos-accounts` for
+  the published rule of a system account's name, which an account its
+  directory names is held to, `atomos-syscall` and `atomos-syscall-process` for the wait on its
   socket, and on `atomos-journal`, `atomos-error` and `atomos-version` as
   every program; nothing depends on it but the fuzz targets of what a
   caller sends and of the directory it is handed ([decision
@@ -6351,13 +6380,13 @@ inherited from the workspace, each by the crate it is:
   readers (decision 0135, REQ-SEC-25), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
   places they both show (decision 0206), the System Monitor's and the
-  polkit agent's on `atomos-accounts`, the one reader of the account
-  databases' lines, by which they name a user (decision 0290), the System
-  Monitor's and the Console's on `atomos-peer`, the one reader of the
-  users a process runs as from its status (decision 0216), and so on the
-  `atomos-syscall` and `atomos-accounts` it links, the Clocks' on
-  `atomos-palette`, whose accents are the colours a person gives what
-  they name (decision 0267), a model that keeps a file or a directory of its own
+  polkit agent's on `atomos-user-database`, systemd's user database, by
+  which they name a user (decision 0317), the System Monitor's and the
+  Console's on `atomos-peer`, the one reader of the users a process runs
+  as from its status (decision 0216), and so on the `atomos-syscall` it
+  links, the Clocks' on `atomos-palette`, whose
+  accents are the colours a person gives what they name (decision 0267),
+  a model that keeps a file or a directory of its own
   on `atomos-syscall-process`, whose replacement, move and temporary
   directory are the one way (§5d rule 52), the Console's on
   `atomos-systemd-client`, whose one `Unit` -- what systemd's manager says

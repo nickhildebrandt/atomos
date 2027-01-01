@@ -495,6 +495,10 @@ mod previewed;
 // no other (realuse-r12-1).
 #[path = "qemu/crossing.rs"]
 mod crossing;
+// The accounts a running machine's programs find, asked of systemd's user
+// database as `userdbctl` asks it (decision 0317).
+#[path = "qemu/user_database.rs"]
+mod user_database;
 
 use std::path::Path;
 
