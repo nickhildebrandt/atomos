@@ -23,8 +23,8 @@ use atomos_syscall_process::process::Signal;
 
 use super::{Breach, Error, Frame, Loader, NAME, Stop, answered, frame_memory, kept};
 use crate::protocol::{
-    self, Answers, Colour, Format, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed,
-    MemoryFormat, Message, Refusal, Request, Requests, Space,
+    self, Answers, Colour, Dropped, Format, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES,
+    Malformed, MemoryFormat, Message, Refusal, Request, Requests, Space,
 };
 
 /// A frame's header of 4 by 3 RGB pixels of a picture of 8 by 6.
@@ -39,6 +39,7 @@ fn header() -> Header {
         memory: MemoryFormat::R8g8b8,
         space: Space::Srgb,
         more_images: true,
+        dropped: None,
     }
 }
 
@@ -444,6 +445,7 @@ fn a_helper_started_again_reads_the_picture_from_its_start_or_says_it_cannot() {
         input: copy,
         kept: atomos_confinement::parent::Kept::new(Duration::MAX),
         buffer: Vec::new(),
+        said_dropped: false,
     };
     let helper = kept(
         &mut loader.kept,
@@ -542,4 +544,43 @@ fn every_error_and_breach_says_itself() {
         .to_string(),
         "the decode helper made no frame: the frame could not be written into its memory"
     );
+}
+
+/// Verifies: REQ-COLOUR-13. Technique: state-transition. Oracle:
+/// specification (03-colouradopt3 (e), "detect and warn"): what the helper
+/// says it dropped is said to the journal as a warning naming the
+/// picture's format and why, once for the picture -- not again for its
+/// next frame, nor for a frame that dropped nothing.
+#[test]
+fn what_the_helper_dropped_is_said_once_for_the_picture() {
+    use atomos_journal::message::picture::PICTURE_PART_DROPPED;
+    use atomos_journal::{Priority, Recording};
+
+    let copy = memfd_sealed("picture", b"picture").expect("a copy");
+    let mut loader = Loader {
+        program: std::path::PathBuf::from("/bin/true"),
+        input: copy,
+        kept: atomos_confinement::parent::Kept::new(Duration::MAX),
+        buffer: Vec::new(),
+        said_dropped: false,
+    };
+    let mut journal = Recording::default();
+    loader.say_dropped(&header(), &mut journal);
+    assert!(journal.entries.is_empty(), "nothing dropped, nothing said");
+    let dropped = |dropped| Header {
+        dropped: Some(dropped),
+        ..header()
+    };
+    loader.say_dropped(&dropped(Dropped::ProfileBound), &mut journal);
+    loader.say_dropped(&dropped(Dropped::ProfileTable), &mut journal);
+    loader.say_dropped(&header(), &mut journal);
+    let said = journal.of(&PICTURE_PART_DROPPED);
+    assert_eq!(said.len(), 1, "{:?}", journal.entries);
+    assert_eq!(said[0].priority, Priority::Warning);
+    assert_eq!(
+        said[0].text,
+        "a PNG picture was shown without a part of its file: its ICC profile is longer than a \
+         profile may be"
+    );
+    assert_eq!(journal.entries.len(), 1);
 }

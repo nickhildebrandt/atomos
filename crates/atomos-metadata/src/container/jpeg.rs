@@ -339,9 +339,19 @@ pub fn icc_segments(profile: &[u8]) -> Result<Vec<u8>, Error> {
 
 /// An ICC profile read back from its segments' payloads: the pieces put
 /// together by their numbers, where they are numbered 1 to their count,
-/// each once; none otherwise.
+/// each once ([`icc_pieces`]); none otherwise.
 #[must_use]
 pub fn icc(payloads: &[&[u8]]) -> Option<Vec<u8>> {
+    icc_pieces(payloads).map(|pieces| pieces.concat())
+}
+
+/// The pieces of an ICC profile its segments' payloads carry, slices of
+/// the payloads in the order of their numbers, where they are numbered 1
+/// to their count, each once; none otherwise. The one reading of a JPEG's
+/// profile's pieces, for the record's reading and for a decoder that joins
+/// them itself, within a bound of its own, without a copy before.
+#[must_use]
+pub fn icc_pieces<'a>(payloads: &[&'a [u8]]) -> Option<Vec<&'a [u8]>> {
     let mut pieces: Vec<(u8, u8, &[u8])> = Vec::new();
     for payload in payloads {
         let rest = payload.strip_prefix(ICC)?;
@@ -354,12 +364,23 @@ pub fn icc(payloads: &[&[u8]]) -> Option<Vec<u8>> {
         .iter()
         .enumerate()
         .all(|(place, (number, of, _))| usize::from(*number) == place + 1 && *of == count);
-    (numbered && usize::from(count) == pieces.len()).then(|| {
-        pieces
-            .iter()
-            .flat_map(|(_, _, piece)| piece.iter().copied())
-            .collect()
-    })
+    (numbered && usize::from(count) == pieces.len())
+        .then(|| pieces.iter().map(|(_, _, piece)| *piece).collect())
+}
+
+/// The payloads of `jpeg`'s ICC segments ([`Part::Icc`]), in the order
+/// they stand, each a slice of `jpeg`.
+///
+/// # Errors
+///
+/// As [`regions`]: [`Error::Format`] for bytes that do not begin as a
+/// JPEG, [`Error::Framing`] at the first byte that breaks its framing.
+pub fn icc_payloads(jpeg: &[u8]) -> Result<Vec<&[u8]>, Error> {
+    Ok(regions(jpeg)?
+        .iter()
+        .filter(|region| region.part == Part::Icc)
+        .map(|region| payload(jpeg, region))
+        .collect())
 }
 
 /// Photoshop's resources framed: `APP13` segments, each beginning with
@@ -565,8 +586,8 @@ pub fn moved_pictures(
 mod tests {
     use super::{
         LARGEST_EXTENDED_PIECE, LARGEST_ICC_PIECE, LARGEST_PAYLOAD, exif_segment, extended_xmp,
-        extended_xmp_segments, frame_size, icc, icc_segments, moved_pictures, payload, regions,
-        resources_segments, segment, xmp_segment,
+        extended_xmp_segments, frame_size, icc, icc_payloads, icc_pieces, icc_segments,
+        moved_pictures, payload, regions, resources_segments, segment, xmp_segment,
     };
     use crate::container::{Error, Part, Region};
 
@@ -849,6 +870,19 @@ mod tests {
         assert_eq!(icc(&[b"ICC_PROFILE\0\x01"]), None);
         assert_eq!(icc(&[b"Exif\0\0"]), None);
         assert_eq!(icc(&[]), None);
+        // The pieces are slices of the file's own bytes, in their numbers'
+        // order, whatever order the segments stand in.
+        assert_eq!(icc_payloads(&jpeg).expect("a JPEG"), payloads);
+        let pieces = icc_pieces(&[payloads[2], payloads[0], payloads[1]]).expect("numbered pieces");
+        assert_eq!(
+            pieces.iter().map(|piece| piece.len()).collect::<Vec<_>>(),
+            vec![LARGEST_ICC_PIECE, LARGEST_ICC_PIECE, 3]
+        );
+        let file = jpeg.as_ptr_range();
+        assert!(pieces.iter().all(|piece| file.contains(&piece.as_ptr())));
+        assert_eq!(pieces.concat(), profile);
+        assert_eq!(icc_pieces(&[payloads[0], payloads[0], payloads[2]]), None);
+        assert_eq!(icc_payloads(b"GIF89a"), Err(Error::Format));
         // An empty profile is one chunk of nothing.
         assert_eq!(
             icc_segments(&[]).expect("framed"),

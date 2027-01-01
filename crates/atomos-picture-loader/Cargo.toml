@@ -59,6 +59,10 @@ atomos-metadata = { workspace = true }
 atomos-output = { workspace = true }
 # The protocol the helper answers in.
 atomos-picture = { workspace = true }
+# A PNG's profile found by the one reader of a PNG's framing, its iCCP
+# inflated by the one bounded decoder as the profile's door reads it
+# (decisions 0251 and 0247); a test's chunks framed by its writer.
+atomos-png = { workspace = true }
 # The one resampler: the frame sized in premultiplied linear light
 # (decision 0247 §8).
 atomos-resample = { workspace = true }
@@ -78,9 +82,6 @@ png = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# A test's PNG chunks framed by the one writer of a PNG's framing, its
-# CRC-32 atomos-checksum's (decisions 0251 and 0234).
-atomos-png = { workspace = true }
 # The one definition of a median the budget's overhead and the measured
 # parts are said in (decision 0343).
 atomos-statistics = { workspace = true }
