@@ -2015,3 +2015,15 @@ fn unoccupied_pictures() {
     });
     window.destroy();
 }
+
+/// Gives `path`, a folder a test of the window laid, `mode`: closed to
+/// provoke what the window says of a place it cannot read, or opened
+/// again.
+pub(super) fn moded(path: &Path, mode: u32) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "made here: a folder a test of the window laid, closed to provoke or opened again"
+    )]
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode))
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+}

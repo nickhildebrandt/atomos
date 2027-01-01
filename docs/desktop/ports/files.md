@@ -189,9 +189,16 @@ locations are (R23.1, R23.4, R23.5):
   the view button, upstream's split button's own half: "List View"
   (`view-list-symbolic`) in the grid and "Grid View" (`view-grid-symbolic`)
   in the list;
-- **an `AdwBanner`** over a search that stopped at its bounds: "Only the
-  first results are shown. Search a smaller folder to see every match."
-  (new; F12);
+- **an `AdwBanner`** over a place shown in part, saying what it leaves
+  out, one sentence each, the model's and the catalogue's (new; F12, F14):
+  a search's end -- "Showing the first 10,000 results; there are more",
+  the walk's bound of 1,000,000 folders waiting, an index answer not
+  whole, the index not asked, the 30 seconds -- and the folders it could
+  not read ("1 folder could not be searched: “locked”"); a folder or the
+  trash listed to its bound; a disk's trash not read. A search without
+  results says the same on its page in place of "No Results Found", and
+  one through the index that the index may have left out folders it could
+  not read, which its answer does not name (M22.834);
 - **the views**, a `GtkStack` of the grid (`GtkGridView`, at most 20
   columns; each cell as upstream's `NautilusGridCell` measures it, its
   96-pixel icon with 18 pixels beside it on each side, the name below in
@@ -962,13 +969,25 @@ brackets are upstream issues.
     walk's depth is bounded by `PATH_MAX`, to which the walk holds every
     path it opens, as the kernel holds a path it resolves; the index's
     answer is bounded at 10,000 names too, and one cut short says so as
-    the walk's does.
+    the walk's does. **Amended 2027-01-01** (searchsaid; clarity round 57,
+    root S): the search's outcome, one for the walk and the index
+    (`search::Outcome` of the model), says how many it found, what ended
+    it or cut it short, told apart, and the folders beneath it that could
+    not be read, each in its own sentence; "No Results Found" only for a
+    search Files knows searched everything: one through the index that
+    found nothing says that the index may have left out folders it could
+    not read, until its answer names them (M22.834).
 13. **F** Toggling hidden files reloads every folder and flashes the empty
     page [#164, #3758] (`src/nautilus-files-view.c:2478-2492`): hidden is
     a filter of the view's model, applied without a read.
 14. **F** A folder's listing depends on the order the kernel lists it in,
     and is unbounded: a million entries at most, in the order of their
     names' bytes, so that what is returned is the same on every machine.
+    **Amended 2027-01-01** (searchsaid; assurance round 16, finding 4): a
+    folder listed to its bound says so in the banner over it, with the
+    bound and which entries are listed -- those first by their names'
+    bytes, not the view's order -- and so does the trash, listed to
+    100,000 items.
 15. **F** Sorting is not a total order: equal entries fall in any order
     [#4004]. Port: equal entries by name, two names that read alike by
     their bytes; folders first in every key, as GTK 4's default has it
@@ -1053,7 +1072,7 @@ decided.
 | D16 | The sidebar's person's folders | Home, Recent, Starred, (Desktop), Network, Trash, then bookmarks, which hold the person's folders | Home, Recent, Starred, the person's folders as fixed items, Trash, then drives | bookmarks, a later row of the port |
 | D17 | Undoing a copy | deletes the copies for good after "Permanently Delete…?" [#4219] | asks as upstream asks, then deletes them for good; declined, the copy stays to be undone | kept |
 | D18 | Restoring from the trash | undoable ("_Undo Restore From Trash") [#2526 asks a toast] | not recorded in the history | record it, with a toast naming where it went |
-| D19 | Where a search's names come from | the loaded folder, the indexer and the crawler together, their hits merged and ranked by relevance | the central search's names index where it holds the folder -- beneath the home, not held closed -- asked by `Find` with Show Hidden Files' state, the index's names listed and the folders it holds closed beneath the folder (`.git`, `node_modules`, a tagged cache) walked, on the folder's own mount; a kept index answers at once, what changed since the last session found once the walk at the start has swapped in; the descriptor walk (`atomos-tree-walk`) where the index does not hold the folder, on the search's worker thread alone; the service not reached: the search ends shown as cut short and the journal says why (`files-index-not-asked`), no walk in its place; no relevance, as the views never sorted by it (D15); what is hidden -- a dot name, a backup's `~`, a `.hidden` list's name -- is Files' own filter of what either finds | decided (filesonsearch, archreview-r24 R24-5, clarity r36 A36-3) |
+| D19 | Where a search's names come from | the loaded folder, the indexer and the crawler together, their hits merged and ranked by relevance | the central search's names index where it holds the folder -- beneath the home, not held closed -- asked by `Find` with Show Hidden Files' state, the index's names listed and the folders it holds closed beneath the folder (`.git`, `node_modules`, a tagged cache) walked, on the folder's own mount; a kept index answers at once, what changed since the last session found once the walk at the start has swapped in; the descriptor walk (`atomos-tree-walk`) where the index does not hold the folder, on the search's worker thread alone; the service not reached: the search ends saying that nothing was searched, and the journal says why (`files-index-not-asked`), no walk in its place; no relevance, as the views never sorted by it (D15); what is hidden -- a dot name, a backup's `~`, a `.hidden` list's name -- is Files' own filter of what either finds | decided (filesonsearch, archreview-r24 R24-5, clarity r36 A36-3) |
 
 ### 9.5 Against the rulebook's later rules
 
@@ -1078,7 +1097,7 @@ are the window tests' to hold.
 | Primary menu | New Window, New Tab, Show All Tabs · Undo, Redo · at the narrowest width alone View Options, a command opening their menu · the kit's Keyboard Shortcuts, Help, About Files: three groups, eight items, four groups and nine at the narrowest, every item with an access key, no Quit, no setting | kept (R23.2). **Departure**: no Preferences (nothing to set yet, R23.10) |
 | Keys | one table (`src/keys.rs`) of the kit's type, the kit's common keys in it, F10 GTK's; the view's keys bound to the views alone | kept (R7.3, R23.9). **Departure**: F10 opens the primary menu, where upstream's opens the Current Folder Menu |
 | Breakpoints | `720sp` the list's columns fold into a line under the name; `600sp` the sidebar collapses; `400sp` Back, Forward, New Folder and the view button go, their keys staying, and the View Options' button into the primary menu; 360 x 294 the smallest size | kept (R23.7) at 360 x 294 and at the breakpoints. **Departure** (measured 2026-12-24, block filesgrid, in the window tests' headless display): the window takes no width from 401 to 501 pixels, where the content's header asks 502 (the path bar's 96, the header's seven 34-pixel buttons, four of which -- Back, Forward, New Folder and the view button -- the compact breakpoint hides only at 400sp and below, the window's controls, 108 there, and the room between and around them; on the desktop, where a close button alone shows, about 401 to 429 by the same sum, not measured), nor from 601 to 641, where the sidebar beside the content asks 642; libadwaita draws it wider than it is given and warns. And two warnings of the same kind at widths it takes: the kit's sidebar, hidden, is measured at width 0 ("Trying to measure AtomosKitSidebar / GtkRevealer for width of 0") as the window narrows from 890 to 360, and a toast's label narrower than it needs (width 324, beside the Copy and Move operations). M22.397 mends the two spans and both warnings and widens the grid's width sweep (`tests/window/grid.rs`) to every width. Upstream's single breakpoint at 682sp and its bottom action bar are the desktop's three widths |
-| Search | the path bar's: Ctrl+F or typing in a view; Escape returns the crumbs; a banner where the search was cut short; "No Results Found" where it found nothing | kept (R23.4, R23.6) |
+| Search | the path bar's: Ctrl+F or typing in a view; Escape returns the crumbs; a banner saying what a search left out, in its own sentence a state; "No Results Found" where it searched everything and found nothing, else the page says what it left out | kept (R23.4, R23.6) |
 | View options | the kit's View Options: upstream's six sorts and Show Hidden Files; the view button beside them, upstream's split button's own half | kept (R23.4). Zoom, Visible Columns and Captions wait for their slice |
 | Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel, running on when its window closes; trash said in a toast with Undo | kept (R23.5, decision 0140). Not built: upstream's "Open Folder" toast after a copy or move |
 | Empty state | a status page per place: folder, trash, Starred, Recent, search, and a place that could not be read | kept (R23.6) |
