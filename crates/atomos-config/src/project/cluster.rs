@@ -234,6 +234,39 @@ pub const POLICY_MANIFEST: &str = "server/manifests/atomos-pod-security-labels.y
 /// deploy controller applies.
 pub const WORKLOAD_OBJECTS_MANIFEST: &str = "server/manifests/atomos-workload-objects.yaml";
 
+/// The policy that refuses every pod a node of the cluster asks to create
+/// (decision 0148, "What one member's root holds"): its name, its
+/// binding's too. atomos runs no static pod, so the one pod a node may
+/// create -- a mirror pod -- would be the node's word alone about a
+/// workload, which a Service's endpoints take for a copy of it.
+pub const NODE_PODS_POLICY: &str = "atomos-node-pods";
+
+/// What the user name of every node of the cluster begins with: its
+/// kubelet's certificate names it `system:node:<name>`, the one form
+/// Kubernetes's node authorizer and `NodeRestriction` take for a node.
+/// The policy [`NODE_PODS_POLICY`] refuses by it alone: a member of the
+/// group `system:nodes` by another name, or a name of this form without
+/// the group, is given no pod by the cluster's roles (measured on k3s
+/// v1.37.4+k3s1, 2027-01-01).
+pub const NODE_USER_PREFIX: &str = "system:node:";
+
+/// Why the policy [`NODE_PODS_POLICY`] refuses, after the requester and
+/// the pod it names: the one text the policy says and its claim asks for.
+pub const NODE_PODS_REFUSAL: &str = "a node creates no pod: atomos runs no static pod, and a \
+                                     mirror pod would be a node's word alone about a workload \
+                                     (decision 0148)";
+
+/// Below [`CLUSTER_DATA`], where `atomos-node cluster-join` lays the policy
+/// [`NODE_PODS_POLICY`] for k3s to apply at its start: among the manifests
+/// its deploy controller applies.
+pub const NODE_PODS_MANIFEST: &str = "server/manifests/atomos-node-pods.yaml";
+
+/// Below [`CLUSTER_DATA`], the kubeconfig k3s writes for its kubelet on a
+/// member, which shows the node's own certificate (`system:node:<name>`,
+/// group `system:nodes`): what a claim asks the API server as, where it
+/// asks what a node may.
+pub const KUBELET_KUBECONFIG: &str = "agent/kubelet.kubeconfig";
+
 /// The set of atomos's table that a frame from a pod's interface is held
 /// to: the member's own subnet of [`POD_RANGE`], as flannel gives it at
 /// k3s's start (decision 0148).
