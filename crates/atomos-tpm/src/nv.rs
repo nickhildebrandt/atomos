@@ -441,6 +441,56 @@ pub fn lay(
     provision(&mut tpm, &parent, installed, &pcr_7, clock)
 }
 
+/// The file an image that holds a seat of the sites' agreement group
+/// carries, and no other: what the member is told of the group, which the
+/// build writes (`atomos_node::sites::SETTINGS`, this one path): what
+/// tells a test image's stand-in for Setup to lay [`NvIndex::SEAT`]
+/// ([`seat`]).
+pub const SEAT_SETTINGS: &str = "/usr/lib/atomos/sites-member/settings";
+
+/// The one call that lays the sites' agreement member's two indices in the
+/// TPM on `device`, beside [`lay`], where the image holds a seat
+/// ([`SEAT_SETTINGS`]): the TPM opened and its storage parent taken as
+/// the member's anchor opens it ([`crate::anchor::OnDevice`], the one
+/// opening of the TPM for an anchor), and [`seated`] asked. `atomos test`'s stand-in for Setup calls it at a test
+/// machine's first start; nothing in Setup or `atomos install` does --
+/// 48-sitescertificates lays the member's anchor as a line of the
+/// machine's one TPM list instead (roadmap M5.30).
+///
+/// # Errors
+///
+/// [`Error::Tpm`] where the TPM is not reached; what
+/// [`crate::parent::take`] refuses -- [`Error::OwnerElsewhere`] and
+/// [`Error::NoStorageKey`] --; what [`seated`] refuses.
+pub fn seat(device: binding::Device) -> Result<(), Error> {
+    let (mut tpm, parent) = crate::anchor::OnDevice {
+        device,
+        anchor: crate::anchor::Anchor::MEMBER,
+    }
+    .opened()?;
+    seated(&mut tpm, &parent)
+}
+
+/// The sites' agreement member's two indices ([`NvIndex::SEAT`]) defined
+/// -- one of atomos's already there left as it is, one named otherwise
+/// refused --, as a machine that holds a seat of the group is laid ([`seat`]):
+/// on that machine alone, never by [`provision`], which every
+/// machine's installation asks (simpler-r55 E1). Both are left unwritten:
+/// the member's anchor begins its counter at its first start
+/// ([`crate::anchor::Anchor::MEMBER`]). A machine given a seat after its
+/// installation has neither: its anchor refuses, the index said missing,
+/// and etcd never starts there without its counter.
+///
+/// # Errors
+///
+/// What [`define`] refuses.
+pub fn seated(tpm: &mut Tpm, parent: &StorageParent) -> Result<(), Error> {
+    for index in NvIndex::SEAT {
+        define(tpm, parent, index, &[])?;
+    }
+    Ok(())
+}
+
 /// What the TPM holds at each index of [`NvIndex::ALL`], the record held
 /// to `policy`: how far [`provision`] has come.
 fn laid(tpm: &mut Tpm, parent: &StorageParent, policy: &[u8]) -> Result<Vec<Held>, Error> {

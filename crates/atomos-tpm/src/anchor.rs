@@ -5,9 +5,11 @@
 //! 0094), read -- the record filled where a begin left it unwritten under a
 //! counted counter, the count read being the first, as no raise comes
 //! before the record is written -- and begun or raised. The one holder of
-//! every anchor of atomos (coretech-r3: one anti-rollback protocol): the
-//! velocity brake's ledger's (decision 0097 as amended, its clock unit) and
-//! the ESP's machine record's (decision 0304 §3, its writer).
+//! every anchor of atomos (coretech-r3: one anti-rollback protocol; one
+//! holder, coretech-r82): the velocity brake's ledger's (decision 0097 as
+//! amended, its clock unit), the ESP's machine record's (decision 0304 §3,
+//! its writer) and the sites' agreement member's (decision 0081 as amended
+//! 2026-12-31, its start, `atomos-node sites-member`).
 //!
 //! atomos Setup defines both indices of each pair unwritten
 //! ([`crate::nv::provision`]); nothing here defines one. A raise comes only
@@ -43,6 +45,12 @@ impl Anchor {
     pub const MACHINE_RECORD: Self = Self {
         counter: Counter::RecordAnchor,
         begun: Record::RecordBegun,
+    };
+
+    /// The sites' agreement member's: `0x01A7000E` and `0x01A7000F`.
+    pub const MEMBER: Self = Self {
+        counter: Counter::MemberAnchor,
+        begun: Record::MemberBegun,
     };
 }
 
@@ -152,5 +160,60 @@ pub fn asked(
             nv::raised(tpm, parent, anchor.counter, target)?;
             Ok(())
         }
+    }
+}
+
+/// A store's anchor as its one writer reaches it: read, and what the
+/// store asks of it done. On a machine [`OnDevice`]; a test's stands in
+/// with a counter of its own.
+pub trait Holder: Send {
+    /// The anchor as the TPM holds it now ([`read`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`read`].
+    fn read(&mut self) -> Result<Reading, Error>;
+
+    /// What the store asked of it done ([`asked`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`asked`].
+    fn asked(&mut self, asked: Asked) -> Result<(), Unanchored>;
+}
+
+/// `anchor` in the TPM at `device`, opened and its storage parent taken
+/// for each act, so that its writer holds no session with it between.
+#[derive(Debug, Clone, Copy)]
+pub struct OnDevice {
+    /// The TPM.
+    pub device: atomos_cryptography::tpm::Device,
+    /// The anchor.
+    pub anchor: Anchor,
+}
+
+impl OnDevice {
+    /// The TPM opened and its storage parent taken: the one opening of the
+    /// TPM for an anchor, which [`crate::nv::seat`] lays a seat's indices
+    /// by as well.
+    pub(crate) fn opened(self) -> Result<(Tpm, StorageParent), Error> {
+        let mut tpm = Tpm::open(self.device)?;
+        let parent = crate::parent::take(&mut tpm)?;
+        Ok((tpm, parent))
+    }
+}
+
+impl Holder for OnDevice {
+    fn read(&mut self) -> Result<Reading, Error> {
+        let (mut tpm, parent) = self.opened()?;
+        read(&mut tpm, &parent, self.anchor)
+    }
+
+    fn asked(&mut self, done: Asked) -> Result<(), Unanchored> {
+        if done == Asked::Nothing {
+            return Ok(());
+        }
+        let (mut tpm, parent) = self.opened()?;
+        asked(&mut tpm, &parent, self.anchor, done)
     }
 }
