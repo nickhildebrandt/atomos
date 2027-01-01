@@ -50,6 +50,9 @@ mod serving;
 pub mod slices;
 mod sockets;
 mod targets;
+// The test's own units, rendered for a test image's layer and never placed
+// in an image (roadmap M3.259).
+pub mod tested;
 mod timers;
 
 pub mod exposure;

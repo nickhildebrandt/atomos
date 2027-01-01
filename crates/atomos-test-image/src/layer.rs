@@ -11,27 +11,93 @@
 //! root a test boots: it is the one that ships, byte for byte, and what is
 //! tested is what ships.
 //!
-//! The units are written here as text, not yet through the modules' unit
-//! builder. The builder does lift its baseline by name -- its `Root` for a
-//! unit of root's, its `Exception` for one that cannot run under a directive
-//! -- but each lifts a closed set: an `Exception` the baseline's
-//! directives alone, a `Root` case ownership, with no network and a closed
-//! list of capabilities. The daemon answers claims about the whole machine
-//! -- every process, the network, the units it breaks and mends -- and the
-//! radios' and the stand-in's units make namespaces and devices, seal to
-//! the TPM and start the machine again; none of that is a case of either
-//! enum yet, and a checker confined to what the hardening lets it see would
-//! answer a different question from the one it was asked. The named case
-//! that carries them is roadmap M3.259's.
+//! Every unit and every drop-in the layer makes of its own is rendered by
+//! the modules' unit builder, in its case for the test's own units
+//! (`atomos_modules::systemd::tested`, roadmap M3.259): the daemon that
+//! answers the claims, the journal's hand-over, the access points and the
+//! stand-in for atomos Setup, each held to the capabilities and families
+//! the kernel recorded it using and to every wall of the baseline its case
+//! does not lift with a reason; and what the test tells the image's own
+//! units, a closed list of what none of them lifts a wall by. The builder
+//! hands them back as files, which this layer lays, and places none in an
+//! image. A fixture's files ([`Fitting::Fixtures`]) are laid as the test
+//! that declared them wrote them: a test's own code, which no image ships.
 
-use atomos_config::accounts::MACHINE_PIDS;
 use atomos_engine::deliver::{COMMAND_LINE, TEST_LAYER, Testable};
 use atomos_image::initramfs::Content;
 use atomos_image_names::TEST_PARTS;
-use atomos_journal::STREAM;
+use atomos_modules::systemd::tested::{self, AtTheStop, TestSocket, TestUnit, Tester, Told, Word};
+use atomos_program_manifest::Kind;
 use atomos_test_world::{FIXTURES, TEST_SLICE};
 
 use crate::fitting::{Aired, Fitting, Observer, SETUP_PROGRAM, TestFitting};
+
+/// A file the unit builder renders for the test, as the layer lays it: its
+/// path on the root, its mode -- a unit's text anyone reads, as the image's
+/// own units; a link `0777`, as every tool writes one -- and what it is.
+fn laid((path, rendered): tested::Laid) -> (String, u32, Content) {
+    match rendered {
+        tested::Rendered::Text(text) => (path, 0o644, Content::File(text.into_bytes())),
+        tested::Rendered::Link(target) => (path, 0o777, Content::Symlink(target)),
+    }
+}
+
+/// The files of the test's unit `unit`, as the unit module renders them
+/// (`atomos_modules::systemd::tested::unit`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test image's layer is the one place that has the unit module render a unit \
+              of the test's own, which it lays in the archive no image that ships carries \
+              (ci/owners.tsv, roadmap M3.259)"
+)]
+fn test_unit(unit: &TestUnit<'_>) -> Result<Vec<tested::Laid>, crate::Error> {
+    Ok(tested::unit(unit)?)
+}
+
+/// A drop-in of the test's over the image's unit `unit`, as the unit
+/// module renders it (`atomos_modules::systemd::tested::drop_in`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test image's layer is the one place that has the unit module render a \
+              drop-in of the test's over a unit of the image's, which it lays in the archive \
+              no image that ships carries (ci/owners.tsv, roadmap M3.259)"
+)]
+fn test_drop_in(
+    unit: &str,
+    name: &str,
+    because: &[&str],
+    told: &[Told<'_>],
+) -> Result<(String, String), crate::Error> {
+    Ok(tested::drop_in(unit, name, because, told)?)
+}
+
+/// The file of the test's socket `socket`, as the unit module renders it
+/// (`atomos_modules::systemd::tested::socket`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test image's layer is the one place that has the unit module render a socket \
+              of the test's own, which it lays in the archive no image that ships carries \
+              (ci/owners.tsv, roadmap M3.259)"
+)]
+fn test_socket(socket: &TestSocket<'_>) -> Result<tested::Laid, crate::Error> {
+    Ok(tested::socket(socket)?)
+}
+
+/// The file of the test's slice `name`, as the unit module renders it
+/// (`atomos_modules::systemd::tested::slice`).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test image's layer is the one place that has the unit module render a slice \
+              of the test's own, which it lays in the archive no image that ships carries \
+              (ci/owners.tsv, roadmap M3.259)"
+)]
+fn test_slice(
+    name: &str,
+    because: &[&str],
+    at_the_stop: AtTheStop<'_>,
+) -> Result<tested::Laid, crate::Error> {
+    Ok(tested::slice(name, because, at_the_stop)?)
+}
 
 /// Where journald is told, in a test image read on its second serial line,
 /// to forward what it forwards to the console there by name
@@ -95,45 +161,60 @@ const BREAKERS: &str = "/usr/lib/atomos/breakers";
 /// And the drop-in the daemon holds each unit a claim's breaker stops with
 /// while the claim is asked (docs/boot/testd.md, "How each claim is
 /// broken"; measurement 0392), copied over the unit as
-/// `/run/systemd/system/<unit>.d/atomos-held.conf`: [`HELD_STOPPED_DROP_IN`].
+/// `/run/systemd/system/<unit>.d/`[`HELD`]: [`held_stopped_drop_in`].
 pub const HELD_STOPPED: &str = "/usr/lib/atomos/held-stopped.conf";
 
-/// What it says: its one condition is that the copy itself -- `%n` the
-/// unit's name, as systemd expands it -- is not there, so that systemd
-/// skips every start of the unit while it is, whoever asks.
-pub const HELD_STOPPED_DROP_IN: &str = "# A unit held stopped by atomos-testd while a claim \
-                                        its breaker breaks is asked\n\
-                                        # (docs/boot/testd.md): no start meets this condition \
-                                        until this file is gone.\n\
-                                        [Unit]\n\
-                                        ConditionPathExists=!/run/systemd/system/%n.d/\
-                                        atomos-held.conf\n";
+/// The name the daemon copies [`HELD_STOPPED`] by, in the directory of
+/// drop-ins of the unit it holds.
+pub const HELD: &str = "atomos-held.conf";
+
+/// What [`HELD_STOPPED`] says, as the unit builder renders it: its one
+/// condition is that the copy itself -- `%n` the unit's name, as systemd
+/// expands it -- is not there, so that systemd skips every start of the
+/// unit while it is, whoever asks.
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the builder refuses it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test image's layer is the one place that has the unit module render the \
+              drop-in the claims' daemon holds a unit stopped by (ci/owners.tsv, roadmap \
+              M3.259)"
+)]
+pub fn held_stopped_drop_in() -> Result<String, crate::Error> {
+    Ok(tested::held_stopped(HELD)?)
+}
 
 /// And the drop-in the daemon breaks a service's steadiness with
 /// (`unit-steady`, docs/boot/testd.md, "How each claim is broken"), copied
 /// over the service as `/run/systemd/system/<unit>.d/atomos-broken.conf`
-/// while the claim is asked: [`ENDED_AFTER_DROP_IN`].
+/// while the claim is asked: [`ended_after_drop_in`].
 pub const ENDED_AFTER: &str = "/usr/lib/atomos/ended-after.conf";
 
-/// What it says: each run of the service ends three seconds after it
-/// starts (`RuntimeMaxSec=`, its result `timeout`), which the service's
-/// `Restart=on-failure` starts again and its manager counts
-/// (systemd.service(5)); a program slow to stop is killed a second after
-/// it is told to (`TimeoutStopSec=`), so that the first restart comes
-/// within the breaking run's patience whatever the program does.
-pub const ENDED_AFTER_DROP_IN: &str = "# A service whose runs atomos-testd ends while a claim \
-                                       that it is steady is broken\n\
-                                       # (docs/boot/testd.md): its manager starts it again \
-                                       after each end, and counts it.\n\
-                                       [Service]\n\
-                                       RuntimeMaxSec=3s\n\
-                                       TimeoutStopSec=1s\n";
+/// What [`ENDED_AFTER`] says, as the unit builder renders it: each run of
+/// the service ends three seconds after it starts (`RuntimeMaxSec=`, its
+/// result `timeout`), which the service's `Restart=on-failure` starts again
+/// and its manager counts (systemd.service(5)); a program slow to stop is
+/// killed a second after it is told to (`TimeoutStopSec=`), so that the
+/// first restart comes within the breaking run's patience whatever the
+/// program does.
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the builder refuses it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test image's layer is the one place that has the unit module render the \
+              drop-in the claims' daemon ends a service's runs by (ci/owners.tsv, roadmap \
+              M3.259)"
+)]
+pub fn ended_after_drop_in() -> Result<String, crate::Error> {
+    Ok(tested::ended_after(3, 1)?)
+}
 
 /// The daemon's unit, by its name.
-const TESTD_UNIT_NAME: &str = "atomos-testd.service";
-
-/// And where it is laid.
-const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
+const TESTD_UNIT: &str = "atomos-testd.service";
 
 /// The port a machine under test hands its journal out on as it is
 /// written, where its harness gives it one (docs/boot/testd.md, "Its
@@ -151,12 +232,12 @@ const JOURNAL_FORWARDED: &str = "/etc/systemd/journald.conf.d/50-atomos-test-jou
 const JOURNAL_LISTENED: &str = "/run/atomos-test-journal.socket";
 
 /// The socket unit that listens at [`JOURNAL_LISTENED`] where the machine
-/// has the port: [`atomos_test_world::JOURNAL_HANDED`]'s file.
-const JOURNAL_SOCKET_UNIT: &str = "/etc/systemd/system/atomos-test-journal.socket";
+/// has the port, by its name: [`atomos_test_world::JOURNAL_HANDED`].
+const JOURNAL_SOCKET_UNIT: &str = atomos_test_world::JOURNAL_HANDED;
 
 /// The unit an instance of which copies journald's connection onto
-/// [`JOURNAL_DEVICE`].
-const JOURNAL_COPIER: &str = "/etc/systemd/system/atomos-test-journal@.service";
+/// [`JOURNAL_DEVICE`], by its name.
+const JOURNAL_COPIER: &str = "atomos-test-journal@.service";
 
 /// The rule that starts [`JOURNAL_SOCKET_UNIT`] as the port appears, and
 /// only where it does: udev's word to systemd, `SYSTEMD_WANTS`, on the
@@ -170,45 +251,14 @@ const JOURNAL_RULE: &str = "/etc/udev/rules.d/90-atomos-test-journal.rules";
 /// and the hand-over of the journal runs until the stop's end.
 const SLICES: [&str; 2] = ["atomos.slice", TEST_SLICE];
 
-/// How a unit of the test's laid without systemd's default dependencies
-/// meets a stop of the machine, which those dependencies would have
-/// ordered for it.
-#[derive(Clone, Copy)]
-enum AtTheStop {
-    /// Stopped as the machine stops, and a start of it still queued then
-    /// given up: a unit that runs on, or one started late, would otherwise
-    /// run inside the stop -- on the console, or as a start the stop's
-    /// judge refuses (natpools' shutdown test on 3147001b3c3, Setup's
-    /// stand-in started by a job queued before the stop).
-    GivesWay,
-    /// Lives through the stop, for the reason said beside it in the unit.
-    LivesThrough(&'static str),
-}
-
-/// The lines that lay a unit of the test's without systemd's default
-/// dependencies -- the one place they are written --, with how it meets a
-/// stop of the machine (`at_the_stop`): given way to by `Conflicts=` and
-/// `Before=shutdown.target`, or the reason it lives through it said in a
-/// comment.
-fn without_default_dependencies(at_the_stop: AtTheStop) -> String {
-    match at_the_stop {
-        AtTheStop::GivesWay => {
-            "DefaultDependencies=no\nConflicts=shutdown.target\nBefore=shutdown.target\n".to_owned()
-        }
-        AtTheStop::LivesThrough(why) => {
-            format!("# Lives through the stop: {why}\nDefaultDependencies=no\n")
-        }
-    }
-}
-
 /// What a test's slice lives through the stop for ([`SLICES`]).
-const SLICE_LIVES: AtTheStop = AtTheStop::LivesThrough(
+const SLICE_LIVES: AtTheStop<'static> = AtTheStop::LivesThrough(
     "the journal's hand-over in the test's slice runs until the stop's last unit has ended",
 );
 
 /// What the journal's socket and its copier live through the stop for
 /// ([`journal_socket`], [`journal_copier`]).
-const HAND_OVER_LIVES: AtTheStop = AtTheStop::LivesThrough(
+const HAND_OVER_LIVES: AtTheStop<'static> = AtTheStop::LivesThrough(
     "journald hands the harness every entry until the stop's last unit has ended",
 );
 
@@ -224,23 +274,23 @@ const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
 /// image ships is the same file whether it is tested or not (Q-184).
 /// Written wherever the world serves a clock: every machine keeps its clock
 /// with the time service, one that serves time to its networks too.
-const TIME_TRUSTS: &str = "/etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf";
+const TIME_TRUSTS: &str = "atomos-time.service";
 
 /// Where `atomos-dyndns`, asking the world's provider of its domain over
 /// TLS -- dyndns2's update and `address_from` over HTTPS, an RFC 2136
 /// update over DNS over TLS -- is told the authority that provider is
 /// certified by: a drop-in of the test's over its unit (Q-135, Q-169).
-const DYNDNS_TRUSTS: &str = "/etc/systemd/system/atomos-dyndns.service.d/95-atomos-test-world.conf";
+const DYNDNS_TRUSTS: &str = "atomos-dyndns.service";
 
 /// Where the daemon, whose claims ask the pages the project's tests name
 /// over HTTPS, is told the authority the world that serves them in a test
 /// is certified by (M1.7): a drop-in of the test's over its unit.
-const TESTD_TRUSTS: &str = "/etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf";
+const TESTD_TRUSTS: &str = TESTD_UNIT;
 
 /// Where `atomos-feeds`, fetching the DNS threat feeds over HTTPS from
 /// the world that serves them in a test, is told the authority that world
 /// is certified by (decision 0089): a drop-in of the test's over its unit.
-const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atomos-test-world.conf";
+const THREATS_TRUSTS: &str = "atomos-feeds.service";
 
 /// Where `atomos-node`, shipping the journal to the receiver a test stands
 /// at the address the project names (roadmap M7.5), is told the authority
@@ -248,13 +298,15 @@ const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atom
 /// drop-in of the test's over its unit, so that a receiver the world
 /// certified is one the shipper's store would take -- and which it refuses,
 /// taking the receiver by the project's root alone (decision 0122, item 7).
-const TELEMETRY_TRUSTS: &str =
-    "/etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf";
+const TELEMETRY_TRUSTS: &str = "atomos-node-journal.service";
 
 /// The same for `atomos-node ship-metrics`, where the machine ships its
 /// metrics to the same receiver (roadmap M7.2): the same view of it.
-const METRICS_TRUSTS: &str =
-    "/etc/systemd/system/atomos-node-metrics.service.d/95-atomos-test-world.conf";
+const METRICS_TRUSTS: &str = "atomos-node-metrics.service";
+
+/// The drop-in, without `.conf`, by which the test tells a unit of the
+/// image's what it is to trust of the world.
+const WORLD_DROP_IN: &str = "95-atomos-test-world";
 
 /// Where a test stands the receiver a machine ships its journal to: on the
 /// host, which a guest on QEMU's user network reaches at this address.
@@ -274,7 +326,7 @@ const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
 /// Where that resolver, asking the world's resolvers over TLS (RFC 7858),
 /// is told the authority the world certifies them by: a drop-in of the
 /// test's over its unit.
-const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-test-world.conf";
+const RESOLVER_TRUSTS: &str = "unbound.service";
 
 /// Where the test's layer lists the access points the daemon stands for, a
 /// line each: the network, the name it broadcasts, the passphrase and the
@@ -284,14 +336,14 @@ const TEST_RADIOS: &str = "/usr/lib/atomos/test-radios";
 
 /// The unit that stands the access points up before NetworkManager looks
 /// for them.
-const RADIOS_UNIT: &str = "/etc/systemd/system/atomos-test-radios.service";
+const RADIOS_UNIT: &str = "atomos-test-radios.service";
 
-/// Where the test's stand-in for atomos Setup goes, in the test's layer.
-const SETUP_UNIT: &str = "/etc/systemd/system/atomos-test-setup.service";
+/// The test's stand-in for atomos Setup's unit, in the test's layer.
+const SETUP_UNIT: &str = "atomos-test-setup.service";
 
-/// Where the test's stand-in for atomos Setup's definition of atomos's NV
-/// indices goes, in the test's layer.
-const PROVISIONING_UNIT: &str = "/etc/systemd/system/atomos-test-setup-nv.service";
+/// The test's stand-in for atomos Setup's definition of atomos's NV
+/// indices's unit, in the test's layer.
+const PROVISIONING_UNIT: &str = "atomos-test-setup-nv.service";
 
 /// One entry of the test's layer: the fitting that lays it, its path in
 /// the archive, its mode and what it is. Shown for debugging without a
@@ -347,8 +399,9 @@ fn journal_on_the_console() -> (&'static str, Content) {
 /// # Errors
 ///
 /// [`crate::Error::World`] where OpenSSL could not make the world's
-/// authority, and [`crate::Error::Device`] where it could not make a
-/// device's key.
+/// authority, [`crate::Error::Device`] where it could not make a device's
+/// key, and [`crate::Error::Unit`] where the unit builder refuses a unit or
+/// a drop-in of the test's.
 pub fn entries(
     fitting: &TestFitting<'_>,
     said: Testable<'_>,
@@ -365,8 +418,10 @@ pub fn entries(
     };
     let (forwarding, forwarded) = journal_on_the_console();
     lay(Fitting::JournalOnTheConsole, forwarding, 0o644, forwarded);
-    let harness_line = journal_told_the_harness_line(line);
-    for (path, mode, content) in daemon(fitting.daemon, said).into_iter().chain(harness_line) {
+    for (path, mode, content) in daemon(fitting.daemon, said)?
+        .into_iter()
+        .chain(journal_told_the_harness_line(line))
+    {
         lay(Fitting::Daemon, &path, mode, content);
     }
     for profile in the_tests_profiles(said.world)? {
@@ -385,10 +440,10 @@ pub fn entries(
             Content::File(content.into_bytes()),
         );
     }
-    for (of, path, content) in told(fitting) {
+    for (of, path, content) in told(fitting)? {
         lay(of, &path, 0o644, Content::File(content));
     }
-    if let Some((path, content)) = vault_opened_late(said.claims) {
+    if let Some((path, content)) = vault_opened_late(said.claims)? {
         lay(
             Fitting::VaultOpenedLate,
             &path,
@@ -416,10 +471,10 @@ pub fn entries(
             Content::File(signers.as_bytes().to_vec()),
         );
     }
-    for (path, mode, content) in radios(fitting.aired) {
+    for (path, mode, content) in radios(fitting.aired)? {
         lay(Fitting::Radios, &path, mode, content);
     }
-    for (path, mode, content) in standing_in_for_setup(fitting) {
+    for (path, mode, content) in standing_in_for_setup(fitting)? {
         lay(Fitting::SetupStandIn, &path, mode, content);
     }
     // The session road: the one unit the compositor tells what the session
@@ -449,7 +504,7 @@ pub fn entries(
     // In a coverage run, each service measured told where its runtime
     // writes what of its code ran (decision 0277 §9).
     for service in &fitting.measured {
-        let (path, text) = measured_drop_in(service);
+        let (path, text) = measured_drop_in(service)?;
         lay(
             Fitting::Measured,
             &path,
@@ -474,7 +529,7 @@ pub fn entries(
 /// daemon's unit runs in, by its group.
 fn road(observer: Observer) -> Option<(&'static str, Content)> {
     (observer == Observer::Agent).then(|| {
-        let marker = atomos_image_names::road(TEST_SLICE, TESTD_UNIT_NAME);
+        let marker = atomos_image_names::road(TEST_SLICE, TESTD_UNIT);
         (atomos_image_names::ROAD, Content::File(marker.into_bytes()))
     })
 }
@@ -514,19 +569,26 @@ fn parts_said(laid: &[Entry]) -> Entry {
 /// reads it, and which runtime runs a service is the machine's to say
 /// ([`atomos_test_world::coverage`]). No line of atomos's is handed to an
 /// interpreter (CONTRIBUTING §3, "Nothing makeshift ships").
-#[must_use]
-pub fn measured_drop_in(service: &str) -> (String, String) {
-    let state = atomos_test_world::coverage::STATE;
-    (
-        format!("/etc/systemd/system/{service}.service.d/96-atomos-coverage.conf"),
-        format!(
-            "# Written by atomos for a coverage run: where the service's runtime writes\n\
-             # what of its code ran, which the test's daemon reads once it stopped it.\n\
-             [Service]\n\
-             StateDirectory={state}/{service}\n\
-             Environment=NODE_V8_COVERAGE={}\n",
-            atomos_test_world::coverage::directory(service)
-        ),
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses the drop-in: a
+/// service's name that is no unit's.
+pub fn measured_drop_in(service: &str) -> Result<(String, String), crate::Error> {
+    let state = format!("{}/{service}", atomos_test_world::coverage::STATE);
+    let directory = atomos_test_world::coverage::directory(service);
+    test_drop_in(
+        &format!("{service}.service"),
+        "96-atomos-coverage",
+        &[
+            "where the service's runtime writes what of its code ran, which the test's daemon \
+           reads once it stopped it (a coverage run)",
+        ],
+        &[Told::Measured {
+            state: &state,
+            variable: "NODE_V8_COVERAGE",
+            value: &directory,
+        }],
     )
 }
 
@@ -535,49 +597,30 @@ pub fn measured_drop_in(service: &str) -> (String, String) {
 /// console does (D-20261226-1715): nothing hangs the line up or flushes
 /// what it has not yet sent. And the hand-over of the journal to the
 /// harness on its port ([`journal_handed_over`]).
-fn daemon(program: &[u8], said: Testable<'_>) -> Vec<(String, u32, Content)> {
-    let unit = format!(
-        "[Unit]\n\
-         Description=Answer the claims this image was built from\n\
-         Documentation=file:///usr/share/doc/atomos/testd.md\n\
-         After=multi-user.target\n\
-         \n\
-         [Service]\n\
-         Type=oneshot\n\
-         # Stopped by an ordered stop -- a reboot a test asks for, a power\n\
-         # off -- it ends by SIGTERM, which a oneshot counts as a failure\n\
-         # unless told: an ordered stop is no failure. And it does not remain\n\
-         # active after its end, so that systemd says every end on the\n\
-         # console -- \"Deactivated successfully\" for this one -- and the\n\
-         # harness tells a stop it ordered from a SIGTERM nobody did.\n\
-         SuccessExitStatus=SIGTERM\n\
-         # Apart from every unit of the machine's, as the test's own: what a\n\
-         # claim about the machine's processes passes over.\n\
-         Slice={TEST_SLICE}\n\
-         # Out of the out-of-memory killer's reach: the daemon that breaks\n\
-         # what bounds the machine's memory lives through the break and says\n\
-         # what it saw (the flagship's breaking run of 2026-12-27, whose\n\
-         # attack the killer answered by taking the daemon). Everything it\n\
-         # starts runs at any process's weight again (its `weighed`).\n\
-         OOMScoreAdjust=-1000\n\
-         # On the console as well as in the journal -- journald's console,\n\
-         # the harness's serial line -- for whoever reads the machine; its\n\
-         # judge reads what it says from its transcript, a port of its own\n\
-         # (docs/boot/testd.md, \"Its transcript\").\n\
-         StandardOutput=journal+console\n\
-         StandardError=journal+console\n\
-         # By its stream (decision 0256): its program ends by itself.\n\
-         UnsetEnvironment={STREAM}\n\
-         # Every line it says reaches the harness: no rate of the journal's\n\
-         # drops a line of a long answer, a service's coverage.\n\
-         LogRateLimitIntervalSec=0\n\
-         ExecStart={DAEMON} verify {CLAIMS}\n\
-         {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
-         against them\n\
-         \n\
-         [Install]\n\
-         WantedBy=multi-user.target\n"
-    );
+///
+/// The daemon's unit serves: its start ends once the program runs
+/// (`Type=exec`), and nothing waits for it to be ready -- no unit is
+/// ordered after it, and `multi-user.target` wants it alone. A oneshot's
+/// start job would stay under way for the machine's whole life, and keep
+/// systemd's timer of the jobs in progress waking PID 1 twice a second,
+/// the machine "starting" until it stops (roadmap M0.466; speed-r14-3).
+/// Stopped by an ordered stop -- a reboot a test asks for, a power off --
+/// it ends by `SIGTERM`, which systemd counts as a clean end of every type
+/// but a oneshot (systemd.service(5), `SuccessExitStatus=`); and it does
+/// not remain active after its end, so that systemd says every end on the
+/// console -- "Deactivated successfully" -- and the harness tells a stop it
+/// ordered from a `SIGTERM` nobody did. Apart from every unit of the
+/// machine's, in the test's slice, as the test's own: what a claim about
+/// the machine's processes passes over. On the console as well as in the
+/// journal -- journald's console, the harness's serial line -- for whoever
+/// reads the machine; its judge reads what it says from its transcript, a
+/// port of its own (docs/boot/testd.md, "Its transcript"). Everything it
+/// starts runs at any process's weight again (its `weighed`).
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses a unit.
+fn daemon(program: &[u8], said: Testable<'_>) -> Result<Vec<(String, u32, Content)>, crate::Error> {
     let file =
         |path: &str, mode, bytes: &[u8]| (path.to_owned(), mode, Content::File(bytes.to_vec()));
     let mut out = vec![
@@ -586,17 +629,32 @@ fn daemon(program: &[u8], said: Testable<'_>) -> Vec<(String, u32, Content)> {
         file(NETWORKS, 0o644, said.networks.as_bytes()),
         file(WORLD, 0o644, said.world.as_bytes()),
         file(BREAKERS, 0o644, said.breakers.as_bytes()),
-        file(HELD_STOPPED, 0o644, HELD_STOPPED_DROP_IN.as_bytes()),
-        file(ENDED_AFTER, 0o644, ENDED_AFTER_DROP_IN.as_bytes()),
-        file(TESTD_UNIT, 0o644, unit.as_bytes()),
-        (
-            "/etc/systemd/system/multi-user.target.wants/atomos-testd.service".to_owned(),
-            0o777,
-            Content::Symlink(TESTD_UNIT.to_owned()),
-        ),
+        file(HELD_STOPPED, 0o644, held_stopped_drop_in()?.as_bytes()),
+        file(ENDED_AFTER, 0o644, ended_after_drop_in()?.as_bytes()),
     ];
-    out.extend(journal_handed_over());
-    out
+    let units = test_unit(&TestUnit {
+        tester: Tester::Claims,
+        name: TESTD_UNIT,
+        description: "Answer the claims this image was built from",
+        kind: Kind::Exec,
+        slice: TEST_SLICE,
+        early: None,
+        wants: &[],
+        after: &["multi-user.target"],
+        before: &[],
+        bound_to: &[],
+        conditions: &[],
+        restarts: false,
+        credentials: &[],
+        start: &[Word::Said(DAEMON), Word::Said("verify"), Word::Said(CLAIMS)],
+        called: None,
+        connection: false,
+        output: None,
+        wanted_by: Some("multi-user.target"),
+    })?;
+    out.extend(units.into_iter().map(laid));
+    out.extend(journal_handed_over()?);
+    Ok(out)
 }
 
 /// The hand-over of the journal to the harness on its port
@@ -612,7 +670,11 @@ fn daemon(program: &[u8], said: Testable<'_>) -> Vec<(String, u32, Content)> {
 /// machine whole, its unmounts included, as it takes a start in which the
 /// journal never reaches its file system. The test's slice and the one
 /// above it are laid without their default dependencies ([`SLICES`]).
-fn journal_handed_over() -> Vec<(String, u32, Content)> {
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses a unit.
+fn journal_handed_over() -> Result<Vec<(String, u32, Content)>, crate::Error> {
     let file =
         |path: &str, text: String| (path.to_owned(), 0o644, Content::File(text.into_bytes()));
     let mut out = vec![
@@ -625,115 +687,97 @@ fn journal_handed_over() -> Vec<(String, u32, Content)> {
                  ForwardToSocket={JOURNAL_LISTENED}\n"
             ),
         ),
-        file(JOURNAL_SOCKET_UNIT, journal_socket()),
-        file(JOURNAL_COPIER, journal_copier()),
-        file(JOURNAL_RULE, journal_rule()),
+        laid(journal_socket()?),
     ];
+    out.extend(journal_copier()?.into_iter().map(laid));
+    out.push(file(JOURNAL_RULE, journal_rule()));
     for slice in SLICES {
-        out.push(file(
-            &format!("/etc/systemd/system/{slice}"),
-            format!(
-                "# Written by atomos for a test: a slice of the test's, which the stop of\n\
-                 # the machine leaves to its end, so that the journal's hand-over in it\n\
-                 # runs until the stop's last unit has ended. Every unit in it that\n\
-                 # keeps systemd's default dependencies is stopped by its own.\n\
-                 [Unit]\n\
-                 {}",
-                without_default_dependencies(SLICE_LIVES)
-            ),
-        ));
+        out.push(laid(test_slice(
+            slice,
+            &[
+                "A slice of the test's, which the stop of the machine leaves to its end, so \
+                 that the journal's hand-over in it runs until the stop's last unit has ended. \
+                 Every unit in it that keeps systemd's default dependencies is stopped by its \
+                 own.",
+            ],
+            SLICE_LIVES,
+        )?));
     }
-    out
+    Ok(out)
 }
 
 /// The name of the device unit of the journal's port, as systemd escapes
 /// [`JOURNAL_DEVICE`].
 const JOURNAL_DEVICE_UNIT: &str = "dev-virtio\\x2dports-de.ts13.atomos.journal.device";
 
-/// [`JOURNAL_SOCKET_UNIT`]'s text: the socket journald hands its entries
-/// to, root's alone, bound to the port's device -- there only where the
-/// port is, so that journald, which forwards an entry only where it can
-/// connect and never waits for it, hands nothing out where nothing takes
-/// it. Without systemd's default dependencies: a stop of the machine leaves
-/// it listening. One connection at a time, journald's.
-fn journal_socket() -> String {
-    format!(
-        "[Unit]\n\
-         Description=Take the journal journald hands the test's harness\n\
-         Documentation=file:///usr/share/doc/atomos/testd.md\n\
-         {lives}\
-         BindsTo={JOURNAL_DEVICE_UNIT}\n\
-         After={JOURNAL_DEVICE_UNIT}\n\
-         \n\
-         [Socket]\n\
-         ListenStream={JOURNAL_LISTENED}\n\
-         SocketMode=0600\n\
-         Accept=yes\n\
-         MaxConnections=1\n",
-        lives = without_default_dependencies(HAND_OVER_LIVES)
-    )
+/// [`JOURNAL_SOCKET_UNIT`]: the socket journald hands its entries to,
+/// root's alone, bound to the port's device -- there only where the port
+/// is, so that journald, which forwards an entry only where it can connect
+/// and never waits for it, hands nothing out where nothing takes it.
+/// Without systemd's default dependencies: a stop of the machine leaves it
+/// listening. One connection at a time, journald's.
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses it.
+fn journal_socket() -> Result<tested::Laid, crate::Error> {
+    test_socket(&TestSocket {
+        name: JOURNAL_SOCKET_UNIT,
+        description: "Take the journal journald hands the test's harness",
+        early: Some(HAND_OVER_LIVES),
+        bound_to: &[JOURNAL_DEVICE_UNIT],
+        listens: JOURNAL_LISTENED,
+    })
 }
 
-/// [`JOURNAL_COPIER`]'s text: an instance for journald's connection, which
-/// is its standard input, copies it onto the port, its standard output,
-/// which the service manager opens for it -- byte for byte, by `cat`.
-/// Without systemd's default dependencies, in the test's slice
-/// ([`TEST_SLICE`]), which a shipped image never carries: a stop of the
-/// machine leaves it to the stop's end, as it leaves journald; and as root,
-/// named `@atomos-test-journal`, which systemd-shutdown spares as it ends
-/// every process left at the machine's last moment (systemd's "Storage
-/// Daemons for the Root File System", argv[0] beginning with `@`): it
-/// copies on while journald, which drains what it was given before it
-/// ends, writes, until journald closes the connection or the machine ends
-/// -- killed with the rest, it lost the stop's last entries. Out of the out-of-memory killer's reach, as the
-/// daemon is: journald waits for a connection it writes to. Without
-/// capabilities or a network, in a PID namespace of its own (§12b) --
-/// stopped, should anything stop it, by `SIGKILL`, the one signal that
-/// reaches it there --, under
-/// §12's baseline whole
-/// ([`atomos_program_manifest::BASELINE`], the coordinator's ruling of
-/// 2026-12-27, coretech-r15 Q4), its `/tmp` a file system of its own that
-/// no mount is waited for to give (`PrivateTmp=disconnected`, the
-/// baseline's): the one device it is granted is the port it writes to.
-fn journal_copier() -> String {
-    use std::fmt::Write as _;
-
-    let baseline = atomos_program_manifest::BASELINE.iter().fold(
-        String::new(),
-        |mut baseline, (directive, value)| {
-            let _ = writeln!(baseline, "{directive}={value}");
-            baseline
-        },
-    );
-    format!(
-        "[Unit]\n\
-         Description=Hand the journal to the test's harness as journald takes it\n\
-         Documentation=file:///usr/share/doc/atomos/testd.md\n\
-         {lives}\
-         \n\
-         [Service]\n\
-         Slice={TEST_SLICE}\n\
-         # Root's, so that the machine's last moment leaves it to journald's\n\
-         # end: systemd-shutdown spares a process of root's whose name begins\n\
-         # with @. Without capabilities, in a PID namespace of its own, so\n\
-         # stopped by the one signal that reaches it there.\n\
-         PrivatePIDs=yes\n\
-         KillSignal=SIGKILL\n\
-         {baseline}\
-         DeviceAllow={JOURNAL_DEVICE} w\n\
-         CapabilityBoundingSet=\n\
-         PrivateNetwork=yes\n\
-         RestrictAddressFamilies=AF_UNIX\n\
-         OOMScoreAdjust=-1000\n\
-         StandardInput=socket\n\
-         StandardOutput=file:{JOURNAL_DEVICE}\n\
-         # To the kernel's log, never the console: it lives through the\n\
-         # stop, and a unit that holds the console keeps systemd's job\n\
-         # lines off it to the end (fe40f2065f2; natpools on 7b51f0c9407).\n\
-         StandardError=kmsg\n\
-         ExecStart=@/usr/bin/cat @atomos-test-journal\n",
-        lives = without_default_dependencies(HAND_OVER_LIVES)
-    )
+/// [`JOURNAL_COPIER`]: an instance for journald's connection, which is its
+/// standard input, copies it onto the port, its standard output, which the
+/// service manager opens for it -- byte for byte, by `cat`. Without
+/// systemd's default dependencies, in the test's slice ([`TEST_SLICE`]),
+/// which a shipped image never carries: a stop of the machine leaves it to
+/// the stop's end, as it leaves journald; and as root, named
+/// `@atomos-test-journal`, which systemd-shutdown spares as it ends every
+/// process left at the machine's last moment (systemd's "Storage Daemons
+/// for the Root File System", argv[0] beginning with `@`): it copies on
+/// while journald, which drains what it was given before it ends, writes,
+/// until journald closes the connection or the machine ends -- killed with
+/// the rest, it lost the stop's last entries. Out of the out-of-memory
+/// killer's reach, as the daemon is: journald waits for a connection it
+/// writes to. What it says of itself goes to the kernel's log, never the
+/// console: it lives through the stop, and a unit that holds the console
+/// keeps systemd's job lines off it to the end (fe40f2065f2; natpools on
+/// 7b51f0c9407). Without capabilities or a network, in a PID namespace of
+/// its own (§12b) -- stopped, should anything stop it, by `SIGKILL`, the
+/// one signal that reaches it there --, under §12's baseline whole
+/// ([`Tester::JournalHandOver`], the coordinator's ruling of 2026-12-27,
+/// coretech-r15 Q4), its `/tmp` a file system of its own that no mount is
+/// waited for to give (`PrivateTmp=disconnected`, the baseline's): the one
+/// device it is granted is the port it writes to.
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses it.
+fn journal_copier() -> Result<Vec<tested::Laid>, crate::Error> {
+    test_unit(&TestUnit {
+        tester: Tester::JournalHandOver,
+        name: JOURNAL_COPIER,
+        description: "Hand the journal to the test's harness as journald takes it",
+        kind: Kind::Simple,
+        slice: TEST_SLICE,
+        early: Some(HAND_OVER_LIVES),
+        wants: &[],
+        after: &[],
+        before: &[],
+        bound_to: &[],
+        conditions: &[],
+        restarts: false,
+        credentials: &[],
+        start: &[Word::Said("/usr/bin/cat")],
+        called: Some("@atomos-test-journal"),
+        connection: true,
+        output: Some(JOURNAL_DEVICE),
+        wanted_by: None,
+    })
 }
 
 /// [`JOURNAL_RULE`]'s text.
@@ -780,7 +824,8 @@ fn journal_rule() -> String {
 /// # Errors
 ///
 /// [`crate::Error::World`] where OpenSSL could not make the world's
-/// authority.
+/// authority; [`crate::Error::Unit`] where the unit builder refuses a
+/// drop-in.
 pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::Error> {
     let authority = atomos_engine::world::authority()?;
     let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
@@ -802,17 +847,21 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
     let mut out = vec![(RESOLVER.to_owned(), resolver)];
     let keeps = read.keeper.is_some();
     let directory = CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem");
-    let trusting = |what: &str| {
-        format!(
-            "# Written by atomos for a test: the authority {what} is certified by.\n\
-             [Service]\nEnvironment=SSL_CERT_DIR=/etc/ssl/certs:{directory}\n"
-        )
+    // A drop-in over `unit` that tells it the authority `what` is
+    // certified by, and `told` besides: its path and its text.
+    let trusting = |unit: &str, what: &str, told: &[Told<'_>]| {
+        let because = format!("the authority {what} is certified by");
+        let trusts: Vec<Told<'_>> = std::iter::once(Told::Trusts(directory))
+            .chain(told.iter().copied())
+            .collect();
+        test_drop_in(unit, WORLD_DROP_IN, &[&because], &trusts)
     };
     if keeps {
-        out.push((
-            DYNDNS_TRUSTS.to_owned(),
-            trusting("the world's provider of the domain"),
-        ));
+        out.push(trusting(
+            DYNDNS_TRUSTS,
+            "the world's provider of the domain",
+            &[],
+        )?);
     }
     let asked: Vec<&str> = [
         (!read.pages.is_empty()).then_some("the world that serves the pages the claims ask"),
@@ -822,36 +871,36 @@ pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::E
     .flatten()
     .collect();
     if !asked.is_empty() {
-        out.push((TESTD_TRUSTS.to_owned(), trusting(&asked.join(", and "))));
+        out.push(trusting(TESTD_TRUSTS, &asked.join(", and "), &[])?);
     }
     if !read.feeds.is_empty() {
-        out.push((
-            THREATS_TRUSTS.to_owned(),
-            trusting("the world that serves the DNS threat feeds"),
-        ));
+        out.push(trusting(
+            THREATS_TRUSTS,
+            "the world that serves the DNS threat feeds",
+            &[],
+        )?);
     }
     let clocked = !read.clocks.is_empty();
     if clocked {
-        out.push((TIME_TRUSTS.to_owned(), trusting("the world's clock")));
+        out.push(trusting(TIME_TRUSTS, "the world's clock", &[])?);
     }
     if over_tls {
-        out.push((
-            RESOLVER_TRUSTS.to_owned(),
-            trusting("each resolver of the world's it asks over TLS"),
-        ));
+        out.push(trusting(
+            RESOLVER_TRUSTS,
+            "each resolver of the world's it asks over TLS",
+            &[],
+        )?);
     }
     let ships = read.telemetry.is_some();
     if let Some(to) = &read.telemetry {
         let shippers =
             std::iter::once(TELEMETRY_TRUSTS).chain(read.metered.then_some(METRICS_TRUSTS));
-        for drop_in in shippers {
-            out.push((
-                drop_in.to_owned(),
-                format!(
-                    "{}BindReadOnlyPaths={TELEMETRY_HOSTS}:/etc/hosts\n",
-                    trusting("a receiver the shipper refuses")
-                ),
-            ));
+        for shipper in shippers {
+            out.push(trusting(
+                shipper,
+                "a receiver the shipper refuses",
+                &[Told::Resolves(TELEMETRY_HOSTS)],
+            )?);
         }
         out.push((
             TELEMETRY_HOSTS.to_owned(),
@@ -915,7 +964,7 @@ fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, crate::
 /// the long run's periods (Q-266) in the keyring's, written by the
 /// keyring's own writer -- nothing else says them -- and the updater's
 /// words on the console ([`updates_said`]), each where its fitting asks.
-fn told(fitting: &TestFitting<'_>) -> Vec<(Fitting, String, Vec<u8>)> {
+fn told(fitting: &TestFitting<'_>) -> Result<Vec<(Fitting, String, Vec<u8>)>, crate::Error> {
     let mut told = Vec::new();
     if fitting.short_periods {
         let keyring = atomos_keyring::configuration::Configuration {
@@ -928,38 +977,33 @@ fn told(fitting: &TestFitting<'_>) -> Vec<(Fitting, String, Vec<u8>)> {
         ));
     }
     if fitting.updates_said {
-        for path in updates_said() {
-            told.push((
-                Fitting::UpdatesSaid,
-                path,
-                b"# Written by atomos for a test: what the updater says, on the console too.\n\
-                  [Service]\nStandardError=journal+console\n"
-                    .to_vec(),
-            ));
+        for (path, text) in updates_said()? {
+            told.push((Fitting::UpdatesSaid, path, text.into_bytes()));
         }
     }
-    told
+    Ok(told)
 }
 
 /// Where each slot's writer of a machine an administrator pushes versions
 /// to is told to say what it does on the console as well, which the
 /// harness reads: a serial line it cannot log in on.
-fn updates_said() -> Vec<String> {
+fn updates_said() -> Result<Vec<(String, String)>, crate::Error> {
     atomos_config::schema::update::SLOTS
         .into_iter()
         .map(|slot| {
-            format!(
-                "/etc/systemd/system/{}.d/95-atomos-test.conf",
-                atomos_config::schema::update::writer(slot)
+            test_drop_in(
+                &atomos_config::schema::update::writer(slot),
+                "95-atomos-test",
+                &["what the updater says, on the console too"],
+                &[Told::SaidOnTheConsole],
             )
         })
         .collect()
 }
 
-/// Where a test holds the keyring back ([`vault_opened_late`]): a drop-in of
-/// the test's over its unit.
-const KEYRING_HELD_BACK: &str =
-    "/etc/systemd/system/atomos-keyring.service.d/95-atomos-test-world.conf";
+/// The unit a test holds back ([`vault_opened_late`]) by a drop-in of the
+/// test's over it: the keyring's.
+const KEYRING_HELD_BACK: &str = atomos_config::schema::vault::KEYRING_UNIT;
 
 /// How long the keyring is held back, in seconds: more than NetworkManager
 /// takes from its start to a `PPPoE` session dialled -- a second and a
@@ -976,22 +1020,24 @@ const HELD_BACK: u32 = 5;
 /// over late -- so that a session dialled before its password is there is
 /// dialled while the vault is shut, and the claim sees the provider refuse
 /// it. The image that ships opens its vault as soon as it can.
-fn vault_opened_late(claims: &str) -> Option<(String, String)> {
+fn vault_opened_late(claims: &str) -> Result<Option<(String, String)>, crate::Error> {
     use atomos_config::expectations::DIALS_WITH_ITS_PASSWORD;
-    claims
+    if !claims
         .lines()
         .any(|claim| claim.starts_with(DIALS_WITH_ITS_PASSWORD))
-        .then(|| {
-            (
-                KEYRING_HELD_BACK.to_owned(),
-                format!(
-                    "# Written by atomos for a test: the vault opened late, so that a PPPoE\n\
-                     # session dialled before its password is there is seen\n\
-                     # ({DIALS_WITH_ITS_PASSWORD}).\n\
-                     [Service]\nExecStartPre=/usr/bin/sleep {HELD_BACK}\n"
-                ),
-            )
-        })
+    {
+        return Ok(None);
+    }
+    let because = format!(
+        "the vault opened late, so that a PPPoE session dialled before its password is there \
+         is seen ({DIALS_WITH_ITS_PASSWORD})"
+    );
+    Ok(Some(test_drop_in(
+        KEYRING_HELD_BACK,
+        WORLD_DROP_IN,
+        &[&because],
+        &[Told::HeldBack(HELD_BACK)],
+    )?))
 }
 
 /// What the test's layer holds for the access points it stands for, by
@@ -999,13 +1045,17 @@ fn vault_opened_late(claims: &str) -> Option<(String, String)> {
 /// network, the machine's named for its networks -- and given the hardware
 /// address each is bound to -- the list the daemon reads, and the unit that
 /// has it stand them up. Nothing where the image joins no WLAN.
-fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses the unit.
+fn radios(aired: &[Aired<'_>]) -> Result<Vec<(String, u32, Content)>, crate::Error> {
     use std::fmt::Write as _;
 
     use atomos_test_world::escape;
 
     if aired.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let file =
         |path: &str, mode, text: String| (path.to_owned(), mode, Content::File(text.into_bytes()));
@@ -1053,43 +1103,47 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
         );
     }
     out.push(file(TEST_RADIOS, 0o600, listed));
-    out.push(file(
-        RADIOS_UNIT,
-        0o644,
-        format!(
-            "[Unit]\n\
-             Description=Stand for the access points of the WLANs this image joins\n\
-             Documentation=file:///usr/share/doc/atomos/testd.md\n\
-             After=systemd-modules-load.service systemd-udevd.service\n\
-             Before=NetworkManager.service wpa_supplicant.service\n\
-             \n\
-             [Service]\n\
-             Type=oneshot\n\
-             RemainAfterExit=yes\n\
-             Slice={TEST_SLICE}\n\
-             StandardOutput=journal+console\n\
-             StandardError=journal+console\n\
-             # By its stream (decision 0256): its program ends by itself.\n\
-             UnsetEnvironment={STREAM}\n\
-             ExecStart={DAEMON} air {TEST_RADIOS}\n\
-             {MACHINE_PIDS}=its access points outlive it and are stopped by their PID\n\
-             \n\
-             [Install]\n\
-             WantedBy=multi-user.target\n"
-        ),
-    ));
-    out.push((
-        "/etc/systemd/system/multi-user.target.wants/atomos-test-radios.service".to_owned(),
-        0o777,
-        Content::Symlink(RADIOS_UNIT.to_owned()),
-    ));
-    out
+    out.extend(
+        test_unit(&TestUnit {
+            tester: Tester::AccessPoints,
+            name: RADIOS_UNIT,
+            description: "Stand for the access points of the WLANs this image joins",
+            kind: Kind::Standing,
+            slice: TEST_SLICE,
+            early: None,
+            wants: &[],
+            after: &["systemd-modules-load.service", "systemd-udevd.service"],
+            before: &["NetworkManager.service", "wpa_supplicant.service"],
+            bound_to: &[],
+            conditions: &[],
+            restarts: false,
+            credentials: &[],
+            start: &[
+                Word::Said(DAEMON),
+                Word::Said("air"),
+                Word::Said(TEST_RADIOS),
+            ],
+            called: None,
+            connection: false,
+            output: None,
+            wanted_by: Some("multi-user.target"),
+        })?
+        .into_iter()
+        .map(laid),
+    );
+    Ok(out)
 }
 
 /// What a test's layer adds to stand in for atomos Setup
 /// ([`TestFitting::setup`], [`TestFitting::provisioning`]): its program,
 /// once, and the units of the installation and of the NV indices asked for.
-fn standing_in_for_setup(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content)> {
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses a unit.
+fn standing_in_for_setup(
+    fitting: &TestFitting<'_>,
+) -> Result<Vec<(String, u32, Content)>, crate::Error> {
     let program = fitting
         .setup
         .map(|(program, _)| program)
@@ -1105,182 +1159,166 @@ fn standing_in_for_setup(fitting: &TestFitting<'_>) -> Vec<(String, u32, Content
         .into_iter()
         .collect();
     if let Some((_, way)) = fitting.setup {
-        out.extend(setup_parts(way));
+        out.extend(setup_stand_in(way)?.into_iter().map(laid));
     }
     if let Some((_, installed)) = fitting.provisioning {
-        out.extend(provisioning_parts(installed));
+        out.extend(provisioning_stand_in(installed)?.into_iter().map(laid));
     }
-    out
+    Ok(out)
 }
 
-/// The stand-in for atomos Setup's installation of the device's key -- its
-/// unit for a vault that opens `way` ([`setup_stand_in`]) and the link that
-/// starts it with `sysinit.target` -- beside its program: what a test's
-/// layer adds for it.
-fn setup_parts(way: atomos_config::schema::vault::Unlock) -> Vec<(String, u32, Content)> {
-    vec![
-        (
-            SETUP_UNIT.to_owned(),
-            0o644,
-            Content::File(setup_stand_in(way).into_bytes()),
-        ),
-        (
-            "/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service".to_owned(),
-            0o777,
-            Content::Symlink(SETUP_UNIT.to_owned()),
-        ),
-    ]
-}
+/// What every unit of the stand-in for atomos Setup starts after: every
+/// unit of systemd's that measures into a PCR or makes the storage key
+/// before `sysinit.target`.
+const AFTER_THE_TPM_S_UNITS: [&str; 5] = [
+    "tpm2.target",
+    "systemd-tpm2-setup-early.service",
+    "systemd-tpm2-setup.service",
+    "systemd-pcrmachine.service",
+    "systemd-pcrfs-root.service",
+];
 
 /// The stand-in for atomos Setup's unit ([`TestFitting::setup`]) for a
-/// vault that opens `way`: where the ESP keeps no seal -- or, where a
-/// passphrase opens the vault, no key wrap -- the first start, its program
-/// installs the device's vault as Setup does, through `atomos-tpm`'s one
-/// way: the vault the image carries opened once with the unlock key it is
-/// handed, the device's own key made, the vault's master key wrapped under
-/// it and the key escrowed to the recovery key the image carries put beside
-/// the seal's place, and last the key sealed under the moment of the next
-/// start, or wrapped under the image's key (D-20261224-0120). Where the TPM
-/// opens the vault the machine starts again, as Setup's installation ends,
-/// since the seal opens in the moment of the next start alone; where a
-/// passphrase opens it, nothing binds the key wrap to a start, and the
+/// vault that opens `way`, and the link that starts it with
+/// `sysinit.target`: where the ESP keeps no seal -- or, where a passphrase
+/// opens the vault, no key wrap -- the first start, its program installs
+/// the device's vault as Setup does, through `atomos-tpm`'s one way: the
+/// vault the image carries opened once with the unlock key it is handed,
+/// the device's own key made, the vault's master key wrapped under it and
+/// the key escrowed to the recovery key the image carries put beside the
+/// seal's place, and last the key sealed under the moment of the next
+/// start, or wrapped under the image's key (D-20261224-0120). Where the
+/// TPM opens the vault the machine starts again, as Setup's installation
+/// ends, since the seal opens in the moment of the next start alone; where
+/// a passphrase opens it, nothing binds the key wrap to a start, and the
 /// start goes on as the machine's first. Everything after it is the
 /// machine's own -- the keyring opening the seal in the moment, or the key
 /// wrap with the passphrase, at every start, none writing anything. Before
 /// the keyring's units, after every unit of systemd's that measures into a
-/// PCR or makes the storage key before `sysinit.target`.
-fn setup_stand_in(way: atomos_config::schema::vault::Unlock) -> String {
+/// PCR or makes the storage key before `sysinit.target`
+/// ([`AFTER_THE_TPM_S_UNITS`]), and after the journal's hand-over listens,
+/// which it wants: the stop it asks for is judged from the journal the
+/// harness is handed. Not left active, so that its success is the end that
+/// starts the machine again where it does; and stopped as the machine stops,
+/// a start of it still queued then given up, so that it never runs inside
+/// the stop (natpools' shutdown test on 3147001b3c3).
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses it.
+fn setup_stand_in(
+    way: atomos_config::schema::vault::Unlock,
+) -> Result<Vec<tested::Laid>, crate::Error> {
     use atomos_config::schema::update::RECOVERY;
     use atomos_config::schema::vault::{
         CARRIED, EARLY_UNIT, KEYRING_UNIT, SEALED, Unlock, WRAPPED,
     };
 
     use crate::fitting::SETUP_CREDENTIAL;
-    let handed = atomos_test_world::JOURNAL_HANDED;
+    let credential = format!("%d/{SETUP_CREDENTIAL}");
     // The TPM's way ends with the seal, sealed under the image's PCR public
     // key for the next start, which it starts; a passphrase's with the key
     // wrap, which needs neither.
-    let (ended, kept, words, again) = match way {
-        Unlock::Tpm => (
-            SEALED,
-            "seal it to the TPM",
-            format!(
-                "tpm ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {CARRIED} {RECOVERY} \
-                     /run/systemd/tpm2-pcr-public-key.pem"
-            ),
-            "# Started again as Setup's installation ends.\nSuccessAction=reboot\n",
-        ),
-        Unlock::Passphrase | Unlock::Hypervisor => (
-            WRAPPED,
-            "wrap it under the image's key",
-            format!(
-                "passphrase ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {CARRIED} {RECOVERY}"
-            ),
-            "",
-        ),
+    let (ended, kept, again) = match way {
+        Unlock::Tpm => (SEALED, "seal it to the TPM", true),
+        Unlock::Passphrase | Unlock::Hypervisor => {
+            (WRAPPED, "wrap it under the image's key", false)
+        }
     };
-    format!(
-        "[Unit]\n\
-         Description=Stand in for atomos Setup: make the device's key and {kept} once\n\
-         {gives_way}\
-         # The stop it asks for is judged from the journal the harness is\n\
-         # handed, so the hand-over listens before it begins.\n\
-         Wants={handed}\n\
-         After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
-         systemd-pcrmachine.service systemd-pcrfs-root.service {handed}\n\
-         Before={KEYRING_UNIT} {EARLY_UNIT} sysinit.target\n\
-         ConditionPathExists=!{ended}\n\
-         {again}\
-         \n\
-         [Service]\n\
-         # Not left active, so that its success is the end that starts the\n\
-         # machine again where it does.\n\
-         Type=oneshot\n\
-         # The test's own, as every unit of the test's is: a shipped image\n\
-         # never carries it.\n\
-         Slice={TEST_SLICE}\n\
-         ImportCredential={SETUP_CREDENTIAL}\n\
-         # Root's, in a PID namespace of its own, as every unit of root's is,\n\
-         # so stopped by the one signal that reaches it there.\n\
-         PrivatePIDs=yes\n\
-         KillSignal=SIGKILL\n\
-         StandardOutput=journal+console\n\
-         StandardError=journal+console\n\
-         ExecStart={SETUP_PROGRAM} {words} {SEALED}\n\
-         \n\
-         [Install]\n\
-         WantedBy=sysinit.target\n",
-        gives_way = without_default_dependencies(AtTheStop::GivesWay)
-    )
-}
-
-/// The stand-in for atomos Setup's definition of atomos's NV indices --
-/// its unit ([`provisioning_stand_in`]) and the link that starts it with
-/// `sysinit.target` -- beside its program, `installed` the count of the
-/// installed version's day.
-fn provisioning_parts(installed: u64) -> Vec<(String, u32, Content)> {
-    vec![
-        (
-            PROVISIONING_UNIT.to_owned(),
-            0o644,
-            Content::File(provisioning_stand_in(installed).into_bytes()),
-        ),
-        (
-            "/etc/systemd/system/sysinit.target.wants/atomos-test-setup-nv.service".to_owned(),
-            0o777,
-            Content::Symlink(PROVISIONING_UNIT.to_owned()),
-        ),
-    ]
+    let mut start = vec![
+        Word::Said(SETUP_PROGRAM),
+        Word::Said(if again { "tpm" } else { "passphrase" }),
+        Word::Expanded(&credential),
+        Word::Said(CARRIED),
+        Word::Said(RECOVERY),
+    ];
+    if again {
+        start.push(Word::Said("/run/systemd/tpm2-pcr-public-key.pem"));
+    }
+    start.push(Word::Said(SEALED));
+    let description = format!("Stand in for atomos Setup: make the device's key and {kept} once");
+    let unless = format!("!{ended}");
+    let handed = atomos_test_world::JOURNAL_HANDED;
+    let after: Vec<&str> = AFTER_THE_TPM_S_UNITS
+        .into_iter()
+        .chain(std::iter::once(handed))
+        .collect();
+    test_unit(&TestUnit {
+        tester: Tester::SetupStandIn,
+        name: SETUP_UNIT,
+        description: &description,
+        kind: Kind::Oneshot,
+        slice: TEST_SLICE,
+        early: Some(AtTheStop::GivesWay),
+        wants: &[(
+            handed,
+            "The stop it asks for is judged from the journal the harness is handed, so the \
+             hand-over listens before it begins.",
+        )],
+        after: &after,
+        before: &[KEYRING_UNIT, EARLY_UNIT, "sysinit.target"],
+        bound_to: &[],
+        conditions: &[("ConditionPathExists", &unless)],
+        restarts: again,
+        credentials: &[SETUP_CREDENTIAL],
+        start: &start,
+        called: None,
+        connection: false,
+        output: None,
+        wanted_by: Some("sysinit.target"),
+    })
 }
 
 /// The stand-in for atomos Setup's definition of atomos's NV indices
-/// ([`TestFitting::provisioning`], decision 0094 as amended 2026-12-26): at
-/// every start, before the minimum is read and the brake's anchor kept,
-/// `atomos-test-setup nv <installed>` defines every index of atomos's as
-/// Setup does at installation -- the minimum counted to `installed`, the
-/// record written under the policy of this start's PCR 7, which a test
-/// machine, enrolling nothing, keeps -- where the TPM holds no index at any
-/// of atomos's handles, and lays nothing on a machine installed already,
-/// whatever a test took away since -- but finishes a lay cut off before its
-/// end, by this unit's `SIGKILL` or refused, every index there and the
-/// record never written. After every unit of
-/// systemd's that measures into a PCR or makes the storage key before
-/// `sysinit.target`, as the seal's stand-in, and before it: the seal's
-/// success starts the machine again (`SuccessAction=reboot`), which would
-/// end a definition still queued, so that Setup's start does both.
-fn provisioning_stand_in(installed: u64) -> String {
+/// ([`TestFitting::provisioning`], decision 0094 as amended 2026-12-26), and
+/// the link that starts it with `sysinit.target`, `installed` the count of
+/// the installed version's day: at every start, before the minimum is read
+/// and the brake's anchor kept, `atomos-test-setup nv <installed>` defines
+/// every index of atomos's as Setup does at installation -- the minimum
+/// counted to `installed`, the record written under the policy of this
+/// start's PCR 7, which a test machine, enrolling nothing, keeps -- where the
+/// TPM holds no index at any of atomos's handles, and lays nothing on a
+/// machine installed already, whatever a test took away since -- but
+/// finishes a lay cut off before its end, by this unit's `SIGKILL` or
+/// refused, every index there and the record never written. After every
+/// unit of systemd's that measures into a PCR or makes the storage key
+/// before `sysinit.target`, as the seal's stand-in, and before it: the
+/// seal's success starts the machine again (`SuccessAction=reboot`), which
+/// would end a definition still queued, so that Setup's start does both.
+/// Stopped as the machine stops, as its slice stopped it once: left active,
+/// it would hold the console, where it says what it defined, and keep
+/// systemd's job lines off it to the stop's end.
+///
+/// # Errors
+///
+/// [`crate::Error::Unit`] where the unit builder refuses it.
+fn provisioning_stand_in(installed: u64) -> Result<Vec<tested::Laid>, crate::Error> {
     use atomos_config::schema::update::{BRAKE_CLOCK, FLOOR};
-    format!(
-        "[Unit]\n\
-         Description=Stand in for atomos Setup: define atomos's NV indices in the TPM\n\
-         # Stopped as the machine stops, as its slice stopped it once: left\n\
-         # active, it would hold the console, where it says what it defined,\n\
-         # and keep systemd's job lines off it to the stop's end.\n\
-         {gives_way}\
-         After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
-         systemd-pcrmachine.service systemd-pcrfs-root.service\n\
-         Before={FLOOR} {BRAKE_CLOCK} {SETUP_STARTED} sysinit.target\n\
-         \n\
-         [Service]\n\
-         Type=oneshot\n\
-         RemainAfterExit=yes\n\
-         # The test's own, as every unit of the test's is: a shipped image\n\
-         # never carries it.\n\
-         Slice={TEST_SLICE}\n\
-         # Root's, in a PID namespace of its own, as every unit of root's is,\n\
-         # so stopped by the one signal that reaches it there.\n\
-         PrivatePIDs=yes\n\
-         KillSignal=SIGKILL\n\
-         StandardOutput=journal+console\n\
-         StandardError=journal+console\n\
-         ExecStart={SETUP_PROGRAM} {SETUP_NV} {installed}\n\
-         \n\
-         [Install]\n\
-         WantedBy=sysinit.target\n",
-        SETUP_NV = atomos_test_world::SETUP_NV,
-        gives_way = without_default_dependencies(AtTheStop::GivesWay),
-        SETUP_STARTED = SETUP_UNIT.trim_start_matches("/etc/systemd/system/"),
-    )
+    let installed = installed.to_string();
+    test_unit(&TestUnit {
+        tester: Tester::IndicesStandIn,
+        name: PROVISIONING_UNIT,
+        description: "Stand in for atomos Setup: define atomos's NV indices in the TPM",
+        kind: Kind::Standing,
+        slice: TEST_SLICE,
+        early: Some(AtTheStop::GivesWay),
+        wants: &[],
+        after: &AFTER_THE_TPM_S_UNITS,
+        before: &[FLOOR, BRAKE_CLOCK, SETUP_UNIT, "sysinit.target"],
+        bound_to: &[],
+        conditions: &[],
+        restarts: false,
+        credentials: &[],
+        start: &[
+            Word::Said(SETUP_PROGRAM),
+            Word::Said(atomos_test_world::SETUP_NV),
+            Word::Said(&installed),
+        ],
+        called: None,
+        connection: false,
+        output: None,
+        wanted_by: Some("sysinit.target"),
+    })
 }
 
 #[cfg(test)]
@@ -1290,20 +1328,45 @@ mod tests {
 
     use super::{
         JOURNAL_COPIER, JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, JOURNAL_SOCKET_UNIT,
-        KEYRING_HELD_BACK, TEST_SLICE, TESTD_UNIT, TESTD_UNIT_NAME, entries, journal_copier,
-        journal_on_the_harness_line, provisioning_stand_in, setup_stand_in, vault_opened_late,
+        TEST_SLICE, TESTD_UNIT, entries, journal_copier, journal_on_the_harness_line,
+        provisioning_stand_in, setup_stand_in, vault_opened_late,
     };
     use crate::fitting::{Fitting, Observer, TestFitting};
+
+    /// The one unit file `laid` holds, beside its links: its path and its
+    /// text.
+    fn the_unit(laid: &[atomos_modules::systemd::tested::Laid]) -> (String, String) {
+        use atomos_modules::systemd::tested::Rendered;
+        let units: Vec<(String, String)> = laid
+            .iter()
+            .filter_map(|(path, rendered)| match rendered {
+                Rendered::Text(text) => Some((path.clone(), text.clone())),
+                Rendered::Link(_) => None,
+            })
+            .collect();
+        assert_eq!(units.len(), 1, "{laid:?}");
+        units.into_iter().next().unwrap_or_default()
+    }
+
+    /// The text of the one unit file `laid` holds, beside its links.
+    fn text(laid: &[atomos_modules::systemd::tested::Laid]) -> String {
+        the_unit(laid).1
+    }
 
     /// Requirement: the unit that copies the journal onto the harness's port
     /// carries §12's baseline whole, each directive once, and is granted the
     /// one device it writes to (the coordinator's ruling of 2026-12-27,
-    /// coretech-r15 Q4). Technique: one case a directive of the baseline.
-    /// Oracle: `atomos_program_manifest::BASELINE`, the baseline every unit
-    /// atomos writes carries.
+    /// coretech-r15 Q4); an instance for journald's connection, started by
+    /// its socket alone, spared at the machine's last moment by its name.
+    /// Technique: one case a directive of the baseline. Oracle:
+    /// `atomos_program_manifest::BASELINE`, the baseline every unit atomos
+    /// writes carries.
     #[test]
     fn the_journal_s_hand_over_carries_the_baseline_and_one_device() {
-        let unit = journal_copier();
+        let laid = journal_copier().expect("rendered");
+        assert_eq!(laid.len(), 1, "started by its socket alone: no link");
+        let (path, unit) = the_unit(&laid);
+        assert_eq!(path, format!("/etc/systemd/system/{JOURNAL_COPIER}"));
         let said = |name: &str| -> Vec<&str> {
             unit.lines()
                 .filter(|line| {
@@ -1319,6 +1382,13 @@ mod tests {
             said("DeviceAllow"),
             [format!("DeviceAllow={JOURNAL_DEVICE} w")]
         );
+        assert_eq!(
+            said("ExecStart"),
+            ["ExecStart=@/usr/bin/cat @atomos-test-journal"]
+        );
+        assert_eq!(said("StandardInput"), ["StandardInput=socket"]);
+        assert_eq!(said("CapabilityBoundingSet"), ["CapabilityBoundingSet="]);
+        assert_eq!(said("DynamicUser"), Vec::<&str>::new());
     }
 
     /// Whether `unit` holds the console through a stop of the machine: laid
@@ -1376,27 +1446,29 @@ mod tests {
                     _ => None,
                 })
                 .collect();
-        units.push(("the journal's hand-over".to_owned(), journal_copier()));
-        units.push((
-            "the NV indices' stand-in".to_owned(),
-            provisioning_stand_in(1),
-        ));
+        let copier = text(&journal_copier().expect("rendered"));
+        let provisioning = text(&provisioning_stand_in(1).expect("rendered"));
+        units.push(("the journal's hand-over".to_owned(), copier.clone()));
+        units.push(("the NV indices' stand-in".to_owned(), provisioning.clone()));
         for way in [
             atomos_config::schema::vault::Unlock::Passphrase,
             atomos_config::schema::vault::Unlock::Tpm,
             atomos_config::schema::vault::Unlock::Hypervisor,
         ] {
-            units.push((format!("Setup's stand-in, {way:?}"), setup_stand_in(way)));
+            units.push((
+                format!("Setup's stand-in, {way:?}"),
+                text(&setup_stand_in(way).expect("rendered")),
+            ));
         }
         for (name, unit) in &units {
             assert!(!holds_the_console_through_the_stop(unit), "{name}:\n{unit}");
         }
         // The breakers: the stand-in left to its slice, and the hand-over
         // on the console, as fe40f2065f2 laid them.
-        let left = provisioning_stand_in(1).replace("Conflicts=shutdown.target\n", "");
+        let left = provisioning.replace("Conflicts=shutdown.target\n", "");
         assert!(holds_the_console_through_the_stop(&left), "{left}");
         let on_the_console =
-            journal_copier().replace("StandardError=kmsg\n", "StandardError=journal+console\n");
+            copier.replace("StandardError=kmsg\n", "StandardError=journal+console\n");
         assert!(
             holds_the_console_through_the_stop(&on_the_console),
             "{on_the_console}"
@@ -1446,14 +1518,17 @@ mod tests {
                 .collect();
         units.push((
             "the NV indices' stand-in".to_owned(),
-            provisioning_stand_in(1),
+            text(&provisioning_stand_in(1).expect("rendered")),
         ));
         for way in [
             atomos_config::schema::vault::Unlock::Passphrase,
             atomos_config::schema::vault::Unlock::Tpm,
             atomos_config::schema::vault::Unlock::Hypervisor,
         ] {
-            units.push((format!("Setup's stand-in, {way:?}"), setup_stand_in(way)));
+            units.push((
+                format!("Setup's stand-in, {way:?}"),
+                text(&setup_stand_in(way).expect("rendered")),
+            ));
         }
         let mut living: Vec<&str> = Vec::new();
         for (name, unit) in &units {
@@ -1468,8 +1543,8 @@ mod tests {
         }
         living.sort_unstable();
         let mut expected = vec![
-            format!("{TEST_LAYER}{JOURNAL_SOCKET_UNIT}"),
-            format!("{TEST_LAYER}{JOURNAL_COPIER}"),
+            format!("{TEST_LAYER}/etc/systemd/system/{JOURNAL_SOCKET_UNIT}"),
+            format!("{TEST_LAYER}/etc/systemd/system/{JOURNAL_COPIER}"),
             format!("{TEST_LAYER}/etc/systemd/system/atomos.slice"),
             format!("{TEST_LAYER}/etc/systemd/system/{TEST_SLICE}"),
         ];
@@ -1477,9 +1552,61 @@ mod tests {
         assert_eq!(living, expected);
         // The breaker: Setup's stand-in as it was, its default dependencies
         // left out and nothing said of the stop.
-        let was = setup_stand_in(atomos_config::schema::vault::Unlock::Tpm)
-            .replace("Conflicts=shutdown.target\nBefore=shutdown.target\n", "");
+        let was =
+            text(&setup_stand_in(atomos_config::schema::vault::Unlock::Tpm).expect("rendered"))
+                .replace("Conflicts=shutdown.target\nBefore=shutdown.target\n", "");
         assert!(!gives_way_to_the_stop(&was), "{was}");
+    }
+
+    /// Requirement: each of Setup's stand-ins is held to what the kernel
+    /// recorded it using (measurement 0574; the review of 2026-12-31,
+    /// finding 2 and the coordinator's decision 3): the seal's writes the
+    /// ESP alone under `ProtectSystem=strict`, its key by the TPM's way and
+    /// the passphrase's; the NV indices' asks the TPM's device's mode
+    /// overridden and nothing else, and writes nothing. Technique: one case
+    /// a unit and a way. Oracle: measurement 0574's records of
+    /// `atomos-test-setup.service` and `atomos-test-setup-nv.service`.
+    #[test]
+    fn setup_s_stand_ins_are_each_held_to_what_their_own_unit_was_recorded_using() {
+        use atomos_config::schema::vault::Unlock;
+        let bounds = |laid: Vec<atomos_modules::systemd::tested::Laid>| -> Vec<String> {
+            let (_, unit) = the_unit(&laid);
+            [
+                "CapabilityBoundingSet",
+                "ProtectSystem",
+                "ReadWritePaths",
+                "DeviceAllow",
+            ]
+            .iter()
+            .flat_map(|name| {
+                unit.lines().filter(move |line| {
+                    line.split_once('=')
+                        .is_some_and(|(directive, _)| directive == *name)
+                })
+            })
+            .map(str::to_owned)
+            .collect()
+        };
+        for way in [Unlock::Tpm, Unlock::Passphrase] {
+            assert_eq!(
+                bounds(setup_stand_in(way).expect("rendered")),
+                [
+                    "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_ADMIN",
+                    "ProtectSystem=strict",
+                    "ReadWritePaths=/efi",
+                    "DeviceAllow=/dev/tpmrm0 rw",
+                ],
+                "{way:?}"
+            );
+        }
+        assert_eq!(
+            bounds(provisioning_stand_in(20_461).expect("rendered")),
+            [
+                "CapabilityBoundingSet=CAP_DAC_OVERRIDE",
+                "ProtectSystem=strict",
+                "DeviceAllow=/dev/tpmrm0 rw",
+            ]
+        );
     }
 
     /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
@@ -1494,16 +1621,25 @@ mod tests {
             "time:set\t2\n{}external\t3\n",
             atomos_config::expectations::DIALS_WITH_ITS_PASSWORD
         );
-        let held = vault_opened_late(&dials).expect("held back");
-        assert_eq!(held.0, KEYRING_HELD_BACK);
+        let held = vault_opened_late(&dials)
+            .expect("rendered")
+            .expect("held back");
+        assert_eq!(
+            held.0,
+            "/etc/systemd/system/atomos-keyring.service.d/95-atomos-test-world.conf"
+        );
         assert!(
             held.1
                 .ends_with("[Service]\nExecStartPre=/usr/bin/sleep 5\n"),
             "{}",
             held.1
         );
-        assert!(vault_opened_late("networks:pppoe_user/external\t3\n").is_none());
-        assert!(vault_opened_late("").is_none());
+        assert!(
+            vault_opened_late("networks:pppoe_user/external\t3\n")
+                .expect("rendered")
+                .is_none()
+        );
+        assert!(vault_opened_late("").expect("rendered").is_none());
     }
 
     /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
@@ -1549,7 +1685,13 @@ mod tests {
         );
         assert_eq!(
             held_back(&dials),
-            [(format!("{TEST_LAYER}{KEYRING_HELD_BACK}"), 0o644)]
+            [(
+                format!(
+                    "{TEST_LAYER}/etc/systemd/system/atomos-keyring.service.d/\
+                     95-atomos-test-world.conf"
+                ),
+                0o644
+            )]
         );
         assert_eq!(held_back(""), []);
     }
@@ -1679,10 +1821,9 @@ mod tests {
             )]
         );
         assert_eq!(road(Observer::Nobody), []);
-        assert!(TESTD_UNIT.ends_with(&format!("/{TESTD_UNIT_NAME}")));
         assert_eq!(
             atomos_image_names::read_road("atomos-test.slice/atomos-testd.service\n"),
-            Some((atomos_test_world::TEST_SLICE, TESTD_UNIT_NAME))
+            Some((atomos_test_world::TEST_SLICE, TESTD_UNIT))
         );
     }
 }

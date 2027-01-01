@@ -129,13 +129,15 @@ mod tests {
         let manager = held::tests::StandIn::reading("");
         let units = manager.units();
         let source = Path::new(units.runtime).join("ended-after.conf");
-        std::fs::write(&source, atomos_test_image::layer::ENDED_AFTER_DROP_IN).expect("written");
+        let ended_after =
+            atomos_test_image::layer::ended_after_drop_in().expect("the ended-after drop-in");
+        std::fs::write(&source, &ended_after).expect("written");
         let from = source.to_str().expect("a path in UTF-8");
         let drop_in = Path::new(units.runtime).join("greeter.service.d/atomos-broken.conf");
         let broken = ended("greeter.service".to_owned(), units, from).expect("broken");
         assert_eq!(
             std::fs::read_to_string(&drop_in).expect("laid"),
-            atomos_test_image::layer::ENDED_AFTER_DROP_IN
+            ended_after
         );
         assert_eq!(
             manager.calls(),
