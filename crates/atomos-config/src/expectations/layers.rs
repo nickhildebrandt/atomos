@@ -104,37 +104,43 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   at once (pairwise v1 of 2026-12-25 on build11: `exhaustion:fork_bomb`'s
 ///   cleanup began twenty-three seconds after its `TERM`, and the test
 ///   daemon gave the claim up while it ran);
-/// - `held` lists the base's running services by their invocation, and
-///   `kept` names those of a list `held` gave that are not the same run,
+/// - `held` lists the base's running services by their invocation, and `kept`
+///   names those of a list `held` gave that are not the same run,
 ///   ended well -- but for one made to end by itself, `ended_itself`: one
 ///   that has no `Restart=` of its own, is started by the bus or a timer,
 ///   whose newest run has not failed, none of whose runs since `$cursor`
 ///   failed or was asked to stop, and whose held run -- `$2`, by its
-///   invocation -- ended well by systemd's own record of it. The records
-///   are systemd's structured messages: no `SD_MESSAGE_UNIT_STOPPING`
+///   invocation -- ended well by systemd's own record of it. The records are
+///   systemd's structured messages: no `SD_MESSAGE_UNIT_STOPPING`
 ///   (`de5b426a63be47a7b6ac3eaac82e2f6f`), which a stop asked of a unit
 ///   writes whatever its result, and no `SD_MESSAGE_UNIT_FAILURE_RESULT`
-///   (`d9b373ed55a64feb8242e02dbe79a49c`, "Failed with result"), which
-///   every failed run writes -- killed, by the kernel's OOM killer too, or
-///   ended badly -- of the unit since `$cursor`, so that a run the bus
-///   started after the held one and that failed is not hidden by a third
-///   run whose result reads `success` again; and the held run's
+///   (`d9b373ed55a64feb8242e02dbe79a49c`, "Failed with result"), which every
+///   failed run writes -- killed, by the kernel's OOM killer too, or ended
+///   badly -- of the unit since `$cursor`, so that a run the bus started
+///   after the held one and that failed is not hidden by a third run whose
+///   result reads `success` again; and the held run's
 ///   `SD_MESSAGE_UNIT_SUCCESS` (`7ad2d189f7e94e70a38c781354912448`,
-///   "Deactivated successfully"), waited for five seconds at most, since
-///   PID 1's line may reach the journal after the unit's state changed,
-///   and asked last, so that a unit lost by a record waits for nothing;
-///   what that wait read where it never held goes to standard error, beside
-///   the claim's own words. All are read by the test daemon
-///   (`expectations::reading`), whole, a read that fails excusing nothing.
-///   So the base's own run is named by what systemd recorded of it,
-///   whether the bus started the unit again since or not (the router's QEMU
-///   runs of 2026-12-25, before NetworkManager's dispatcher left the image:
-///   the bus started it at each renewal of a lease and it ended ten seconds
-///   later, once ended and once ended and started again within the
-///   attack). A run killed or
-///   failed records no success and a failure, so it is lost, whether or not
-///   the bus started it again; one with a `Restart=` that is gone, or one
-///   stopped, is lost, whatever its result;
+///   "Deactivated successfully"), waited for five seconds at most, since PID
+///   1's line may reach the journal after the unit's state changed, and asked
+///   last, so that a unit lost by a record waits for nothing; what that wait
+///   read where it never held goes to standard error, beside the claim's own
+///   words. All are read by the test daemon (`expectations::reading`), whole,
+///   a read that fails excusing nothing. So the base's own run is named by
+///   what systemd recorded of it, whether the bus started the unit again
+///   since or not (the router's QEMU runs of 2026-12-25, before
+///   NetworkManager's dispatcher left the image: the bus started it at each
+///   renewal of a lease and it ended ten seconds later, once ended and once
+///   ended and started again within the attack). The same run its own
+///   `ExecCondition=` chose to skip (`exec-condition`, which systemd counts
+///   no failure and reads so only while no stop is under way) ended well
+///   too -- a condition that could not judge fails its unit instead, as
+///   `atomos-time wait` does with status 255. So is the minimum's raise kept,
+///   listed while its condition waited for the clock and then skipped by it
+///   (realuse-r11's and realuse-r20's file server of 2026-12-30, where
+///   `exhaustion:log_flood` and `exhaustion:disk_fill` said the raise lost).
+///   A run killed or failed records no success and a failure, so it is lost,
+///   whether or not the bus started it again; one with a `Restart=` that is
+///   gone, or one stopped, is lost, whatever its result;
 /// - `stalled` and `refaulted` say the base's stall for memory and its pages
 ///   read back;
 /// - `stalls` says the stall of the base and of each of its groups, `kills`
@@ -354,7 +360,8 @@ fn ended_itself() -> String {
 /// [`prelude`]'s words from `kept` up to `run_time`.
 const PRELUDE_KEPT: &str = "kept() { echo \"$1\" | while read -r unit id; do [ -n \"$unit\" ] || continue; \
     now=$(systemctl show -P InvocationID \"$unit\"); result=$(systemctl show -P Result \
-    \"$unit\"); { [ \"$now\" = \"$id\" ] && [ \"$result\" = success ]; } || ended_itself \
+    \"$unit\"); { [ \"$now\" = \"$id\" ] && { [ \"$result\" = success ] || [ \"$result\" = \
+    exec-condition ]; }; } || ended_itself \
     \"$unit\" \"$id\" || echo \"$unit (run $id, now ${now:-none}, $result)\"; done; }; \
     stalled() { sed -n 's/^some .*total=\\([0-9]*\\)$/\\1/p' \"$base/memory.pressure\"; }; \
     stalls() { find \"$base\" -name memory.pressure -exec grep -H '^some ' {} + 2>/dev/null | awk \
